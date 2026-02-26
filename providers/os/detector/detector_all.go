@@ -655,6 +655,18 @@ var qubes = &PlatformResolver{
 	},
 }
 
+var netscoutHardenedOS = &PlatformResolver{
+	Name:     "netscout-hardened-os",
+	IsFamily: false,
+	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
+		if pf.Name == "NetScout Hardened OS" {
+			pf.Name = "netscout-hardened-os"
+			return true, nil
+		}
+		return false, nil
+	},
+}
+
 var tails = &PlatformResolver{
 	Name:     "tails",
 	IsFamily: false,
@@ -1766,7 +1778,9 @@ var redhatFamily = &PlatformResolver{
 	// so it also has to be resolved before redhat.
 	// NOTE: cloudlinux, anolis and alinux run before centos, whose last resort is the
 	// mere existence of /etc/centos-release, which a rebuild may ship for compatibility
-	Children: []*PlatformResolver{oracle, rhcos, rhel, cloudlinux, anolis, alinux, centos, fedora, scientific, eurolinux, nobara, qubes},
+	// NOTE: netscoutHardenedOS runs before fedora, which claims any system that ships
+	// /etc/fedora-release, as this Fedora-based appliance OS does
+	Children: []*PlatformResolver{oracle, rhcos, rhel, cloudlinux, anolis, alinux, centos, netscoutHardenedOS, fedora, scientific, eurolinux, nobara, qubes},
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		f, err := conn.FileSystem().Open("/etc/redhat-release")
 		if err != nil {
