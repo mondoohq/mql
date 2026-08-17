@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
   "version": "14.21.2",
-  "generated_at": "2026-12-21T13:55:13-08:00",
+  "generated_at": "2026-12-21T16:40:32-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -84,8 +84,10 @@
     "bigquery.connections.get",
     "bigquery.connections.getIamPolicy",
     "bigquery.connections.list",
+    "bigquery.datasets.listEffectiveTags",
     "bigquery.reservationAssignments.list",
     "bigquery.reservations.list",
+    "bigquery.tables.listEffectiveTags",
     "bigtable.appProfiles.list",
     "bigtable.instances.list",
     "binaryauthorization.attestors.list",
@@ -133,6 +135,7 @@
     "cloudsql.backupRuns.list",
     "cloudsql.databases.list",
     "cloudsql.instances.list",
+    "cloudsql.instances.listEffectiveTags",
     "cloudsql.instances.listServerCas",
     "cloudsql.instances.listServerCertificates",
     "cloudsql.sslCerts.list",
@@ -151,10 +154,12 @@
     "compute.backendBuckets.list",
     "compute.backendServices.list",
     "compute.disks.list",
+    "compute.disks.listEffectiveTags",
     "compute.externalVpnGateways.list",
     "compute.firewallPolicies.get",
     "compute.firewallPolicies.list",
     "compute.firewalls.list",
+    "compute.firewalls.listEffectiveTags",
     "compute.healthChecks.list",
     "compute.images.get",
     "compute.images.getFromFamily",
@@ -167,6 +172,7 @@
     "compute.instances.getEffectiveFirewalls",
     "compute.instances.getIamPolicy",
     "compute.instances.list",
+    "compute.instances.listEffectiveTags",
     "compute.interconnectAttachments.list",
     "compute.interconnects.list",
     "compute.machineImages.getIamPolicy",
@@ -176,6 +182,7 @@
     "compute.networkEndpointGroups.list",
     "compute.networks.get",
     "compute.networks.list",
+    "compute.networks.listEffectiveTags",
     "compute.packetMirrorings.list",
     "compute.projects.get",
     "compute.publicAdvertisedPrefixes.list",
@@ -195,6 +202,7 @@
     "compute.sslPolicies.list",
     "compute.storagePools.list",
     "compute.subnetworks.getIamPolicy",
+    "compute.subnetworks.listEffectiveTags",
     "compute.targetHttpProxies.list",
     "compute.targetHttpsProxies.list",
     "compute.targetPools.list",
@@ -202,7 +210,9 @@
     "compute.targetTcpProxies.list",
     "compute.urlMaps.list",
     "compute.vpnGateways.list",
+    "compute.vpnGateways.listEffectiveTags",
     "compute.vpnTunnels.list",
+    "compute.vpnTunnels.listEffectiveTags",
     "compute.zones.get",
     "compute.zones.list",
     "contactcenterinsights.analysisRules.list",
@@ -222,6 +232,7 @@
     "contactcenterinsights.views.list",
     "container.clusters.get",
     "container.clusters.list",
+    "container.clusters.listEffectiveTags",
     "containeranalysis.occurrences.list",
     "dataflow.jobs.get",
     "dataflow.jobs.list",
@@ -406,10 +417,12 @@
     "run.operations.list",
     "run.services.getIamPolicy",
     "run.services.list",
+    "run.services.listEffectiveTags",
     "secretmanager.backups.list",
     "secretmanager.locations.list",
     "secretmanager.secrets.getIamPolicy",
     "secretmanager.secrets.list",
+    "secretmanager.secrets.listEffectiveTags",
     "secretmanager.versions.list",
     "securitycenter.effectivesecurityhealthanalyticscustommodules.list",
     "securitycentermanagement.effectiveEventThreatDetectionCustomModules.list",
@@ -944,6 +957,12 @@
       "source_file": "bigquery_connection.go"
     },
     {
+      "permission": "bigquery.datasets.listEffectiveTags",
+      "service": "resourcemanager",
+      "action": "EffectiveTags.List",
+      "source_file": "effective_tags.go"
+    },
+    {
       "permission": "bigquery.reservationAssignments.list",
       "service": "bigquery",
       "action": "ListAssignments",
@@ -954,6 +973,12 @@
       "service": "bigquery",
       "action": "ListReservations",
       "source_file": "bigquery_reservation.go"
+    },
+    {
+      "permission": "bigquery.tables.listEffectiveTags",
+      "service": "resourcemanager",
+      "action": "EffectiveTags.List",
+      "source_file": "effective_tags.go"
     },
     {
       "permission": "bigtable.appProfiles.list",
@@ -1250,6 +1275,12 @@
       "source_file": "sql.go"
     },
     {
+      "permission": "cloudsql.instances.listEffectiveTags",
+      "service": "resourcemanager",
+      "action": "EffectiveTags.List",
+      "source_file": "effective_tags.go"
+    },
+    {
       "permission": "cloudsql.instances.listServerCas",
       "service": "cloudsql",
       "action": "Instances.ListServerCas",
@@ -1358,6 +1389,12 @@
       "source_file": "compute.go"
     },
     {
+      "permission": "compute.disks.listEffectiveTags",
+      "service": "resourcemanager",
+      "action": "EffectiveTags.List",
+      "source_file": "effective_tags.go"
+    },
+    {
       "permission": "compute.externalVpnGateways.list",
       "service": "compute",
       "action": "ExternalVpnGateways.List",
@@ -1386,6 +1423,12 @@
       "service": "compute",
       "action": "Firewalls.List",
       "source_file": "compute.go"
+    },
+    {
+      "permission": "compute.firewalls.listEffectiveTags",
+      "service": "resourcemanager",
+      "action": "EffectiveTags.List",
+      "source_file": "effective_tags.go"
     },
     {
       "permission": "compute.healthChecks.list",
@@ -1466,6 +1509,12 @@
       "source_file": "compute.go"
     },
     {
+      "permission": "compute.instances.listEffectiveTags",
+      "service": "resourcemanager",
+      "action": "EffectiveTags.List",
+      "source_file": "effective_tags.go"
+    },
+    {
       "permission": "compute.interconnectAttachments.list",
       "service": "compute",
       "action": "InterconnectAttachments.AggregatedList",
@@ -1518,6 +1567,12 @@
       "service": "compute",
       "action": "Networks.List",
       "source_file": "compute.go"
+    },
+    {
+      "permission": "compute.networks.listEffectiveTags",
+      "service": "resourcemanager",
+      "action": "EffectiveTags.List",
+      "source_file": "effective_tags.go"
     },
     {
       "permission": "compute.packetMirrorings.list",
@@ -1664,6 +1719,12 @@
       "source_file": "compute.go"
     },
     {
+      "permission": "compute.subnetworks.listEffectiveTags",
+      "service": "resourcemanager",
+      "action": "EffectiveTags.List",
+      "source_file": "effective_tags.go"
+    },
+    {
       "permission": "compute.targetHttpProxies.list",
       "service": "compute",
       "action": "TargetHttpProxies.AggregatedList",
@@ -1706,10 +1767,22 @@
       "source_file": "compute.go"
     },
     {
+      "permission": "compute.vpnGateways.listEffectiveTags",
+      "service": "resourcemanager",
+      "action": "EffectiveTags.List",
+      "source_file": "effective_tags.go"
+    },
+    {
       "permission": "compute.vpnTunnels.list",
       "service": "compute",
       "action": "VpnTunnels.AggregatedList",
       "source_file": "compute.go"
+    },
+    {
+      "permission": "compute.vpnTunnels.listEffectiveTags",
+      "service": "resourcemanager",
+      "action": "EffectiveTags.List",
+      "source_file": "effective_tags.go"
     },
     {
       "permission": "compute.zones.get",
@@ -1848,6 +1921,12 @@
       "service": "container",
       "action": "Clusters.List",
       "source_file": "gke_rest.go"
+    },
+    {
+      "permission": "container.clusters.listEffectiveTags",
+      "service": "resourcemanager",
+      "action": "EffectiveTags.List",
+      "source_file": "effective_tags.go"
     },
     {
       "permission": "containeranalysis.occurrences.list",
@@ -3086,6 +3165,12 @@
       "source_file": "cloudrun.go"
     },
     {
+      "permission": "run.services.listEffectiveTags",
+      "service": "resourcemanager",
+      "action": "EffectiveTags.List",
+      "source_file": "effective_tags.go"
+    },
+    {
       "permission": "secretmanager.backups.list",
       "service": "secretmanager",
       "action": "ListBackups",
@@ -3108,6 +3193,12 @@
       "service": "secretmanager",
       "action": "ListSecrets",
       "source_file": "secretmanager.go"
+    },
+    {
+      "permission": "secretmanager.secrets.listEffectiveTags",
+      "service": "resourcemanager",
+      "action": "EffectiveTags.List",
+      "source_file": "effective_tags.go"
     },
     {
       "permission": "secretmanager.versions.list",
@@ -3252,6 +3343,12 @@
       "service": "storage",
       "action": "Buckets.List",
       "source_file": "storage.go"
+    },
+    {
+      "permission": "storage.buckets.listEffectiveTags",
+      "service": "resourcemanager",
+      "action": "EffectiveTags.List",
+      "source_file": "effective_tags.go"
     },
     {
       "permission": "storage.buckets.listEffectiveTags",
