@@ -49,11 +49,15 @@ func (y *mqlYum) repos() ([]any, error) {
 		return nil, err
 	}
 	cmd := o.(*mqlCommand)
-	if exit := cmd.GetExitcode(); exit.Data != 0 {
-		return nil, yum.RepoListError(cmd.GetStderr().Data)
+	run, err := commandResult(cmd)
+	if err != nil {
+		return nil, err
+	}
+	if run.exitcode != 0 {
+		return nil, yum.RepoListError(run.stderr)
 	}
 
-	repos, err := parse(strings.NewReader(cmd.Stdout.Data))
+	repos, err := parse(strings.NewReader(run.stdout))
 	if err != nil {
 		return nil, err
 	}
