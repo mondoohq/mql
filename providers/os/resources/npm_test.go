@@ -6,6 +6,7 @@ package resources
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -81,6 +82,206 @@ func TestNpmPackage_unique(t *testing.T) {
 	require.NotEqual(t, pkg2.MqlID(), pkg3.MqlID())
 	require.Equal(t, "yosay/usr/local/lib/node_modules/yosay/package.json", pkg2.MqlID())
 	require.Equal(t, "yosay/usr/lib/node_modules/yosay/package.json", pkg3.MqlID())
+}
+
+// writeNpmGlobalFixture installs the package.json files captured from a real
+// `npm install -g lodash@4.17.20 left-pad mkdirp@0.5.1 semver@7.5.0` prefix
+// into fs under /usr/local/lib/node_modules. File names encode the install
+// path: semver__yallist.json is node_modules/semver/node_modules/yallist.
+func writeNpmGlobalFixture(t *testing.T, mockFS afero.Fs) {
+	entries, err := os.ReadDir(filepath.Join("testdata", "npm-global"))
+	require.NoError(t, err)
+	for _, e := range entries {
+		data, err := os.ReadFile(filepath.Join("testdata", "npm-global", e.Name()))
+		require.NoError(t, err)
+		rel := strings.ReplaceAll(strings.TrimSuffix(e.Name(), ".json"), "__", "/node_modules/")
+		dir := filepath.Join("/usr/local/lib/node_modules", rel)
+		require.NoError(t, mockFS.MkdirAll(dir, 0o755))
+		require.NoError(t, afero.WriteFile(mockFS, filepath.Join(dir, "package.json"), data, 0o644))
+	}
+	// npm links executables here; it is not a package
+	require.NoError(t, mockFS.MkdirAll("/usr/local/lib/node_modules/.bin", 0o755))
+}
+
+func npmPackageVersions(list []any) map[string][]string {
+	res := map[string][]string{}
+	for _, p := range list {
+		pkg := p.(*mqlNpmPackage)
+		res[pkg.Name.Data] = append(res[pkg.Name.Data], pkg.Version.Data)
+	}
+	for k := range res {
+		sort.Strings(res[k])
+	}
+	return res
+}
+
+// A global prefix has no lockfile. The packages were reported from each
+// top-level package.json, with the dependency ranges it declares as versions
+// (lru-cache "^6.0.0"), and the packages npm installed nested under another
+// one (semver/node_modules/yallist) were never seen.
+func TestNpmPackagesGlobalInstalledVersions(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	writeNpmGlobalFixture(t, mockFS)
+
+	conn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{}, "", nil, mockFS)
+	require.NoError(t, err)
+	r := &plugin.Runtime{
+		Resources:  &syncx.Map[plugin.Resource]{},
+		Connection: conn,
+		Callback:   &providerCallbacks{},
+	}
+	mqlNpm := &mqlNpmPackages{MqlRuntime: r}
+	require.NoError(t, mqlNpm.gatherData())
+
+	require.Equal(t, map[string][]string{
+		"left-pad":  {"1.3.0"},
+		"lodash":    {"4.17.20"},
+		"lru-cache": {"6.0.0"},
+		"minimist":  {"0.0.8"},
+		"mkdirp":    {"0.5.1"},
+		"semver":    {"7.5.0"},
+		"yallist":   {"4.0.0"},
+	}, npmPackageVersions(mqlNpm.List.Data))
+
+	// the globally installed packages are the direct ones
+	require.Equal(t, map[string][]string{
+		"left-pad": {"1.3.0"},
+		"lodash":   {"4.17.20"},
+		"mkdirp":   {"0.5.1"},
+		"semver":   {"7.5.0"},
+	}, npmPackageVersions(mqlNpm.DirectDependencies.Data))
+
+	// each package's evidence is its own package.json
+	for _, p := range mqlNpm.List.Data {
+		pkg := p.(*mqlNpmPackage)
+		if pkg.Name.Data == "yallist" {
+			require.Len(t, pkg.Files.Data, 1)
+			require.Equal(t, "/usr/local/lib/node_modules/semver/node_modules/yallist/package.json",
+				pkg.Files.Data[0].(*mqlPkgFileInfo).Path.Data)
+		}
+	}
+}
+
+// A global prefix whose node_modules/.package-lock.json records fewer packages
+// than are on disk. The direct list used to come from the disk and the full
+// list from the hidden lockfile, so a direct package could be missing from
+// the list it is part of.
+func TestNpmPackagesGlobalHiddenLockfileDirectInList(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	writeNpmGlobalFixture(t, mockFS)
+	require.NoError(t, afero.WriteFile(mockFS, "/usr/local/lib/node_modules/.package-lock.json", []byte(`{"lockfileVersion":3,"packages":{
+		"node_modules/semver": {"version": "7.5.0"},
+		"node_modules/semver/node_modules/yallist": {"version": "4.0.0"}
+	}}`), 0o644))
+
+	conn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{}, "", nil, mockFS)
+	require.NoError(t, err)
+	mqlNpm := &mqlNpmPackages{MqlRuntime: &plugin.Runtime{
+		Resources:  &syncx.Map[plugin.Resource]{},
+		Connection: conn,
+		Callback:   &providerCallbacks{},
+	}}
+	require.NoError(t, mqlNpm.gatherData())
+
+	require.Equal(t, map[string][]string{
+		"semver":  {"7.5.0"},
+		"yallist": {"4.0.0"},
+	}, npmPackageVersions(mqlNpm.List.Data))
+	require.Equal(t, map[string][]string{
+		"semver": {"7.5.0"},
+	}, npmPackageVersions(mqlNpm.DirectDependencies.Data))
+}
+
+// A project without a lockfile but with node_modules: the installed versions
+// are reported, not the ranges in package.json.
+func TestNpmPackagesProjectNodeModules(t *testing.T) {
+	newRuntime := func(mockFS afero.Fs) *plugin.Runtime {
+		conn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{}, "", nil, mockFS)
+		require.NoError(t, err)
+		return &plugin.Runtime{
+			Resources:  &syncx.Map[plugin.Resource]{},
+			Connection: conn,
+			Callback:   &providerCallbacks{},
+		}
+	}
+	manifest := []byte(`{"name":"app","version":"1.0.0","dependencies":{"semver":"^7.0.0","mkdirp":"~0.5.0"}}`)
+
+	t.Run("node_modules without hidden lockfile", func(t *testing.T) {
+		mockFS := afero.NewMemMapFs()
+		writeNpmGlobalFixture(t, mockFS)
+		require.NoError(t, afero.WriteFile(mockFS, "/usr/local/lib/package.json", manifest, 0o644))
+
+		raw, err := CreateResource(newRuntime(mockFS), "npm.packages", map[string]*llx.RawData{
+			"path": llx.StringData("/usr/local/lib"),
+		})
+		require.NoError(t, err)
+		pkgs := raw.(*mqlNpmPackages)
+		require.NoError(t, pkgs.gatherData())
+
+		got := npmPackageVersions(pkgs.List.Data)
+		require.Equal(t, []string{"7.5.0"}, got["semver"])
+		require.Equal(t, []string{"4.0.0"}, got["yallist"])
+		require.Equal(t, map[string][]string{
+			"mkdirp": {"0.5.1"},
+			"semver": {"7.5.0"},
+		}, npmPackageVersions(pkgs.DirectDependencies.Data))
+		require.Equal(t, "app", pkgs.Root.Data.Name.Data)
+	})
+
+	t.Run("hidden lockfile", func(t *testing.T) {
+		mockFS := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(mockFS, "/srv/app/package.json", manifest, 0o644))
+		require.NoError(t, afero.WriteFile(mockFS, "/srv/app/node_modules/semver/package.json",
+			[]byte(`{"name":"semver","version":"7.5.0"}`), 0o644))
+		require.NoError(t, afero.WriteFile(mockFS, "/srv/app/node_modules/.package-lock.json", []byte(`{
+			"name": "app", "version": "1.0.0", "lockfileVersion": 3, "requires": true,
+			"packages": {
+				"node_modules/lru-cache": {"version": "10.0.0"},
+				"node_modules/semver": {"version": "7.5.0"},
+				"node_modules/semver/node_modules/lru-cache": {"version": "6.0.0"}
+			}}`), 0o644))
+
+		raw, err := CreateResource(newRuntime(mockFS), "npm.packages", map[string]*llx.RawData{
+			"path": llx.StringData("/srv/app"),
+		})
+		require.NoError(t, err)
+		pkgs := raw.(*mqlNpmPackages)
+		require.NoError(t, pkgs.gatherData())
+		// lru-cache has no package.json in this fixture: only the hidden
+		// lockfile knows about it. Both installs of it are reported.
+		require.Equal(t, map[string][]string{
+			"lru-cache": {"10.0.0", "6.0.0"},
+			"semver":    {"7.5.0"},
+		}, npmPackageVersions(pkgs.List.Data))
+
+		// each package's evidence is its install directory, the same file a
+		// direct dependency is read from
+		files := map[string]string{}
+		for _, p := range pkgs.List.Data {
+			pkg := p.(*mqlNpmPackage)
+			require.Len(t, pkg.Files.Data, 1)
+			files[pkg.Version.Data] = pkg.Files.Data[0].(*mqlPkgFileInfo).Path.Data
+		}
+		require.Equal(t, map[string]string{
+			"10.0.0": "/srv/app/node_modules/lru-cache/package.json",
+			"6.0.0":  "/srv/app/node_modules/semver/node_modules/lru-cache/package.json",
+			"7.5.0":  "/srv/app/node_modules/semver/package.json",
+		}, files)
+	})
+
+	t.Run("package.json only", func(t *testing.T) {
+		mockFS := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(mockFS, "/srv/app/package.json", manifest, 0o644))
+		raw, err := CreateResource(newRuntime(mockFS), "npm.packages", map[string]*llx.RawData{
+			"path": llx.StringData("/srv/app"),
+		})
+		require.NoError(t, err)
+		pkgs := raw.(*mqlNpmPackages)
+		require.NoError(t, pkgs.gatherData())
+		// nothing is installed, and a declared range is not an installed
+		// version, so nothing is listed
+		require.Empty(t, npmPackageVersions(pkgs.List.Data)["semver"])
+	})
 }
 
 // Synthetic: a default location holds a package; paths: [] must not reach it.
@@ -724,9 +925,9 @@ func TestCollectNpmPackagesInPaths_debianPinnedDependenciesAreNotInstalled(t *te
 	assert.ElementsMatch(t, installed, packageNames(transitive))
 }
 
-// A project without a lockfile: its own pinned dependency is still reported,
-// but a pin inside an installed package under node_modules is not, since the
-// installed copy has its own directory.
+// A project without a lockfile: what is installed in node_modules is reported
+// once, from its own directory. Neither the project's pins nor those inside an
+// installed package are packages of their own.
 // Synthetic: no target showed this; names and versions are invented.
 func TestCollectNpmPackagesInPaths_nodeModulesPinsAreNotInstalled(t *testing.T) {
 	mockFS := afero.NewMemMapFs()
@@ -739,8 +940,7 @@ func TestCollectNpmPackagesInPaths_nodeModulesPinsAreNotInstalled(t *testing.T) 
 	r := npmTestRuntime(t, mockFS)
 	_, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, []string{"/srv/app"})
 	require.NoError(t, err)
-	// left@2.0.0 appears twice: the project's pin and the installed copy
-	assert.ElementsMatch(t, []string{"left@2.0.0", "left@2.0.0", "right@1.4.0"}, packageNames(transitive))
+	assert.ElementsMatch(t, []string{"left@2.0.0", "right@1.4.0"}, packageNames(transitive))
 }
 
 // Fails if /usr/lib64 is dropped from unixNpmPaths: on SLES and openSUSE
@@ -778,9 +978,10 @@ func TestCollectNpmPackagesInPaths_bundledNpmDeclaredRanges(t *testing.T) {
 	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, []string{npmDir})
 	require.NoError(t, err)
 
-	installed := []string{"npm@11.6.2", "agent-base@7.1.4", "https-proxy-agent@7.0.6", "debug@4.4.3", "tar@7.5.22"}
-	assert.ElementsMatch(t, installed, packageNames(direct))
-	assert.ElementsMatch(t, installed, packageNames(transitive))
+	// npm is the package at the path; what it installed under its
+	// node_modules are its dependencies
+	assert.ElementsMatch(t, []string{"npm@11.6.2"}, packageNames(direct))
+	assert.ElementsMatch(t, []string{"agent-base@7.1.4", "https-proxy-agent@7.0.6", "debug@4.4.3", "tar@7.5.22"}, packageNames(transitive))
 	for _, pkg := range append(direct, transitive...) {
 		assert.NotContains(t, pkg.Version, "^", pkg.Name)
 		assert.NotContains(t, pkg.Version, "~", pkg.Name)
