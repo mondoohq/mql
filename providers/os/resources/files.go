@@ -409,7 +409,12 @@ func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection, from string, dep
 			}
 		}
 	}
-	callCmd := filesfind.BuildFilesFindCmdWithTests(from, l.Xdev.Data, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, flavor, prune, tests)
+	var callCmd string
+	if mounts, ok := l.subvolumeMountPrunes(from, flavor); ok {
+		callCmd = filesfind.BuildFilesFindCmdPruningMounts(from, mounts, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, flavor, prune, tests)
+	} else {
+		callCmd = filesfind.BuildFilesFindCmdWithTests(from, l.Xdev.Data, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, flavor, prune, tests)
+	}
 	rawCmd, err := CreateResource(l.MqlRuntime, "command", map[string]*llx.RawData{
 		"command": llx.StringData(callCmd),
 	})
@@ -526,3 +531,43 @@ func (l *mqlFilesFind) windowsPowershellCmd() ([]string, error) {
 	}
 	return foundFiles, nil
 }
+
+// subvolumeMountPrunes returns the mount points to prune for a search that
+// stays on the filesystem holding from, and true, when that filesystem has
+// subvolumes. -xdev would also skip every subvolume that is not mounted there.
+// Every other search keeps -xdev. The prunes need the mount table, which is
+// read on Linux only, and -path with -prune, which only GNU find is relied on
+// for.
+func (l *mqlFilesFind) subvolumeMountPrunes(from string, flavor filesfind.FindFlavor) ([]string, bool) {
+	if l.Xdev.Data || !flavor.GNU {
+		return nil, false
+	}
+	return filesfind.MountPrunes(from, l.linuxMounts())
+}
+
+// linuxMounts returns the mount table of a Linux target, or nothing when it
+// cannot be read, which leaves the search on -xdev. It is read with the same
+// command transport as the search itself, so it is the mount namespace find
+// runs in, and the result is cached per connection.
+func (l *mqlFilesFind) linuxMounts() []mount.MountPoint {
+	conn, ok := l.MqlRuntime.Connection.(shared.Connection)
+	if !ok {
+		return nil
+	}
+	if asset := conn.Asset(); asset == nil || !asset.Platform.IsFamily("linux") {
+		return nil
+	}
+	raw, err := CreateResource(l.MqlRuntime, "command", map[string]*llx.RawData{
+		"command": llx.StringData(procMountsCmd),
+	})
+	if err != nil {
+		return nil
+	}
+	out := raw.(*mqlCommand).GetStdout()
+	if out.Error != nil {
+		return nil
+	}
+	return mount.ParseLinuxProcMount(strings.NewReader(out.Data))
+}
+
+const procMountsCmd = "cat /proc/self/mounts"
