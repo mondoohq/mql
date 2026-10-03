@@ -1048,7 +1048,12 @@ func detectServer(runtime *plugin.Runtime) (version string, flavor string, bin s
 		}
 	}
 
-	for _, bin := range bins {
+	for _, name := range bins {
+		// Run only a server binary no other account can replace.
+		bin := runnableBinary(conn, name)
+		if bin == "" {
+			continue
+		}
 		res, err := conn.RunCommand(shellQuote(bin) + " --version")
 		if err != nil || res.ExitStatus != 0 {
 			continue
