@@ -1028,7 +1028,7 @@ func TestRpmRuntimeAvailableAix(t *testing.T) {
 		"dnf.ppc                              4.23.0-64_50             AIX_Toolbox_73    \n"
 	aix := &inventory.Platform{Name: "aix", Version: "7.3", Arch: "powerpc", Family: []string{"unix", "os"}}
 	conn, err := mock.New(0, &inventory.Asset{Platform: aix}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
-		"PATH=\"$PATH:/opt/freeware/bin\"; export PATH; " + rpmCheckUpdateCommand: {Stdout: stdout, ExitStatus: 100},
+		"PATH=\"$PATH:/opt/freeware/bin\"; export PATH; " + rpmCheckUpdateCommand(): {Stdout: stdout, ExitStatus: 100},
 	}}))
 	require.NoError(t, err)
 	rpm := &RpmPkgManager{conn: conn, platform: aix}
@@ -1041,5 +1041,5 @@ func TestRpmRuntimeAvailableAix(t *testing.T) {
 
 	// Synthetic: other platforms keep the plain command.
 	rhel := &RpmPkgManager{platform: &inventory.Platform{Name: "redhat", Version: "9"}}
-	assert.Equal(t, rpmCheckUpdateCommand, rhel.checkUpdateCommand())
+	assert.Equal(t, rpmCheckUpdateCommand(), rhel.checkUpdateCommand())
 }
