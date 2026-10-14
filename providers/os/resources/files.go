@@ -287,7 +287,7 @@ func (l *mqlFilesFind) fsFilesFind(conn shared.Connection, from string, maxDepth
 // and noGroup, nil when none is set. The native search runs on a disk, image
 // or snapshot, so the accounts come from its own /etc/passwd and /etc/group.
 func (l *mqlFilesFind) nativeFileTests(conn shared.Connection) (func(string) (bool, error), error) {
-	brokenLink := l.Type.Data == filesfind.TypeBrokenLink
+	brokenLink := strings.TrimSpace(l.Type.Data) == filesfind.TypeBrokenLink
 	if !brokenLink && !l.NoUser.Data && !l.NoGroup.Data {
 		return nil, nil
 	}
