@@ -346,6 +346,8 @@ func TestParseFindType(t *testing.T) {
 		"socket":    "s",
 		"fifo":      "p",
 		" file ":    "f",
+		// each search tests for a broken link itself
+		"brokenLink": "brokenLink",
 	} {
 		got, err := ParseFindType(typ)
 		require.NoError(t, err, typ)
