@@ -5,23 +5,17 @@ package filesfind
 
 import (
 	"fmt"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"slices"
 	"strconv"
 	"strings"
 )
 
-var findTypes = map[string]string{
-	"file":      "f",
-	"directory": "d",
-	"character": "c",
-	"block":     "b",
-	"socket":    "s",
-	"link":      "l",
-}
+var findTypes = shared.FindTypes
 
 // TypeBrokenLink is the files.find type of a symlink whose target does not
 // exist. Under `find -L` only such a link is still of type l.
-const TypeBrokenLink = "brokenLink"
+const TypeBrokenLink = shared.FindTypeBrokenLink
 
 // FileTests are the files.find tests on a file's owner, group and extended
 // attributes.
