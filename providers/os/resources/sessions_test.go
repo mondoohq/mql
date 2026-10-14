@@ -146,3 +146,37 @@ func TestSessions(t *testing.T) {
 		assert.True(t, got[1].User.IsNull())
 	})
 }
+
+// Synthetic: every message below; no Windows target was scanned for them.
+func TestQueryUserError(t *testing.T) {
+	t.Run("nobody logged on", func(t *testing.T) {
+		assert.NoError(t, queryUserError(1, "", "No User exists for *\r\n"))
+	})
+
+	t.Run("nobody logged on, other display language", func(t *testing.T) {
+		assert.NoError(t, queryUserError(1, "", "Kein Benutzer für * vorhanden\r\n"))
+	})
+
+	t.Run("query.exe missing", func(t *testing.T) {
+		err := queryUserError(9009, "",
+			"'query' is not recognized as an internal or external command,\r\noperable program or batch file.\r\n")
+		assert.ErrorContains(t, err, "not recognized")
+	})
+
+	t.Run("error that mentions a wildcard", func(t *testing.T) {
+		assert.Error(t, queryUserError(1, "", "Error 0x000006BA enumerating sessions for C:/Users/*\r\n"))
+		assert.Error(t, queryUserError(1, "", "Error [5]: Access is denied.\r\nQuery for * failed\r\n"))
+	})
+
+	t.Run("query fails", func(t *testing.T) {
+		assert.Error(t, queryUserError(1, "", "Invalid parameter(s)\r\nQUERY { PROCESS | SESSION | TERMSERVER | USER }\r\n"))
+	})
+
+	t.Run("sessions fails instead of listing nobody", func(t *testing.T) {
+		rt, _ := loggedInTestRuntime(t, []string{"windows"}, &mock.TomlData{
+			Commands: map[string]*mock.Command{"query user": {Stderr: "'query' is not recognized", ExitStatus: 9009}},
+		})
+		_, err := loggedInUsers(rt)
+		assert.ErrorContains(t, err, "not recognized")
+	})
+}
