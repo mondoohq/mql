@@ -938,3 +938,9 @@ func TestNpmSearchPaths(t *testing.T) {
 	assert.Contains(t, npmSearchPaths(true), `C:\Users\*\AppData\Roaming\npm`)
 	assert.Contains(t, npmSearchPaths(false), "/usr/local/lib")
 }
+
+func TestDefaultNpmPaths_windowsSystemProfile(t *testing.T) {
+	// npm install -g run as LocalSystem installs into the SYSTEM profile,
+	// which is not under C:\Users
+	assert.Contains(t, npmSearchPaths(true), `C:\Windows\System32\config\systemprofile\AppData\Roaming\npm`)
+}
