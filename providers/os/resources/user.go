@@ -397,6 +397,9 @@ func commandLoggedInUsers(runtime *plugin.Runtime, cmdStr string, isWindows bool
 	if stdout.Error != nil {
 		return nil, stdout.Error
 	}
+	if !isWindows {
+		return parseLoggedInUsers(false, exit.Data, stdout.Data, "")
+	}
 	// stderr only tells a failure from "nobody is logged on" on a non-zero exit
 	if exit.Data == 0 {
 		return parseLoggedInUsers(true, 0, stdout.Data, "")
