@@ -409,12 +409,7 @@ func (l *mqlFilesFind) unixFilesFindCmd(conn shared.Connection, from string, dep
 			}
 		}
 	}
-	var callCmd string
-	if mounts, ok := l.subvolumeMountPrunes(from, flavor); ok {
-		callCmd = filesfind.BuildFilesFindCmdPruningMounts(from, mounts, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, flavor, prune, tests)
-	} else {
-		callCmd = filesfind.BuildFilesFindCmdWithTests(from, l.Xdev.Data, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, flavor, prune, tests)
-	}
+	callCmd := l.unixFindCommand(from, depth, flavor, prune, tests)
 	rawCmd, err := CreateResource(l.MqlRuntime, "command", map[string]*llx.RawData{
 		"command": llx.StringData(callCmd),
 	})
@@ -532,6 +527,14 @@ func (l *mqlFilesFind) windowsPowershellCmd() ([]string, error) {
 	return foundFiles, nil
 }
 
+// unixFindCommand builds the find command line for the search of from.
+func (l *mqlFilesFind) unixFindCommand(from string, depth *int64, flavor filesfind.FindFlavor, prune []string, tests filesfind.FileTests) string {
+	if mounts, ok := l.subvolumeMountPrunes(from, flavor); ok {
+		return filesfind.BuildFilesFindCmdPruningMounts(from, mounts, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, flavor, prune, tests)
+	}
+	return filesfind.BuildFilesFindCmdWithTests(from, l.Xdev.Data, l.Type.Data, l.Regex.Data, l.Permissions.Data, l.Name.Data, depth, flavor, prune, tests)
+}
+
 // subvolumeMountPrunes returns the mount points to prune for a search that
 // stays on the filesystem holding from, and true, when that filesystem has
 // subvolumes. -xdev would also skip every subvolume that is not mounted there.
@@ -561,10 +564,12 @@ func (l *mqlFilesFind) linuxMounts() []mount.MountPoint {
 		"command": llx.StringData(procMountsCmd),
 	})
 	if err != nil {
+		log.Debug().Err(err).Msg("files.find> cannot read the mount table, searching with -xdev")
 		return nil
 	}
 	out := raw.(*mqlCommand).GetStdout()
 	if out.Error != nil {
+		log.Debug().Err(out.Error).Msg("files.find> cannot read the mount table, searching with -xdev")
 		return nil
 	}
 	return mount.ParseLinuxProcMount(strings.NewReader(out.Data))
