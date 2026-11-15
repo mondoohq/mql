@@ -2921,7 +2921,7 @@ func TestGlobReadsFieldsNamedLikeKeywords(t *testing.T) {
 			name:     "file.empty",
 			conf:     conf,
 			glob:     `file("/etc/hostname") { * }`,
-			explicit: `file("/etc/hostname") { acl basename content dirname _.empty exists group path permissions size user }`,
+			explicit: `file("/etc/hostname") { accessed acl basename changed content dirname _.empty exists group inode md5 modified path permissions readableBy readableByGroups readableByOthers sha1 sha256 size user writableBy writableByGroups writableByOthers }`,
 			field:    "empty",
 			typ:      types.Bool,
 		},
@@ -3041,6 +3041,6 @@ func TestGlobReadsEveryDeclaredFieldName(t *testing.T) {
 		}
 	}
 	for name := range names {
-		assert.True(t, read[name], "`{ * }` does not read the field %q; add it to globKeywordFields", name)
+		assert.True(t, read[name], "`{ * }` does not read the field %q; add it to globKeywordFields in mqlc/mqlc.go", name)
 	}
 }
