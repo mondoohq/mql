@@ -4,6 +4,7 @@
 package filesfind
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -363,18 +364,35 @@ func TestMountPrunes(t *testing.T) {
 	}
 }
 
+func TestMountPrunesTooLong(t *testing.T) {
+	// Synthetic: a btrfs root with more mount points below it than one
+	// argument can carry, as on a Kubernetes node with many pod volumes.
+	mounts := []mount.MountPoint{{MountPoint: "/", FSType: "btrfs"}}
+	for i := 0; i < 1000; i++ {
+		mounts = append(mounts, mount.MountPoint{MountPoint: fmt.Sprintf("/var/lib/kubelet/pods/%036d/volumes/kubernetes.io~projected/kube-api-access", i), FSType: "tmpfs"})
+	}
+	prunes, ok := MountPrunes("/", mounts)
+	assert.False(t, ok)
+	assert.Empty(t, prunes)
+
+	// the same search with a tenth of the mounts fits
+	prunes, ok = MountPrunes("/", mounts[:101])
+	assert.True(t, ok)
+	assert.Len(t, prunes, 100)
+}
+
 func TestBuildFilesFindCmdPruningMounts(t *testing.T) {
 	// The mount points are matched literally: a space stays inside the quotes
 	// and glob characters are escaped. from is cleaned so that the paths find
 	// prints line up with the mount points.
-	cmd := BuildFilesFindCmdPruningMounts("/srv/", []string{"/srv/a b", "/srv/x*[1]?"}, "file", "", 0o002, "", nil, FindFlavor{GNU: true})
-	assert.Equal(t, `find -L "/srv" \( -type d \( -path '/srv/a b' -o -path '/srv/x\*\[1\]\?' \) -prune -o -true \) \( -path '/srv' -o -xtype l -prune -o -true \) -type f -perm -2 -print`, cmd)
+	cmd := BuildFilesFindCmdPruningMounts("/srv/", []string{"/srv/a b", "/srv/x*[1]?"}, "file", "", 0o002, "", nil, FindFlavor{GNU: true}, nil, FileTests{})
+	assert.Equal(t, `find -L '/srv' \( -type d \( -path '/srv/a b' -o -path '/srv/x\*\[1\]\?' \) -prune -o -true \) \( -path '/srv' -o -xtype l -prune -o -true \) -type f -perm -2 -print`, cmd)
 
-	// no -xdev, and the explicit -print stays when nothing else prunes
-	cmd = BuildFilesFindCmdPruningMounts("/", []string{"/proc"}, "link", "", 0o777, "", nil, FindFlavor{GNU: true})
-	assert.Equal(t, `find -L "/" \( -type d \( -path '/proc' \) -prune -o -true \) -xtype l -print`, cmd)
+	// a link search prunes the mount points as well
+	cmd = BuildFilesFindCmdPruningMounts("/", []string{"/proc"}, "link", "", 0o777, "", nil, FindFlavor{GNU: true}, nil, FileTests{})
+	assert.Equal(t, `find -L '/' \( -type d \( -path '/proc' \) -prune -o -true \) \( -path '/' -o -xtype l -prune -o -true \) -xtype l -print`, cmd)
 
 	// with nothing to prune it is a plain search without -xdev
-	cmd = BuildFilesFindCmdPruningMounts("/srv/g05files", nil, "file", "", 0o777, "g05-nested-marker", nil, FindFlavor{GNU: true})
-	assert.Equal(t, `find -L "/srv/g05files" \( -path '/srv/g05files' -o -xtype l -prune -o -true \) -type f -name 'g05-nested-marker' -print`, cmd)
+	cmd = BuildFilesFindCmdPruningMounts("/srv/g05files", nil, "file", "", 0o777, "g05-nested-marker", nil, FindFlavor{GNU: true}, nil, FileTests{})
+	assert.Equal(t, `find -L '/srv/g05files' \( -path '/srv/g05files' -o -xtype l -prune -o -true \) -type f -name 'g05-nested-marker' -print`, cmd)
 }
