@@ -1,4 +1,4 @@
-// Copyright Mondoo, Inc. 2024, 2026
+// Copyright Mondoo, Inc. 2024, 2027
 // SPDX-License-Identifier: BUSL-1.1
 
 package providers
@@ -54,7 +54,7 @@ func dirWritable(dir string) bool {
 	if err != nil {
 		return false
 	}
-	_ = os.Remove(d)
+	_ = os.RemoveAll(d)
 	return true
 }
 
