@@ -1190,7 +1190,7 @@
     {
       "permission": "access-analyzer:ListFindings",
       "service": "access-analyzer",
-      "action": "ListFindingsV2",
+      "action": "ListFindings",
       "source_file": "aws_iam_accessanalyzer.go"
     },
     {
