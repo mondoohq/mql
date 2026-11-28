@@ -191,3 +191,43 @@ func TestSameResourceArn(t *testing.T) {
 		assert.Equal(t, c.want, sameResourceArn(c.finding, c.resource), "%s vs %s", c.finding, c.resource)
 	}
 }
+
+// Synthetic: a role reported in two regions, where the alphabetically first
+// (eu-west-1) was read only in part: its first analyzer returned the finding,
+// its second was refused. The fully read us-east-1 wins, so the edge does not
+// answer from partial data.
+func TestEdgeGlobalResourcePrefersFullyReadRegion(t *testing.T) {
+	const euOrgAnalyzerArn = "arn:aws:access-analyzer:eu-west-1:111122223333:analyzer/organization"
+	stub := &accessAnalyzerStub{
+		v2Findings: map[string][]aatypes.FindingSummaryV2{
+			testAnalyzerArn:   {v2Finding("f-us", "ExternalAccess", testRoleArn)},
+			testEuAnalyzerArn: {v2Finding("f-eu", "ExternalAccess", testRoleArn)},
+		},
+		v2Err: map[string]error{euOrgAnalyzerArn: accessAnalyzerDenied("access-analyzer:ListFindings")},
+	}
+	rt := stub.runtime(t)
+	rootWithAnalyzers(t, rt,
+		testAnalyzer(testAnalyzerArn, "ACCOUNT", "ACTIVE", "us-east-1"),
+		testAnalyzer(testEuAnalyzerArn, "ACCOUNT", "ACTIVE", "eu-west-1"),
+		testAnalyzer(euOrgAnalyzerArn, "ORGANIZATION", "ACTIVE", "eu-west-1"))
+
+	role := &mqlAwsIamRole{MqlRuntime: rt, Arn: setString(testRoleArn)}
+	edge := role.GetExternalAccessFindings()
+	require.NoError(t, edge.Error)
+	assert.Equal(t, []string{"f-us"}, findingIDs(t, edge.Data))
+}
+
+// Synthetic: when only a partly read region has findings for the resource,
+// they are kept: they are real findings, and no complete region contradicts
+// them.
+func TestOneRegionsFindingsFallsBackToRefusedRegion(t *testing.T) {
+	f := func(id, region string) *mqlAwsIamAccessAnalyzerFinding {
+		return &mqlAwsIamAccessAnalyzerFinding{Id: setString(id), Region: setString(region)}
+	}
+	refusedEu := func(r string) bool { return r == "eu-west-1" }
+	got := oneRegionsFindings([]any{f("a", "eu-west-1"), f("b", "eu-west-1")}, refusedEu)
+	assert.Equal(t, []string{"a", "b"}, findingIDs(t, got))
+
+	got = oneRegionsFindings([]any{f("eu", "eu-west-1"), f("us", "us-east-1"), f("ap", "ap-south-1")}, refusedEu)
+	assert.Equal(t, []string{"ap"}, findingIDs(t, got), "first fully read region by name")
+}

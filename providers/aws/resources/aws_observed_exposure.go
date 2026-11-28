@@ -73,7 +73,7 @@ func externalAccessFindingsForArn(runtime *plugin.Runtime, arn, region string, s
 		}
 	}
 	if region == "" {
-		res = oneRegionsFindings(res)
+		res = oneRegionsFindings(res, func(r string) bool { return root.externalRefusedRegion(r) != nil })
 	}
 	return res, nil
 }
@@ -99,15 +99,23 @@ func sameResourceArn(findingArn, resourceArn string) bool {
 		(f.AccountID == r.AccountID || f.AccountID == "" || r.AccountID == "")
 }
 
-// oneRegionsFindings keeps, for a global resource, only the findings of one
-// region. Access Analyzer reports a global resource such as an IAM role in
-// every region with an analyzer, so without this one grant came back once per
-// region. The alphabetically first region is kept, so the answer is stable.
-func oneRegionsFindings(list []any) []any {
-	first := ""
+// oneRegionsFindings keeps the findings of one region, for a resource that
+// was not given a region. Access Analyzer reports a global resource such as an
+// IAM role in every region with an analyzer, so without this one grant came
+// back once per region. The region is the alphabetically first one with
+// findings for the resource whose listing was read in full; a region whose
+// listing was refused part way through (refused) is used only when no fully
+// read region has any, so complete data wins over partial data. A resource
+// that lives in one region (a bucket, with the flag off) has findings in that
+// region only and keeps them all.
+func oneRegionsFindings(list []any, refused func(region string) bool) []any {
+	first, firstRefused := "", true
 	for _, x := range list {
-		if r := x.(*mqlAwsIamAccessAnalyzerFinding).Region.Data; first == "" || r < first {
-			first = r
+		r := x.(*mqlAwsIamAccessAnalyzerFinding).Region.Data
+		isRefused := refused(r)
+		// Prefer a fully read region; among equals, the first by name.
+		if first == "" || (firstRefused && !isRefused) || (firstRefused == isRefused && r < first) {
+			first, firstRefused = r, isRefused
 		}
 	}
 	res := make([]any, 0, len(list))
@@ -145,6 +153,11 @@ func (a *mqlAwsSnsTopic) externalAccessFindings() ([]any, error) {
 	return externalAccessFindingsForArn(a.MqlRuntime, a.Arn.Data, a.Region.Data, plugin.StructuredErrors())
 }
 
+// The four edges below are new fields, so there is no v13 answer to keep: they
+// pass strict unconditionally and report a missing analyzer as NotApplicable
+// and a refused region as Forbidden with or without plugin.StructuredErrors()
+// (ADR 066, decision 3). Only the edges that existed before keep the empty
+// list behind the flag.
 func (a *mqlAwsDynamodbTable) externalAccessFindings() ([]any, error) {
 	return externalAccessFindingsForArn(a.MqlRuntime, a.Arn.Data, a.Region.Data, true)
 }
