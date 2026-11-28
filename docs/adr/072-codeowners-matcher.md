@@ -1,4 +1,4 @@
-# ADR 070: One CODEOWNERS matcher for GitHub and GitLab
+# ADR 072: One CODEOWNERS matcher for GitHub and GitLab
 
 ## Status
 
