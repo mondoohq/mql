@@ -1,4 +1,4 @@
-# ADR 062: A reporter on findings uploads
+# ADR 069: A reporter on findings uploads
 
 ## Status
 
