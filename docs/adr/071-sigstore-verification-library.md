@@ -1,4 +1,4 @@
-# ADR 064: Sigstore verification library
+# ADR 071: Sigstore verification library
 
 ## Status
 
