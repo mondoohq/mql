@@ -109,6 +109,11 @@ message VulnerabilityExchange {
   repeated Rating ratings = 8;
   // Optional. Time the vulnerability was first seen
   google.protobuf.Timestamp first_seen = 9;
+  // Optional. Time the vulnerability was last seen. Mirrors
+  // FindingExchange.last_seen_at so a vulnerability finding carries the
+  // same freshness signal a plain finding does; a passive detection
+  // records its latest observation and consumers aggregate across reports.
+  google.protobuf.Timestamp last_seen = 21;
   // Optional. Time the vulnerability was remediated
   google.protobuf.Timestamp remediated = 10;
   // Required. List of affected components
