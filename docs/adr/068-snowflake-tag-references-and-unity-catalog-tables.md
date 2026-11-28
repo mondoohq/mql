@@ -1,4 +1,4 @@
-# ADR 065: Snowflake tag references, and Unity Catalog tables, tags and column masks
+# ADR 068: Snowflake tag references, and Unity Catalog tables, tags and column masks
 
 ## Status
 
