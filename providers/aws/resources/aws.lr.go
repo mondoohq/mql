@@ -27554,6 +27554,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ec2.instance.exposure.networkAclAllowsIngress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2InstanceExposure).GetNetworkAclAllowsIngress()).ToDataRes(types.Bool)
 	},
+	"aws.ec2.instance.exposure.reachableIngress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceExposure).GetReachableIngress()).ToDataRes(types.Array(types.Resource("aws.network.effectiveIngress")))
+	},
 	"aws.ec2.instance.exposure.openIngressRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2InstanceExposure).GetOpenIngressRules()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup.ippermission")))
 	},
@@ -74026,6 +74029,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ec2.instance.exposure.networkAclAllowsIngress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2InstanceExposure).NetworkAclAllowsIngress, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instance.exposure.reachableIngress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceExposure).ReachableIngress, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.ec2.instance.exposure.openIngressRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -178415,6 +178422,7 @@ type mqlAwsEc2InstanceExposure struct {
 	InPublicSubnet              plugin.TValue[bool]
 	SecurityGroupAllowsIngress  plugin.TValue[bool]
 	NetworkAclAllowsIngress     plugin.TValue[bool]
+	ReachableIngress            plugin.TValue[[]any]
 	OpenIngressRules            plugin.TValue[[]any]
 	InternetFacingLoadBalancers plugin.TValue[[]any]
 }
@@ -178469,6 +178477,10 @@ func (c *mqlAwsEc2InstanceExposure) GetSecurityGroupAllowsIngress() *plugin.TVal
 
 func (c *mqlAwsEc2InstanceExposure) GetNetworkAclAllowsIngress() *plugin.TValue[bool] {
 	return &c.NetworkAclAllowsIngress
+}
+
+func (c *mqlAwsEc2InstanceExposure) GetReachableIngress() *plugin.TValue[[]any] {
+	return &c.ReachableIngress
 }
 
 func (c *mqlAwsEc2InstanceExposure) GetOpenIngressRules() *plugin.TValue[[]any] {
