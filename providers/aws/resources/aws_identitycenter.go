@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/service/identitystore"
+	idstoretypes "github.com/aws/aws-sdk-go-v2/service/identitystore/types"
 	"github.com/aws/aws-sdk-go-v2/service/ssoadmin"
 	ssotypes "github.com/aws/aws-sdk-go-v2/service/ssoadmin/types"
 	"github.com/aws/smithy-go"
@@ -57,16 +58,8 @@ func (a *mqlAwsIdentitycenter) getInstances(conn *connection.AwsConnection) []*j
 		ctx := context.Background()
 		res := []any{}
 
-		instances, err := listIdentitycenterInstances(ctx, svc)
+		instances, err := readIdentitycenterInstances(ctx, svc)
 		if err != nil {
-			if Is400AccessDeniedError(err) {
-				log.Warn().Msg("error accessing Identity Center API")
-				return res, nil
-			}
-			if IsServiceNotAvailableInRegionError(err) {
-				log.Warn().Msg("Identity Center is not available")
-				return res, nil
-			}
 			return nil, err
 		}
 
@@ -106,6 +99,29 @@ func (a *mqlAwsIdentitycenter) getInstances(conn *connection.AwsConnection) []*j
 	}
 	tasks = append(tasks, jobpool.NewJob(f))
 	return tasks
+}
+
+// readIdentitycenterInstances lists the Identity Center instances for the
+// instances field. A region without Identity Center has no instances. A refused
+// ListInstances is a Forbidden error with structured errors on; with them off
+// it keeps reading as no instances.
+func readIdentitycenterInstances(ctx context.Context, svc ssoadmin.ListInstancesAPIClient) ([]ssotypes.InstanceMetadata, error) {
+	instances, err := listIdentitycenterInstances(ctx, svc)
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			if !plugin.StructuredErrors() {
+				log.Warn().Msg("error accessing Identity Center API")
+				return nil, nil
+			}
+			return nil, llx.Forbidden(err, llx.WithPermissions("sso:ListInstances"))
+		}
+		if IsServiceNotAvailableInRegionError(err) {
+			log.Warn().Msg("Identity Center is not available")
+			return nil, nil
+		}
+		return nil, err
+	}
+	return instances, nil
 }
 
 // listIdentitycenterInstances lists the Identity Center instances the caller
@@ -576,48 +592,64 @@ func (a *mqlAwsIdentitycenterInstance) groups() ([]any, error) {
 	}
 
 	svc := conn.IdentityStore(a.cacheRegion)
-	ctx := context.Background()
-	res := []any{}
+	groups, err := listIdentitycenterGroups(context.Background(), svc, idStoreId)
+	if err != nil {
+		return nil, err
+	}
 
+	res := []any{}
+	for _, group := range groups {
+		mqlGroup, err := CreateResource(a.MqlRuntime, "aws.identitycenter.group",
+			map[string]*llx.RawData{
+				"__id":        llx.StringData("identitycenter/group/" + convert.ToValue(group.GroupId)),
+				"groupId":     llx.StringDataPtr(group.GroupId),
+				"displayName": llx.StringDataPtr(group.DisplayName),
+				"createdAt":   llx.TimeDataPtr(group.CreatedAt),
+			})
+		if err != nil {
+			return nil, err
+		}
+		cast := mqlGroup.(*mqlAwsIdentitycenterGroup)
+		// Eagerly set description from list response
+		cast.Description = plugin.TValue[string]{Data: convert.ToValue(group.Description), State: plugin.StateIsSet}
+
+		externalIds := []any{}
+		for _, eid := range group.ExternalIds {
+			externalIds = append(externalIds, map[string]any{
+				"issuer": convert.ToValue(eid.Issuer),
+				"id":     convert.ToValue(eid.Id),
+			})
+		}
+		cast.ExternalIds = plugin.TValue[[]any]{Data: externalIds, State: plugin.StateIsSet}
+
+		res = append(res, mqlGroup)
+	}
+	return res, nil
+}
+
+// listIdentitycenterGroups walks every page of ListGroups. A refusal on any
+// page is a Forbidden error with structured errors on, and the pages read
+// before it are dropped: they are an unknown share of the directory. With
+// structured errors off, the pages read before the refusal are returned.
+func listIdentitycenterGroups(ctx context.Context, svc identitystore.ListGroupsAPIClient, identityStoreId string) ([]idstoretypes.Group, error) {
+	var groups []idstoretypes.Group
 	paginator := identitystore.NewListGroupsPaginator(svc, &identitystore.ListGroupsInput{
-		IdentityStoreId: &idStoreId,
+		IdentityStoreId: &identityStoreId,
 	})
 	for paginator.HasMorePages() {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
 			if Is400AccessDeniedError(err) {
-				return res, nil
+				if !plugin.StructuredErrors() {
+					return groups, nil
+				}
+				return nil, llx.Forbidden(err, llx.WithPermissions("identitystore:ListGroups"))
 			}
 			return nil, err
 		}
-		for _, group := range page.Groups {
-			mqlGroup, err := CreateResource(a.MqlRuntime, "aws.identitycenter.group",
-				map[string]*llx.RawData{
-					"__id":        llx.StringData("identitycenter/group/" + convert.ToValue(group.GroupId)),
-					"groupId":     llx.StringDataPtr(group.GroupId),
-					"displayName": llx.StringDataPtr(group.DisplayName),
-					"createdAt":   llx.TimeDataPtr(group.CreatedAt),
-				})
-			if err != nil {
-				return nil, err
-			}
-			cast := mqlGroup.(*mqlAwsIdentitycenterGroup)
-			// Eagerly set description from list response
-			cast.Description = plugin.TValue[string]{Data: convert.ToValue(group.Description), State: plugin.StateIsSet}
-
-			externalIds := []any{}
-			for _, eid := range group.ExternalIds {
-				externalIds = append(externalIds, map[string]any{
-					"issuer": convert.ToValue(eid.Issuer),
-					"id":     convert.ToValue(eid.Id),
-				})
-			}
-			cast.ExternalIds = plugin.TValue[[]any]{Data: externalIds, State: plugin.StateIsSet}
-
-			res = append(res, mqlGroup)
-		}
+		groups = append(groups, page.Groups...)
 	}
-	return res, nil
+	return groups, nil
 }
 
 func (a *mqlAwsIdentitycenterGroup) id() (string, error) {
@@ -637,57 +669,73 @@ func (a *mqlAwsIdentitycenterInstance) users() ([]any, error) {
 	}
 
 	svc := conn.IdentityStore(a.cacheRegion)
-	ctx := context.Background()
-	res := []any{}
+	users, err := listIdentitycenterUsers(context.Background(), svc, idStoreId)
+	if err != nil {
+		return nil, err
+	}
 
+	res := []any{}
+	for _, user := range users {
+		mqlUser, err := CreateResource(a.MqlRuntime, "aws.identitycenter.user",
+			map[string]*llx.RawData{
+				"__id":        llx.StringData("identitycenter/user/" + convert.ToValue(user.UserId)),
+				"userId":      llx.StringDataPtr(user.UserId),
+				"userName":    llx.StringDataPtr(user.UserName),
+				"displayName": llx.StringDataPtr(user.DisplayName),
+				"createdAt":   llx.TimeDataPtr(user.CreatedAt),
+			})
+		if err != nil {
+			return nil, err
+		}
+		cast := mqlUser.(*mqlAwsIdentitycenterUser)
+
+		emails := []any{}
+		for _, email := range user.Emails {
+			emails = append(emails, map[string]any{
+				"value":   convert.ToValue(email.Value),
+				"type":    convert.ToValue(email.Type),
+				"primary": email.Primary,
+			})
+		}
+		cast.Emails = plugin.TValue[[]any]{Data: emails, State: plugin.StateIsSet}
+
+		externalIds := []any{}
+		for _, eid := range user.ExternalIds {
+			externalIds = append(externalIds, map[string]any{
+				"issuer": convert.ToValue(eid.Issuer),
+				"id":     convert.ToValue(eid.Id),
+			})
+		}
+		cast.ExternalIds = plugin.TValue[[]any]{Data: externalIds, State: plugin.StateIsSet}
+
+		res = append(res, mqlUser)
+	}
+	return res, nil
+}
+
+// listIdentitycenterUsers walks every page of ListUsers. A refusal on any page
+// is a Forbidden error with structured errors on, and the pages read before it
+// are dropped. With structured errors off, the pages read before the refusal
+// are returned.
+func listIdentitycenterUsers(ctx context.Context, svc identitystore.ListUsersAPIClient, identityStoreId string) ([]idstoretypes.User, error) {
+	var users []idstoretypes.User
 	paginator := identitystore.NewListUsersPaginator(svc, &identitystore.ListUsersInput{
-		IdentityStoreId: &idStoreId,
+		IdentityStoreId: &identityStoreId,
 	})
 	for paginator.HasMorePages() {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
 			if Is400AccessDeniedError(err) {
-				return res, nil
+				if !plugin.StructuredErrors() {
+					return users, nil
+				}
+				return nil, llx.Forbidden(err, llx.WithPermissions("identitystore:ListUsers"))
 			}
 			return nil, err
 		}
-		for _, user := range page.Users {
-			mqlUser, err := CreateResource(a.MqlRuntime, "aws.identitycenter.user",
-				map[string]*llx.RawData{
-					"__id":        llx.StringData("identitycenter/user/" + convert.ToValue(user.UserId)),
-					"userId":      llx.StringDataPtr(user.UserId),
-					"userName":    llx.StringDataPtr(user.UserName),
-					"displayName": llx.StringDataPtr(user.DisplayName),
-					"createdAt":   llx.TimeDataPtr(user.CreatedAt),
-				})
-			if err != nil {
-				return nil, err
-			}
-			cast := mqlUser.(*mqlAwsIdentitycenterUser)
-
-			emails := []any{}
-			for _, email := range user.Emails {
-				emails = append(emails, map[string]any{
-					"value":   convert.ToValue(email.Value),
-					"type":    convert.ToValue(email.Type),
-					"primary": email.Primary,
-				})
-			}
-			cast.Emails = plugin.TValue[[]any]{Data: emails, State: plugin.StateIsSet}
-
-			externalIds := []any{}
-			for _, eid := range user.ExternalIds {
-				externalIds = append(externalIds, map[string]any{
-					"issuer": convert.ToValue(eid.Issuer),
-					"id":     convert.ToValue(eid.Id),
-				})
-			}
-			cast.ExternalIds = plugin.TValue[[]any]{Data: externalIds, State: plugin.StateIsSet}
-
-			res = append(res, mqlUser)
-		}
+		users = append(users, page.Users...)
 	}
-	return res, nil
+	return users, nil
 }
 
 func (a *mqlAwsIdentitycenterUser) id() (string, error) {
@@ -702,11 +750,57 @@ func (a *mqlAwsIdentitycenterUser) externalIds() ([]any, error) { return nil, ni
 func (a *mqlAwsIdentitycenterInstance) applications() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
 	svc := conn.SsoAdmin(a.cacheRegion)
-	ctx := context.Background()
+	apps, err := listIdentitycenterApplications(context.Background(), svc, a.Arn.Data)
+	if err != nil {
+		return nil, err
+	}
 
-	instanceArn := a.Arn.Data
 	res := []any{}
+	for _, app := range apps {
+		portalVisibility := ""
+		signInOrigin := ""
+		applicationUrl := ""
+		if app.PortalOptions != nil {
+			portalVisibility = string(app.PortalOptions.Visibility)
+			if app.PortalOptions.SignInOptions != nil {
+				signInOrigin = string(app.PortalOptions.SignInOptions.Origin)
+				applicationUrl = convert.ToValue(app.PortalOptions.SignInOptions.ApplicationUrl)
+			}
+		}
 
+		mqlApp, err := CreateResource(a.MqlRuntime, "aws.identitycenter.application",
+			map[string]*llx.RawData{
+				"__id":                   llx.StringDataPtr(app.ApplicationArn),
+				"arn":                    llx.StringDataPtr(app.ApplicationArn),
+				"name":                   llx.StringDataPtr(app.Name),
+				"description":            llx.StringDataPtr(app.Description),
+				"status":                 llx.StringData(string(app.Status)),
+				"identityStoreArn":       llx.StringDataPtr(app.IdentityStoreArn),
+				"applicationProviderArn": llx.StringDataPtr(app.ApplicationProviderArn),
+				"applicationAccount":     llx.StringDataPtr(app.ApplicationAccount),
+				"createdFrom":            llx.StringDataPtr(app.CreatedFrom),
+				"createdDate":            llx.TimeDataPtr(app.CreatedDate),
+				"portalVisibility":       llx.StringData(portalVisibility),
+				"signInOrigin":           llx.StringData(signInOrigin),
+				"applicationUrl":         llx.StringData(applicationUrl),
+			})
+		if err != nil {
+			return nil, err
+		}
+		cast := mqlApp.(*mqlAwsIdentitycenterApplication)
+		cast.cacheInstance = a
+		cast.cacheRegion = a.cacheRegion
+		res = append(res, mqlApp)
+	}
+	return res, nil
+}
+
+// listIdentitycenterApplications walks every page of ListApplications. A
+// refusal on any page is a Forbidden error with structured errors on, and the
+// pages read before it are dropped. With structured errors off, the pages read
+// before the refusal are returned.
+func listIdentitycenterApplications(ctx context.Context, svc ssoadmin.ListApplicationsAPIClient, instanceArn string) ([]ssotypes.Application, error) {
+	var apps []ssotypes.Application
 	paginator := ssoadmin.NewListApplicationsPaginator(svc, &ssoadmin.ListApplicationsInput{
 		InstanceArn: &instanceArn,
 	})
@@ -714,48 +808,16 @@ func (a *mqlAwsIdentitycenterInstance) applications() ([]any, error) {
 		page, err := paginator.NextPage(ctx)
 		if err != nil {
 			if Is400AccessDeniedError(err) {
-				return res, nil
+				if !plugin.StructuredErrors() {
+					return apps, nil
+				}
+				return nil, llx.Forbidden(err, llx.WithPermissions("sso:ListApplications"))
 			}
 			return nil, err
 		}
-		for _, app := range page.Applications {
-			portalVisibility := ""
-			signInOrigin := ""
-			applicationUrl := ""
-			if app.PortalOptions != nil {
-				portalVisibility = string(app.PortalOptions.Visibility)
-				if app.PortalOptions.SignInOptions != nil {
-					signInOrigin = string(app.PortalOptions.SignInOptions.Origin)
-					applicationUrl = convert.ToValue(app.PortalOptions.SignInOptions.ApplicationUrl)
-				}
-			}
-
-			mqlApp, err := CreateResource(a.MqlRuntime, "aws.identitycenter.application",
-				map[string]*llx.RawData{
-					"__id":                   llx.StringDataPtr(app.ApplicationArn),
-					"arn":                    llx.StringDataPtr(app.ApplicationArn),
-					"name":                   llx.StringDataPtr(app.Name),
-					"description":            llx.StringDataPtr(app.Description),
-					"status":                 llx.StringData(string(app.Status)),
-					"identityStoreArn":       llx.StringDataPtr(app.IdentityStoreArn),
-					"applicationProviderArn": llx.StringDataPtr(app.ApplicationProviderArn),
-					"applicationAccount":     llx.StringDataPtr(app.ApplicationAccount),
-					"createdFrom":            llx.StringDataPtr(app.CreatedFrom),
-					"createdDate":            llx.TimeDataPtr(app.CreatedDate),
-					"portalVisibility":       llx.StringData(portalVisibility),
-					"signInOrigin":           llx.StringData(signInOrigin),
-					"applicationUrl":         llx.StringData(applicationUrl),
-				})
-			if err != nil {
-				return nil, err
-			}
-			cast := mqlApp.(*mqlAwsIdentitycenterApplication)
-			cast.cacheInstance = a
-			cast.cacheRegion = a.cacheRegion
-			res = append(res, mqlApp)
-		}
+		apps = append(apps, page.Applications...)
 	}
-	return res, nil
+	return apps, nil
 }
 
 type mqlAwsIdentitycenterApplicationInternal struct {
