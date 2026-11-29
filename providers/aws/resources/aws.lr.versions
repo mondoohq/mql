@@ -4173,6 +4173,7 @@ aws.ec2.instance.exposure.internetFacingLoadBalancers 13.37.1
 aws.ec2.instance.exposure.internetReachable 13.37.1
 aws.ec2.instance.exposure.networkAclAllowsIngress 13.37.1
 aws.ec2.instance.exposure.openIngressRules 13.37.1
+aws.ec2.instance.exposure.reachableIngress 14.16.1
 aws.ec2.instance.exposure.securityGroupAllowsIngress 13.37.1
 aws.ec2.instance.hibernationConfigured 11.15.3
 aws.ec2.instance.httpEndpoint 11.15.2

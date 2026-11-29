@@ -22893,19 +22893,49 @@ private aws.ec2.image.ebsBlockDevice @defaults("volumeSize volumeType encrypted"
 //
 // Breakdown behind the internetReachable verdict for an instance: the
 // public-IP, public-subnet, security-group, and network-ACL signals that
-// combine into it, plus the specific security-group ingress rules that open
-// the instance and any internet-facing load balancers that route to it.
+// combine into it, the security group rules through which the instance is
+// reachable, the specific security-group ingress rules that open the instance,
+// and any internet-facing load balancers that route to it.
 private aws.ec2.instance.exposure @defaults("internetReachable hasPublicIp inPublicSubnet") {
-  // Whether the instance is directly reachable from the internet (public IP and public subnet and an open security group and a permitting network ACL)
+  // Whether the instance is directly reachable from the internet
+  //
+  // True when one of the instance's network interfaces has a public address
+  // (a public IPv4 association for IPv4 sources, an IPv6 address for IPv6
+  // sources), its subnet routes that address family to an internet gateway, and
+  // a security group rule open to the internet is also allowed by the subnet's
+  // network ACL on the same protocol and port. False when a fact that was read
+  // rules this out for every rule. Null when the answer depends on a subnet,
+  // route table, or network ACL that could not be read, so `!= false` keeps an
+  // undecided instance counted as exposed. The rules that decide a true verdict
+  // are in reachableIngress.
   internetReachable bool
   // Whether the instance has a public IP address
   hasPublicIp bool
-  // Whether the instance's subnet routes to an internet gateway
+  // Whether the instance's subnet is a public subnet
+  //
+  // Follows the subnet's isPublic: an active default route, or both halves of
+  // a split default, to an internet gateway, with the gateway's block mode not
+  // stopping ingress. Null when the instance has no subnet or the subnet's
+  // route table could not be read.
   inPublicSubnet bool
   // Whether an attached security group permits inbound traffic from the internet
+  //
+  // An independent signal on any port. It is not compared with the network
+  // ACL; internetReachable is.
   securityGroupAllowsIngress bool
   // Whether the subnet's network ACL permits inbound traffic from the internet
+  //
+  // An independent signal on any port. It is not compared with the security
+  // groups; internetReachable is. Null when the instance has no subnet or the
+  // subnet's network ACL could not be read.
   networkAclAllowsIngress bool
+  // Security group rules through which the instance is reachable from the internet
+  //
+  // One entry per network interface, security group rule, and public source
+  // range for which internetReachable holds, with the network ACL entry that
+  // allows it. A source from a managed prefix list appears as the prefix list
+  // entry's range. Empty when internetReachable is false or null.
+  reachableIngress []aws.network.effectiveIngress
   // Security group ingress rules that open the instance to the internet, including their port ranges
   openIngressRules []aws.ec2.securitygroup.ippermission
   // Internet-facing load balancers that route traffic to this instance
