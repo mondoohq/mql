@@ -128,6 +128,12 @@ message FindingsUploadRequest {
   // carries owners from it. False with no rules means the repository has no
   // CODEOWNERS file, or one with no rules.
   bool code_owner_rules_truncated = 24;
+  // Optional. The CODEOWNERS dialect code_owner_rules follow: "github" or
+  // "gitlab". The two apply the same file differently (GitLab has sections,
+  // section default owners and per-section exclusions; GitHub has neither),
+  // so the platform needs it to reproduce a finding's owners from the rules.
+  // Empty when code_owner_rules is empty.
+  string code_owners_dialect = 27;
 }
 
 // ScanRefKind is the kind of source-control ref a scan ran on.
@@ -169,6 +175,12 @@ message CodeOwnerRule {
   string section = 3;
   // True when the rule's section is optional (GitLab's ^[Section]).
   bool optional = 4;
+  // The rule's 1-based line in the CODEOWNERS file, so a finding's owners can
+  // name the line that assigned them.
+  int32 line = 5;
+  // True for a GitLab exclusion (`!pattern`): paths it matches have no owner
+  // from its section, and no later rule in that section gives them one.
+  bool exclusion = 6;
 }
 
 // RunRules says where a scan's rule set came from.

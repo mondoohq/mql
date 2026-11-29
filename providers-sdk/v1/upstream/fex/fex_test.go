@@ -219,10 +219,12 @@ func uploadSetRequest() *FindingsUploadRequest {
 			BaseSha: "b241d5eea0000000000000000000000000000000",
 		},
 		CodeOwnerRules: []*CodeOwnerRule{
-			{Pattern: "*.go", Owners: []string{"@acme/go-team", "dev@example.com"}},
-			{Pattern: "/docs/", Section: "Docs", Optional: true},
+			{Pattern: "*.go", Owners: []string{"@acme/go-team", "dev@example.com"}, Line: 3},
+			{Pattern: "/docs/", Section: "Docs", Optional: true, Line: 9},
+			{Pattern: "/docs/internal/", Section: "Docs", Line: 10, Exclusion: true},
 		},
 		CodeOwnerRulesTruncated: true,
+		CodeOwnersDialect:       "gitlab",
 		RunRules: &RunRules{
 			Source:         "built-in",
 			Count:          2100,
@@ -263,6 +265,9 @@ func TestFindingsUploadRequestUploadSetRoundTrip(t *testing.T) {
 	assert.Equal(t, []string{"org-rule-7"}, viaVT.GetRunRules().GetSkipped())
 	assert.Equal(t, "code-scan-gate", viaVT.GetRunPolicies()[0].GetKind())
 	assert.True(t, viaVT.GetCodeOwnerRulesTruncated())
+	assert.Equal(t, int32(9), viaVT.GetCodeOwnerRules()[1].GetLine())
+	assert.True(t, viaVT.GetCodeOwnerRules()[2].GetExclusion())
+	assert.Equal(t, "gitlab", viaVT.GetCodeOwnersDialect())
 }
 
 // TestFindingsUploadRequestFieldNumbers pins the wire numbers of the
@@ -291,6 +296,7 @@ func TestFindingsUploadRequestFieldNumbers(t *testing.T) {
 		"run_rules":                  22,
 		"run_policies":               23,
 		"code_owner_rules_truncated": 24,
+		"code_owners_dialect":        27,
 	}
 	assert.Equal(t, len(want), fields.Len(), "a field was added or removed; pin its number here")
 	for name, num := range want {
@@ -352,4 +358,27 @@ func TestFindingsUploadRequestUploadSetWireCompatibility(t *testing.T) {
 	require.NoError(t, back.UnmarshalVT(passed))
 	assert.True(t, proto.Equal(in, back), "fields were lost passing through an old reader")
 
+}
+
+// TestCodeOwnerRuleFieldNumbers pins CodeOwnerRule's wire numbers. line and
+// exclusion are what a GitLab file needs on top of pattern and owners: an
+// exclusion clears ownership in its section, and line names the rule a
+// finding's owners came from.
+func TestCodeOwnerRuleFieldNumbers(t *testing.T) {
+	fields := (&CodeOwnerRule{}).ProtoReflect().Descriptor().Fields()
+	want := map[protoreflect.Name]protoreflect.FieldNumber{
+		"pattern":   1,
+		"owners":    2,
+		"section":   3,
+		"optional":  4,
+		"line":      5,
+		"exclusion": 6,
+	}
+	assert.Equal(t, len(want), fields.Len(), "a field was added or removed; pin its number here")
+	for name, num := range want {
+		fd := fields.ByName(name)
+		if assert.NotNil(t, fd, "field %s", name) {
+			assert.Equal(t, num, fd.Number(), "field %s", name)
+		}
+	}
 }

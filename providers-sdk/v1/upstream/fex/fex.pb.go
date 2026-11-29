@@ -735,8 +735,14 @@ type FindingsUploadRequest struct {
 	// carries owners from it. False with no rules means the repository has no
 	// CODEOWNERS file, or one with no rules.
 	CodeOwnerRulesTruncated bool `protobuf:"varint,24,opt,name=code_owner_rules_truncated,json=codeOwnerRulesTruncated,proto3" json:"code_owner_rules_truncated,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
+	// Optional. The CODEOWNERS dialect code_owner_rules follow: "github" or
+	// "gitlab". The two apply the same file differently (GitLab has sections,
+	// section default owners and per-section exclusions; GitHub has neither),
+	// so the platform needs it to reproduce a finding's owners from the rules.
+	// Empty when code_owner_rules is empty.
+	CodeOwnersDialect string `protobuf:"bytes,27,opt,name=code_owners_dialect,json=codeOwnersDialect,proto3" json:"code_owners_dialect,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *FindingsUploadRequest) Reset() {
@@ -902,6 +908,13 @@ func (x *FindingsUploadRequest) GetCodeOwnerRulesTruncated() bool {
 	return false
 }
 
+func (x *FindingsUploadRequest) GetCodeOwnersDialect() string {
+	if x != nil {
+		return x.CodeOwnersDialect
+	}
+	return ""
+}
+
 // ScanRef names the source-control ref a scan ran on.
 type ScanRef struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -999,7 +1012,13 @@ type CodeOwnerRule struct {
 	// otherwise.
 	Section string `protobuf:"bytes,3,opt,name=section,proto3" json:"section,omitempty"`
 	// True when the rule's section is optional (GitLab's ^[Section]).
-	Optional      bool `protobuf:"varint,4,opt,name=optional,proto3" json:"optional,omitempty"`
+	Optional bool `protobuf:"varint,4,opt,name=optional,proto3" json:"optional,omitempty"`
+	// The rule's 1-based line in the CODEOWNERS file, so a finding's owners can
+	// name the line that assigned them.
+	Line int32 `protobuf:"varint,5,opt,name=line,proto3" json:"line,omitempty"`
+	// True for a GitLab exclusion (`!pattern`): paths it matches have no owner
+	// from its section, and no later rule in that section gives them one.
+	Exclusion     bool `protobuf:"varint,6,opt,name=exclusion,proto3" json:"exclusion,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1058,6 +1077,20 @@ func (x *CodeOwnerRule) GetSection() string {
 func (x *CodeOwnerRule) GetOptional() bool {
 	if x != nil {
 		return x.Optional
+	}
+	return false
+}
+
+func (x *CodeOwnerRule) GetLine() int32 {
+	if x != nil {
+		return x.Line
+	}
+	return 0
+}
+
+func (x *CodeOwnerRule) GetExclusion() bool {
+	if x != nil {
+		return x.Exclusion
 	}
 	return false
 }
@@ -4662,7 +4695,7 @@ const file_fex_proto_rawDesc = "" +
 	"\x0fFindingDocument\x125\n" +
 	"\x03vex\x18\x01 \x01(\v2!.mql.fex.v1.VulnerabilityExchangeH\x00R\x03vex\x12/\n" +
 	"\x03fex\x18\x02 \x01(\v2\x1b.mql.fex.v1.FindingExchangeH\x00R\x03fexB\t\n" +
-	"\afinding\"\x9f\a\n" +
+	"\afinding\"\xcf\a\n" +
 	"\x15FindingsUploadRequest\x127\n" +
 	"\bfindings\x18\x01 \x03(\v2\x1b.mql.fex.v1.FindingDocumentR\bfindings\x12\x16\n" +
 	"\x06source\x18\x02 \x01(\tR\x06source\x12+\n" +
@@ -4684,18 +4717,21 @@ const file_fex_proto_rawDesc = "" +
 	"\x10code_owner_rules\x18\x15 \x03(\v2\x19.mql.fex.v1.CodeOwnerRuleR\x0ecodeOwnerRules\x121\n" +
 	"\trun_rules\x18\x16 \x01(\v2\x14.mql.fex.v1.RunRulesR\brunRules\x128\n" +
 	"\frun_policies\x18\x17 \x03(\v2\x15.mql.fex.v1.RunPolicyR\vrunPolicies\x12;\n" +
-	"\x1acode_owner_rules_truncated\x18\x18 \x01(\bR\x17codeOwnerRulesTruncated\"\x98\x01\n" +
+	"\x1acode_owner_rules_truncated\x18\x18 \x01(\bR\x17codeOwnerRulesTruncated\x12.\n" +
+	"\x13code_owners_dialect\x18\x1b \x01(\tR\x11codeOwnersDialect\"\x98\x01\n" +
 	"\aScanRef\x12+\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x17.mql.fex.v1.ScanRefKindR\x04kind\x12\x16\n" +
 	"\x06number\x18\x02 \x01(\x03R\x06number\x12\x19\n" +
 	"\bhead_sha\x18\x03 \x01(\tR\aheadSha\x12\x19\n" +
 	"\bbase_sha\x18\x04 \x01(\tR\abaseSha\x12\x12\n" +
-	"\x04name\x18\x05 \x01(\tR\x04name\"w\n" +
+	"\x04name\x18\x05 \x01(\tR\x04name\"\xa9\x01\n" +
 	"\rCodeOwnerRule\x12\x18\n" +
 	"\apattern\x18\x01 \x01(\tR\apattern\x12\x16\n" +
 	"\x06owners\x18\x02 \x03(\tR\x06owners\x12\x18\n" +
 	"\asection\x18\x03 \x01(\tR\asection\x12\x1a\n" +
-	"\boptional\x18\x04 \x01(\bR\boptional\"\x8f\x01\n" +
+	"\boptional\x18\x04 \x01(\bR\boptional\x12\x12\n" +
+	"\x04line\x18\x05 \x01(\x05R\x04line\x12\x1c\n" +
+	"\texclusion\x18\x06 \x01(\bR\texclusion\"\x8f\x01\n" +
 	"\bRunRules\x12\x16\n" +
 	"\x06source\x18\x01 \x01(\tR\x06source\x12\x14\n" +
 	"\x05count\x18\x02 \x01(\x05R\x05count\x12'\n" +
