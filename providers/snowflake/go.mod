@@ -10,7 +10,7 @@ replace github.com/apache/thrift => github.com/apache/thrift v0.22.0
 go 1.27.4
 
 require (
-	// pin main
+	// pin v1.2.2-0.20261105182226-8a7d19b230d4
 	github.com/Snowflake-Labs/terraform-provider-snowflake v1.2.2-0.20261105182226-8a7d19b230d4
 	github.com/rs/zerolog v1.35.1
 	github.com/snowflakedb/gosnowflake/v2 v2.4.0
