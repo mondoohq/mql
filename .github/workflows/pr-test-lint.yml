@@ -181,8 +181,12 @@ jobs:
           set -euo pipefail
           if [ "$ALL" = "true" ] || [ -z "$PROVIDERS" ]; then
             echo "=== Testing all providers ==="
-            make providers/build
-            make providers/test
+            # -k: build and test every provider, then fail, so one run shows
+            # every failing provider instead of only the first.
+            rc=0
+            make -k providers/build || rc=1
+            make -k providers/test || rc=1
+            exit "$rc"
           else
             echo "=== Testing changed providers: $PROVIDERS ==="
             # Test every changed provider even if one fails, then report all
