@@ -221,6 +221,10 @@ func (l *lrSchemaRenderer) renderResourcePage(resource *lrcore.Resource, schema 
 		builder.WriteString("**Maturity**: " + label + "\n\n")
 	}
 
+	if kind := schema.Resources[resource.ID].GetIdentity().GetKind(); kind != "" {
+		builder.WriteString("**Identity**: " + kind + "\n\n")
+	}
+
 	if schema.Resources[resource.ID].Title != "" {
 		builder.WriteString("**Description**\n\n")
 		builder.WriteString(sanitizeMarkdownText(schema.Resources[resource.ID].Title))
@@ -264,6 +268,9 @@ func (l *lrSchemaRenderer) renderResourcePage(resource *lrcore.Resource, schema 
 		rows := [][]string{}
 
 		resourceInfo := schema.Resources[resource.ID]
+		// The identity role column only appears on identity resources, so every
+		// other page renders as before.
+		hasIdentity := resourceInfo.GetIdentity() != nil
 		for k := range basicFields {
 			field := basicFields[k]
 			row := []string{
@@ -277,6 +284,13 @@ func (l *lrSchemaRenderer) renderResourcePage(resource *lrcore.Resource, schema 
 				}
 			}
 			row = append(row, maturityLabel)
+			if hasIdentity {
+				role := ""
+				if fieldInfo, ok := resourceInfo.Fields[field.ID]; ok {
+					role = fieldInfo.GetIdentityRole()
+				}
+				row = append(row, role)
+			}
 			rows = append(rows, row)
 		}
 
@@ -303,7 +317,11 @@ func (l *lrSchemaRenderer) renderResourcePage(resource *lrcore.Resource, schema 
 				},
 			}),
 		)
-		table.Header([]string{"ID", "Type", "Description", "Maturity"})
+		header := []string{"ID", "Type", "Description", "Maturity"}
+		if hasIdentity {
+			header = append(header, "Identity role")
+		}
+		table.Header(header)
 		err := table.Bulk(rows)
 		if err != nil {
 			panic(err)

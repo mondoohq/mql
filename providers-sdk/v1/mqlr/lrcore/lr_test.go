@@ -1600,3 +1600,65 @@ private pool.owner.members {
 	})
 
 }
+
+// Synthetic: the grammar of `@identity` and `@identity_field`; no target
+// showed this. Both are positional groups: `@identity` follows every other
+// resource annotation, `@identity_field` follows the other field annotations
+// and comes before the type.
+func TestParseIdentityAnnotations(t *testing.T) {
+	t.Run("both parse in order", func(t *testing.T) {
+		res := parse(t, `
+x.user @defaults("id") @maturity("preview") @root @identity("human") {
+  id @identity_field("id") string
+  old() @maturity("deprecated") @replaced_by("x.user.id") string
+  state() @maturity("preview") @identity_field("status=ACTIVE") string
+  plain string
+}`)
+		require.Len(t, res.Resources, 1)
+		r := res.Resources[0]
+		require.NotNil(t, r.Identity)
+		assert.Equal(t, "human", *r.Identity)
+		assert.True(t, r.IsRoot)
+
+		roles := map[string]*string{}
+		for _, f := range r.Body.Fields {
+			if f.BasicField != nil {
+				roles[f.BasicField.ID] = f.BasicField.IdentityRole
+			}
+		}
+		require.NotNil(t, roles["id"])
+		assert.Equal(t, "id", *roles["id"])
+		require.NotNil(t, roles["state"])
+		assert.Equal(t, "status=ACTIVE", *roles["state"])
+		assert.Nil(t, roles["old"])
+		assert.Nil(t, roles["plain"])
+	})
+
+	t.Run("an empty annotation is kept apart from none", func(t *testing.T) {
+		res := parse(t, `x @identity("") { id @identity_field("") string }`)
+		require.NotNil(t, res.Resources[0].Identity)
+		assert.Equal(t, "", *res.Resources[0].Identity)
+		require.NotNil(t, res.Resources[0].Body.Fields[0].BasicField.IdentityRole)
+	})
+
+	refused := map[string]struct{ src, msg string }{
+		"@identity before @root":     {`x @identity("human") @root { id string }`, ""},
+		"@identity before @defaults": {`x @identity("human") @defaults("id") { id string }`, ""},
+		"@identity without a kind":   {`x @identity { id string }`, ""},
+		// An annotation after the type, an init or an embed parses as a
+		// nameless field of its own; validateIdentityFieldPlacement refuses it
+		// so the role is not dropped silently.
+		"@identity_field after the type": {`x @identity("human") { id string @identity_field("id") }`, "is not attached to a field"},
+		"@identity_field on init":        {`x @identity("human") { init(id string) @identity_field("id") }`, "is not attached to a field"},
+		"@identity_field on embed":       {`x @identity("human") { embed y @identity_field("id") }`, "is not attached to a field"},
+	}
+	for name, c := range refused {
+		t.Run(name, func(t *testing.T) {
+			_, err := Parse(c.src)
+			require.Error(t, err)
+			if c.msg != "" {
+				assert.Contains(t, err.Error(), c.msg)
+			}
+		})
+	}
+}

@@ -5,6 +5,7 @@ package lrcore
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -548,4 +549,276 @@ x.y.Thing.leaf {
 		next := schemaOf(t)
 		require.Equal(t, first, next, "identical input must produce an identical schema")
 	}
+}
+
+// identityFixture is a valid set of identity resources that exercises every
+// role, a list-type resource as a list, an int id, owner as a scalar, a
+// resource and a list, and the secret-name exemption for fields that cannot
+// hold a value (`passwordLastUsed time`, `passwordCredentials []…`).
+const identityFixture = `
+x @root {
+  users() []x.user
+  groups() []x.group
+  apps() []x.app
+}
+
+private x.user @identity("human") {
+  id @identity_field("id") string
+  login @identity_field("name") string
+  mail @identity_field("email") string
+  scimId @identity_field("external_id") int
+  state @identity_field("status=ACTIVE") string
+  created @identity_field("created_at") time
+  passwordLastUsed @identity_field("last_used") time
+  groups() @identity_field("member_of") []x.group
+  keys() @identity_field("credentials") []x.user.key
+  passwordCredentials() @identity_field("credentials") []x.user.key
+  notes string
+}
+
+private x.user.key @identity("credential") {
+  keyId @identity_field("id") string
+  user() @identity_field("owner") x.user
+  username @identity_field("owner") string
+  expires @identity_field("expires_at") time
+  active @identity_field("enabled") bool
+}
+
+private x.group @identity("group") {
+  gid @identity_field("id") int
+  members() @identity_field("members") x.group.members
+  owners() @identity_field("owner") []x.user
+}
+
+private x.group.members {
+  []x.user
+}
+
+private x.app @identity("integration") {
+  id @identity_field("id") string
+  disabled @identity_field("disabled") bool
+  ownerIds @identity_field("owner") []string
+}
+`
+
+// Synthetic: a valid annotation set lands in the schema as written; no target
+// showed this.
+func TestIdentitySchema(t *testing.T) {
+	res := schemaFor(t, identityFixture)
+
+	user := res.Resources["x.user"]
+	require.NotNil(t, user.GetIdentity())
+	assert.Equal(t, resources.IdentityKindHuman, user.GetIdentity().GetKind())
+	assert.Equal(t, "id", user.Fields["id"].GetIdentityRole())
+	assert.Equal(t, "status=ACTIVE", user.Fields["state"].GetIdentityRole(),
+		"the role is stored as written, value included")
+	assert.Equal(t, "credentials", user.Fields["passwordCredentials"].GetIdentityRole())
+	assert.Empty(t, user.Fields["notes"].GetIdentityRole())
+
+	assert.Equal(t, resources.IdentityKindCredential, res.Resources["x.user.key"].GetIdentity().GetKind())
+	assert.Equal(t, "members", res.Resources["x.group"].Fields["members"].GetIdentityRole())
+
+	// Unannotated resources, including the implicit and list ones, carry none.
+	assert.Nil(t, res.Resources["x"].GetIdentity())
+	assert.Nil(t, res.Resources["x.group.members"].GetIdentity())
+	assert.Empty(t, res.Resources["x"].Fields["users"].GetIdentityRole())
+}
+
+// Synthetic: one case per codegen rule; no target showed this. Each case is a
+// schema that only that rule refuses, and asserts that rule's message, so
+// removing the check fails the case.
+func TestIdentityValidation(t *testing.T) {
+	schemaErr := func(t *testing.T, s string) error {
+		t.Helper()
+		ast, err := Parse(s)
+		require.NoError(t, err)
+		ast.Options = map[string]string{"provider": provider}
+		_, err = Schema(ast)
+		return err
+	}
+
+	// A credential and a group the cases can point at.
+	const targets = `
+private y.key @identity("credential") {
+  id @identity_field("id") string
+}
+private y.group @identity("group") {
+  id @identity_field("id") string
+}
+private y.thing {
+  id string
+}
+`
+
+	cases := []struct {
+		name string
+		src  string
+		msg  string
+	}{
+		// Rule 1: closed kind and role lists.
+		{"unknown kind", `x @identity("person") { id @identity_field("id") string }`,
+			`resource x: @identity("person") is not an identity kind, use one of human, service-account, role, group, workload, credential, integration`},
+		{"empty kind", `x @identity("") { id @identity_field("id") string }`,
+			`resource x: @identity("") is not an identity kind`},
+		{"unknown role", `x @identity("human") { id @identity_field("id") string
+			login @identity_field("login") string }`,
+			`resource x field login: @identity_field("login") is not an identity role`},
+		{"empty role", `x @identity("human") { id @identity_field("id") string
+			login @identity_field("") string }`,
+			`resource x field login: @identity_field needs a role`},
+
+		// Rule 2: roles only on identity resources.
+		{"role without @identity", `x { id @identity_field("id") string }`,
+			`resource x field id: @identity_field("id") is set on a resource without @identity`},
+		{"@identity on extend", `extend x @identity("human") { id @identity_field("id") string }`,
+			`resource x: @identity cannot be set on an extend resource`},
+
+		// Rule 3: exactly one id; single-valued roles at most once.
+		{"no id", `x @identity("human") { login @identity_field("name") string }`,
+			`resource x: @identity("human") needs exactly one field with @identity_field("id"), found none`},
+		{"two ids", `x @identity("human") { a @identity_field("id") string
+			b @identity_field("id") string }`,
+			`resource x: @identity("human") needs exactly one field with @identity_field("id"), found 2: a, b`},
+		{"two names", `x @identity("human") { id @identity_field("id") string
+			a @identity_field("name") string
+			b @identity_field("name") string }`,
+			`resource x: @identity_field("name") is set on more than one field: a, b`},
+
+		// Rule 4: the field type matches the role.
+		{"id of type bool", `x @identity("human") { id @identity_field("id") bool }`,
+			`resource x field id: @identity_field("id") needs a field of type string or int, found bool`},
+		{"name of type int", `x @identity("human") { id @identity_field("id") string
+			login @identity_field("name") int }`,
+			`resource x field login: @identity_field("name") needs a field of type string, found int`},
+		{"created_at of type string", `x @identity("human") { id @identity_field("id") string
+			created @identity_field("created_at") string }`,
+			`resource x field created: @identity_field("created_at") needs a field of type time, found string`},
+		{"enabled of type string", `x @identity("human") { id @identity_field("id") string
+			on @identity_field("enabled") string }`,
+			`resource x field on: @identity_field("enabled") needs a field of type bool, found string`},
+		{"credentials not a list", targets + `x @identity("human") { id @identity_field("id") string
+			key() @identity_field("credentials") y.key }`,
+			`resource x field key: @identity_field("credentials") needs a field of type list of identity resources, found y.key`},
+		{"owner of type dict", `x @identity("credential") { id @identity_field("id") string
+			by @identity_field("owner") dict }`,
+			`resource x field by: @identity_field("owner") needs a field of type string, int, an identity resource or a list of them, found dict`},
+
+		// Rule 5: what a role points at has the kind the role needs.
+		{"credentials pointing at a group", targets + `x @identity("human") { id @identity_field("id") string
+			keys() @identity_field("credentials") []y.group }`,
+			`resource x field keys: @identity_field("credentials") needs resources with @identity("credential"), y.group has @identity("group")`},
+		{"member_of pointing at a credential", targets + `x @identity("human") { id @identity_field("id") string
+			groups() @identity_field("member_of") []y.key }`,
+			`resource x field groups: @identity_field("member_of") needs resources with @identity("group"), y.key has @identity("credential")`},
+		{"member_of pointing at an unannotated resource", targets + `x @identity("human") { id @identity_field("id") string
+			groups() @identity_field("member_of") []y.thing }`,
+			`resource x field groups: @identity_field("member_of") points at y.thing, which has no @identity`},
+		{"members pointing at an unannotated resource", targets + `x @identity("group") { id @identity_field("id") string
+			members() @identity_field("members") []y.thing }`,
+			`resource x field members: @identity_field("members") points at y.thing, which has no @identity`},
+		{"owner pointing at an unannotated resource", targets + `x @identity("credential") { id @identity_field("id") string
+			by() @identity_field("owner") y.thing }`,
+			`resource x field by: @identity_field("owner") points at y.thing, which has no @identity`},
+		{"owner pointing at a credential", targets + `x @identity("credential") { id @identity_field("id") string
+			by() @identity_field("owner") []y.key }`,
+			`resource x field by: @identity_field("owner") points at y.key, a credential`},
+
+		// Rule 6: roles restricted to kinds.
+		{"credentials on a credential", targets + `x @identity("credential") { id @identity_field("id") string
+			keys() @identity_field("credentials") []y.key }`,
+			`resource x: @identity_field("credentials") is only allowed on identities other than credentials, not on @identity("credential") (field keys)`},
+		{"member_of on a credential", targets + `x @identity("credential") { id @identity_field("id") string
+			groups() @identity_field("member_of") []y.group }`,
+			`resource x: @identity_field("member_of") is only allowed on identities other than credentials, not on @identity("credential") (field groups)`},
+		{"expires_at on a human", `x @identity("human") { id @identity_field("id") string
+			until @identity_field("expires_at") time }`,
+			`resource x: @identity_field("expires_at") is only allowed on @identity("credential"), not on @identity("human") (field until)`},
+		{"members on a human", targets + `x @identity("human") { id @identity_field("id") string
+			members() @identity_field("members") []y.group }`,
+			`resource x: @identity_field("members") is only allowed on @identity("group"), not on @identity("human") (field members)`},
+
+		// Rule 7: one lifecycle field; `=` only, and always, on status.
+		{"enabled and status", `x @identity("human") { id @identity_field("id") string
+			on @identity_field("enabled") bool
+			state @identity_field("status=ACTIVE") string }`,
+			`resource x: at most one field may carry enabled, disabled or status, found: on, state`},
+		{"enabled and disabled", `x @identity("human") { id @identity_field("id") string
+			on @identity_field("enabled") bool
+			off @identity_field("disabled") bool }`,
+			`resource x: at most one field may carry enabled, disabled or status, found: off, on`},
+		{"status without a value", `x @identity("human") { id @identity_field("id") string
+			state @identity_field("status") string }`,
+			`resource x field state: @identity_field("status") needs the active value, written status=<active value>`},
+		{"status with an empty value", `x @identity("human") { id @identity_field("id") string
+			state @identity_field("status=") string }`,
+			`resource x field state: @identity_field("status=") needs the active value`},
+		{"a value on another role", `x @identity("human") { id @identity_field("id=x") string }`,
+			`resource x field id: @identity_field("id=x") - only the status role takes a value after '='`},
+
+		// Rule 8: a collection can read the field.
+		{"field with arguments", `x @identity("human") { id @identity_field("id") string
+			login(id) @identity_field("name") string }`,
+			`resource x field login: @identity_field("name") cannot be set on a field with arguments`},
+		{"deprecated field", `x @identity("human") { id @identity_field("id") string
+			login @maturity("deprecated") @identity_field("name") string }`,
+			`resource x field login: @identity_field("name") cannot be set on a deprecated field`},
+
+		// Rule 9: never on a field whose name says it holds a secret.
+		{"secret word", `x @identity("credential") { id @identity_field("id") string
+			keyString @identity_field("name") string }`,
+			`resource x field keyString: @identity_field("name") cannot be set on a field whose name says it holds a secret`},
+		{"secret word in a longer name", `x @identity("credential") { id @identity_field("id") string
+			tokenLastEight @identity_field("name") string }`,
+			`resource x field tokenLastEight: @identity_field("name") cannot be set on a field whose name says it holds a secret`},
+		{"secret whole name", `x @identity("credential") { id @identity_field("id") string
+			key @identity_field("name") string }`,
+			`resource x field key: @identity_field("name") cannot be set on a field whose name says it holds a secret`},
+		{"hint", `x @identity("credential") { id @identity_field("id") string
+			hint @identity_field("name") string }`,
+			`resource x field hint: @identity_field("name") cannot be set on a field whose name says it holds a secret`},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := schemaErr(t, c.src)
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), c.msg)
+		})
+	}
+
+	t.Run("every violation is reported in one run", func(t *testing.T) {
+		err := schemaErr(t, `
+			x @identity("human") { login @identity_field("name") int }
+			y @identity("nope") { id @identity_field("id") string }
+		`)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), `resource x: @identity("human") needs exactly one field`)
+		assert.Contains(t, err.Error(), `resource x field login: @identity_field("name") needs a field of type string`)
+		assert.Contains(t, err.Error(), `resource y: @identity("nope") is not an identity kind`)
+	})
+
+	t.Run("an alias is checked once, under its canonical id", func(t *testing.T) {
+		// Aliases are bound when imports are resolved, so this one goes
+		// through Resolve rather than Parse.
+		ast, err := resolveFixture(t, map[string]string{
+			"providers/demo/resources/demo.lr": `
+option provider = "go.mondoo.com/mql/providers/demo"
+
+alias x.person = x.user
+
+x.user @identity("human") {
+  login @identity_field("name") string
+}
+`,
+		}, "providers/demo/resources/demo.lr")
+		require.NoError(t, err)
+		_, err = Schema(ast)
+		require.Error(t, err)
+		assert.Equal(t, 1, strings.Count(err.Error(), "found none"), err.Error())
+		assert.Contains(t, err.Error(), "resource x.user:")
+	})
+
+	t.Run("a secret-shaped name that cannot hold a value is allowed", func(t *testing.T) {
+		require.NoError(t, schemaErr(t, identityFixture))
+	})
 }

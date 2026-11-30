@@ -136,6 +136,11 @@ type LR struct {
 }
 
 // Resource in LR
+//
+// Identity is the identity kind the resource models, from `@identity("<kind>")`
+// (see resources.IdentityKinds). It is a pointer so that an empty kind is told
+// apart from no annotation, and refused.
+//
 // nolint: govet
 type Resource struct {
 	Comments    []CommentToken `{ @@ }`
@@ -148,6 +153,7 @@ type Resource struct {
 	ReplacedBy  string         ` ( '@' "replaced_by" '(' @String ')' )? `
 	IsGlobal    bool           ` ( '@' @"global" )? `
 	IsRoot      bool           ` ( '@' @"root" )? `
+	Identity    *string        ` ( '@' "identity" '(' @String ')' )? `
 	ListType    *SimplListType `[ '{' [ @@ ]`
 	Body        *ResourceDef   `@@ '}' ]`
 	title       string
@@ -237,14 +243,21 @@ type TypedArg struct {
 }
 
 // Basic field definition of a resource
+//
+// IdentityRole names which identity fact the field holds on a resource with
+// `@identity`, from `@identity_field("<role>")` (see resources.IdentityRoles).
+// It is a pointer so that an empty role is told apart from no annotation, and
+// refused.
+//
 // nolint: govet
 type BasicField struct {
-	ID         string     `@Ident?`
-	Args       *FieldArgs `[ '(' @@ ')' ]`
-	Maturity   string     ` ( '@' "maturity" '(' @String ')' )? `
-	ReplacedBy string     ` ( '@' "replaced_by" '(' @String ')' )? `
-	Type       Type       `[ @@ ]`
-	isEmbedded bool
+	ID           string     `@Ident?`
+	Args         *FieldArgs `[ '(' @@ ')' ]`
+	Maturity     string     ` ( '@' "maturity" '(' @String ')' )? `
+	ReplacedBy   string     ` ( '@' "replaced_by" '(' @String ')' )? `
+	IdentityRole *string    ` ( '@' "identity_field" '(' @String ')' )? `
+	Type         Type       `[ @@ ]`
+	isEmbedded   bool
 }
 
 // Field definition of a embeddable field resource
@@ -645,6 +658,7 @@ func Parse(input string) (*LR, error) {
 	validationErrs = append(validationErrs, res.validateEmbedAmbiguity()...)
 	validationErrs = append(validationErrs, res.validateRootMembers()...)
 	validationErrs = append(validationErrs, res.validateFieldShadowing()...)
+	validationErrs = append(validationErrs, res.validateIdentityFieldPlacement()...)
 
 	if len(validationErrs) > 0 {
 		return res, errors.Join(append([]error{err}, validationErrs...)...)
@@ -747,6 +761,29 @@ func (t *Type) typeName() string {
 	default:
 		return ""
 	}
+}
+
+// validateIdentityFieldPlacement rejects an `@identity_field` that belongs to
+// no field. Annotations are positional, so one written after the type
+// (`id string @identity_field("id")`), after an `init` or after an `embed`
+// does not fail to parse: it opens a new field with no name, and the role
+// would be dropped without a word. It is the one field annotation whose loss
+// changes what a consumer collects, so it is refused here.
+func (lr *LR) validateIdentityFieldPlacement() []error {
+	var errs []error
+	for _, r := range lr.Resources {
+		if r == nil || r.Body == nil {
+			continue
+		}
+		for _, f := range r.Body.Fields {
+			if f.BasicField == nil || f.BasicField.ID != "" || f.BasicField.IdentityRole == nil {
+				continue
+			}
+			errs = append(errs, fmt.Errorf("resource %s: @identity_field(%q) is not attached to a field: it goes after the field's name and before its type, as in `id @identity_field(\"id\") string`, and cannot follow an init or an embed",
+				r.ID, *f.BasicField.IdentityRole))
+		}
+	}
+	return errs
 }
 
 // validateFieldShadowing rejects a resource or alias whose name occupies the

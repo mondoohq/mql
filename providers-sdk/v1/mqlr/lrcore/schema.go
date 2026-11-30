@@ -186,6 +186,10 @@ func Schema(ast *LR) (*resources.Schema, error) {
 		return nil, err
 	}
 
+	if err := validateIdentity(res); err != nil {
+		return nil, err
+	}
+
 	if len(schemaErrs) > 0 {
 		return res, errors.Join(schemaErrs...)
 	}
@@ -253,6 +257,14 @@ func resourceFields(r *Resource, ast *LR) (map[string]*resources.Field, error) {
 			validationErrs = append(validationErrs, verr)
 		}
 		title, desc := extractTitleAndDescription(f.Comments)
+		var identityRole string
+		if f.BasicField.IdentityRole != nil {
+			identityRole = *f.BasicField.IdentityRole
+			if identityRole == "" {
+				validationErrs = append(validationErrs, fmt.Errorf("resource %s field %s: @identity_field needs a role, one of %s",
+					r.ID, f.BasicField.ID, strings.Join(resources.IdentityRoles, ", ")))
+			}
+		}
 		fields[f.BasicField.ID] = &resources.Field{
 			Name:        f.BasicField.ID,
 			Type:        string(f.BasicField.Type.Type(ast)),
@@ -263,6 +275,8 @@ func resourceFields(r *Resource, ast *LR) (map[string]*resources.Field, error) {
 			IsEmbedded:  f.BasicField.isEmbedded,
 			Maturity:    f.BasicField.Maturity,
 			ReplacedBy:  f.BasicField.ReplacedBy,
+			// Validated against the rest of the schema in validateIdentity.
+			IdentityRole: identityRole,
 		}
 	}
 
@@ -301,6 +315,11 @@ func resourceSchema(r *Resource, ast *LR) (*resources.ResourceInfo, error) {
 		Global:      r.IsGlobal,
 		Root:        r.IsRoot,
 		ReplacedBy:  r.ReplacedBy,
+	}
+
+	if r.Identity != nil {
+		// Validated against the rest of the schema in validateIdentity.
+		res.Identity = &resources.Identity{Kind: *r.Identity}
 	}
 
 	if r.ListType != nil {
@@ -447,6 +466,309 @@ func attachAssetToRoots(res *resources.Schema, provider string) {
 			IsImplicitResource: true,
 			Title:              "Asset this root belongs to",
 			Desc:               "Platform, version, identity and labels of the asset this root describes.",
+		}
+	}
+}
+
+// identityMultiRoles are the roles any number of fields of one resource may
+// carry. Every other role is single-valued: at most one field, and exactly one
+// for `id`.
+var identityMultiRoles = []string{
+	resources.IdentityRoleCredentials,
+	resources.IdentityRoleMemberOf,
+	resources.IdentityRoleMembers,
+	resources.IdentityRoleOwner,
+}
+
+// identityLifecycleRoles state whether an identity can authenticate now. They
+// are three spellings of one fact, so a resource carries at most one of them.
+var identityLifecycleRoles = []string{
+	resources.IdentityRoleEnabled,
+	resources.IdentityRoleDisabled,
+	resources.IdentityRoleStatus,
+}
+
+// identityScalarTypes is what each scalar role accepts. An int in `id`,
+// `external_id` or `owner` is read as its decimal string.
+var identityScalarTypes = map[string][]types.Type{
+	resources.IdentityRoleID:         {types.String, types.Int},
+	resources.IdentityRoleName:       {types.String},
+	resources.IdentityRoleEmail:      {types.String},
+	resources.IdentityRoleExternalID: {types.String, types.Int},
+	resources.IdentityRoleEnabled:    {types.Bool},
+	resources.IdentityRoleDisabled:   {types.Bool},
+	resources.IdentityRoleStatus:     {types.String},
+	resources.IdentityRoleCreatedAt:  {types.Time},
+	resources.IdentityRoleLastUsed:   {types.Time},
+	resources.IdentityRoleExpiresAt:  {types.Time},
+}
+
+// secretFieldWords are lower-cased fragments of field names that hold, or
+// partly reveal, a secret value. A field so named never carries an identity
+// role, so a consumer that reads only role fields never reads a secret.
+var secretFieldWords = []string{
+	"secret", "password", "privatekey", "keystring",
+	"tokenprefix", "tokensuffix", "tokenlasteight", "hint",
+}
+
+// secretFieldNames are lower-cased field names that hold a secret value when
+// they are the whole name: `github.deployKey.key`, `oci.identity.apiKey.value`.
+var secretFieldNames = []string{"key", "value", "token"}
+
+// isSecretShapedField reports whether a field's name says it holds a secret
+// value. Only a field that can hold a value is judged: a time, a bool or a
+// resource reference holds no secret whatever it is called, so
+// `passwordLastUsed time` (when a password was last used) and
+// `passwordCredentials []…credential` (the credential resources) stay
+// annotatable while `keyString string` does not.
+func isSecretShapedField(name string, typ types.Type) bool {
+	if !typ.NotSet() && (typ == types.Time || typ == types.Bool || typ.ContainsResource()) {
+		return false
+	}
+	lower := strings.ToLower(name)
+	if slices.Contains(secretFieldNames, lower) {
+		return true
+	}
+	for _, w := range secretFieldWords {
+		if strings.Contains(lower, w) {
+			return true
+		}
+	}
+	return false
+}
+
+// identityListElement returns the element resource of a field type that is a
+// list of resources: `[]x.user`, or a list-type resource such as
+// `microsoft.users`, which counts as a list of its element.
+func identityListElement(res *resources.Schema, typ types.Type) (string, bool) {
+	if typ.NotSet() {
+		return "", false
+	}
+	if typ.IsArray() {
+		child := typ.Child()
+		if child.IsResource() {
+			return child.ResourceName(), true
+		}
+		return "", false
+	}
+	if typ.IsResource() {
+		if ri := res.Resources[typ.ResourceName()]; ri != nil && ri.ListType != "" {
+			if lt := types.Type(ri.ListType); lt.IsResource() {
+				return lt.ResourceName(), true
+			}
+		}
+	}
+	return "", false
+}
+
+// validateIdentity checks every `@identity` and `@identity_field` annotation
+// against the closed kind and role lists and against the schema: each role on
+// a field of the type it needs, every resource a role points at annotated with
+// the kind the role needs, one `id` per identity, and no role on a field that
+// a collection cannot read or that holds a secret. Every violation is its own
+// error, sorted and joined, so one run reports all of them.
+//
+// What is checked is shape, not meaning: a wrong field annotated as `id` with
+// the right type passes. That part is review against the provider's API.
+func validateIdentity(res *resources.Schema) error {
+	var errs []error
+	fail := func(format string, args ...any) {
+		errs = append(errs, fmt.Errorf(format, args...))
+	}
+
+	// An alias shares its target's *ResourceInfo, so each one is checked once,
+	// under its canonical id.
+	seen := map[*resources.ResourceInfo]struct{}{}
+	for _, key := range slices.Sorted(maps.Keys(res.Resources)) {
+		ri := res.Resources[key]
+		if ri == nil {
+			continue
+		}
+		if _, ok := seen[ri]; ok {
+			continue
+		}
+		seen[ri] = struct{}{}
+		name := ri.Id
+		if name == "" {
+			name = key
+		}
+		validateIdentityResource(res, name, ri, fail)
+	}
+
+	slices.SortFunc(errs, func(a, b error) int { return strings.Compare(a.Error(), b.Error()) })
+	return errors.Join(errs...)
+}
+
+func validateIdentityResource(res *resources.Schema, name string, ri *resources.ResourceInfo, fail func(string, ...any)) {
+	annotated := ri.Identity != nil
+	kind := ri.GetIdentity().GetKind()
+	if annotated {
+		if !slices.Contains(resources.IdentityKinds, kind) {
+			fail("resource %s: @identity(%q) is not an identity kind, use one of %s",
+				name, kind, strings.Join(resources.IdentityKinds, ", "))
+		}
+		if ri.IsExtension {
+			fail("resource %s: @identity cannot be set on an extend resource, set it where the resource is defined", name)
+		}
+	}
+
+	byRole := map[string][]string{}
+	for _, fname := range slices.Sorted(maps.Keys(ri.Fields)) {
+		f := ri.Fields[fname]
+		if f == nil || f.IdentityRole == "" {
+			continue
+		}
+		where := "resource " + name + " field " + fname
+		raw := f.IdentityRole
+		if !annotated {
+			fail("%s: @identity_field(%q) is set on a resource without @identity", where, raw)
+			continue
+		}
+
+		role, value := resources.SplitIdentityRole(raw)
+		if !slices.Contains(resources.IdentityRoles, role) {
+			fail("%s: @identity_field(%q) is not an identity role, use one of %s",
+				where, raw, strings.Join(resources.IdentityRoles, ", "))
+			continue
+		}
+		if role == resources.IdentityRoleStatus {
+			if value == "" {
+				fail("%s: @identity_field(%q) needs the active value, written status=<active value>", where, raw)
+			}
+		} else if strings.Contains(raw, "=") {
+			fail("%s: @identity_field(%q) - only the status role takes a value after '='", where, raw)
+		}
+
+		if len(f.Refs) > 0 {
+			fail("%s: @identity_field(%q) cannot be set on a field with arguments, a collection cannot pass them", where, raw)
+		}
+		if f.Maturity == resources.MaturityDeprecated {
+			fail("%s: @identity_field(%q) cannot be set on a deprecated field, set it on the replacement", where, raw)
+		}
+		typ := types.Type(f.Type)
+		if isSecretShapedField(fname, typ) {
+			fail("%s: @identity_field(%q) cannot be set on a field whose name says it holds a secret", where, raw)
+		}
+
+		validateIdentityRoleType(res, where, raw, role, typ, fail)
+		byRole[role] = append(byRole[role], fname)
+	}
+
+	if !annotated {
+		return
+	}
+
+	switch ids := byRole[resources.IdentityRoleID]; len(ids) {
+	case 0:
+		fail("resource %s: @identity(%q) needs exactly one field with @identity_field(%q), found none",
+			name, kind, resources.IdentityRoleID)
+	case 1:
+	default:
+		fail("resource %s: @identity(%q) needs exactly one field with @identity_field(%q), found %d: %s",
+			name, kind, resources.IdentityRoleID, len(ids), strings.Join(ids, ", "))
+	}
+	for _, role := range resources.IdentityRoles {
+		if role == resources.IdentityRoleID || slices.Contains(identityMultiRoles, role) {
+			continue
+		}
+		if fields := byRole[role]; len(fields) > 1 {
+			fail("resource %s: @identity_field(%q) is set on more than one field: %s",
+				name, role, strings.Join(fields, ", "))
+		}
+	}
+
+	var lifecycle []string
+	for _, role := range identityLifecycleRoles {
+		lifecycle = append(lifecycle, byRole[role]...)
+	}
+	if len(lifecycle) > 1 {
+		slices.Sort(lifecycle)
+		fail("resource %s: at most one field may carry enabled, disabled or status, found: %s",
+			name, strings.Join(lifecycle, ", "))
+	}
+
+	onlyOn := func(role string, allowed bool, what string) {
+		if fields := byRole[role]; len(fields) > 0 && !allowed {
+			fail("resource %s: @identity_field(%q) is only allowed on %s, not on @identity(%q) (field %s)",
+				name, role, what, kind, strings.Join(fields, ", "))
+		}
+	}
+	isCredential := kind == resources.IdentityKindCredential
+	onlyOn(resources.IdentityRoleCredentials, !isCredential, "identities other than credentials")
+	onlyOn(resources.IdentityRoleMemberOf, !isCredential, "identities other than credentials")
+	onlyOn(resources.IdentityRoleExpiresAt, isCredential, `@identity("credential")`)
+	onlyOn(resources.IdentityRoleMembers, kind == resources.IdentityKindGroup, `@identity("group")`)
+}
+
+// validateIdentityRoleType checks that a field's type is what its role needs,
+// and that every resource the role points at has the identity kind it needs.
+func validateIdentityRoleType(res *resources.Schema, where string, raw string, role string, typ types.Type, fail func(string, ...any)) {
+	if allowed, ok := identityScalarTypes[role]; ok {
+		if !slices.Contains(allowed, typ) {
+			labels := make([]string, len(allowed))
+			for i, t := range allowed {
+				labels[i] = t.Label()
+			}
+			fail("%s: @identity_field(%q) needs a field of type %s, found %s",
+				where, raw, strings.Join(labels, " or "), typeLabel(string(typ)))
+		}
+		return
+	}
+
+	targetKind := func(resource string) (string, bool) {
+		ri := res.Resources[resource]
+		if ri == nil || ri.Identity == nil {
+			return "", false
+		}
+		return ri.Identity.Kind, true
+	}
+
+	switch role {
+	case resources.IdentityRoleCredentials, resources.IdentityRoleMemberOf, resources.IdentityRoleMembers:
+		elem, ok := identityListElement(res, typ)
+		if !ok {
+			fail("%s: @identity_field(%q) needs a field of type list of identity resources, found %s",
+				where, raw, typeLabel(string(typ)))
+			return
+		}
+		got, ok := targetKind(elem)
+		if !ok {
+			fail("%s: @identity_field(%q) points at %s, which has no @identity", where, raw, elem)
+			return
+		}
+		want := ""
+		switch role {
+		case resources.IdentityRoleCredentials:
+			want = resources.IdentityKindCredential
+		case resources.IdentityRoleMemberOf:
+			want = resources.IdentityKindGroup
+		}
+		if want != "" && got != want {
+			fail("%s: @identity_field(%q) needs resources with @identity(%q), %s has @identity(%q)",
+				where, raw, want, elem, got)
+		}
+
+	case resources.IdentityRoleOwner:
+		elemType := typ
+		if elem, ok := identityListElement(res, typ); ok {
+			elemType = types.Resource(elem)
+		} else if !typ.NotSet() && typ.IsArray() {
+			elemType = typ.Child()
+		}
+		switch {
+		case elemType == types.String || elemType == types.Int:
+		case elemType.IsResource():
+			elem := elemType.ResourceName()
+			got, ok := targetKind(elem)
+			if !ok {
+				fail("%s: @identity_field(%q) points at %s, which has no @identity", where, raw, elem)
+			} else if got == resources.IdentityKindCredential {
+				fail("%s: @identity_field(%q) points at %s, a credential; an owner is the identity a credential belongs to",
+					where, raw, elem)
+			}
+		default:
+			fail("%s: @identity_field(%q) needs a field of type string, int, an identity resource or a list of them, found %s",
+				where, raw, typeLabel(string(typ)))
 		}
 	}
 }

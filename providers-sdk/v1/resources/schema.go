@@ -50,6 +50,7 @@ func cloneField(fv *Field) *Field {
 		IsEmbedded:         fv.IsEmbedded,
 		Maturity:           fv.Maturity,
 		ReplacedBy:         fv.ReplacedBy,
+		IdentityRole:       fv.IdentityRole,
 	}
 	if fv.Refs != nil {
 		f.Refs = make([]string, len(fv.Refs))
@@ -60,6 +61,15 @@ func cloneField(fv *Field) *Field {
 		copy(f.Others, fv.Others)
 	}
 	return f
+}
+
+// cloneIdentity copies an identity annotation, so a merged schema never shares
+// a protobuf message with the per-provider schema it was built from.
+func cloneIdentity(id *Identity) *Identity {
+	if id == nil {
+		return nil
+	}
+	return &Identity{Kind: id.Kind}
 }
 
 // Add another schema and return yourself. other may be nil.
@@ -119,6 +129,9 @@ func (s *Schema) Add(other ResourcesSchema) ResourcesSchema {
 			if v.ReplacedBy != "" {
 				existing.ReplacedBy = v.ReplacedBy
 			}
+			if v.Identity != nil {
+				existing.Identity = cloneIdentity(v.Identity)
+			}
 			// Reachability without a root is a property of the resource, not of
 			// which schema happened to be merged last, so one contributor
 			// claiming it is enough. Dropping it here made `asset` - which os
@@ -169,6 +182,9 @@ func (s *Schema) Add(other ResourcesSchema) ResourcesSchema {
 				// And so does the replacement pointer, which is what a
 				// deprecation notice is rendered from (ADR 040).
 				ReplacedBy: v.ReplacedBy,
+				// And so does the identity kind, which consumers read off the
+				// merged schema to know which resources model identities.
+				Identity: cloneIdentity(v.Identity),
 			}
 			for k, v := range v.Fields {
 				ri.Fields[k] = cloneField(v)

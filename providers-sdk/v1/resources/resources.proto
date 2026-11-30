@@ -121,6 +121,23 @@ message ResourceInfo {
   // how this resource resolves, and every migration that has to transform
   // rather than redirect is a lens in Go, not this field.
   string replaced_by = 35;
+
+  // The identity this resource models, when it models one: an account, a
+  // role, a group, a workload identity, a credential or an integration. Set
+  // from `@identity("<kind>")` in the schema and absent on every other
+  // resource. Which fields hold the identity's facts is Field.identity_role.
+  // Build-time metadata only: it changes nothing about how the resource
+  // resolves.
+  Identity identity = 36;
+}
+
+// Identity describes what kind of identity a resource models.
+message Identity {
+  // One of the closed list in identity.go (IdentityKinds): human,
+  // service-account, role, group, workload, credential, integration. The kind
+  // is the resource's modeled kind; a resource that holds several kinds per
+  // instance is refined by its field values, never by this annotation.
+  string kind = 1;
 }
 
 message Field {
@@ -151,4 +168,11 @@ message Field {
   // (ADR 040). Holds the full schema path of the replacement, e.g.
   // `os.base.hostname`. See ResourceInfo.replaced_by.
   string replaced_by = 31;
+
+  // Which identity fact this field holds, on a resource with an identity
+  // (ResourceInfo.identity). Set from `@identity_field("<role>")` and absent
+  // on every other field. One of the closed list in identity.go
+  // (IdentityRoles); the `status` role carries its active value after an
+  // `=`, as in `status=ACTIVE`, so a consumer splits at the first `=`.
+  string identity_role = 32;
 }

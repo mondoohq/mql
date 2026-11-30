@@ -133,6 +133,7 @@ func diffResource(before *resources.ResourceInfo, after *resources.ResourceInfo,
 	if before.ReplacedBy != after.ReplacedBy {
 		add(ChangeAdditive, name, "replacement changed from %q to %q", before.ReplacedBy, after.ReplacedBy)
 	}
+	diffIdentity(name, "identity kind", before.GetIdentity().GetKind(), after.GetIdentity().GetKind(), add)
 
 	diffInit(before.Init, after.Init, name, add)
 
@@ -172,12 +173,29 @@ func diffResource(before *resources.ResourceInfo, after *resources.ResourceInfo,
 		if bf.ReplacedBy != af.ReplacedBy {
 			add(ChangeAdditive, path, "replacement changed from %q to %q", bf.ReplacedBy, af.ReplacedBy)
 		}
+		diffIdentity(path, "identity role", bf.IdentityRole, af.IdentityRole, add)
 	}
 
 	for _, fname := range sortedKeys(after.Fields) {
 		if _, ok := before.Fields[fname]; !ok {
 			add(ChangeAdditive, name+"."+fname, "field added")
 		}
+	}
+}
+
+// diffIdentity classifies a change to an identity kind or role. Adding one is
+// additive. Removing or changing one is breaking: a consumer that collects
+// identities by kind or role loses the fact with no error, the same way a
+// removed field breaks a query.
+func diffIdentity(path string, what string, before string, after string, add addFunc) {
+	switch {
+	case before == after:
+	case before == "":
+		add(ChangeAdditive, path, "%s %q added", what, after)
+	case after == "":
+		add(ChangeBreaking, path, "%s %q removed", what, before)
+	default:
+		add(ChangeBreaking, path, "%s changed from %q to %q", what, before, after)
 	}
 }
 

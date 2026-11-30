@@ -242,3 +242,50 @@ func TestDiffIsStableAndNilSafe(t *testing.T) {
 	assert.Equal(t, "aws.s3.bucket.a", first[0].Path)
 	assert.Equal(t, "aws.s3.bucket.z", first[1].Path)
 }
+
+// Synthetic: identity annotations in the change report; no target showed this.
+// Adding a kind or role only tells consumers more. Removing or changing one
+// takes a fact away from a consumer that collects by it, with no error, so it
+// is breaking like a removed field.
+func TestDiffClassifiesIdentityAnnotations(t *testing.T) {
+	user := func(kind string, role string) *resources.ResourceInfo {
+		ri := &resources.ResourceInfo{Id: "x.user", Name: "x.user", Fields: map[string]*resources.Field{
+			"id": {Name: "id", Type: string(types.String), IdentityRole: role},
+		}}
+		if kind != "" {
+			ri.Identity = &resources.Identity{Kind: kind}
+		}
+		return ri
+	}
+	diff := func(before, after *resources.ResourceInfo) []Change {
+		return DiffSchemas(schemaWith(before), schemaWith(after))
+	}
+
+	cases := []struct {
+		name   string
+		before *resources.ResourceInfo
+		after  *resources.ResourceInfo
+		path   string
+		kind   ChangeKind
+		detail string
+	}{
+		{"kind added", user("", ""), user("human", ""), "x.user", ChangeAdditive, `identity kind "human" added`},
+		{"kind removed", user("human", ""), user("", ""), "x.user", ChangeBreaking, `identity kind "human" removed`},
+		{"kind changed", user("human", ""), user("service-account", ""), "x.user", ChangeBreaking, `identity kind changed from "human" to "service-account"`},
+		{"role added", user("human", ""), user("human", "id"), "x.user.id", ChangeAdditive, `identity role "id" added`},
+		{"role removed", user("human", "id"), user("human", ""), "x.user.id", ChangeBreaking, `identity role "id" removed`},
+		{"role changed", user("human", "status=ACTIVE"), user("human", "status=active"), "x.user.id", ChangeBreaking, `identity role changed from "status=ACTIVE" to "status=active"`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			changes := detailsFor(t, diff(c.before, c.after), c.path)
+			require.Len(t, changes, 1)
+			assert.Equal(t, c.kind, changes[0].Kind)
+			assert.Equal(t, c.detail, changes[0].Detail)
+		})
+	}
+
+	t.Run("unchanged annotations report nothing", func(t *testing.T) {
+		assert.Empty(t, diff(user("human", "id"), user("human", "id")))
+	})
+}

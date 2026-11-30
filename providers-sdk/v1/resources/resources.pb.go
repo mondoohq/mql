@@ -375,7 +375,14 @@ type ResourceInfo struct {
 	// their query is compiled with. A pointer only: it changes nothing about
 	// how this resource resolves, and every migration that has to transform
 	// rather than redirect is a lens in Go, not this field.
-	ReplacedBy    string `protobuf:"bytes,35,opt,name=replaced_by,json=replacedBy,proto3" json:"replaced_by,omitempty"`
+	ReplacedBy string `protobuf:"bytes,35,opt,name=replaced_by,json=replacedBy,proto3" json:"replaced_by,omitempty"`
+	// The identity this resource models, when it models one: an account, a
+	// role, a group, a workload identity, a credential or an integration. Set
+	// from `@identity("<kind>")` in the schema and absent on every other
+	// resource. Which fields hold the identity's facts is Field.identity_role.
+	// Build-time metadata only: it changes nothing about how the resource
+	// resolves.
+	Identity      *Identity `protobuf:"bytes,36,opt,name=identity,proto3" json:"identity,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -536,6 +543,62 @@ func (x *ResourceInfo) GetReplacedBy() string {
 	return ""
 }
 
+func (x *ResourceInfo) GetIdentity() *Identity {
+	if x != nil {
+		return x.Identity
+	}
+	return nil
+}
+
+// Identity describes what kind of identity a resource models.
+type Identity struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// One of the closed list in identity.go (IdentityKinds): human,
+	// service-account, role, group, workload, credential, integration. The kind
+	// is the resource's modeled kind; a resource that holds several kinds per
+	// instance is refined by its field values, never by this annotation.
+	Kind          string `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Identity) Reset() {
+	*x = Identity{}
+	mi := &file_resources_proto_msgTypes[6]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Identity) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Identity) ProtoMessage() {}
+
+func (x *Identity) ProtoReflect() protoreflect.Message {
+	mi := &file_resources_proto_msgTypes[6]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Identity.ProtoReflect.Descriptor instead.
+func (*Identity) Descriptor() ([]byte, []int) {
+	return file_resources_proto_rawDescGZIP(), []int{6}
+}
+
+func (x *Identity) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
 type Field struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	Name               string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
@@ -559,14 +622,20 @@ type Field struct {
 	// Where this field moved to, when it is deprecated in favor of another one
 	// (ADR 040). Holds the full schema path of the replacement, e.g.
 	// `os.base.hostname`. See ResourceInfo.replaced_by.
-	ReplacedBy    string `protobuf:"bytes,31,opt,name=replaced_by,json=replacedBy,proto3" json:"replaced_by,omitempty"`
+	ReplacedBy string `protobuf:"bytes,31,opt,name=replaced_by,json=replacedBy,proto3" json:"replaced_by,omitempty"`
+	// Which identity fact this field holds, on a resource with an identity
+	// (ResourceInfo.identity). Set from `@identity_field("<role>")` and absent
+	// on every other field. One of the closed list in identity.go
+	// (IdentityRoles); the `status` role carries its active value after an
+	// `=`, as in `status=ACTIVE`, so a consumer splits at the first `=`.
+	IdentityRole  string `protobuf:"bytes,32,opt,name=identity_role,json=identityRole,proto3" json:"identity_role,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Field) Reset() {
 	*x = Field{}
-	mi := &file_resources_proto_msgTypes[6]
+	mi := &file_resources_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -578,7 +647,7 @@ func (x *Field) String() string {
 func (*Field) ProtoMessage() {}
 
 func (x *Field) ProtoReflect() protoreflect.Message {
-	mi := &file_resources_proto_msgTypes[6]
+	mi := &file_resources_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -591,7 +660,7 @@ func (x *Field) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Field.ProtoReflect.Descriptor instead.
 func (*Field) Descriptor() ([]byte, []int) {
-	return file_resources_proto_rawDescGZIP(), []int{6}
+	return file_resources_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Field) GetName() string {
@@ -692,6 +761,13 @@ func (x *Field) GetReplacedBy() string {
 	return ""
 }
 
+func (x *Field) GetIdentityRole() string {
+	if x != nil {
+		return x.IdentityRole
+	}
+	return ""
+}
+
 var File_resources_proto protoreflect.FileDescriptor
 
 const file_resources_proto_rawDesc = "" +
@@ -726,7 +802,7 @@ const file_resources_proto_rawDesc = "" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x1a\n" +
 	"\boptional\x18\x03 \x01(\bR\boptional\"6\n" +
 	"\x04Init\x12.\n" +
-	"\x04args\x18\x01 \x03(\v2\x1a.mondoo.resources.TypedArgR\x04args\"\xb9\x05\n" +
+	"\x04args\x18\x01 \x03(\v2\x1a.mondoo.resources.TypedArgR\x04args\"\xf1\x05\n" +
 	"\fResourceInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12B\n" +
@@ -746,10 +822,13 @@ const file_resources_proto_rawDesc = "" +
 	"\x06global\x18! \x01(\bR\x06global\x12\x12\n" +
 	"\x04root\x18\" \x01(\bR\x04root\x12\x1f\n" +
 	"\vreplaced_by\x18# \x01(\tR\n" +
-	"replacedBy\x1aR\n" +
+	"replacedBy\x126\n" +
+	"\bidentity\x18$ \x01(\v2\x1a.mondoo.resources.IdentityR\bidentity\x1aR\n" +
 	"\vFieldsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12-\n" +
-	"\x05value\x18\x02 \x01(\v2\x17.mondoo.resources.FieldR\x05value:\x028\x01J\x04\b\x19\x10\x1aR\x12min_mondoo_version\"\xd8\x03\n" +
+	"\x05value\x18\x02 \x01(\v2\x17.mondoo.resources.FieldR\x05value:\x028\x01J\x04\b\x19\x10\x1aR\x12min_mondoo_version\"\x1e\n" +
+	"\bIdentity\x12\x12\n" +
+	"\x04kind\x18\x01 \x01(\tR\x04kind\"\xfd\x03\n" +
 	"\x05Field\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12!\n" +
@@ -767,7 +846,8 @@ const file_resources_proto_rawDesc = "" +
 	"\bmaturity\x18\x1a \x01(\tR\bmaturity\x12/\n" +
 	"\x06others\x18\x1d \x03(\v2\x17.mondoo.resources.FieldR\x06others\x12\x1f\n" +
 	"\vreplaced_by\x18\x1f \x01(\tR\n" +
-	"replacedByJ\x04\b\x17\x10\x18R\x12min_mondoo_versionB.Z,go.mondoo.com/mql/providers-sdk/v1/resourcesb\x06proto3"
+	"replacedBy\x12#\n" +
+	"\ridentity_role\x18  \x01(\tR\fidentityRoleJ\x04\b\x17\x10\x18R\x12min_mondoo_versionB.Z,go.mondoo.com/mql/providers-sdk/v1/resourcesb\x06proto3"
 
 var (
 	file_resources_proto_rawDescOnce sync.Once
@@ -781,7 +861,7 @@ func file_resources_proto_rawDescGZIP() []byte {
 	return file_resources_proto_rawDescData
 }
 
-var file_resources_proto_msgTypes = make([]protoimpl.MessageInfo, 12)
+var file_resources_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_resources_proto_goTypes = []any{
 	(*Schema)(nil),       // 0: mondoo.resources.Schema
 	(*ProviderInfo)(nil), // 1: mondoo.resources.ProviderInfo
@@ -789,31 +869,33 @@ var file_resources_proto_goTypes = []any{
 	(*TypedArg)(nil),     // 3: mondoo.resources.TypedArg
 	(*Init)(nil),         // 4: mondoo.resources.Init
 	(*ResourceInfo)(nil), // 5: mondoo.resources.ResourceInfo
-	(*Field)(nil),        // 6: mondoo.resources.Field
-	nil,                  // 7: mondoo.resources.Schema.ResourcesEntry
-	nil,                  // 8: mondoo.resources.Schema.DependenciesEntry
-	nil,                  // 9: mondoo.resources.Schema.ProviderVersionsEntry
-	nil,                  // 10: mondoo.resources.Schema.ProviderRootsEntry
-	nil,                  // 11: mondoo.resources.ResourceInfo.FieldsEntry
+	(*Identity)(nil),     // 6: mondoo.resources.Identity
+	(*Field)(nil),        // 7: mondoo.resources.Field
+	nil,                  // 8: mondoo.resources.Schema.ResourcesEntry
+	nil,                  // 9: mondoo.resources.Schema.DependenciesEntry
+	nil,                  // 10: mondoo.resources.Schema.ProviderVersionsEntry
+	nil,                  // 11: mondoo.resources.Schema.ProviderRootsEntry
+	nil,                  // 12: mondoo.resources.ResourceInfo.FieldsEntry
 }
 var file_resources_proto_depIdxs = []int32{
-	7,  // 0: mondoo.resources.Schema.resources:type_name -> mondoo.resources.Schema.ResourcesEntry
-	8,  // 1: mondoo.resources.Schema.dependencies:type_name -> mondoo.resources.Schema.DependenciesEntry
-	9,  // 2: mondoo.resources.Schema.provider_versions:type_name -> mondoo.resources.Schema.ProviderVersionsEntry
-	10, // 3: mondoo.resources.Schema.provider_roots:type_name -> mondoo.resources.Schema.ProviderRootsEntry
+	8,  // 0: mondoo.resources.Schema.resources:type_name -> mondoo.resources.Schema.ResourcesEntry
+	9,  // 1: mondoo.resources.Schema.dependencies:type_name -> mondoo.resources.Schema.DependenciesEntry
+	10, // 2: mondoo.resources.Schema.provider_versions:type_name -> mondoo.resources.Schema.ProviderVersionsEntry
+	11, // 3: mondoo.resources.Schema.provider_roots:type_name -> mondoo.resources.Schema.ProviderRootsEntry
 	3,  // 4: mondoo.resources.Init.args:type_name -> mondoo.resources.TypedArg
-	11, // 5: mondoo.resources.ResourceInfo.fields:type_name -> mondoo.resources.ResourceInfo.FieldsEntry
+	12, // 5: mondoo.resources.ResourceInfo.fields:type_name -> mondoo.resources.ResourceInfo.FieldsEntry
 	4,  // 6: mondoo.resources.ResourceInfo.init:type_name -> mondoo.resources.Init
 	5,  // 7: mondoo.resources.ResourceInfo.others:type_name -> mondoo.resources.ResourceInfo
-	6,  // 8: mondoo.resources.Field.others:type_name -> mondoo.resources.Field
-	5,  // 9: mondoo.resources.Schema.ResourcesEntry.value:type_name -> mondoo.resources.ResourceInfo
-	1,  // 10: mondoo.resources.Schema.DependenciesEntry.value:type_name -> mondoo.resources.ProviderInfo
-	6,  // 11: mondoo.resources.ResourceInfo.FieldsEntry.value:type_name -> mondoo.resources.Field
-	12, // [12:12] is the sub-list for method output_type
-	12, // [12:12] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	6,  // 8: mondoo.resources.ResourceInfo.identity:type_name -> mondoo.resources.Identity
+	7,  // 9: mondoo.resources.Field.others:type_name -> mondoo.resources.Field
+	5,  // 10: mondoo.resources.Schema.ResourcesEntry.value:type_name -> mondoo.resources.ResourceInfo
+	1,  // 11: mondoo.resources.Schema.DependenciesEntry.value:type_name -> mondoo.resources.ProviderInfo
+	7,  // 12: mondoo.resources.ResourceInfo.FieldsEntry.value:type_name -> mondoo.resources.Field
+	13, // [13:13] is the sub-list for method output_type
+	13, // [13:13] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_resources_proto_init() }
@@ -827,7 +909,7 @@ func file_resources_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_resources_proto_rawDesc), len(file_resources_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   12,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

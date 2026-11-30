@@ -177,3 +177,57 @@ func TestAggregationKeepsRootMetadata(t *testing.T) {
 		assert.Equal(t, "os.any", aggregate.AllProviderRoots()["os"])
 	})
 }
+
+// Synthetic: identity annotations on a fresh insert and on a merge into an
+// existing resource; no target showed this. Both members are copied by name in
+// Add and cloneField, so a member missed there is dropped from the merged
+// schema without an error.
+func TestAddKeepsIdentityAnnotations(t *testing.T) {
+	user := func() *Schema {
+		return &Schema{Resources: map[string]*ResourceInfo{
+			"x.user": {
+				Id: "x.user", Name: "x.user", Provider: "x",
+				Identity: &Identity{Kind: IdentityKindHuman},
+				Fields: map[string]*Field{
+					"id":    {Name: "id", Type: "\a", Provider: "x", IdentityRole: IdentityRoleID},
+					"state": {Name: "state", Type: "\a", Provider: "x", IdentityRole: "status=ACTIVE"},
+				},
+			},
+		}}
+	}
+
+	t.Run("fresh insert", func(t *testing.T) {
+		src := user()
+		aggregate := &Schema{Resources: map[string]*ResourceInfo{}}
+		aggregate.Add(src)
+
+		ri := aggregate.Lookup("x.user")
+		require.NotNil(t, ri)
+		require.NotNil(t, ri.GetIdentity())
+		assert.Equal(t, IdentityKindHuman, ri.GetIdentity().GetKind())
+		assert.Equal(t, IdentityRoleID, ri.Fields["id"].GetIdentityRole())
+		assert.Equal(t, "status=ACTIVE", ri.Fields["state"].GetIdentityRole())
+		assert.NotSame(t, src.Resources["x.user"].Identity, ri.Identity,
+			"the merged schema must not share the annotation with its source")
+	})
+
+	t.Run("merge into an existing extension", func(t *testing.T) {
+		aggregate := &Schema{Resources: map[string]*ResourceInfo{
+			"x.user": {Id: "x.user", Name: "x.user", IsExtension: true, Fields: map[string]*Field{}},
+		}}
+		aggregate.Add(user())
+
+		ri := aggregate.Lookup("x.user")
+		require.NotNil(t, ri.GetIdentity())
+		assert.Equal(t, IdentityKindHuman, ri.GetIdentity().GetKind())
+		assert.Equal(t, IdentityRoleID, ri.Fields["id"].GetIdentityRole())
+	})
+
+	t.Run("a resource without an identity keeps none", func(t *testing.T) {
+		aggregate := &Schema{Resources: map[string]*ResourceInfo{}}
+		aggregate.Add(&Schema{Resources: map[string]*ResourceInfo{
+			"x.bucket": {Id: "x.bucket", Name: "x.bucket", Provider: "x"},
+		}})
+		assert.Nil(t, aggregate.Lookup("x.bucket").GetIdentity())
+	})
+}
