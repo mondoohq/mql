@@ -4,6 +4,7 @@
 package discovery
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -477,4 +478,107 @@ func TestAssetExplorerDiscoverChildrenHonorsPresetIdentity(t *testing.T) {
 	assert.True(t, e.hasPlatformID([]string{idA}), "preset ids feed the dedup index")
 	assert.True(t, e.hasPlatformID([]string{idB}))
 	assert.Len(t, e.allAssets, 3, "the gateway and its two children")
+}
+
+// Connecting waits for the provider. While it does, the explorer has to stay
+// usable: assets that finished scanning close, and the explorer answers.
+func TestAssetExplorerConnectsOutsideTheLock(t *testing.T) {
+	connected := func(name string) *AssetWithRuntime {
+		return &AssetWithRuntime{
+			Asset:   &inventory.Asset{Name: name},
+			Runtime: &providers.Runtime{Provider: &providers.ConnectedProvider{}},
+		}
+	}
+
+	t.Run("the explorer answers while an asset connects", func(t *testing.T) {
+		slow := &TrackedAsset{Asset: &inventory.Asset{Name: "slow to connect"}, State: AssetDiscovered}
+		done := &TrackedAsset{Asset: &inventory.Asset{Name: "done"}, State: AssetConnected, Runtime: &providers.Runtime{}}
+		e := newTestExplorer(slow, done)
+		e.closeRuntime = func(*providers.Runtime) {}
+		connecting, release := make(chan struct{}), make(chan struct{})
+		e.createRuntime = func(a *inventory.Asset) (*AssetWithRuntime, error) {
+			close(connecting)
+			<-release
+			return connected(a.Name), nil
+		}
+
+		result := make(chan error, 1)
+		go func() {
+			_, err := e.Connect(slow)
+			result <- err
+		}()
+		<-connecting
+
+		answered := make(chan []*TrackedAsset, 1)
+		go func() {
+			if err := e.CloseAsset(done); err != nil {
+				t.Error(err)
+			}
+			answered <- e.Connected()
+		}()
+		select {
+		case got := <-answered:
+			assert.Empty(t, got, "done is closed, slow is not connected yet")
+		case <-time.After(5 * time.Second):
+			t.Fatal("the explorer is locked while an asset connects")
+		}
+
+		_, err := e.Connect(slow)
+		assert.ErrorContains(t, err, "already being connected", "no second runtime for the same asset")
+
+		close(release)
+		require.NoError(t, <-result)
+		assert.Equal(t, AssetConnected, slow.State)
+		assert.NotNil(t, slow.Runtime)
+	})
+
+	t.Run("Shutdown while an asset connects closes what it connected to", func(t *testing.T) {
+		slow := &TrackedAsset{Asset: &inventory.Asset{Name: "slow to connect"}, State: AssetDiscovered}
+		e := newTestExplorer(slow)
+		var closed []*providers.Runtime
+		e.closeRuntime = func(r *providers.Runtime) { closed = append(closed, r) }
+		connecting, release := make(chan struct{}), make(chan struct{})
+		made := connected("slow to connect")
+		e.createRuntime = func(*inventory.Asset) (*AssetWithRuntime, error) {
+			close(connecting)
+			<-release
+			return made, nil
+		}
+
+		result := make(chan error, 1)
+		go func() {
+			_, err := e.Connect(slow)
+			result <- err
+		}()
+		<-connecting
+		e.Shutdown()
+		close(release)
+
+		assert.ErrorContains(t, <-result, "closed while it connected")
+		assert.Equal(t, AssetClosed, slow.State)
+		assert.Nil(t, slow.Runtime)
+		assert.Equal(t, []*providers.Runtime{made.Runtime}, closed)
+	})
+
+	t.Run("a connect that fails leaves the asset to connect again", func(t *testing.T) {
+		flaky := &TrackedAsset{Asset: &inventory.Asset{Name: "flaky"}, State: AssetDiscovered}
+		e := newTestExplorer(flaky)
+		fail := true
+		e.createRuntime = func(a *inventory.Asset) (*AssetWithRuntime, error) {
+			if fail {
+				return nil, errors.New("connection refused")
+			}
+			return connected(a.Name), nil
+		}
+
+		_, err := e.Connect(flaky)
+		assert.ErrorContains(t, err, "connection refused")
+		assert.Equal(t, AssetDiscovered, flaky.State)
+		assert.Len(t, e.Errors(), 1)
+
+		fail = false
+		_, err = e.Connect(flaky)
+		require.NoError(t, err)
+		assert.Equal(t, AssetConnected, flaky.State)
+	})
 }
