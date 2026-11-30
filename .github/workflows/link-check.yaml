@@ -68,7 +68,8 @@ jobs:
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           lycheeVersion: "v0.22.0"
-          # Unquoted on purpose: lychee takes one argument per file. The value
-          # holds only [A-Za-z0-9._/-] names with a ./ prefix, or the quoted
-          # glob, and action inputs are not run through a shell.
+          # lychee-action runs `eval lychee ... ${ARGS}`, so this value IS
+          # parsed by a shell: that is why the glob is quoted, and why the step
+          # above passes only [A-Za-z0-9._/-] names (no shell metacharacters)
+          # with a ./ prefix. Unquoted on purpose: one argument per file.
           args: --config lychee.toml ${{ steps.pick.outputs.args }}
