@@ -91,3 +91,28 @@ func TestGlueTablesForbiddenUnderFlag(t *testing.T) {
 	assert.Equal(t, []string{"glue:GetTables"}, llx.ErrorDetailOf(err).Permissions)
 	assert.Same(t, boom, glueTablesError(boom))
 }
+
+func TestGlueCredentialBrokerArgs(t *testing.T) {
+	// Synthetic: a connection that gets OAuth tokens through an AgentCore credential provider.
+	providerArn := "arn:aws:bedrock-agentcore:us-east-1:123456789012:token-vault/default/oauth2credentialprovider/sf"
+	args, gotArn := glueCredentialBrokerArgs(&glue_types.AuthenticationConfiguration{
+		CredentialBrokerProperties: &glue_types.CredentialBrokerProperties{
+			CredentialProviderArn: aws.String(providerArn),
+			OAuth2GrantType:       glue_types.OAuth2GrantTypeClientCredentials,
+			Scopes:                []string{"api"},
+		},
+	})
+	assert.Equal(t, providerArn, gotArn)
+	assert.Equal(t, "CLIENT_CREDENTIALS", args["credentialBrokerGrantType"].Value)
+	assert.Equal(t, []any{"api"}, args["credentialBrokerScopes"].Value)
+
+	// Synthetic: OAuth2 authentication without a credential broker.
+	args, gotArn = glueCredentialBrokerArgs(&glue_types.AuthenticationConfiguration{AuthenticationType: glue_types.AuthenticationTypeOauth2})
+	assert.Empty(t, gotArn)
+	assert.Nil(t, args["credentialBrokerGrantType"].Value)
+	assert.Nil(t, args["credentialBrokerScopes"].Value)
+
+	// Synthetic: no authentication configuration.
+	_, gotArn = glueCredentialBrokerArgs(nil)
+	assert.Empty(t, gotArn)
+}

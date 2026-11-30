@@ -74,6 +74,18 @@ func (a *mqlAwsBackupVault) mpaApprovalTeamArn() (string, error) {
 	return *detail.MpaApprovalTeamArn, nil
 }
 
+func (a *mqlAwsBackupVault) applianceArn() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if detail == nil || detail.ApplianceArn == nil {
+		a.ApplianceArn.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *detail.ApplianceArn, nil
+}
+
 func (a *mqlAwsBackupVault) mpaSessionArn() (string, error) {
 	detail, err := a.fetchDetail()
 	if err != nil {
