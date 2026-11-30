@@ -6,6 +6,7 @@
 package windows
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -102,17 +103,40 @@ func TestNativeSecpolMatchesSecedit(t *testing.T) {
 		k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`, registry.QUERY_VALUE|registry.SET_VALUE)
 		require.NoError(t, err)
 		t.Cleanup(func() { k.Close() })
-		before, _, err := k.GetStringValue("LegalNoticeText")
-		if err != nil {
-			t.Skipf("LegalNoticeText is not a string value that can be restored: %v", err)
-		}
-		t.Cleanup(func() { assert.NoError(t, k.SetStringValue("LegalNoticeText", before)) })
+		t.Cleanup(restoreRegistryValue(t, k, "LegalNoticeText"))
 		require.NoError(t, k.SetStringValue("LegalNoticeText", "Authorized use only\r\nContact: helpdesk, or the owner\r\n\r\nDisconnect now\r\n"))
 
 		want := seceditExport(t)
 		require.Contains(t, want, `LegalNoticeText=7,Authorized use only,Contact: helpdesk"," or the owner,,Disconnect now,`, "secedit did not export the notice as expected")
 		assertNativeMatchesSecedit(t, want)
 	})
+}
+
+// restoreRegistryValue returns a function that puts a string or multi-string
+// value back as it is now, or deletes it if it does not exist now. It fails
+// the test for any other type, before the test changes the value.
+func restoreRegistryValue(t *testing.T, k registry.Key, name string) func() {
+	t.Helper()
+	_, typ, err := k.GetValue(name, nil)
+	if errors.Is(err, registry.ErrNotExist) {
+		return func() { assert.NoError(t, k.DeleteValue(name)) }
+	}
+	require.NoError(t, err)
+	switch typ {
+	case registry.SZ, registry.EXPAND_SZ:
+		before, _, err := k.GetStringValue(name)
+		require.NoError(t, err)
+		if typ == registry.EXPAND_SZ {
+			return func() { assert.NoError(t, k.SetExpandStringValue(name, before)) }
+		}
+		return func() { assert.NoError(t, k.SetStringValue(name, before)) }
+	case registry.MULTI_SZ:
+		before, _, err := k.GetStringsValue(name)
+		require.NoError(t, err)
+		return func() { assert.NoError(t, k.SetStringsValue(name, before)) }
+	}
+	require.Failf(t, "cannot restore the registry value", "%s has type %d", name, typ)
+	return nil
 }
 
 // seceditExport returns `secedit /export` of this machine's policy.
