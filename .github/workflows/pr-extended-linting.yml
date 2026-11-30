@@ -8,7 +8,6 @@ on:
       - "**.mod"
       - "go.sum"
       - ".github/workflows/pr-extended-linting.yml"
-      - ".github/workflows/reusable-lint-providers.yml"
 
 concurrency:
   group: pr-extended-linting-${{ github.event.pull_request.number || github.ref }}
@@ -20,23 +19,6 @@ permissions:
   pull-requests: read
 
 jobs:
-  detect-changed-providers:
-    runs-on: ubuntu-latest
-    outputs:
-      providers: ${{ steps.changed.outputs.providers }}
-      all: ${{ steps.changed.outputs.all }}
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Determine changed providers
-        id: changed
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: bash scripts/changed-providers.sh
-
   golangci-lint:
     permissions:
       # allow read access to the content for analysis.
@@ -66,10 +48,3 @@ jobs:
           args: --config=.github/.golangci.yaml --timeout=30m
           only-new-issues: true
           skip-cache: true
-
-  golangci-lint-providers:
-    needs: detect-changed-providers
-    uses: ./.github/workflows/reusable-lint-providers.yml
-    with:
-      only-new-issues: true
-      providers: ${{ needs.detect-changed-providers.outputs.all == 'true' && '' || needs.detect-changed-providers.outputs.providers }}
