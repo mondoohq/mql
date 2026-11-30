@@ -20,10 +20,11 @@ import (
 	"go.mondoo.com/mql/sbom/generator"
 )
 
-// The tests download the official schemas. Each URL names a commit, so the
-// schema that a test reads changes only when this file changes.
+// The tests download the official schemas. The CycloneDX schemas come from
+// cyclonedx.org, where the project publishes them, so the tests follow each
+// update. The SPDX URL names a commit.
 const (
-	cycloneDXSchemaURL = "https://raw.githubusercontent.com/CycloneDX/specification/4b3f59453366e27c8073fd24e98bf21ef8892c8e/schema/"
+	cycloneDXSchemaURL = "https://cyclonedx.org/schema/"
 	spdxSchemaURL      = "https://raw.githubusercontent.com/spdx/spdx-spec/6f2cb47d13db19b12c23885573b22ef32ec1ada5/schemas/spdx-schema.json"
 )
 
@@ -157,8 +158,8 @@ func TestCycloneDXIsSchemaValid(t *testing.T) {
 
 // TestSPDXLicenseIDListMatchesSchema compares spdx_license_ids.txt with the
 // enum of spdx.schema.json, the list that the CycloneDX schema accepts in
-// license.id. When cycloneDXSchemaURL moves to a newer schema, this test fails
-// until the file has the same identifiers.
+// license.id. When CycloneDX publishes a new list, this test fails until the
+// file has the same identifiers.
 func TestSPDXLicenseIDListMatchesSchema(t *testing.T) {
 	var schema struct {
 		Enum []string `json:"enum"`

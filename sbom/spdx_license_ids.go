@@ -11,9 +11,9 @@ import (
 
 // spdxLicenseIDList holds the identifiers that CycloneDX accepts in license.id,
 // one on each line. It is the enum of spdx.schema.json in the CycloneDX 1.7
-// specification (SPDX license list 3.27.0). To update it, run:
+// specification (SPDX license list 3.29.0). To update it, run:
 //
-//	curl -sL https://raw.githubusercontent.com/CycloneDX/specification/1.7/schema/spdx.schema.json | jq -r '.enum[]' > spdx_license_ids.txt
+//	curl -sL https://cyclonedx.org/schema/spdx.schema.json | jq -r '.enum[]' > spdx_license_ids.txt
 //
 //go:embed spdx_license_ids.txt
 var spdxLicenseIDList string
