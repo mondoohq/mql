@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -152,6 +153,22 @@ func TestCycloneDXIsSchemaValid(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestSPDXLicenseIDListMatchesSchema compares spdx_license_ids.txt with the
+// enum of spdx.schema.json, the list that the CycloneDX schema accepts in
+// license.id. When cycloneDXSchemaURL moves to a newer schema, this test fails
+// until the file has the same identifiers.
+func TestSPDXLicenseIDListMatchesSchema(t *testing.T) {
+	var schema struct {
+		Enum []string `json:"enum"`
+	}
+	require.NoError(t, json.Unmarshal(downloadSchema(t, cycloneDXSchemaURL+"spdx.schema.json"), &schema))
+	require.NotEmpty(t, schema.Enum)
+
+	raw, err := os.ReadFile("spdx_license_ids.txt")
+	require.NoError(t, err)
+	require.Equal(t, schema.Enum, strings.Fields(string(raw)))
 }
 
 // requireValidExpression validates a license expression with GitHub's SPDX
