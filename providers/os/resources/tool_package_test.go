@@ -500,3 +500,14 @@ func TestNpmGlobalVersion(t *testing.T) {
 	assert.Equal(t, "", npmGlobalVersion(afs, "@openai/codex"))
 	assert.Equal(t, "", npmGlobalVersion(afs, "@mariozechner/pi-coding-agent"))
 }
+
+func TestFindVSCodeExtensionTrailingBytes(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	manifest := filepath.Join("/home/alice", ".vscode", "extensions", "example.extension-1.0.0", "package.json")
+	// Synthetic: a complete object followed by leftover bytes of an older, longer file.
+	writeMemFSFile(t, mem, manifest, []byte(`{"publisher":"example","name":"extension","version":"1.2.3"}`+"\n]}\"leftover"))
+	version, found, err := findVSCodeExtension(&afero.Afero{Fs: mem}, []string{"/home/alice"}, []string{"example.extension"})
+	require.NoError(t, err)
+	assert.True(t, found)
+	assert.Equal(t, "1.2.3", version)
+}
