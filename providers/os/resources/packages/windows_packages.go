@@ -1872,7 +1872,7 @@ func (w *WinPkgManager) List() ([]Package, error) {
 			var fbErr error
 			cmd, fbErr = w.conn.RunCommand(powershell.Wrap(windowsQueryHotfixesNoSID))
 			if fbErr != nil {
-				return nil, errors.Wrap(err, "could not fetch hotfixes")
+				return nil, errors.Wrapf(err, "could not fetch hotfixes (fallback without SID translation also failed: %v)", fbErr)
 			}
 		}
 		hotfixes, err = ParseWindowsHotfixes(cmd.Stdout)
