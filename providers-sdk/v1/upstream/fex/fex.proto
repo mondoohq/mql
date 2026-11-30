@@ -64,6 +64,17 @@ message FindingsUploadRequest {
   // findings, since findings already name their assets. Fields 10 to 12 are
   // used by the platform's copy of this message.
   repeated Component scanned_components = 13;
+  // The producer mode this upload speaks for, as "<producer>:<mode>", for
+  // example "<tool>:code" or "<tool>:dspm". Lower-case ASCII letters, digits
+  // and "-", one ":" separating two non-empty parts, at most 64 bytes
+  // (ValidReporter checks the format). It is not free text: the platform
+  // accepts, per source, only the values it knows, and refuses an upload with
+  // any other value. With import_started_at set (a full pull), the platform
+  // closes by absence only the findings last reported under this same
+  // reporter; complete_kinds still narrows by kind, so both apply. Empty keeps
+  // the behaviour of a request without the field. A producer sends one
+  // reporter per upload; a producer with two modes sends two uploads.
+  string reporter = 14;
   // A report in a third-party tool's own format, for the platform to convert.
   // A producer that cannot convert a format itself sends the report here,
   // with no findings; the platform converts it with its converter for the
@@ -71,18 +82,18 @@ message FindingsUploadRequest {
   // field keeps its meaning. A platform that predates the field rejects the
   // file, so a producer sends it only for a format the platform lists as
   // convertible (PolicyResolver.GetSupportedReportFormats).
-  ThirdPartyReport report = 14;
+  ThirdPartyReport report = 15;
   // The asset every finding of this upload belongs to, named by the uploader
   // (an asset MRN in the upload's space). It wins over the target a finding
   // names itself. A platform refuses the upload when the asset is not in the
   // space. Set at most one of target_asset_mrn and target.
-  string target_asset_mrn = 15;
+  string target_asset_mrn = 16;
   // The target, as a component, for the findings that name none themselves: a
   // code scanner's file paths or an SCA tool's packages say what is affected,
   // not which repository or image it was found in. For a git repository the
   // identifiers are host, owner and repository. A finding that names its own
   // target keeps it. Set at most one of target_asset_mrn and target.
-  Component target = 16;
+  Component target = 17;
 }
 
 // ThirdPartyReport is a report file as a third-party tool wrote it.
@@ -137,6 +148,11 @@ message VulnerabilityExchange {
   repeated Rating ratings = 8;
   // Optional. Time the vulnerability was first seen
   google.protobuf.Timestamp first_seen = 9;
+  // Optional. Time the vulnerability was last seen. Mirrors
+  // FindingExchange.last_seen_at so a vulnerability finding carries the
+  // same freshness signal a plain finding does; a passive detection
+  // records its latest observation and consumers aggregate across reports.
+  google.protobuf.Timestamp last_seen = 21;
   // Optional. Time the vulnerability was remediated
   google.protobuf.Timestamp remediated = 10;
   // Required. List of affected components

@@ -4,6 +4,7 @@
 package packagejson
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,7 +18,7 @@ import (
 type packageJson struct {
 	Name            string                `json:"name"`
 	Description     string                `json:"description"`
-	Version         string                `json:"version"`
+	Version         versionField          `json:"version"`
 	Private         booleanField          `json:"private"`
 	Homepage        string                `json:"homepage"`
 	License         *packageJsonLicense   `json:"license"`
@@ -35,6 +36,31 @@ type packageJson struct {
 	evidence []string `json:"-"`
 	// installed is set when the manifest is inside an install tree
 	installed bool `json:"-"`
+}
+
+// versionField is the version of a package.json. It is a string by spec, but
+// some manifests state it as a JSON number (`"version": 1.10`). The number is
+// kept as written, so `1.10` does not become `1.1`. Any other shape is read as
+// an empty version instead of failing the whole file.
+type versionField string
+
+func (v *versionField) UnmarshalJSON(data []byte) error {
+	*v = ""
+
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var raw any
+	if err := dec.Decode(&raw); err != nil {
+		return err
+	}
+
+	switch t := raw.(type) {
+	case string:
+		*v = versionField(t)
+	case json.Number:
+		*v = versionField(t.String())
+	}
+	return nil
 }
 
 type enginesField map[string]string

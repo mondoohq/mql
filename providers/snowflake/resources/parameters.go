@@ -42,6 +42,9 @@ type mqlSnowflakeAccountInternal struct {
 
 	keySetIndex keySetIndex
 
+	// tagReferenceIndex backs tag reference fields; see tag_references.go.
+	tagReferenceIndex tagReferenceMemo
+
 	cachedDatabaseIndex  memoIndex[sdk.Database]
 	cachedSchemaIndex    memoIndex[sdk.Schema]
 	cachedWarehouseIndex memoIndex[sdk.Warehouse]
@@ -53,6 +56,10 @@ type mqlSnowflakeAccountInternal struct {
 	policyAttachmentsOnce      sync.Once
 	cachedPolicyAttachments    *policyAttachments
 	cachedPolicyAttachmentsErr error
+
+	// cachedSchemaColumns holds one SHOW COLUMNS IN SCHEMA answer per schema
+	// whose table columns were read; see columns.go.
+	cachedSchemaColumns schemaColumnsCache
 }
 
 // showAccountParameters fetches the account-level parameters from Snowflake,
