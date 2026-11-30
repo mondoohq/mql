@@ -100,6 +100,13 @@ make mql/generate     # everything (slow)
 - A new `Internal` struct needs a second `mqlr generate`; after removing one the stale embed lingers until you regenerate (`undefined: mql<Name>Internal`).
 - Never hand-edit generated `.lr.go` files.
 
+**Before pushing, check generated files the way CI does.** The `Generated Code Test` job runs `SKIP_COMPILE=yes make providers/build/<p>` for each changed provider and fails on any diff. That one target runs codegen, rewrites `.lr.versions`, `*.resources.json` and `dist/<p>.json`, and for aws, gcp and azure extracts `*.permissions.json`, without building the provider binary (seconds, not minutes). `./mqlr generate` alone never extracts permissions, so the API calls in a new `.go` file stay out of the manifest and CI fails on it. Run it last, after the final Go edit:
+
+```bash
+SKIP_COMPILE=yes make providers/build/<p>
+git status --porcelain providers/<p>    # anything listed here belongs in the commit
+```
+
 **Schema-change report (ADR 040 part 5).** Codegen diffs the committed `*.resources.json` and logs each delta additive or breaking (type changed, resource/field/alias removed, became private or mandatory, list type changed, init signature moved). `WARN breaking schema change` isn't "fix your code", it means choose: deprecate-and-add instead of mutating (§5), or a migration lens once phase 2 lands. Say which in the PR. `--fail-on-breaking` gates it (off by default). Fires once, since generation writes the new schema and a second run compares new against new. Git holds the baseline: if you missed the warning, revert the generated files and regenerate.
 
 ### Step 3: Implementation
@@ -262,7 +269,7 @@ A shorthand means one thing across all providers, because the CLI's pre-scan put
 
 - [ ] `gofmt -w` on all changed `.go` files
 - [ ] CLI flag records current: `make test/cli-flags` (see "CLI flags")
-- [ ] Generated files current: `make mql/generate && git diff --exit-code` (`.lr.go`, `.pb.go`, `.permissions.json`)
+- [ ] Generated files current: `SKIP_COMPILE=yes make providers/build/<p>` per changed provider, then `git status --porcelain` (`.lr.go`, `.lr.versions`, `.resources.json`, `.permissions.json`); `make mql/generate` only when core or `.proto` changed
 - [ ] `go mod tidy` inside `providers/<name>/` (at the repo root for `os`, `core`, `network`, `iac`) shows no diff
 - [ ] `make test/lint` and `make test/go/plain` pass; `go test -v ./providers/<provider>/...` if the provider has tests
 - [ ] Verified interactively (`mql shell <provider>`, queries from the ticket)

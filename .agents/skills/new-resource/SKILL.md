@@ -224,8 +224,9 @@ Keep the copied trees until the tests are written: they hold the measured values
 
 ```bash
 gofmt -l <changed .go files>
-./mqlr generate providers/<p>/resources/<p>.lr --dist providers/<p>/resources
 go build ./... && go test ./resources/...
+SKIP_COMPILE=yes make providers/build/<p>                  # what CI's generated-files check runs; no provider binary
+git status --porcelain providers/<p>                      # commit everything it regenerated
 git diff --stat providers/<p>/resources/<p>.lr.versions    # new entries at version+1
 git diff -U0 -- '*.lr' | grep '^+' | grep -c "—"          # em dashes: check your lines, not the file
 ```
