@@ -365,52 +365,61 @@ providers/permissions/check/live:
 	@test -n "$(AZURE_CHECK_SCOPE)" || { echo "set AZURE_CHECK_SCOPE (e.g. /subscriptions/<id>)"; exit 1; }
 	@scripts/test-iam-permissions.sh azure-check "$(AZURE_CHECK_SCOPE)"
 
-providers/test:
-	@$(call testProvider, providers/core)
-	@$(call testProvider, providers/network)
-	@$(call testProvider, providers/os)
-	@$(call testGoModProvider, providers/activedirectory)
-	@$(call testGoModProvider, providers/ansible)
-	@$(call testGoModProvider, providers/arista)
-	@$(call testGoModProvider, providers/artifactory)
-	@$(call testGoModProvider, providers/atlassian)
-	@$(call testGoModProvider, providers/aws)
-	@$(call testGoModProvider, providers/azure)
-	@$(call testGoModProvider, providers/azuredevops)
-	@$(call testGoModProvider, providers/bicep)
-	@$(call testGoModProvider, providers/cloudflare)
-	@$(call testGoModProvider, providers/cloudformation)
-	@$(call testGoModProvider, providers/depsdev)
-	@$(call testGoModProvider, providers/gcp)
-	@$(call testGoModProvider, providers/github)
-	@$(call testGoModProvider, providers/grafana)
-	@$(call testGoModProvider, providers/gitlab)
-	@$(call testGoModProvider, providers/google-workspace)
-	@$(call testGoModProvider, providers/helm)
-	@$(call testGoModProvider, providers/ipinfo)
-	@$(call testGoModProvider, providers/ipmi)
-	@$(call testGoModProvider, providers/k8s)
-	@$(call testGoModProvider, providers/kustomize)
-	@$(call testGoModProvider, providers/mondoo)
-	@$(call testGoModProvider, providers/ms365)
-	@$(call testGoModProvider, providers/nmap)
-	@$(call testGoModProvider, providers/oci)
-	@$(call testGoModProvider, providers/okta)
-	@$(call testGoModProvider, providers/opcua)
-	@$(call testGoModProvider, providers/shodan)
-	@$(call testGoModProvider, providers/slack)
-	@$(call testGoModProvider, providers/snowflake)
-	@$(call testGoModProvider, providers/tailscale)
-	@$(call testGoModProvider, providers/terraform)
-	@$(call testGoModProvider, providers/together)
-	@$(call testGoModProvider, providers/vcd)
-	@$(call testGoModProvider, providers/vllm)
-	@$(call testGoModProvider, providers/vsphere)
+# Providers that `providers/test` covers. One target per provider, so
+# `make -k providers/test` reports every failing provider instead of stopping
+# at the first.
+TEST_PROVIDERS := \
+	core \
+	network \
+	os \
+	activedirectory \
+	ansible \
+	arista \
+	artifactory \
+	atlassian \
+	aws \
+	azure \
+	azuredevops \
+	bicep \
+	cloudflare \
+	cloudformation \
+	depsdev \
+	gcp \
+	github \
+	grafana \
+	gitlab \
+	google-workspace \
+	helm \
+	ipinfo \
+	ipmi \
+	k8s \
+	kustomize \
+	mondoo \
+	ms365 \
+	nmap \
+	oci \
+	okta \
+	opcua \
+	shodan \
+	slack \
+	snowflake \
+	tailscale \
+	terraform \
+	together \
+	vcd \
+	vllm \
+	vsphere
+
+providers/test: $(addprefix providers/test-run/,$(TEST_PROVIDERS))
+
+# Test one provider without building it first; `providers/test/%` builds it.
+providers/test-run/%:
+	@$(if $(wildcard providers/$*/go.mod),$(call testGoModProvider, providers/$*),$(call testProvider, providers/$*))
 
 # Test a single provider by name, e.g. `make providers/test/aws`. The provider
 # is (re)built first so its generated resources.json exists (some tests read it),
 # then tested. Auto-detects whether the provider ships its own go.mod, mirroring
-# the testProvider / testGoModProvider split that `providers/test` uses.
+# the testProvider / testGoModProvider split of `providers/test-run/%`.
 providers/test/%: providers/build/%
 	@if [ -f "providers/$*/go.mod" ]; then \
 		echo "--> test $* (module) in providers/$*"; \
