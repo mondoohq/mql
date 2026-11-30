@@ -32,14 +32,19 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
+          # On pull_request, HEAD is GitHub's merge commit and HEAD^1 the base
+          # branch tip. A push never reaches the git diff below.
           if [ "$EVENT" != "pull_request" ] ||
             git diff --name-only HEAD^1 HEAD | grep -qE '^(lychee\.toml|\.lycheeignore|\.github/workflows/link-check\.yaml)$'; then
             echo "args='./**/*.md'" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Only plain path characters reach the action's arguments.
+          # Only plain path characters reach the action's arguments, and the
+          # ./ prefix keeps a name like -v.md from reading as a lychee flag.
+          # Deleted files have no links to check; a link elsewhere to a deleted
+          # file shows up in the full check on main.
           files=$(git diff --name-only --diff-filter=AM HEAD^1 HEAD -- '*.md' |
-            grep -E '^[A-Za-z0-9._/-]+\.md$' | tr '\n' ' ' || true)
+            grep -E '^[A-Za-z0-9._/-]+\.md$' | sed 's|^|./|' | tr '\n' ' ' || true)
           echo "args=${files}" >> "$GITHUB_OUTPUT"
       - name: Check links
         if: steps.pick.outputs.args != ''
