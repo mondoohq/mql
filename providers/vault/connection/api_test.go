@@ -5,6 +5,9 @@ package connection
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -258,4 +261,43 @@ func TestEmptyPKIMount(t *testing.T) {
 	conf, err := client.PKIIssuersConfig(ctx, "pki_empty/")
 	require.NoError(t, err)
 	assert.Empty(t, conf.Default)
+}
+
+// Synthetic: a mount path is never empty in sys/mounts. If one were, the
+// request must not go to a path at the root of the API.
+func TestMountPath(t *testing.T) {
+	for _, mount := range []string{"pki/", "pki", "/pki/"} {
+		path, err := mountPath(mount, "config/crl")
+		require.NoError(t, err, mount)
+		assert.Equal(t, "pki/config/crl", path, mount)
+	}
+	path, err := mountPath("team/pki/", "certs")
+	require.NoError(t, err)
+	assert.Equal(t, "team/pki/certs", path)
+
+	for _, mount := range []string{"", "/", "//"} {
+		_, err := mountPath(mount, "config/crl")
+		assert.Error(t, err, "%q", mount)
+	}
+}
+
+// Synthetic: with an empty mount no request reaches the server.
+func TestEmptyMountSendsNoRequest(t *testing.T) {
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		_, _ = w.Write([]byte(`{"data":{"keys":["a"]}}`))
+	}))
+	defer srv.Close()
+	client, err := NewClient(ClientOptions{Address: srv.URL, Token: "t"})
+	require.NoError(t, err)
+	ctx := context.Background()
+
+	_, err = client.PKICertificateSerials(ctx, "")
+	assert.Error(t, err)
+	_, err = client.PKICRLConfig(ctx, "/")
+	assert.Error(t, err)
+	_, err = client.PKIRole(ctx, "", "web")
+	assert.Error(t, err)
+	assert.Zero(t, requests.Load())
 }

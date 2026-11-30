@@ -5,6 +5,7 @@ package connection
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"strings"
 )
@@ -181,9 +182,34 @@ func (c *Client) PolicyRules(ctx context.Context, name string) (string, error) {
 	return res.Rules, nil
 }
 
-// mountPath joins a mount path ("pki/") and a path below it.
-func mountPath(mount, sub string) string {
-	return strings.Trim(mount, "/") + "/" + sub
+// mountPath joins a mount path ("pki/" or "pki") and a path below it. A mount
+// path is never empty: every mount of sys/mounts has one. An empty one would
+// turn "<mount>/config/crl" into a path at the root of the API, so it is an
+// error and no request is sent.
+func mountPath(mount, sub string) (string, error) {
+	mount = strings.Trim(mount, "/")
+	if mount == "" {
+		return "", fmt.Errorf("cannot read %q of a secrets engine without a mount path", sub)
+	}
+	return mount + "/" + sub, nil
+}
+
+// readMount reads a path below a mount.
+func (c *Client) readMount(ctx context.Context, mount, sub string, out any) error {
+	path, err := mountPath(mount, sub)
+	if err != nil {
+		return err
+	}
+	return c.Read(ctx, path, out)
+}
+
+// listMount lists the keys of a path below a mount.
+func (c *Client) listMount(ctx context.Context, mount, sub string) ([]string, error) {
+	path, err := mountPath(mount, sub)
+	if err != nil {
+		return nil, err
+	}
+	return c.List(ctx, path)
 }
 
 // PKICRLConfig is the answer of <mount>/config/crl.
@@ -201,7 +227,7 @@ type PKICRLConfig struct {
 // PKICRLConfig reads the CRL and OCSP settings of a PKI mount.
 func (c *Client) PKICRLConfig(ctx context.Context, mount string) (*PKICRLConfig, error) {
 	var res PKICRLConfig
-	if err := c.Read(ctx, mountPath(mount, "config/crl"), &res); err != nil {
+	if err := c.readMount(ctx, mount, "config/crl", &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -217,7 +243,7 @@ type PKIURLs struct {
 // PKIURLs reads the AIA and CRL URLs a PKI mount writes into certificates.
 func (c *Client) PKIURLs(ctx context.Context, mount string) (*PKIURLs, error) {
 	var res PKIURLs
-	if err := c.Read(ctx, mountPath(mount, "config/urls"), &res); err != nil {
+	if err := c.readMount(ctx, mount, "config/urls", &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -232,7 +258,7 @@ type PKIIssuersConfig struct {
 // PKIIssuersConfig reads which issuer of a PKI mount is the default.
 func (c *Client) PKIIssuersConfig(ctx context.Context, mount string) (*PKIIssuersConfig, error) {
 	var res PKIIssuersConfig
-	if err := c.Read(ctx, mountPath(mount, "config/issuers"), &res); err != nil {
+	if err := c.readMount(ctx, mount, "config/issuers", &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -250,7 +276,7 @@ type PKIAutoTidy struct {
 // PKIAutoTidy reads the automatic tidy settings of a PKI mount.
 func (c *Client) PKIAutoTidy(ctx context.Context, mount string) (*PKIAutoTidy, error) {
 	var res PKIAutoTidy
-	if err := c.Read(ctx, mountPath(mount, "config/auto-tidy"), &res); err != nil {
+	if err := c.readMount(ctx, mount, "config/auto-tidy", &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -276,13 +302,13 @@ type PKIIssuer struct {
 
 // PKIIssuerIDs lists the issuers of a PKI mount.
 func (c *Client) PKIIssuerIDs(ctx context.Context, mount string) ([]string, error) {
-	return c.List(ctx, mountPath(mount, "issuers"))
+	return c.listMount(ctx, mount, "issuers")
 }
 
 // PKIIssuer reads one issuer of a PKI mount.
 func (c *Client) PKIIssuer(ctx context.Context, mount, id string) (*PKIIssuer, error) {
 	var res PKIIssuer
-	if err := c.Read(ctx, mountPath(mount, "issuer/"+url.PathEscape(id)), &res); err != nil {
+	if err := c.readMount(ctx, mount, "issuer/"+url.PathEscape(id), &res); err != nil {
 		return nil, err
 	}
 	if res.ID == "" {
@@ -324,13 +350,13 @@ type PKIRole struct {
 
 // PKIRoleNames lists the roles of a PKI mount.
 func (c *Client) PKIRoleNames(ctx context.Context, mount string) ([]string, error) {
-	return c.List(ctx, mountPath(mount, "roles"))
+	return c.listMount(ctx, mount, "roles")
 }
 
 // PKIRole reads one role of a PKI mount.
 func (c *Client) PKIRole(ctx context.Context, mount, name string) (*PKIRole, error) {
 	var res PKIRole
-	if err := c.Read(ctx, mountPath(mount, "roles/"+url.PathEscape(name)), &res); err != nil {
+	if err := c.readMount(ctx, mount, "roles/"+url.PathEscape(name), &res); err != nil {
 		return nil, err
 	}
 	res.Name = name
@@ -350,13 +376,13 @@ type PKICertificate struct {
 // PKICertificateSerials lists the serial numbers of the certificates a PKI
 // mount has stored, in the colon-separated form Vault uses.
 func (c *Client) PKICertificateSerials(ctx context.Context, mount string) ([]string, error) {
-	return c.List(ctx, mountPath(mount, "certs"))
+	return c.listMount(ctx, mount, "certs")
 }
 
 // PKICertificate reads one stored certificate of a PKI mount.
 func (c *Client) PKICertificate(ctx context.Context, mount, serial string) (*PKICertificate, error) {
 	var res PKICertificate
-	if err := c.Read(ctx, mountPath(mount, "cert/"+url.PathEscape(serial)), &res); err != nil {
+	if err := c.readMount(ctx, mount, "cert/"+url.PathEscape(serial), &res); err != nil {
 		return nil, err
 	}
 	res.SerialNumber = serial

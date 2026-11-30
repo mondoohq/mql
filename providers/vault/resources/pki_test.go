@@ -140,3 +140,18 @@ func TestSplitUsage(t *testing.T) {
 	assert.Equal(t, []string{"read-only", "crl-signing"}, splitUsage(" read-only , crl-signing,"))
 	assert.Empty(t, splitUsage(""))
 }
+
+// Synthetic: ids must stay apart for mounts whose names share a prefix, and
+// must not depend on the trailing slash of the mount path.
+func TestPkiID(t *testing.T) {
+	assert.Equal(t, "vault.pki/pki", pkiID("pki/"))
+	assert.Equal(t, pkiID("pki/"), pkiID("pki"), "with and without the trailing slash")
+	assert.Equal(t, "vault.pki/pki/issuer/abc", pkiID("pki/", "issuer", "abc"))
+	assert.Equal(t, "vault.pki/pki/roles/web", pkiID("pki", "roles", "web"))
+	assert.Equal(t, "vault.pki/team/pki/cert/0f:f8", pkiID("team/pki/", "cert", "0f:f8"), "a mount path may have several segments")
+
+	// Without a separator "pki" + "issuer/x" and "pkiissuer" + "/x" would meet.
+	assert.NotEqual(t, pkiID("pki", "issuer", "x"), pkiID("pkiissuer", "x"))
+	assert.NotEqual(t, pkiID("pki", "roles", "a"), pkiID("pki2", "roles", "a"))
+	assert.NotEqual(t, pkiID("pki", "issuer", "a"), pkiID("pki", "roles", "a"), "an issuer and a role of one name")
+}

@@ -25,12 +25,27 @@ type mqlVaultPkiInternal struct {
 	autoTidy      once[*connection.PKIAutoTidy]
 }
 
+// pkiID builds the cache id of a PKI engine or of an object below it. The
+// parts after the mount are the path of the object in the Vault API, so an
+// issuer is "issuer/<id>", a role "roles/<name>" and a stored certificate
+// "cert/<serial>", the way Vault itself spells them. The mount is reduced to
+// its name and the separators are added here, so two mounts whose names share
+// a prefix ("pki" and "pki2") cannot produce the same id, whether or not the
+// path arrives with its trailing slash.
+func pkiID(mount string, parts ...string) string {
+	id := "vault.pki/" + strings.Trim(mount, "/")
+	for _, part := range parts {
+		id += "/" + part
+	}
+	return id
+}
+
 // newPki returns the resource of the PKI engine mounted at path. The runtime
 // keeps one instance per path, so every reference to an engine shares its
 // cached issuers and settings.
 func newPki(runtime *plugin.Runtime, path string) (*mqlVaultPki, error) {
 	res, err := CreateResource(runtime, ResourceVaultPki, map[string]*llx.RawData{
-		"__id": llx.StringData("vault.pki/" + path),
+		"__id": llx.StringData(pkiID(path)),
 		"path": llx.StringData(path),
 	})
 	if err != nil {
@@ -212,7 +227,7 @@ func (r *mqlVaultPki) issuers() ([]any, error) {
 			return nil, err
 		}
 		issuer, err := CreateResource(r.MqlRuntime, ResourceVaultPkiIssuer, map[string]*llx.RawData{
-			"__id":                         llx.StringData("vault.pki/" + r.Path.Data + "issuer/" + rec.ID),
+			"__id":                         llx.StringData(pkiID(r.Path.Data, "issuer", rec.ID)),
 			"id":                           llx.StringData(rec.ID),
 			"name":                         llx.StringData(rec.Name),
 			"keyId":                        llx.StringData(rec.KeyID),
@@ -345,7 +360,7 @@ func (r *mqlVaultPki) roles() ([]any, error) {
 			return nil, err
 		}
 		role, err := CreateResource(r.MqlRuntime, ResourceVaultPkiRole, map[string]*llx.RawData{
-			"__id":                      llx.StringData("vault.pki/" + r.Path.Data + "roles/" + rec.Name),
+			"__id":                      llx.StringData(pkiID(r.Path.Data, "roles", rec.Name)),
 			"name":                      llx.StringData(rec.Name),
 			"keyType":                   llx.StringData(rec.KeyType),
 			"keyBits":                   llx.IntData(rec.KeyBits),
@@ -438,7 +453,7 @@ func (r *mqlVaultPki) certificates() ([]any, error) {
 	res := make([]any, 0, len(serials))
 	for _, serial := range serials {
 		cert, err := CreateResource(r.MqlRuntime, ResourceVaultPkiCertificate, map[string]*llx.RawData{
-			"__id":         llx.StringData("vault.pki/" + r.Path.Data + "cert/" + serial),
+			"__id":         llx.StringData(pkiID(r.Path.Data, "cert", serial)),
 			"serialNumber": llx.StringData(serial),
 		})
 		if err != nil {

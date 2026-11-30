@@ -66,7 +66,9 @@ func NewClient(opts ClientOptions) (*Client, error) {
 		tlsConf.RootCAs = pool
 	}
 	if opts.Insecure {
-		tlsConf.InsecureSkipVerify = true //nolint:gosec // user-controlled --insecure flag, for servers behind a self-signed certificate
+		// Only on the user's --insecure flag, for a server behind a
+		// certificate the client cannot verify. Off by default.
+		tlsConf.InsecureSkipVerify = true
 	}
 	transport.TLSClientConfig = tlsConf
 
