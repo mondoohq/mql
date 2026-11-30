@@ -7,7 +7,9 @@ import (
 	"context"
 	"os"
 
-	"github.com/auth0/go-auth0/management"
+	"github.com/auth0/go-auth0/v3/management"
+	mgmtclient "github.com/auth0/go-auth0/v3/management/client"
+	"github.com/auth0/go-auth0/v3/management/option"
 	"github.com/cockroachdb/errors"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -41,7 +43,7 @@ type Auth0Connection struct {
 	Conf   *inventory.Config
 	asset  *inventory.Asset
 	domain string
-	client *management.Management
+	client *mgmtclient.Management
 }
 
 func NewAuth0Connection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*Auth0Connection, error) {
@@ -77,8 +79,8 @@ func NewAuth0Connection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 			"(set AUTH0_CLIENT_ID/AUTH0_CLIENT_SECRET, or use --client-id/--client-secret)")
 	}
 
-	mgmt, err := management.New(domain,
-		management.WithClientCredentials(context.Background(), clientID, clientSecret),
+	mgmt, err := mgmtclient.New(domain,
+		option.WithClientCredentials(context.Background(), clientID, clientSecret),
 	)
 	if err != nil {
 		return nil, errors.Wrap(err, "failed to authenticate to Auth0 Management API")
@@ -102,14 +104,14 @@ func (c *Auth0Connection) Domain() string {
 }
 
 // Client returns the authenticated Auth0 Management API client.
-func (c *Auth0Connection) Client() *management.Management {
+func (c *Auth0Connection) Client() *mgmtclient.Management {
 	return c.client
 }
 
 // Verify validates the machine-to-machine credentials by issuing the cheapest
 // authenticated read against the tenant settings endpoint.
 func (c *Auth0Connection) Verify() error {
-	_, err := c.client.Tenant.Read(context.Background())
+	_, err := c.client.Tenants.Settings.Get(context.Background(), &management.GetTenantSettingsRequestParameters{})
 	if err != nil {
 		return errors.Wrap(err, "failed to verify Auth0 credentials")
 	}

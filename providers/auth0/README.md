@@ -12,18 +12,25 @@ read-only queries.
 
 ## Authentication
 
-<!-- TODO: how to authenticate. List the connection flags/arguments, and give one runnable
-     example per auth method. Use blockquote tips for how to obtain credentials. Keep it to a
-     few lines for a simple token/env-var provider. -->
+The provider authenticates as a machine-to-machine application authorized for the
+Auth0 Management API.
 
 Arguments:
 
-- `--user` - the user to authenticate as.
-- `--ask-pass` - prompt for the password (or `--password`).
+- `--domain` - the tenant domain, for example `your-tenant.us.auth0.com` (or `AUTH0_DOMAIN`).
+- `--client-id` - the application's client ID (or `AUTH0_CLIENT_ID`).
+- `--client-secret` - the application's client secret (or `AUTH0_CLIENT_SECRET`).
 
 ```shell
-mql shell auth0 --user USER --ask-pass
+mql shell auth0 --domain your-tenant.us.auth0.com --client-id CLIENT_ID --client-secret CLIENT_SECRET
 ```
+
+> Grant the application these read scopes on the Management API: `read:tenant_settings`,
+> `read:clients`, `read:connections`, `read:users`, `read:roles`, `read:actions`,
+> `read:log_streams`, `read:resource_servers`, `read:client_grants`, `read:organizations`,
+> `read:organization_members`, `read:organization_connections`, `read:attack_protection`,
+> `read:guardian_factors`, `read:mfa_policies`, `read:rate_limit_policies`, `read:agents`,
+> and `read:groups`. A missing scope fails only the fields that need it.
 
 ## Usage
 
