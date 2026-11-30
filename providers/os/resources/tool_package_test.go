@@ -405,18 +405,18 @@ func TestFirstSemverToken(t *testing.T) {
 	assert.Equal(t, "", firstSemverToken(""))
 }
 
-func TestFindVSCodeExtensionUnreadableManifestErrors(t *testing.T) {
+func TestFindVSCodeExtensionUnreadableManifestSkipped(t *testing.T) {
 	mem := afero.NewMemMapFs()
 	manifest := filepath.Join("/home/alice", ".vscode", "extensions", "example.extension-1.0.0", "package.json")
 	writeMemFSFile(t, mem, manifest, []byte(`{"publisher":"example","name":"extension"}`))
 	fs := &boundedReadFS{Fs: mem, path: manifest, mode: os.ModeNamedPipe}
 	_, found, err := findVSCodeExtension(&afero.Afero{Fs: fs}, []string{"/home/alice"}, []string{"example.extension"})
-	require.Error(t, err)
+	require.NoError(t, err)
 	assert.False(t, found)
 	assert.Zero(t, fs.opens)
 }
 
-func TestToolPackageUnreadableManifestErrors(t *testing.T) {
+func TestToolPackageUnreadableManifestSkipped(t *testing.T) {
 	mem := afero.NewMemMapFs()
 	home := "/home/alice"
 	manifest := filepath.Join(home, ".vscode", "extensions", "rooveterinaryinc.roo-cline-1.0.0", "package.json")
@@ -437,8 +437,9 @@ func TestToolPackageUnreadableManifestErrors(t *testing.T) {
 			raw, err := NewResource(runtime, "roo", map[string]*llx.RawData{"configPath": llx.StringData(filepath.Join(home, ".roo"))})
 			require.NoError(t, err)
 			result := raw.(*mqlRoo).GetPackage()
-			require.Error(t, result.Error, "an unreadable manifest cannot report an uninstalled package")
-			assert.Nil(t, result.Data)
+			require.NoError(t, result.Error, "an unreadable manifest is skipped, not fatal")
+			require.NotNil(t, result.Data)
+			assert.False(t, result.Data.Installed.Data)
 			assert.Zero(t, fs.opens)
 		})
 	}
@@ -499,4 +500,15 @@ func TestNpmGlobalVersion(t *testing.T) {
 	assert.Equal(t, "0.66.0", npmGlobalVersion(afs, "@google/gemini-cli"), "highest version across prefixes")
 	assert.Equal(t, "", npmGlobalVersion(afs, "@openai/codex"))
 	assert.Equal(t, "", npmGlobalVersion(afs, "@mariozechner/pi-coding-agent"))
+}
+
+func TestFindVSCodeExtensionTrailingBytes(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	manifest := filepath.Join("/home/alice", ".vscode", "extensions", "example.extension-1.0.0", "package.json")
+	// Synthetic: a complete object followed by leftover bytes of an older, longer file.
+	writeMemFSFile(t, mem, manifest, []byte(`{"publisher":"example","name":"extension","version":"1.2.3"}`+"\n]}\"leftover"))
+	version, found, err := findVSCodeExtension(&afero.Afero{Fs: mem}, []string{"/home/alice"}, []string{"example.extension"})
+	require.NoError(t, err)
+	assert.True(t, found)
+	assert.Equal(t, "1.2.3", version)
 }

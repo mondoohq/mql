@@ -4,8 +4,8 @@
 package resources
 
 import (
+	"bytes"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -221,7 +221,9 @@ func (c *mqlVscode) extensions() ([]any, error) {
 					if os.IsNotExist(err) {
 						continue
 					}
-					return nil, fmt.Errorf("cannot inspect VS Code extension manifest %s: %w", packageJSONPath, err)
+					// A truncated or unreadable manifest must not fail the whole list.
+					log.Debug().Err(err).Str("path", packageJSONPath).Msg("skipping VS Code extension with unreadable manifest")
+					continue
 				}
 
 				// Create unique identifier
@@ -304,9 +306,15 @@ func readVSCodePackageJSON(afs *afero.Afero, path string) (*vscodePackageJSON, e
 		return nil, err
 	}
 
+	// Decode only the first JSON value: an extension update can rewrite the file
+	// without truncating it, leaving trailing bytes after a complete object.
 	var pkg vscodePackageJSON
-	if err := json.Unmarshal(data, &pkg); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if err := dec.Decode(&pkg); err != nil {
 		return nil, err
+	}
+	if dec.More() {
+		log.Debug().Str("path", path).Msg("ignoring trailing data after VS Code extension manifest")
 	}
 
 	return &pkg, nil

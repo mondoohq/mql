@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 
 	"go.mondoo.com/mql/llx"
@@ -653,7 +654,8 @@ func findVSCodeExtension(afs *afero.Afero, homes []string, ids []string) (versio
 					if os.IsNotExist(err) {
 						continue
 					}
-					return "", false, fmt.Errorf("cannot inspect VS Code extension manifest in %s: %w", entry.Name(), err)
+					log.Debug().Err(err).Str("extension", entry.Name()).Msg("skipping VS Code extension with unreadable manifest")
+					continue
 				}
 				if _, match := want[strings.ToLower(pkg.Publisher+"."+pkg.Name)]; !match {
 					continue

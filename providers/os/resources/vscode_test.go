@@ -277,7 +277,7 @@ func TestReadVSCodePackageJSONRejectsSpecialOrOversize(t *testing.T) {
 	}
 }
 
-func TestVscodeExtensionsUnreadableManifestErrors(t *testing.T) {
+func TestVscodeExtensionsUnreadableManifestSkipped(t *testing.T) {
 	for _, mode := range []os.FileMode{os.ModeNamedPipe, 0o644} {
 		t.Run(mode.String(), func(t *testing.T) {
 			mem := afero.NewMemMapFs()
@@ -294,9 +294,37 @@ func TestVscodeExtensionsUnreadableManifestErrors(t *testing.T) {
 			raw, err := CreateResource(runtime, "vscode", nil)
 			require.NoError(t, err)
 			result := raw.(*mqlVscode).GetExtensions()
-			require.Error(t, result.Error, "an incomplete inventory must not satisfy a none() assertion")
-			assert.Nil(t, result.Data)
+			require.NoError(t, result.Error, "an unreadable manifest is skipped, not fatal")
+			assert.Empty(t, result.Data)
 			assert.Zero(t, fs.opens)
 		})
 	}
+}
+
+func TestReadVSCodePackageJSONTrailingBytes(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	// Synthetic: a complete object followed by leftover bytes of an older, longer file.
+	require.NoError(t, afero.WriteFile(mem, "/package.json", []byte(`{"publisher":"example","name":"extension","version":"1.2.3"}`+"\n]}\"leftover"), 0o644))
+	pkg, err := readVSCodePackageJSON(&afero.Afero{Fs: mem}, "/package.json")
+	require.NoError(t, err)
+	assert.Equal(t, "example", pkg.Publisher)
+	assert.Equal(t, "extension", pkg.Name)
+	assert.Equal(t, "1.2.3", pkg.Version)
+}
+
+func TestVscodeExtensionsTruncatedManifestSkipped(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	home := "/home/alice"
+	dir := filepath.Join(home, ".vscode", "extensions")
+	// Synthetic: one truncated manifest next to a good one.
+	writeMemFSFile(t, mem, filepath.Join(dir, "example.broken-1.0.0", "package.json"), []byte(`{"publisher":"example","name":"bro`))
+	writeMemFSFile(t, mem, filepath.Join(dir, "example.good-2.0.0", "package.json"), []byte(`{"publisher":"example","name":"good","version":"2.0.0"}`))
+	runtime := memFSRuntime(t, mem)
+	seedUsersCache(t, runtime, &mqlUser{Name: plugin.TValue[string]{Data: "alice", State: plugin.StateIsSet}, Home: plugin.TValue[string]{Data: home, State: plugin.StateIsSet}})
+	raw, err := CreateResource(runtime, "vscode", nil)
+	require.NoError(t, err)
+	result := raw.(*mqlVscode).GetExtensions()
+	require.NoError(t, result.Error)
+	require.Len(t, result.Data, 1)
+	assert.Equal(t, "example.good", result.Data[0].(*mqlVscodeExtension).GetIdentifier().Data)
 }
