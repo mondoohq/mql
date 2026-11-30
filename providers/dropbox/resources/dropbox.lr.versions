@@ -52,4 +52,6 @@ dropbox.team.numLicensedUsers 13.0.0
 dropbox.team.numProvisionedUsers 13.0.0
 dropbox.team.numUsedLicenses 13.0.0
 dropbox.team.publicSharingAllowed 13.0.0
+dropbox.team.sharingAllowlistDomains 14.0.16
+dropbox.team.sharingAllowlistEmails 14.0.16
 dropbox.team.uploadApiRateLimit 13.0.0

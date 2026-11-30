@@ -6,7 +6,7 @@ go 1.27.4
 
 require (
 	github.com/cockroachdb/errors v1.14.0
-	github.com/dropbox/dropbox-sdk-go-unofficial/v6 v6.6.3
+	github.com/dropbox/dropbox-sdk-go-unofficial/v6 v6.6.4
 	github.com/rs/zerolog v1.35.1
 	go.mondoo.com/mql v0.0.0-20261109064811-87180a95a1f3
 )
@@ -91,7 +91,7 @@ require (
 	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/mod v0.42.0 // indirect
 	golang.org/x/net v0.62.0 // indirect
-	golang.org/x/oauth2 v0.37.0 // indirect
+	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.24.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
