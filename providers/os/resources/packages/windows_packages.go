@@ -225,7 +225,15 @@ $best
 `
 
 var (
-	WINDOWS_QUERY_HOTFIXES      = `Get-HotFix | Select-Object -Property Status, Description, HotFixId, Caption, InstalledOn, InstalledBy | ConvertTo-Json`
+	WINDOWS_QUERY_HOTFIXES = `Get-HotFix | Select-Object -Property Status, Description, HotFixId, Caption, InstalledOn, InstalledBy | ConvertTo-Json`
+	// windowsQueryHotfixesNoSID reads the same Win32_QuickFixEngineering rows as
+	// Get-HotFix, but skips Get-HotFix's per-row translation of the InstalledBy SID
+	// to an account name, which blocks on a domain-joined host whose domain
+	// controller is slow or unreachable. InstalledOn goes through the same
+	// type-extension ScriptProperty Get-HotFix uses (PowerShell registers it for
+	// both the ManagementObject and the CimInstance type), so the JSON has the
+	// same shape; InstalledBy stays the raw SID. Fallback of the package list only.
+	windowsQueryHotfixesNoSID   = `Get-CimInstance -ClassName Win32_QuickFixEngineering | Select-Object -Property Status, Description, HotFixId, Caption, InstalledOn, InstalledBy | ConvertTo-Json`
 	WINDOWS_QUERY_APPX_PACKAGES = `Get-AppxPackage -AllUsers | Select Name, PackageFullName, Architecture, Version, Publisher, InstallLocation | ConvertTo-Json`
 )
 
@@ -1856,7 +1864,16 @@ func (w *WinPkgManager) List() ([]Package, error) {
 	} else {
 		cmd, err := w.conn.RunCommand(powershell.Wrap(WINDOWS_QUERY_HOTFIXES))
 		if err != nil {
-			return nil, errors.Wrap(err, "could not fetch hotfixes")
+			// Get-HotFix can run into the command deadline on a domain-joined
+			// host (SID translation of InstalledBy). Read the same data
+			// without the translation before giving up; a list without
+			// hotfixes must not be returned, so a second failure still fails.
+			log.Warn().Err(err).Msg("Get-HotFix failed, retrying without InstalledBy SID translation")
+			var fbErr error
+			cmd, fbErr = w.conn.RunCommand(powershell.Wrap(windowsQueryHotfixesNoSID))
+			if fbErr != nil {
+				return nil, errors.Wrap(err, "could not fetch hotfixes")
+			}
 		}
 		hotfixes, err = ParseWindowsHotfixes(cmd.Stdout)
 		if err != nil {
