@@ -4,10 +4,12 @@
 package windows
 
 import (
+	"encoding/binary"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 )
 
 // The native secpol reads the local security policy through the APIs secedit
@@ -176,6 +178,95 @@ type SecpolRegistryValue struct {
 	Binary  []byte
 }
 
+// legalNoticeTextPath is the logon notice ("Interactive logon: Message text
+// for users attempting to log on"). Windows stores it as one REG_SZ with CRLF
+// between its lines; secedit declares it REG_MULTI_SZ and has its own rules for
+// it, which decodeRegistryValue and RenderRegistryValue follow.
+const legalNoticeTextPath = `MACHINE\Software\Microsoft\Windows\CurrentVersion\Policies\System\LegalNoticeText`
+
+func isLegalNoticeText(path string) bool {
+	return strings.EqualFold(path, legalNoticeTextPath)
+}
+
+// decodeRegistryValue interprets raw registry data as secedit exports it: in
+// the declared type of its Reg Values entry, or in the stored type when the
+// entry declares none (0).
+//
+// The logon notice is the exception. Whatever string type it is stored as,
+// secedit reads it as one string, up to the first NUL, and exports one entry
+// per line of it. Every other REG_MULTI_SZ is split on its NUL separators only.
+func decodeRegistryValue(path string, declared, stored uint32, buf []byte) SecpolRegistryValue {
+	if declared == 0 {
+		declared = stored
+	}
+	v := SecpolRegistryValue{Path: path, Type: declared}
+	switch declared {
+	case regSZ, regExpandSZ:
+		v.String = utf16String(utf16Of(buf))
+	case regMultiSZ:
+		u := utf16Of(buf)
+		if isLegalNoticeText(path) && (stored == regSZ || stored == regExpandSZ || stored == regMultiSZ) {
+			v.Strings = splitLines(utf16String(u))
+			break
+		}
+		for len(u) > 0 {
+			i := 0
+			for i < len(u) && u[i] != 0 {
+				i++
+			}
+			if i == 0 {
+				break
+			}
+			v.Strings = append(v.Strings, string(utf16.Decode(u[:i])))
+			if i == len(u) {
+				break
+			}
+			u = u[i+1:]
+		}
+	case regDWORD:
+		var b [4]byte
+		copy(b[:], buf)
+		v.Number = uint64(binary.LittleEndian.Uint32(b[:]))
+	case regBinary:
+		v.Binary = buf
+	}
+	return v
+}
+
+// splitLines splits a string on its line breaks. An empty string has no
+// lines; a blank line or a trailing line break gives an empty entry, as in
+// secedit's export. secedit itself splits on CRLF only and writes a lone LF or
+// CR into the export as it is, which breaks the line there. Splitting on those
+// too keeps the export parseable.
+func splitLines(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(lineBreaks.Replace(s), "\n")
+}
+
+var lineBreaks = strings.NewReplacer("\r\n", "\n", "\r", "\n")
+
+func utf16Of(buf []byte) []uint16 {
+	u := make([]uint16, len(buf)/2)
+	for i := range u {
+		u[i] = binary.LittleEndian.Uint16(buf[2*i:])
+	}
+	return u
+}
+
+// utf16String decodes a string up to its first NUL, so the terminator and
+// anything after it (a second NUL, as secedit /configure leaves) is dropped.
+func utf16String(u []uint16) string {
+	for i, c := range u {
+		if c == 0 {
+			u = u[:i]
+			break
+		}
+	}
+	return string(utf16.Decode(u))
+}
+
 // RenderRegistryValue writes one [Registry Values] line: <path>=<type>,<data>.
 func RenderRegistryValue(v SecpolRegistryValue) (string, bool) {
 	var data string
@@ -183,7 +274,16 @@ func RenderRegistryValue(v SecpolRegistryValue) (string, bool) {
 	case regSZ, regExpandSZ:
 		data = `"` + v.String + `"`
 	case regMultiSZ:
-		data = strings.Join(v.Strings, ",")
+		stringsOf := v.Strings
+		if isLegalNoticeText(v.Path) {
+			// secedit writes a comma inside a line of the notice as ",", to
+			// tell it from the commas between the lines
+			stringsOf = make([]string, len(v.Strings))
+			for i, line := range v.Strings {
+				stringsOf[i] = strings.ReplaceAll(line, ",", `","`)
+			}
+		}
+		data = strings.Join(stringsOf, ",")
 	case regDWORD:
 		data = strconv.FormatUint(v.Number, 10)
 	case regBinary:

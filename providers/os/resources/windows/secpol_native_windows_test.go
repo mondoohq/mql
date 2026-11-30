@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/registry"
 )
 
 // The Win32 structs are declared by hand; pin their layout to the headers.
@@ -72,10 +73,11 @@ func TestGrantsAnonymousLookupNames(t *testing.T) {
 //
 // Settings that are off on most machines would go untested, so it then turns
 // "Network access: Allow anonymous SID/Name translation" to the other state
-// with secedit, compares again, and restores it.
+// with secedit, compares again, and restores it. It does the same with a
+// multi-line logon notice.
 func TestNativeSecpolMatchesSecedit(t *testing.T) {
 	if os.Getenv("MONDOO_SECPOL_EQUIVALENCE") == "" {
-		t.Skip("set MONDOO_SECPOL_EQUIVALENCE=1 to compare with secedit (needs an elevated shell; toggles and restores LSAAnonymousNameLookup)")
+		t.Skip("set MONDOO_SECPOL_EQUIVALENCE=1 to compare with secedit (needs an elevated shell; changes and restores LSAAnonymousNameLookup and LegalNoticeText)")
 	}
 	want := seceditExport(t)
 	assertNativeMatchesSecedit(t, want)
@@ -91,6 +93,24 @@ func TestNativeSecpolMatchesSecedit(t *testing.T) {
 	want = seceditExport(t)
 	require.Equal(t, toggled, systemAccessValue(t, want, "LSAAnonymousNameLookup"), "secedit did not apply LSAAnonymousNameLookup")
 	t.Run("LSAAnonymousNameLookup="+toggled, func(t *testing.T) {
+		assertNativeMatchesSecedit(t, want)
+	})
+
+	// The logon notice is stored as one REG_SZ and exported as one entry per
+	// line, with rules of its own for commas and blank lines.
+	t.Run("LegalNoticeText", func(t *testing.T) {
+		k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System`, registry.QUERY_VALUE|registry.SET_VALUE)
+		require.NoError(t, err)
+		t.Cleanup(func() { k.Close() })
+		before, _, err := k.GetStringValue("LegalNoticeText")
+		if err != nil {
+			t.Skipf("LegalNoticeText is not a string value that can be restored: %v", err)
+		}
+		t.Cleanup(func() { assert.NoError(t, k.SetStringValue("LegalNoticeText", before)) })
+		require.NoError(t, k.SetStringValue("LegalNoticeText", "Authorized use only\r\nContact: helpdesk, or the owner\r\n\r\nDisconnect now\r\n"))
+
+		want := seceditExport(t)
+		require.Contains(t, want, `LegalNoticeText=7,Authorized use only,Contact: helpdesk"," or the owner,,Disconnect now,`, "secedit did not export the notice as expected")
 		assertNativeMatchesSecedit(t, want)
 	})
 }
