@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"io/fs"
 	"strings"
 	"sync"
 	"testing"
@@ -14,7 +15,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 func TestExpandWindowsProfilePath(t *testing.T) {
@@ -203,4 +206,30 @@ func TestWindowsCachedProfileIdentityConcurrentRefresh(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, homes, 1)
 	assert.Equal(t, "current.account", homes[0].name)
+}
+
+// Synthetic: a minimal image with no /etc/passwd has no user homes.
+func TestTargetUserHomesNoUsersFile(t *testing.T) {
+	runtime := memFSRuntime(t, afero.NewMemMapFs())
+	runtime.Connection.(shared.Connection).UpdateAsset(&inventory.Asset{
+		Platform: &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}},
+	})
+	homes, err := targetUserHomes(runtime)
+	require.NoError(t, err)
+	assert.Empty(t, homes)
+
+	// the users resource itself still reports its error
+	raw, ok := runtime.Resources.Get("users\x00")
+	require.True(t, ok)
+	assert.ErrorIs(t, raw.(*mqlUsers).GetList().Error, fs.ErrNotExist)
+}
+
+// Synthetic: any other users-list error still fails the enumeration.
+func TestTargetUserHomesOtherListErrorFails(t *testing.T) {
+	runtime := memFSRuntime(t, afero.NewMemMapFs())
+	seedUsersCache(t, runtime)
+	raw, _ := runtime.Resources.Get("users\x00")
+	raw.(*mqlUsers).List.Error = errors.New("synthetic: permission denied")
+	_, err := targetUserHomes(runtime)
+	require.ErrorContains(t, err, "cannot list users on target")
 }
