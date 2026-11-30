@@ -213,6 +213,12 @@ The rest is in [DEVELOPMENT.md](DEVELOPMENT.md): full build matrix, `test/genera
 - Read `providers/<name>/README.md` for auth and usage before working on a provider.
 - Unit tests can use the mock providers in `providers-sdk/v1/testutils` and the recording/replay system.
 - To step through a provider, make it builtin (DEVELOPMENT.md → Debug providers) and attach a debugger instead of printing to stdout.
+- Two lint configs. `.golangci.yaml` (depguard, gofmt) runs in Code Test; `.github/.golangci.yaml` (errcheck, govet, ineffassign, staticcheck, unused) runs in **Extended Linting**, which reports only issues new since the PR base. When Extended Linting fails, reproduce it on the packages you changed and fix every finding in one push, not just the annotated one. Name packages (`/...`), never single files: file scope hides staticcheck findings.
+  ```bash
+  make test/generate    # once, for the mocks
+  golangci-lint run --config=.github/.golangci.yaml --new-from-rev=origin/main ./providers/<p>/resources/...
+  ```
+  Findings in files your PR never touched usually mean `main` is broken or the diff passed 300 files (then the action lints everything). Check `main` before changing your PR.
 
 ## 4. Architecture (what provider work touches)
 
