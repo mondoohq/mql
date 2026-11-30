@@ -19,6 +19,8 @@
 #   PRECHECK_BASE=<ref>        compare against <ref> instead of origin/main
 #   PRECHECK_SKIP_GENERATE=1   don't regenerate changed providers
 
+# No -e: every check runs and records its result through fail(), so one
+# report lists all problems; the exit status comes from $failed at the end.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 2
 
@@ -49,7 +51,7 @@ matching() { printf '%s\n' "$changed" | grep -E "$1" || true; }
 go_files=$(matching '\.go$' | grep -vE '\.(pb|lr)\.go$' | grep -v '/testdata/' || true)
 if [ -n "$go_files" ]; then
   section gofmt
-  unformatted=$(printf '%s\n' "$go_files" | xargs gofmt -l)
+  unformatted=$(printf '%s\n' "$go_files" | tr '\n' '\0' | xargs -0 gofmt -l)
   if [ -n "$unformatted" ]; then
     fail "not gofmt-formatted, run: gofmt -w $(echo "$unformatted" | tr '\n' ' ')"
   fi
@@ -58,7 +60,7 @@ fi
 # --- typos -------------------------------------------------------------------
 section typos
 if command -v typos >/dev/null 2>&1; then
-  if ! printf '%s\n' "$changed" | xargs typos --force-exclude; then
+  if ! printf '%s\n' "$changed" | tr '\n' '\0' | xargs -0 typos --force-exclude; then
     fail "typos: fix the word, or add a real SDK spelling to _typos.toml with a comment"
   fi
 else
@@ -130,6 +132,8 @@ fi
 providers=$(matching '^providers/[^/]+/' | cut -d/ -f2 | sort -u | while read -r p; do
   [ -f "providers/$p/resources/$p.lr" ] && echo "$p"
 done)
+# Untracked files count: codegen can create files (a new permissions manifest).
+# The pathspec limits the scan to one provider directory.
 snapshot() {
   git status --porcelain --no-renames --untracked-files=all -- "$1" | cut -c4- | while IFS= read -r f; do
     [ -f "$f" ] && echo "$(git hash-object "$f") $f"
@@ -185,8 +189,8 @@ if [ -n "$new_adrs" ]; then
   section "ADR file names"
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    base_name=$(basename "$f")
-    if ! echo "$base_name" | grep -qE '^(ADR-[0-9]{12}-[a-z0-9-]+|draft-[a-z0-9-]+)\.md$'; then
+    adr_name=$(basename "$f")
+    if ! echo "$adr_name" | grep -qE '^(ADR-[0-9]{12}-[a-z0-9-]+|draft-[a-z0-9-]+)\.md$'; then
       fail "$f: name new ADRs ADR-\$(date -u +%Y%m%d%H%M)-short-title.md (see docs/adr/README.md)"
     fi
   done <<<"$new_adrs"
