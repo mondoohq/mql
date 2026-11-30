@@ -39,6 +39,7 @@ jobs:
           fi
           # HEAD is GitHub's merge commit and HEAD^1 the base branch tip. A
           # failing git diff fails the step rather than skipping the check.
+          # No --diff-filter here: deleting a config file also needs a full check.
           all=$(git diff --name-only HEAD^1 HEAD)
           if grep -qE '^(lychee\.toml|\.lycheeignore|\.github/workflows/link-check\.yaml)$' <<<"$all"; then
             echo "args='./**/*.md'" >> "$GITHUB_OUTPUT"
@@ -47,6 +48,10 @@ jobs:
           # Deleted files have no links to check; a link elsewhere to a deleted
           # file shows up in the full check on main.
           md=$(git diff --name-only --diff-filter=AM HEAD^1 HEAD -- '*.md')
+          if [ -z "$md" ]; then
+            echo "args=" >> "$GITHUB_OUTPUT" # no Markdown changed: skip the check
+            exit 0
+          fi
           # Only plain path characters reach the action's arguments, and the
           # ./ prefix keeps a name like -v.md from reading as a lychee flag.
           # `|| true`: grep exits 1 when no name matches.
