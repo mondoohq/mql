@@ -75,10 +75,14 @@ if command -v copywrite >/dev/null 2>&1; then
   fi
 else
   year=$(date +%Y)
+  # copywrite reads any "Copyright <holder> <years>" text in a file as a header
+  # to update, this script included, so the expected line is assembled here.
+  holder="Mondoo, Inc."
+  want="Copyright $holder 2024, $year"
   while IFS= read -r f; do
     [ -n "$f" ] || continue
-    if ! head -n 5 "$f" | grep -q "Copyright Mondoo, Inc\. 2024, $year"; then
-      fail "$f: first lines need '// Copyright Mondoo, Inc. 2024, $year' and the SPDX line"
+    if ! head -n 5 "$f" | grep -qF "$want"; then
+      fail "$f: first lines need '// $want' and the SPDX line"
     fi
   done <<<"$(matching '\.(go|lr|proto)$' | grep -vE '\.pb\.go$|/testdata/' || true)"
   skip "copywrite not installed (make prep/tools); checked .go, .lr and .proto headers only"
