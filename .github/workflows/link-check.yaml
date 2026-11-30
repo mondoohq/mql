@@ -52,6 +52,12 @@ jobs:
             echo "args=" >> "$GITHUB_OUTPUT" # no Markdown changed: skip the check
             exit 0
           fi
+          # Past 100 files a full check costs little more, and it keeps the
+          # argument list well inside the step-output and ARG_MAX limits.
+          if [ "$(wc -l <<<"$md")" -gt 100 ]; then
+            echo "args='./**/*.md'" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # Only plain path characters reach the action's arguments, and the
           # ./ prefix keeps a name like -v.md from reading as a lychee flag.
           # `|| true`: grep exits 1 when no name matches.
