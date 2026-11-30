@@ -15,9 +15,11 @@ import (
 )
 
 // NativeWUAResults must report what WINDOWS_QUERY_WUA_RESULTS reports on the
-// same host.
+// same host. Windows Update can finish a scan between the two reads and move
+// LastScanSuccess, so the native result is read before and after PowerShell,
+// and PowerShell must match one of the two.
 func TestNativeWUAResultsMatchesPowerShell(t *testing.T) {
-	native, err := NativeWUAResults()
+	before, err := NativeWUAResults()
 	require.NoError(t, err)
 
 	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_QUERY_WUA_RESULTS)
@@ -28,5 +30,11 @@ func TestNativeWUAResultsMatchesPowerShell(t *testing.T) {
 	ps, err := ParseWUAResults(bytes.NewReader(out))
 	require.NoError(t, err)
 
-	assert.Equal(t, ps, native)
+	after, err := NativeWUAResults()
+	require.NoError(t, err)
+
+	if assert.ObjectsAreEqual(ps, before) {
+		return
+	}
+	assert.Equal(t, ps, after, "PowerShell matches neither the native read before it (%+v) nor the one after it", before)
 }
