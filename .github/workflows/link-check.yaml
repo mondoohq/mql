@@ -20,8 +20,30 @@ jobs:
     steps:
       - name: Check out code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The PR merge commit and its parents, so HEAD^1 is the base.
+          fetch-depth: 2
+      # A pull request checks only the Markdown files it adds or modifies, so a
+      # dead external link elsewhere in the repository doesn't fail unrelated
+      # PRs. Main checks every file and keeps reporting those. A PR that
+      # changes the link-check configuration checks every file too.
+      - name: Pick files to check
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != "pull_request" ] ||
+            git diff --name-only HEAD^1 HEAD | grep -qE '^(lychee\.toml|\.lycheeignore|\.github/workflows/link-check\.yaml)$'; then
+            echo "args='./**/*.md'" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Only plain path characters reach the action's arguments.
+          files=$(git diff --name-only --diff-filter=AM HEAD^1 HEAD -- '*.md' |
+            grep -E '^[A-Za-z0-9._/-]+\.md$' | tr '\n' ' ' || true)
+          echo "args=${files}" >> "$GITHUB_OUTPUT"
       - name: Check links
+        if: steps.pick.outputs.args != ''
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           lycheeVersion: "v0.22.0"
-          args: --config lychee.toml './**/*.md'
+          args: --config lychee.toml ${{ steps.pick.outputs.args }}
