@@ -1,0 +1,134 @@
+# HashiCorp Vault Provider
+
+The `vault` provider connects to a HashiCorp Vault cluster through its [HTTP API](https://developer.hashicorp.com/vault/api-docs) and inventories it with read-only calls. It exposes the seal and cluster state, secrets engines, auth methods, audit devices and ACL policies, and for every PKI secrets engine its certificate authorities, issuing roles and stored certificates, so you can audit a Vault cluster for a missing audit device, weak or over-permissive PKI roles, and certificates that are weak, revoked or about to expire.
+
+The provider sends GET requests only and returns no secret values. It does not read `secret/`, `cubbyhole/`, transit key material or any endpoint that issues or signs.
+
+## Prerequisites
+
+A Vault token. What the provider can read is decided by the token's policy. This policy covers every field and nothing else:
+
+```hcl
+path "sys/mounts"          { capabilities = ["read"] }
+path "sys/auth"            { capabilities = ["read"] }
+path "sys/audit"           { capabilities = ["read", "sudo"] }
+path "sys/policies/acl"    { capabilities = ["list"] }
+path "sys/policies/acl/*"  { capabilities = ["read"] }
+path "+/issuers"           { capabilities = ["list"] }
+path "+/issuer/*"          { capabilities = ["read"] }
+path "+/roles"             { capabilities = ["list"] }
+path "+/roles/*"           { capabilities = ["read"] }
+path "+/certs"             { capabilities = ["list"] }
+path "+/cert/*"            { capabilities = ["read"] }
+path "+/config/crl"        { capabilities = ["read"] }
+path "+/config/urls"       { capabilities = ["read"] }
+path "+/config/issuers"    { capabilities = ["read"] }
+path "+/config/auto-tidy"  { capabilities = ["read"] }
+```
+
+`+` matches one path segment, so the PKI lines apply to every mount. Replace it with the mount paths to narrow the policy, for example `pki/issuers`.
+
+| Reads | Path |
+| --- | --- |
+| `vault` (version, seal and cluster state) | `sys/health`, `sys/seal-status` (no token needed) |
+| `vault.secretsEngines`, `vault.pkiEngines` | `sys/mounts` |
+| `vault.authMethods` | `sys/auth` |
+| `vault.auditDevices` | `sys/audit` (Vault requires `sudo` here) |
+| `vault.policies` | `sys/policies/acl`, `sys/policies/acl/<name>` |
+| `vault.pki` settings | `<mount>/config/crl`, `config/urls`, `config/issuers`, `config/auto-tidy` |
+| `vault.pki.issuers` | `<mount>/issuers`, `<mount>/issuer/<id>` |
+| `vault.pki.roles` | `<mount>/roles`, `<mount>/roles/<name>` |
+| `vault.pki.certificates` | `<mount>/certs`, `<mount>/cert/<serial>` |
+
+A field the token may not read reports an access-denied error naming the path, never an empty answer. That matters for `vault.auditDevices`: without the right it is an error, so a check cannot mistake a missing right for "no audit device".
+
+```shell
+vault policy write mql-read mql-read.hcl
+vault token create -orphan -policy=mql-read -ttl=24h
+```
+
+## Authentication
+
+Arguments:
+
+- `[address]` - the address of the server, for example `https://vault.example.com:8200`. A bare host gets `https`.
+- `--token` - a Vault token.
+- `--namespace` - a Vault Enterprise namespace.
+- `--ca-cert` - path of a PEM file with the CA that signed the server certificate.
+- `--insecure` (`-k`) - skip TLS certificate verification.
+
+```shell
+mql shell vault https://vault.example.com:8200 --token TOKEN
+```
+
+The environment variables of the Vault CLI can replace the address and the flags:
+
+```shell
+export VAULT_ADDR=https://vault.example.com:8200
+export VAULT_TOKEN=TOKEN
+export VAULT_CACERT=/etc/vault/ca.pem
+mql shell vault
+```
+
+Connect to the active node or to an address that reaches it. A standby node answers with a redirect to the active node. The provider reports that redirect and does not follow it, so the token is never sent to an address you did not configure.
+
+## Usage
+
+```shell
+mql shell vault https://vault.example.com:8200 --token TOKEN
+cnspec scan vault https://vault.example.com:8200 --token TOKEN
+```
+
+Each cluster is one asset, identified by the cluster ID that Vault reports. A sealed server can still be connected to: `vault.sealed` is true and the fields that need an unsealed server report that it is unavailable. A sealed server reports no cluster ID, so it is identified by its address and appears as a separate asset until it is unsealed.
+
+## Examples
+
+**Seal and cluster state** (here a server in dev mode: one key share, storage in memory)
+
+```shell
+mql> vault { version sealed sealType sealThreshold sealShares storageType }
+vault: {
+  sealShares: 1
+  sealThreshold: 1
+  sealType: "shamir"
+  sealed: false
+  storageType: "inmem"
+  version: "2.0.0"
+}
+```
+
+**Is an audit device enabled?**
+
+```shell
+mql> vault.auditDevices { path type options }
+```
+
+**PKI roles that issue for any name or accept any key**
+
+```shell
+mql> vault.pkiEngines { path roles.where(allowAnyName || keyType == "any") { name maxTtlSeconds } }
+```
+
+**Certificate authorities and their keys**
+
+```shell
+mql> vault.pkiEngines { path issuers { name isDefault certificate { subject.commonName notAfter signingAlgorithm } } }
+```
+
+**Stored certificates that are still valid and expire within 30 days**
+
+```shell
+mql> vault.pkiEngines { certificates.where(revoked == false && certificate.expiresIn.days < 30) { serialNumber certificate.subject.commonName } }
+```
+
+**Revoked certificates with their issuer**
+
+```shell
+mql> vault.pkiEngines { certificates.where(revoked) { serialNumber revokedAt issuer.name } }
+```
+
+## Notes
+
+- Reading a stored certificate costs one request per certificate. A PKI mount with many stored certificates takes correspondingly long as soon as a query reads `certificate`, `revoked` or `issuer`. The serial numbers alone cost one request per mount.
+- A role with `no_store` leaves no stored certificate, so what it issued is not in `vault.pki.certificates`.
+- Verified against Vault 2.0.0. OpenBao serves the same API and is not verified yet.

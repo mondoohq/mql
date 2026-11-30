@@ -296,6 +296,7 @@ PROVIDERS := \
 	talos \
 	terraform \
 	together \
+	vault \
 	vcd \
 	vercel \
 	vllm \

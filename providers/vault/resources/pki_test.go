@@ -1,0 +1,142 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package resources
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/vault/connection"
+)
+
+// fixture decodes the "data" object of an answer captured from a Vault 2.0.0
+// dev server on 2026-11-30 (../connection/testdata/README.md).
+func fixture[T any](t *testing.T, name string) *T {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "connection", "testdata", name))
+	require.NoError(t, err)
+	var env struct {
+		Data T `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &env))
+	return &env.Data
+}
+
+func TestSigningIssuerID(t *testing.T) {
+	issuing := fixture[connection.PKIIssuer](t, "pki_int-issuer-issuing.json")
+	importedRoot := fixture[connection.PKIIssuer](t, "pki_int-issuer-imported-root.json")
+	root := fixture[connection.PKIIssuer](t, "pki-issuer-root.json")
+	require.NotEqual(t, issuing.ID, importedRoot.ID)
+
+	// The issuers of pki_int/ as the server lists them: the imported root
+	// first, then the issuing CA.
+	pkiInt := []issuerCandidate{
+		{id: importedRoot.ID, pem: importedRoot.Certificate},
+		{id: issuing.ID, pem: issuing.Certificate},
+	}
+
+	t.Run("leaf signed by the issuing CA", func(t *testing.T) {
+		// Measured: www.example.com, issued under the role "web".
+		leaf := fixture[connection.PKICertificate](t, "pki_int-cert-1.json")
+		require.Empty(t, leaf.IssuerID, "the server records no issuer for this one")
+		assert.Equal(t, issuing.ID, signingIssuerID(leaf, pkiInt))
+	})
+
+	t.Run("issuer recorded by the server", func(t *testing.T) {
+		// Measured: old.example.com, revoked. Vault answers its issuer_id.
+		revoked := fixture[connection.PKICertificate](t, "pki_int-cert-2.json")
+		assert.Equal(t, issuing.ID, signingIssuerID(revoked, pkiInt))
+		assert.Equal(t, issuing.ID, signingIssuerID(revoked, nil), "the recorded id needs no candidates")
+	})
+
+	t.Run("certificates stored by the root mount", func(t *testing.T) {
+		// Measured: pki/ stores the issuing CA certificate it signed and
+		// its own root certificate. Both are signed by the root.
+		stored := fixture[connection.PKICertificate](t, "pki-cert-1.json")
+		assert.Equal(t, root.ID, signingIssuerID(stored, []issuerCandidate{{id: root.ID, pem: root.Certificate}}))
+		// A self-signed root is its own issuer.
+		self := &connection.PKICertificate{Certificate: root.Certificate}
+		assert.Equal(t, root.ID, signingIssuerID(self, []issuerCandidate{{id: root.ID, pem: root.Certificate}}))
+	})
+
+	t.Run("no issuer of the mount signed it", func(t *testing.T) {
+		// Measured certificates, synthetic pairing: a leaf of pki_int/
+		// held against the issuers of pki/ only.
+		leaf := fixture[connection.PKICertificate](t, "pki_int-cert-1.json")
+		assert.Empty(t, signingIssuerID(leaf, []issuerCandidate{{id: root.ID, pem: root.Certificate}}))
+		assert.Empty(t, signingIssuerID(leaf, nil))
+	})
+
+	// Synthetic: unreadable input; no target showed this.
+	t.Run("unreadable certificates", func(t *testing.T) {
+		leaf := fixture[connection.PKICertificate](t, "pki_int-cert-1.json")
+		assert.Empty(t, signingIssuerID(&connection.PKICertificate{Certificate: "not pem"}, pkiInt))
+		assert.Empty(t, signingIssuerID(&connection.PKICertificate{}, pkiInt))
+		assert.Equal(t, issuing.ID, signingIssuerID(leaf, append([]issuerCandidate{{id: "broken", pem: "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"}}, pkiInt...)),
+			"a candidate that does not parse is skipped")
+	})
+}
+
+func TestParseCertificate(t *testing.T) {
+	// Measured: the issuing CA of the fixture server, an EC P-384 key.
+	issuing := fixture[connection.PKIIssuer](t, "pki_int-issuer-issuing.json")
+	cert := parseCertificate(issuing.Certificate)
+	require.NotNil(t, cert)
+	assert.Equal(t, "Example Issuing CA", cert.Subject.CommonName)
+	assert.Equal(t, "Example Root CA", cert.Issuer.CommonName)
+	assert.True(t, cert.IsCA)
+
+	// Synthetic: a block of another type before the certificate is skipped.
+	withKeyBlock := "-----BEGIN EC PARAMETERS-----\nBgUrgQQAIg==\n-----END EC PARAMETERS-----\n" + issuing.Certificate
+	skipped := parseCertificate(withKeyBlock)
+	require.NotNil(t, skipped)
+	assert.Equal(t, "Example Issuing CA", skipped.Subject.CommonName)
+
+	assert.Nil(t, parseCertificate(""))
+	assert.Nil(t, parseCertificate("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----"))
+}
+
+func TestCertificateRevocation(t *testing.T) {
+	// Measured: old.example.com was revoked right after it was issued.
+	revoked := fixture[connection.PKICertificate](t, "pki_int-cert-2.json")
+	assert.True(t, certificateRevoked(revoked))
+	at := certificateRevokedAt(revoked)
+	require.NotNil(t, at)
+	assert.Equal(t, time.Date(2026, 11, 30, 21, 55, 3, 568219454, time.UTC), at.UTC())
+
+	// Measured: www.example.com was never revoked. Vault answers 0 and "".
+	valid := fixture[connection.PKICertificate](t, "pki_int-cert-1.json")
+	assert.False(t, certificateRevoked(valid))
+	assert.Nil(t, certificateRevokedAt(valid), "not revoked is null, not 1970")
+
+	// Synthetic: an answer with the Unix time only, as older servers give.
+	unixOnly := &connection.PKICertificate{RevocationTime: 1796075703}
+	assert.True(t, certificateRevoked(unixOnly))
+	at = certificateRevokedAt(unixOnly)
+	require.NotNil(t, at)
+	assert.Equal(t, time.Date(2026, 11, 30, 21, 55, 3, 0, time.UTC), *at)
+}
+
+func TestRoleAllowsWildcards(t *testing.T) {
+	// Measured: role "web" was written with allow_wildcard_certificates=false,
+	// role "legacy" without the setting.
+	assert.False(t, roleAllowsWildcards(fixture[connection.PKIRole](t, "pki_int-role-web.json")))
+	assert.True(t, roleAllowsWildcards(fixture[connection.PKIRole](t, "pki_int-role-legacy.json")))
+	// Synthetic: an answer without the field, as from a server that predates it.
+	assert.True(t, roleAllowsWildcards(&connection.PKIRole{}))
+}
+
+func TestSplitUsage(t *testing.T) {
+	// Measured: usage of an issuer on Vault 2.0.0.
+	assert.Equal(t, []string{"crl-signing", "issuing-certificates", "ocsp-signing", "read-only"},
+		splitUsage(fixture[connection.PKIIssuer](t, "pki_int-issuer-issuing.json").Usage))
+	// Synthetic: spacing and an empty value.
+	assert.Equal(t, []string{"read-only", "crl-signing"}, splitUsage(" read-only , crl-signing,"))
+	assert.Empty(t, splitUsage(""))
+}
