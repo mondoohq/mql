@@ -32,23 +32,32 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          # On pull_request, HEAD is GitHub's merge commit and HEAD^1 the base
-          # branch tip. A push never reaches the git diff below.
-          if [ "$EVENT" != "pull_request" ] ||
-            git diff --name-only HEAD^1 HEAD | grep -qE '^(lychee\.toml|\.lycheeignore|\.github/workflows/link-check\.yaml)$'; then
+          set -euo pipefail
+          if [ "$EVENT" != "pull_request" ]; then
             echo "args='./**/*.md'" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Only plain path characters reach the action's arguments, and the
-          # ./ prefix keeps a name like -v.md from reading as a lychee flag.
+          # HEAD is GitHub's merge commit and HEAD^1 the base branch tip. A
+          # failing git diff fails the step rather than skipping the check.
+          all=$(git diff --name-only HEAD^1 HEAD)
+          if grep -qE '^(lychee\.toml|\.lycheeignore|\.github/workflows/link-check\.yaml)$' <<<"$all"; then
+            echo "args='./**/*.md'" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           # Deleted files have no links to check; a link elsewhere to a deleted
           # file shows up in the full check on main.
-          files=$(git diff --name-only --diff-filter=AM HEAD^1 HEAD -- '*.md' |
-            grep -E '^[A-Za-z0-9._/-]+\.md$' | sed 's|^|./|' | tr '\n' ' ' || true)
+          md=$(git diff --name-only --diff-filter=AM HEAD^1 HEAD -- '*.md')
+          # Only plain path characters reach the action's arguments, and the
+          # ./ prefix keeps a name like -v.md from reading as a lychee flag.
+          # `|| true`: grep exits 1 when no name matches.
+          files=$(grep -E '^[A-Za-z0-9._/-]+\.md$' <<<"$md" | sed 's|^|./|' | tr '\n' ' ' || true)
           echo "args=${files}" >> "$GITHUB_OUTPUT"
       - name: Check links
         if: steps.pick.outputs.args != ''
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
           lycheeVersion: "v0.22.0"
+          # Unquoted on purpose: lychee takes one argument per file. The value
+          # holds only [A-Za-z0-9._/-] names with a ./ prefix, or the quoted
+          # glob, and action inputs are not run through a shell.
           args: --config lychee.toml ${{ steps.pick.outputs.args }}
