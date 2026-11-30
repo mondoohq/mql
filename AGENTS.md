@@ -203,6 +203,7 @@ make mql/install                                              # build + install 
 make providers/build/<p> && make providers/install/<p>        # rebuild one provider
 make test/go/plain                                            # unit tests (excludes providers)
 make test/lint                                                # lint
+make precheck                                                 # before every push: static CI checks on your changes, no tests
 ```
 
 The rest is in [DEVELOPMENT.md](DEVELOPMENT.md): full build matrix, `test/generate` mocks, integration and race targets, builtin-provider debugging with Delve on a remote VM, Go workspaces for cnspec, Prometheus metrics. Version bumps: `provider-release`.
@@ -274,6 +275,7 @@ A shorthand means one thing across all providers, because the CLI's pre-scan put
 
 ## 6. Pre-PR checklist
 
+- [ ] `make precheck` passes. It runs the static CI checks that fail most often (gofmt, typos, copyright headers, protolint, root `go.mod`, generated files of each changed provider, the GCP validated permission list, ADR file names) on what changed since `origin/main`. No tests and no provider binaries; the slowest part is regenerating a large provider.
 - [ ] `gofmt -w` on all changed `.go` files
 - [ ] CLI flag records current: `make test/cli-flags` (see "CLI flags")
 - [ ] Generated files current: `SKIP_COMPILE=yes make providers/build/<p>` per changed provider, then `git status --porcelain` (`.lr.go`, `.lr.versions`, `.resources.json`, `.permissions.json`); `make mql/generate` only when core or `.proto` changed

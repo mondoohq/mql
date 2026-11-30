@@ -562,6 +562,12 @@ test/lint/extended: prep/tools test/generate
 test/lint/proto: prep/tools/protolint
 	protolint lint .
 
+.PHONY: precheck
+# Fast static checks on what changed since origin/main: gofmt, typos, headers,
+# protolint, root go.mod, generated files of changed providers. No tests.
+precheck:
+	@scripts/precheck.sh
+
 license: license/headers/check
 
 license/headers/check:
