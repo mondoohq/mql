@@ -211,6 +211,15 @@ func (e *AssetExplorer) Connected() []*TrackedAsset {
 // asset (either detected by the coordinator or by platform ID dedup). In this
 // case the asset's runtime is closed and its state is set to AssetClosed.
 func (e *AssetExplorer) Connect(asset *TrackedAsset) (*TrackedAsset, error) {
+	// The runtimes dedup evicts are closed after the lock is released, as in
+	// CloseAsset. Deferred before the unlock, this runs after it.
+	var evicted []*providers.Runtime
+	defer func() {
+		for _, runtime := range evicted {
+			e.close(runtime)
+		}
+	}()
+
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
@@ -250,7 +259,9 @@ func (e *AssetExplorer) Connect(asset *TrackedAsset) (*TrackedAsset, error) {
 	if len(asset.Asset.PlatformIds) > 0 {
 		rootAsset := e.findRootAsset(asset)
 		prepareAsset(asset.Asset, rootAsset, e.runtimeLabels)
-		if e.dedup(asset) {
+		var duplicate bool
+		duplicate, evicted = e.dedup(asset)
+		if duplicate {
 			return nil, fmt.Errorf("asset %q: %w", asset.Asset.GetName(), ErrDuplicateAsset)
 		}
 		for _, id := range asset.Asset.PlatformIds {
@@ -385,9 +396,12 @@ func (e *AssetExplorer) discoverChildren(parent *TrackedAsset) {
 // connected asset. Applies subset/superset eviction logic.
 // Returns true if the given asset was evicted (closed as a duplicate).
 // Must be called with e.mu held.
-func (e *AssetExplorer) dedup(asset *TrackedAsset) bool {
+//
+// The runtimes of the assets it closes are returned, not closed: closing
+// waits for the provider, and the caller closes them once e.mu is released.
+func (e *AssetExplorer) dedup(asset *TrackedAsset) (duplicate bool, evicted []*providers.Runtime) {
 	if len(asset.Asset.PlatformIds) == 0 {
-		return false
+		return false, nil
 	}
 
 	// Check if the new asset is a subset of an existing asset → evict new
@@ -402,11 +416,11 @@ func (e *AssetExplorer) dedup(asset *TrackedAsset) bool {
 			log.Debug().Str("asset", asset.Asset.Name).Strs("platform-ids", asset.Asset.PlatformIds).
 				Msg("asset-explorer> closing duplicate asset (subset of existing)")
 			if asset.Runtime != nil {
-				asset.Runtime.Close()
+				evicted = append(evicted, asset.Runtime)
 			}
 			asset.Runtime = nil
 			asset.State = AssetClosed
-			return true
+			return true, evicted
 		}
 	}
 
@@ -422,7 +436,7 @@ func (e *AssetExplorer) dedup(asset *TrackedAsset) bool {
 			log.Debug().Str("asset", existing.Asset.Name).Strs("platform-ids", existing.Asset.PlatformIds).
 				Msg("asset-explorer> evicting asset (subset of new asset)")
 			if existing.Runtime != nil {
-				existing.Runtime.Close()
+				evicted = append(evicted, existing.Runtime)
 			}
 			existing.Runtime = nil
 			existing.State = AssetClosed
@@ -430,7 +444,7 @@ func (e *AssetExplorer) dedup(asset *TrackedAsset) bool {
 			existing.Parent = nil
 		}
 	}
-	return false
+	return false, evicted
 }
 
 // isKnown returns true if the given TrackedAsset pointer is tracked by this explorer.

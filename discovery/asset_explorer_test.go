@@ -347,6 +347,31 @@ func TestAssetExplorerDedup(t *testing.T) {
 		assert.Equal(t, AssetConnected, b.State)
 	})
 
+	// dedup runs under the lock, so it hands the runtimes of the assets it
+	// closes back to Connect, which closes them after the lock is released.
+	t.Run("the runtimes it closes are returned, not closed", func(t *testing.T) {
+		big := &TrackedAsset{Asset: &inventory.Asset{Name: "big", PlatformIds: []string{"id/1", "id/2"}}, State: AssetConnected, Runtime: &providers.Runtime{}}
+		small := &TrackedAsset{Asset: &inventory.Asset{Name: "small", PlatformIds: []string{"id/1"}}, State: AssetConnected, Runtime: &providers.Runtime{}}
+		smallRuntime := small.Runtime
+		e := newTestExplorer(big, small)
+		e.closeRuntime = func(*providers.Runtime) { t.Fatal("dedup closed a runtime under the lock") }
+		duplicate, evicted := e.dedup(small)
+		assert.True(t, duplicate)
+		assert.Equal(t, []*providers.Runtime{smallRuntime}, evicted)
+		assert.Nil(t, small.Runtime)
+
+		old := &TrackedAsset{Asset: &inventory.Asset{Name: "old", PlatformIds: []string{"id/1"}}, State: AssetConnected, Runtime: &providers.Runtime{}}
+		oldRuntime := old.Runtime
+		bigger := &TrackedAsset{Asset: &inventory.Asset{Name: "bigger", PlatformIds: []string{"id/1", "id/2"}}, State: AssetConnected, Runtime: &providers.Runtime{}}
+		e = newTestExplorer(old, bigger)
+		e.closeRuntime = func(*providers.Runtime) { t.Fatal("dedup closed a runtime under the lock") }
+		duplicate, evicted = e.dedup(bigger)
+		assert.False(t, duplicate)
+		assert.Equal(t, []*providers.Runtime{oldRuntime}, evicted)
+		assert.Equal(t, AssetClosed, old.State)
+		assert.Nil(t, old.Runtime)
+	})
+
 	t.Run("assets with no platform IDs are skipped", func(t *testing.T) {
 		a := &TrackedAsset{
 			Asset: &inventory.Asset{Name: "gateway"},
