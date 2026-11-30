@@ -2386,3 +2386,35 @@ func TestWinPkgManagerList_GetHotfixAndFallbackFailIsError(t *testing.T) {
 	assert.Contains(t, err.Error(), "WMI provider failure", "the fallback's own failure must be visible too")
 	assert.Equal(t, 1, conn.fallbackCmdRuns)
 }
+
+// appxFailingConnection fails the appx query and answers everything else like
+// injectionTestConnection.
+type appxFailingConnection struct {
+	*injectionTestConnection
+	appxRuns int
+}
+
+func (c *appxFailingConnection) RunCommand(command string) (*shared.Command, error) {
+	if command == powershell.Wrap(WINDOWS_QUERY_APPX_PACKAGES) {
+		c.mu.Lock()
+		c.appxRuns++
+		c.mu.Unlock()
+		return nil, errors.New("appx query failed")
+	}
+	return c.injectionTestConnection.RunCommand(command)
+}
+
+func TestWinPkgManagerList_AppxFailureKeepsOtherPackages(t *testing.T) {
+	conn := &appxFailingConnection{injectionTestConnection: newInjectionTestConnection(13, injectionTestHotfixJSON)}
+	platform := injectionTestPlatform()
+	platform.Version = "26200" // appx is queried on build > 10240 only
+	mgr := &WinPkgManager{conn: conn, platform: platform}
+
+	pkgs, err := mgr.List()
+	require.NoError(t, err)
+	assert.Equal(t, 1, conn.appxRuns, "the appx query must have run and failed")
+	assert.NotNil(t, hotfixPkg(pkgs, "KB5034441"), "hotfixes must survive a failed appx query")
+	for _, p := range pkgs {
+		assert.NotEqual(t, "windows/appx", p.Format)
+	}
+}

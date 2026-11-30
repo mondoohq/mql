@@ -1819,11 +1819,15 @@ func (w *WinPkgManager) List() ([]Package, error) {
 	}
 	pkgs = append(pkgs, appPkgs...)
 
+	// Appx packages are one source among several. A failed appx query must
+	// not cost the host its whole package list (MSI and registry apps,
+	// hotfixes), so the list goes on without them and the cause is logged.
 	appxPackages, err := w.getAppxPackages()
 	if err != nil {
-		return nil, err
+		log.Warn().Err(err).Msg("could not read appx package list, continuing without appx packages")
+	} else {
+		pkgs = append(pkgs, appxPackages...)
 	}
-	pkgs = append(pkgs, appxPackages...)
 
 	canRunCmd := w.conn.Capabilities().Has(shared.Capability_RunCommand)
 	if !canRunCmd {
