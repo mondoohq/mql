@@ -20,7 +20,7 @@ option root = "databricks"
 // warehouses, catalogs, storageCredentials, credentials, connections,
 // externalLocations, systemSchemas, deltaSharingRecipients,
 // deltaSharingShares, globalInitScripts, instanceProfiles, servingEndpoints,
-// registeredModels, domains, sandboxes, and serverlessComputes fields.
+// registeredModels, domains, sandboxes, serverlessComputes, and apps fields.
 databricks @root {
   // Workspaces registered in the account
   workspaces() []databricks.workspace
@@ -107,6 +107,8 @@ databricks @root {
   federationPolicies() []databricks.federationPolicy
   // OAuth app integrations registered in the account
   appIntegrations() []databricks.appIntegration
+  // Databricks Apps in the workspace
+  apps() []databricks.app
   // Serverless egress network policies in the account
   networkPolicies() []databricks.networkPolicy
   // Who may create and use personal access tokens in the workspace
@@ -1260,11 +1262,12 @@ databricks.connection @defaults("name connectionType credentialType owner") {
   // External system the connection reaches
   //
   // One of AWS_SECRETS_MANAGER, AZURE_KEY_VAULT, BIGQUERY, CONFLUENCE,
-  // DATABRICKS, DYNAMICS365, GA4_RAW_DATA, GITHUB, GLUE, HIVE_METASTORE,
-  // HTTP, HUBSPOT, JDBC, META_MARKETING, MYSQL, NETSUITE, ORACLE, OUTLOOK,
-  // POSTGRESQL, POWER_BI, REDSHIFT, SALESFORCE, SALESFORCE_DATA_CLOUD,
-  // SERVICENOW, SMARTSHEET, SNOWFLAKE, SQLDW, SQLSERVER, TERADATA,
-  // TIKTOK_ADS, WORKDAY_RAAS, ZENDESK, or UNKNOWN_CONNECTION_TYPE.
+  // DATABRICKS, DYNAMICS365, GA4_RAW_DATA, GITHUB, GLUE, GOOGLE_ADS,
+  // HIVE_METASTORE, HTTP, HUBSPOT, JDBC, META_MARKETING, MYSQL, NETSUITE,
+  // ORACLE, OUTLOOK, POSTGRESQL, POWER_BI, REDSHIFT, SALESFORCE,
+  // SALESFORCE_DATA_CLOUD, SERVICENOW, SMARTSHEET, SNOWFLAKE, SQLDW,
+  // SQLSERVER, TERADATA, TIKTOK_ADS, WORKDAY_RAAS, ZENDESK, or
+  // UNKNOWN_CONNECTION_TYPE.
   connectionType string
   // Kind of credential the connection authenticates with
   //
@@ -2480,6 +2483,183 @@ databricks.appIntegration @defaults("name integrationType clientId") {
   creatorUsername string
   // When the integration was created
   createTime string
+}
+
+// Databricks App
+//
+// A web application hosted in the workspace on Databricks-managed compute,
+// keyed by its name. Covers the URL the app is served at, the compute size and
+// state, the service principal the app runs as, the workspace objects the app
+// is bound to and the permission it holds on each, the API scopes it may use
+// on a signed-in user's behalf, and its deployment history together with the
+// security scan of each deployment's source code. Select an app by name, for
+// example `databricks.apps.where(name == "sales-dashboard")`.
+databricks.app @defaults("name computeState url") {
+  // Unique app id
+  id string
+  // App name, unique within the workspace
+  name string
+  // App description
+  description string
+  // URL the app is served at once deployed
+  url string
+  // Email of the user that created the app
+  creator string
+  // Email of the user that last updated the app
+  updater string
+  // When the app was created
+  createTime time
+  // When the app was last updated
+  updateTime time
+  // Size of the compute running the app
+  //
+  // Such as MEDIUM, LARGE, or XLARGE. Empty for an app in a space, which runs
+  // on the space's compute.
+  computeSize string
+  // State of the compute running the app
+  //
+  // Such as ACTIVE, STARTING, STOPPED, UPDATING, or ERROR.
+  computeState string
+  // Detail message for the compute state
+  computeStatusMessage string
+  // State of the application process
+  //
+  // Such as RUNNING, DEPLOYING, CRASHED, or UNAVAILABLE.
+  appState string
+  // Detail message for the application state
+  appStatusMessage string
+  // Workspace path of the source code the app was last deployed from
+  sourceCodePath string
+  // Service principal the app runs as
+  //
+  // Databricks creates a dedicated service principal for each app. Everything
+  // this principal can reach, the app can reach on behalf of anyone who can
+  // open it.
+  servicePrincipal() databricks.servicePrincipal
+  // Whether the signed-in user's access token is forwarded to the app
+  forwardUserAccessToken bool
+  // API scopes the app requests for acting on a signed-in user's behalf
+  //
+  // The user access token forwarded to the app is limited to these scopes plus
+  // the default identity scopes.
+  userApiScopes []string
+  // API scopes the forwarded user access token actually carries
+  effectiveUserApiScopes []string
+  // Workspace objects the app is bound to, and the permission it holds on each
+  resources() []databricks.app.resource
+  // Deployment currently serving the app, null when the app was never deployed
+  activeDeployment() databricks.app.deployment
+  // Deployment in progress, null when none is in progress
+  pendingDeployment() databricks.app.deployment
+  // Most recent deployments of the app
+  //
+  // The deployment history keeps only the app's most recent deployments.
+  deployments() []databricks.app.deployment
+}
+
+// Workspace object a Databricks App is bound to
+//
+// One resource binding of an app, keyed by the binding name. The type field
+// says which kind of object is bound; the matching typed field (secretScope
+// and secretKey, warehouse, servingEndpoint, job, or app) points at the bound
+// object, and the others are null.
+private databricks.app.resource @defaults("name type permission") {
+  // Binding name the app uses to refer to the object
+  name string
+  // Binding description
+  description string
+  // Kind of object bound
+  //
+  // The resource key the API uses, such as secret, sql_warehouse,
+  // serving_endpoint, job, app, database, experiment, genie_space,
+  // uc_securable, or postgres.
+  type string
+  // Permission the app holds on the bound object, such as CAN_USE, CAN_MANAGE, or READ
+  permission string
+  // Secret scope holding the bound secret
+  secretScope() databricks.secretScope
+  // Key of the bound secret within secretScope
+  secretKey string
+  // Bound SQL warehouse
+  warehouse() databricks.warehouse
+  // Bound model serving endpoint
+  servingEndpoint() databricks.servingEndpoint
+  // Bound job
+  job() databricks.job
+  // Bound app
+  app() databricks.app
+}
+
+// Deployment of a Databricks App
+//
+// One deployment of an app's source code, keyed by its deployment id. Covers
+// the deployment mode, the source path it was built from, its status, and the
+// outcome of the security scan Databricks runs over the deployed source.
+private databricks.app.deployment @defaults("deploymentId state scanStatus") {
+  // Deployment id
+  deploymentId string
+  // Deployment mode, such as SNAPSHOT or AUTO_SYNC
+  mode string
+  // Workspace path of the source code deployed
+  sourceCodePath string
+  // Deployment state
+  //
+  // Such as SUCCEEDED, IN_PROGRESS, FAILED, or CANCELLED.
+  state string
+  // Detail message for the deployment state
+  statusMessage string
+  // Email of the user that created the deployment
+  creator string
+  // When the deployment was created
+  createTime time
+  // When the deployment was last updated
+  updateTime time
+  // Outcome of the security scan of the deployed source
+  //
+  // Such as APP_DEPLOYMENT_SCAN_STATUS_CLEAN, APP_DEPLOYMENT_SCAN_STATUS_FINDINGS,
+  // APP_DEPLOYMENT_SCAN_STATUS_PARTIAL, APP_DEPLOYMENT_SCAN_STATUS_NOT_SCANNED, or
+  // APP_DEPLOYMENT_SCAN_STATUS_UNAVAILABLE. Empty when no scan result has been
+  // recorded yet.
+  scanStatus string
+  // Number of findings the scan reported but did not store
+  //
+  // Non-zero when the deployment reached the per-deployment findings cap, which
+  // means scanFindings is incomplete.
+  scanOmittedFindingsCount int
+  // Whether scanOmittedFindingsCount is a lower bound rather than an exact count
+  scanOmittedCountIsLowerBound bool
+  // Findings of the security scan of the deployed source
+  scanFindings() []databricks.app.deployment.scanFinding
+}
+
+// Security scan finding of a Databricks App deployment
+//
+// One issue the scanner reported in the deployed source, keyed by findingId.
+// The id is derived from the rule, file, and line, so a finding keeps its
+// triage status across re-scans of the same deployment.
+private databricks.app.deployment.scanFinding @defaults("ruleId severity status filePath") {
+  // Finding id
+  findingId string
+  // Scanner rule that produced the finding
+  ruleId string
+  // Scanner that produced the finding, such as SCAN_FINDING_SCANNER_TYPE_SEMGREP
+  scannerType string
+  // Severity reported by the scanner
+  //
+  // Such as SCAN_FINDING_SEVERITY_ERROR, SCAN_FINDING_SEVERITY_WARNING, or
+  // SCAN_FINDING_SEVERITY_INFO.
+  severity string
+  // Triage status of the finding
+  //
+  // Such as SCAN_FINDING_STATUS_IN_PROGRESS, SCAN_FINDING_STATUS_RESOLVED, or
+  // SCAN_FINDING_STATUS_IGNORED.
+  status string
+  // App-relative path of the file the finding was reported in
+  filePath string
+  // Line number the finding was reported at
+  line int
+  // Description of the finding
+  message string
 }
 
 // Account network policy
