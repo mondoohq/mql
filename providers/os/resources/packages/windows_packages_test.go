@@ -18,7 +18,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -2296,7 +2295,6 @@ type fallbackTestConnection struct {
 	getHotFixErr    error
 	fallbackStdout  string
 	fallbackErr     error
-	mu2             sync.Mutex
 	fallbackCmdRuns int
 }
 
@@ -2304,15 +2302,15 @@ func (c *fallbackTestConnection) RunCommand(command string) (*shared.Command, er
 	switch command {
 	case powershell.Wrap(WINDOWS_QUERY_HOTFIXES):
 		if c.getHotFixErr != nil {
-			c.mu2.Lock()
+			c.mu.Lock()
 			c.calls++
-			c.mu2.Unlock()
+			c.mu.Unlock()
 			return nil, c.getHotFixErr
 		}
 	case powershell.Wrap(windowsQueryHotfixesNoSID):
-		c.mu2.Lock()
+		c.mu.Lock()
 		c.fallbackCmdRuns++
-		c.mu2.Unlock()
+		c.mu.Unlock()
 		if c.fallbackErr != nil {
 			return nil, c.fallbackErr
 		}
