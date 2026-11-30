@@ -114,6 +114,72 @@ func TestRenderRegistryValue(t *testing.T) {
 	}
 }
 
+// The logon notice, measured on Windows Server 2022 Datacenter 10.0.20348.5870
+// on 2026-11-30, and the main cases again on Server 2019 and 2025. stored is
+// the registry data split on NUL, as the native reader decodes it; want is the
+// data of the line `secedit /export` wrote for it, which is also the value a
+// scan through PowerShell returned.
+func TestLegalNoticeTextMatchesSecedit(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		stored []string
+		want   string
+	}{
+		// Measured. Rendered with its raw CRLFs, this failed the whole policy
+		// with "key-value delimiter not found: Activity is monitored".
+		{"three lines", []string{"Authorized use only\r\nActivity is monitored\r\nDisconnect now"},
+			"7,Authorized use only,Activity is monitored,Disconnect now"},
+		// Measured. Rendered with its raw CRLF, the notice was cut to its
+		// first line and the policy gained a "Contact" entry.
+		{"second line has a key-value delimiter", []string{"Authorized use only\r\nContact: helpdesk"},
+			"7,Authorized use only,Contact: helpdesk"},
+		// Measured.
+		{"comma inside a line", []string{"Hello, world\r\nSecond, line"}, `7,Hello"," world,Second"," line`},
+		// Measured.
+		{"comma in a single line", []string{"Hello, world"}, `7,Hello"," world`},
+		// Measured.
+		{"blank line", []string{"a\r\n\r\nb"}, "7,a,,b"},
+		// Measured.
+		{"two trailing line breaks", []string{"a\r\nb\r\n\r\n"}, "7,a,b,,"},
+		// Measured.
+		{"double quotes", []string{"say \"hi\" now\r\n\"quoted line\""}, `7,say "hi" now,"quoted line"`},
+		// Measured.
+		{"lines starting with a bracket", []string{"[WARNING] authorized only\r\n[second]"}, "7,[WARNING] authorized only,[second]"},
+		// Measured: an unset notice on a fresh install.
+		{"unset", nil, "7,"},
+		// Measured: stored as a real REG_MULTI_SZ, secedit exports the first
+		// string only.
+		{"stored as REG_MULTI_SZ", []string{"one", "two"}, "7,one"},
+		// Measured.
+		{"stored as REG_MULTI_SZ, comma and CRLF in the first string", []string{"one, with comma\r\nstill one", "two"}, `7,one"," with comma,still one`},
+		// Measured, and deliberately not what secedit writes: it splits on
+		// CRLF only, so its export had "7,a" and then a line "b", which no
+		// scan could parse.
+		{"lone LF", []string{"a\nb"}, "7,a,b"},
+		// Measured, same as the lone LF.
+		{"lone CR", []string{"a\rb"}, "7,a,b"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			line, ok := RenderRegistryValue(SecpolRegistryValue{Path: legalNoticeTextPath, Type: regMultiSZ, Strings: tc.stored})
+			require.True(t, ok)
+			assert.Equal(t, legalNoticeTextPath+"="+tc.want, line)
+
+			p, err := ParseSecpol(strings.NewReader(RenderSecpol(nil, nil, []string{line}, nil)))
+			require.NoError(t, err)
+			assert.Equal(t, map[string]any{legalNoticeTextPath: tc.want}, p.RegistryValues)
+		})
+	}
+}
+
+// Measured on the same host: the notice's rules are its own. Any other
+// REG_MULTI_SZ keeps every string, and a comma inside one is written as it is.
+func TestRenderRegistryValueKeepsOtherMultiStrings(t *testing.T) {
+	const pipes = `MACHINE\System\CurrentControlSet\Services\LanManServer\Parameters\NullSessionPipes`
+	line, ok := RenderRegistryValue(SecpolRegistryValue{Path: pipes, Type: regMultiSZ, Strings: []string{"one, comma", "two"}})
+	require.True(t, ok)
+	assert.Equal(t, pipes+"=7,one, comma,two", line)
+}
+
 func TestRenderPrivilegeRightsParsesLikeSecedit(t *testing.T) {
 	inf := RenderSecpol(nil, nil, nil, RenderPrivilegeRights(map[string][]string{
 		"SeBackupPrivilege": {"S-1-5-32-551", "S-1-5-32-544"},
