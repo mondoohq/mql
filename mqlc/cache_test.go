@@ -216,3 +216,15 @@ func TestCompileCacheAskedForByTheCaller(t *testing.T) {
 	assert.NotSame(t, first, second)
 	assert.Len(t, compileCache.entries, 1)
 }
+
+// The check compares a bundle that a caller may be changing at that moment;
+// a comparison that panics on it is a changed bundle, not a crash.
+func TestComparedWithoutPanic(t *testing.T) {
+	assert.True(t, comparedWithoutPanic(func() bool { return true }))
+	assert.False(t, comparedWithoutPanic(func() bool { return false }))
+	assert.False(t, comparedWithoutPanic(func() bool { panic("changed while compared") }))
+
+	bundle := &llx.CodeBundle{Source: "mondoo.version"}
+	assert.True(t, bundleUnchanged(bundle, proto.Clone(bundle).(*llx.CodeBundle)))
+	assert.False(t, bundleUnchanged(bundle, &llx.CodeBundle{Source: "mondoo.build"}))
+}

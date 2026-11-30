@@ -140,10 +140,7 @@ func cachedCompile(key compileKey, props PropsHandler) *llx.CodeBundle {
 	if bundle == nil {
 		return nil
 	}
-	// The check reads a bundle that a caller who changes it may be writing
-	// at that moment. That is the fault it is there to find, not one it
-	// can guard against: it is for trying a program out, not for running it.
-	if entry.aside != nil && !proto.Equal(bundle, entry.aside) {
+	if entry.aside != nil && !bundleUnchanged(bundle, entry.aside) {
 		compileCacheChanged.Add(1)
 		log.Error().Str("query", key.input).
 			Msg("a caller changed a compiled query it shares with others; MQL_COMPILE_CACHE=share is not safe for this program")
@@ -152,10 +149,10 @@ func cachedCompile(key compileKey, props PropsHandler) *llx.CodeBundle {
 		compileCache.entries[key] = compiled{bundle: bundle, aside: entry.aside}
 		compileCache.Unlock()
 	}
+	if len(bundle.Props) != 0 && props == nil {
+		return nil
+	}
 	for name, typ := range bundle.Props {
-		if props == nil {
-			return nil
-		}
 		if prop := props.Get(name); prop == nil || prop.Type != typ {
 			return nil
 		}
@@ -165,6 +162,30 @@ func cachedCompile(key compileKey, props PropsHandler) *llx.CodeBundle {
 	}
 	// A copy: whoever gets a bundle from Compile owns it.
 	return proto.Clone(bundle).(*llx.CodeBundle)
+}
+
+// bundleUnchanged says whether a shared bundle is still what was kept aside.
+//
+// It reads a bundle that a caller who changes it may be writing at that
+// moment. That is the fault the check is there to find, not one it can guard
+// against: it is for trying a program out, not for running it. A comparison
+// that panics on such a bundle is that same finding, so it says "changed"
+// instead of taking the process down. A write to one of the bundle's maps
+// during the comparison is the runtime's fatal error, not a panic, and
+// nothing here can catch that.
+func bundleUnchanged(bundle, aside *llx.CodeBundle) bool {
+	return comparedWithoutPanic(func() bool { return proto.Equal(bundle, aside) })
+}
+
+// comparedWithoutPanic runs a comparison and takes a panic in it for "not
+// the same".
+func comparedWithoutPanic(equal func() bool) (same bool) {
+	defer func() {
+		if recover() != nil {
+			same = false
+		}
+	}()
+	return equal()
 }
 
 func storeCompile(key compileKey, bundle *llx.CodeBundle) {
