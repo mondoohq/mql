@@ -621,6 +621,8 @@ func TestSPDXListedExpression(t *testing.T) {
 		"UNLICENSED":                                "LicenseRef-UNLICENSED",
 		"MIT AND UNKNOWN":                           "MIT AND LicenseRef-UNKNOWN",
 		"(GPLv2+ OR MIT)":                           "(LicenseRef-GPLv2 OR MIT)",
+		// An exception is valid only after WITH. It is not a license.
+		"Classpath-exception-2.0": "LicenseRef-Classpath-exception-2.0",
 	} {
 		extracted := extractedLicenseSet{}
 		if got := spdxListedExpression(in, extracted); got != want {

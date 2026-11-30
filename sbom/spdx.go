@@ -790,7 +790,7 @@ func spdxListedExpression(expr string, extracted extractedLicenseSet) string {
 			out.WriteString(w)
 		case strings.HasPrefix(w, licenseRefPrefix) || strings.HasPrefix(w, "DocumentRef-"):
 			out.WriteString(w)
-		case isSPDXLicenseIDFold(strings.TrimSuffix(w, "+")):
+		case isSPDXLicenseID(strings.TrimSuffix(w, "+")):
 			out.WriteString(w)
 		default:
 			ref := spdxLicenseRef(w)

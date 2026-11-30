@@ -22,9 +22,11 @@ import (
 
 // The tests download the official schemas. The CycloneDX schemas come from
 // cyclonedx.org, where the project publishes them, so the tests follow each
-// update. The SPDX URL names a commit.
+// update. So does the SPDX license list, from spdx.org. The SPDX schema URL
+// names a commit.
 const (
 	cycloneDXSchemaURL = "https://cyclonedx.org/schema/"
+	spdxLicenseListURL = "https://spdx.org/licenses/licenses.json"
 	spdxSchemaURL      = "https://raw.githubusercontent.com/spdx/spdx-spec/6f2cb47d13db19b12c23885573b22ef32ec1ada5/schemas/spdx-schema.json"
 )
 
@@ -76,6 +78,7 @@ func schemaBoms(t *testing.T) map[string]*sbom.Sbom {
 			declared("or-later", "Apache-2.0+"),
 			declared("expression", "(MIT OR Apache-2.0) AND BSD-3-Clause"),
 			declared("exception", "GPL-2.0-only WITH Classpath-exception-2.0"),
+			declared("exception-alone", "Classpath-exception-2.0"),
 			declared("unlicensed", "UNLICENSED"),
 			declared("unknown", "UNKNOWN"),
 			declared("unlisted-operand", "MIT AND UNKNOWN"),
@@ -156,20 +159,41 @@ func TestCycloneDXIsSchemaValid(t *testing.T) {
 	}
 }
 
-// TestSPDXLicenseIDListMatchesSchema compares spdx_license_ids.txt with the
-// enum of spdx.schema.json, the list that the CycloneDX schema accepts in
-// license.id. When CycloneDX publishes a new list, this test fails until the
+// TestCycloneDXLicenseIDListMatchesSchema compares cyclonedx_license_ids.txt
+// with the enum of spdx.schema.json, the list that the CycloneDX schema accepts
+// in license.id. When CycloneDX publishes a new list, this test fails until the
 // file has the same identifiers.
-func TestSPDXLicenseIDListMatchesSchema(t *testing.T) {
+func TestCycloneDXLicenseIDListMatchesSchema(t *testing.T) {
 	var schema struct {
 		Enum []string `json:"enum"`
 	}
 	require.NoError(t, json.Unmarshal(downloadSchema(t, cycloneDXSchemaURL+"spdx.schema.json"), &schema))
 	require.NotEmpty(t, schema.Enum)
 
-	raw, err := os.ReadFile("spdx_license_ids.txt")
+	raw, err := os.ReadFile("cyclonedx_license_ids.txt")
 	require.NoError(t, err)
 	require.Equal(t, schema.Enum, strings.Fields(string(raw)))
+}
+
+// TestSPDXLicenseIDListMatchesSPDX compares spdx_license_ids.txt with the
+// license list that SPDX publishes. When SPDX publishes a new list, this test
+// fails until the file has the same identifiers.
+func TestSPDXLicenseIDListMatchesSPDX(t *testing.T) {
+	var list struct {
+		Licenses []struct {
+			LicenseID string `json:"licenseId"`
+		} `json:"licenses"`
+	}
+	require.NoError(t, json.Unmarshal(downloadSchema(t, spdxLicenseListURL), &list))
+	require.NotEmpty(t, list.Licenses)
+	var published []string
+	for _, l := range list.Licenses {
+		published = append(published, l.LicenseID)
+	}
+
+	raw, err := os.ReadFile("spdx_license_ids.txt")
+	require.NoError(t, err)
+	require.ElementsMatch(t, published, strings.Fields(string(raw)))
 }
 
 // requireValidExpression validates a license expression with GitHub's SPDX
