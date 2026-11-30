@@ -621,6 +621,13 @@ func TestSPDXListedExpression(t *testing.T) {
 		"UNLICENSED":                                "LicenseRef-UNLICENSED",
 		"MIT AND UNKNOWN":                           "MIT AND LicenseRef-UNKNOWN",
 		"(GPLv2+ OR MIT)":                           "(LicenseRef-GPLv2 OR MIT)",
+		// An exception is valid only after WITH. It is not a license.
+		"Classpath-exception-2.0": "LicenseRef-Classpath-exception-2.0",
+		// An exception in a different letter case is on the list.
+		"GPL-2.0-only WITH classpath-exception-2.0": "GPL-2.0-only WITH classpath-exception-2.0",
+		// SPDX cannot refer to an exception that is not on the list.
+		"GPL-2.0-only WITH Acme-exception": "LicenseRef-GPL-2.0-only-WITH-Acme-exception",
+		"MIT OR (GPL-2.0-only WITH MIT)":   "LicenseRef-MIT-OR-GPL-2.0-only-WITH-MIT",
 	} {
 		extracted := extractedLicenseSet{}
 		if got := spdxListedExpression(in, extracted); got != want {
