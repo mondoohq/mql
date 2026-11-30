@@ -27538,7 +27538,7 @@ private aws.workspaces.ipGroup @defaults("groupId groupName region") {
 // A connector (an MCP server) that the agent on an AGENTIC WorkSpace can
 // call: whether the account activated it (`activationStatus`), how it
 // authenticates (`authType`), where its server runs (`serverType`, `url`,
-// `command`), which tools the agent may or may not use, and the Secrets
+// `commandExecutable`), which tools the agent may or may not use, and the Secrets
 // Manager secrets that hold its API key or OAuth client secret.
 private aws.workspaces.agenticConnector @defaults("name activationStatus region") {
   // Identifier of the connector
@@ -27559,12 +27559,19 @@ private aws.workspaces.agenticConnector @defaults("name activationStatus region"
   // Where the connector's server runs
   //
   // HOSTED for a server reached through url, LOCAL for a server that runs on
-  // the WorkSpace through command.
+  // the WorkSpace through commandExecutable.
   serverType string
   // URL of a hosted connector's server
+  //
+  // Credentials are removed: the user info and fragment are dropped and every
+  // query value reads REDACTED, keeping the parameter names. Null when the URL
+  // does not parse.
   url string
-  // Command that starts a local connector's server
-  command string
+  // Executable that starts a local connector's server, with its path
+  //
+  // Only the first token of the command; arguments are not reported because
+  // they can carry credentials.
+  commandExecutable string
   // Connector tools the agent can use
   //
   // Empty when every tool not in blockedTools is allowed.

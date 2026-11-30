@@ -13106,7 +13106,7 @@ aws.workspaces.agenticConnector.allowedTools 14.16.2
 aws.workspaces.agenticConnector.apiKeySecret 14.16.2
 aws.workspaces.agenticConnector.authType 14.16.2
 aws.workspaces.agenticConnector.blockedTools 14.16.2
-aws.workspaces.agenticConnector.command 14.16.2
+aws.workspaces.agenticConnector.commandExecutable 14.16.2
 aws.workspaces.agenticConnector.createdAt 14.16.2
 aws.workspaces.agenticConnector.description 14.16.2
 aws.workspaces.agenticConnector.id 14.16.2

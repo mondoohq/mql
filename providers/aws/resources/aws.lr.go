@@ -32074,8 +32074,8 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.workspaces.agenticConnector.url": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsWorkspacesAgenticConnector).GetUrl()).ToDataRes(types.String)
 	},
-	"aws.workspaces.agenticConnector.command": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlAwsWorkspacesAgenticConnector).GetCommand()).ToDataRes(types.String)
+	"aws.workspaces.agenticConnector.commandExecutable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetCommandExecutable()).ToDataRes(types.String)
 	},
 	"aws.workspaces.agenticConnector.allowedTools": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsWorkspacesAgenticConnector).GetAllowedTools()).ToDataRes(types.Array(types.String))
@@ -81045,8 +81045,8 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsWorkspacesAgenticConnector).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
-	"aws.workspaces.agenticConnector.command": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlAwsWorkspacesAgenticConnector).Command, ok = plugin.RawToTValue[string](v.Value, v.Error)
+	"aws.workspaces.agenticConnector.commandExecutable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).CommandExecutable, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.workspaces.agenticConnector.allowedTools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -196003,7 +196003,7 @@ type mqlAwsWorkspacesAgenticConnector struct {
 	AuthType              plugin.TValue[string]
 	ServerType            plugin.TValue[string]
 	Url                   plugin.TValue[string]
-	Command               plugin.TValue[string]
+	CommandExecutable     plugin.TValue[string]
 	AllowedTools          plugin.TValue[[]any]
 	BlockedTools          plugin.TValue[[]any]
 	ApiKeySecret          plugin.TValue[*mqlAwsSecretsmanagerSecret]
@@ -196079,8 +196079,8 @@ func (c *mqlAwsWorkspacesAgenticConnector) GetUrl() *plugin.TValue[string] {
 	return &c.Url
 }
 
-func (c *mqlAwsWorkspacesAgenticConnector) GetCommand() *plugin.TValue[string] {
-	return &c.Command
+func (c *mqlAwsWorkspacesAgenticConnector) GetCommandExecutable() *plugin.TValue[string] {
+	return &c.CommandExecutable
 }
 
 func (c *mqlAwsWorkspacesAgenticConnector) GetAllowedTools() *plugin.TValue[[]any] {

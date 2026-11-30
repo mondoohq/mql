@@ -19,7 +19,7 @@ import (
 
 func (a *mqlAwsEc2) secondaryNetworkAcls() ([]any, error) {
 	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
-	return perRegion(conn, "ec2", func(ctx context.Context, region string) ([]any, error) {
+	return perRegion(conn, "ec2/secondaryNetworkAcls", func(ctx context.Context, region string) ([]any, error) {
 		svc := conn.Ec2(region)
 		res := []any{}
 		paginator := ec2.NewDescribeSecondaryNetworkAclsPaginator(svc, &ec2.DescribeSecondaryNetworkAclsInput{

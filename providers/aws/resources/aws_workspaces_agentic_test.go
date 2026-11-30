@@ -40,7 +40,8 @@ func TestWorkspacesAgenticConnectorArgs(t *testing.T) {
 	args, secrets := workspacesAgenticConnectorArgs("us-east-1", summary, map[string]workspacestypes.AgenticConnector{
 		"conn-1": {
 			Id:           aws.String("conn-1"),
-			Url:          aws.String("https://mcp.example.com"),
+			Url:          aws.String("https://u:p@mcp.example.com?token=abc"),
+			Command:      aws.String("node server.js --key sk-123"),
 			BlockedTools: []string{"delete_issue"},
 			OAuthConfig: &workspacestypes.AgenticConnectorOAuthConfig{
 				TokenUrl:        aws.String("https://auth.example.com/token"),
@@ -52,7 +53,8 @@ func TestWorkspacesAgenticConnectorArgs(t *testing.T) {
 	})
 	assert.Equal(t, "aws.workspaces.agenticConnector/us-east-1/conn-1", args["__id"].Value)
 	assert.Equal(t, "ACTIVATED", args["activationStatus"].Value)
-	assert.Equal(t, "https://mcp.example.com", args["url"].Value)
+	assert.Equal(t, "https://mcp.example.com?token=REDACTED", args["url"].Value, "the URL reaches the resource redacted")
+	assert.Equal(t, "node", args["commandExecutable"].Value, "only the executable of the command is reported")
 	assert.Equal(t, []any{"delete_issue"}, args["blockedTools"].Value)
 	assert.Equal(t, []any{}, args["allowedTools"].Value)
 	assert.Equal(t, "https://auth.example.com/token", args["oauthTokenUrl"].Value)
@@ -67,6 +69,7 @@ func TestWorkspacesAgenticConnectorArgs(t *testing.T) {
 	assert.Equal(t, "jira", bare["name"].Value)
 	assert.Nil(t, bare["allowedTools"].Value)
 	assert.Nil(t, bare["url"].Value)
+	assert.Nil(t, bare["commandExecutable"].Value)
 }
 
 func TestWorkspaceAgenticConfigurationArgs(t *testing.T) {
@@ -91,4 +94,51 @@ func TestWorkspaceAgenticConfigurationArgs(t *testing.T) {
 	none, _ := workspaceAgenticConfigurationArgs("ws2/agenticConfiguration", &workspacestypes.AgenticWorkspaceConfiguration{})
 	assert.Nil(t, none["runtimeStatus"].Value)
 	assert.Nil(t, none["agentRuntimeId"].Value)
+}
+
+func TestRedactConnectorUrl(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+		want *string
+	}{
+		// Synthetic: credentials in the user info.
+		{"userinfo", "https://alice:s3cret@mcp.example.com/sse", aws.String("https://mcp.example.com/sse")},
+		// Synthetic: a token in the query; keys stay, values go.
+		{"query", "https://mcp.example.com/sse?token=abc&x=1", aws.String("https://mcp.example.com/sse?token=REDACTED&x=REDACTED")},
+		// Synthetic: a token in the fragment.
+		{"fragment", "https://mcp.example.com/sse#access_token=abc", aws.String("https://mcp.example.com/sse")},
+		// Synthetic: a plain URL is unchanged.
+		{"plain", "https://mcp.example.com/sse", aws.String("https://mcp.example.com/sse")},
+		// Synthetic: an unparseable URL is dropped, not passed through.
+		{"unparseable", "https://user:pw@[::1/x?token=abc", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := redactConnectorUrl(aws.String(c.in))
+			if c.want == nil {
+				assert.Nil(t, got)
+				return
+			}
+			if assert.NotNil(t, got) {
+				assert.Equal(t, *c.want, *got)
+				assert.NotContains(t, *got, "s3cret")
+				assert.NotContains(t, *got, "abc")
+			}
+		})
+	}
+	assert.Nil(t, redactConnectorUrl(nil))
+	assert.Nil(t, redactConnectorUrl(aws.String("")))
+}
+
+func TestCommandExecutable(t *testing.T) {
+	// Synthetic: secret-looking arguments after the executable are not reported.
+	got := commandExecutable(aws.String("/usr/local/bin/mcp-server --api-key sk-live-123 GITHUB_TOKEN=ghp_abc"))
+	if assert.NotNil(t, got) {
+		assert.Equal(t, "/usr/local/bin/mcp-server", *got)
+	}
+	// Synthetic: an executable alone.
+	assert.Equal(t, "npx", *commandExecutable(aws.String("npx")))
+	assert.Nil(t, commandExecutable(aws.String("   ")))
+	assert.Nil(t, commandExecutable(nil))
 }

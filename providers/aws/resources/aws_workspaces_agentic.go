@@ -5,6 +5,8 @@ package resources
 
 import (
 	"context"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -97,7 +99,8 @@ type agenticConnectorSecrets struct {
 // workspacesAgenticConnectorArgs maps a connector from its list summary and,
 // when BatchGetAgenticConnector returned it, its detail. Fields only the
 // detail carries stay null without one. The OAuth client ID and the local
-// command's arguments are left out: both can carry credentials.
+// command's arguments are left out, and the URL and command are reduced, since
+// all of them can carry credentials.
 func workspacesAgenticConnectorArgs(region string, s workspacestypes.AgenticConnectorSummary, details map[string]workspacestypes.AgenticConnector) (map[string]*llx.RawData, agenticConnectorSecrets) {
 	id := convert.ToValue(s.Id)
 	args := map[string]*llx.RawData{
@@ -110,7 +113,7 @@ func workspacesAgenticConnectorArgs(region string, s workspacestypes.AgenticConn
 		"authType":              llx.StringDataPtr(nonEmptyEnum(s.AuthType)),
 		"serverType":            llx.StringDataPtr(nonEmptyEnum(s.ServerType)),
 		"url":                   llx.NilData,
-		"command":               llx.NilData,
+		"commandExecutable":     llx.NilData,
 		"allowedTools":          llx.NilData,
 		"blockedTools":          llx.NilData,
 		"oauthAuthorizationUrl": llx.NilData,
@@ -124,8 +127,8 @@ func workspacesAgenticConnectorArgs(region string, s workspacestypes.AgenticConn
 	if !ok {
 		return args, secrets
 	}
-	args["url"] = llx.StringDataPtr(d.Url)
-	args["command"] = llx.StringDataPtr(d.Command)
+	args["url"] = llx.StringDataPtr(redactConnectorUrl(d.Url))
+	args["commandExecutable"] = llx.StringDataPtr(commandExecutable(d.Command))
 	args["allowedTools"] = llx.ArrayData(convert.SliceAnyToInterface(d.AllowedTools), types.String)
 	args["blockedTools"] = llx.ArrayData(convert.SliceAnyToInterface(d.BlockedTools), types.String)
 	args["createdAt"] = llx.TimeDataPtr(d.CreatedAt)
@@ -138,6 +141,48 @@ func workspacesAgenticConnectorArgs(region string, s workspacestypes.AgenticConn
 		secrets.oauthClient = convert.ToValue(o.ClientSecretArn)
 	}
 	return args, secrets
+}
+
+// redactConnectorUrl strips what a connector URL can carry in the way of
+// credentials: the userinfo, the fragment, and every query value (the keys stay,
+// so a policy can still see that a token parameter is present). A URL that does
+// not parse is dropped rather than passed through.
+func redactConnectorUrl(raw *string) *string {
+	if raw == nil || *raw == "" {
+		return nil
+	}
+	u, err := url.Parse(*raw)
+	if err != nil {
+		return nil
+	}
+	u.User = nil
+	u.Fragment = ""
+	u.RawFragment = ""
+	if u.RawQuery != "" {
+		q := u.Query()
+		for k := range q {
+			for i := range q[k] {
+				q[k][i] = "REDACTED"
+			}
+		}
+		u.RawQuery = q.Encode()
+	}
+	res := u.String()
+	return &res
+}
+
+// commandExecutable returns the first token of a local connector's command,
+// the executable with its path. Anything after it can be an argument carrying
+// a credential, so it is not reported.
+func commandExecutable(cmd *string) *string {
+	if cmd == nil {
+		return nil
+	}
+	fields := strings.Fields(*cmd)
+	if len(fields) == 0 {
+		return nil
+	}
+	return &fields[0]
 }
 
 type mqlAwsWorkspacesAgenticConnectorInternal struct {
