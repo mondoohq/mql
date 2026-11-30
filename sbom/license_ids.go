@@ -32,6 +32,14 @@ var cycloneDXLicenseIDList string
 //go:embed spdx_license_ids.txt
 var spdxLicenseIDList string
 
+// spdxExceptionIDList holds the identifiers on the SPDX exceptions list, one on
+// each line. To update it, run:
+//
+//	curl -sL https://spdx.org/licenses/exceptions.json | jq -r '.exceptions[].licenseExceptionId' | LC_ALL=C sort > spdx_exception_ids.txt
+//
+//go:embed spdx_exception_ids.txt
+var spdxExceptionIDList string
+
 var cycloneDXLicenseIDs = sync.OnceValue(func() map[string]struct{} {
 	ids := map[string]struct{}{}
 	for id := range strings.Lines(cycloneDXLicenseIDList) {
@@ -43,6 +51,14 @@ var cycloneDXLicenseIDs = sync.OnceValue(func() map[string]struct{} {
 var spdxLicenseIDs = sync.OnceValue(func() map[string]struct{} {
 	ids := map[string]struct{}{}
 	for id := range strings.Lines(spdxLicenseIDList) {
+		ids[strings.ToLower(strings.TrimSpace(id))] = struct{}{}
+	}
+	return ids
+})
+
+var spdxExceptionIDs = sync.OnceValue(func() map[string]struct{} {
+	ids := map[string]struct{}{}
+	for id := range strings.Lines(spdxExceptionIDList) {
 		ids[strings.ToLower(strings.TrimSpace(id))] = struct{}{}
 	}
 	return ids
@@ -60,5 +76,12 @@ func isCycloneDXLicenseID(s string) bool {
 // identifiers without regard to letter case, so "mit" is on the list.
 func isSPDXLicenseID(s string) bool {
 	_, ok := spdxLicenseIDs()[strings.ToLower(s)]
+	return ok
+}
+
+// isSPDXExceptionID reports whether s is on the SPDX exceptions list, without
+// regard to letter case.
+func isSPDXExceptionID(s string) bool {
+	_, ok := spdxExceptionIDs()[strings.ToLower(s)]
 	return ok
 }

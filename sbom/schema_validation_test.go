@@ -22,12 +22,14 @@ import (
 
 // The tests download the official schemas. The CycloneDX schemas come from
 // cyclonedx.org, where the project publishes them, so the tests follow each
-// update. So does the SPDX license list, from spdx.org. The SPDX schema URL
-// names a commit.
+// update. So do the SPDX license and exception lists, from spdx.org. SPDX
+// publishes the 2.3 schema in its specification repository only, so that URL
+// names the v2.3 release.
 const (
-	cycloneDXSchemaURL = "https://cyclonedx.org/schema/"
-	spdxLicenseListURL = "https://spdx.org/licenses/licenses.json"
-	spdxSchemaURL      = "https://raw.githubusercontent.com/spdx/spdx-spec/6f2cb47d13db19b12c23885573b22ef32ec1ada5/schemas/spdx-schema.json"
+	cycloneDXSchemaURL   = "https://cyclonedx.org/schema/"
+	spdxLicenseListURL   = "https://spdx.org/licenses/licenses.json"
+	spdxExceptionListURL = "https://spdx.org/licenses/exceptions.json"
+	spdxSchemaURL        = "https://raw.githubusercontent.com/spdx/spdx-spec/v2.3/schemas/spdx-schema.json"
 )
 
 var schemaDownloads sync.Map
@@ -79,6 +81,8 @@ func schemaBoms(t *testing.T) map[string]*sbom.Sbom {
 			declared("expression", "(MIT OR Apache-2.0) AND BSD-3-Clause"),
 			declared("exception", "GPL-2.0-only WITH Classpath-exception-2.0"),
 			declared("exception-alone", "Classpath-exception-2.0"),
+			declared("exception-lower-case", "GPL-2.0-only WITH classpath-exception-2.0"),
+			declared("exception-unlisted", "GPL-2.0-only WITH Acme-exception"),
 			declared("unlicensed", "UNLICENSED"),
 			declared("unknown", "UNKNOWN"),
 			declared("unlisted-operand", "MIT AND UNKNOWN"),
@@ -192,6 +196,27 @@ func TestSPDXLicenseIDListMatchesSPDX(t *testing.T) {
 	}
 
 	raw, err := os.ReadFile("spdx_license_ids.txt")
+	require.NoError(t, err)
+	require.ElementsMatch(t, published, strings.Fields(string(raw)))
+}
+
+// TestSPDXExceptionIDListMatchesSPDX compares spdx_exception_ids.txt with the
+// exceptions list that SPDX publishes. When SPDX publishes a new list, this
+// test fails until the file has the same identifiers.
+func TestSPDXExceptionIDListMatchesSPDX(t *testing.T) {
+	var list struct {
+		Exceptions []struct {
+			LicenseExceptionID string `json:"licenseExceptionId"`
+		} `json:"exceptions"`
+	}
+	require.NoError(t, json.Unmarshal(downloadSchema(t, spdxExceptionListURL), &list))
+	require.NotEmpty(t, list.Exceptions)
+	var published []string
+	for _, e := range list.Exceptions {
+		published = append(published, e.LicenseExceptionID)
+	}
+
+	raw, err := os.ReadFile("spdx_exception_ids.txt")
 	require.NoError(t, err)
 	require.ElementsMatch(t, published, strings.Fields(string(raw)))
 }
