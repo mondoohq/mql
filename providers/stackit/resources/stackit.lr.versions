@@ -995,6 +995,8 @@ stackit.routingTable.name 13.5.2
 stackit.routingTable.route 14.3.5
 stackit.routingTable.route.createdAt 14.3.5
 stackit.routingTable.route.destination 14.3.5
+stackit.routingTable.route.destinationPrefixListId 14.5.1
+stackit.routingTable.route.destinationType 14.5.1
 stackit.routingTable.route.id 14.3.5
 stackit.routingTable.route.labels 14.3.5
 stackit.routingTable.route.nexthopInternet 14.3.5
@@ -1176,6 +1178,7 @@ stackit.server.updateServiceEnabled 13.7.2
 stackit.server.updatedAt 13.0.0
 stackit.server.updates 13.4.2
 stackit.server.userData 13.0.0
+stackit.server.vmMonitoring 14.5.1
 stackit.server.volumeIds 13.0.0
 stackit.server.volumes 13.0.0
 stackit.serverBackupPolicies 13.7.2
@@ -1364,6 +1367,7 @@ stackit.ske.clusters 13.0.0
 stackit.snapshot 13.0.0
 stackit.snapshot.availabilityZone 13.4.2
 stackit.snapshot.createdAt 13.0.0
+stackit.snapshot.encrypted 14.5.1
 stackit.snapshot.id 13.0.0
 stackit.snapshot.labels 13.0.0
 stackit.snapshot.name 13.0.0
