@@ -1274,12 +1274,47 @@ func (w *WinPkgManager) getAppxPackages() ([]Package, error) {
 	return []Package{}, nil
 }
 
+// maxAppxStderr bounds how much of a failed command's stderr ends up in an error.
+const maxAppxStderr = 512
+
 func (w *WinPkgManager) getPwshAppxPackages() ([]Package, error) {
 	cmd, err := w.conn.RunCommand(powershell.Wrap(WINDOWS_QUERY_APPX_PACKAGES))
 	if err != nil {
-		return nil, fmt.Errorf("could not read appx package list")
+		return nil, errors.Wrap(err, "could not run appx package query")
 	}
-	return ParseWindowsAppxPackages(w.platform, cmd.Stdout)
+
+	var stdout []byte
+	if cmd.Stdout != nil {
+		stdout, err = io.ReadAll(cmd.Stdout)
+		if err != nil {
+			return nil, errors.Wrap(err, "could not read appx package query output")
+		}
+	}
+
+	pkgs, parseErr := ParseWindowsAppxPackages(w.platform, bytes.NewReader(stdout))
+	if parseErr == nil {
+		if cmd.ExitStatus != 0 {
+			log.Debug().Int("exit_status", cmd.ExitStatus).Msg("appx package query exited non-zero but returned a valid package list")
+		}
+		return pkgs, nil
+	}
+
+	// the query failed: add the exit status and stderr so the cause is visible
+	var stderr []byte
+	if cmd.Stderr != nil {
+		stderr, _ = io.ReadAll(cmd.Stderr)
+	}
+	return nil, errors.Wrapf(parseErr, "appx package query failed (exit status %d, stderr: %q)",
+		cmd.ExitStatus, truncateOneLine(string(stderr), maxAppxStderr))
+}
+
+// truncateOneLine collapses s onto a single trimmed line of at most max bytes.
+func truncateOneLine(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > max {
+		s = strings.ToValidUTF8(s[:max], "") + "..."
+	}
+	return s
 }
 
 func (w *WinPkgManager) getFsInstalledApps() ([]Package, error) {
@@ -1778,7 +1813,7 @@ func (w *WinPkgManager) List() ([]Package, error) {
 
 	appxPackages, err := w.getAppxPackages()
 	if err != nil {
-		return nil, errors.Wrap(err, "could not read appx package list")
+		return nil, err
 	}
 	pkgs = append(pkgs, appxPackages...)
 
