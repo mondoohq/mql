@@ -27561,16 +27561,15 @@ private aws.workspaces.agenticConnector @defaults("name activationStatus region"
   // HOSTED for a server reached through url, LOCAL for a server that runs on
   // the WorkSpace through commandExecutable.
   serverType string
-  // URL of a hosted connector's server
+  // URL of a hosted connector's server, reduced to scheme, host, port, and path
   //
-  // Credentials are removed: the user info and fragment are dropped and every
-  // query value reads REDACTED, keeping the parameter names. Null when the URL
-  // does not parse.
+  // User info, query, and fragment are not reported because they can carry
+  // credentials. Null when the URL does not parse or names no host.
   url string
-  // Executable that starts a local connector's server, with its path
+  // Name of the executable that starts a local connector's server
   //
-  // Only the first token of the command; arguments are not reported because
-  // they can carry credentials.
+  // The executable name only, without its directory, environment
+  // assignments, or arguments, which can carry credentials.
   commandExecutable string
   // Connector tools the agent can use
   //

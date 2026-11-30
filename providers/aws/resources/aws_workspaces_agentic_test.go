@@ -53,7 +53,7 @@ func TestWorkspacesAgenticConnectorArgs(t *testing.T) {
 	})
 	assert.Equal(t, "aws.workspaces.agenticConnector/us-east-1/conn-1", args["__id"].Value)
 	assert.Equal(t, "ACTIVATED", args["activationStatus"].Value)
-	assert.Equal(t, "https://mcp.example.com?token=REDACTED", args["url"].Value, "the URL reaches the resource redacted")
+	assert.Equal(t, "https://mcp.example.com", args["url"].Value, "the URL reaches the resource reduced to its host")
 	assert.Equal(t, "node", args["commandExecutable"].Value, "only the executable of the command is reported")
 	assert.Equal(t, []any{"delete_issue"}, args["blockedTools"].Value)
 	assert.Equal(t, []any{}, args["allowedTools"].Value)
@@ -102,15 +102,15 @@ func TestRedactConnectorUrl(t *testing.T) {
 		in   string
 		want *string
 	}{
-		// Synthetic: credentials in the user info.
-		{"userinfo", "https://alice:s3cret@mcp.example.com/sse", aws.String("https://mcp.example.com/sse")},
-		// Synthetic: a token in the query; keys stay, values go.
-		{"query", "https://mcp.example.com/sse?token=abc&x=1", aws.String("https://mcp.example.com/sse?token=REDACTED&x=REDACTED")},
-		// Synthetic: a token in the fragment.
-		{"fragment", "https://mcp.example.com/sse#access_token=abc", aws.String("https://mcp.example.com/sse")},
-		// Synthetic: a plain URL is unchanged.
-		{"plain", "https://mcp.example.com/sse", aws.String("https://mcp.example.com/sse")},
-		// Synthetic: an unparseable URL is dropped, not passed through.
+		// Synthetic: user info, query, and fragment are all dropped; port and path stay.
+		{"full", "https://user:pw@h.example:8443/p?token=abc#f", aws.String("https://h.example:8443/p")},
+		// Synthetic: a bare query key is dropped too, not kept as a key list.
+		{"query key", "https://h/p?secretkey", aws.String("https://h/p")},
+		// Synthetic: an opaque URL has no host to report.
+		{"opaque", "mailto:a@b", nil},
+		// Synthetic: text that is not a URL with a host.
+		{"garbage", "not a url", nil},
+		// Synthetic: text that fails to parse.
 		{"unparseable", "https://user:pw@[::1/x?token=abc", nil},
 	}
 	for _, c := range cases {
@@ -122,8 +122,6 @@ func TestRedactConnectorUrl(t *testing.T) {
 			}
 			if assert.NotNil(t, got) {
 				assert.Equal(t, *c.want, *got)
-				assert.NotContains(t, *got, "s3cret")
-				assert.NotContains(t, *got, "abc")
 			}
 		})
 	}
@@ -132,13 +130,33 @@ func TestRedactConnectorUrl(t *testing.T) {
 }
 
 func TestCommandExecutable(t *testing.T) {
-	// Synthetic: secret-looking arguments after the executable are not reported.
-	got := commandExecutable(aws.String("/usr/local/bin/mcp-server --api-key sk-live-123 GITHUB_TOKEN=ghp_abc"))
-	if assert.NotNil(t, got) {
-		assert.Equal(t, "/usr/local/bin/mcp-server", *got)
+	cases := []struct {
+		name string
+		in   string
+		want *string
+	}{
+		// Synthetic: a leading assignment with a secret is skipped, arguments dropped.
+		{"assignment", "API_KEY=sk-123 node server.js", aws.String("node")},
+		// Synthetic: env with an assignment, then a full path; only the base name is reported.
+		{"env", "env TOKEN=x /usr/bin/python3 -m srv", aws.String("python3")},
+		// Synthetic: only assignments, no executable.
+		{"only assignment", "FOO=bar", nil},
+		// Synthetic: a bare env.
+		{"bare env", "env", nil},
+		// Synthetic: blank.
+		{"blank", "   ", nil},
 	}
-	// Synthetic: an executable alone.
-	assert.Equal(t, "npx", *commandExecutable(aws.String("npx")))
-	assert.Nil(t, commandExecutable(aws.String("   ")))
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := commandExecutable(aws.String(c.in))
+			if c.want == nil {
+				assert.Nil(t, got)
+				return
+			}
+			if assert.NotNil(t, got) {
+				assert.Equal(t, *c.want, *got)
+			}
+		})
+	}
 	assert.Nil(t, commandExecutable(nil))
 }

@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -143,46 +144,44 @@ func workspacesAgenticConnectorArgs(region string, s workspacestypes.AgenticConn
 	return args, secrets
 }
 
-// redactConnectorUrl strips what a connector URL can carry in the way of
-// credentials: the userinfo, the fragment, and every query value (the keys stay,
-// so a policy can still see that a token parameter is present). A URL that does
-// not parse is dropped rather than passed through.
+// redactConnectorUrl reduces a connector URL to scheme://host[:port]/path.
+// User info, query and fragment can all carry credentials and are dropped
+// entirely. A URL that does not parse, is opaque, or names no host reads null.
 func redactConnectorUrl(raw *string) *string {
 	if raw == nil || *raw == "" {
 		return nil
 	}
 	u, err := url.Parse(*raw)
-	if err != nil {
+	if err != nil || u.Opaque != "" || u.Host == "" {
 		return nil
 	}
-	u.User = nil
-	u.Fragment = ""
-	u.RawFragment = ""
-	if u.RawQuery != "" {
-		q := u.Query()
-		for k := range q {
-			for i := range q[k] {
-				q[k][i] = "REDACTED"
-			}
-		}
-		u.RawQuery = q.Encode()
-	}
-	res := u.String()
+	res := (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}).String()
 	return &res
 }
 
-// commandExecutable returns the first token of a local connector's command,
-// the executable with its path. Anything after it can be an argument carrying
-// a credential, so it is not reported.
+// commandExecutable returns only the name of the executable a local
+// connector's command starts. A leading `env` and NAME=VALUE assignments are
+// skipped, the directory and every argument are dropped, and a token that
+// still holds '=' reads null, since any of these can carry a credential.
 func commandExecutable(cmd *string) *string {
 	if cmd == nil {
 		return nil
 	}
 	fields := strings.Fields(*cmd)
+	if len(fields) > 0 && fields[0] == "env" {
+		fields = fields[1:]
+	}
+	for len(fields) > 0 && strings.Contains(fields[0], "=") {
+		fields = fields[1:]
+	}
 	if len(fields) == 0 {
 		return nil
 	}
-	return &fields[0]
+	name := filepath.Base(fields[0])
+	if name == "" || name == "." || name == "/" || strings.Contains(name, "=") {
+		return nil
+	}
+	return &name
 }
 
 type mqlAwsWorkspacesAgenticConnectorInternal struct {
