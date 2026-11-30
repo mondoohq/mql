@@ -6,9 +6,11 @@
 package windows
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf16"
 	"unsafe"
 
 	"github.com/rs/zerolog/log"
@@ -455,11 +457,11 @@ func registryValues() ([]string, error) {
 		if !found {
 			continue
 		}
-		stored, data, ok := readRegistryValue(before, after)
+		v, ok := readRegistryValue(before, after, declaredType(n))
 		if !ok {
 			continue
 		}
-		v := decodeRegistryValue(path, declaredType(n), stored, data)
+		v.Path = path
 		if line, ok := RenderRegistryValue(v); ok {
 			lines = append(lines, line)
 		} else {
@@ -469,17 +471,20 @@ func registryValues() ([]string, error) {
 	return lines, nil
 }
 
-// readRegistryValue reads a value's stored type and raw data. REG_EXPAND_SZ
-// is not expanded.
-func readRegistryValue(keyPath, name string) (uint32, []byte, bool) {
+// readRegistryValue reads a value as secedit exports it: in the type its
+// Reg Values entry declares, which can differ from the stored type (Windows
+// stores LegalNoticeText as REG_SZ, secedit declares and writes it as
+// REG_MULTI_SZ). Without a declared type the stored one is used. REG_EXPAND_SZ
+// is written as stored, not expanded.
+func readRegistryValue(keyPath, name string, declared uint32) (SecpolRegistryValue, bool) {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, keyPath, registry.QUERY_VALUE)
 	if err != nil {
-		return 0, nil, false
+		return SecpolRegistryValue{}, false
 	}
 	defer k.Close()
 	n, typ, err := k.GetValue(name, nil)
 	if err != nil {
-		return 0, nil, false
+		return SecpolRegistryValue{}, false
 	}
 	buf := make([]byte, n)
 	// The value can grow between the size query and the read; GetValue then
@@ -491,14 +496,57 @@ func readRegistryValue(keyPath, name string) (uint32, []byte, bool) {
 			break
 		}
 		if !errors.Is(err, windows.ERROR_MORE_DATA) {
-			return 0, nil, false
+			return SecpolRegistryValue{}, false
 		}
 		buf = make([]byte, n)
 	}
 	if err != nil {
-		return 0, nil, false
+		return SecpolRegistryValue{}, false
 	}
-	return typ, buf, true
+	if declared == 0 {
+		declared = typ
+	}
+	return decodeRegistryValue(declared, buf), true
+}
+
+// decodeRegistryValue interprets raw registry data as the given type.
+func decodeRegistryValue(typ uint32, buf []byte) SecpolRegistryValue {
+	v := SecpolRegistryValue{Type: typ}
+	switch typ {
+	case registry.SZ, registry.EXPAND_SZ:
+		v.String = windows.UTF16ToString(utf16Of(buf))
+	case registry.MULTI_SZ:
+		u := utf16Of(buf)
+		for len(u) > 0 {
+			i := 0
+			for i < len(u) && u[i] != 0 {
+				i++
+			}
+			if i == 0 {
+				break
+			}
+			v.Strings = append(v.Strings, string(utf16.Decode(u[:i])))
+			if i == len(u) {
+				break
+			}
+			u = u[i+1:]
+		}
+	case registry.DWORD:
+		var b [4]byte
+		copy(b[:], buf)
+		v.Number = uint64(binary.LittleEndian.Uint32(b[:]))
+	case registry.BINARY:
+		v.Binary = buf
+	}
+	return v
+}
+
+func utf16Of(buf []byte) []uint16 {
+	u := make([]uint16, len(buf)/2)
+	for i := range u {
+		u[i] = binary.LittleEndian.Uint16(buf[2*i:])
+	}
+	return u
 }
 
 // declaredType is the ValueType of a Reg Values entry, 0 if it has none.
