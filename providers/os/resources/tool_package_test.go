@@ -476,10 +476,7 @@ func TestParseAnthropicCLIVersion(t *testing.T) {
 	assert.Equal(t, "", parseAnthropicCLIVersion("ant version unknown"))
 }
 
-// A config directory other software also creates is not an install signal.
-func TestToolPackageSpecsSharedConfig(t *testing.T) {
-	assert.True(t, toolPackageSpecs["devin.desktop"].configShared, "the Devin CLI shares ~/.config/devin")
-	assert.True(t, toolPackageSpecs["anthropic.cli"].configShared, "every anthropic-sdk-go client writes ~/.config/anthropic")
+func TestToolPackageSpecsAnthropicCLI(t *testing.T) {
 	assert.Empty(t, toolPackageSpecs["anthropic.cli"].binaryNames, "Apache Ant owns a binary named ant")
 }
 
@@ -510,4 +507,19 @@ func TestFindVSCodeExtensionTrailingBytes(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, found)
 	assert.Equal(t, "1.2.3", version)
+}
+
+// A config directory shows the tool was used, not that it is installed: it
+// survives an uninstall and syncs between machines. With no install signal the
+// package reports installed=false and no version, not an installed tool of
+// unknown version.
+func TestResolveToolPackageConfigOnlyIsNotInstalled(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	require.NoError(t, mockFS.MkdirAll("/home/alice/.example", 0o755))
+	rt := memFSRuntime(t, mockFS)
+
+	pkg, err := resolveToolPackage(rt, "/home/alice/.example", toolPackageSpec{packageName: "example"})
+	require.NoError(t, err)
+	assert.False(t, pkg.Installed.Data, "a config directory alone is no install")
+	assert.Equal(t, "", pkg.Version.Data)
 }

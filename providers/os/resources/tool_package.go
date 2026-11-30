@@ -91,12 +91,6 @@ type toolPackageSpec struct {
 	// configIsFile marks a tool whose configPath names a file rather than a
 	// directory (Aider's .aider.conf.yml), so presence is the file existing.
 	configIsFile bool
-	// configShared marks a tool whose configPath directory other software
-	// creates too (Devin Desktop shares ~/.config/devin with the Devin CLI;
-	// every anthropic-sdk-go client writes ~/.config/anthropic), so the
-	// directory existing is not an install signal. The abstract package then
-	// counts as installed only when inferVersion finds a version.
-	configShared bool
 	// versionedCandidates are names a Windows installer registers with the
 	// release appended ("Qualia 0.8.14"), which the exact managerCandidates
 	// lookup cannot reach. A package matches when its name is the candidate,
@@ -170,9 +164,9 @@ var toolPackageSpecs = map[string]toolPackageSpec{
 	// Devin Desktop continues Windsurf's release line and shares its
 	// ~/.codeium/windsurf directory, so its configPath is ~/.config/devin, where
 	// its MCP servers and skills live. The Devin CLI uses that directory too,
-	// hence configShared: only a Devin Desktop package proves the install.
+	// so only a Devin Desktop package proves the install.
 	// "devin-desktop" is the deb, rpm and Homebrew cask name and the binary.
-	"devin.desktop": {packageName: "devin-desktop", binaryNames: []string{"devin-desktop"}, managerCandidates: []string{"devin-desktop", "Devin", "Devin (User)"}, vendor: "Cognition", configShared: true},
+	"devin.desktop": {packageName: "devin-desktop", binaryNames: []string{"devin-desktop"}, managerCandidates: []string{"devin-desktop", "Devin", "Devin (User)"}, vendor: "Cognition"},
 	// "zcode" is the deb, rpm and Homebrew cask name, "ZCode" the macOS app; the
 	// Windows installer registers "ZCode <version>".
 	"zcode": {packageName: "zcode", binaryNames: []string{"zcode"}, managerCandidates: []string{"zcode", "ZCode"}, versionedCandidates: []string{"ZCode"}, vendor: "Zhipu AI"},
@@ -186,13 +180,13 @@ var toolPackageSpecs = map[string]toolPackageSpec{
 	// cask, deb, rpm, apk) is also Apache Ant's (Homebrew formula, Debian,
 	// Fedora), and so is the binary, so neither is used. Presence is the
 	// config directory plus `ant --version` answering in the CLI's own format.
-	"anthropic.cli": {packageName: "anthropic-cli", vendor: "Anthropic", inferVersion: inferAnthropicCLIVersion, configShared: true},
+	"anthropic.cli": {packageName: "anthropic-cli", vendor: "Anthropic", inferVersion: inferAnthropicCLIVersion},
 	// The Devin CLI shares Devin Desktop's ~/.config/devin, so the directory
-	// is no install signal (configShared). It is installed by its Homebrew cask
+	// is no install signal. It is installed by its Homebrew cask
 	// "devin-cli", the binary its install script links into ~/.local/bin (or
 	// copies to %LOCALAPPDATA%\devin\cli\bin), or a release under the install
 	// script's versions directory, which inferVersion reads.
-	"devin.cli": {packageName: "devin-cli", managerCandidates: []string{"devin-cli"}, vendor: "Cognition", configShared: true, homeBinaries: []string{".local/bin/devin", "AppData/Local/devin/cli/bin/devin.exe"}, inferVersion: inferDevinCLIVersion},
+	"devin.cli": {packageName: "devin-cli", managerCandidates: []string{"devin-cli"}, vendor: "Cognition", homeBinaries: []string{".local/bin/devin", "AppData/Local/devin/cli/bin/devin.exe"}, inferVersion: inferDevinCLIVersion},
 	// The Cursor CLI's configPath is its own cli-config.json, which the editor
 	// never writes; the rest of ~/.cursor is the editor's too. "cursor-cli" is
 	// the Homebrew cask. Bare "agent", the script's second link name, is too
@@ -265,8 +259,16 @@ func resolveToolPackage(runtime *plugin.Runtime, configPath string, spec toolPac
 	// (c) Not attributable to any manager — detect presence and, where
 	// possible, a version, then synthesize an abstract package. An installed
 	// editor extension is both a presence signal and the version source.
+	//
+	// The config directory shows the tool was used, not that it is installed: it
+	// survives an uninstall, is synced between machines, and other software can
+	// create the same one. So it only gates the probes below, and installed is
+	// set by a real install signal (an editor extension, a binary in a home, an
+	// npm package, a version read from the tool). A config with none of those
+	// stays installed=false with no version: "no install found", not an
+	// installed tool of unknown version.
 	configFound, configErr := configPresent(runtime, configPath, spec.configIsFile)
-	installed := configFound && !spec.configShared
+	installed := false
 	version := ""
 	if len(spec.vscodeExtensionIDs) > 0 {
 		homes, err := targetUserHomes(runtime)

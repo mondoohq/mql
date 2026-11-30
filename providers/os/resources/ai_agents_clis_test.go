@@ -129,7 +129,6 @@ func TestDevinCLIMcpConfig(t *testing.T) {
 }
 
 func TestCLIToolPackageSpecs(t *testing.T) {
-	assert.True(t, toolPackageSpecs["devin.cli"].configShared, "Devin Desktop shares ~/.config/devin")
 	assert.True(t, toolPackageSpecs["cursor.cli"].configIsFile, "cli-config.json is a file the editor never writes")
 	assert.NotContains(t, toolPackageSpecs["cursor.cli"].homeBinaries, ".local/bin/agent", "bare agent is too generic")
 	assert.Contains(t, mcpClientResources, "devin.cli")
