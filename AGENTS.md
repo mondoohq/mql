@@ -210,6 +210,7 @@ The rest is in [DEVELOPMENT.md](DEVELOPMENT.md): full build matrix, `test/genera
 - GitHub MCP for tickets/PRs, Notion MCP for internal docs.
 - AWS/Azure CLIs are usually authenticated; if not, stop and ask.
 - Run the MQL queries in a ticket during development, again during verification.
+- Windows-only code (`*_windows.go`, `//go:build windows`) doesn't compile on macOS or Linux, so a local build or lint never sees it, and the first check is Windows Tests in CI (`pr-test-windows.yml`, for `providers/os`, `providers-sdk/v1/plugin` and `utils/sysproxy`). After touching such a file, run that workflow's vet step on the package (after `make test/generate` once): `GOOS=windows GOARCH=amd64 go vet -structtag -lostcancel -unsafeptr ./providers/os/<path>/...`. It catches compile errors and `possible misuse of unsafe.Pointer`; the Windows tests themselves still run only in CI.
 - Read `providers/<name>/README.md` for auth and usage before working on a provider.
 - Unit tests can use the mock providers in `providers-sdk/v1/testutils` and the recording/replay system.
 - To step through a provider, make it builtin (DEVELOPMENT.md → Debug providers) and attach a debugger instead of printing to stdout.
