@@ -47,4 +47,6 @@ jobs:
           version: v2.14.0
           args: --config=.github/.golangci.yaml --timeout=30m
           only-new-issues: true
-          skip-cache: true
+          # The action caches only golangci-lint's analysis results (not the Go
+          # module or build cache), keyed on go.sum, so a later push to the same
+          # PR re-analyzes only the packages that changed.
