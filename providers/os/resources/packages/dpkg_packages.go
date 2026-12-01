@@ -159,6 +159,10 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 			pkg.Arch = string(bytes.TrimSpace(value))
 		case string(key) == "Status":
 			pkg.Status = string(bytes.TrimSpace(value))
+		case string(key) == "Maintainer":
+			pkg.maintainer = string(bytes.TrimSpace(value))
+		case string(key) == "Original-Maintainer":
+			pkg.originalMaintainer = string(bytes.TrimSpace(value))
 		case string(key) == "Source":
 			pkg.Origin = string(bytes.TrimSpace(value))
 		// description supports multi-line statements, start desc

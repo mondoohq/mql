@@ -63,7 +63,9 @@ The sfdisk utility is mostly for automation and scripting uses.`,
 			"cpe:2.3:a:fdisk:fdisk:2.31.1-0.4ubuntu3.1:*:*:*:*:*:amd64:*",
 			"cpe:2.3:a:fdisk:fdisk:2.31.1-0.4ubuntu3.1:*:*:*:*:*:*:*",
 		},
-		Format: "deb",
+		Format:             "deb",
+		maintainer:         "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>",
+		originalMaintainer: "LaMont Jones <lamont@debian.org>",
 	}
 	assert.Equal(t, p, findPkg(m, p.Name), p.Name)
 
@@ -87,6 +89,7 @@ security related events.`,
 			"cpe:2.3:a:libaudit1:libaudit1:2.4-1\\+b1:1:*:*:*:*:*:*",
 		},
 		Format:         "deb",
+		maintainer:     "Laurent Bigonville <bigon@debian.org>",
 		FilesAvailable: PkgFilesAsync,
 	}
 	assert.Equal(t, p, findPkg(m, p.Name), p.Name)
@@ -108,8 +111,10 @@ It was originally inspired by the Multics SubSystem library.`,
 			"cpe:2.3:a:libss2:libss2:1.44.1-1:*:*:*:*:*:amd64:*",
 			"cpe:2.3:a:libss2:libss2:1.44.1-1:*:*:*:*:*:*:*",
 		},
-		Format:         "deb",
-		FilesAvailable: PkgFilesAsync,
+		Format:             "deb",
+		maintainer:         "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>",
+		originalMaintainer: "Theodore Y. Ts'o <tytso@mit.edu>",
+		FilesAvailable:     PkgFilesAsync,
 	}
 	assert.Equal(t, p, findPkg(m, p.Name), p.Name)
 
@@ -159,7 +164,8 @@ and the text of several common licenses in use on Debian systems.`,
 			"cpe:2.3:a:base-files:base-files:9.9\\+deb9u11:*:*:*:*:*:amd64:*",
 			"cpe:2.3:a:base-files:base-files:9.9\\+deb9u11:*:*:*:*:*:*:*",
 		},
-		Format: "deb",
+		Format:     "deb",
+		maintainer: "Santiago Vila <sanvila@debian.org>",
 	}
 	assert.Contains(t, m, p, "fdisk detected")
 }

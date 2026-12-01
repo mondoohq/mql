@@ -104,7 +104,7 @@ func TestDpkgSourcesFromFixtures(t *testing.T) {
 	}
 	idx := newTestAptLists(fs, keys, known, readAptSources(newLocalSourceFiles(fs))).read(installed)
 	require.True(t, idx.complete, "every component the fixture sources enable has an index")
-	got := dpkgSources(pkgs, idx)
+	got := dpkgSources(pkgs, idx, "debian")
 
 	assert.Equal(t, Source{OSProvided: osProvided(true), Channel: ChannelOS, Name: "Debian", URL: "http://deb.debian.org/debian-security"}, got[0], "libc6 from the Debian security archive")
 	assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelVendorRepository, Name: "nginx", URL: "http://nginx.org/packages/debian"}, got[1], "nginx from nginx.org")
@@ -122,7 +122,7 @@ func TestDpkgSourcesWithoutOSKeys(t *testing.T) {
 
 	pkgs := []Package{debPkg("nginx", "1.30.5-1~bookworm", "arm64")}
 	idx := newTestAptLists(fs, keys, known, readAptSources(newLocalSourceFiles(fs))).read(map[string]struct{}{"nginx": {}})
-	got := dpkgSources(pkgs, idx)
+	got := dpkgSources(pkgs, idx, "debian")
 	// the repository is still named, but nothing says whose it is
 	assert.Nil(t, got[0].OSProvided)
 	assert.Equal(t, ChannelUnknown, got[0].Channel)
@@ -131,7 +131,7 @@ func TestDpkgSourcesWithoutOSKeys(t *testing.T) {
 
 func TestDpkgSourcesWithoutIndexes(t *testing.T) {
 	// most container images: dpkg's status, no apt indexes
-	got := dpkgSources([]Package{debPkg("libc6", "2.36-9+deb12u14", "arm64")}, aptIndexes{})
+	got := dpkgSources([]Package{debPkg("libc6", "2.36-9+deb12u14", "arm64")}, aptIndexes{}, "debian")
 	assert.Equal(t, unknownSource(), got[0])
 	assert.Nil(t, got[0].OSProvided)
 }
@@ -187,7 +187,7 @@ func TestDpkgSourceDecisions(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			pkg := tc.pkg
-			assert.Equal(t, tc.want, dpkgSource(&pkg, tc.entries, true))
+			assert.Equal(t, tc.want, dpkgSource(&pkg, tc.entries, true, "debian"))
 		})
 	}
 }
@@ -344,7 +344,7 @@ func TestAptListsComplete(t *testing.T) {
 	// an Ubuntu cloud image: main is indexed, universe is not until apt-get update
 	l := newTestAptLists(fs, openPGPKeys{}, true, sources)
 	assert.False(t, l.complete())
-	assert.Equal(t, unknownSource(), dpkgSource(&Package{Name: "x", Version: "1", Format: DpkgPkgFormat}, nil, false),
+	assert.Equal(t, unknownSource(), dpkgSource(&Package{Name: "x", Version: "1", Format: DpkgPkgFormat}, nil, false, "debian"),
 		"a name missing from a partial set of indexes is not proof of a local install")
 
 	write("archive.ubuntu.com_ubuntu_dists_noble_universe_binary-amd64_Packages.lz4")
@@ -376,7 +376,7 @@ func TestAptListsParseRemote(t *testing.T) {
 	got := dpkgSources([]Package{
 		debPkg("nginx", "1.30.5-1~bookworm", "arm64"),
 		debPkg("libc6", "2.36-9+deb12u7", "arm64"),
-	}, idx)
+	}, idx, "debian")
 	assert.Equal(t, ChannelVendorRepository, got[0].Channel)
 	assert.Equal(t, "nginx", got[0].Name)
 	assert.Equal(t, ChannelOS, got[1].Channel)
@@ -442,4 +442,50 @@ func TestReadDpkgOSKeysOnlyReadsInstalledKeyringPackages(t *testing.T) {
 	require.NoError(t, afero.WriteFile(fs, path.Join(dpkgInfoDir, "debian-archive-keyring:arm64.list"), data, 0o644))
 	_, known = readDpkgOSKeys(newLocalSourceFiles(fs), "debian", map[string]string{"debian-archive-keyring": "arm64"})
 	assert.True(t, known)
+}
+
+// A package a distribution upgrade left behind is in no index. The versions
+// and maintainers are those of the real packages: libssl1.1 and gcc-10-base
+// from Debian 11, python3.11 from Debian 12, openssl from Ubuntu 20.04.
+func TestDpkgSourceUpgradeLeftovers(t *testing.T) {
+	const gccMaintainer = "Debian GCC Maintainers <debian-gcc@lists.debian.org>"
+	tests := []struct {
+		name       string
+		pkg        Package
+		platform   string
+		osProvided bool // false: expect unknown
+	}{
+		{"debian security revision", Package{Name: "libssl1.1", Version: "1.1.1n-0+deb11u5"}, "debian", true},
+		{"debian ~deb revision", Package{Name: "libssl3", Version: "3.0.9-1~deb12u1"}, "debian", true},
+		{"debian +debNN rebuild", Package{Name: "python3.11", Version: "3.11.2-6+deb12u6"}, "debian", true},
+		{"debian team maintainer", Package{Name: "gcc-10-base", Version: "10.2.1-6", maintainer: gccMaintainer}, "debian", true},
+		{"debian maintainer address", Package{Name: "python3.11", Version: "3.11.2", maintainer: "Matthias Klose <doko@debian.org>"}, "debian", true},
+		{"original maintainer", Package{Name: "x", Version: "1", maintainer: "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>", originalMaintainer: gccMaintainer}, "ubuntu", true},
+		{"ubuntu revision", Package{Name: "openssl", Version: "1.1.1f-1ubuntu2.20"}, "ubuntu", true},
+		{"ubuntu backport revision", Package{Name: "x", Version: "2.2.2-1~22.04.1"}, "ubuntu", true},
+		{"debian revision on ubuntu is no evidence", Package{Name: "x", Version: "1.1.1n-0+deb11u5"}, "ubuntu", false},
+		{"ubuntu revision on debian is no evidence", Package{Name: "x", Version: "1.1.1f-1ubuntu2.20"}, "debian", false},
+		{"vendor package", Package{Name: "inspec", Version: "6.8.2-1", maintainer: "Chef Software, Inc. <maintainers@chef.io>"}, "debian", false},
+		{"vendor package on ubuntu", Package{Name: "inspec", Version: "6.8.2-1", maintainer: "Chef Software, Inc. <maintainers@chef.io>"}, "ubuntu", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.pkg.Format = DpkgPkgFormat
+			got := dpkgSource(&tc.pkg, nil, true, tc.platform)
+			if tc.osProvided {
+				assert.Equal(t, unknownSource(), got)
+				return
+			}
+			assert.Equal(t, Source{OSProvided: osProvided(false), Channel: ChannelDirect}, got)
+		})
+	}
+}
+
+func TestDpkgStatusKeepsMaintainers(t *testing.T) {
+	status := "Package: gcc-10-base\nStatus: install ok installed\nMaintainer: Debian GCC Maintainers <debian-gcc@lists.debian.org>\nOriginal-Maintainer: Debian GCC Maintainers <debian-gcc@lists.debian.org>\nArchitecture: amd64\nVersion: 10.2.1-6\nDescription: GCC, the GNU Compiler Collection (base package)\n\n"
+	pkgs, err := ParseDpkgPackages(nil, strings.NewReader(status))
+	require.NoError(t, err)
+	require.Len(t, pkgs, 1)
+	assert.Equal(t, "Debian GCC Maintainers <debian-gcc@lists.debian.org>", pkgs[0].maintainer)
+	assert.Equal(t, unknownSource(), dpkgSource(&pkgs[0], nil, true, "debian"))
 }
