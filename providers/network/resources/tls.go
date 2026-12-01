@@ -178,10 +178,6 @@ func (s *mqlTls) upgradeProtocol() (string, error) {
 	return v.Data, nil
 }
 
-// dialTLS connects, runs the cleartext upgrade if there is one, and completes
-// a Go standard library handshake. The timeout covers the handshake, as it
-// does in tls.DialWithDialer. Unlike that function it does not infer
-// ServerName from the address: see serverNameFor.
 // serverNameFor returns the name tls.DialWithDialer would send as SNI: the
 // domain name, or the host when there is none (crypto/tls leaves an IP
 // address out of the ClientHello by itself).
@@ -192,6 +188,10 @@ func serverNameFor(domainName, host string) string {
 	return host
 }
 
+// dialTLS connects, runs the cleartext upgrade if there is one, and completes
+// a Go standard library handshake. The timeout covers the handshake, as it
+// does in tls.DialWithDialer. Unlike that function it does not infer
+// ServerName from the address: see serverNameFor.
 func dialTLS(proto, addr, upgrade string, conf *tls.Config) (*tls.Conn, error) {
 	raw, err := tlsshake.Dial(proto, addr, DefaultDialerTimeout, upgrade)
 	if err != nil {
