@@ -134,6 +134,7 @@ mongodbatlas.cluster.regionConfigs 13.0.0
 mongodbatlas.cluster.replicaSetScalingStrategy 13.1.4
 mongodbatlas.cluster.retainBackups 13.3.1
 mongodbatlas.cluster.rootCertType 13.0.0
+mongodbatlas.cluster.searchAutoMigrationDisabled 14.0.16
 mongodbatlas.cluster.searchIndexes 13.0.1
 mongodbatlas.cluster.standardSrvConnectionString 13.1.4
 mongodbatlas.cluster.stateName 13.0.0

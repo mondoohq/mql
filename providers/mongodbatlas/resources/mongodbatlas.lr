@@ -489,6 +489,14 @@ mongodbatlas.cluster @defaults("name mongoDBMajorVersion encryptionAtRestProvide
   // Matches databaseEdition when one was requested, otherwise the default
   // edition Atlas assigned to the cluster.
   effectiveDatabaseEdition string
+  // Whether Atlas is barred from adding Search Nodes to the cluster on its own
+  //
+  // Atlas automatically provisions dedicated Search Nodes on an eligible Atlas
+  // Infinite cluster once its search indexes exceed the migration threshold.
+  // True means future automatic provisioning is switched off; Search Nodes
+  // already added stay. The setting has no effect on Atlas Core clusters. Null
+  // when Atlas returns no setting for the cluster.
+  searchAutoMigrationDisabled bool
   // Cloud backup schedule and retention policy, null when cloud backup is disabled
   backupSchedule() mongodbatlas.backupScheduleConfig
   // Atlas Search and Atlas Vector Search indexes on the cluster
@@ -1465,11 +1473,10 @@ mongodbatlas.projectInvitation @defaults("username roles expiresAt") {
 // The link between one organization and an identity federation, keyed by
 // organization id. Covers whether sign-in is restricted to the federated
 // domains, which domains those are, the roles every federated user receives on
-// sign-in regardless of any mapping, whether just-in-time user provisioning is
-// switched off, the identity provider that authenticates sign-in, the providers
-// authorized for database access, and the mappings from provider group to Atlas
-// role. postAuthRoleGrants is a blanket grant, so a privileged role listed
-// there reaches every user the provider authenticates.
+// sign-in regardless of any mapping, the identity provider that authenticates
+// sign-in, the providers authorized for database access, and the mappings from
+// provider group to Atlas role. postAuthRoleGrants is a blanket grant, so a
+// privileged role listed there reaches every user the provider authenticates.
 mongodbatlas.connectedOrgConfig @defaults("orgId domainRestrictionEnabled") {
   // Organization id
   orgId string
@@ -1480,7 +1487,10 @@ mongodbatlas.connectedOrgConfig @defaults("orgId domainRestrictionEnabled") {
   // Roles granted to every federated user on sign-in, independent of any role mapping
   postAuthRoleGrants []string
   // Whether just-in-time provisioning of new users is disabled
-  instantUserProvisioningDisabled bool
+  //
+  // No longer reported. The Atlas Admin API dropped this setting from the
+  // connected organization, so the field is always null and has no replacement.
+  instantUserProvisioningDisabled @maturity("deprecated") bool
   // Login names of users that exist both inside and outside the federation
   conflictingUsernames []string
   // Identity provider that authenticates sign-in for the organization
