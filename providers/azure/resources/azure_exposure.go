@@ -4,9 +4,8 @@
 package resources
 
 import (
-	"math"
-	"math/big"
 	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,277 +13,130 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 // --- Pure helpers (table-tested in azure_exposure_test.go) ---
 
-// isInternetOpenSourcePrefix reports whether a single NSG source address prefix
-// represents "any internet source". An inbound Allow rule whose source matches
-// one of these exposes the destination to the public internet.
-//
-// The named forms are Azure's own vocabulary:
+// isAnySourceTag reports whether a source address prefix is one of Azure's
+// names for every source:
 //   - "*" / "any"  wildcard, any source
 //   - "internet"   the Azure "Internet" service tag (everything outside the VNet)
-//
-// Everything else is parsed as a prefix rather than string-compared, so any
-// zero-length prefix counts -- "0.0.0.0/0" and "::/0", but equally "0.0.0.0/0 "
-// or an IPv6 form written out in full. A string compare recognized only the two
-// canonical spellings, and a rule written any other way read as closed.
-//
-// Note this deliberately answers only for ONE prefix. A source list can cover
-// the whole internet without any single entry doing so -- see
-// prefixesCoverInternet.
-func isInternetOpenSourcePrefix(prefix string) bool {
-	p := strings.ToLower(strings.TrimSpace(prefix))
-	switch p {
+func isAnySourceTag(prefix string) bool {
+	switch strings.ToLower(strings.TrimSpace(prefix)) {
 	case "*", "any", "internet":
 		return true
 	}
-	parsed, err := netip.ParsePrefix(p)
-	if err != nil {
-		return false
-	}
-	return parsed.Bits() == 0
+	return false
 }
 
-// prefixesCoverInternet reports whether a set of source prefixes together cover
-// the whole public address space, even though no single entry does.
-//
-// The case that matters is the split-halves form -- ["0.0.0.0/1",
-// "128.0.0.0/1"] -- which is all of IPv4 written as two prefixes. It is a
-// common way to express "any" and it defeats a per-entry check: every entry
-// looks like an ordinary CIDR, so an NSG opened this way read as closed and the
-// resource behind it reported internetReachable: false.
-//
-// The aggregation is IPv4 only. A prefix that is open on its own is caught for
-// either family, so "::/0" still reports true, but IPv6 prefixes are not summed
-// against each other: an all-of-IPv6 set written as ["::/1", "8000::/1"] is not
-// recognized. The split-halves spelling exists to get past tooling that rejects
-// 0.0.0.0/0, which is an IPv4 habit, so that gap has not been worth 128-bit
-// range math.
-func prefixesCoverInternet(prefixes []string) bool {
-	var ranges []ipRange
+// sourceEntries returns the address entries a list of source prefixes stands
+// for: an any-source tag becomes every IPv4 and IPv6 address, and every other
+// value is passed on for netx to read. Other service tags (VirtualNetwork,
+// AzureLoadBalancer, ...) do not parse and so admit nothing.
+func sourceEntries(prefixes []string) []string {
+	out := make([]string, 0, len(prefixes))
 	for _, p := range prefixes {
-		if isInternetOpenSourcePrefix(p) {
-			return true
-		}
-		r, ok := ipv4PrefixRange(p)
-		if !ok {
+		if isAnySourceTag(p) {
+			out = append(out, "0.0.0.0/0", "::/0")
 			continue
 		}
-		ranges = append(ranges, r)
+		out = append(out, p)
 	}
-	return rangesCoverAllIPv4(ranges)
-}
-
-// ipRange is an inclusive [lo, hi] IPv4 range held as unsigned integers.
-type ipRange struct{ lo, hi uint64 }
-
-func ipv4ToUint(addr netip.Addr) uint32 {
-	b := addr.As4()
-	return uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])
-}
-
-// ipv4PrefixRange parses an IPv4 CIDR into the address range it covers. A
-// prefix that does not parse, or that is not IPv4, is reported as unusable
-// rather than as an empty range.
-func ipv4PrefixRange(cidr string) (ipRange, bool) {
-	parsed, err := netip.ParsePrefix(strings.TrimSpace(cidr))
-	if err != nil || !parsed.Addr().Is4() {
-		return ipRange{}, false
-	}
-	lo := uint64(ipv4ToUint(parsed.Masked().Addr()))
-	size := uint64(1) << (32 - parsed.Bits())
-	return ipRange{lo: lo, hi: lo + size - 1}, true
-}
-
-// mergeIPv4Ranges sorts the ranges and coalesces the ones that overlap or
-// touch, returning disjoint ranges in ascending order. Inverted ranges admit
-// nothing and are dropped.
-//
-// Every question asked of a SET of ranges -- does it span the whole space, how
-// much of the internet does it admit -- is a question about the union, so the
-// union is computed once here rather than reimplemented per caller. The input
-// slice is copied: the caller's ranges are often the resource's own rule list
-// and reordering it under them is not this function's business.
-func mergeIPv4Ranges(ranges []ipRange) []ipRange {
-	sorted := make([]ipRange, 0, len(ranges))
-	for _, r := range ranges {
-		if r.hi < r.lo {
-			continue
-		}
-		sorted = append(sorted, r)
-	}
-	if len(sorted) == 0 {
-		return nil
-	}
-	sort.Slice(sorted, func(i, j int) bool {
-		if sorted[i].lo != sorted[j].lo {
-			return sorted[i].lo < sorted[j].lo
-		}
-		return sorted[i].hi < sorted[j].hi
-	})
-
-	merged := []ipRange{sorted[0]}
-	for _, r := range sorted[1:] {
-		last := &merged[len(merged)-1]
-		// a gap of even one address starts a new range; touching ranges merge
-		if r.lo > last.hi+1 {
-			merged = append(merged, r)
-			continue
-		}
-		if r.hi > last.hi {
-			last.hi = r.hi
-		}
-	}
-	return merged
-}
-
-// rangesCoverAllIPv4 reports whether the ranges together span the entire IPv4
-// address space.
-func rangesCoverAllIPv4(ranges []ipRange) bool {
-	merged := mergeIPv4Ranges(ranges)
-	return len(merged) == 1 && merged[0].lo == 0 && merged[0].hi >= math.MaxUint32
-}
-
-// nonRoutableIPv4Blocks are the IPv4 blocks that are not part of the public
-// internet: the special-purpose registry entries, multicast, and the reserved
-// top of the space. Ascending and disjoint.
-//
-// A firewall range is judged by how much of the PUBLIC internet it admits, so
-// these are discounted from that measure. Counting them made the threshold
-// depend on address space nobody can reach a database from: a rule spanning
-// 1.0.0.0 to 255.255.255.255, the whole routable internet, fell short of a raw
-// half-of-IPv4 test by the size of 0.0.0.0/8 and scored as an allowlist.
-var nonRoutableIPv4Blocks = ipv4Blocks(
-	"0.0.0.0/8",       // "this network"
-	"10.0.0.0/8",      // private
-	"100.64.0.0/10",   // carrier-grade NAT
-	"127.0.0.0/8",     // loopback
-	"169.254.0.0/16",  // link-local
-	"172.16.0.0/12",   // private
-	"192.0.0.0/24",    // IETF protocol assignments
-	"192.0.2.0/24",    // TEST-NET-1
-	"192.88.99.0/24",  // 6to4 relay anycast
-	"192.168.0.0/16",  // private
-	"198.18.0.0/15",   // benchmarking
-	"198.51.100.0/24", // TEST-NET-2
-	"203.0.113.0/24",  // TEST-NET-3
-	"224.0.0.0/4",     // multicast
-	"240.0.0.0/4",     // reserved, including the broadcast address
-)
-
-// routableIPv4Total is how many addresses are left once the non-routable blocks
-// are removed: the size of the public IPv4 internet.
-var routableIPv4Total = func() uint64 {
-	total := uint64(1) << 32
-	for _, b := range nonRoutableIPv4Blocks {
-		total -= b.hi - b.lo + 1
-	}
-	return total
-}()
-
-// ipv4Blocks parses the fixed CIDR list above into sorted ranges. An entry that
-// does not parse is dropped rather than panicking the provider at load; the
-// resulting block count and total are pinned by a unit test, so a typo fails
-// there instead of quietly shrinking the reserved space.
-func ipv4Blocks(cidrs ...string) []ipRange {
-	out := make([]ipRange, 0, len(cidrs))
-	for _, c := range cidrs {
-		if r, ok := ipv4PrefixRange(c); ok {
-			out = append(out, r)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].lo < out[j].lo })
 	return out
 }
 
-// ipv4RoutableCoverage counts how many public internet addresses the union of
-// the ranges admits.
-func ipv4RoutableCoverage(ranges []ipRange) uint64 {
-	var covered uint64
-	for _, r := range mergeIPv4Ranges(ranges) {
-		covered += r.hi - r.lo + 1
-		for _, b := range nonRoutableIPv4Blocks {
-			if b.hi < r.lo || b.lo > r.hi {
-				continue
+// isInternetOpenSourcePrefix reports whether a single NSG source address prefix
+// admits the internet on its own: an any-source tag, or a CIDR netx counts as
+// admitting the internet (0.0.0.0/0, ::/0, or one as wide, such as 0.0.0.0/1).
+// A source list can admit the internet without any single entry doing so; see
+// prefixesCoverInternet.
+func isInternetOpenSourcePrefix(prefix string) bool {
+	return prefixesCoverInternet([]string{prefix})
+}
+
+// prefixesCoverInternet reports whether a set of source prefixes, taken
+// together, admits the internet as netx judges it, with the any-source tags
+// read as every address. The split-halves form ["0.0.0.0/1", "128.0.0.0/1"]
+// counts, and so do narrower blocks adding up, for IPv4 and IPv6 alike.
+func prefixesCoverInternet(prefixes []string) bool {
+	return netx.CoversInternet(sourceEntries(prefixes)...)
+}
+
+// strictCoverage reports, per address family, whether a set of source
+// prefixes read strictly holds every address of that family. It is the
+// deny-side test: a deny rule shadows an allow only when its source certainly
+// covers every address the allow admits, so its entries are never read wider
+// than written. An any-source tag covers both families; a CIDR with host bits
+// set, an IPv4-mapped IPv6 prefix, or anything that is not a CIDR or a single
+// address is dropped. The families are judged apart, so a deny of 0.0.0.0/0
+// says nothing about IPv6 sources.
+func strictCoverage(prefixes []string) (all4, all6 bool) {
+	var entries4, entries6 []string
+	for _, p := range prefixes {
+		s := strings.TrimSpace(p)
+		if isAnySourceTag(s) {
+			return true, true
+		}
+		var addr netip.Addr
+		entry := ""
+		if strings.Contains(s, "/") {
+			if pfx, err := netip.ParsePrefix(s); err == nil && pfx == pfx.Masked() && !pfx.Addr().Is4In6() {
+				addr, entry = pfx.Addr(), pfx.String()
 			}
-			covered -= min(b.hi, r.hi) - max(b.lo, r.lo) + 1
+		} else if a, err := netip.ParseAddr(s); err == nil && a.Zone() == "" && !a.Is4In6() {
+			addr, entry = a, a.String()
+		}
+		switch {
+		case entry == "":
+		case addr.Is4():
+			entries4 = append(entries4, entry)
+		default:
+			entries6 = append(entries6, entry)
 		}
 	}
-	return covered
+	set4, _ := netx.ParseAddressSet(entries4, netx.ParseOptions{})
+	set6, _ := netx.ParseAddressSet(entries6, netx.ParseOptions{})
+	return set4.ContainsAllAddresses(), set6.ContainsAllAddresses()
 }
 
-// ipv4RangesAdmitInternet reports whether the ranges, TAKEN TOGETHER, admit at
-// least half of the public IPv4 internet.
-//
-// The union is what matters. A server whose rules read 0.0.0.0-84.255.255.255,
-// 85.0.0.0-169.255.255.255 and 170.0.0.0-255.255.255.255 has no single
-// catch-all rule and is open to every address there is; judging one rule at a
-// time reported it as closed. Halves, thirds and any other partition of the
-// space are the same evasion written differently, so the ranges are coalesced
-// before the question is asked.
-func ipv4RangesAdmitInternet(ranges []ipRange) bool {
-	return ipv4RoutableCoverage(ranges)*2 >= routableIPv4Total
+// sourceFamilies reports which address families a rule's sources may admit
+// anything from, as sourceEntries feeds them to netx: an any-source tag admits
+// both, a CIDR or address its own family. An IPv4-mapped IPv6 prefix is IPv4
+// only from /96 down, the point where netx unmaps it, and IPv6 otherwise. An
+// entry this function cannot place in one family counts as both, so a deny
+// must hold every address of both families to shadow it.
+func sourceFamilies(prefixes []string) (v4, v6 bool) {
+	for _, e := range sourceEntries(prefixes) {
+		s := strings.TrimSpace(e)
+		var is4 bool
+		if pfx, err := netip.ParsePrefix(s); err == nil {
+			addr := pfx.Addr()
+			is4 = addr.Is4() || (addr.Is4In6() && pfx.Bits() >= 96)
+		} else if a, err := netip.ParseAddr(s); err == nil {
+			is4 = a.Unmap().Is4()
+		} else {
+			v4, v6 = true, true
+			continue
+		}
+		if is4 {
+			v4 = true
+		} else {
+			v6 = true
+		}
+	}
+	return v4, v6
 }
 
-// ipv6Range is an inclusive [lo, hi] IPv6 range. 128-bit endpoints need big
-// integers so a span crossing the halfway point subtracts without carry
-// handling of a uint64 pair.
-type ipv6Range struct{ lo, hi *big.Int }
-
-// mergeIPv6Ranges is mergeIPv4Ranges for the 128-bit space.
-//
-// A range whose bounds are nil is dropped rather than dereferenced. big.Int
-// methods panic on a nil receiver, and a panic here would take down the whole
-// scan rather than one field. Dropping does not weaken the safe-verdict rule
-// the rest of this file follows: nil bounds can only come from a zero-value
-// ipv6Range built in code, never from a firewall rule that failed to read, so
-// there is no unread evidence being silently discounted.
-func mergeIPv6Ranges(ranges []ipv6Range) []ipv6Range {
-	sorted := make([]ipv6Range, 0, len(ranges))
-	for _, r := range ranges {
-		if r.lo == nil || r.hi == nil {
-			continue
-		}
-		if r.hi.Cmp(r.lo) < 0 {
-			continue
-		}
-		sorted = append(sorted, r)
+// denyCoversAllowSources reports whether a deny rule's source, read strictly,
+// holds every address of each family the allow rule's sources admit.
+func denyCoversAllowSources(deny, allow map[string]any) bool {
+	v4, v6 := sourceFamilies(ruleSourcePrefixes(allow))
+	if !v4 && !v6 {
+		return false
 	}
-	if len(sorted) == 0 {
-		return nil
-	}
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].lo.Cmp(sorted[j].lo) < 0 })
-
-	merged := []ipv6Range{sorted[0]}
-	for _, r := range sorted[1:] {
-		last := &merged[len(merged)-1]
-		if r.lo.Cmp(new(big.Int).Add(last.hi, big.NewInt(1))) > 0 {
-			merged = append(merged, r)
-			continue
-		}
-		if r.hi.Cmp(last.hi) > 0 {
-			last.hi = r.hi
-		}
-	}
-	return merged
-}
-
-// ipv6RangesAdmitInternet reports whether the ranges together span at least
-// half of the IPv6 address space. Azure keeps IPv6 firewall rules in a list of
-// their own, and they are as splittable as the IPv4 ones, so they are summed
-// the same way. No non-routable carve-out is applied: the IPv6 space is mostly
-// unallocated, which makes a fraction-of-the-space measure coarse in a way no
-// block list would fix.
-func ipv6RangesAdmitInternet(ranges []ipv6Range) bool {
-	total := new(big.Int)
-	for _, r := range mergeIPv6Ranges(ranges) {
-		span := new(big.Int).Sub(r.hi, r.lo)
-		span.Add(span, big.NewInt(1))
-		total.Add(total, span)
-	}
-	return total.Cmp(halfOfIPv6) >= 0
+	all4, all6 := strictCoverage(ruleSourcePrefixes(deny))
+	return (!v4 || all4) && (!v6 || all6)
 }
 
 // securityRuleAllowsInternetIngress reports whether a single NSG security rule
@@ -321,49 +173,27 @@ func publicNetworkAccessEnabled(value string) bool {
 	return !strings.EqualFold(strings.TrimSpace(value), "Disabled")
 }
 
-// firewallRangeSets splits (start IP, end IP) pairs into IPv4 and IPv6 ranges.
-// A pair is dropped when either endpoint is unparseable, when the range is
-// inverted, or when the two endpoints are from different families: none of
-// those describe a range that admits anything. An IPv4-mapped IPv6 endpoint
-// describes IPv4 space and is not measured against the 128-bit threshold.
-func firewallRangeSets(ranges [][2]string) ([]ipRange, []ipv6Range) {
-	var v4 []ipRange
-	var v6 []ipv6Range
+// firewallRangeEntries renders (start IP, end IP) pairs as the "first-last"
+// entries netx reads. A pair with an unparseable or inverted range, or with
+// endpoints of different families, does not parse there and admits nothing.
+func firewallRangeEntries(ranges [][2]string) []string {
+	out := make([]string, 0, len(ranges))
 	for _, r := range ranges {
-		start, err := netip.ParseAddr(strings.TrimSpace(r[0]))
-		if err != nil {
+		start, end := strings.TrimSpace(r[0]), strings.TrimSpace(r[1])
+		if start == "" || end == "" {
 			continue
 		}
-		end, err := netip.ParseAddr(strings.TrimSpace(r[1]))
-		if err != nil {
-			continue
-		}
-
-		switch {
-		case start.Is4() && end.Is4():
-			lo, hi := uint64(ipv4ToUint(start)), uint64(ipv4ToUint(end))
-			if hi < lo {
-				continue
-			}
-			v4 = append(v4, ipRange{lo: lo, hi: hi})
-
-		case start.Is6() && !start.Is4In6() && end.Is6() && !end.Is4In6():
-			lo, hi := ipv6ToBigInt(start), ipv6ToBigInt(end)
-			if hi.Cmp(lo) < 0 {
-				continue
-			}
-			v6 = append(v6, ipv6Range{lo: lo, hi: hi})
-		}
+		out = append(out, start+"-"+end)
 	}
-	return v4, v6
+	return out
 }
 
 // firewallRangesAdmitInternet reports whether a server's database firewall
-// rules, taken together, open it to the public internet.
+// rules, taken together, open it to the public internet as netx judges them.
 //
-// The rules are judged on how much of the address space they actually admit,
-// not on the text of their endpoints, and they are judged as a SET. Both halves
-// of that matter:
+// The rules are judged on the addresses they actually admit, not on the text
+// of their endpoints, and they are judged as a SET. Both halves of that
+// matter:
 //
 //   - Anchoring on the literal string "0.0.0.0" got single rules wrong in both
 //     directions: 1.0.0.0 -> 255.255.255.255 is the whole routable internet and
@@ -376,14 +206,13 @@ func firewallRangeSets(ranges [][2]string) ([]ipRange, []ipv6Range) {
 //
 // The special "allow all Azure services" rule (0.0.0.0 -> 0.0.0.0) is NOT
 // internet-open: it permits traffic only from Azure-internal service IPs. It
-// admits one address, in a block that is not routable, so it adds nothing to
-// the coverage measure either alone or alongside other rules.
+// is read as the single address it names, so it adds nothing to the measure
+// either alone or alongside other rules.
 //
 // The two families are judged separately and either one is enough: a server can
 // be tightly scoped on IPv4 and still admit the whole IPv6 internet.
 func firewallRangesAdmitInternet(ranges [][2]string) bool {
-	v4, v6 := firewallRangeSets(ranges)
-	return ipv4RangesAdmitInternet(v4) || ipv6RangesAdmitInternet(v6)
+	return netx.CoversInternet(firewallRangeEntries(ranges)...)
 }
 
 // firewallRuleAllowsAnyInternet reports whether a single database firewall rule
@@ -392,18 +221,6 @@ func firewallRangesAdmitInternet(ranges [][2]string) bool {
 // form of the same question.
 func firewallRuleAllowsAnyInternet(startIp, endIp string) bool {
 	return firewallRangesAdmitInternet([][2]string{{startIp, endIp}})
-}
-
-// halfOfIPv6 is 2^127, the threshold a rule has to span before it counts as
-// admitting the IPv6 internet. Mirrors the IPv4 half-space test.
-var halfOfIPv6 = new(big.Int).Lsh(big.NewInt(1), 127)
-
-// ipv6ToBigInt renders a 128-bit address as an unsigned big integer so two
-// addresses can be subtracted. uint64 pairs would need carry handling for a
-// span that crosses the halfway point, which is exactly the case being tested.
-func ipv6ToBigInt(addr netip.Addr) *big.Int {
-	b := addr.As16()
-	return new(big.Int).SetBytes(b[:])
 }
 
 // databaseInternetReachable combines the publicNetworkAccess gate with what the
@@ -448,32 +265,34 @@ func aksApiServerInternetReachable(enablePrivateCluster bool, publicNetworkAcces
 
 // --- Resolvers ---
 
-// ruleSourceIsInternet reports whether an Azure effective-security-rule object
-// has a source that covers the public internet. It reads the source both as the
-// configured prefix(es) and as the expanded set (service tags resolved to
-// CIDRs), matching any internet-open source.
-func ruleSourceIsInternet(rule map[string]any) bool {
-	if sp, ok := rule["sourceAddressPrefix"].(string); ok && isInternetOpenSourcePrefix(sp) {
-		return true
+// ruleSourcePrefixes returns every source prefix an Azure effective-security-
+// rule object names: the configured prefix(es) and the expanded set (service
+// tags resolved to CIDRs). They describe the same source, so they are read
+// together.
+func ruleSourcePrefixes(rule map[string]any) []string {
+	var prefixes []string
+	if sp, ok := rule["sourceAddressPrefix"].(string); ok {
+		prefixes = append(prefixes, sp)
 	}
 	for _, key := range []string{"sourceAddressPrefixes", "expandedSourceAddressPrefix"} {
 		arr, ok := rule[key].([]any)
 		if !ok {
 			continue
 		}
-		prefixes := make([]string, 0, len(arr))
 		for _, p := range arr {
 			if s, ok := p.(string); ok {
 				prefixes = append(prefixes, s)
 			}
 		}
-		// judged as a set, not entry by entry: a source list can cover the
-		// whole internet without any single entry doing so
-		if prefixesCoverInternet(prefixes) {
-			return true
-		}
 	}
-	return false
+	return prefixes
+}
+
+// ruleSourceIsInternet reports whether an Azure effective-security-rule
+// object's sources, taken together, admit the internet (prefixesCoverInternet).
+// A source list can admit the internet without any single entry doing so.
+func ruleSourceIsInternet(rule map[string]any) bool {
+	return prefixesCoverInternet(ruleSourcePrefixes(rule))
 }
 
 // effectiveRuleAllowsInternetIngress reports whether a single Azure
@@ -656,67 +475,159 @@ func denyDominatesAllow(deny, allow map[string]any) bool {
 
 // nsgAllowsInternetIngress reports whether a single NSG's effective rules admit
 // inbound traffic from the internet, honoring rule priority, and returns the
-// surviving internet-open Allow rules. An inbound internet Allow rule survives
-// when no higher-priority (lower-numbered) inbound internet Deny rule dominates
-// it (same protocol, destination ports, and destination). When no internet
-// source rule allows ingress the group admits nothing (Azure's default
-// DenyAllInbound applies).
+// Allow rules through which they do.
 //
-// Only rules whose source covers the internet are considered — for both Allow
-// and Deny. A Deny whose source is a non-internet tag (VirtualNetwork,
-// AzureLoadBalancer, a private CIDR) does not block internet-sourced traffic,
-// so it correctly never shadows an internet Allow here.
+// An inbound Allow rule survives when no higher-priority (lower-numbered)
+// inbound Deny rule dominates it (same protocol, destination ports, and
+// destination) while holding every address of each family the Allow's sources
+// admit (denyCoversAllowSources), so a Deny of 0.0.0.0/0 never hides an Allow
+// from ::/0.
+//
+// A Deny is read strictly (strictCoverage): one whose source is a non-internet
+// tag (VirtualNetwork, AzureLoadBalancer), a private CIDR, or only part of the
+// address space does not block internet-sourced traffic for certain, so it
+// never shadows an Allow here.
+//
+// The surviving Allow rules are then judged together per protocol and
+// destination port (nsgOpenRulesByPort): a port is open when the sources of the
+// surviving rules covering it, taken together, admit the internet. Each rule
+// taking part in an open port is returned. When nothing is open the group
+// admits nothing (Azure's default DenyAllInbound applies).
 func nsgAllowsInternetIngress(rules []map[string]any) (bool, []map[string]any) {
 	type prioritized struct {
 		rule  map[string]any
 		prio  int
 		allow bool
 	}
-	var internetRules []prioritized
+	var inbound []prioritized
 	for _, r := range rules {
 		dir, _ := r["direction"].(string)
 		if !strings.EqualFold(strings.TrimSpace(dir), "Inbound") {
 			continue
 		}
-		if !ruleSourceIsInternet(r) {
-			continue
+		access, _ := r["access"].(string)
+		allow := strings.EqualFold(strings.TrimSpace(access), "Allow")
+		if !allow {
+			if all4, all6 := strictCoverage(ruleSourcePrefixes(r)); !all4 && !all6 {
+				continue
+			}
 		}
 		prio, ok := ruleInt(r, "priority")
 		if !ok {
 			prio = int(^uint(0) >> 1) // unknown priority sorts last
 		}
-		access, _ := r["access"].(string)
-		internetRules = append(internetRules, prioritized{
-			rule:  r,
-			prio:  prio,
-			allow: strings.EqualFold(strings.TrimSpace(access), "Allow"),
-		})
+		inbound = append(inbound, prioritized{rule: r, prio: prio, allow: allow})
 	}
-	sort.SliceStable(internetRules, func(i, j int) bool {
-		return internetRules[i].prio < internetRules[j].prio
+	sort.SliceStable(inbound, func(i, j int) bool {
+		return inbound[i].prio < inbound[j].prio
 	})
 
-	var open []map[string]any
-	for i, a := range internetRules {
+	var surviving []map[string]any
+	for i, a := range inbound {
 		if !a.allow {
 			continue
 		}
 		shadowed := false
 		for j := range i {
-			d := internetRules[j]
+			d := inbound[j]
 			if d.allow {
 				continue
 			}
-			if denyDominatesAllow(d.rule, a.rule) {
+			if denyDominatesAllow(d.rule, a.rule) && denyCoversAllowSources(d.rule, a.rule) {
 				shadowed = true
 				break
 			}
 		}
 		if !shadowed {
-			open = append(open, a.rule)
+			surviving = append(surviving, a.rule)
 		}
 	}
+
+	portRules := make([]nsgPortRule, 0, len(surviving))
+	for _, r := range surviving {
+		protocol, _ := r["protocol"].(string)
+		portRules = append(portRules, nsgPortRule{
+			protocol: protocol,
+			ports:    rulePortIntervals(r),
+			sources:  sourceEntries(ruleSourcePrefixes(r)),
+		})
+	}
+	var open []map[string]any
+	for _, i := range nsgOpenRulesByPort(portRules) {
+		open = append(open, surviving[i])
+	}
 	return len(open) > 0, open
+}
+
+// nsgPortRule is one Allow rule as nsgOpenRulesByPort reads it.
+type nsgPortRule struct {
+	// protocol is the rule's protocol; "*", "Any", "All" or empty matches
+	// every protocol.
+	protocol string
+	ports    []portInterval
+	// sources are the address entries the rule admits (sourceEntries).
+	sources []string
+}
+
+// nsgOpenRulesByPort returns the indexes of the rules that open some port to
+// the internet, in ascending order. For each protocol, the candidate ports are
+// the first port of every interval of every rule; the rules covering any port
+// are the same as or a subset of those covering the nearest candidate at or
+// below it. A port is open when the sources of every rule covering it, taken
+// together, admit the internet as netx judges them, and each of those rules is
+// reported.
+func nsgOpenRulesByPort(rules []nsgPortRule) []int {
+	anyProtocol := func(p string) bool {
+		p = strings.TrimSpace(p)
+		return p == "" || p == "*" || strings.EqualFold(p, "Any") || strings.EqualFold(p, "All")
+	}
+	protocols := []string{""}
+	for _, r := range rules {
+		p := strings.ToLower(strings.TrimSpace(r.protocol))
+		if !anyProtocol(p) && !slices.Contains(protocols, p) {
+			protocols = append(protocols, p)
+		}
+	}
+	open := map[int]bool{}
+	for _, proto := range protocols {
+		var candidates []int
+		for i, r := range rules {
+			if anyProtocol(r.protocol) || (proto != "" && strings.EqualFold(strings.TrimSpace(r.protocol), proto)) {
+				candidates = append(candidates, i)
+			}
+		}
+		var ports []int
+		for _, i := range candidates {
+			for _, iv := range rules[i].ports {
+				ports = append(ports, iv.lo)
+			}
+		}
+		// Many rules often start at the same port; judge each port once.
+		slices.Sort(ports)
+		ports = slices.Compact(ports)
+		for _, port := range ports {
+			var members []int
+			var sources []string
+			for _, i := range candidates {
+				if slices.ContainsFunc(rules[i].ports, func(iv portInterval) bool { return iv.lo <= port && port <= iv.hi }) {
+					members = append(members, i)
+					sources = append(sources, rules[i].sources...)
+				}
+			}
+			if len(members) == 0 || !netx.CoversInternet(sources...) {
+				continue
+			}
+			for _, i := range members {
+				open[i] = true
+			}
+		}
+	}
+	res := make([]int, 0, len(open))
+	for i := range open {
+		res = append(res, i)
+	}
+	slices.Sort(res)
+	return res
 }
 
 // exposureVerdict is one exposure answer: the value, and whether it was

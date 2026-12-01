@@ -4795,8 +4795,13 @@ private azure.subscription.networkService.securityrule @defaults("id name") {
 // Combines whether the resource has a public IP with whether its effective
 // network security rules permit inbound traffic from the internet. A resource
 // is considered internet-reachable only when it has a public IP AND its
-// effective network security group chain admits ingress from any source
-// (0.0.0.0/0, ::/0, *, or the "Internet" service tag). The effective rules
+// effective network security group chain admits ingress from the internet.
+// Within an NSG, the Allow rules are judged together per protocol and
+// destination port: a port is open when the sources of the rules covering it
+// admit the internet between them (0.0.0.0/0, ::/0, *, the "Internet" service
+// tag, or ranges as wide, such as 0.0.0.0/1 in one rule plus 128.0.0.0/1 in
+// another). A Deny shadows an Allow only when its source holds every address.
+// The effective rules
 // merge the NSG on the NIC, the NSG on its subnet, and application security
 // groups. Inbound traffic must be admitted by every NSG in the chain, and rule
 // priority is honored so a higher-priority Deny that shadows an Allow closes
@@ -4843,10 +4848,12 @@ private azure.subscription.networkService.exposure {
   // interfaces that could be evaluated and must not be read as proof that
   // the resource is closed.
   securityGroupsEvaluated bool
-  // Effective inbound rules that admit traffic from any internet source
+  // Effective inbound rules that admit traffic from the internet
   //
   // The priority-resolved inbound Allow rules that survive shadowing by any
-  // higher-priority Deny and are admitted by every NSG in the chain. Sourced
+  // higher-priority Deny, take part in a port their NSG opens to the internet
+  // (the sources of the rules covering that port admit the internet between
+  // them), and are admitted by every NSG in the chain. Sourced
   // from the effective rules on the resource's NICs, which merge the NSG on the
   // NIC, the NSG on its subnet, and any application security group rules. Each
   // entry is the raw Azure effective-rule object. Empty when a higher-priority
@@ -9260,12 +9267,14 @@ private azure.subscription.sqlService.server @defaults("name location properties
   replicationLinks() []azure.subscription.sqlService.server.replicationLink
   // Whether the SQL server is reachable from the public internet
   //
-  // True when `publicNetworkAccess` is enabled AND at least one firewall rule
-  // opens the server to the entire public internet. Both rule lists count: an
-  // IPv4 rule spanning 0.0.0.0-255.255.255.255 and an IPv6 rule spanning
-  // ::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff each open the server on their
-  // own. The special "allow all Azure services" rule (0.0.0.0-0.0.0.0) does
-  // not count, since it admits only Azure-internal IPs.
+  // True when `publicNetworkAccess` is enabled AND the firewall rules, taken
+  // together, admit the internet: a range such as 0.0.0.0-255.255.255.255,
+  // one as wide (0.0.0.0-127.255.255.255), or several rules adding up to it.
+  // A single public /8 is not as wide. Both rule lists count: the IPv6 rules
+  // admit the internet the same way, for example
+  // ::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff. The special "allow all Azure
+  // services" rule (0.0.0.0-0.0.0.0) does not count, since it admits only
+  // Azure-internal IPs.
   internetReachable() bool
   // Type of managed identity configured on the server
   //
@@ -10073,9 +10082,10 @@ private azure.subscription.postgreSqlService.flexibleServer @defaults("name loca
   privateEndpointConnections() []azure.subscription.privateEndpointConnection
   // Whether the PostgreSQL flexible server is reachable from the public internet
   //
-  // True when `publicNetworkAccess` is enabled AND at least one firewall rule
-  // opens the server to the entire public internet, a rule whose range spans
-  // 0.0.0.0-255.255.255.255. The special "allow all Azure services" rule
+  // True when `publicNetworkAccess` is enabled AND the firewall rules, taken
+  // together, admit the internet: a range such as 0.0.0.0-255.255.255.255,
+  // one as wide (0.0.0.0-127.255.255.255), or several rules adding up to it.
+  // A single public /8 is not as wide. The special "allow all Azure services" rule
   // (0.0.0.0-0.0.0.0) does not count, since it admits only Azure-internal IPs.
   internetReachable() bool
   // Type of managed identity configured on the server
@@ -10147,9 +10157,10 @@ private azure.subscription.postgreSqlService.server @defaults("id name location"
   firewallRules() []azure.subscription.sqlService.firewallrule
   // Whether the PostgreSQL server is reachable from the public internet
   //
-  // True when `publicNetworkAccess` is enabled AND at least one firewall rule
-  // opens the server to the entire public internet, a rule whose range spans
-  // 0.0.0.0-255.255.255.255. The special "allow all Azure services" rule
+  // True when `publicNetworkAccess` is enabled AND the firewall rules, taken
+  // together, admit the internet: a range such as 0.0.0.0-255.255.255.255,
+  // one as wide (0.0.0.0-127.255.255.255), or several rules adding up to it.
+  // A single public /8 is not as wide. The special "allow all Azure services" rule
   // (0.0.0.0-0.0.0.0) does not count, since it admits only Azure-internal IPs.
   internetReachable() bool
 }
@@ -10494,9 +10505,10 @@ private azure.subscription.mySqlService.server @defaults("id name location") @ma
   firewallRules() []azure.subscription.sqlService.firewallrule
   // Whether the MySQL server is reachable from the public internet
   //
-  // True when `publicNetworkAccess` is enabled AND at least one firewall rule
-  // opens the server to the entire public internet: a rule whose range spans
-  // 0.0.0.0-255.255.255.255. The special "allow all Azure services" rule
+  // True when `publicNetworkAccess` is enabled AND the firewall rules, taken
+  // together, admit the internet: a range such as 0.0.0.0-255.255.255.255,
+  // one as wide (0.0.0.0-127.255.255.255), or several rules adding up to it.
+  // A single public /8 is not as wide. The special "allow all Azure services" rule
   // (0.0.0.0-0.0.0.0) does not count, since it admits only Azure-internal IPs.
   internetReachable() bool
 }
@@ -10601,9 +10613,10 @@ private azure.subscription.mySqlService.flexibleServer @defaults("name location 
   maintenanceSchedule azure.subscription.maintenanceWindow
   // Whether the MySQL flexible server is reachable from the public internet
   //
-  // True when `publicNetworkAccess` is enabled AND at least one firewall rule
-  // opens the server to the entire public internet: a rule whose range spans
-  // 0.0.0.0-255.255.255.255. The special "allow all Azure services" rule
+  // True when `publicNetworkAccess` is enabled AND the firewall rules, taken
+  // together, admit the internet: a range such as 0.0.0.0-255.255.255.255,
+  // one as wide (0.0.0.0-127.255.255.255), or several rules adding up to it.
+  // A single public /8 is not as wide. The special "allow all Azure services" rule
   // (0.0.0.0-0.0.0.0) does not count, since it admits only Azure-internal IPs.
   internetReachable() bool
   // Type of managed identity configured on the server (for example "UserAssigned")
@@ -14450,9 +14463,11 @@ azure.subscription.aksService.cluster @defaults("name location kubernetesVersion
   // Whether the AKS API server is reachable from the public internet
   //
   // True when the cluster is not a private cluster, `publicNetworkAccess` is not
-  // disabled, and no authorized-IP-range allowlist restricts API access. False
-  // when any of those gates (private cluster, disabled public access, or a
-  // non-empty authorized-IP-range list) is present.
+  // disabled, and no authorized-IP-range allowlist restricts API access. An
+  // allowlist whose ranges, taken together, admit the internet (0.0.0.0/0,
+  // ::/0, or ranges as wide, such as 0.0.0.0/1 plus 128.0.0.0/1) does not
+  // restrict it. False when the cluster is private, public access is disabled,
+  // or the allowlist restricts access.
   internetReachable() bool
 }
 
@@ -19920,9 +19935,10 @@ azure.subscription.searchService.service @defaults("id name location publicNetwo
   // Whether any address on the internet can reach the service endpoint
   //
   // True when publicNetworkAccess is enabled and the IP rules in
-  // networkRuleSet are either absent (no firewall) or together cover every
-  // address, for example 0.0.0.0/0. False when public access is disabled or
-  // the rules admit only part of the address space. Null when
+  // networkRuleSet are either absent (no firewall) or together admit the
+  // internet: 0.0.0.0/0, ::/0, or ranges as wide, such as 0.0.0.0/1 plus
+  // 128.0.0.0/1. False when public access is disabled or the rules admit less,
+  // such as a single public /8. Null when
   // publicNetworkAccess is securedByPerimeter, where a network security
   // perimeter decides who may connect.
   internetReachable() bool
@@ -21433,9 +21449,10 @@ azure.subscription.cognitiveServicesService.account @defaults("id name location 
   //
   // True when publicNetworkAccess is enabled and either networkAcls lets
   // unmatched traffic through (defaultAction Allow, or no network rule set
-  // at all) or the ipRules together cover every address, for example
-  // 0.0.0.0/0. False when public access is disabled or the default action
-  // is Deny and the rules admit only part of the address space.
+  // at all) or the ipRules together admit the internet: 0.0.0.0/0, ::/0, or
+  // ranges as wide, such as 0.0.0.0/1 plus 128.0.0.0/1. False when public
+  // access is disabled or the default action is Deny and the rules admit less,
+  // such as a single public /8.
   // Virtual-network rules are not counted: they admit a subnet, not the
   // internet.
   internetReachable() bool
