@@ -235,13 +235,14 @@ func (a *mqlAwsLightsailInstance) inboundRules() ([]any, error) {
 		// cached identity if the API ever reorders the rules.
 		rule, err := CreateResource(a.MqlRuntime, "aws.lightsail.instance.inboundRule",
 			map[string]*llx.RawData{
-				"__id":         llx.StringData(fmt.Sprintf("%s/inboundRule/%s/%d-%d", a.Arn.Data, string(p.Protocol), p.FromPort, p.ToPort)),
-				"fromPort":     llx.IntData(int64(p.FromPort)),
-				"toPort":       llx.IntData(int64(p.ToPort)),
-				"protocol":     llx.StringData(string(p.Protocol)),
-				"cidrs":        llx.ArrayData(stringsToInterface(p.Cidrs), types.String),
-				"ipv6Cidrs":    llx.ArrayData(stringsToInterface(p.Ipv6Cidrs), types.String),
-				"publicAccess": llx.BoolData(publicAccess),
+				"__id":           llx.StringData(fmt.Sprintf("%s/inboundRule/%s/%d-%d", a.Arn.Data, string(p.Protocol), p.FromPort, p.ToPort)),
+				"fromPort":       llx.IntData(int64(p.FromPort)),
+				"toPort":         llx.IntData(int64(p.ToPort)),
+				"protocol":       llx.StringData(string(p.Protocol)),
+				"cidrs":          llx.ArrayData(stringsToInterface(p.Cidrs), types.String),
+				"ipv6Cidrs":      llx.ArrayData(stringsToInterface(p.Ipv6Cidrs), types.String),
+				"publicAccess":   llx.BoolData(publicAccess),
+				"openToInternet": llx.BoolData(publicAccess),
 			})
 		if err != nil {
 			return nil, err

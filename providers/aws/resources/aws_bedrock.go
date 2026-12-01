@@ -2407,6 +2407,12 @@ func (a *mqlAwsBedrockCustomModel) isPublic() (bool, error) {
 	return resourceIsPublic(a.GetPolicyStatements())
 }
 
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsBedrockCustomModel) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublic(a.GetPolicyStatements())
+}
+
 func (a *mqlAwsBedrockImportedModel) resourcePolicy() (string, error) {
 	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.Arn.Data)
 }
@@ -2420,6 +2426,12 @@ func (a *mqlAwsBedrockImportedModel) policyStatements() ([]any, error) {
 }
 
 func (a *mqlAwsBedrockImportedModel) isPublic() (bool, error) {
+	return resourceIsPublic(a.GetPolicyStatements())
+}
+
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsBedrockImportedModel) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublic(a.GetPolicyStatements())
 }
 
@@ -2439,6 +2451,12 @@ func (a *mqlAwsBedrockEvaluationJob) isPublic() (bool, error) {
 	return resourceIsPublic(a.GetPolicyStatements())
 }
 
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsBedrockEvaluationJob) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublic(a.GetPolicyStatements())
+}
+
 func (a *mqlAwsBedrockInferenceProfile) resourcePolicy() (string, error) {
 	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.Arn.Data)
 }
@@ -2452,6 +2470,12 @@ func (a *mqlAwsBedrockInferenceProfile) policyStatements() ([]any, error) {
 }
 
 func (a *mqlAwsBedrockInferenceProfile) isPublic() (bool, error) {
+	return resourceIsPublic(a.GetPolicyStatements())
+}
+
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsBedrockInferenceProfile) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublic(a.GetPolicyStatements())
 }
 

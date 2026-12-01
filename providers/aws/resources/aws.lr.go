@@ -7444,6 +7444,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.efs.filesystem.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEfsFilesystem).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.efs.filesystem.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEfsFilesystem).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.efs.filesystem.performanceMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEfsFilesystem).GetPerformanceMode()).ToDataRes(types.String)
 	},
@@ -7854,6 +7857,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.kms.key.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsKmsKey).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.kms.key.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKmsKey).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.kms.key.externalAccessFindings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsKmsKey).GetExternalAccessFindings()).ToDataRes(types.Array(types.Resource("aws.iam.accessAnalyzer.finding")))
@@ -10267,6 +10273,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sagemaker.modelPackageGroup.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerModelPackageGroup).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.sagemaker.modelPackageGroup.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerModelPackageGroup).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.sagemaker.modelCard.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerModelCard).GetArn()).ToDataRes(types.String)
 	},
@@ -12142,6 +12151,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sns.topic.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSnsTopic).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.sns.topic.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSnsTopic).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.sns.topic.externalAccessFindings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSnsTopic).GetExternalAccessFindings()).ToDataRes(types.Array(types.Resource("aws.iam.accessAnalyzer.finding")))
 	},
@@ -13410,6 +13422,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.network.exposure.publiclyAccessible": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsNetworkExposure).GetPubliclyAccessible()).ToDataRes(types.Bool)
+	},
+	"aws.network.exposure.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkExposure).GetPublicNetworkAccess()).ToDataRes(types.Bool)
 	},
 	"aws.network.exposure.securityGroupAllowsIngress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsNetworkExposure).GetSecurityGroupAllowsIngress()).ToDataRes(types.Bool)
@@ -15495,6 +15510,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.secretsmanager.secret.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSecretsmanagerSecret).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.secretsmanager.secret.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSecretsmanagerSecret).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.secretsmanager.secret.replicaRegions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSecretsmanagerSecret).GetReplicaRegions()).ToDataRes(types.Array(types.Resource("aws.secretsmanager.secret.replicaRegion")))
@@ -20176,6 +20194,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.backup.vault.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBackupVault).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.backup.vault.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupVault).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.backup.vault.vaultType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBackupVault).GetVaultType()).ToDataRes(types.String)
 	},
@@ -20766,6 +20787,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.sqs.queue.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSqsQueue).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.sqs.queue.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSqsQueue).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.sqs.queue.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSqsQueue).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -23611,6 +23635,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ecr.repository.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcrRepository).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.ecr.repository.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcrRepository).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.ecr.repository.lifecyclePolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcrRepository).GetLifecyclePolicy()).ToDataRes(types.Resource("aws.ecr.lifecyclePolicy"))
 	},
@@ -25798,6 +25825,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ec2.networkacl.entry.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2NetworkaclEntry).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.ec2.networkacl.entry.openToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2NetworkaclEntry).GetOpenToInternet()).ToDataRes(types.Bool)
+	},
 	"aws.ec2.networkacl.entry.isShadowed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2NetworkaclEntry).GetIsShadowed()).ToDataRes(types.Bool)
 	},
@@ -25884,6 +25914,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.ec2.secondaryNetworkAcl.entry.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2SecondaryNetworkAclEntry).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.openToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclEntry).GetOpenToInternet()).ToDataRes(types.Bool)
 	},
 	"aws.ec2.secondaryNetworkAcl.association.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2SecondaryNetworkAclAssociation).GetId()).ToDataRes(types.String)
@@ -28044,6 +28077,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.ec2.securitygroup.ippermission.includesPublicSource": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2SecuritygroupIppermission).GetIncludesPublicSource()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.securitygroup.ippermission.openToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecuritygroupIppermission).GetOpenToInternet()).ToDataRes(types.Bool)
 	},
 	"aws.ec2.securitygroup.ippermission.allPorts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2SecuritygroupIppermission).GetAllPorts()).ToDataRes(types.Bool)
@@ -35638,6 +35674,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.lightsail.instance.inboundRule.publicAccess": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsLightsailInstanceInboundRule).GetPublicAccess()).ToDataRes(types.Bool)
 	},
+	"aws.lightsail.instance.inboundRule.openToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLightsailInstanceInboundRule).GetOpenToInternet()).ToDataRes(types.Bool)
+	},
 	"aws.lightsail.database.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsLightsailDatabase).GetName()).ToDataRes(types.String)
 	},
@@ -38989,6 +39028,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.agentCore.gateway.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreGateway).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.bedrock.agentCore.gateway.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreGateway).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.bedrock.agentCore.gateway.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreGateway).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -39466,6 +39508,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.agentCore.runtime.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreRuntime).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.bedrock.agentCore.runtime.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreRuntime).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.bedrock.agentCore.runtime.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreRuntime).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -39513,6 +39558,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.agentCore.runtimeEndpoint.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreRuntimeEndpoint).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.agentCore.runtimeEndpoint.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreRuntimeEndpoint).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.bedrock.agentCore.runtimeEndpoint.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreRuntimeEndpoint).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -39915,6 +39963,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.customModel.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockCustomModel).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.customModel.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockCustomModel).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.bedrock.guardrail.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockGuardrail).GetArn()).ToDataRes(types.String)
@@ -40522,6 +40573,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.evaluationJob.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockEvaluationJob).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.bedrock.evaluationJob.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockEvaluationJob).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.bedrock.modelImportJob.jobArn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockModelImportJob).GetJobArn()).ToDataRes(types.String)
 	},
@@ -40725,6 +40779,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.qBusiness.application.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQBusinessApplication).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.qBusiness.application.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQBusinessApplication).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.qBusiness.application.dataAccessors": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQBusinessApplication).GetDataAccessors()).ToDataRes(types.Array(types.Resource("aws.qBusiness.dataAccessor")))
@@ -40969,6 +41026,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.inferenceProfile.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockInferenceProfile).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.bedrock.inferenceProfile.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockInferenceProfile).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.bedrock.inferenceProfile.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockInferenceProfile).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -41001,6 +41061,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.importedModel.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockImportedModel).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.importedModel.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockImportedModel).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.bedrock.importedModel.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockImportedModel).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -41439,6 +41502,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.s3vectors.vectorBucket.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3vectorsVectorBucket).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.s3vectors.vectorBucket.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3vectorsVectorBucket).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.s3vectors.vectorBucket.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3vectorsVectorBucket).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -45249,6 +45315,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEfsFilesystem).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.efs.filesystem.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEfsFilesystem).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.efs.filesystem.performanceMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEfsFilesystem).PerformanceMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -45859,6 +45929,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.kms.key.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsKmsKey).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.kms.key.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKmsKey).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.kms.key.externalAccessFindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -49341,6 +49415,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSagemakerModelPackageGroup).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.sagemaker.modelPackageGroup.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerModelPackageGroup).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.sagemaker.modelCard.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerModelCard).__id, ok = v.Value.(string)
 		return
@@ -52125,6 +52203,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSnsTopic).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.sns.topic.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSnsTopic).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.sns.topic.externalAccessFindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSnsTopic).ExternalAccessFindings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -53907,6 +53989,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.network.exposure.publiclyAccessible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsNetworkExposure).PubliclyAccessible, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.network.exposure.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkExposure).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.network.exposure.securityGroupAllowsIngress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -56975,6 +57061,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.secretsmanager.secret.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSecretsmanagerSecret).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.secretsmanager.secret.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSecretsmanagerSecret).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.secretsmanager.secret.replicaRegions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -63909,6 +63999,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBackupVault).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.backup.vault.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupVault).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.backup.vault.vaultType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBackupVault).VaultType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -64759,6 +64853,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.sqs.queue.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSqsQueue).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.sqs.queue.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSqsQueue).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.sqs.queue.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -68789,6 +68887,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEcrRepository).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.ecr.repository.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcrRepository).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.ecr.repository.lifecyclePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEcrRepository).LifecyclePolicy, ok = plugin.RawToTValue[*mqlAwsEcrLifecyclePolicy](v.Value, v.Error)
 		return
@@ -71957,6 +72059,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEc2NetworkaclEntry).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.ec2.networkacl.entry.openToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2NetworkaclEntry).OpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.ec2.networkacl.entry.isShadowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2NetworkaclEntry).IsShadowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -72083,6 +72189,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ec2.secondaryNetworkAcl.entry.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2SecondaryNetworkAclEntry).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.openToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclEntry).OpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.ec2.secondaryNetworkAcl.association.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -75219,6 +75329,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ec2.securitygroup.ippermission.includesPublicSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2SecuritygroupIppermission).IncludesPublicSource, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.securitygroup.ippermission.openToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecuritygroupIppermission).OpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.ec2.securitygroup.ippermission.allPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -86233,6 +86347,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsLightsailInstanceInboundRule).PublicAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.lightsail.instance.inboundRule.openToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLightsailInstanceInboundRule).OpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.lightsail.database.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsLightsailDatabase).__id, ok = v.Value.(string)
 		return
@@ -91085,6 +91203,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockAgentCoreGateway).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.agentCore.gateway.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreGateway).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.agentCore.gateway.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCoreGateway).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -91753,6 +91875,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockAgentCoreRuntime).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.agentCore.runtime.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreRuntime).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.agentCore.runtime.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCoreRuntime).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -91819,6 +91945,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.agentCore.runtimeEndpoint.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCoreRuntimeEndpoint).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.runtimeEndpoint.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreRuntimeEndpoint).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.agentCore.runtimeEndpoint.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -92415,6 +92545,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.customModel.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockCustomModel).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.customModel.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockCustomModel).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.guardrail.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -93277,6 +93411,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockEvaluationJob).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.evaluationJob.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockEvaluationJob).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.modelImportJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockModelImportJob).__id, ok = v.Value.(string)
 		return
@@ -93563,6 +93701,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.qBusiness.application.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsQBusinessApplication).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.qBusiness.application.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQBusinessApplication).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.qBusiness.application.dataAccessors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -93917,6 +94059,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockInferenceProfile).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.inferenceProfile.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockInferenceProfile).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.inferenceProfile.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockInferenceProfile).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -93963,6 +94109,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.importedModel.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockImportedModel).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.importedModel.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockImportedModel).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.importedModel.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -94627,6 +94777,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.s3vectors.vectorBucket.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsS3vectorsVectorBucket).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.s3vectors.vectorBucket.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3vectorsVectorBucket).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.s3vectors.vectorBucket.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -103382,6 +103536,7 @@ type mqlAwsEfsFilesystem struct {
 	FileSystemPolicy             plugin.TValue[string]
 	PolicyStatements             plugin.TValue[[]any]
 	IsPublic                     plugin.TValue[bool]
+	HasWildcardPolicy            plugin.TValue[bool]
 	PerformanceMode              plugin.TValue[string]
 	ThroughputMode               plugin.TValue[string]
 	SizeInBytes                  plugin.TValue[int64]
@@ -103595,6 +103750,12 @@ func (c *mqlAwsEfsFilesystem) GetPolicyStatements() *plugin.TValue[[]any] {
 func (c *mqlAwsEfsFilesystem) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsEfsFilesystem) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -105163,6 +105324,7 @@ type mqlAwsKmsKey struct {
 	Policy                    plugin.TValue[string]
 	PolicyStatements          plugin.TValue[[]any]
 	IsPublic                  plugin.TValue[bool]
+	HasWildcardPolicy         plugin.TValue[bool]
 	ExternalAccessFindings    plugin.TValue[[]any]
 	KeySpec                   plugin.TValue[string]
 	KeyUsage                  plugin.TValue[string]
@@ -105360,6 +105522,12 @@ func (c *mqlAwsKmsKey) GetPolicyStatements() *plugin.TValue[[]any] {
 func (c *mqlAwsKmsKey) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsKmsKey) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -114809,6 +114977,7 @@ type mqlAwsSagemakerModelPackageGroup struct {
 	ResourcePolicy     plugin.TValue[string]
 	PolicyStatements   plugin.TValue[[]any]
 	IsPublic           plugin.TValue[bool]
+	HasWildcardPolicy  plugin.TValue[bool]
 }
 
 // createAwsSagemakerModelPackageGroup creates a new instance of this resource
@@ -114909,6 +115078,12 @@ func (c *mqlAwsSagemakerModelPackageGroup) GetPolicyStatements() *plugin.TValue[
 func (c *mqlAwsSagemakerModelPackageGroup) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsSagemakerModelPackageGroup) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -122606,6 +122781,7 @@ type mqlAwsSnsTopic struct {
 	Policy                    plugin.TValue[any]
 	PolicyStatements          plugin.TValue[[]any]
 	IsPublic                  plugin.TValue[bool]
+	HasWildcardPolicy         plugin.TValue[bool]
 	ExternalAccessFindings    plugin.TValue[[]any]
 	FifoTopic                 plugin.TValue[bool]
 	ContentBasedDeduplication plugin.TValue[bool]
@@ -122741,6 +122917,12 @@ func (c *mqlAwsSnsTopic) GetPolicyStatements() *plugin.TValue[[]any] {
 func (c *mqlAwsSnsTopic) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsSnsTopic) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -126642,6 +126824,7 @@ type mqlAwsNetworkExposure struct {
 	// optional: if you define mqlAwsNetworkExposureInternal it will be used here
 	InternetReachable          plugin.TValue[bool]
 	PubliclyAccessible         plugin.TValue[bool]
+	PublicNetworkAccess        plugin.TValue[bool]
 	SecurityGroupAllowsIngress plugin.TValue[bool]
 	OpenIngressRules           plugin.TValue[[]any]
 }
@@ -126684,6 +126867,10 @@ func (c *mqlAwsNetworkExposure) GetInternetReachable() *plugin.TValue[bool] {
 
 func (c *mqlAwsNetworkExposure) GetPubliclyAccessible() *plugin.TValue[bool] {
 	return &c.PubliclyAccessible
+}
+
+func (c *mqlAwsNetworkExposure) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return &c.PublicNetworkAccess
 }
 
 func (c *mqlAwsNetworkExposure) GetSecurityGroupAllowsIngress() *plugin.TValue[bool] {
@@ -134466,6 +134653,7 @@ type mqlAwsSecretsmanagerSecret struct {
 	ResourcePolicy                   plugin.TValue[string]
 	PolicyStatements                 plugin.TValue[[]any]
 	IsPublic                         plugin.TValue[bool]
+	HasWildcardPolicy                plugin.TValue[bool]
 	ReplicaRegions                   plugin.TValue[[]any]
 	Type                             plugin.TValue[string]
 	Versions                         plugin.TValue[[]any]
@@ -134652,6 +134840,12 @@ func (c *mqlAwsSecretsmanagerSecret) GetPolicyStatements() *plugin.TValue[[]any]
 func (c *mqlAwsSecretsmanagerSecret) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsSecretsmanagerSecret) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -153660,6 +153854,7 @@ type mqlAwsBackupVault struct {
 	AccessPolicy       plugin.TValue[string]
 	PolicyStatements   plugin.TValue[[]any]
 	IsPublic           plugin.TValue[bool]
+	HasWildcardPolicy  plugin.TValue[bool]
 	VaultType          plugin.TValue[string]
 	VaultState         plugin.TValue[string]
 	EncryptionKeyType  plugin.TValue[string]
@@ -153796,6 +153991,12 @@ func (c *mqlAwsBackupVault) GetPolicyStatements() *plugin.TValue[[]any] {
 func (c *mqlAwsBackupVault) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsBackupVault) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -155794,6 +155995,7 @@ type mqlAwsSqsQueue struct {
 	Policy                        plugin.TValue[any]
 	PolicyStatements              plugin.TValue[[]any]
 	IsPublic                      plugin.TValue[bool]
+	HasWildcardPolicy             plugin.TValue[bool]
 	Tags                          plugin.TValue[map[string]any]
 	ContentBasedDeduplication     plugin.TValue[bool]
 	RedriveAllowPolicy            plugin.TValue[any]
@@ -155979,6 +156181,12 @@ func (c *mqlAwsSqsQueue) GetPolicyStatements() *plugin.TValue[[]any] {
 func (c *mqlAwsSqsQueue) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsSqsQueue) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -165215,6 +165423,7 @@ type mqlAwsEcrRepository struct {
 	Policy              plugin.TValue[any]
 	PolicyStatements    plugin.TValue[[]any]
 	IsPublic            plugin.TValue[bool]
+	HasWildcardPolicy   plugin.TValue[bool]
 	LifecyclePolicy     plugin.TValue[*mqlAwsEcrLifecyclePolicy]
 	AboutText           plugin.TValue[string]
 	UsageText           plugin.TValue[string]
@@ -165366,6 +165575,12 @@ func (c *mqlAwsEcrRepository) GetPolicyStatements() *plugin.TValue[[]any] {
 func (c *mqlAwsEcrRepository) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsEcrRepository) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -173364,16 +173579,17 @@ type mqlAwsEc2NetworkaclEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsEc2NetworkaclEntryInternal
-	Egress        plugin.TValue[bool]
-	RuleAction    plugin.TValue[string]
-	RuleNumber    plugin.TValue[int64]
-	Protocol      plugin.TValue[string]
-	PortRange     plugin.TValue[*mqlAwsEc2NetworkaclEntryPortrange]
-	CidrBlock     plugin.TValue[string]
-	Ipv6CidrBlock plugin.TValue[string]
-	IsPublic      plugin.TValue[bool]
-	IsShadowed    plugin.TValue[bool]
-	Id            plugin.TValue[string]
+	Egress         plugin.TValue[bool]
+	RuleAction     plugin.TValue[string]
+	RuleNumber     plugin.TValue[int64]
+	Protocol       plugin.TValue[string]
+	PortRange      plugin.TValue[*mqlAwsEc2NetworkaclEntryPortrange]
+	CidrBlock      plugin.TValue[string]
+	Ipv6CidrBlock  plugin.TValue[string]
+	IsPublic       plugin.TValue[bool]
+	OpenToInternet plugin.TValue[bool]
+	IsShadowed     plugin.TValue[bool]
+	Id             plugin.TValue[string]
 }
 
 // createAwsEc2NetworkaclEntry creates a new instance of this resource
@@ -173456,6 +173672,12 @@ func (c *mqlAwsEc2NetworkaclEntry) GetIpv6CidrBlock() *plugin.TValue[string] {
 func (c *mqlAwsEc2NetworkaclEntry) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsEc2NetworkaclEntry) GetOpenToInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OpenToInternet, func() (bool, error) {
+		return c.openToInternet()
 	})
 }
 
@@ -173661,17 +173883,18 @@ type mqlAwsEc2SecondaryNetworkAclEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsEc2SecondaryNetworkAclEntryInternal it will be used here
-	Direction     plugin.TValue[string]
-	RuleNumber    plugin.TValue[int64]
-	Action        plugin.TValue[string]
-	Protocol      plugin.TValue[int64]
-	Ipv4CidrBlock plugin.TValue[string]
-	Ipv6CidrBlock plugin.TValue[string]
-	FromPort      plugin.TValue[int64]
-	ToPort        plugin.TValue[int64]
-	IcmpType      plugin.TValue[int64]
-	IcmpCode      plugin.TValue[int64]
-	IsPublic      plugin.TValue[bool]
+	Direction      plugin.TValue[string]
+	RuleNumber     plugin.TValue[int64]
+	Action         plugin.TValue[string]
+	Protocol       plugin.TValue[int64]
+	Ipv4CidrBlock  plugin.TValue[string]
+	Ipv6CidrBlock  plugin.TValue[string]
+	FromPort       plugin.TValue[int64]
+	ToPort         plugin.TValue[int64]
+	IcmpType       plugin.TValue[int64]
+	IcmpCode       plugin.TValue[int64]
+	IsPublic       plugin.TValue[bool]
+	OpenToInternet plugin.TValue[bool]
 }
 
 // createAwsEc2SecondaryNetworkAclEntry creates a new instance of this resource
@@ -173749,6 +173972,12 @@ func (c *mqlAwsEc2SecondaryNetworkAclEntry) GetIcmpCode() *plugin.TValue[int64] 
 func (c *mqlAwsEc2SecondaryNetworkAclEntry) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclEntry) GetOpenToInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OpenToInternet, func() (bool, error) {
+		return c.openToInternet()
 	})
 }
 
@@ -181089,6 +181318,7 @@ type mqlAwsEc2SecuritygroupIppermission struct {
 	UserIdGroupPairs     plugin.TValue[[]any]
 	Peers                plugin.TValue[[]any]
 	IncludesPublicSource plugin.TValue[bool]
+	OpenToInternet       plugin.TValue[bool]
 	AllPorts             plugin.TValue[bool]
 	PortRangeStart       plugin.TValue[int64]
 	PortRangeEnd         plugin.TValue[int64]
@@ -181194,6 +181424,12 @@ func (c *mqlAwsEc2SecuritygroupIppermission) GetPeers() *plugin.TValue[[]any] {
 func (c *mqlAwsEc2SecuritygroupIppermission) GetIncludesPublicSource() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IncludesPublicSource, func() (bool, error) {
 		return c.includesPublicSource()
+	})
+}
+
+func (c *mqlAwsEc2SecuritygroupIppermission) GetOpenToInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OpenToInternet, func() (bool, error) {
+		return c.openToInternet()
 	})
 }
 
@@ -209271,12 +209507,13 @@ type mqlAwsLightsailInstanceInboundRule struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsLightsailInstanceInboundRuleInternal it will be used here
-	FromPort     plugin.TValue[int64]
-	ToPort       plugin.TValue[int64]
-	Protocol     plugin.TValue[string]
-	Cidrs        plugin.TValue[[]any]
-	Ipv6Cidrs    plugin.TValue[[]any]
-	PublicAccess plugin.TValue[bool]
+	FromPort       plugin.TValue[int64]
+	ToPort         plugin.TValue[int64]
+	Protocol       plugin.TValue[string]
+	Cidrs          plugin.TValue[[]any]
+	Ipv6Cidrs      plugin.TValue[[]any]
+	PublicAccess   plugin.TValue[bool]
+	OpenToInternet plugin.TValue[bool]
 }
 
 // createAwsLightsailInstanceInboundRule creates a new instance of this resource
@@ -209333,6 +209570,10 @@ func (c *mqlAwsLightsailInstanceInboundRule) GetIpv6Cidrs() *plugin.TValue[[]any
 
 func (c *mqlAwsLightsailInstanceInboundRule) GetPublicAccess() *plugin.TValue[bool] {
 	return &c.PublicAccess
+}
+
+func (c *mqlAwsLightsailInstanceInboundRule) GetOpenToInternet() *plugin.TValue[bool] {
+	return &c.OpenToInternet
 }
 
 // mqlAwsLightsailDatabase for the aws.lightsail.database resource
@@ -221321,6 +221562,7 @@ type mqlAwsBedrockAgentCoreGateway struct {
 	ResourcePolicy         plugin.TValue[string]
 	PolicyStatements       plugin.TValue[[]any]
 	IsPublic               plugin.TValue[bool]
+	HasWildcardPolicy      plugin.TValue[bool]
 	Tags                   plugin.TValue[map[string]any]
 }
 
@@ -221618,6 +221860,12 @@ func (c *mqlAwsBedrockAgentCoreGateway) GetPolicyStatements() *plugin.TValue[[]a
 func (c *mqlAwsBedrockAgentCoreGateway) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreGateway) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -222906,6 +223154,7 @@ type mqlAwsBedrockAgentCoreRuntime struct {
 	ResourcePolicy           plugin.TValue[string]
 	PolicyStatements         plugin.TValue[[]any]
 	IsPublic                 plugin.TValue[bool]
+	HasWildcardPolicy        plugin.TValue[bool]
 	Tags                     plugin.TValue[map[string]any]
 }
 
@@ -223294,6 +223543,12 @@ func (c *mqlAwsBedrockAgentCoreRuntime) GetIsPublic() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlAwsBedrockAgentCoreRuntime) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
+	})
+}
+
 func (c *mqlAwsBedrockAgentCoreRuntime) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
@@ -223305,22 +223560,23 @@ type mqlAwsBedrockAgentCoreRuntimeEndpoint struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsBedrockAgentCoreRuntimeEndpointInternal
-	Id               plugin.TValue[string]
-	Arn              plugin.TValue[string]
-	AgentRuntimeArn  plugin.TValue[string]
-	AgentRuntime     plugin.TValue[*mqlAwsBedrockAgentCoreRuntime]
-	Name             plugin.TValue[string]
-	Region           plugin.TValue[string]
-	Status           plugin.TValue[string]
-	Description      plugin.TValue[string]
-	LiveVersion      plugin.TValue[string]
-	TargetVersion    plugin.TValue[string]
-	CreatedAt        plugin.TValue[*time.Time]
-	UpdatedAt        plugin.TValue[*time.Time]
-	ResourcePolicy   plugin.TValue[string]
-	PolicyStatements plugin.TValue[[]any]
-	IsPublic         plugin.TValue[bool]
-	Tags             plugin.TValue[map[string]any]
+	Id                plugin.TValue[string]
+	Arn               plugin.TValue[string]
+	AgentRuntimeArn   plugin.TValue[string]
+	AgentRuntime      plugin.TValue[*mqlAwsBedrockAgentCoreRuntime]
+	Name              plugin.TValue[string]
+	Region            plugin.TValue[string]
+	Status            plugin.TValue[string]
+	Description       plugin.TValue[string]
+	LiveVersion       plugin.TValue[string]
+	TargetVersion     plugin.TValue[string]
+	CreatedAt         plugin.TValue[*time.Time]
+	UpdatedAt         plugin.TValue[*time.Time]
+	ResourcePolicy    plugin.TValue[string]
+	PolicyStatements  plugin.TValue[[]any]
+	IsPublic          plugin.TValue[bool]
+	HasWildcardPolicy plugin.TValue[bool]
+	Tags              plugin.TValue[map[string]any]
 }
 
 // createAwsBedrockAgentCoreRuntimeEndpoint creates a new instance of this resource
@@ -223445,6 +223701,12 @@ func (c *mqlAwsBedrockAgentCoreRuntimeEndpoint) GetPolicyStatements() *plugin.TV
 func (c *mqlAwsBedrockAgentCoreRuntimeEndpoint) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreRuntimeEndpoint) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -224948,6 +225210,7 @@ type mqlAwsBedrockCustomModel struct {
 	ResourcePolicy     plugin.TValue[string]
 	PolicyStatements   plugin.TValue[[]any]
 	IsPublic           plugin.TValue[bool]
+	HasWildcardPolicy  plugin.TValue[bool]
 }
 
 // createAwsBedrockCustomModel creates a new instance of this resource
@@ -225104,6 +225367,12 @@ func (c *mqlAwsBedrockCustomModel) GetPolicyStatements() *plugin.TValue[[]any] {
 func (c *mqlAwsBedrockCustomModel) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsBedrockCustomModel) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -227120,6 +227389,7 @@ type mqlAwsBedrockEvaluationJob struct {
 	ResourcePolicy        plugin.TValue[string]
 	PolicyStatements      plugin.TValue[[]any]
 	IsPublic              plugin.TValue[bool]
+	HasWildcardPolicy     plugin.TValue[bool]
 }
 
 // createAwsBedrockEvaluationJob creates a new instance of this resource
@@ -227260,6 +227530,12 @@ func (c *mqlAwsBedrockEvaluationJob) GetPolicyStatements() *plugin.TValue[[]any]
 func (c *mqlAwsBedrockEvaluationJob) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsBedrockEvaluationJob) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -227722,6 +227998,7 @@ type mqlAwsQBusinessApplication struct {
 	Policy                            plugin.TValue[string]
 	PolicyStatements                  plugin.TValue[[]any]
 	IsPublic                          plugin.TValue[bool]
+	HasWildcardPolicy                 plugin.TValue[bool]
 	DataAccessors                     plugin.TValue[[]any]
 }
 
@@ -228071,6 +228348,12 @@ func (c *mqlAwsQBusinessApplication) GetPolicyStatements() *plugin.TValue[[]any]
 func (c *mqlAwsQBusinessApplication) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsQBusinessApplication) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -228748,21 +229031,22 @@ type mqlAwsBedrockInferenceProfile struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsBedrockInferenceProfileInternal
-	Arn              plugin.TValue[string]
-	Id               plugin.TValue[string]
-	Name             plugin.TValue[string]
-	Region           plugin.TValue[string]
-	Status           plugin.TValue[string]
-	Type             plugin.TValue[string]
-	Description      plugin.TValue[string]
-	ModelArns        plugin.TValue[[]any]
-	Models           plugin.TValue[[]any]
-	CreatedAt        plugin.TValue[*time.Time]
-	UpdatedAt        plugin.TValue[*time.Time]
-	ResourcePolicy   plugin.TValue[string]
-	PolicyStatements plugin.TValue[[]any]
-	IsPublic         plugin.TValue[bool]
-	Tags             plugin.TValue[map[string]any]
+	Arn               plugin.TValue[string]
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Region            plugin.TValue[string]
+	Status            plugin.TValue[string]
+	Type              plugin.TValue[string]
+	Description       plugin.TValue[string]
+	ModelArns         plugin.TValue[[]any]
+	Models            plugin.TValue[[]any]
+	CreatedAt         plugin.TValue[*time.Time]
+	UpdatedAt         plugin.TValue[*time.Time]
+	ResourcePolicy    plugin.TValue[string]
+	PolicyStatements  plugin.TValue[[]any]
+	IsPublic          plugin.TValue[bool]
+	HasWildcardPolicy plugin.TValue[bool]
+	Tags              plugin.TValue[map[string]any]
 }
 
 // createAwsBedrockInferenceProfile creates a new instance of this resource
@@ -228886,6 +229170,12 @@ func (c *mqlAwsBedrockInferenceProfile) GetIsPublic() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlAwsBedrockInferenceProfile) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
+	})
+}
+
 func (c *mqlAwsBedrockInferenceProfile) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
@@ -228907,6 +229197,7 @@ type mqlAwsBedrockImportedModel struct {
 	ResourcePolicy    plugin.TValue[string]
 	PolicyStatements  plugin.TValue[[]any]
 	IsPublic          plugin.TValue[bool]
+	HasWildcardPolicy plugin.TValue[bool]
 	Tags              plugin.TValue[map[string]any]
 }
 
@@ -229012,6 +229303,12 @@ func (c *mqlAwsBedrockImportedModel) GetPolicyStatements() *plugin.TValue[[]any]
 func (c *mqlAwsBedrockImportedModel) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsBedrockImportedModel) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -230882,17 +231179,18 @@ type mqlAwsS3vectorsVectorBucket struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsS3vectorsVectorBucketInternal
-	Arn              plugin.TValue[string]
-	Name             plugin.TValue[string]
-	Region           plugin.TValue[string]
-	CreatedAt        plugin.TValue[*time.Time]
-	SseType          plugin.TValue[string]
-	KmsKey           plugin.TValue[*mqlAwsKmsKey]
-	Policy           plugin.TValue[string]
-	PolicyStatements plugin.TValue[[]any]
-	IsPublic         plugin.TValue[bool]
-	Tags             plugin.TValue[map[string]any]
-	Indexes          plugin.TValue[[]any]
+	Arn               plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Region            plugin.TValue[string]
+	CreatedAt         plugin.TValue[*time.Time]
+	SseType           plugin.TValue[string]
+	KmsKey            plugin.TValue[*mqlAwsKmsKey]
+	Policy            plugin.TValue[string]
+	PolicyStatements  plugin.TValue[[]any]
+	IsPublic          plugin.TValue[bool]
+	HasWildcardPolicy plugin.TValue[bool]
+	Tags              plugin.TValue[map[string]any]
+	Indexes           plugin.TValue[[]any]
 }
 
 // createAwsS3vectorsVectorBucket creates a new instance of this resource
@@ -230990,6 +231288,12 @@ func (c *mqlAwsS3vectorsVectorBucket) GetPolicyStatements() *plugin.TValue[[]any
 func (c *mqlAwsS3vectorsVectorBucket) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsS3vectorsVectorBucket) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 

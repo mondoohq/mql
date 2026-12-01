@@ -2131,11 +2131,18 @@ private aws.efs.filesystem @defaults("name id region") {
   fileSystemPolicy() string
   // Parsed statements from the file system policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the file system policy grants access to a public (wildcard) principal
+  // Whether the file system policy grants access to a wildcard principal
   //
-  // True when an Allow statement grants a wildcard principal access that is not
-  // scoped by a source-restricting condition.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.efs.filesystem.hasWildcardPolicy") bool
+  // Whether the file system policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Performance mode: generalPurpose or maxIO
   performanceMode string
   // Throughput mode: bursting, provisioned, or elastic
@@ -2526,7 +2533,7 @@ aws.kms @defaults("keys") {
 //
 // Single KMS key (customer master key), including its aliases, key state,
 // origin, and key spec, its rotation configuration, its key policy and
-// parsed policy statements, and the grants attached to it. The `isPublic`
+// parsed policy statements, and the grants attached to it. The `hasWildcardPolicy`
 // and `externalAccessFindings` fields flag keys whose policy allows access
 // from outside the account, and `encryptedVolumes` links the key to the
 // EBS volumes it protects.
@@ -2588,11 +2595,18 @@ private aws.kms.key @defaults("id region aliases description") {
   //
   // Null when the key policy could not be read.
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants public access (a wildcard principal with no scoping conditions)
+  // Whether the key policy grants access to a wildcard principal
   //
-  // Null when the key policy could not be read, which leaves the answer
-  // unknown rather than false.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.kms.key.hasWildcardPolicy") bool
+  // Whether the key policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // IAM Access Analyzer findings reporting external or public access to this resource
   //
   // Only external-access findings. Errors when no external-access analyzer is
@@ -5010,8 +5024,17 @@ private aws.sagemaker.modelPackageGroup @defaults("arn name status") {
   resourcePolicy() string
   // Parsed statements of the resource-based policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants access to any principal
-  isPublic() bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.sagemaker.modelPackageGroup.hasWildcardPolicy") bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition.
+  hasWildcardPolicy() bool
 }
 
 // AWS SageMaker model card
@@ -6605,7 +6628,7 @@ aws.sns {
 //
 // Publish/subscribe messaging topic identified by its `arn`. The topic
 // exposes its resource access policy and parsed policy statements, a
-// derived `isPublic` flag, the KMS key used for server-side encryption,
+// derived `hasWildcardPolicy` flag, the KMS key used for server-side encryption,
 // FIFO and content-based deduplication settings, the data protection
 // policy, and the subscriptions delivering its messages. Use it to find
 // topics that allow public or cross-account publishing or that lack
@@ -6643,12 +6666,23 @@ private aws.sns.topic @defaults("arn") {
   // Resource-based access policy controlling who may publish to or
   // subscribe to the topic, parsed from JSON into the Version, Id, and
   // Statement keys. See `policyStatements` for the individual statements
-  // and `isPublic` for whether any statement grants public access.
+  // and `hasWildcardPolicy` for whether any statement grants a wildcard
+  // principal access.
   policy() dict
   // Parsed statements from the topic access policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants public access (a wildcard principal with no scoping conditions)
-  isPublic() bool
+  // Whether the topic access policy grants access to a wildcard principal
+  //
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.sns.topic.hasWildcardPolicy") bool
+  // Whether the topic access policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // IAM Access Analyzer findings reporting external or public access to this resource
   //
   // Only external-access findings. Errors when no external-access analyzer is
@@ -7979,7 +8013,7 @@ private aws.elb.loadbalancer @defaults("name region elbType scheme dnsName") {
 // the specific ingress rules. Shared by resources whose exposure follows the
 // public-toggle-plus-security-group model, and by EKS clusters, whose public
 // endpoint is gated by its public access CIDRs instead.
-private aws.network.exposure @defaults("internetReachable publiclyAccessible") {
+private aws.network.exposure @defaults("internetReachable publicNetworkAccess") {
   // Whether the resource is reachable from the internet
   //
   // True when the resource is configured for public access and internet
@@ -7996,8 +8030,17 @@ private aws.network.exposure @defaults("internetReachable publiclyAccessible") {
   // is not reachable. Null when the public toggle, a subnet, its route table
   // or its network ACL could not be read and the answer depends on it.
   internetReachable bool
-  // Whether the resource is configured for public access (a publicly-accessible flag or an internet-facing scheme)
-  publiclyAccessible bool
+  // Whether the resource is configured for public access
+  //
+  // Deprecated in favor of publicNetworkAccess, which returns the same value.
+  // The name read as reachability, which is internetReachable.
+  publiclyAccessible @maturity("deprecated") @replaced_by("aws.network.exposure.publicNetworkAccess") bool
+  // Whether the resource is configured for public access
+  //
+  // True when the resource has a publicly-accessible flag set or an
+  // internet-facing scheme. Security groups, routes and network ACLs are not
+  // considered; internetReachable accounts for them.
+  publicNetworkAccess bool
   // Whether an attached security group permits inbound traffic from the internet
   //
   // The ingress rules of all attached groups are judged together per protocol
@@ -10341,11 +10384,18 @@ aws.secretsmanager.secret @defaults("arn name") {
   resourcePolicy() string
   // Parsed statements from the resource-based policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants access to a public (wildcard) principal
+  // Whether the resource policy grants access to a wildcard principal
   //
-  // True when an Allow statement grants a wildcard principal access that is not
-  // scoped by a source-restricting condition.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.secretsmanager.secret.hasWildcardPolicy") bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Regions where the secret is replicated
   replicaRegions() []aws.secretsmanager.secret.replicaRegion
   // Secret type: USER (user-created) or MANAGED_EXTERNAL (managed by another service)
@@ -15360,11 +15410,18 @@ private aws.backup.vault @defaults("name region") {
   accessPolicy() string
   // Parsed statements from the vault access policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the vault access policy grants access to a public (wildcard) principal
+  // Whether the vault access policy grants access to a wildcard principal
   //
-  // True when an Allow statement grants a wildcard principal access that is not
-  // scoped by a source-restricting condition.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.backup.vault.hasWildcardPolicy") bool
+  // Whether the vault access policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Type of the vault
   //
   // One of BACKUP_VAULT, LOGICALLY_AIR_GAPPED_BACKUP_VAULT,
@@ -15928,7 +15985,7 @@ private aws.dynamodb.table @defaults("name region") {
 // dead-letter queue, message retention and visibility settings, FIFO and
 // content-based deduplication flags, access policy, and the per-queue
 // delivery and receive-wait configuration. Inspect the access policy and
-// the `isPublic` predicate on each queue to find queues reachable by
+// the `hasWildcardPolicy` predicate on each queue to find queues reachable by
 // untrusted principals.
 aws.sqs {
   // List of Amazon SQS queues
@@ -15941,7 +15998,7 @@ aws.sqs {
 // rest through kmsKey or sqsManagedSseEnabled, the dead-letter queue and
 // redrive settings, message retention, delivery delay, and visibility
 // timeout. The resource-based access policy is available as raw policy
-// JSON or as parsed policyStatements, with isPublic flagging queues whose
+// JSON or as parsed policyStatements, with hasWildcardPolicy flagging queues whose
 // policy grants access to any principal. FIFO queues additionally expose
 // deduplicationScope, fifoThroughputLimit, and contentBasedDeduplication.
 private aws.sqs.queue {
@@ -15992,13 +16049,23 @@ private aws.sqs.queue {
   //
   // Resource-based access policy as a parsed IAM policy document, with the
   // standard Version, Id, and Statement keys. See policyStatements for the
-  // individual statements and isPublic for whether any statement grants
-  // public access.
+  // individual statements and hasWildcardPolicy for whether any statement
+  // grants a wildcard principal access.
   policy() dict
   // Parsed statements from the queue access policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants public access (a wildcard principal with no scoping conditions)
-  isPublic() bool
+  // Whether the queue access policy grants access to a wildcard principal
+  //
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.sqs.queue.hasWildcardPolicy") bool
+  // Whether the queue access policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Resource tags for the queue
   tags() map[string]string
   // Whether content-based deduplication is enabled (FIFO queues only)
@@ -18939,12 +19006,18 @@ private aws.ecr.repository @defaults("uri region") {
   // Empty when the repository carries no policy. Null when the policy could
   // not be read, since an empty list would claim the policy grants nothing.
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants public access
+  // Whether the repository policy grants access to a wildcard principal
   //
-  // True when a statement grants to a wildcard principal with no scoping
-  // conditions. Null when the policy could not be read, so that a denied
-  // read is not reported as a repository that is not public.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.ecr.repository.hasWildcardPolicy") bool
+  // Whether the repository policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Lifecycle policy for the repository
   lifecyclePolicy() aws.ecr.lifecyclePolicy
   // About text from catalog data (public repositories only)
@@ -20172,7 +20245,13 @@ private aws.lambda.function @defaults("arn") {
   policy() dict
   // Parsed statements from the function resource policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants public access (a wildcard principal with no scoping conditions)
+  // Whether anyone can invoke the function
+  //
+  // True when the function URL's auth type is NONE, or when the resource
+  // policy grants a wildcard principal access that is not scoped by a
+  // source-restricting condition (allowsPublicAccess reads the policy alone).
+  // Null when the policy could not be read and the function URL does not
+  // allow unauthenticated invocation.
   isPublic() bool
   // Whether the resource policy grants access to any principal
   //
@@ -21164,9 +21243,15 @@ private aws.ec2.networkacl.entry @defaults("id egress ruleAction cidrBlock portR
   ipv6CidrBlock string
   // Whether the entry opens traffic to the internet
   //
+  // Deprecated in favor of openToInternet, which returns the same value.
+  // isPublic means a resource is reachable from the internet; this field
+  // describes the range of one entry.
+  isPublic() @maturity("deprecated") @replaced_by("aws.ec2.networkacl.entry.openToInternet") bool
+  // Whether the entry opens traffic to the internet
+  //
   // True when the entry's range admits the internet: `0.0.0.0/0`, `::/0`, or a
   // range as wide, such as `0.0.0.0/1`. A single public `/8` is not as wide.
-  isPublic() bool
+  openToInternet() bool
   // Whether an earlier entry makes this one unreachable
   //
   // True when a lower-numbered entry in the same direction matches every packet
@@ -21255,9 +21340,15 @@ private aws.ec2.secondaryNetworkAcl.entry @defaults("direction ruleNumber action
   icmpCode int
   // Whether the rule matches traffic from or to the internet
   //
+  // Deprecated in favor of openToInternet, which returns the same value.
+  // isPublic means a resource is reachable from the internet; this field
+  // describes the range of one rule.
+  isPublic() @maturity("deprecated") @replaced_by("aws.ec2.secondaryNetworkAcl.entry.openToInternet") bool
+  // Whether the rule matches traffic from or to the internet
+  //
   // True when the rule's range admits the internet: `0.0.0.0/0`, `::/0`, or a
   // range as wide, such as `0.0.0.0/1`. A single public `/8` is not as wide.
-  isPublic() bool
+  openToInternet() bool
 }
 
 // Association of an EC2 secondary network ACL with a secondary subnet
@@ -23447,11 +23538,17 @@ private aws.ec2.securitygroup.ippermission @defaults("id toPort fromPort ipProto
   peers []aws.ec2.securitygroup.ippermission.peer
   // Whether the rule allows traffic from the internet
   //
+  // Deprecated in favor of openToInternet, which returns the same value.
+  // The name suggests any public address in the sources counts; only sources
+  // that together admit the whole internet do.
+  includesPublicSource() @maturity("deprecated") @replaced_by("aws.ec2.securitygroup.ippermission.openToInternet") bool
+  // Whether the rule allows traffic from the internet
+  //
   // True when the rule's IPv4 ranges, IPv6 ranges and the entries of the managed
   // prefix lists it references, taken together, admit the internet:
   // `0.0.0.0/0`, `::/0`, or ranges as wide, such as `0.0.0.0/1` plus
   // `128.0.0.0/1`. A single public `/8` is not as wide.
-  includesPublicSource() bool
+  openToInternet() bool
   // Whether the rule admits every TCP and UDP port
   //
   // True for an all-traffic rule (`ipProtocol` is `-1`) and for a TCP or UDP
@@ -31126,7 +31223,7 @@ private aws.lightsail.instance @defaults("name arn state") {
   //
   // Inbound firewall governing the instance. Each rule exposes the port range
   // it opens (`fromPort` to `toPort`), the `protocol`, the source ranges
-  // (`cidrs`, `ipv6Cidrs`), and a `publicAccess` predicate that is true when
+  // (`cidrs`, `ipv6Cidrs`), and an `openToInternet` predicate that is true when
   // the source ranges together admit the internet, marking the port range as
   // reachable from the public internet.
   inboundRules() []aws.lightsail.instance.inboundRule
@@ -31162,10 +31259,10 @@ private aws.lightsail.instance @defaults("name arn state") {
 //
 // Single inbound networking rule on the instance: the port range it opens
 // (`fromPort` to `toPort`), the `protocol` (tcp, udp, icmp, icmpv6, or all),
-// and the source ranges (`cidrs`, `ipv6Cidrs`). The `publicAccess` predicate
+// and the source ranges (`cidrs`, `ipv6Cidrs`). The `openToInternet` predicate
 // is true when the source ranges together admit the internet, marking the port
 // range as reachable from the public internet.
-private aws.lightsail.instance.inboundRule @defaults("fromPort toPort protocol publicAccess") {
+private aws.lightsail.instance.inboundRule @defaults("fromPort toPort protocol openToInternet") {
   // Lowest port in the range the rule opens
   fromPort int
   // Highest port in the range the rule opens
@@ -31178,10 +31275,16 @@ private aws.lightsail.instance.inboundRule @defaults("fromPort toPort protocol p
   ipv6Cidrs []string
   // Whether the rule admits the internet
   //
+  // Deprecated in favor of openToInternet, which returns the same value.
+  // The name suggests a public access setting of the instance; the value
+  // describes the source ranges of this rule.
+  publicAccess @maturity("deprecated") @replaced_by("aws.lightsail.instance.inboundRule.openToInternet") bool
+  // Whether the rule admits the internet
+  //
   // True when `cidrs` and `ipv6Cidrs`, taken together, admit the internet:
   // `0.0.0.0/0`, `::/0`, or ranges as wide, such as `0.0.0.0/1` plus
   // `128.0.0.0/1`. A single public `/8` is not as wide.
-  publicAccess bool
+  openToInternet bool
 }
 
 // Amazon Lightsail relational database
@@ -34652,10 +34755,18 @@ private aws.bedrock.agentCore.gateway @defaults("name status protocolType") {
   //
   // Empty when no policy is attached. Null when the policy could not be read.
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource-based policy grants access to any principal
+  // Whether the resource-based policy grants access to a wildcard principal
   //
-  // True when a statement allows a wildcard principal without a condition that scopes the caller. Null when the policy could not be read.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.agentCore.gateway.hasWildcardPolicy") bool
+  // Whether the resource-based policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Tags assigned to the gateway
   tags() map[string]string
 }
@@ -35208,10 +35319,18 @@ private aws.bedrock.agentCore.runtime @defaults("name version status") {
   //
   // Empty when no policy is attached. Null when the policy could not be read.
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource-based policy grants access to any principal
+  // Whether the resource-based policy grants access to a wildcard principal
   //
-  // True when a statement allows a wildcard principal without a condition that scopes the caller. Null when the policy could not be read.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.agentCore.runtime.hasWildcardPolicy") bool
+  // Whether the resource-based policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Tags assigned to the agent runtime
   tags() map[string]string
 }
@@ -35257,10 +35376,18 @@ private aws.bedrock.agentCore.runtimeEndpoint @defaults("name status liveVersion
   //
   // Empty when no policy is attached. Null when the policy could not be read.
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource-based policy grants access to any principal
+  // Whether the resource-based policy grants access to a wildcard principal
   //
-  // True when a statement allows a wildcard principal without a condition that scopes the caller. Null when the policy could not be read.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.agentCore.runtimeEndpoint.hasWildcardPolicy") bool
+  // Whether the resource-based policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Tags assigned to the runtime endpoint
   tags() map[string]string
 }
@@ -35722,8 +35849,17 @@ private aws.bedrock.customModel @defaults("modelArn modelName") {
   resourcePolicy() string
   // Parsed statements of the resource-based policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants access to any principal
-  isPublic() bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.customModel.hasWildcardPolicy") bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition.
+  hasWildcardPolicy() bool
 }
 
 // Amazon Bedrock guardrail
@@ -36436,8 +36572,17 @@ private aws.bedrock.evaluationJob @defaults("jobName status jobType") {
   resourcePolicy() string
   // Parsed statements of the resource-based policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants access to any principal
-  isPublic() bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.evaluationJob.hasWildcardPolicy") bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition.
+  hasWildcardPolicy() bool
 }
 
 // Amazon Bedrock model-import job
@@ -36638,10 +36783,18 @@ private aws.qBusiness.application @defaults("name status identityType") {
   //
   // Empty when no policy is attached. Null when the policy could not be read.
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource-based policy grants access to any principal
+  // Whether the resource-based policy grants access to a wildcard principal
   //
-  // True when a statement allows a wildcard principal without a condition that scopes the caller. Null when the policy could not be read.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.qBusiness.application.hasWildcardPolicy") bool
+  // Whether the resource-based policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Data accessors that let independent software vendors query the application's content
   dataAccessors() []aws.qBusiness.dataAccessor
 }
@@ -36884,8 +37037,17 @@ private aws.bedrock.inferenceProfile @defaults("name status type") {
   resourcePolicy() string
   // Parsed statements of the resource-based policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants access to any principal
-  isPublic() bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.inferenceProfile.hasWildcardPolicy") bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition.
+  hasWildcardPolicy() bool
   // Tags assigned to the inference profile
   tags() map[string]string
 }
@@ -36915,8 +37077,17 @@ private aws.bedrock.importedModel @defaults("name modelArchitecture") {
   resourcePolicy() string
   // Parsed statements of the resource-based policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants access to any principal
-  isPublic() bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.importedModel.hasWildcardPolicy") bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition.
+  hasWildcardPolicy() bool
   // Tags assigned to the imported model
   tags() map[string]string
 }
@@ -37384,7 +37555,7 @@ aws.s3vectors {
 // Amazon S3 Vectors vector bucket
 //
 // Bucket that holds vector indexes. `sseType` and `kmsKey` report how vectors
-// are encrypted at rest, `policy` with `policyStatements` and `isPublic` who
+// are encrypted at rest, `policy` with `policyStatements` and `hasWildcardPolicy` who
 // the bucket policy grants access to, and `indexes` the vector indexes in the
 // bucket. The `arn` field selects a bucket.
 private aws.s3vectors.vectorBucket @defaults("name region sseType") {
@@ -37412,10 +37583,18 @@ private aws.s3vectors.vectorBucket @defaults("name region sseType") {
   //
   // Empty when no policy is attached. Null when the policy could not be read.
   policyStatements() []aws.iam.policyStatement
-  // Whether the bucket policy grants access to any principal
+  // Whether the bucket policy grants access to a wildcard principal
   //
-  // True when a statement allows a wildcard principal without a condition that scopes the caller. Null when the policy could not be read.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.s3vectors.vectorBucket.hasWildcardPolicy") bool
+  // Whether the bucket policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Tags assigned to the vector bucket
   tags() map[string]string
   // Vector indexes in the bucket

@@ -385,9 +385,14 @@ func (a *mqlAwsEc2NetworkaclEntry) id() (string, error) {
 	return a.Id.Data, nil
 }
 
-// isPublic reports whether the entry's source admits the internet.
-func (a *mqlAwsEc2NetworkaclEntry) isPublic() (bool, error) {
+// openToInternet reports whether the entry's source admits the internet.
+func (a *mqlAwsEc2NetworkaclEntry) openToInternet() (bool, error) {
 	return cidrEntryIsPublic(a.CidrBlock.Data, a.Ipv6CidrBlock.Data), nil
+}
+
+// isPublic is the deprecated name of openToInternet.
+func (a *mqlAwsEc2NetworkaclEntry) isPublic() (bool, error) {
+	return a.openToInternet()
 }
 
 // networkAclRegionAndId returns the region and the ID of a network ACL's ARN.
@@ -2518,15 +2523,20 @@ func (a *mqlAwsEc2SecuritygroupIppermission) id() (string, error) {
 	return a.Id.Data, nil
 }
 
-// includesPublicSource reports whether the rule's ranges admit the internet:
-// its IPv4 ranges, its IPv6 ranges and the entries of the managed prefix lists
-// it references, taken together, as netx judges them.
-func (a *mqlAwsEc2SecuritygroupIppermission) includesPublicSource() (bool, error) {
+// openToInternet reports whether the rule's ranges admit the internet: its
+// IPv4 ranges, its IPv6 ranges and the entries of the managed prefix lists it
+// references, taken together, as netx judges them.
+func (a *mqlAwsEc2SecuritygroupIppermission) openToInternet() (bool, error) {
 	ranges, err := securityGroupRuleRanges(a)
 	if err != nil {
 		return false, err
 	}
 	return netx.CoversInternet(ranges...), nil
+}
+
+// includesPublicSource is the deprecated name of openToInternet.
+func (a *mqlAwsEc2SecuritygroupIppermission) includesPublicSource() (bool, error) {
+	return a.openToInternet()
 }
 
 // securityGroupRuleRanges returns every address range one security group rule
@@ -4888,7 +4898,7 @@ func (a *mqlAwsEc2Securitygroup) instances() ([]any, error) {
 
 // securityGroupsAllowPublicIngress reports whether any of the given security
 // groups has an ingress rule whose ranges admit the internet
-// (includesPublicSource). It shares the traversal
+// (openToInternet). It shares the traversal
 // with openIngressRulesFromSecurityGroups so the two cannot diverge.
 func securityGroupsAllowPublicIngress(sgs *plugin.TValue[[]any]) (bool, error) {
 	rules, err := openIngressRulesFromSecurityGroups(sgs)

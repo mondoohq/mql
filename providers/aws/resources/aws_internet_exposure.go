@@ -69,6 +69,12 @@ func (a *mqlAwsSecretsmanagerSecret) isPublic() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
 }
 
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsSecretsmanagerSecret) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
+}
+
 // isPublic reports whether the file system policy grants a wildcard principal.
 // It routes through resourceIsPublicOrUnknown so that a policy that could not
 // be read reports null: a denied DescribeFileSystemPolicy used to collapse
@@ -78,8 +84,20 @@ func (a *mqlAwsEfsFilesystem) isPublic() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
 }
 
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsEfsFilesystem) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
+}
+
 func (a *mqlAwsBackupVault) isPublic() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
+}
+
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsBackupVault) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
 func (a *mqlAwsEsDomain) policyStatements() ([]any, error) {

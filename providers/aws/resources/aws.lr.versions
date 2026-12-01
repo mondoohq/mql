@@ -1081,6 +1081,7 @@ aws.backup.vault.arn 11.15.2
 aws.backup.vault.createdAt 11.15.2
 aws.backup.vault.encryptionKey 13.12.1
 aws.backup.vault.encryptionKeyType 14.1.1
+aws.backup.vault.hasWildcardPolicy 14.17.1
 aws.backup.vault.isPublic 13.37.1
 aws.backup.vault.locked 11.15.2
 aws.backup.vault.lockedAt 11.15.2
@@ -1511,6 +1512,7 @@ aws.bedrock.agentCore.gateway.createdAt 13.31.2
 aws.bedrock.agentCore.gateway.description 13.31.2
 aws.bedrock.agentCore.gateway.exceptionLevel 14.5.6
 aws.bedrock.agentCore.gateway.gatewayUrl 13.31.2
+aws.bedrock.agentCore.gateway.hasWildcardPolicy 14.17.1
 aws.bedrock.agentCore.gateway.iamRole 13.31.2
 aws.bedrock.agentCore.gateway.interceptors 14.5.6
 aws.bedrock.agentCore.gateway.isPublic 14.5.6
@@ -1762,6 +1764,7 @@ aws.bedrock.agentCore.runtime.endpoints 13.31.2
 aws.bedrock.agentCore.runtime.environmentVariableNames 14.6.2
 aws.bedrock.agentCore.runtime.environmentVariables 13.31.2
 aws.bedrock.agentCore.runtime.failureReason 14.6.2
+aws.bedrock.agentCore.runtime.hasWildcardPolicy 14.17.1
 aws.bedrock.agentCore.runtime.iamRole 13.31.2
 aws.bedrock.agentCore.runtime.id 13.31.2
 aws.bedrock.agentCore.runtime.idleSessionTimeout 14.6.2
@@ -1796,6 +1799,7 @@ aws.bedrock.agentCore.runtimeEndpoint.agentRuntimeArn 13.31.2
 aws.bedrock.agentCore.runtimeEndpoint.arn 13.31.2
 aws.bedrock.agentCore.runtimeEndpoint.createdAt 13.31.2
 aws.bedrock.agentCore.runtimeEndpoint.description 13.31.2
+aws.bedrock.agentCore.runtimeEndpoint.hasWildcardPolicy 14.17.1
 aws.bedrock.agentCore.runtimeEndpoint.id 13.31.2
 aws.bedrock.agentCore.runtimeEndpoint.isPublic 14.5.6
 aws.bedrock.agentCore.runtimeEndpoint.liveVersion 13.31.2
@@ -1863,6 +1867,7 @@ aws.bedrock.batchInferenceJobs 13.26.3
 aws.bedrock.customModel 13.10.0
 aws.bedrock.customModel.baseModel 13.12.1
 aws.bedrock.customModel.customizationType 13.10.0
+aws.bedrock.customModel.hasWildcardPolicy 14.17.1
 aws.bedrock.customModel.isPublic 13.48.2
 aws.bedrock.customModel.kmsKey 13.10.0
 aws.bedrock.customModel.modelArn 13.10.0
@@ -1909,6 +1914,7 @@ aws.bedrock.evaluationJob 13.26.3
 aws.bedrock.evaluationJob.applicationType 13.26.3
 aws.bedrock.evaluationJob.createdAt 13.26.3
 aws.bedrock.evaluationJob.customerEncryptionKey 13.26.3
+aws.bedrock.evaluationJob.hasWildcardPolicy 14.17.1
 aws.bedrock.evaluationJob.iamRole 13.26.3
 aws.bedrock.evaluationJob.isPublic 13.48.2
 aws.bedrock.evaluationJob.jobArn 13.26.3
@@ -1973,6 +1979,7 @@ aws.bedrock.guardrails 13.10.0
 aws.bedrock.importedModel 13.31.2
 aws.bedrock.importedModel.arn 13.31.2
 aws.bedrock.importedModel.createdAt 13.31.2
+aws.bedrock.importedModel.hasWildcardPolicy 14.17.1
 aws.bedrock.importedModel.instructSupported 13.31.2
 aws.bedrock.importedModel.isPublic 13.48.2
 aws.bedrock.importedModel.kmsKey 13.31.2
@@ -1987,6 +1994,7 @@ aws.bedrock.inferenceProfile 13.31.2
 aws.bedrock.inferenceProfile.arn 13.31.2
 aws.bedrock.inferenceProfile.createdAt 13.31.2
 aws.bedrock.inferenceProfile.description 13.31.2
+aws.bedrock.inferenceProfile.hasWildcardPolicy 14.17.1
 aws.bedrock.inferenceProfile.id 13.31.2
 aws.bedrock.inferenceProfile.isPublic 13.48.2
 aws.bedrock.inferenceProfile.modelArns 13.31.2
@@ -4483,6 +4491,7 @@ aws.ec2.networkacl.entry.id 11.15.2
 aws.ec2.networkacl.entry.ipv6CidrBlock 11.15.2
 aws.ec2.networkacl.entry.isPublic 13.33.2
 aws.ec2.networkacl.entry.isShadowed 13.52.2
+aws.ec2.networkacl.entry.openToInternet 14.17.1
 aws.ec2.networkacl.entry.portRange 11.15.2
 aws.ec2.networkacl.entry.portrange 11.15.2
 aws.ec2.networkacl.entry.portrange.from 11.15.2
@@ -4561,6 +4570,7 @@ aws.ec2.secondaryNetworkAcl.entry.icmpType 14.16.2
 aws.ec2.secondaryNetworkAcl.entry.ipv4CidrBlock 14.16.2
 aws.ec2.secondaryNetworkAcl.entry.ipv6CidrBlock 14.16.2
 aws.ec2.secondaryNetworkAcl.entry.isPublic 14.16.2
+aws.ec2.secondaryNetworkAcl.entry.openToInternet 14.17.1
 aws.ec2.secondaryNetworkAcl.entry.protocol 14.16.2
 aws.ec2.secondaryNetworkAcl.entry.ruleNumber 14.16.2
 aws.ec2.secondaryNetworkAcl.entry.toPort 14.16.2
@@ -4592,6 +4602,7 @@ aws.ec2.securitygroup.ippermission.ipRangeDetails 13.23.2
 aws.ec2.securitygroup.ippermission.ipRanges 11.15.2
 aws.ec2.securitygroup.ippermission.ipv6RangeDetails 13.23.2
 aws.ec2.securitygroup.ippermission.ipv6Ranges 11.15.2
+aws.ec2.securitygroup.ippermission.openToInternet 14.17.1
 aws.ec2.securitygroup.ippermission.peer 13.52.2
 aws.ec2.securitygroup.ippermission.peer.accountId 13.52.2
 aws.ec2.securitygroup.ippermission.peer.description 13.52.2
@@ -4904,6 +4915,7 @@ aws.ecr.repository.catalogDescription 11.16.1
 aws.ecr.repository.cloudformationStack 13.39.2
 aws.ecr.repository.createdAt 11.15.2
 aws.ecr.repository.encryptionType 11.15.2
+aws.ecr.repository.hasWildcardPolicy 14.17.1
 aws.ecr.repository.imageScanOnPush 11.15.2
 aws.ecr.repository.imageTagMutability 11.15.2
 aws.ecr.repository.images 11.15.2
@@ -5327,6 +5339,7 @@ aws.efs.filesystem.encrypted 11.15.2
 aws.efs.filesystem.externalAccessFindings 14.16.1
 aws.efs.filesystem.fileSystemPolicy 11.15.2
 aws.efs.filesystem.fileSystemProtection 13.12.1
+aws.efs.filesystem.hasWildcardPolicy 14.17.1
 aws.efs.filesystem.id 11.15.2
 aws.efs.filesystem.isPublic 13.37.1
 aws.efs.filesystem.kmsKey 11.15.2
@@ -7835,6 +7848,7 @@ aws.kms.key.encryptionAlgorithms 13.12.1
 aws.kms.key.expirationModel 13.12.1
 aws.kms.key.externalAccessFindings 13.37.1
 aws.kms.key.grants 11.15.2
+aws.kms.key.hasWildcardPolicy 14.17.1
 aws.kms.key.id 11.15.2
 aws.kms.key.isPublic 13.37.1
 aws.kms.key.keyAgreementAlgorithms 13.12.1
@@ -8179,6 +8193,7 @@ aws.lightsail.instance.inboundRule 13.33.2
 aws.lightsail.instance.inboundRule.cidrs 13.33.2
 aws.lightsail.instance.inboundRule.fromPort 13.33.2
 aws.lightsail.instance.inboundRule.ipv6Cidrs 13.33.2
+aws.lightsail.instance.inboundRule.openToInternet 14.17.1
 aws.lightsail.instance.inboundRule.protocol 13.33.2
 aws.lightsail.instance.inboundRule.publicAccess 13.33.2
 aws.lightsail.instance.inboundRule.toPort 13.33.2
@@ -8957,6 +8972,7 @@ aws.network.effectiveIngress.toPort 13.52.2
 aws.network.exposure 13.37.1
 aws.network.exposure.internetReachable 13.37.1
 aws.network.exposure.openIngressRules 13.37.1
+aws.network.exposure.publicNetworkAccess 14.17.1
 aws.network.exposure.publiclyAccessible 13.37.1
 aws.network.exposure.securityGroupAllowsIngress 13.37.1
 aws.networkfirewall 11.16.1
@@ -9400,6 +9416,7 @@ aws.qBusiness.application.dataAccessors 14.6.5
 aws.qBusiness.application.dataSources 13.31.2
 aws.qBusiness.application.defaultSubscriptionType 14.6.5
 aws.qBusiness.application.description 13.31.2
+aws.qBusiness.application.hasWildcardPolicy 14.17.1
 aws.qBusiness.application.iamOidcProvider 14.6.5
 aws.qBusiness.application.iamRole 13.31.2
 aws.qBusiness.application.iamSamlProvider 14.6.5
@@ -10533,6 +10550,7 @@ aws.s3vectors.index.vectorBucket 14.6.5
 aws.s3vectors.vectorBucket 14.6.5
 aws.s3vectors.vectorBucket.arn 14.6.5
 aws.s3vectors.vectorBucket.createdAt 14.6.5
+aws.s3vectors.vectorBucket.hasWildcardPolicy 14.17.1
 aws.s3vectors.vectorBucket.indexes 14.6.5
 aws.s3vectors.vectorBucket.isPublic 14.6.5
 aws.s3vectors.vectorBucket.kmsKey 14.6.5
@@ -11217,6 +11235,7 @@ aws.sagemaker.modelPackageGroup 13.12.0
 aws.sagemaker.modelPackageGroup.arn 13.12.0
 aws.sagemaker.modelPackageGroup.createdAt 13.12.0
 aws.sagemaker.modelPackageGroup.description 13.12.0
+aws.sagemaker.modelPackageGroup.hasWildcardPolicy 14.17.1
 aws.sagemaker.modelPackageGroup.isPublic 13.48.2
 aws.sagemaker.modelPackageGroup.managedStorageType 13.25.1
 aws.sagemaker.modelPackageGroup.name 13.12.0
@@ -11633,6 +11652,7 @@ aws.secretsmanager.secret.crossAccountReplicas 14.8.1
 aws.secretsmanager.secret.deletedAt 13.12.1
 aws.secretsmanager.secret.description 11.15.2
 aws.secretsmanager.secret.externalRotationRole 13.38.2
+aws.secretsmanager.secret.hasWildcardPolicy 14.17.1
 aws.secretsmanager.secret.isPublic 13.37.1
 aws.secretsmanager.secret.kmsKey 11.15.2
 aws.secretsmanager.secret.lastAccessedDate 11.15.2
@@ -11997,6 +12017,7 @@ aws.sns.topic.deliveryPolicy 13.12.1
 aws.sns.topic.displayName 13.12.1
 aws.sns.topic.externalAccessFindings 13.37.1
 aws.sns.topic.fifoTopic 13.12.1
+aws.sns.topic.hasWildcardPolicy 14.17.1
 aws.sns.topic.isPublic 13.37.1
 aws.sns.topic.kmsMasterKey 11.15.2
 aws.sns.topic.owner 13.38.2
@@ -12017,6 +12038,7 @@ aws.sqs.queue.deadLetterQueue 11.15.2
 aws.sqs.queue.deduplicationScope 11.15.2
 aws.sqs.queue.deliveryDelaySeconds 11.15.2
 aws.sqs.queue.fifoThroughputLimit 11.15.2
+aws.sqs.queue.hasWildcardPolicy 14.17.1
 aws.sqs.queue.isPublic 13.37.1
 aws.sqs.queue.kmsKey 11.15.2
 aws.sqs.queue.lastModified 11.15.2

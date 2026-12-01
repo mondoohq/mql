@@ -40,3 +40,26 @@ func TestSecondaryNetworkAclEntryArgs(t *testing.T) {
 	assert.Equal(t, int64(0), out["icmpCode"].Value)
 	assert.Nil(t, out["fromPort"].Value, "a rule without a port range is null, not 0")
 }
+
+// TestSecondaryNetworkAclEntryOpenToInternet checks that the deprecated
+// isPublic answers the same as openToInternet.
+func TestSecondaryNetworkAclEntryOpenToInternet(t *testing.T) {
+	// Synthetic: CIDR arithmetic on fixed ranges; no target showed these.
+	cases := []struct {
+		ipv4, ipv6 string
+		want       bool
+	}{
+		{"0.0.0.0/0", "", true},
+		{"", "::/0", true},
+		{"10.0.0.0/8", "", false},
+	}
+	for _, c := range cases {
+		e := &mqlAwsEc2SecondaryNetworkAclEntry{Ipv4CidrBlock: setString(c.ipv4), Ipv6CidrBlock: setString(c.ipv6)}
+		got, err := e.openToInternet()
+		assert.NoError(t, err)
+		assert.Equal(t, c.want, got, "%s %s", c.ipv4, c.ipv6)
+		old, err := e.isPublic()
+		assert.NoError(t, err)
+		assert.Equal(t, got, old, "isPublic must match openToInternet")
+	}
+}
