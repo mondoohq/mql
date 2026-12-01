@@ -67,12 +67,16 @@ Three facts from this measurement shape the decision:
    It holds the upgrade protocol that was used, or an empty string for TLS from
    the first byte. It can be set at init:
    `tls("mail.example.com:25", starttls: "smtp")`. The value `none` forces TLS
-   from the first byte.
-4. **Without an explicit value the protocol follows the port, then the scheme of
-   the connection.** 25 and 587 are `smtp`, 143 is `imap`, 110 is `pop3`, 389 is
-   `ldap`; a connection scheme `smtp`, `imap`, `pop3` or `ldap` selects the same
-   on any port. Every other port is TLS from the first byte, including 465, 993,
-   995 and 636. `cnspec scan host mail.example.com:25` therefore works with no new
+   from the first byte and is reported as `none`, so a forced choice stays
+   visible next to the default one.
+4. **Without an explicit value the protocol follows the scheme of the
+   connection, then the port.** 25 and 587 are `smtp`, 143 is `imap`, 110 is
+   `pop3`, 389 is `ldap`. A connection scheme `smtp`, `submission`, `imap`,
+   `pop3` or `ldap` selects the protocol on any port, and a scheme that names
+   TLS (`https`, `smtps`, `imaps`, `pop3s`, `ldaps`) selects TLS from the first
+   byte on any port. The scheme describes the scanned endpoint only: a `tls`
+   on another host or port of the same asset goes by its port. Every other port
+   is TLS from the first byte, including 465, 993, 995 and 636. `cnspec scan host mail.example.com:25` therefore works with no new
    CLI flag, and the existing TLS policy assesses the port.
    The mapping applies wherever a `tls` resource is created, including the one
    `port.tls` builds from a listening socket: `initTls` returns early when a
@@ -87,15 +91,21 @@ Three facts from this measurement shape the decision:
 6. **A refused upgrade is "TLS not enabled", an unreachable server is an error.**
    When the server does not advertise the upgrade or answers it negatively, `tls`
    behaves as on a port without TLS today: the negotiated fields are null and the
-   lists are empty. A timeout, a reset or a reply that is not valid for the
-   protocol is returned as an error with the kind ADR 046 assigns
-   (`Unavailable`, `MalformedData`).
+   lists are empty. A reply that is not valid for the protocol is returned as a
+   `MalformedData` error (ADR 046). A server that accepts the connection and
+   does not answer the exchange is reported the way an unanswered ClientHello
+   is today; this ADR does not change that path.
 7. **The exchange sends nothing that identifies the scanned organization and
-   never authenticates.** SMTP sends `EHLO mql.invalid`, IMAP sends `CAPABILITY`
-   and `STARTTLS`, POP3 sends `CAPA` and `STLS`, LDAP sends the extended request.
+   never authenticates.** SMTP sends `EHLO mql.invalid` and `STARTTLS`, IMAP
+   sends `STARTTLS` (and `CAPABILITY` first when the greeting carries no
+   capabilities), POP3 sends `CAPA` and `STLS`, LDAP sends the extended request.
    No `MAIL`, `LOGIN`, `USER` or bind is ever sent.
 8. **`CommonPorts` gains `submission` (587), `imap` (143) and `ldap` (389)**, so a
    scheme alone resolves to the right port.
+9. **The exchange has its own time budget of 10 seconds per connection**,
+   separate from the 2-second connect timeout. Mail servers delay their
+   greeting on purpose for clients they do not know, and a scan that gives up
+   after 2 seconds would report such a server as having no TLS.
 
 Out of scope, each with its own decision later:
 
@@ -110,20 +120,25 @@ Out of scope, each with its own decision later:
 
 - `providers/network/resources/tlsshake/starttls/starttls.go`: `Negotiate(conn,
   protocol)`, one function per protocol, a line reader bounded to 4096 bytes per
-  line and 64 lines per reply, and `ErrNotOffered` for a refused upgrade.
-- `tlsshake.New` takes the protocol; `testTLS` and the reachability check call
-  the shared dial function.
-- `tls.go`: `initTls` resolves the protocol (argument, port, scheme) into the
-  `starttls` field; `getConnectionState` uses `tls.Client` on the upgraded
-  connection instead of `tls.DialWithDialer`.
-- `network.lr`: `starttls string` on `tls`, `init(target string, starttls? string)`.
-  `.lr.versions` entry at the next patch version of the provider.
+  line and 64 lines per reply, `ErrNotOffered` for a refused upgrade and
+  `ErrMalformed` for a reply outside the protocol.
+- `tlsshake.Dial` connects and runs the exchange; the probes of
+  `tlsshake.Tester` (`SetStartTLS`) and the standard library handshakes in
+  `tls.go` (`dialTLS`) all go through it.
+- `tls.go`: `initTls` validates an explicit value; the computed field
+  `starttls(socket)` resolves scheme and port, so it also applies to a `tls`
+  that is created from a socket; an explicit value is part of the resource id.
+- `network.lr`: `starttls(socket) string` on `tls`,
+  `init(target string, starttls? string)`. `.lr.versions` entry at the next
+  patch version of the provider.
+- `tlsshake/starttls/starttlstest`: the in-process servers the tests use, with
+  the measured exchanges as named scripts.
 
 ### Tests
 
 Tests live in the `_test.go` file of the source file they exercise
-(`starttls_test.go`, `tls_starttls` cases in the existing `tls` test files) and
-run in process. No test reaches the network.
+(`starttls_test.go`, `tlsshake_test.go`, `tls_internal_test.go`) and run in
+process. No new test reaches the network.
 
 A fake server per protocol listens on `127.0.0.1:0`, replays a scripted cleartext
 exchange and then hands the connection to a `crypto/tls` server with a test
@@ -151,21 +166,26 @@ Synthetic cases, labelled `// Synthetic: <behaviour>; no target showed this`:
 | `454 4.7.0 TLS not available due to temporary reason` | TLS not enabled, no error |
 | IMAP greeting without capabilities, `STARTTLS` only in the `CAPABILITY` reply | upgrade succeeds |
 | IMAP `a2 BAD`, POP3 `-ERR` | TLS not enabled |
-| Bytes following the go-ahead line in the same segment | error `MalformedData`; the handshake does not start on a connection with unread cleartext |
-| A reply line of 5000 bytes; a reply of 100 lines | error `MalformedData`, bounded read |
-| Server accepts and sends nothing | error `Unavailable` within the dial timeout |
+| Bytes following the go-ahead line in the same segment | malformed; the handshake does not start on a connection with unread cleartext |
+| A reply line of 5000 bytes; a reply of 100 lines | malformed, bounded read |
+| A greeting of another protocol on the port | `MalformedData` on the `tls` fields |
+| Server accepts and sends nothing | the exchange ends at its deadline |
 | LDAP response delivered in two segments | upgrade succeeds |
-| LDAP response with a long-form length and with a wrong message id | first succeeds, second is `MalformedData` |
+| LDAP response with a long-form length and with a wrong message id | first succeeds, second is malformed |
 | Port 465 with no explicit value | no cleartext exchange, `starttls == ""` |
 | Port 25 with `starttls: "none"` against the fake SMTP server | TLS not enabled, exactly one ClientHello sent, no retry |
 | Port 2525 with scheme `smtp` | `starttls == "smtp"` |
 | A `tls` resource created from a socket on port 143, as `port.tls` does | `starttls == "imap"`, upgrade succeeds |
 | Two `tls` resources on one socket, with and without `starttls` | two cache entries, different results |
-| A full `tlsshake.Test` against the fake SMTP server | every probe connection performs the exchange; the count of connections is asserted so a change in probe cost is visible |
+| A full `tlsshake.Test` against the fake SMTP server | versions and certificate are found behind the upgrade; the same server scanned with `none` shows no TLS and receives no `EHLO`; the number of connections stays under a bound (17 measured, bound 40) |
 
-Each case names the edit that makes it fail: dropping the continuation-line loop
-fails the first measured case, dropping the buffered-byte check fails the
-injection case, adding a fallback fails the `none` case.
+Each case can fail. Checked by editing the implementation and running the
+tests: removing the unread-cleartext check fails the two injection cases,
+ending an SMTP reply at its first line fails the Postfix cases, ignoring the
+LDAP result code fails the OpenLDAP case without a certificate, sending
+`STARTTLS` to a server that does not list it fails the Postfix case without
+TLS, never upgrading in the resource fails four resource tests, and leaving
+the explicit value out of the id fails the identity test.
 
 ### Test environment
 
@@ -216,11 +236,12 @@ that:
 ## Performance implications
 
 - The exchange adds server replies to wait for on every connection: three for
-  SMTP (greeting, `EHLO`, `STARTTLS`), three for IMAP (greeting, `CAPABILITY`,
-  `STARTTLS`), three for POP3 (greeting, `CAPA`, `STLS`) and one for LDAP.
-  `tlsshake` opens one connection per probe, so the cost multiplies by the
-  number of probes of a scan. That number was not measured for this ADR; the
-  last test case above pins it.
+  SMTP (greeting, `EHLO`, `STARTTLS`), two for IMAP when the greeting carries
+  the capabilities and three otherwise, three for POP3 and one for LDAP.
+- `tlsshake` opens one connection per probe. A full scan of an in-process
+  server that accepts TLS 1.2 and 1.3 with the Go default cipher suites opened
+  17 connections, each with the exchange. A server that also accepts older
+  versions and more suites needs more; that was not counted.
 - Mail servers limit connections per client. Postfix defaults allow 50
   concurrent connections per client and apply no rate limit unless configured;
   a site with a rate limit can refuse probes midway, which shows as missing

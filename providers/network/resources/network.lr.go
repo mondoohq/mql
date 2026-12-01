@@ -395,6 +395,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tls.domainName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTls).GetDomainName()).ToDataRes(types.String)
 	},
+	"tls.starttls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTls).GetStarttls()).ToDataRes(types.String)
+	},
 	"tls.params": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTls).GetParams()).ToDataRes(types.Dict)
 	},
@@ -1266,6 +1269,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tls.domainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTls).DomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tls.starttls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTls).Starttls, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"tls.params": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2946,6 +2953,7 @@ type mqlTls struct {
 	mqlTlsInternal
 	Socket                   plugin.TValue[*mqlSocket]
 	DomainName               plugin.TValue[string]
+	Starttls                 plugin.TValue[string]
 	Params                   plugin.TValue[any]
 	Versions                 plugin.TValue[[]any]
 	Ciphers                  plugin.TValue[[]any]
@@ -3002,6 +3010,17 @@ func (c *mqlTls) GetSocket() *plugin.TValue[*mqlSocket] {
 
 func (c *mqlTls) GetDomainName() *plugin.TValue[string] {
 	return &c.DomainName
+}
+
+func (c *mqlTls) GetStarttls() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Starttls, func() (string, error) {
+		vargSocket := c.GetSocket()
+		if vargSocket.Error != nil {
+			return "", vargSocket.Error
+		}
+
+		return c.starttls(vargSocket.Data)
+	})
 }
 
 func (c *mqlTls) GetParams() *plugin.TValue[any] {

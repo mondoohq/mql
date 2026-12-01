@@ -1,0 +1,491 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+// Package starttls upgrades a cleartext connection to the point where the next
+// byte belongs to TLS (ADR-202612012035). It never authenticates and sends
+// nothing that identifies the scanned organization.
+package starttls
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"strings"
+)
+
+const (
+	// None forces TLS from the first byte on a port that maps to a protocol.
+	None = "none"
+	SMTP = "smtp"
+	IMAP = "imap"
+	POP3 = "pop3"
+	LDAP = "ldap"
+)
+
+const (
+	maxLineBytes = 4096
+	maxLines     = 64
+	// maxLDAPMessage bounds the LDAP response. The StartTLS response of
+	// OpenLDAP is 14 bytes, with a diagnostic message 44.
+	maxLDAPMessage = 4096
+)
+
+// ErrNotOffered reports that the server answered within its protocol and does
+// not offer the upgrade, or refused it. That is a result about the endpoint,
+// not a failed scan.
+var ErrNotOffered = errors.New("the server does not offer a TLS upgrade")
+
+// ErrMalformed reports a reply that is not valid for the protocol, or one
+// that exceeds the bounds of this reader.
+var ErrMalformed = errors.New("malformed reply to the TLS upgrade")
+
+// Valid reports whether protocol is a value Negotiate accepts.
+func Valid(protocol string) bool {
+	switch protocol {
+	case "", None, SMTP, IMAP, POP3, LDAP:
+		return true
+	}
+	return false
+}
+
+// ForPort returns the upgrade protocol conventionally spoken on port, or ""
+// for a port that speaks TLS from the first byte (465, 993, 995, 636, 443 and
+// every port without a convention).
+func ForPort(port int64) string {
+	switch port {
+	case 25, 587:
+		return SMTP
+	case 143:
+		return IMAP
+	case 110:
+		return POP3
+	case 389:
+		return LDAP
+	}
+	return ""
+}
+
+// ForScheme returns the upgrade protocol a connection scheme names. known is
+// false for a scheme that says nothing about TLS; a scheme that names TLS from
+// the first byte is known and returns "".
+func ForScheme(scheme string) (protocol string, known bool) {
+	switch scheme {
+	case "smtp", "submission":
+		return SMTP, true
+	case "imap", "imap4":
+		return IMAP, true
+	case "pop3":
+		return POP3, true
+	case "ldap":
+		return LDAP, true
+	case "https", "smtps", "imaps", "pop3s", "ldaps":
+		return "", true
+	}
+	return "", false
+}
+
+// Negotiate runs the cleartext exchange of protocol on conn. When it returns
+// nil, the server has agreed to the upgrade and no cleartext byte is left
+// unread. The caller sets the deadline of conn. An empty protocol or None
+// does nothing.
+func Negotiate(conn net.Conn, protocol string) error {
+	switch protocol {
+	case "", None:
+		return nil
+	case LDAP:
+		return negotiateLDAP(conn)
+	}
+
+	r := &lineReader{r: bufio.NewReaderSize(conn, maxLineBytes)}
+	var err error
+	switch protocol {
+	case SMTP:
+		err = negotiateSMTP(conn, r)
+	case IMAP:
+		err = negotiateIMAP(conn, r)
+	case POP3:
+		err = negotiatePOP3(conn, r)
+	default:
+		return fmt.Errorf("unknown TLS upgrade protocol %q", protocol)
+	}
+	if err != nil {
+		return err
+	}
+	// Cleartext after the go-ahead would be read as part of the TLS session.
+	if n := r.r.Buffered(); n != 0 {
+		return fmt.Errorf("%w: %d bytes follow the go-ahead", ErrMalformed, n)
+	}
+	return nil
+}
+
+type lineReader struct {
+	r *bufio.Reader
+}
+
+// line reads one CRLF or LF terminated line of at most maxLineBytes.
+func (l *lineReader) line() (string, error) {
+	b, err := l.r.ReadSlice('\n')
+	if errors.Is(err, bufio.ErrBufferFull) {
+		return "", fmt.Errorf("%w: line longer than %d bytes", ErrMalformed, maxLineBytes)
+	}
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimRight(string(b), "\r\n"), nil
+}
+
+func send(conn net.Conn, cmd string) error {
+	_, err := io.WriteString(conn, cmd+"\r\n")
+	return err
+}
+
+// smtpReply reads one SMTP reply (RFC 5321 section 4.2): lines "NNN-text"
+// followed by a last line "NNN text" or "NNN".
+func smtpReply(r *lineReader) (code string, lines []string, err error) {
+	for range maxLines {
+		l, err := r.line()
+		if err != nil {
+			return "", nil, err
+		}
+		if len(l) < 3 || !isDigits(l[:3]) || (len(l) > 3 && l[3] != ' ' && l[3] != '-') {
+			return "", nil, fmt.Errorf("%w: not an SMTP reply line", ErrMalformed)
+		}
+		if code != "" && l[:3] != code {
+			return "", nil, fmt.Errorf("%w: SMTP reply changes its code", ErrMalformed)
+		}
+		code = l[:3]
+		text := ""
+		if len(l) > 4 {
+			text = l[4:]
+		}
+		lines = append(lines, text)
+		if len(l) == 3 || l[3] == ' ' {
+			return code, lines, nil
+		}
+	}
+	return "", nil, fmt.Errorf("%w: SMTP reply longer than %d lines", ErrMalformed, maxLines)
+}
+
+func isDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func negotiateSMTP(conn net.Conn, r *lineReader) error {
+	code, _, err := smtpReply(r)
+	if err != nil {
+		return err
+	}
+	if code != "220" {
+		return ErrNotOffered
+	}
+
+	if err := send(conn, "EHLO mql.invalid"); err != nil {
+		return err
+	}
+	code, lines, err := smtpReply(r)
+	if err != nil {
+		return err
+	}
+	if code != "250" {
+		return ErrNotOffered
+	}
+	offered := false
+	// The first line is the server's name, the rest are keywords.
+	for _, l := range lines[1:] {
+		kw, _, _ := strings.Cut(l, " ")
+		if strings.EqualFold(kw, "STARTTLS") {
+			offered = true
+		}
+	}
+	if !offered {
+		return ErrNotOffered
+	}
+
+	if err := send(conn, "STARTTLS"); err != nil {
+		return err
+	}
+	code, _, err = smtpReply(r)
+	if err != nil {
+		return err
+	}
+	if code != "220" {
+		return ErrNotOffered
+	}
+	return nil
+}
+
+// imapCapabilities returns the capabilities of an untagged line that carries
+// them, either "* CAPABILITY a b" or "* OK [CAPABILITY a b] text".
+func imapCapabilities(line string) []string {
+	upper := strings.ToUpper(line)
+	if rest, ok := strings.CutPrefix(upper, "* CAPABILITY "); ok {
+		return strings.Fields(rest)
+	}
+	if i := strings.Index(upper, "[CAPABILITY "); i >= 0 {
+		rest := upper[i+len("[CAPABILITY "):]
+		if j := strings.IndexByte(rest, ']'); j >= 0 {
+			return strings.Fields(rest[:j])
+		}
+	}
+	return nil
+}
+
+func hasWord(words []string, w string) bool {
+	for _, x := range words {
+		if x == w {
+			return true
+		}
+	}
+	return false
+}
+
+// imapTagged reads until the reply tagged with tag and returns its status
+// word and the untagged lines before it.
+func imapTagged(r *lineReader, tag string) (status string, untagged []string, err error) {
+	for range maxLines {
+		l, err := r.line()
+		if err != nil {
+			return "", nil, err
+		}
+		if rest, ok := strings.CutPrefix(l, tag+" "); ok {
+			status, _, _ = strings.Cut(rest, " ")
+			return strings.ToUpper(status), untagged, nil
+		}
+		if !strings.HasPrefix(l, "* ") && !strings.HasPrefix(l, "+ ") {
+			return "", nil, fmt.Errorf("%w: not an IMAP response line", ErrMalformed)
+		}
+		untagged = append(untagged, l)
+	}
+	return "", nil, fmt.Errorf("%w: IMAP reply longer than %d lines", ErrMalformed, maxLines)
+}
+
+func negotiateIMAP(conn net.Conn, r *lineReader) error {
+	greeting, err := r.line()
+	if err != nil {
+		return err
+	}
+	if !strings.HasPrefix(greeting, "* ") {
+		return fmt.Errorf("%w: not an IMAP greeting", ErrMalformed)
+	}
+	if !strings.HasPrefix(strings.ToUpper(greeting), "* OK") {
+		// PREAUTH and BYE: no upgrade is possible on this connection.
+		return ErrNotOffered
+	}
+
+	caps := imapCapabilities(greeting)
+	if caps == nil {
+		if err := send(conn, "a1 CAPABILITY"); err != nil {
+			return err
+		}
+		status, untagged, err := imapTagged(r, "a1")
+		if err != nil {
+			return err
+		}
+		if status != "OK" {
+			return ErrNotOffered
+		}
+		for _, l := range untagged {
+			caps = append(caps, imapCapabilities(l)...)
+		}
+	}
+	if !hasWord(caps, "STARTTLS") {
+		return ErrNotOffered
+	}
+
+	if err := send(conn, "a2 STARTTLS"); err != nil {
+		return err
+	}
+	status, _, err := imapTagged(r, "a2")
+	if err != nil {
+		return err
+	}
+	if status != "OK" {
+		return ErrNotOffered
+	}
+	return nil
+}
+
+// pop3Status reads a status line and reports whether it is +OK.
+func pop3Status(r *lineReader) (bool, error) {
+	l, err := r.line()
+	if err != nil {
+		return false, err
+	}
+	switch {
+	case strings.HasPrefix(l, "+OK"):
+		return true, nil
+	case strings.HasPrefix(l, "-ERR"):
+		return false, nil
+	}
+	return false, fmt.Errorf("%w: not a POP3 status line", ErrMalformed)
+}
+
+func negotiatePOP3(conn net.Conn, r *lineReader) error {
+	ok, err := pop3Status(r)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotOffered
+	}
+
+	if err := send(conn, "CAPA"); err != nil {
+		return err
+	}
+	ok, err = pop3Status(r)
+	if err != nil {
+		return err
+	}
+	// CAPA is optional (RFC 2449). A server without it may still know STLS,
+	// so only a capability list that leaves STLS out settles the question.
+	if ok {
+		offered, done := false, false
+		for range maxLines {
+			l, err := r.line()
+			if err != nil {
+				return err
+			}
+			if l == "." {
+				done = true
+				break
+			}
+			if strings.EqualFold(l, "STLS") {
+				offered = true
+			}
+		}
+		if !done {
+			return fmt.Errorf("%w: POP3 capability list longer than %d lines", ErrMalformed, maxLines)
+		}
+		if !offered {
+			return ErrNotOffered
+		}
+	}
+
+	if err := send(conn, "STLS"); err != nil {
+		return err
+	}
+	ok, err = pop3Status(r)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return ErrNotOffered
+	}
+	return nil
+}
+
+// ldapStartTLSRequest is LDAPMessage{ messageID 1, extendedReq [APPLICATION 23]
+// { requestName [0] "1.3.6.1.4.1.1466.20037" } } (RFC 4511 section 4.14.1).
+var ldapStartTLSRequest = []byte{
+	0x30, 0x1d, 0x02, 0x01, 0x01, 0x77, 0x18, 0x80, 0x16,
+	'1', '.', '3', '.', '6', '.', '1', '.', '4', '.', '1', '.',
+	'1', '4', '6', '6', '.', '2', '0', '0', '3', '7',
+}
+
+// berLength reads a definite BER length of at most max.
+func berLength(r io.Reader, max int) (int, error) {
+	var b [1]byte
+	if _, err := io.ReadFull(r, b[:]); err != nil {
+		return 0, err
+	}
+	if b[0] < 0x80 {
+		return int(b[0]), nil
+	}
+	n := int(b[0] & 0x7f)
+	if n == 0 || n > 2 {
+		return 0, fmt.Errorf("%w: unsupported BER length", ErrMalformed)
+	}
+	length := 0
+	for range n {
+		if _, err := io.ReadFull(r, b[:]); err != nil {
+			return 0, err
+		}
+		length = length<<8 | int(b[0])
+	}
+	if length > max {
+		return 0, fmt.Errorf("%w: LDAP message longer than %d bytes", ErrMalformed, max)
+	}
+	return length, nil
+}
+
+// berElement splits the first element with a single-byte tag off b.
+func berElement(b []byte) (tag byte, value, rest []byte, err error) {
+	if len(b) < 2 {
+		return 0, nil, nil, fmt.Errorf("%w: truncated LDAP element", ErrMalformed)
+	}
+	tag = b[0]
+	length := int(b[1])
+	off := 2
+	if b[1] >= 0x80 {
+		n := int(b[1] & 0x7f)
+		if n == 0 || n > 2 || len(b) < 2+n {
+			return 0, nil, nil, fmt.Errorf("%w: unsupported BER length", ErrMalformed)
+		}
+		length = 0
+		for i := range n {
+			length = length<<8 | int(b[2+i])
+		}
+		off = 2 + n
+	}
+	if len(b) < off+length {
+		return 0, nil, nil, fmt.Errorf("%w: truncated LDAP element", ErrMalformed)
+	}
+	return tag, b[off : off+length], b[off+length:], nil
+}
+
+func negotiateLDAP(conn net.Conn) error {
+	if _, err := conn.Write(ldapStartTLSRequest); err != nil {
+		return err
+	}
+
+	// Read exactly one LDAPMessage, so no byte after it is consumed.
+	var tag [1]byte
+	if _, err := io.ReadFull(conn, tag[:]); err != nil {
+		return err
+	}
+	if tag[0] != 0x30 {
+		return fmt.Errorf("%w: not an LDAP message", ErrMalformed)
+	}
+	length, err := berLength(conn, maxLDAPMessage)
+	if err != nil {
+		return err
+	}
+	body := make([]byte, length)
+	if _, err := io.ReadFull(conn, body); err != nil {
+		return err
+	}
+
+	t, id, rest, err := berElement(body)
+	if err != nil {
+		return err
+	}
+	if t != 0x02 || len(id) != 1 || id[0] != 1 {
+		return fmt.Errorf("%w: LDAP response is not for message 1", ErrMalformed)
+	}
+	// extendedResp is [APPLICATION 24], constructed.
+	t, resp, _, err := berElement(rest)
+	if err != nil {
+		return err
+	}
+	if t != 0x78 {
+		return fmt.Errorf("%w: not an LDAP extended response", ErrMalformed)
+	}
+	t, code, _, err := berElement(resp)
+	if err != nil {
+		return err
+	}
+	if t != 0x0a || len(code) != 1 {
+		return fmt.Errorf("%w: LDAP response has no result code", ErrMalformed)
+	}
+	if code[0] != 0 {
+		return ErrNotOffered
+	}
+	return nil
+}

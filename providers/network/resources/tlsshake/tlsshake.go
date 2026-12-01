@@ -18,11 +18,13 @@ import (
 	"math/rand"
 	"net"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"go.mondoo.com/mql/providers/network/resources/tlsshake/starttls"
 	"go.mondoo.com/mql/utils/multierr"
 	"golang.org/x/crypto/ocsp"
 )
@@ -58,6 +60,12 @@ const DefaultTimeout = 2 * time.Second
 // scan until the job deadline. A var so tests can shorten it.
 var probeDialTimeout = 10 * time.Second
 
+// StartTLSTimeout bounds the cleartext exchange in front of a handshake on a
+// port that upgrades to TLS (ADR-202612012035). It is longer than the connect
+// timeout because mail servers may delay their greeting on purpose. A var so
+// tests can shorten it.
+var StartTLSTimeout = 10 * time.Second
+
 var ErrFailedToConnect = errors.New("failed to connect")
 
 var ErrFailedToWrite = errors.New("failed to write")
@@ -84,6 +92,55 @@ type Tester struct {
 	proto      string
 	target     string
 	domainName string
+	// upgrade is the cleartext protocol to run before every handshake, or ""
+	upgrade string
+	// upgradeErr is the first reply to the upgrade that was not valid for
+	// its protocol
+	upgradeErr error
+}
+
+// SetStartTLS makes every probe run the cleartext upgrade of protocol
+// (see package starttls) before its handshake. Call it before Test.
+func (s *Tester) SetStartTLS(protocol string) {
+	if protocol == starttls.None {
+		protocol = ""
+	}
+	s.upgrade = protocol
+}
+
+// StartTLSError returns the first reply to the cleartext upgrade that was not
+// valid for its protocol, or nil.
+func (s *Tester) StartTLSError() error {
+	s.sync.Lock()
+	defer s.sync.Unlock()
+	return s.upgradeErr
+}
+
+// Dial connects to target and, when upgrade names a protocol, runs its
+// cleartext exchange. The returned connection has no deadline and its next
+// byte belongs to TLS. A server that does not offer the upgrade yields
+// starttls.ErrNotOffered.
+func Dial(proto string, target string, timeout time.Duration, upgrade string) (net.Conn, error) {
+	conn, err := net.DialTimeout(proto, target, timeout)
+	if err != nil {
+		return nil, err
+	}
+	if upgrade == "" || upgrade == starttls.None {
+		return conn, nil
+	}
+	if err := conn.SetDeadline(time.Now().Add(StartTLSTimeout)); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	if err := starttls.Negotiate(conn, upgrade); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	if err := conn.SetDeadline(time.Time{}); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	return conn, nil
 }
 
 // Findings tracks the current state of tested components and their findings
@@ -280,8 +337,24 @@ func (s *Tester) probeCiphers(conf *ScanConfig) error {
 // Returns the number of remaining ciphers to test (if so desired)
 // and any potential error
 func (s *Tester) testTLS(proto string, target string, conf *ScanConfig) (int, error) {
-	conn, err := net.DialTimeout(proto, target, probeDialTimeout)
+	conn, err := Dial(proto, target, probeDialTimeout, s.upgrade)
 	if err != nil {
+		switch {
+		case errors.Is(err, starttls.ErrNotOffered):
+			// The server answered and has no TLS to upgrade to.
+			return 0, ErrFailedToTlsResponse
+		case errors.Is(err, starttls.ErrMalformed):
+			s.sync.Lock()
+			if s.upgradeErr == nil {
+				s.upgradeErr = err
+			}
+			s.sync.Unlock()
+			return 0, err
+		case s.upgrade != "" && (errors.Is(err, os.ErrDeadlineExceeded) || errors.Is(err, io.EOF)):
+			// Connected, but the exchange got no (complete) answer: the same
+			// outcome as a ClientHello that is never answered.
+			return 0, ErrTimeout
+		}
 		return 0, multierr.Wrap(err, "failed to connect to target")
 	}
 	defer conn.Close()
