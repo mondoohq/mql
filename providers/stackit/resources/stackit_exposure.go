@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -37,21 +38,126 @@ func nicsHavePublicIp(nics []any) bool {
 	return false
 }
 
-// securityRuleOpenToInternet reports whether a security group rule is an ingress
-// rule whose remote CIDR admits the internet: 0.0.0.0/0, ::/0, or a range wide
-// enough to count as the same thing, such as 0.0.0.0/1 (see
-// netx.AdmitsInternet). Each rule is judged on its own, because two rules only
-// add up to the internet when they also cover the same protocol and ports.
-func securityRuleOpenToInternet(direction, ipRange string) bool {
-	if !strings.EqualFold(direction, "ingress") {
-		return false
+// protocolAny is the normalized protocol of a rule that matches every
+// protocol.
+const protocolAny = "any"
+
+// normalizeRuleProtocol folds a rule protocol's names and numbers onto one
+// spelling. An empty value, "any", "all" or "-1" matches every protocol.
+func normalizeRuleProtocol(protocol string) string {
+	switch p := strings.ToLower(strings.TrimSpace(protocol)); p {
+	case "", "any", "all", "-1":
+		return protocolAny
+	case "6":
+		return "tcp"
+	case "17":
+		return "udp"
+	case "1":
+		return "icmp"
+	default:
+		return p
 	}
-	return netx.CoversInternet(ipRange)
+}
+
+// ingressPortRule is one ingress rule as openIngressPortGroups reads it.
+type ingressPortRule struct {
+	// protocol is normalized (normalizeRuleProtocol).
+	protocol string
+	// allPorts is true for a rule on every port of its protocol, or on a
+	// protocol without ports; from and to are ignored then.
+	allPorts bool
+	from, to int64
+	source   string
+}
+
+// newIngressPortRule builds an ingressPortRule from a rule's protocol, port
+// range and remote range. Only TCP and UDP carry ports; a range of 0-0 (not
+// set) is every port. A range whose upper bound is unset or below the lower
+// one is the lower port alone.
+func newIngressPortRule(protocol string, portMin, portMax int64, source string) ingressPortRule {
+	r := ingressPortRule{protocol: normalizeRuleProtocol(protocol), source: source, allPorts: true}
+	if (r.protocol == "tcp" || r.protocol == "udp") && (portMin > 0 || portMax > 0) {
+		if portMax < portMin {
+			portMax = portMin
+		}
+		if portMin > 1 || portMax < 65535 {
+			r.allPorts = false
+			r.from, r.to = portMin, portMax
+		}
+	}
+	return r
+}
+
+// openIngressPortGroups returns, for every protocol and port that some rules
+// open to the internet together, the indexes of the rules covering it. Rules
+// are judged together per port, not one at a time: two rules on the same port,
+// each for one half of a /7, admit the internet between them.
+//
+// For each protocol, the candidate ports are the first port of every rule's
+// range: the rules covering any port are the same as or a subset of those
+// covering the nearest candidate at or below it. -1 stands for a port only
+// all-ports rules cover. A port is open when the sources of every rule
+// covering it, taken together, admit the internet as netx judges them.
+func openIngressPortGroups(rules []ingressPortRule) [][]int {
+	protocols := []string{protocolAny}
+	for _, r := range rules {
+		if !slices.Contains(protocols, r.protocol) {
+			protocols = append(protocols, r.protocol)
+		}
+	}
+	var groups [][]int
+	for _, proto := range protocols {
+		var candidates []int
+		for i, r := range rules {
+			if r.protocol == protocolAny || r.protocol == proto {
+				candidates = append(candidates, i)
+			}
+		}
+		ports := []int64{-1}
+		for _, i := range candidates {
+			if !rules[i].allPorts {
+				ports = append(ports, rules[i].from)
+			}
+		}
+		for _, port := range ports {
+			var members []int
+			var sources []string
+			for _, i := range candidates {
+				r := rules[i]
+				if r.allPorts || (port >= r.from && port <= r.to) {
+					members = append(members, i)
+					sources = append(sources, r.source)
+				}
+			}
+			if len(members) == 0 || !netx.CoversInternet(sources...) {
+				continue
+			}
+			if !slices.ContainsFunc(groups, func(g []int) bool { return slices.Equal(g, members) }) {
+				groups = append(groups, members)
+			}
+		}
+	}
+	return groups
+}
+
+// openIngressRuleIndexes returns the indexes of the rules that take part in
+// some port's opening (openIngressPortGroups), in ascending order.
+func openIngressRuleIndexes(rules []ingressPortRule) []int {
+	res := []int{}
+	for _, g := range openIngressPortGroups(rules) {
+		for _, i := range g {
+			if !slices.Contains(res, i) {
+				res = append(res, i)
+			}
+		}
+	}
+	slices.Sort(res)
+	return res
 }
 
 // exposure breaks down whether the server is reachable from the internet: a
-// network interface with a public IP combined with a security group ingress
-// rule that admits any address.
+// network interface with a public IP combined with security group ingress
+// rules that, judged together per protocol and port, admit the internet.
 func (s *mqlStackitServer) exposure() (*mqlStackitNetworkExposure, error) {
 	id := s.GetId()
 	if id.Error != nil {
@@ -60,7 +166,10 @@ func (s *mqlStackitServer) exposure() (*mqlStackitNetworkExposure, error) {
 
 	hasPublicIp := nicsHavePublicIp(s.cacheNics)
 
-	openRules := []any{}
+	// The groups attached to the server apply together, so their ingress rules
+	// are judged together.
+	var ingress []*mqlStackitSecurityGroupRule
+	var portRules []ingressPortRule
 	sgs := s.GetSecurityGroups()
 	if sgs.Error != nil {
 		return nil, sgs.Error
@@ -83,14 +192,32 @@ func (s *mqlStackitServer) exposure() (*mqlStackitNetworkExposure, error) {
 			if direction.Error != nil {
 				return nil, direction.Error
 			}
+			if !strings.EqualFold(direction.Data, "ingress") {
+				continue
+			}
 			ipRange := rule.GetIpRange()
 			if ipRange.Error != nil {
 				return nil, ipRange.Error
 			}
-			if securityRuleOpenToInternet(direction.Data, ipRange.Data) {
-				openRules = append(openRules, rule)
+			protocol := rule.GetProtocol()
+			if protocol.Error != nil {
+				return nil, protocol.Error
 			}
+			portMin := rule.GetPortRangeMin()
+			if portMin.Error != nil {
+				return nil, portMin.Error
+			}
+			portMax := rule.GetPortRangeMax()
+			if portMax.Error != nil {
+				return nil, portMax.Error
+			}
+			ingress = append(ingress, rule)
+			portRules = append(portRules, newIngressPortRule(protocol.Data, portMin.Data, portMax.Data, ipRange.Data))
 		}
+	}
+	openRules := []any{}
+	for _, i := range openIngressRuleIndexes(portRules) {
+		openRules = append(openRules, ingress[i])
 	}
 	sgAllows := len(openRules) > 0
 	internetReachable := hasPublicIp && sgAllows

@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -31,29 +32,50 @@ func TestNicsHavePublicIp(t *testing.T) {
 	}
 }
 
-func TestSecurityRuleOpenToInternet(t *testing.T) {
+func TestOpenIngressRuleIndexes(t *testing.T) {
+	// Synthetic: 4.0.0.0/8 and 5.0.0.0/8 make up the aligned /7 4.0.0.0/7,
+	// which admits the internet; either /8 alone does not.
+	tcp := func(min, max int64, source string) ingressPortRule {
+		return newIngressPortRule("tcp", min, max, source)
+	}
 	cases := []struct {
-		direction string
-		ipRange   string
-		want      bool
+		name  string
+		rules []ingressPortRule
+		want  []int
 	}{
-		{"ingress", "0.0.0.0/0", true},
-		{"ingress", "::/0", true},
-		{"INGRESS", "0.0.0.0/0", true},
-		{"ingress", "203.0.113.0/24", false},
-		// Synthetic: a range wide enough to count as the internet without
-		// being a /0; the old check matched only the literal default routes.
-		{"ingress", "0.0.0.0/1", true},
-		{"ingress", "2000::/3", true},
-		{"ingress", "1.2.3.4/0", true},
-		{"ingress", "10.0.0.0/8", false},
-		{"ingress", "", false},
-		{"egress", "0.0.0.0/0", false},
+		{"split halves on the same port", []ingressPortRule{tcp(22, 22, "4.0.0.0/8"), tcp(22, 22, "5.0.0.0/8")}, []int{0, 1}},
+		{"split halves on different ports", []ingressPortRule{tcp(22, 22, "4.0.0.0/8"), tcp(443, 443, "5.0.0.0/8")}, []int{}},
+		{"a range plus a single port", []ingressPortRule{tcp(20, 30, "4.0.0.0/8"), tcp(22, 22, "5.0.0.0/8")}, []int{0, 1}},
+		{"all ports plus one port", []ingressPortRule{newIngressPortRule("", 0, 0, "4.0.0.0/8"), tcp(443, 443, "5.0.0.0/8")}, []int{0, 1}},
+		{"a lone /8", []ingressPortRule{tcp(22, 22, "4.0.0.0/8")}, []int{}},
+		{"split halves on different protocols", []ingressPortRule{tcp(53, 53, "4.0.0.0/8"), newIngressPortRule("udp", 53, 53, "5.0.0.0/8")}, []int{}},
+		{"protocol number and name compare equal", []ingressPortRule{tcp(22, 22, "4.0.0.0/8"), newIngressPortRule("6", 22, 22, "5.0.0.0/8")}, []int{0, 1}},
+		{"one rule from anywhere", []ingressPortRule{tcp(22, 22, "0.0.0.0/0"), tcp(443, 443, "10.0.0.0/8")}, []int{0}},
+		{"a rule without a range", []ingressPortRule{tcp(22, 22, "")}, []int{}},
 	}
 	for _, c := range cases {
-		if got := securityRuleOpenToInternet(c.direction, c.ipRange); got != c.want {
-			t.Errorf("securityRuleOpenToInternet(%q, %q) = %v, want %v", c.direction, c.ipRange, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			got := openIngressRuleIndexes(c.rules)
+			if !slices.Equal(got, c.want) {
+				t.Errorf("openIngressRuleIndexes() = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestNewIngressPortRule(t *testing.T) {
+	// Synthetic: the port shapes a rule can carry.
+	if r := newIngressPortRule("tcp", 0, 0, ""); !r.allPorts {
+		t.Error("tcp 0-0 is every port")
+	}
+	if r := newIngressPortRule("icmp", 8, 0, ""); !r.allPorts {
+		t.Error("icmp carries no ports")
+	}
+	if r := newIngressPortRule("TCP", 22, 0, ""); r.allPorts || r.from != 22 || r.to != 22 || r.protocol != "tcp" {
+		t.Errorf("tcp 22 with no upper bound = %+v, want port 22", r)
+	}
+	if r := newIngressPortRule("tcp", 1, 65535, ""); !r.allPorts {
+		t.Error("tcp 1-65535 is every port")
 	}
 }
 

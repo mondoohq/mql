@@ -5,11 +5,13 @@ package resources
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/IBM/vpc-go-sdk/vpcv1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // unmarshal runs the SDK's own unmarshaller, so the tests see the concrete
@@ -170,17 +172,81 @@ func TestFloatingIPTargetID(t *testing.T) {
 	assert.Equal(t, "virtual_network_interface", target.ResourceType)
 }
 
-func TestRuleOpenToInternet(t *testing.T) {
-	assert.True(t, ruleOpenToInternet("inbound", "0.0.0.0/0"))
-	assert.True(t, ruleOpenToInternet("inbound", " ::/0 "))
-	assert.False(t, ruleOpenToInternet("outbound", "0.0.0.0/0"), "egress does not expose the instance")
-	assert.False(t, ruleOpenToInternet("inbound", "10.0.0.0/8"))
-	assert.False(t, ruleOpenToInternet("inbound", ""), "a security group or address remote has no CIDR")
-	// Synthetic: ranges as wide as the internet without being a /0; the old
-	// check matched only the literal default routes.
-	assert.True(t, ruleOpenToInternet("inbound", "0.0.0.0/1"))
-	assert.True(t, ruleOpenToInternet("inbound", "2000::/3"))
-	assert.True(t, ruleOpenToInternet("inbound", "1.2.3.4/0"), "host bits are masked")
+func TestOpenInboundRuleIndexes(t *testing.T) {
+	// Synthetic: 4.0.0.0/8 and 5.0.0.0/8 make up the aligned /7 4.0.0.0/7,
+	// which admits the internet; either /8 alone does not.
+	tcp := func(min, max int64, cidr string) inboundPortRule { return newInboundPortRule("tcp", min, max, cidr) }
+	cases := []struct {
+		name  string
+		rules []inboundPortRule
+		want  []int
+	}{
+		{"split halves on the same port", []inboundPortRule{tcp(22, 22, "4.0.0.0/8"), tcp(22, 22, "5.0.0.0/8")}, []int{0, 1}},
+		{"split halves on different ports", []inboundPortRule{tcp(22, 22, "4.0.0.0/8"), tcp(443, 443, "5.0.0.0/8")}, []int{}},
+		{"a range plus a single port", []inboundPortRule{tcp(20, 30, "4.0.0.0/8"), tcp(22, 22, "5.0.0.0/8")}, []int{0, 1}},
+		{"all ports plus one port", []inboundPortRule{newInboundPortRule("all", -1, -1, "4.0.0.0/8"), tcp(443, 443, "5.0.0.0/8")}, []int{0, 1}},
+		{"tcp with null ports plus one port", []inboundPortRule{tcp(-1, -1, "4.0.0.0/8"), tcp(443, 443, "5.0.0.0/8")}, []int{0, 1}},
+		{"icmp_tcp_udp covers tcp", []inboundPortRule{newInboundPortRule("icmp_tcp_udp", -1, -1, "4.0.0.0/8"), tcp(443, 443, "5.0.0.0/8")}, []int{0, 1}},
+		{"a lone /8", []inboundPortRule{tcp(22, 22, "4.0.0.0/8")}, []int{}},
+		{"split halves on different protocols", []inboundPortRule{tcp(53, 53, "4.0.0.0/8"), newInboundPortRule("udp", 53, 53, "5.0.0.0/8")}, []int{}},
+		{"one rule from anywhere", []inboundPortRule{tcp(22, 22, "0.0.0.0/0"), tcp(443, 443, "10.0.0.0/8")}, []int{0}},
+		{"ranges as wide as the internet", []inboundPortRule{tcp(22, 22, "0.0.0.0/1"), tcp(443, 443, "2000::/3")}, []int{0, 1}},
+		{"a security group remote has no CIDR", []inboundPortRule{tcp(22, 22, "")}, []int{}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, openInboundRuleIndexes(c.rules))
+		})
+	}
+}
+
+func TestNewInboundPortRule(t *testing.T) {
+	// Synthetic: the protocol and port shapes a security group rule can carry.
+	cases := []struct {
+		name             string
+		protocol         string
+		portMin, portMax int64
+		protocols        []string
+		allPorts         bool
+		from, to         int64
+	}{
+		{"tcp with null bounds is every port", "tcp", -1, -1, []string{"tcp"}, true, 0, 0},
+		{"tcp 22-80", "tcp", 22, 80, []string{"tcp"}, false, 22, 80},
+		{"tcp 1-65535 is every port", "tcp", 1, 65535, []string{"tcp"}, true, 0, 0},
+		{"protocol is case-insensitive", "TCP", 443, 443, []string{"tcp"}, false, 443, 443},
+		{"udp 53", "udp", 53, 53, []string{"udp"}, false, 53, 53},
+		{"udp with one null bound is every port", "udp", 53, -1, []string{"udp"}, true, 0, 0},
+		{"icmp ignores port bounds", "icmp", 8, 0, []string{"icmp"}, true, 0, 0},
+		// The API sends no port bounds for icmp_tcp_udp, so it covers every
+		// port of the protocols it names even if bounds were passed.
+		{"icmp_tcp_udp with port bounds is every port", "icmp_tcp_udp", 22, 22, []string{"icmp", "tcp", "udp"}, true, 0, 0},
+		{"all", "all", -1, -1, []string{protocolAll}, true, 0, 0},
+		{"any", "any", -1, -1, []string{protocolAll}, true, 0, 0},
+		{"empty protocol is every protocol", "", -1, -1, []string{protocolAll}, true, 0, 0},
+		{"upper bound below lower is swapped", "tcp", 80, 22, []string{"tcp"}, false, 22, 80},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			r := newInboundPortRule(c.protocol, c.portMin, c.portMax, "203.0.113.0/24")
+			assert.Equal(t, c.protocols, r.protocols)
+			assert.Equal(t, c.allPorts, r.allPorts)
+			if !c.allPorts {
+				assert.Equal(t, c.from, r.from)
+				assert.Equal(t, c.to, r.to)
+			}
+			assert.Equal(t, "203.0.113.0/24", r.source)
+		})
+	}
+}
+
+func TestPortBound(t *testing.T) {
+	// Synthetic: the three states a decoded portMin or portMax can be in.
+	set := plugin.TValue[int64]{Data: 22, State: plugin.StateIsSet}
+	assert.Equal(t, int64(22), portBound(&set))
+	null := plugin.TValue[int64]{State: plugin.StateIsSet | plugin.StateIsNull}
+	assert.Equal(t, int64(-1), portBound(&null))
+	failed := plugin.TValue[int64]{Data: 22, State: plugin.StateIsSet, Error: errors.New("unreadable")}
+	assert.Equal(t, int64(-1), portBound(&failed))
 }
 
 func TestSharesID(t *testing.T) {
