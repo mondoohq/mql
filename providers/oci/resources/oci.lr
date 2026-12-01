@@ -1398,43 +1398,57 @@ private oci.network.exposure @defaults("internetReachable hasPublicIp") {
   // True when the resource has a public IP, sits on a subnet that permits
   // internet ingress and routes a default route to an enabled internet gateway,
   // and an ingress rule (in an attached network security group or the subnet's
-  // security list) admits traffic from any address.
+  // security list) admits traffic from the internet.
   internetReachable bool
   // Whether the resource has a public IP
   hasPublicIp bool
-  // Whether an attached network security group admits inbound traffic from any address
+  // Whether an attached network security group admits inbound traffic from the internet
+  //
+  // The ingress rules of all attached groups are judged together per protocol
+  // and destination port: a port is open when the source CIDR blocks of the
+  // rules covering it, taken together, admit the internet (`0.0.0.0/0`, `::/0`,
+  // or ranges as wide, such as `0.0.0.0/1` in one rule plus `128.0.0.0/1` in
+  // another). A single public `/8` is not as wide. ICMP rules do not count.
   //
   // True also when no NSG is attached (OCI's default open posture). For compute,
   // the subnet's internet-ingress policy is applied only to internetReachable,
   // not here.
   securityGroupAllowsIngress bool
-  // Whether the subnet's security list admits inbound traffic from any address
+  // Whether the subnet's security list admits inbound traffic from the internet
   //
+  // The ingress rules of all the subnet's security lists are judged together
+  // per protocol and destination port, as for `securityGroupAllowsIngress`.
   // True also when no security list is resolvable, matching the network
   // security group default. OCI evaluates the union of security list and NSG
-  // rules, so either layer admitting any address opens ingress.
+  // rules, so either layer admitting the internet opens ingress.
   securityListAllowsIngress bool
-  // Whether the subnet routes a default route (0.0.0.0/0 or ::/0) to an enabled internet gateway
+  // Whether the subnet routes a default route to an enabled internet gateway
   //
-  // A public IP alone does not make a resource internet-reachable in OCI; the
-  // subnet's route table must also forward internet-bound traffic to an internet
-  // gateway. False when the only default route targets a NAT gateway, a DRG, or
-  // nothing.
+  // A default route is one whose destination admits the internet: `0.0.0.0/0`,
+  // `::/0`, or a range as wide, such as `0.0.0.0/1`. A public IP alone does not
+  // make a resource internet-reachable in OCI; the subnet's route table must
+  // also forward internet-bound traffic to an internet gateway. False when the
+  // only default route targets a NAT gateway, a DRG, or nothing.
   hasRouteToInternet bool
-  // Ingress rules that admit traffic from any address (0.0.0.0/0 or ::/0)
+  // Ingress rules that admit traffic from the internet
   //
-  // Deprecated in favor of internetIngressRules, which returns the same rules
-  // as security rule resources with one shape for both sources. The two rule
+  // Deprecated in favor of internetIngressRules, which returns the rules as
+  // security rule resources with one shape for both sources. This list judges
+  // each rule's source on its own, while internetIngressRules judges the rules
+  // covering a port together, so it can miss rules that only open a port
+  // between them. The two rule
   // sources spell the stateless flag differently in this dict: network
   // security group rules carry `isStateless` while security list rules carry
   // `stateless`, so a filter naming either one silently misses half the rows.
   // Each entry: {source, sourceType, protocol (IANA number, e.g. "6"=TCP,
   // "17"=UDP, "1"=ICMP), description, tcpOptions, udpOptions, icmpOptions}.
   openIngressRules @maturity("deprecated") @replaced_by("oci.network.exposure.internetIngressRules") []dict
-  // Ingress rules that admit traffic from any address (0.0.0.0/0 or ::/0)
+  // Ingress rules that admit traffic from the internet
   //
-  // The matching rules from every attached network security group and from the
-  // subnet's security list, combined into one list. Both sources are returned
+  // The rules that take part in a port the network security group layer or
+  // the security list layer opens to the internet, as judged for
+  // `securityGroupAllowsIngress` and `securityListAllowsIngress`, combined
+  // into one list. Both sources are returned
   // in the same shape, so `stateless`, the port bounds and the ICMP type and
   // code can be read across all of them without knowing which layer a rule
   // came from.
@@ -9374,9 +9388,11 @@ private oci.database.autonomousDatabase @defaults("name") {
   // Whether the database is reachable from the public internet
   //
   // True when the database has a public endpoint and either access control
-  // is disabled or its allow-list admits any address (0.0.0.0/0, 0.0.0.0, or
-  // an internet-wide range). A private endpoint database counts when public
-  // access is also allowed on it and that allow-list admits any address.
+  // is disabled or its allow-list entries, taken together, admit the internet:
+  // `0.0.0.0/0`, the wildcard `0.0.0.0`, `::/0`, or ranges as wide, such as
+  // `0.0.0.0/1` plus `128.0.0.0/1`. A single public `/8` is not as wide. A
+  // private endpoint database counts when public access is also allowed on it
+  // and that allow-list admits the internet.
   // mTLS may still be required to connect, but the listener itself is
   // reachable from the internet.
   internetReachable() bool
@@ -10126,8 +10142,9 @@ private oci.integration.instance @defaults("name integrationInstanceType state n
   // Whether the instance is reachable from the public internet
   //
   // True when network access is not restricted, or when an allowlist
-  // (the instance's own, or its runtime or design-time one) admits any
-  // address (0.0.0.0/0).
+  // (the instance's own, or its runtime or design-time one) admits the
+  // internet: its entries together are `0.0.0.0/0`, `0.0.0.0`, `::/0`, or
+  // ranges as wide, such as `0.0.0.0/1` plus `128.0.0.0/1`.
   internetReachable() bool
   // Free-form tags for resource management
   freeformTags map[string]string
@@ -10205,9 +10222,10 @@ private oci.analytics.instance @defaults("name featureSet state networkEndpointT
   networkSecurityGroups() []oci.network.networkSecurityGroup
   // Whether the instance is reachable from the public internet
   //
-  // True for a public endpoint without access control rules, or with a
-  // rule that admits any address (0.0.0.0/0). False for a private
-  // endpoint.
+  // True for a public endpoint without access control rules, or with IP
+  // rules that together admit the internet: `0.0.0.0/0`, `0.0.0.0`, `::/0`,
+  // or ranges as wide, such as `0.0.0.0/1` plus `128.0.0.0/1`. False for a
+  // private endpoint.
   internetReachable() bool
   // Free-form tags for resource management
   freeformTags map[string]string
