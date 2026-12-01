@@ -73,3 +73,8 @@ jobs:
           # above passes only [A-Za-z0-9._/-] names (no shell metacharacters)
           # with a ./ prefix. Unquoted on purpose: one argument per file.
           args: --config lychee.toml ${{ steps.pick.outputs.args }}
+          # A pull request checks only the Markdown it changed, and a changed
+          # file can hold no links at all (a README edit), which the action
+          # otherwise fails as "No links were found". On main every file is
+          # checked, so finding none there is a real configuration error.
+          failIfEmpty: ${{ github.event_name != 'pull_request' }}
