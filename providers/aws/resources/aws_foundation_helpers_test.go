@@ -114,6 +114,25 @@ func TestIpPermissionIncludesPublicSource(t *testing.T) {
 		require.NoError(t, err)
 		assert.False(t, got)
 	})
+	// Synthetic: the rule's ranges are judged together, so two halves admit the
+	// internet although neither is 0.0.0.0/0.
+	t.Run("split halves", func(t *testing.T) {
+		got, err := mk([]any{"0.0.0.0/1", "128.0.0.0/1"}, nil).includesPublicSource()
+		require.NoError(t, err)
+		assert.True(t, got)
+	})
+	t.Run("aligned /7", func(t *testing.T) {
+		got, err := mk([]any{"52.0.0.0/7"}, nil).includesPublicSource()
+		require.NoError(t, err)
+		assert.True(t, got)
+	})
+	// Synthetic: a lone public /8 counted under the old /8 rule; netx does not
+	// count it.
+	t.Run("lone public /8", func(t *testing.T) {
+		got, err := mk([]any{"13.0.0.0/8"}, []any{"2600:1f00::/24"}).includesPublicSource()
+		require.NoError(t, err)
+		assert.False(t, got)
+	})
 }
 
 func TestHasWildcardPrincipal(t *testing.T) {

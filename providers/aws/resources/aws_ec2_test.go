@@ -504,18 +504,22 @@ func TestEc2InternetReachable(t *testing.T) {
 			want: triFalse,
 		},
 		{
-			// Synthetic: a wide public range from a managed prefix list entry.
+			// Synthetic: a range as wide as the internet from a managed prefix list
+			// entry. A lone /8 used to be paired here; internetSources no longer
+			// selects one, which TestInternetSources covers.
 			name:          "prefix list entry range, network ACL allows",
-			candidates:    []ingressCandidate{open([]naclIngressRule{naclAllowAllIpv4}, tcp("3.0.0.0/8", 443, 443))},
+			candidates:    []ingressCandidate{open([]naclIngressRule{naclAllowAllIpv4}, tcp("2.0.0.0/7", 443, 443))},
 			want:          triTrue,
 			wantReachable: 1,
 		},
 		{
-			// Synthetic: a private or narrow source is not an internet source.
-			name: "only non-public sources",
+			// Synthetic: one rule whose two halves together admit the internet;
+			// each half is paired with the network ACL.
+			name: "split halves, network ACL allows",
 			candidates: []ingressCandidate{open([]naclIngressRule{naclAllowAllIpv4},
-				tcp("10.0.0.0/8", 443, 443), tcp("203.0.113.7/32", 22, 22))},
-			want: triFalse,
+				tcp("0.0.0.0/1", 443, 443), tcp("128.0.0.0/1", 443, 443))},
+			want:          triTrue,
+			wantReachable: 2,
 		},
 		{
 			// Synthetic: a security group rule that only references another group

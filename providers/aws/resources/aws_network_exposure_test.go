@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -21,15 +22,51 @@ func TestSecurityGroupCount(t *testing.T) {
 // securityGroupsTValue builds a resolved security-group list holding one group
 // with a single ingress rule, open to the internet or not.
 func securityGroupsTValue(runtime *plugin.Runtime, open bool) *plugin.TValue[[]any] {
+	source := "10.0.0.0/8"
+	if open {
+		source = "0.0.0.0/0"
+	}
 	perm := &mqlAwsEc2SecuritygroupIppermission{
-		MqlRuntime:           runtime,
-		IncludesPublicSource: plugin.TValue[bool]{Data: open, State: plugin.StateIsSet},
+		MqlRuntime:  runtime,
+		IpProtocol:  plugin.TValue[string]{Data: "-1", State: plugin.StateIsSet},
+		FromPort:    plugin.TValue[int64]{Data: -1, State: plugin.StateIsSet},
+		ToPort:      plugin.TValue[int64]{Data: -1, State: plugin.StateIsSet},
+		IpRanges:    plugin.TValue[[]any]{Data: []any{source}, State: plugin.StateIsSet},
+		Ipv6Ranges:  plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet},
+		PrefixLists: plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet},
 	}
 	sg := &mqlAwsEc2Securitygroup{
 		MqlRuntime:    runtime,
 		IpPermissions: plugin.TValue[[]any]{Data: []any{perm}, State: plugin.StateIsSet},
 	}
 	return &plugin.TValue[[]any]{Data: []any{sg}, State: plugin.StateIsSet}
+}
+
+func TestOpenIngressRulesFromSecurityGroups(t *testing.T) {
+	// Synthetic: two attached groups, each opening tcp/22 to one half of
+	// 2.0.0.0/7, and a third rule opening tcp/443 to the second half only.
+	perm := func(from, to int64, source string) *mqlAwsEc2SecuritygroupIppermission {
+		return &mqlAwsEc2SecuritygroupIppermission{
+			IpProtocol:  plugin.TValue[string]{Data: "tcp", State: plugin.StateIsSet},
+			FromPort:    plugin.TValue[int64]{Data: from, State: plugin.StateIsSet},
+			ToPort:      plugin.TValue[int64]{Data: to, State: plugin.StateIsSet},
+			IpRanges:    plugin.TValue[[]any]{Data: []any{source}, State: plugin.StateIsSet},
+			Ipv6Ranges:  plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet},
+			PrefixLists: plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet},
+		}
+	}
+	group := func(perms ...any) *mqlAwsEc2Securitygroup {
+		return &mqlAwsEc2Securitygroup{IpPermissions: plugin.TValue[[]any]{Data: perms, State: plugin.StateIsSet}}
+	}
+	lower, upper, https := perm(22, 22, "2.0.0.0/8"), perm(20, 25, "3.0.0.0/8"), perm(443, 443, "3.0.0.0/8")
+
+	open, err := openIngressRulesFromSecurityGroups(&plugin.TValue[[]any]{Data: []any{group(lower), group(upper, https)}, State: plugin.StateIsSet})
+	require.NoError(t, err)
+	assert.Equal(t, []any{lower, upper}, open)
+
+	open, err = openIngressRulesFromSecurityGroups(&plugin.TValue[[]any]{Data: []any{group(lower), group(https)}, State: plugin.StateIsSet})
+	require.NoError(t, err)
+	assert.Empty(t, open)
 }
 
 func nullPublicAccess() *plugin.TValue[bool] {
@@ -204,17 +241,36 @@ func TestCidrsAdmitInternet(t *testing.T) {
 		{"unmasked host bits", []any{"10.1.2.3/0"}, true},
 		{"IPv4-mapped IPv6 default", []any{"::ffff:0.0.0.0/96"}, true},
 		{"single address", []any{"203.0.113.7/32"}, false},
-		{"lower IPv4 half only", []any{"0.0.0.0/1"}, false},
-		{"upper IPv6 half only", []any{"8000::/1"}, false},
+		// Synthetic: half the address space used to read closed because it is
+		// not all of it; netx counts it as admitting the internet.
+		{"lower IPv4 half only", []any{"0.0.0.0/1"}, true},
+		{"upper IPv6 half only, outside 2000::/3", []any{"8000::/1"}, false},
 		{"broad but not total", []any{"0.0.0.0/8", "10.0.0.0/8"}, false},
-		{"halves missing one address", []any{"0.0.0.0/1", "128.0.0.0/2", "192.0.0.0/3", "224.0.0.0/4", "240.0.0.0/5", "248.0.0.0/6", "252.0.0.0/7", "254.0.0.0/8", "255.0.0.0/9", "255.128.0.0/10", "255.192.0.0/11", "255.224.0.0/12", "255.240.0.0/13", "255.248.0.0/14", "255.252.0.0/15", "255.254.0.0/16", "255.255.0.0/17", "255.255.128.0/18", "255.255.192.0/19", "255.255.224.0/20", "255.255.240.0/21", "255.255.248.0/22", "255.255.252.0/23", "255.255.254.0/24", "255.255.255.0/25", "255.255.255.128/26", "255.255.255.192/27", "255.255.255.224/28", "255.255.255.240/29", "255.255.255.248/30", "255.255.255.252/31", "255.255.255.254/32"}, false},
-		{"IPv4 and IPv6 halves do not combine", []any{"0.0.0.0/1", "8000::/1"}, false},
+		{"aligned /7", []any{"52.0.0.0/7"}, true},
+		{"lone public /8", []any{"52.0.0.0/8"}, false},
+		{"aligned IPv6 /11", []any{"2600::/11"}, true},
+		{"lower /9s of 224 /8s, half the IPv4 internet", lowerNines(224), true},
+		{"lower /9s of 223 /8s, short of half", lowerNines(223), false},
+		// Synthetic: one address short of everything used to read closed; netx
+		// counts it as admitting the internet.
+		{"halves missing one address", []any{"0.0.0.0/1", "128.0.0.0/2", "192.0.0.0/3", "224.0.0.0/4", "240.0.0.0/5", "248.0.0.0/6", "252.0.0.0/7", "254.0.0.0/8", "255.0.0.0/9", "255.128.0.0/10", "255.192.0.0/11", "255.224.0.0/12", "255.240.0.0/13", "255.248.0.0/14", "255.252.0.0/15", "255.254.0.0/16", "255.255.0.0/17", "255.255.128.0/18", "255.255.192.0/19", "255.255.224.0/20", "255.255.240.0/21", "255.255.248.0/22", "255.255.252.0/23", "255.255.254.0/24", "255.255.255.0/25", "255.255.255.128/26", "255.255.255.192/27", "255.255.255.224/28", "255.255.255.240/29", "255.255.255.248/30", "255.255.255.252/31", "255.255.255.254/32"}, true},
+		{"IPv4 and IPv6 blocks do not combine", []any{"52.0.0.0/8", "2600::/12"}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.want, cidrsAdmitInternet(tt.cidrs))
 		})
 	}
+}
+
+// lowerNines returns the lower /9 of each of the first n IPv4 /8s. No two are
+// adjacent, so no aligned /7 forms and only their total counts.
+func lowerNines(n int) []any {
+	res := make([]any, 0, n)
+	for i := range n {
+		res = append(res, fmt.Sprintf("%d.0.0.0/9", i))
+	}
+	return res
 }
 
 // eksClusterForExposure builds a cluster with every field exposure() reads

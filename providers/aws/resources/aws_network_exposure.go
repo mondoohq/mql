@@ -5,8 +5,6 @@ package resources
 
 import (
 	"fmt"
-	"net/netip"
-	"slices"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
@@ -14,10 +12,13 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 // openIngressRulesFromSecurityGroups returns the ingress rules across the given
-// security groups that permit inbound traffic from the internet.
+// security groups that open some port to the internet. The groups apply
+// together, so their rules are judged together per protocol and port
+// (openPermissions).
 func openIngressRulesFromSecurityGroups(sgs *plugin.TValue[[]any]) ([]any, error) {
 	if sgs == nil {
 		return []any{}, nil
@@ -25,31 +26,70 @@ func openIngressRulesFromSecurityGroups(sgs *plugin.TValue[[]any]) ([]any, error
 	if sgs.Error != nil {
 		return nil, sgs.Error
 	}
-	rules := []any{}
+	perms := []*mqlAwsEc2SecuritygroupIppermission{}
 	for _, s := range sgs.Data {
 		sg, ok := s.(*mqlAwsEc2Securitygroup)
 		if !ok {
 			continue
 		}
-		perms := sg.GetIpPermissions()
-		if perms.Error != nil {
-			return nil, perms.Error
+		list := sg.GetIpPermissions()
+		if list.Error != nil {
+			return nil, list.Error
 		}
-		for _, p := range perms.Data {
-			perm, ok := p.(*mqlAwsEc2SecuritygroupIppermission)
-			if !ok {
-				continue
-			}
-			public := perm.GetIncludesPublicSource()
-			if public.Error != nil {
-				return nil, public.Error
-			}
-			if public.Data {
-				rules = append(rules, perm)
-			}
-		}
+		perms = append(perms, ippermissions(list.Data)...)
+	}
+	open, err := openPermissions(perms)
+	if err != nil {
+		return nil, err
+	}
+	rules := make([]any, 0, len(open))
+	for _, perm := range open {
+		rules = append(rules, perm)
 	}
 	return rules, nil
+}
+
+// ippermissions returns the security group rules of a list, skipping any
+// other value.
+func ippermissions(list []any) []*mqlAwsEc2SecuritygroupIppermission {
+	res := make([]*mqlAwsEc2SecuritygroupIppermission, 0, len(list))
+	for _, p := range list {
+		if perm, ok := p.(*mqlAwsEc2SecuritygroupIppermission); ok {
+			res = append(res, perm)
+		}
+	}
+	return res
+}
+
+// permissionPortRules returns the portRule of each security group rule, with
+// the rule's ranges and the entries of the prefix lists it references as its
+// sources.
+func permissionPortRules(perms []*mqlAwsEc2SecuritygroupIppermission) ([]portRule, error) {
+	res := make([]portRule, 0, len(perms))
+	for _, perm := range perms {
+		ranges, err := securityGroupRuleRanges(perm)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, newPortRule(perm.IpProtocol.Data, perm.FromPort.Data, perm.ToPort.Data, ranges))
+	}
+	return res, nil
+}
+
+// openPermissions returns the security group rules that take part in opening
+// some port to the internet: per protocol and port, the ranges of every rule
+// covering that port, taken together, admit the internet (openRulesByPort).
+// Rules from groups applied together must be passed together.
+func openPermissions(perms []*mqlAwsEc2SecuritygroupIppermission) ([]*mqlAwsEc2SecuritygroupIppermission, error) {
+	rules, err := permissionPortRules(perms)
+	if err != nil {
+		return nil, err
+	}
+	res := []*mqlAwsEc2SecuritygroupIppermission{}
+	for _, i := range openRulesByPort(rules) {
+		res = append(res, perms[i])
+	}
+	return res, nil
 }
 
 // securityGroupCount reports how many security groups are attached, and is used
@@ -155,73 +195,28 @@ func newNetworkExposure(runtime *plugin.Runtime, id string, publiclyAccessible, 
 	return res.(*mqlAwsNetworkExposure), nil
 }
 
-// cidrsAdmitInternet reports whether a source allow-list admits any internet
-// source: the IPv4 entries together cover 0.0.0.0/0, or the IPv6 entries
-// together cover ::/0. Split ranges such as 0.0.0.0/1 plus 128.0.0.0/1 count
-// as open. A broad prefix that leaves any address out, such as a /8, does not.
+// cidrsAdmitInternet reports whether a source allow-list admits the internet:
+// its entries, taken together, as netx judges them.
 //
-// An entry that does not parse as a prefix counts as open, so a value this
-// function cannot read never reads as restricted. An empty list also counts as
-// open: EKS applies 0.0.0.0/0 when no public access CIDRs are given, and
-// describe-cluster returns that value rather than an empty list.
+// An entry netx cannot read counts as open, so a value this function cannot
+// read never reads as restricted, and a bare 0.0.0.0 or :: reads as every
+// address. An empty list also counts as open: EKS applies 0.0.0.0/0 when no
+// public access CIDRs are given, and describe-cluster returns that value rather
+// than an empty list.
 func cidrsAdmitInternet(cidrs []any) bool {
 	if len(cidrs) == 0 {
 		return true
 	}
-	var v4, v6 []netip.Prefix
+	entries := make([]string, 0, len(cidrs))
 	for _, c := range cidrs {
 		s, ok := c.(string)
 		if !ok {
 			return true
 		}
-		p, err := netip.ParsePrefix(strings.TrimSpace(s))
-		if err != nil {
-			return true
-		}
-		p = p.Masked()
-		if p.Addr().Is4In6() && p.Bits() >= 96 {
-			p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
-		}
-		if p.Addr().Is4() {
-			v4 = append(v4, p)
-		} else {
-			v6 = append(v6, p)
-		}
+		entries = append(entries, s)
 	}
-	return prefixesCoverAll(v4, netip.IPv4Unspecified()) ||
-		prefixesCoverAll(v6, netip.IPv6Unspecified())
-}
-
-// prefixesCoverAll reports whether the union of prefixes, all of one address
-// family starting at first, covers that family's whole address space.
-func prefixesCoverAll(prefixes []netip.Prefix, first netip.Addr) bool {
-	slices.SortFunc(prefixes, func(a, b netip.Prefix) int {
-		return a.Addr().Compare(b.Addr())
-	})
-	next := first
-	for _, p := range prefixes {
-		if next.Less(p.Addr()) {
-			return false
-		}
-		last := lastAddr(p)
-		if !last.Less(next) {
-			if !last.Next().IsValid() {
-				return true
-			}
-			next = last.Next()
-		}
-	}
-	return false
-}
-
-// lastAddr returns the highest address in a masked prefix.
-func lastAddr(p netip.Prefix) netip.Addr {
-	b := p.Addr().AsSlice()
-	for i := p.Bits(); i < len(b)*8; i++ {
-		b[i/8] |= 0x80 >> (i % 8)
-	}
-	a, _ := netip.AddrFromSlice(b)
-	return a
+	set, unparsed := netx.ParseAddressSet(entries, netx.ParseOptions{UnspecifiedIsAny: true})
+	return len(unparsed) > 0 || set.AdmitsInternet()
 }
 
 // buildNetworkExposureFromGroups is buildNetworkExposure for callers holding
