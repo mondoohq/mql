@@ -364,6 +364,32 @@ func TestNsgOpenRulesByPort(t *testing.T) {
 	}
 }
 
+func TestSourceFamilies(t *testing.T) {
+	// Synthetic: allow-rule sources covering each way an entry is placed in a
+	// family, including the IPv4-mapped boundary netx unmaps at.
+	tests := []struct {
+		name     string
+		prefixes []string
+		v4, v6   bool
+	}{
+		{"IPv4 CIDR", []string{"0.0.0.0/0"}, true, false},
+		{"IPv6 CIDR", []string{"::/0"}, false, true},
+		{"any-source tag", []string{"Internet"}, true, true},
+		{"bare IPv4 address", []string{"203.0.113.7"}, true, false},
+		{"IPv4-mapped /96 is IPv4", []string{"::ffff:0.0.0.0/96"}, true, false},
+		{"IPv4-mapped /80 is IPv6, as netx reads it", []string{"::ffff:0:0/80"}, false, true},
+		{"unparseable entry counts as both", []string{"cidr:0.0.0.0/0"}, true, true},
+		{"empty", nil, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v4, v6 := sourceFamilies(tt.prefixes)
+			assert.Equal(t, tt.v4, v4, "IPv4")
+			assert.Equal(t, tt.v6, v6, "IPv6")
+		})
+	}
+}
+
 func TestNsgAllowsInternetIngressPerPortUnion(t *testing.T) {
 	// Synthetic: NSG effective rules built for the per-port union and the
 	// strict deny reading.

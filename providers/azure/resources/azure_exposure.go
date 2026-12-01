@@ -100,22 +100,26 @@ func strictCoverage(prefixes []string) (all4, all6 bool) {
 	return set4.ContainsAllAddresses(), set6.ContainsAllAddresses()
 }
 
-// sourceFamilies reports which address families a rule's sources admit
-// anything from, reading them as the allow side does (sourceEntries): an
-// any-source tag admits both, a CIDR or address its own family, and anything
-// else neither.
+// sourceFamilies reports which address families a rule's sources may admit
+// anything from, as sourceEntries feeds them to netx: an any-source tag admits
+// both, a CIDR or address its own family. An IPv4-mapped IPv6 prefix is IPv4
+// only from /96 down, the point where netx unmaps it, and IPv6 otherwise. An
+// entry this function cannot place in one family counts as both, so a deny
+// must hold every address of both families to shadow it.
 func sourceFamilies(prefixes []string) (v4, v6 bool) {
 	for _, e := range sourceEntries(prefixes) {
 		s := strings.TrimSpace(e)
-		var addr netip.Addr
+		var is4 bool
 		if pfx, err := netip.ParsePrefix(s); err == nil {
-			addr = pfx.Addr()
+			addr := pfx.Addr()
+			is4 = addr.Is4() || (addr.Is4In6() && pfx.Bits() >= 96)
 		} else if a, err := netip.ParseAddr(s); err == nil {
-			addr = a
+			is4 = a.Unmap().Is4()
 		} else {
+			v4, v6 = true, true
 			continue
 		}
-		if addr.Unmap().Is4() {
+		if is4 {
 			v4 = true
 		} else {
 			v6 = true
