@@ -13,11 +13,11 @@ path "sys/mounts"          { capabilities = ["read"] }
 path "sys/auth"            { capabilities = ["read"] }
 path "sys/audit"           { capabilities = ["read", "sudo"] }
 path "sys/policies/acl"    { capabilities = ["list"] }
-path "sys/policies/acl/*"  { capabilities = ["read"] }
+path "sys/policies/acl/*"  { capabilities = ["read", "list"] }
 path "+/issuers"           { capabilities = ["list"] }
 path "+/issuer/*"          { capabilities = ["read"] }
 path "+/roles"             { capabilities = ["list"] }
-path "+/roles/*"           { capabilities = ["read"] }
+path "+/roles/*"           { capabilities = ["read", "list"] }
 path "+/certs"             { capabilities = ["list"] }
 path "+/cert/*"            { capabilities = ["read"] }
 path "+/config/crl"        { capabilities = ["read"] }
@@ -27,6 +27,8 @@ path "+/config/auto-tidy"  { capabilities = ["read"] }
 ```
 
 `+` matches one path segment, so the PKI lines apply to every mount. Replace it with the mount paths to narrow the policy, for example `pki/issuers`.
+
+`sys/policies/acl/*` and `+/roles/*` grant `list` as well as `read`. A list request goes to the path with a trailing slash (`pki/roles/`), which the `*` path also matches, and OpenBao lets that path decide: with `read` alone, it refuses to list the roles.
 
 | Reads | Path |
 | --- | --- |
