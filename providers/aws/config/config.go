@@ -15,7 +15,7 @@ import (
 var Config = plugin.Provider{
 	Name:    "aws",
 	ID:      "go.mondoo.com/mql/providers/aws",
-	Version: "14.16.1",
+	Version: "14.17.0",
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
 	},
