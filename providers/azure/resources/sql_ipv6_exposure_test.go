@@ -29,11 +29,14 @@ func TestFirewallRuleAllowsAnyInternetIPv6(t *testing.T) {
 		{"full IPv6 span", "::", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", true},
 		{"full IPv6 span, expanded spelling", "0000:0000:0000:0000:0000:0000:0000:0000", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", true},
 		{"lower half of IPv6", "::", "7fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", true},
-		{"upper half of IPv6", "8000::", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", true},
-		// One address short of half the space. Pins the boundary from the side
-		// that must stay closed, and exercises the borrow across the 64-bit
-		// word split that made big.Int worth using.
-		{"one short of half", "::", "7fff:ffff:ffff:ffff:ffff:ffff:ffff:fffd", false},
+		// Synthetic expectation changes: netx measures the routed IPv6 internet,
+		// 2000::/3, not the whole 128-bit space. The upper half lies outside it
+		// and now reads closed; a range one address short of half the space
+		// still holds all of 2000::/3 and now reads open.
+		{"upper half of IPv6, outside 2000::/3", "8000::", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", false},
+		{"one short of half, holding 2000::/3", "::", "7fff:ffff:ffff:ffff:ffff:ffff:ffff:fffd", true},
+		{"an aligned /11 in 2000::/3", "2600::", "261f:ffff:ffff:ffff:ffff:ffff:ffff:ffff", true},
+		{"a /12 in 2000::/3", "2600::", "260f:ffff:ffff:ffff:ffff:ffff:ffff:ffff", false},
 		{"documentation prefix range", "2001:db8::", "2001:db8::ffff", false},
 		{"single IPv6 address", "2001:db8::1", "2001:db8::1", false},
 		{"unspecified address alone", "::", "::", false},
@@ -44,8 +47,11 @@ func TestFirewallRuleAllowsAnyInternetIPv6(t *testing.T) {
 		{"mixed families, v4 start", "0.0.0.0", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", false},
 		{"mixed families, v6 start", "::", "255.255.255.255", false},
 		// An IPv4-mapped IPv6 address describes IPv4 space, not the IPv6
-		// internet, and must not be measured against the 128-bit threshold.
-		{"IPv4-mapped range is not the IPv6 internet", "::ffff:0.0.0.0", "::ffff:255.255.255.255", false},
+		// internet. Synthetic expectation change: netx reads it as the IPv4 it
+		// maps, so a mapped range over all of IPv4 now reads open, as the plain
+		// IPv4 range does.
+		{"IPv4-mapped range is read as IPv4", "::ffff:0.0.0.0", "::ffff:255.255.255.255", true},
+		{"IPv4-mapped narrow range", "::ffff:203.0.113.0", "::ffff:203.0.113.255", false},
 		{"empty", "", "", false},
 		{"open start but no end", "::", "", false},
 		{"garbage", "not-an-address", "also-not", false},

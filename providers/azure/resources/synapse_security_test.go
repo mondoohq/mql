@@ -24,6 +24,11 @@ func TestIpv4RangeSpansAll(t *testing.T) {
 		assert.False(t, ipv4RangeSpansAll("0.0.0.0", "10.255.255.255"))
 		assert.False(t, ipv4RangeSpansAll("1.0.0.0", "255.255.255.255"))
 	})
+	t.Run("an IPv6 range is never all-IPv4", func(t *testing.T) {
+		// Synthetic: guards the family check in front of ContainsAllAddresses.
+		assert.False(t, ipv4RangeSpansAll("::", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff"))
+		assert.True(t, ipv4RangeSpansAll(" 0.0.0.0 ", "255.255.255.255"))
+	})
 	t.Run("unparseable addresses are not treated as open", func(t *testing.T) {
 		assert.False(t, ipv4RangeSpansAll("", ""))
 		assert.False(t, ipv4RangeSpansAll("not-an-ip", "255.255.255.255"))

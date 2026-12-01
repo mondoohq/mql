@@ -22,13 +22,16 @@ func TestIsInternetOpenSourcePrefixParsesRatherThanCompares(t *testing.T) {
 		// the same zero-length IPv6 prefix written out in full -- a string
 		// compare recognized only the short spelling
 		"0000:0000:0000:0000:0000:0000:0000:0000/0",
+		// Synthetic: these used to read closed because only a zero-length
+		// prefix counted; netx counts a range as wide as the internet.
+		"0.0.0.0/1", "128.0.0.0/1", "2.0.0.0/7", "2600::/11",
 	}
 	for _, p := range open {
 		assert.True(t, isInternetOpenSourcePrefix(p), "%q should be internet-open", p)
 	}
 
 	closed := []string{
-		"", "10.0.0.0/8", "0.0.0.0/1", "128.0.0.0/1", "2001:db8::/32",
+		"", "10.0.0.0/8", "13.0.0.0/8", "2001:db8::/32",
 		"VirtualNetwork", "AzureLoadBalancer", "not-a-prefix", "0.0.0.0",
 	}
 	for _, p := range closed {
@@ -36,10 +39,8 @@ func TestIsInternetOpenSourcePrefixParsesRatherThanCompares(t *testing.T) {
 	}
 }
 
-// TestPrefixesCoverInternetSplitHalves is the case a per-entry check cannot
-// see: neither 0.0.0.0/1 nor 128.0.0.0/1 is a zero-length prefix, but together
-// they are all of IPv4. It is a common way to write "any", and an NSG opened
-// this way used to read as closed.
+// TestPrefixesCoverInternet is the case a per-entry check cannot see: a source
+// list can admit the internet without any single entry doing so.
 func TestPrefixesCoverInternet(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -52,24 +53,42 @@ func TestPrefixesCoverInternet(t *testing.T) {
 		{"halves with unrelated entries mixed in", []string{"10.0.0.0/8", "0.0.0.0/1", "203.0.113.0/24", "128.0.0.0/1"}, true},
 		{"a single zero-length prefix still counts", []string{"0.0.0.0/0"}, true},
 		{"a named tag still counts", []string{"10.0.0.0/8", "Internet"}, true},
+		{"a zero-length IPv6 prefix counts on its own", []string{"::/0"}, true},
+		// Synthetic: these used to read closed, because only full IPv4 coverage
+		// counted; netx counts half the routable space, or an aligned /7.
+		{"one half alone", []string{"0.0.0.0/1"}, true},
+		{"two /8s forming an aligned /7", []string{"2.0.0.0/8", "3.0.0.0/8"}, true},
+		{"IPv6 halves are summed too", []string{"::/1", "8000::/1"}, true},
 
-		{"one half alone leaves the other half unreachable", []string{"0.0.0.0/1"}, false},
-		{"the upper half alone does not start at zero", []string{"128.0.0.0/1"}, false},
-		{"a gap in the middle is not full coverage", []string{"0.0.0.0/2", "192.0.0.0/2"}, false},
+		{"two /8s not forming an aligned /7", []string{"3.0.0.0/8", "4.0.0.0/8"}, false},
+		{"a lone public /8", []string{"13.0.0.0/8"}, false},
 		{"ordinary allowlist", []string{"10.0.0.0/8", "203.0.113.0/24"}, false},
+		{"IPv4 and IPv6 blocks do not combine", []string{"13.0.0.0/8", "2600::/12"}, false},
 		{"empty list", nil, false},
 		{"unparseable entries are ignored, not assumed open", []string{"garbage", "also-garbage"}, false},
-
-		// The aggregation is IPv4 only, and these two pin that boundary so a
-		// later change has to move both the behavior and the doc comment.
-		{"a zero-length IPv6 prefix counts on its own", []string{"::/0"}, true},
-		{"IPv6 halves are not summed against each other", []string{"::/1", "8000::/1"}, false},
-		{"IPv6 entries do not complete an IPv4 half", []string{"0.0.0.0/1", "8000::/1"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			assert.Equal(t, tc.want, prefixesCoverInternet(tc.prefixes))
 		})
 	}
+}
+
+// TestStrictPrefixesCoverAll pins the deny-side reading: a deny source counts
+// as every address only when it certainly is.
+func TestStrictPrefixesCoverAll(t *testing.T) {
+	// Synthetic: deny rule sources built for the strict reading.
+	assert.True(t, strictPrefixesCoverAll([]string{"*"}))
+	assert.True(t, strictPrefixesCoverAll([]string{"Internet"}))
+	assert.True(t, strictPrefixesCoverAll([]string{"0.0.0.0/0"}))
+	assert.True(t, strictPrefixesCoverAll([]string{"0.0.0.0/1", "128.0.0.0/1"}))
+	assert.True(t, strictPrefixesCoverAll([]string{"::/0"}))
+
+	assert.False(t, strictPrefixesCoverAll([]string{"0.0.0.0/1"}), "half is not every address")
+	assert.False(t, strictPrefixesCoverAll([]string{"10.1.2.3/0"}), "host bits set: not read wider than written")
+	assert.False(t, strictPrefixesCoverAll([]string{"::ffff:0.0.0.0/96"}), "IPv4-mapped is not read as IPv4")
+	assert.False(t, strictPrefixesCoverAll([]string{"0.0.0.0"}), "a bare 0.0.0.0 is one host")
+	assert.False(t, strictPrefixesCoverAll([]string{"VirtualNetwork"}))
+	assert.False(t, strictPrefixesCoverAll(nil))
 }
 
 // TestFirewallRuleAllowsAnyInternetSpans covers the database firewall rule
@@ -85,11 +104,13 @@ func TestFirewallRuleAllowsAnyInternetSpans(t *testing.T) {
 		{"starts at 1.0.0.0 -- the whole routable internet", "1.0.0.0", "255.255.255.255", true},
 		{"off by one at the bottom", "0.0.0.1", "255.255.255.255", true},
 		{"the documented wide-partial case", "0.0.0.0", "128.255.255.255", true},
+		{"a range holding an aligned /7", "2.0.0.0", "3.255.255.255", true},
 
 		{"the allow-all-Azure-services rule is not internet-open", "0.0.0.0", "0.0.0.0", false},
 		{"two addresses is not the internet", "0.0.0.0", "0.0.0.1", false},
 		{"an office allowlist", "203.0.113.0", "203.0.113.255", false},
 		{"a private range", "10.0.0.0", "10.255.255.255", false},
+		{"a lone public /8", "13.0.0.0", "13.255.255.255", false},
 		{"an inverted range admits nothing", "255.255.255.255", "0.0.0.0", false},
 		{"unparseable input is not assumed open", "", "255.255.255.255", false},
 		{"a missing end is not assumed open", "0.0.0.0", "", false},
@@ -115,9 +136,12 @@ func TestAksApiServerAllowlistMustActuallyRestrict(t *testing.T) {
 		{"public cluster, no allowlist", false, "Enabled", nil, true},
 		{"allowlisted to the whole internet", false, "Enabled", []string{"0.0.0.0/0"}, true},
 		{"allowlisted to the two IPv4 halves", false, "Enabled", []string{"0.0.0.0/1", "128.0.0.0/1"}, true},
+		// Synthetic: used to read restricted because it is not all of IPv4.
+		{"allowlisted to an aligned /7", false, "Enabled", []string{"2.0.0.0/7"}, true},
 
 		{"a real allowlist restricts", false, "Enabled", []string{"203.0.113.0/24"}, false},
 		{"a real allowlist with several entries restricts", false, "Enabled", []string{"203.0.113.0/24", "198.51.100.0/24"}, false},
+		{"a lone public /8 restricts", false, "Enabled", []string{"13.0.0.0/8"}, false},
 		{"private clusters are never reachable", true, "Enabled", nil, false},
 		{"private wins even over an open allowlist", true, "Enabled", []string{"0.0.0.0/0"}, false},
 		{"public network access disabled closes it", false, "Disabled", nil, false},
@@ -135,9 +159,14 @@ func TestSecurityRuleSplitHalvesSource(t *testing.T) {
 		[]string{"0.0.0.0/1", "128.0.0.0/1"}),
 		"a rule whose source list covers all of IPv4 is internet-open")
 
-	assert.False(t, securityRuleAllowsInternetIngress("Inbound", "Allow", "",
+	// Synthetic: half the address space used to read closed; netx counts it.
+	assert.True(t, securityRuleAllowsInternetIngress("Inbound", "Allow", "",
 		[]string{"0.0.0.0/1"}),
-		"half the address space is not the whole internet")
+		"half the address space admits the internet")
+
+	assert.False(t, securityRuleAllowsInternetIngress("Inbound", "Allow", "",
+		[]string{"13.0.0.0/8"}),
+		"a lone public /8 does not")
 
 	assert.True(t, ruleSourceIsInternet(map[string]any{
 		"sourceAddressPrefixes": []any{"0.0.0.0/1", "128.0.0.0/1"},
@@ -146,20 +175,4 @@ func TestSecurityRuleSplitHalvesSource(t *testing.T) {
 	assert.False(t, ruleSourceIsInternet(map[string]any{
 		"sourceAddressPrefixes": []any{"10.0.0.0/8", "203.0.113.0/24"},
 	}))
-}
-
-func TestRangesCoverAllIPv4(t *testing.T) {
-	full := []ipRange{{0, 4294967295}}
-	assert.True(t, rangesCoverAllIPv4(full))
-
-	halves := []ipRange{{0, 2147483647}, {2147483648, 4294967295}}
-	assert.True(t, rangesCoverAllIPv4(halves), "adjacent ranges must join")
-
-	gap := []ipRange{{0, 2147483646}, {2147483648, 4294967295}}
-	assert.False(t, rangesCoverAllIPv4(gap), "a one-address gap is still a gap")
-
-	notFromZero := []ipRange{{1, 4294967295}}
-	assert.False(t, rangesCoverAllIPv4(notFromZero))
-
-	assert.False(t, rangesCoverAllIPv4(nil))
 }
