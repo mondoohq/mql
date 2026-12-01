@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
-  "version": "14.11.0",
-  "generated_at": "2026-11-23T12:39:01-08:00",
+  "version": "14.13.2",
+  "generated_at": "2026-12-01T13:01:27+01:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -125,6 +125,7 @@
     "compute.instanceGroupManagers.list",
     "compute.instanceGroups.list",
     "compute.instanceTemplates.list",
+    "compute.instances.getEffectiveFirewalls",
     "compute.instances.getIamPolicy",
     "compute.instances.list",
     "compute.interconnectAttachments.list",
@@ -1113,6 +1114,12 @@
       "service": "compute",
       "action": "InstanceTemplates.List",
       "source_file": "compute_instance_templates.go"
+    },
+    {
+      "permission": "compute.instances.getEffectiveFirewalls",
+      "service": "compute",
+      "action": "Instances.GetEffectiveFirewalls",
+      "source_file": "gcp_exposure.go"
     },
     {
       "permission": "compute.instances.getIamPolicy",

@@ -84,6 +84,25 @@ func (s AddressSet) Subtract(other AddressSet) AddressSet {
 	}
 }
 
+// Union returns the addresses in s or in other. Rules evaluated in order use it
+// to collect the sources each rule decides.
+func (s AddressSet) Union(other AddressSet) AddressSet {
+	return AddressSet{
+		v4: mergeSpans(append(slices.Clone(s.v4), other.v4...)),
+		v6: mergeSpans(append(slices.Clone(s.v6), other.v6...)),
+	}
+}
+
+// Intersect returns the addresses in both s and other.
+func (s AddressSet) Intersect(other AddressSet) AddressSet {
+	return s.Subtract(s.Subtract(other))
+}
+
+// IsEmpty reports whether the set holds no address.
+func (s AddressSet) IsEmpty() bool {
+	return len(s.v4) == 0 && len(s.v6) == 0
+}
+
 // AdmitsInternet reports whether the set admits the internet in either
 // address family. See AdmitsInternetIPv4 and AdmitsInternetIPv6.
 func (s AddressSet) AdmitsInternet() bool {

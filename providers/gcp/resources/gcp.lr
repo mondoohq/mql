@@ -2174,12 +2174,16 @@ gcp.project.computeService.instance @defaults("name id") {
   nics []gcp.project.computeService.instance.networkInterface
   // Distinct network interface stack types across all interfaces (IPV4_ONLY, IPV4_IPV6, IPV6_ONLY)
   networkStackTypes []string
-  // Whether the instance has at least one external IP attached via a network interface accessConfig
+  // Whether the instance has at least one external IP address
+  //
+  // True when a network interface carries an external IPv4 address (an access
+  // config) or an external IPv6 address (an IPv6 access config).
   hasPublicIp() bool
   // Internet-exposure breakdown
   //
   // Explains whether the instance is reachable from the internet by combining
-  // external-IP presence with the VPC firewall ingress rules that apply to it.
+  // its external addresses with the firewall rules and policies enforced on
+  // its network interfaces.
   exposure() gcp.project.computeService.instance.exposure
   // Whether the instance runs as the default Compute Engine service account (<projectNumber>-compute@developer.gserviceaccount.com)
   usesDefaultServiceAccount() bool
@@ -2398,28 +2402,59 @@ gcp.project.computeService.instance @defaults("name id") {
 // Compute instance internet-exposure breakdown
 //
 // Explains whether a Compute Engine instance is reachable from the internet:
-// whether it has an external IP, and whether anything that applies to it admits
-// ingress from any address. Both ways a VPC admits traffic are read, because a
-// network migrated to network firewall policies can carry no legacy rules at
-// all: `openIngressFirewalls` lists the legacy VPC firewall rules that match the
-// instance by network and target tags or service accounts, and
-// `openIngressPolicyRules` the network firewall policy rules that match it,
-// counting only policies associated with one of its networks.
+// whether it has an external IP, and whether the firewalls enforced on its
+// network interfaces admit ingress from the internet.
+//
+// Each network interface is judged from its effective firewalls
+// (compute.instances.getEffectiveFirewalls), in the order Google Cloud
+// evaluates them: hierarchical firewall policies of the organization and its
+// folders, system firewall policies, then the VPC firewall rules and the global
+// and regional network firewall policies in the order the network's
+// `networkFirewallPolicyEnforcementOrder` sets, and finally the implied deny.
+// Within each step the highest-priority matching rule decides; `goto_next`
+// passes traffic on to the next step. A deny takes away exactly the sources it
+// names, per address family. The sources of every allow rule that covers the
+// same protocol and port are judged together, so two rules each admitting half
+// of the internet on one port make that port open. The network is the one the
+// interface is attached to, which under Shared VPC lives in the host project.
+//
+// Without that permission the evaluation falls back to the VPC firewall rules
+// and network firewall policies listed in the network's project. Hierarchical
+// firewall policies cannot be read that way and are left out, so the fallback
+// answer only covers the rules of the network itself.
 private gcp.project.computeService.instance.exposure @defaults("internetReachable hasPublicIp") {
-  // Whether the instance is reachable from the internet (an external IP and an applicable firewall rule or policy rule that admits any address)
+  // Whether the instance is reachable from the internet
+  //
+  // True when a network interface has an external address and its firewalls
+  // admit the internet in that address family: an IPv4 address through rules
+  // admitting IPv4 sources, an IPv6 address through rules admitting IPv6
+  // sources. Null when the answer depends on something that could not be
+  // decided: a rule list or policy that could not be read, the order of
+  // hierarchical policies or of network policies against the VPC rules when
+  // that order was not available, a rule targeting secure tags or destination
+  // ranges (read without the effective firewalls), or an allow rule admitting
+  // address groups, FQDNs, geolocations or threat intelligence lists.
   internetReachable bool
-  // Whether the instance has an external IP
+  // Whether the instance has an external IPv4 or IPv6 address
   hasPublicIp bool
-  // Whether a firewall rule or network firewall policy rule that applies to the instance admits inbound traffic from the internet
+  // Whether the firewalls enforced on a network interface admit inbound traffic from the internet
   //
-  // A rule counts when its source ranges are 0.0.0.0/0 or ::/0, or together cover most of the internet.
+  // Judged in either address family, whatever addresses the instance has.
+  // Traffic counts when the sources allowed for one protocol and port,
+  // together, are 0.0.0.0/0 or ::/0 or cover most of the internet. Null in the
+  // same cases as `internetReachable`.
   firewallAllowsIngress bool
-  // Legacy VPC firewall rules that apply to the instance and admit ingress from any address
-  openIngressFirewalls []gcp.project.computeService.firewall
-  // Network firewall policy rules that apply to the instance and admit ingress from any address
+  // VPC firewall rules that admit internet traffic to the instance
   //
-  // Only rules from policies associated with one of the instance's networks are
-  // listed, since an unassociated policy enforces nothing.
+  // Rules that allow some of the internet sources on a protocol and port the
+  // firewalls leave open, after the rules evaluated before them.
+  openIngressFirewalls []gcp.project.computeService.firewall
+  // Firewall policy rules that admit internet traffic to the instance
+  //
+  // Rules from hierarchical, network and system firewall policies that allow
+  // some of the internet sources on a protocol and port the firewalls leave
+  // open. A rule with the `apply_security_profile_group` action counts, since
+  // the traffic it inspects is allowed through.
   openIngressPolicyRules []gcp.project.computeService.firewallPolicy.rule
 }
 
