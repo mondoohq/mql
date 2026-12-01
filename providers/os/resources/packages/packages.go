@@ -46,6 +46,10 @@ type Package struct {
 	Origin string `json:"origin"`
 	Format string `json:"format"`
 
+	// maintainer and originalMaintainer are dpkg's Maintainer and
+	// Original-Maintainer fields. They only feed the source heuristic.
+	maintainer, originalMaintainer string
+
 	// Package Url follows https://github.com/package-url/purl-spec
 	PUrl string `json:"purl,omitempty"`
 
