@@ -148,9 +148,14 @@ const (
 	// status: new
 	AssessmentLeafFields Feature = 27
 
+	// Run compiled MQL on the vm (exec/vm) instead of the classic executor, for every query the vm takes; what it refuses runs on the classic executor as before. Same results by design, so this is for comparing the two on real scans before the vm becomes the default. MQL_EXEC=vm turns it on locally too.
+	// start:  v14.x
+	// status: new
+	VMExecutor Feature = 28
+
 	// Placeholder to indicate how many feature flags exist. This number
 	// is changing with every new feature and cannot be used as a featureflag itself.
-	MAX_FEATURES byte = 28
+	MAX_FEATURES byte = 29
 )
 
 var FeaturesValue = map[string]Feature{
@@ -181,6 +186,7 @@ var FeaturesValue = map[string]Feature{
 	"WindowsNative":                WindowsNative,
 	"RateLimitRetry":               RateLimitRetry,
 	"AssessmentLeafFields":         AssessmentLeafFields,
+	"VMExecutor":                   VMExecutor,
 }
 
 // DefaultFeatures are a set of default flags that are active
@@ -208,4 +214,5 @@ var AvailableFeatures = Features{
 	byte(WindowsNative),
 	byte(RateLimitRetry),
 	byte(AssessmentLeafFields),
+	byte(VMExecutor),
 }

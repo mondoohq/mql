@@ -142,6 +142,7 @@ func ExecuteCode(runtime llx.Runtime, codeBundle *llx.CodeBundle, props map[stri
 	}
 
 	builder := internal.NewBuilder()
+	builder.WithFeatures(features)
 
 	builder.AddQuery(codeBundle, nil, props)
 	for _, checksum := range internal.CodepointChecksums(codeBundle) {
