@@ -133,8 +133,23 @@ mql> vault.pkiEngines { certificates.where(revoked == false && certificate.expir
 mql> vault.pkiEngines { certificates.where(revoked) { serialNumber revokedAt issuer.name } }
 ```
 
-## Notes
+## Verification
 
-- Reading a stored certificate costs one request per certificate. A PKI mount with many stored certificates takes correspondingly long as soon as a query reads `certificate`, `revoked` or `issuer`. The serial numbers alone cost one request per mount.
-- A role with `no_store` leaves no stored certificate, so what it issued is not in `vault.pki.certificates`.
-- Verified against Vault 2.0.0. OpenBao serves the same API and is not verified yet.
+Two queries confirm the connection and the token's policy:
+
+```shell
+mql> vault { version sealed clusterName }
+mql> vault { secretsEngines auditDevices policies pkiEngines { issuers roles } }
+```
+
+The first needs no permission and answers as long as the address reaches a Vault server. In the second, a path the token may not read reports `access denied (<path>)` instead of an empty list; add that path to the token's policy.
+
+The provider is verified against Vault 2.2.2, Vault 1.15.6 and OpenBao 2.7.3, with a token that carries only the policy above. Vault Enterprise (namespaces, replication, performance standbys) is not verified.
+
+## Troubleshooting
+
+- **`unavailable: ... 503 Vault is sealed`**: the server is sealed. `vault.sealed` and the seal-status fields still answer; everything else needs an unsealed server.
+- **`redirected to ..., connect to the active node`**: the address reached a standby node. Scan the active node or an address that load-balances to it.
+- **`unauthenticated`** when connecting: the token is missing, expired or revoked.
+- **A scan of a PKI mount is slow**: reading a stored certificate costs one request per certificate, as soon as a query reads `certificate`, `revoked` or `issuer`. The serial numbers alone cost one request per mount.
+- **A certificate is missing from `vault.pki.certificates`**: it was issued through a role with `no_store`, which leaves nothing in storage.
