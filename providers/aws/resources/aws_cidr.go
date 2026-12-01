@@ -4,97 +4,173 @@
 package resources
 
 import (
-	"fmt"
-	"net"
+	"net/netip"
+	"slices"
+	"strings"
+
+	"go.mondoo.com/mql/utils/netx"
 )
 
-// privateOrReservedCIDRs are address ranges that are not routable from the
-// public internet. A security-group or network-ACL rule whose source is wholly
-// inside one of these does not constitute internet exposure.
-var privateOrReservedCIDRs = mustParseCIDRs(
-	"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", // RFC1918
-	"127.0.0.0/8",    // loopback
-	"169.254.0.0/16", // link-local
-	"100.64.0.0/10",  // carrier-grade NAT
-	"0.0.0.0/8",      // "this host on this network" (RFC1122)
-	"240.0.0.0/4",    // reserved for future use
-	"2001:db8::/32",  // IPv6 documentation (RFC3849)
-	"::1/128",        // IPv6 loopback
-	"fc00::/7",       // IPv6 unique local
-	"fe80::/10",      // IPv6 link-local
-)
-
-// broadPublicPrefix* is the largest prefix length still treated as "broad"
-// internet exposure rather than a specific allow-listed host or network: a /8
-// IPv4 block (16M+ addresses) or a /32 IPv6 block. The threshold is deliberately
-// conservative — narrower public ranges (a single /32 host, a corporate /24) are
-// treated as scoped to avoid false positives on legitimate large allow-lists.
-const (
-	broadPublicPrefixV4 = 8
-	broadPublicPrefixV6 = 32
-)
-
-// mustParseCIDRs parses a fixed set of CIDR literals at init time, panicking on
-// a malformed entry so a typo in the private/reserved list fails loudly rather
-// than silently shrinking the set.
-func mustParseCIDRs(cidrs ...string) []*net.IPNet {
-	nets := make([]*net.IPNet, 0, len(cidrs))
-	for _, c := range cidrs {
-		_, n, err := net.ParseCIDR(c)
-		if err != nil {
-			panic(fmt.Sprintf("mustParseCIDRs: %s: %v", c, err))
-		}
-		nets = append(nets, n)
-	}
-	return nets
+// cidrEntryIsPublic reports whether a network ACL entry's source admits the
+// internet, as netx judges it. An entry carries either an IPv4 or an IPv6
+// block, never both.
+func cidrEntryIsPublic(cidrBlock, ipv6CidrBlock string) bool {
+	return netx.CoversInternet(cidrBlock, ipv6CidrBlock)
 }
 
-// cidrIsPublic reports whether a CIDR exposes a broad slice of the public
-// internet — the all-addresses 0.0.0.0/0 or ::/0, or any wide block (prefix
-// length at or below the broad-public threshold) that is not contained within a
-// private or reserved range. A specific public host or a narrow allow-listed
-// range is not considered public.
-func cidrIsPublic(cidr string) bool {
-	if cidr == "" {
-		return false
-	}
-	_, ipnet, err := net.ParseCIDR(cidr)
-	if err != nil {
-		return false
-	}
-	ones, bits := ipnet.Mask.Size()
-	threshold := broadPublicPrefixV4
-	if bits > 32 {
-		threshold = broadPublicPrefixV6
-	}
-	if ones > threshold {
-		return false
-	}
-	for _, pr := range privateOrReservedCIDRs {
-		if cidrWithin(ipnet, pr) {
-			return false
-		}
-	}
-	return true
+// portRule is one security group rule as openPortGroups reads it.
+type portRule struct {
+	// protocol is normalized (normalizeProtocol); protocolAll matches every
+	// protocol.
+	protocol string
+	// allPorts is true for a rule matching every port of its protocol, or a
+	// protocol without ports; from and to are ignored then.
+	allPorts bool
+	from, to int64
+	// sources are the address ranges the rule admits.
+	sources []string
 }
 
-// cidrWithin reports whether inner is entirely contained within outer.
-func cidrWithin(inner, outer *net.IPNet) bool {
-	innerOnes, innerBits := inner.Mask.Size()
-	outerOnes, outerBits := outer.Mask.Size()
-	if innerBits != outerBits || outerOnes > innerOnes {
-		return false
+// newPortRule builds a portRule from a security group rule's protocol, port
+// fields and address ranges.
+func newPortRule(protocol string, fromPort, toPort int64, sources []string) portRule {
+	r := portRule{protocol: normalizeProtocol(protocol), sources: sources, allPorts: true}
+	if ports, ok := securityGroupRulePorts(protocol, fromPort, toPort); ok && !ports.all &&
+		(ports.from != 0 || ports.to != maxPort) {
+		r.allPorts = false
+		r.from, r.to = ports.from, ports.to
 	}
-	return outer.Contains(inner.IP)
+	return r
 }
 
-// anyCidrPublic reports whether any CIDR string in the list exposes the public
-// internet.
-func anyCidrPublic(cidrs []any) bool {
-	for _, c := range cidrs {
-		if s, ok := c.(string); ok && cidrIsPublic(s) {
-			return true
+// openPortGroups returns, for every port some rules open to the internet, the
+// indexes of the rules covering that port. Rules are judged together, not one
+// at a time: two rules on the same protocol and port, one for the lower and
+// one for the upper half of a range, admit the internet between them.
+//
+// For each protocol, the candidate ports are the first port of every rule's
+// range. The rules covering any port are the same as or a subset of those
+// covering the nearest candidate at or below it, so checking candidates is
+// enough. A port is open when the sources of every rule covering it, taken
+// together, admit the internet as netx judges them. Identical groups are
+// reported once.
+func openPortGroups(rules []portRule) [][]int {
+	protocols := []string{protocolAll}
+	for _, r := range rules {
+		if r.protocol != protocolAll && !slices.Contains(protocols, r.protocol) {
+			protocols = append(protocols, r.protocol)
 		}
 	}
-	return false
+	var groups [][]int
+	for _, proto := range protocols {
+		var candidates []int
+		for i, r := range rules {
+			if r.protocol == protocolAll || r.protocol == proto {
+				candidates = append(candidates, i)
+			}
+		}
+		// -1 stands for a port only all-ports rules cover.
+		ports := []int64{-1}
+		for _, i := range candidates {
+			if !rules[i].allPorts {
+				ports = append(ports, rules[i].from)
+			}
+		}
+		for _, port := range ports {
+			var members []int
+			var sources []string
+			for _, i := range candidates {
+				r := rules[i]
+				if r.allPorts || (port >= r.from && port <= r.to) {
+					members = append(members, i)
+					sources = append(sources, r.sources...)
+				}
+			}
+			if len(members) == 0 || !netx.CoversInternet(sources...) {
+				continue
+			}
+			if !slices.ContainsFunc(groups, func(g []int) bool { return slices.Equal(g, members) }) {
+				groups = append(groups, members)
+			}
+		}
+	}
+	return groups
+}
+
+// openRulesByPort returns the indexes of the rules that take part in some
+// port's opening (openPortGroups), in ascending order.
+func openRulesByPort(rules []portRule) []int {
+	res := []int{}
+	for _, g := range openPortGroups(rules) {
+		for _, i := range g {
+			if !slices.Contains(res, i) {
+				res = append(res, i)
+			}
+		}
+	}
+	slices.Sort(res)
+	return res
+}
+
+// pairedSources returns, for each rule, the sources to pair with the network
+// ACL: for every port the rules open together (openPortGroups), the ranges
+// internetSources selects from the union of the covering rules' ranges,
+// attributed to the rules they came from. A rule that takes part in no open
+// port, or whose ranges are not selected, gets none.
+func pairedSources(rules []portRule) [][]string {
+	res := make([][]string, len(rules))
+	for _, group := range openPortGroups(rules) {
+		var union []string
+		for _, i := range group {
+			union = append(union, rules[i].sources...)
+		}
+		selected := internetSources(union)
+		for _, i := range group {
+			for _, s := range rules[i].sources {
+				if slices.Contains(selected, s) && !slices.Contains(res[i], s) {
+					res[i] = append(res[i], s)
+				}
+			}
+		}
+	}
+	return res
+}
+
+// internetSources returns the source ranges that carry the internet exposure
+// of a set of ranges judged together (one open port's rules), for pairing each
+// with the network ACL. It returns nothing unless their union admits the
+// internet as netx judges it.
+//
+// For each address family whose ranges admit the internet, it returns the
+// ranges that admit the internet on their own, so a private range listed beside
+// 0.0.0.0/0 is not paired. When no range of that family does on its own (many
+// narrower ranges that only add up), it returns every range of the family.
+// Entries that do not parse as a prefix are left out.
+func internetSources(sources []string) []string {
+	set, _ := netx.ParseAddressSet(sources, netx.ParseOptions{})
+	res := []string{}
+	seen := map[string]bool{}
+	for _, v4 := range []bool{true, false} {
+		if v4 && !set.AdmitsInternetIPv4() || !v4 && !set.AdmitsInternetIPv6() {
+			continue
+		}
+		var family, wide []string
+		for _, s := range sources {
+			p, err := netip.ParsePrefix(strings.TrimSpace(s))
+			if err != nil || p.Addr().Is4() != v4 || seen[s] {
+				continue
+			}
+			seen[s] = true
+			family = append(family, s)
+			if netx.CoversInternet(s) {
+				wide = append(wide, s)
+			}
+		}
+		if len(wide) > 0 {
+			res = append(res, wide...)
+		} else {
+			res = append(res, family...)
+		}
+	}
+	return res
 }

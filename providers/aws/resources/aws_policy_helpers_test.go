@@ -112,13 +112,6 @@ func TestConditionDeniesInsecureTransport(t *testing.T) {
 	}
 }
 
-func TestCidrEntryIsPublic(t *testing.T) {
-	assert.True(t, cidrEntryIsPublic("0.0.0.0/0", ""))
-	assert.True(t, cidrEntryIsPublic("", "::/0"))
-	assert.False(t, cidrEntryIsPublic("10.0.0.0/8", ""))
-	assert.False(t, cidrEntryIsPublic("", "2001:db8::/32"))
-}
-
 func TestIsCredentialReportPlaceholder(t *testing.T) {
 	for _, v := range []string{"", "N/A", "no_information", "not_supported"} {
 		assert.True(t, isCredentialReportPlaceholder(v), v)

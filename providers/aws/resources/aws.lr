@@ -7976,8 +7976,17 @@ private aws.network.exposure @defaults("internetReachable publiclyAccessible") {
   // Whether the resource is configured for public access (a publicly-accessible flag or an internet-facing scheme)
   publiclyAccessible bool
   // Whether an attached security group permits inbound traffic from the internet
+  //
+  // The ingress rules of all attached groups are judged together per protocol
+  // and port: a port is open when the ranges of the rules covering it, with
+  // the entries of the prefix lists they reference, taken together, admit the
+  // internet (`0.0.0.0/0`, `::/0`, or ranges as wide, such as `0.0.0.0/1` in
+  // one rule plus `128.0.0.0/1` in another).
   securityGroupAllowsIngress bool
   // Security group ingress rules that open the resource to the internet, including their port ranges
+  //
+  // Every rule whose ranges are part of an open port's union, as judged for
+  // `securityGroupAllowsIngress`.
   openIngressRules []aws.ec2.securitygroup.ippermission
 }
 
@@ -21126,10 +21135,10 @@ private aws.ec2.networkacl.entry @defaults("id egress ruleAction cidrBlock portR
   cidrBlock string
   // IPv6 CIDR block for the ACL entry
   ipv6CidrBlock string
-  // Whether the entry opens traffic to the entire internet
+  // Whether the entry opens traffic to the internet
   //
-  // True when the entry matches every IPv4 address (`0.0.0.0/0`) or every IPv6
-  // address (`::/0`).
+  // True when the entry's range admits the internet: `0.0.0.0/0`, `::/0`, or a
+  // range as wide, such as `0.0.0.0/1`. A single public `/8` is not as wide.
   isPublic() bool
   // Whether an earlier entry makes this one unreachable
   //
@@ -21217,10 +21226,10 @@ private aws.ec2.secondaryNetworkAcl.entry @defaults("direction ruleNumber action
   //
   // Null for rules that are not for ICMP or ICMPv6.
   icmpCode int
-  // Whether the rule matches traffic from or to the entire internet
+  // Whether the rule matches traffic from or to the internet
   //
-  // True when the rule matches every IPv4 address (`0.0.0.0/0`) or every IPv6
-  // address (`::/0`).
+  // True when the rule's range admits the internet: `0.0.0.0/0`, `::/0`, or a
+  // range as wide, such as `0.0.0.0/1`. A single public `/8` is not as wide.
   isPublic() bool
 }
 
@@ -23259,7 +23268,9 @@ private aws.ec2.instance.exposure @defaults("internetReachable hasPublicIp inPub
   // Whether an attached security group permits inbound traffic from the internet
   //
   // An independent signal on any port. It is not compared with the network
-  // ACL; internetReachable is.
+  // ACL; internetReachable is. The ingress rules of all attached groups are
+  // judged together per protocol and port, so rules for `0.0.0.0/1` and
+  // `128.0.0.0/1` on the same port open it.
   securityGroupAllowsIngress bool
   // Whether the subnet's network ACL permits inbound traffic from the internet
   //
@@ -23332,7 +23343,13 @@ private aws.ec2.securitygroup @defaults("id name region vpc.id") {
   ipPermissions() []aws.ec2.securitygroup.ippermission
   // IP permissions (egress) for the security group
   ipPermissionsEgress() []aws.ec2.securitygroup.ippermission
-  // Whether any egress rule permits outbound traffic to the internet (0.0.0.0/0 or ::/0)
+  // Whether any egress rule permits outbound traffic to the internet
+  //
+  // The egress rules are judged together per protocol and port: true when the
+  // destination ranges of the rules covering some port, including the entries
+  // of the managed prefix lists they reference, together admit the internet
+  // (`0.0.0.0/0`, `::/0`, or ranges as wide, such as `0.0.0.0/1` in one rule
+  // plus `128.0.0.0/1` in another).
   allowsUnrestrictedEgress() bool
   // Region associated with the security group
   region string
@@ -23401,10 +23418,12 @@ private aws.ec2.securitygroup.ippermission @defaults("id toPort fromPort ipProto
   // shows which groups can reach a group without any address appearing in the
   // rule.
   peers []aws.ec2.securitygroup.ippermission.peer
-  // Whether the rule allows traffic from the entire internet
+  // Whether the rule allows traffic from the internet
   //
-  // True when the IPv4 ranges include `0.0.0.0/0` or the IPv6 ranges include
-  // `::/0`.
+  // True when the rule's IPv4 ranges, IPv6 ranges and the entries of the managed
+  // prefix lists it references, taken together, admit the internet:
+  // `0.0.0.0/0`, `::/0`, or ranges as wide, such as `0.0.0.0/1` plus
+  // `128.0.0.0/1`. A single public `/8` is not as wide.
   includesPublicSource() bool
   // Whether the rule admits every TCP and UDP port
   //
@@ -24110,14 +24129,14 @@ aws.eks.cluster @defaults("arn version status") {
   // Internet exposure of the Kubernetes API server endpoint
   //
   // `publiclyAccessible` is the public-endpoint setting. `internetReachable` is
-  // true when the public endpoint is enabled and `publicAccessCidrs` admits any
-  // internet source: its IPv4 entries together cover 0.0.0.0/0, or its IPv6
-  // entries together cover ::/0, including split ranges such as two /1s. A
-  // broad prefix that leaves any address out, such as a /8, is not reported as
-  // internet reachable; read `publicAccessCidrs` for those. An entry that does
-  // not parse counts as open. Security groups apply only to the private
-  // endpoint, so `securityGroupAllowsIngress` and `openIngressRules` describe
-  // the additional security groups without changing the verdict.
+  // true when the public endpoint is enabled and the entries of
+  // `publicAccessCidrs`, taken together, admit the internet: 0.0.0.0/0, ::/0,
+  // or ranges as wide, such as 0.0.0.0/1. A single public /8 is not as wide and
+  // is not reported as internet reachable; read `publicAccessCidrs` for those.
+  // An entry that does not parse counts as open. Security groups apply only to
+  // the private endpoint, so `securityGroupAllowsIngress` and
+  // `openIngressRules` describe the additional security groups without changing
+  // the verdict.
   exposure() aws.network.exposure
   // List of EKS access entries for RBAC
   accessEntries() []aws.eks.accessEntry
@@ -31081,8 +31100,8 @@ private aws.lightsail.instance @defaults("name arn state") {
   // Inbound firewall governing the instance. Each rule exposes the port range
   // it opens (`fromPort` to `toPort`), the `protocol`, the source ranges
   // (`cidrs`, `ipv6Cidrs`), and a `publicAccess` predicate that is true when
-  // the rule admits any address (`0.0.0.0/0` or `::/0`), marking the port range
-  // as reachable from the public internet.
+  // the source ranges together admit the internet, marking the port range as
+  // reachable from the public internet.
   inboundRules() []aws.lightsail.instance.inboundRule
   // Open ports on the instance with access policies
   //
@@ -31117,8 +31136,8 @@ private aws.lightsail.instance @defaults("name arn state") {
 // Single inbound networking rule on the instance: the port range it opens
 // (`fromPort` to `toPort`), the `protocol` (tcp, udp, icmp, icmpv6, or all),
 // and the source ranges (`cidrs`, `ipv6Cidrs`). The `publicAccess` predicate
-// is true when the rule admits any source address (`0.0.0.0/0` or `::/0`),
-// marking the port range as reachable from the public internet.
+// is true when the source ranges together admit the internet, marking the port
+// range as reachable from the public internet.
 private aws.lightsail.instance.inboundRule @defaults("fromPort toPort protocol publicAccess") {
   // Lowest port in the range the rule opens
   fromPort int
@@ -31130,7 +31149,11 @@ private aws.lightsail.instance.inboundRule @defaults("fromPort toPort protocol p
   cidrs []string
   // IPv6 source ranges the rule admits, in CIDR notation
   ipv6Cidrs []string
-  // Whether the rule admits any source address (0.0.0.0/0 or ::/0)
+  // Whether the rule admits the internet
+  //
+  // True when `cidrs` and `ipv6Cidrs`, taken together, admit the internet:
+  // `0.0.0.0/0`, `::/0`, or ranges as wide, such as `0.0.0.0/1` plus
+  // `128.0.0.0/1`. A single public `/8` is not as wide.
   publicAccess bool
 }
 
