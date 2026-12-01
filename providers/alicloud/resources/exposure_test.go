@@ -10,49 +10,39 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
-func TestEcsInstanceInternetExposed(t *testing.T) {
-	t.Run("directly-assigned public IP is exposed", func(t *testing.T) {
-		i := &mqlAlicloudEcsInstance{
-			PublicIpAddresses: plugin.TValue[[]any]{Data: []any{"1.2.3.4"}, State: plugin.StateIsSet},
-			EipAddress:        plugin.TValue[string]{Data: "", State: plugin.StateIsSet},
-		}
-		got, err := i.internetExposed()
-		assert.NoError(t, err)
-		assert.True(t, got)
-	})
-
-	t.Run("associated elastic IP is exposed", func(t *testing.T) {
-		i := &mqlAlicloudEcsInstance{
-			PublicIpAddresses: plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet},
-			EipAddress:        plugin.TValue[string]{Data: "47.98.1.2", State: plugin.StateIsSet},
-		}
-		got, err := i.internetExposed()
-		assert.NoError(t, err)
-		assert.True(t, got)
-	})
-
-	t.Run("no public IP and no EIP is not exposed", func(t *testing.T) {
-		i := &mqlAlicloudEcsInstance{
-			PublicIpAddresses: plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet},
-			EipAddress:        plugin.TValue[string]{Data: "", State: plugin.StateIsSet},
-		}
-		got, err := i.internetExposed()
-		assert.NoError(t, err)
-		assert.False(t, got)
-	})
-
-	t.Run("whitespace-only EIP is not exposed", func(t *testing.T) {
-		i := &mqlAlicloudEcsInstance{
-			PublicIpAddresses: plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet},
-			EipAddress:        plugin.TValue[string]{Data: "  ", State: plugin.StateIsSet},
-		}
-		got, err := i.internetExposed()
-		assert.NoError(t, err)
-		assert.False(t, got)
-	})
+// TestEcsInstancePublicNetworkAccess also checks that the deprecated
+// internetExposed answers the same as publicNetworkAccess.
+func TestEcsInstancePublicNetworkAccess(t *testing.T) {
+	cases := []struct {
+		name      string
+		publicIps []any
+		eip       string
+		want      bool
+	}{
+		{"directly-assigned public IP", []any{"1.2.3.4"}, "", true},
+		{"associated elastic IP", []any{}, "47.98.1.2", true},
+		{"no public IP and no EIP", []any{}, "", false},
+		{"whitespace-only EIP", []any{}, "  ", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			i := &mqlAlicloudEcsInstance{
+				PublicIpAddresses: plugin.TValue[[]any]{Data: c.publicIps, State: plugin.StateIsSet},
+				EipAddress:        plugin.TValue[string]{Data: c.eip, State: plugin.StateIsSet},
+			}
+			got, err := i.publicNetworkAccess()
+			assert.NoError(t, err)
+			assert.Equal(t, c.want, got)
+			old, err := i.internetExposed()
+			assert.NoError(t, err)
+			assert.Equal(t, got, old, "internetExposed must match publicNetworkAccess")
+		})
+	}
 }
 
-func TestSlbLoadBalancerInternetFacing(t *testing.T) {
+// TestLoadBalancerPublicNetworkAccess covers CLB, ALB and NLB, and checks that
+// the deprecated internetFacing answers the same as publicNetworkAccess.
+func TestLoadBalancerPublicNetworkAccess(t *testing.T) {
 	cases := map[string]bool{
 		"internet": true,
 		"Internet": true,
@@ -60,12 +50,31 @@ func TestSlbLoadBalancerInternetFacing(t *testing.T) {
 		"":         false,
 	}
 	for addressType, want := range cases {
-		lb := &mqlAlicloudSlbLoadBalancer{
-			AddressType: plugin.TValue[string]{Data: addressType, State: plugin.StateIsSet},
-		}
-		got, err := lb.internetFacing()
+		addr := plugin.TValue[string]{Data: addressType, State: plugin.StateIsSet}
+
+		slb := &mqlAlicloudSlbLoadBalancer{AddressType: addr}
+		got, err := slb.publicNetworkAccess()
 		assert.NoError(t, err)
-		assert.Equalf(t, want, got, "addressType=%q", addressType)
+		assert.Equalf(t, want, got, "slb addressType=%q", addressType)
+		old, err := slb.internetFacing()
+		assert.NoError(t, err)
+		assert.Equalf(t, got, old, "slb internetFacing addressType=%q", addressType)
+
+		alb := &mqlAlicloudAlbLoadBalancer{AddressType: addr}
+		got, err = alb.publicNetworkAccess()
+		assert.NoError(t, err)
+		assert.Equalf(t, want, got, "alb addressType=%q", addressType)
+		old, err = alb.internetFacing()
+		assert.NoError(t, err)
+		assert.Equalf(t, got, old, "alb internetFacing addressType=%q", addressType)
+
+		nlb := &mqlAlicloudNlbLoadBalancer{AddressType: addr}
+		got, err = nlb.publicNetworkAccess()
+		assert.NoError(t, err)
+		assert.Equalf(t, want, got, "nlb addressType=%q", addressType)
+		old, err = nlb.internetFacing()
+		assert.NoError(t, err)
+		assert.Equalf(t, got, old, "nlb internetFacing addressType=%q", addressType)
 	}
 }
 

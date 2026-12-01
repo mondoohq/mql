@@ -1773,6 +1773,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.ecs.instance.internetExposed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudEcsInstance).GetInternetExposed()).ToDataRes(types.Bool)
 	},
+	"alicloud.ecs.instance.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsInstance).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
 	"alicloud.ecs.instance.ramRole": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudEcsInstance).GetRamRole()).ToDataRes(types.Resource("alicloud.ram.role"))
 	},
@@ -3611,6 +3614,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.slb.loadBalancer.internetFacing": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudSlbLoadBalancer).GetInternetFacing()).ToDataRes(types.Bool)
+	},
+	"alicloud.slb.loadBalancer.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSlbLoadBalancer).GetPublicNetworkAccess()).ToDataRes(types.Bool)
 	},
 	"alicloud.slb.loadBalancer.internetReachable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudSlbLoadBalancer).GetInternetReachable()).ToDataRes(types.Bool)
@@ -5637,6 +5643,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.cs.cluster.apiServerInternetExposed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudCsCluster).GetApiServerInternetExposed()).ToDataRes(types.Bool)
 	},
+	"alicloud.cs.cluster.apiServerPublicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudCsCluster).GetApiServerPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
 	"alicloud.cs.cluster.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudCsCluster).GetCreated()).ToDataRes(types.Time)
 	},
@@ -5994,6 +6003,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.alb.loadBalancer.internetFacing": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAlbLoadBalancer).GetInternetFacing()).ToDataRes(types.Bool)
 	},
+	"alicloud.alb.loadBalancer.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudAlbLoadBalancer).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
 	"alicloud.alb.loadBalancer.vpc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudAlbLoadBalancer).GetVpc()).ToDataRes(types.Resource("alicloud.vpc.network"))
 	},
@@ -6248,6 +6260,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.nlb.loadBalancer.internetFacing": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudNlbLoadBalancer).GetInternetFacing()).ToDataRes(types.Bool)
+	},
+	"alicloud.nlb.loadBalancer.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudNlbLoadBalancer).GetPublicNetworkAccess()).ToDataRes(types.Bool)
 	},
 	"alicloud.nlb.loadBalancer.vpc": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudNlbLoadBalancer).GetVpc()).ToDataRes(types.Resource("alicloud.vpc.network"))
@@ -10633,6 +10648,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudEcsInstance).InternetExposed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"alicloud.ecs.instance.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsInstance).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"alicloud.ecs.instance.ramRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudEcsInstance).RamRole, ok = plugin.RawToTValue[*mqlAlicloudRamRole](v.Value, v.Error)
 		return
@@ -13219,6 +13238,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.slb.loadBalancer.internetFacing": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudSlbLoadBalancer).InternetFacing, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.slb.loadBalancer.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSlbLoadBalancer).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"alicloud.slb.loadBalancer.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -16101,6 +16124,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudCsCluster).ApiServerInternetExposed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"alicloud.cs.cluster.apiServerPublicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudCsCluster).ApiServerPublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"alicloud.cs.cluster.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudCsCluster).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -16601,6 +16628,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudAlbLoadBalancer).InternetFacing, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"alicloud.alb.loadBalancer.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudAlbLoadBalancer).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"alicloud.alb.loadBalancer.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudAlbLoadBalancer).Vpc, ok = plugin.RawToTValue[*mqlAlicloudVpcNetwork](v.Value, v.Error)
 		return
@@ -16963,6 +16994,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.nlb.loadBalancer.internetFacing": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudNlbLoadBalancer).InternetFacing, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.nlb.loadBalancer.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudNlbLoadBalancer).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"alicloud.nlb.loadBalancer.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -23959,6 +23994,7 @@ type mqlAlicloudEcsInstance struct {
 	Tags                    plugin.TValue[map[string]any]
 	SecurityGroups          plugin.TValue[[]any]
 	InternetExposed         plugin.TValue[bool]
+	PublicNetworkAccess     plugin.TValue[bool]
 	RamRole                 plugin.TValue[*mqlAlicloudRamRole]
 	MetadataEndpointEnabled plugin.TValue[bool]
 	MetadataHttpTokens      plugin.TValue[string]
@@ -24274,6 +24310,12 @@ func (c *mqlAlicloudEcsInstance) GetSecurityGroups() *plugin.TValue[[]any] {
 func (c *mqlAlicloudEcsInstance) GetInternetExposed() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.InternetExposed, func() (bool, error) {
 		return c.internetExposed()
+	})
+}
+
+func (c *mqlAlicloudEcsInstance) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
 	})
 }
 
@@ -29749,6 +29791,7 @@ type mqlAlicloudSlbLoadBalancer struct {
 	Backends                     plugin.TValue[[]any]
 	VServerGroups                plugin.TValue[[]any]
 	InternetFacing               plugin.TValue[bool]
+	PublicNetworkAccess          plugin.TValue[bool]
 	InternetReachable            plugin.TValue[bool]
 }
 
@@ -29978,6 +30021,12 @@ func (c *mqlAlicloudSlbLoadBalancer) GetVServerGroups() *plugin.TValue[[]any] {
 func (c *mqlAlicloudSlbLoadBalancer) GetInternetFacing() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.InternetFacing, func() (bool, error) {
 		return c.internetFacing()
+	})
+}
+
+func (c *mqlAlicloudSlbLoadBalancer) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
 	})
 }
 
@@ -36498,54 +36547,55 @@ type mqlAlicloudCsCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAlicloudCsClusterInternal
-	RegionId                  plugin.TValue[string]
-	ClusterId                 plugin.TValue[string]
-	Name                      plugin.TValue[string]
-	ClusterType               plugin.TValue[string]
-	Profile                   plugin.TValue[string]
-	ClusterSpec               plugin.TValue[string]
-	State                     plugin.TValue[string]
-	CurrentVersion            plugin.TValue[string]
-	InitVersion               plugin.TValue[string]
-	NextVersion               plugin.TValue[string]
-	ContainerCidr             plugin.TValue[string]
-	ServiceCidr               plugin.TValue[string]
-	SubnetCidr                plugin.TValue[string]
-	IpStack                   plugin.TValue[string]
-	ProxyMode                 plugin.TValue[string]
-	NetworkMode               plugin.TValue[string]
-	ClusterDomain             plugin.TValue[string]
-	PrivateZone               plugin.TValue[bool]
-	DeletionProtection        plugin.TValue[bool]
-	Size                      plugin.TValue[int64]
-	ResourceGroupId           plugin.TValue[string]
-	ResourceGroup             plugin.TValue[*mqlAlicloudResourceManagerResourceGroup]
-	ZoneId                    plugin.TValue[string]
-	Timezone                  plugin.TValue[string]
-	ApiServerPublicEndpoint   plugin.TValue[string]
-	ApiServerIntranetEndpoint plugin.TValue[string]
-	ApiServerInternetExposed  plugin.TValue[bool]
-	Created                   plugin.TValue[*time.Time]
-	Updated                   plugin.TValue[*time.Time]
-	Tags                      plugin.TValue[map[string]any]
-	MaintenanceWindow         plugin.TValue[any]
-	MaintenanceExclusions     plugin.TValue[[]any]
-	Vpc                       plugin.TValue[*mqlAlicloudVpcNetwork]
-	Vswitches                 plugin.TValue[[]any]
-	SecurityGroup             plugin.TValue[*mqlAlicloudEcsSecuritygroup]
-	WorkerRamRole             plugin.TValue[*mqlAlicloudRamRole]
-	RrsaEnabled               plugin.TValue[bool]
-	OidcIssuerUrl             plugin.TValue[string]
-	AuditLogEnabled           plugin.TValue[bool]
-	ApiServerAuditEnabled     plugin.TValue[bool]
-	ApiServerAuditLogProject  plugin.TValue[*mqlAlicloudLogProject]
-	ControlPlaneLogComponents plugin.TValue[[]any]
-	ControlPlaneLogTtl        plugin.TValue[int64]
-	ControlPlaneLogProject    plugin.TValue[*mqlAlicloudLogProject]
-	NodePools                 plugin.TValue[[]any]
-	Addons                    plugin.TValue[[]any]
-	Grants                    plugin.TValue[[]any]
-	Checks                    plugin.TValue[[]any]
+	RegionId                     plugin.TValue[string]
+	ClusterId                    plugin.TValue[string]
+	Name                         plugin.TValue[string]
+	ClusterType                  plugin.TValue[string]
+	Profile                      plugin.TValue[string]
+	ClusterSpec                  plugin.TValue[string]
+	State                        plugin.TValue[string]
+	CurrentVersion               plugin.TValue[string]
+	InitVersion                  plugin.TValue[string]
+	NextVersion                  plugin.TValue[string]
+	ContainerCidr                plugin.TValue[string]
+	ServiceCidr                  plugin.TValue[string]
+	SubnetCidr                   plugin.TValue[string]
+	IpStack                      plugin.TValue[string]
+	ProxyMode                    plugin.TValue[string]
+	NetworkMode                  plugin.TValue[string]
+	ClusterDomain                plugin.TValue[string]
+	PrivateZone                  plugin.TValue[bool]
+	DeletionProtection           plugin.TValue[bool]
+	Size                         plugin.TValue[int64]
+	ResourceGroupId              plugin.TValue[string]
+	ResourceGroup                plugin.TValue[*mqlAlicloudResourceManagerResourceGroup]
+	ZoneId                       plugin.TValue[string]
+	Timezone                     plugin.TValue[string]
+	ApiServerPublicEndpoint      plugin.TValue[string]
+	ApiServerIntranetEndpoint    plugin.TValue[string]
+	ApiServerInternetExposed     plugin.TValue[bool]
+	ApiServerPublicNetworkAccess plugin.TValue[bool]
+	Created                      plugin.TValue[*time.Time]
+	Updated                      plugin.TValue[*time.Time]
+	Tags                         plugin.TValue[map[string]any]
+	MaintenanceWindow            plugin.TValue[any]
+	MaintenanceExclusions        plugin.TValue[[]any]
+	Vpc                          plugin.TValue[*mqlAlicloudVpcNetwork]
+	Vswitches                    plugin.TValue[[]any]
+	SecurityGroup                plugin.TValue[*mqlAlicloudEcsSecuritygroup]
+	WorkerRamRole                plugin.TValue[*mqlAlicloudRamRole]
+	RrsaEnabled                  plugin.TValue[bool]
+	OidcIssuerUrl                plugin.TValue[string]
+	AuditLogEnabled              plugin.TValue[bool]
+	ApiServerAuditEnabled        plugin.TValue[bool]
+	ApiServerAuditLogProject     plugin.TValue[*mqlAlicloudLogProject]
+	ControlPlaneLogComponents    plugin.TValue[[]any]
+	ControlPlaneLogTtl           plugin.TValue[int64]
+	ControlPlaneLogProject       plugin.TValue[*mqlAlicloudLogProject]
+	NodePools                    plugin.TValue[[]any]
+	Addons                       plugin.TValue[[]any]
+	Grants                       plugin.TValue[[]any]
+	Checks                       plugin.TValue[[]any]
 }
 
 // createAlicloudCsCluster creates a new instance of this resource
@@ -36703,6 +36753,10 @@ func (c *mqlAlicloudCsCluster) GetApiServerIntranetEndpoint() *plugin.TValue[str
 
 func (c *mqlAlicloudCsCluster) GetApiServerInternetExposed() *plugin.TValue[bool] {
 	return &c.ApiServerInternetExposed
+}
+
+func (c *mqlAlicloudCsCluster) GetApiServerPublicNetworkAccess() *plugin.TValue[bool] {
+	return &c.ApiServerPublicNetworkAccess
 }
 
 func (c *mqlAlicloudCsCluster) GetCreated() *plugin.TValue[*time.Time] {
@@ -37685,6 +37739,7 @@ type mqlAlicloudAlbLoadBalancer struct {
 	AccessLoggingEnabled         plugin.TValue[bool]
 	Tags                         plugin.TValue[map[string]any]
 	InternetFacing               plugin.TValue[bool]
+	PublicNetworkAccess          plugin.TValue[bool]
 	Vpc                          plugin.TValue[*mqlAlicloudVpcNetwork]
 	SecurityGroups               plugin.TValue[[]any]
 	Vswitches                    plugin.TValue[[]any]
@@ -37821,6 +37876,12 @@ func (c *mqlAlicloudAlbLoadBalancer) GetTags() *plugin.TValue[map[string]any] {
 func (c *mqlAlicloudAlbLoadBalancer) GetInternetFacing() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.InternetFacing, func() (bool, error) {
 		return c.internetFacing()
+	})
+}
+
+func (c *mqlAlicloudAlbLoadBalancer) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
 	})
 }
 
@@ -38595,6 +38656,7 @@ type mqlAlicloudNlbLoadBalancer struct {
 	ModificationProtectionStatus plugin.TValue[string]
 	Tags                         plugin.TValue[map[string]any]
 	InternetFacing               plugin.TValue[bool]
+	PublicNetworkAccess          plugin.TValue[bool]
 	Vpc                          plugin.TValue[*mqlAlicloudVpcNetwork]
 	SecurityGroups               plugin.TValue[[]any]
 	Vswitches                    plugin.TValue[[]any]
@@ -38725,6 +38787,12 @@ func (c *mqlAlicloudNlbLoadBalancer) GetTags() *plugin.TValue[map[string]any] {
 func (c *mqlAlicloudNlbLoadBalancer) GetInternetFacing() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.InternetFacing, func() (bool, error) {
 		return c.internetFacing()
+	})
+}
+
+func (c *mqlAlicloudNlbLoadBalancer) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
 	})
 }
 

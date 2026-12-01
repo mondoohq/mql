@@ -182,6 +182,7 @@ alicloud.alb.loadBalancer.listeners 13.0.1
 alicloud.alb.loadBalancer.loadBalancerId 13.0.1
 alicloud.alb.loadBalancer.modificationProtectionStatus 13.0.1
 alicloud.alb.loadBalancer.name 13.0.1
+alicloud.alb.loadBalancer.publicNetworkAccess 14.8.1
 alicloud.alb.loadBalancer.regionId 13.0.1
 alicloud.alb.loadBalancer.resourceGroup 13.3.2
 alicloud.alb.loadBalancer.resourceGroupId 13.0.1
@@ -701,6 +702,7 @@ alicloud.cs.cluster.apiServerAuditLogProject 13.5.1
 alicloud.cs.cluster.apiServerInternetExposed 13.0.1
 alicloud.cs.cluster.apiServerIntranetEndpoint 13.0.1
 alicloud.cs.cluster.apiServerPublicEndpoint 13.0.1
+alicloud.cs.cluster.apiServerPublicNetworkAccess 14.8.1
 alicloud.cs.cluster.auditLogEnabled 13.0.1
 alicloud.cs.cluster.check 13.5.1
 alicloud.cs.cluster.check.checkId 13.5.1
@@ -939,6 +941,7 @@ alicloud.ecs.instance.osNameEn 13.0.0
 alicloud.ecs.instance.osType 13.0.0
 alicloud.ecs.instance.privateIpAddresses 13.0.0
 alicloud.ecs.instance.publicIpAddresses 13.0.0
+alicloud.ecs.instance.publicNetworkAccess 14.8.1
 alicloud.ecs.instance.ramRole 13.2.5
 alicloud.ecs.instance.regionId 13.0.0
 alicloud.ecs.instance.resourceGroup 13.3.2
@@ -1585,6 +1588,7 @@ alicloud.nlb.loadBalancer.listeners 13.0.1
 alicloud.nlb.loadBalancer.loadBalancerId 13.0.1
 alicloud.nlb.loadBalancer.modificationProtectionStatus 13.0.1
 alicloud.nlb.loadBalancer.name 13.0.1
+alicloud.nlb.loadBalancer.publicNetworkAccess 14.8.1
 alicloud.nlb.loadBalancer.regionId 13.0.1
 alicloud.nlb.loadBalancer.resourceGroup 13.3.2
 alicloud.nlb.loadBalancer.resourceGroupId 13.0.1
@@ -2516,6 +2520,7 @@ alicloud.slb.loadBalancer.modificationProtectionReason 13.0.0
 alicloud.slb.loadBalancer.modificationProtectionStatus 13.0.0
 alicloud.slb.loadBalancer.networkType 13.0.0
 alicloud.slb.loadBalancer.payType 13.0.0
+alicloud.slb.loadBalancer.publicNetworkAccess 14.8.1
 alicloud.slb.loadBalancer.regionId 13.0.0
 alicloud.slb.loadBalancer.resourceGroup 13.3.2
 alicloud.slb.loadBalancer.resourceGroupId 13.0.0

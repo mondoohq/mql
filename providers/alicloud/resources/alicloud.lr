@@ -918,12 +918,18 @@ alicloud.ecs.instance @defaults("instanceId instanceName status instanceType") {
   tags map[string]string
   // Security groups controlling the instance's traffic
   securityGroups() []alicloud.ecs.securitygroup
-  // Whether the instance is reachable from the internet
+  // Whether the instance has a public IP address
+  //
+  // Deprecated in favor of publicNetworkAccess, which returns the same value.
+  // It reports only that a public address is assigned, not whether security
+  // group rules admit the internet.
+  internetExposed() @maturity("deprecated") @replaced_by("alicloud.ecs.instance.publicNetworkAccess") bool
+  // Whether the instance has a public IP address
   //
   // True when the instance has a directly-assigned public IP address or an
-  // associated elastic IP address, indicating inbound reachability from the
-  // public internet before security-group rules are considered.
-  internetExposed() bool
+  // associated elastic IP address. Security group rules are not considered, so
+  // a true value does not mean the internet can reach the instance.
+  publicNetworkAccess() bool
   // Instance RAM role assumed by workloads on the instance
   //
   // The role whose temporary credentials the instance metadata service hands
@@ -3097,11 +3103,18 @@ alicloud.slb.loadBalancer {
   backends() []alicloud.slb.backendServer
   // vServer groups defined on the CLB instance
   vServerGroups() []alicloud.slb.vServerGroup
-  // Whether the load balancer is reachable from the internet
+  // Whether the load balancer has a public address
   //
-  // True when addressType is internet, meaning the CLB has a public IP address
-  // and forwards requests from the public internet to its backend servers.
-  internetFacing() bool
+  // Deprecated in favor of publicNetworkAccess, which returns the same value.
+  // It reports only the address type, not whether a listener admits the
+  // internet; that is internetReachable.
+  internetFacing() @maturity("deprecated") @replaced_by("alicloud.slb.loadBalancer.publicNetworkAccess") bool
+  // Whether the load balancer has a public address
+  //
+  // True when addressType is internet, meaning the CLB has a public IP address.
+  // Listener access control is not considered; internetReachable reports
+  // whether a listener admits the internet.
+  publicNetworkAccess() bool
   // Whether some listener of the load balancer accepts requests from the internet
   //
   // True when addressType is internet and a listener that is not stopped
@@ -5691,11 +5704,17 @@ alicloud.cs.cluster {
   apiServerPublicEndpoint string
   // Intranet (private) API server endpoint
   apiServerIntranetEndpoint string
-  // Whether the Kubernetes API server is reachable from the internet
+  // Whether the Kubernetes API server has a public endpoint
   //
-  // True when the cluster exposes a public API server endpoint. A publicly
-  // reachable API server broadens the attack surface of the control plane.
-  apiServerInternetExposed bool
+  // Deprecated in favor of apiServerPublicNetworkAccess, which returns the
+  // same value. It reports only that a public endpoint exists, not whether the
+  // internet can reach it.
+  apiServerInternetExposed @maturity("deprecated") @replaced_by("alicloud.cs.cluster.apiServerPublicNetworkAccess") bool
+  // Whether the Kubernetes API server has a public endpoint
+  //
+  // True when apiServerPublicEndpoint is set. A public API server endpoint
+  // broadens the attack surface of the control plane.
+  apiServerPublicNetworkAccess bool
   // Time the cluster was created
   created time
   // Time the cluster was last updated
@@ -6064,11 +6083,18 @@ alicloud.alb.loadBalancer {
   accessLoggingEnabled bool
   // Tags applied to the load balancer
   tags map[string]string
-  // Whether the load balancer serves traffic from the public internet
+  // Whether the load balancer has a public address
   //
-  // True when the address type is Internet. An internet-facing load balancer is
-  // reachable from outside the VPC.
-  internetFacing() bool
+  // Deprecated in favor of publicNetworkAccess, which returns the same value.
+  // It reports only the address type, not whether security groups or listener
+  // access control admit the internet.
+  internetFacing() @maturity("deprecated") @replaced_by("alicloud.alb.loadBalancer.publicNetworkAccess") bool
+  // Whether the load balancer has a public address
+  //
+  // True when the address type is Internet. Security groups and listener
+  // access control are not considered, so a true value does not mean the
+  // internet can reach the load balancer.
+  publicNetworkAccess() bool
   // VPC the load balancer runs in
   vpc() alicloud.vpc.network
   // Security groups applied to the load balancer
@@ -6326,11 +6352,18 @@ alicloud.nlb.loadBalancer {
   modificationProtectionStatus string
   // Tags applied to the load balancer
   tags map[string]string
-  // Whether the load balancer serves traffic from the public internet
+  // Whether the load balancer has a public address
   //
-  // True when the address type is Internet. An internet-facing load balancer is
-  // reachable from outside the VPC.
-  internetFacing() bool
+  // Deprecated in favor of publicNetworkAccess, which returns the same value.
+  // It reports only the address type, not whether security groups or listener
+  // access control admit the internet.
+  internetFacing() @maturity("deprecated") @replaced_by("alicloud.nlb.loadBalancer.publicNetworkAccess") bool
+  // Whether the load balancer has a public address
+  //
+  // True when the address type is Internet. Security groups and listener
+  // access control are not considered, so a true value does not mean the
+  // internet can reach the load balancer.
+  publicNetworkAccess() bool
   // VPC the load balancer runs in
   vpc() alicloud.vpc.network
   // Security groups applied to the load balancer
