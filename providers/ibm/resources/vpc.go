@@ -509,6 +509,10 @@ func newInboundPortRule(protocol string, portMin, portMax int64, source string) 
 	case "", "all", "any":
 		r.protocols = []string{protocolAll}
 	case "icmp_tcp_udp":
+		// Every port of ICMP, TCP and UDP. The API's
+		// SecurityGroupRuleProtocolIcmptcpudp model ("A rule allowing ICMP,
+		// TCP and UDP traffic", https://cloud.ibm.com/apidocs/vpc/latest#list-security-group-rules)
+		// carries no port_min or port_max, so any bounds passed in are ignored.
 		r.protocols = []string{"icmp", "tcp", "udp"}
 	default:
 		r.protocols = []string{p}
