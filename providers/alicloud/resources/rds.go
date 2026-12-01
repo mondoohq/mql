@@ -724,6 +724,59 @@ func (r *mqlAlicloudRdsInstance) securityIPList() ([]any, error) {
 	return res, nil
 }
 
+// rdsHasPublicEndpoint reports whether any of an instance's endpoints, as
+// DescribeDBInstanceNetInfo lists them, is a public one. The API reports the IP
+// type as Public for an internet-facing endpoint, and as Inner (classic
+// network) or Private (VPC) for internal ones.
+func rdsHasPublicEndpoint(infos []*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo) bool {
+	for _, info := range infos {
+		if info != nil && strings.EqualFold(strings.TrimSpace(tea.StringValue(info.IPType)), "Public") {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *mqlAlicloudRdsInstance) publicNetworkAccess() (bool, error) {
+	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
+	client, err := conn.RdsClient(r.region)
+	if err != nil {
+		return false, err
+	}
+	resp, err := client.DescribeDBInstanceNetInfo(&rdsclient.DescribeDBInstanceNetInfoRequest{
+		DBInstanceId: new(r.instanceId),
+	})
+	if err != nil {
+		return false, classifyAlicloudError(err, "rds:DescribeDBInstanceNetInfo")
+	}
+	if resp == nil || resp.Body == nil || resp.Body.DBInstanceNetInfos == nil {
+		r.PublicNetworkAccess.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return rdsHasPublicEndpoint(resp.Body.DBInstanceNetInfos.DBInstanceNetInfo), nil
+}
+
+// internetReachable combines the public endpoint with the IP whitelist. The
+// whitelist is read only when the instance has a public endpoint.
+func (r *mqlAlicloudRdsInstance) internetReachable() (bool, error) {
+	public := r.GetPublicNetworkAccess()
+	if public.Error != nil {
+		return false, public.Error
+	}
+	if public.IsNull() {
+		r.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	if !public.Data {
+		return false, nil
+	}
+	whitelist := r.GetSecurityIPList()
+	if whitelist.Error != nil {
+		return false, whitelist.Error
+	}
+	return whitelistAdmitsInternet(whitelistEntries(whitelist.Data)), nil
+}
+
 func (r *mqlAlicloudRdsInstance) vpc() (*mqlAlicloudVpcNetwork, error) {
 	if r.cacheVpcID == "" {
 		r.Vpc.State = plugin.StateIsSet | plugin.StateIsNull

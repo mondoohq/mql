@@ -1237,10 +1237,12 @@ alicloud.fc.function.functionName 13.0.1
 alicloud.fc.function.handler 13.0.1
 alicloud.fc.function.instanceConcurrency 13.0.1
 alicloud.fc.function.internetAccess 13.0.1
+alicloud.fc.function.internetReachable 14.7.1
 alicloud.fc.function.lastModifiedTime 13.0.1
 alicloud.fc.function.logProject 13.0.1
 alicloud.fc.function.logStore 13.0.1
 alicloud.fc.function.memorySize 13.0.1
+alicloud.fc.function.publicNetworkAccess 14.7.1
 alicloud.fc.function.regionId 13.0.1
 alicloud.fc.function.resourceGroup 13.3.2
 alicloud.fc.function.resourceGroupId 13.0.1
@@ -2160,6 +2162,7 @@ alicloud.rds.instance.greenInstanceName 13.4.1
 alicloud.rds.instance.highSpaceUsageProtection 14.3.1
 alicloud.rds.instance.immutableBackupEnabled 14.3.1
 alicloud.rds.instance.instanceNetworkType 13.0.0
+alicloud.rds.instance.internetReachable 14.7.1
 alicloud.rds.instance.localLogRetentionHours 14.3.1
 alicloud.rds.instance.lockMode 13.0.0
 alicloud.rds.instance.lockReason 13.0.0
@@ -2177,6 +2180,7 @@ alicloud.rds.instance.pitrRetentionDays 14.3.1
 alicloud.rds.instance.port 13.0.0
 alicloud.rds.instance.preferredBackupPeriod 14.3.1
 alicloud.rds.instance.preferredBackupTime 14.3.1
+alicloud.rds.instance.publicNetworkAccess 14.7.1
 alicloud.rds.instance.readOnlyStatus 13.4.1
 alicloud.rds.instance.regionId 13.0.0
 alicloud.rds.instance.releasedBackupKeepPolicy 14.3.1

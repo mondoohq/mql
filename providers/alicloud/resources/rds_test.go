@@ -398,3 +398,30 @@ func TestRdsBackupPolicyFromDecode(t *testing.T) {
 		assert.Empty(t, p.preferredBackupPeriod)
 	})
 }
+
+// TestRdsHasPublicEndpoint covers the endpoint classifier behind
+// publicNetworkAccess.
+func TestRdsHasPublicEndpoint(t *testing.T) {
+	info := func(ipType string) *rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo {
+		return &rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo{IPType: new(ipType)}
+	}
+	// Synthetic: IP types as the DescribeDBInstanceNetInfo reference lists them.
+	assert.True(t, rdsHasPublicEndpoint([]*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo{info("Private"), info("Public")}))
+	assert.True(t, rdsHasPublicEndpoint([]*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo{info("public")}))
+	assert.False(t, rdsHasPublicEndpoint([]*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo{info("Private"), info("Inner")}))
+	assert.False(t, rdsHasPublicEndpoint([]*rdsclient.DescribeDBInstanceNetInfoResponseBodyDBInstanceNetInfosDBInstanceNetInfo{nil, {}}))
+	assert.False(t, rdsHasPublicEndpoint(nil))
+}
+
+// TestRdsNetInfoDecode checks that the IP type survives decoding a
+// DescribeDBInstanceNetInfo response.
+func TestRdsNetInfoDecode(t *testing.T) {
+	// Synthetic: shape from the DescribeDBInstanceNetInfo API reference.
+	raw := `{"DBInstanceNetInfos":{"DBInstanceNetInfo":[
+		{"ConnectionString":"rm-x.mysql.rds.aliyuncs.com","IPType":"Private"},
+		{"ConnectionString":"rm-x.mysql.rds.aliyuncs.com","IPType":"Public","IPAddress":"203.0.113.10"}]}}`
+	var body rdsclient.DescribeDBInstanceNetInfoResponseBody
+	require.NoError(t, json.Unmarshal([]byte(raw), &body))
+	require.NotNil(t, body.DBInstanceNetInfos)
+	assert.True(t, rdsHasPublicEndpoint(body.DBInstanceNetInfos.DBInstanceNetInfo))
+}

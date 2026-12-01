@@ -3846,6 +3846,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.rds.instance.whitelistAllowsAllAddresses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRdsInstance).GetWhitelistAllowsAllAddresses()).ToDataRes(types.Bool)
 	},
+	"alicloud.rds.instance.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"alicloud.rds.instance.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetInternetReachable()).ToDataRes(types.Bool)
+	},
 	"alicloud.rds.instance.securityGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRdsInstance).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("alicloud.ecs.securitygroup")))
 	},
@@ -6485,6 +6491,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.fc.function.triggers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudFcFunction).GetTriggers()).ToDataRes(types.Array(types.Resource("alicloud.fc.trigger")))
+	},
+	"alicloud.fc.function.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudFcFunction).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"alicloud.fc.function.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudFcFunction).GetInternetReachable()).ToDataRes(types.Bool)
 	},
 	"alicloud.fc.trigger.regionId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudFcTrigger).GetRegionId()).ToDataRes(types.String)
@@ -13526,6 +13538,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudRdsInstance).WhitelistAllowsAllAddresses, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"alicloud.rds.instance.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"alicloud.rds.instance.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudRdsInstance).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -17272,6 +17292,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.fc.function.triggers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudFcFunction).Triggers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.fc.function.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudFcFunction).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.fc.function.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudFcFunction).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"alicloud.fc.trigger.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -30391,6 +30419,8 @@ type mqlAlicloudRdsInstance struct {
 	Parameters                   plugin.TValue[map[string]any]
 	SecurityIPList               plugin.TValue[[]any]
 	WhitelistAllowsAllAddresses  plugin.TValue[bool]
+	PublicNetworkAccess          plugin.TValue[bool]
+	InternetReachable            plugin.TValue[bool]
 	SecurityGroups               plugin.TValue[[]any]
 	BlueGreenDeploymentName      plugin.TValue[string]
 	BlueInstanceName             plugin.TValue[string]
@@ -30724,6 +30754,18 @@ func (c *mqlAlicloudRdsInstance) GetSecurityIPList() *plugin.TValue[[]any] {
 func (c *mqlAlicloudRdsInstance) GetWhitelistAllowsAllAddresses() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.WhitelistAllowsAllAddresses, func() (bool, error) {
 		return c.whitelistAllowsAllAddresses()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 
@@ -39242,6 +39284,8 @@ type mqlAlicloudFcFunction struct {
 	SecurityGroup        plugin.TValue[*mqlAlicloudEcsSecuritygroup]
 	LogProject           plugin.TValue[*mqlAlicloudLogProject]
 	Triggers             plugin.TValue[[]any]
+	PublicNetworkAccess  plugin.TValue[bool]
+	InternetReachable    plugin.TValue[bool]
 }
 
 // createAlicloudFcFunction creates a new instance of this resource
@@ -39486,6 +39530,18 @@ func (c *mqlAlicloudFcFunction) GetTriggers() *plugin.TValue[[]any] {
 		}
 
 		return c.triggers()
+	})
+}
+
+func (c *mqlAlicloudFcFunction) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
+	})
+}
+
+func (c *mqlAlicloudFcFunction) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 
