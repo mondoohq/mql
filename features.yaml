@@ -149,3 +149,8 @@ Features:
   idx: 27
   start: v14.x
   status: new
+- id: VMExecutor
+  desc: "Run compiled MQL on the vm (exec/vm) instead of the classic executor, for every query the vm takes; what it refuses runs on the classic executor as before. Same results by design, so this is for comparing the two on real scans before the vm becomes the default. MQL_EXEC=vm turns it on locally too."
+  idx: 28
+  start: v14.x
+  status: new

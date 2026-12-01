@@ -15,6 +15,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/exec/vm"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/mqlc"
 	"go.mondoo.com/mql/providers-sdk/v1/resources"
@@ -24,6 +25,9 @@ import (
 type executionManager struct {
 	schema  resources.ResourcesSchema
 	runtime llx.Runtime
+	// vm runs code on the vm (exec/vm) where it takes it; what it refuses
+	// runs on the classic executor.
+	vm bool
 	// runQueue is the channel the execution manager will read
 	// items that need to be run from
 	runQueue chan runQueueItem
@@ -50,10 +54,11 @@ type runQueueItem struct {
 }
 
 func newExecutionManager(schema resources.ResourcesSchema, runtime llx.Runtime, runQueue chan runQueueItem,
-	resultChan chan *llx.RawResult, timeout time.Duration,
+	resultChan chan *llx.RawResult, timeout time.Duration, useVM bool,
 ) *executionManager {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &executionManager{
+		vm:         useVM,
 		runQueue:   runQueue,
 		schema:     schema,
 		runtime:    runtime,
@@ -84,7 +89,7 @@ func (em *executionManager) Start() {
 			if r == nil {
 				return
 			}
-			err := reportPanic(current, r)
+			err := reportPanic(current, r, "")
 			select {
 			case em.errChan <- err:
 			default:
@@ -164,12 +169,26 @@ var reportedPanicSites sync.Map
 // called from the deferred function that recovered, so the stack still shows
 // the panic site. Only the first panic at a site is reported upstream and logs
 // its stack; later ones log the site and the query.
-func reportPanic(codeBundle *llx.CodeBundle, r any) error {
+//
+// executor is the executor the query ran on, "classic" or "vm", and empty
+// outside of a query. A builtin that panicked under the vm was caught where it
+// panicked and is handed on as a vm.BuiltinPanic, with its own site and stack.
+func reportPanic(codeBundle *llx.CodeBundle, r any, executor string) error {
 	var tags map[string]string
 	if codeBundle != nil {
 		tags = health.QueryPanicTags(codeBundle.CodeV2.GetId(), codeBundle.Source)
 	}
+	if executor != "" {
+		if tags == nil {
+			tags = map[string]string{}
+		}
+		tags[health.TagQueryExecutor] = executor
+	}
 	site := panicSite()
+	stack := debug.Stack()
+	if builtin, ok := r.(*vm.BuiltinPanic); ok {
+		r, site, stack = builtin.Value, builtin.Site, builtin.Stack
+	}
 	if _, seen := reportedPanicSites.LoadOrStore(site, struct{}{}); seen {
 		log.Error().
 			Str("site", site).
@@ -178,7 +197,6 @@ func reportPanic(codeBundle *llx.CodeBundle, r any) error {
 		return fmt.Errorf("panic during query execution: %v", r)
 	}
 
-	stack := debug.Stack()
 	health.ReportRecoveredPanic("mql", mql.Version, mql.Build, r, stack, tags)
 	log.Error().
 		Str("site", site).
@@ -298,13 +316,26 @@ func (em *executionManager) executeCodeBundle(codeBundle *llx.CodeBundle, props 
 		panicErr error
 	}
 	run := func() (out executionResult) {
+		executor := "classic"
 		defer func() {
 			if r := recover(); r != nil {
-				out.panicErr = reportPanic(codeBundle, r)
+				out.panicErr = reportPanic(codeBundle, r, executor)
 			}
 		}()
-		x, err := llx.NewExecutorV2WithSkew(codeBundle.CodeV2, runtime, props, sendResult,
-			skewPolicyFor(codeBundle, runtime))
+		skew := skewPolicyFor(codeBundle, runtime)
+		// On the vm, code it takes runs there and reports through the same
+		// callback. What it refuses runs below as always, and so does a bundle
+		// that asks for a newer provider than is loaded: what to make of that
+		// is the classic executor's to decide.
+		if em.vm && skew == nil {
+			executor = "vm"
+			if vm.Report(codeBundle.CodeV2, runtime, props, sendResult) {
+				wg.Wait()
+				return
+			}
+			executor = "classic"
+		}
+		x, err := llx.NewExecutorV2WithSkew(codeBundle.CodeV2, runtime, props, sendResult, skew)
 		if err != nil {
 			out.err = err
 			return
