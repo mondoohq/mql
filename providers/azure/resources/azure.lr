@@ -4827,10 +4827,12 @@ private azure.subscription.networkService.exposure {
   behindPublicLoadBalancer bool
   // Whether the effective NSG chain (NIC and subnet NSGs, resolved by priority) admits inbound traffic from any internet source
   //
-  // A resource whose network interfaces have no NSG attached at all admits
-  // every inbound flow, so this is true in that case. Check
-  // securityGroupsEvaluated before trusting a false: an unreadable effective
-  // rule set also yields false.
+  // A network interface with no NSG on itself or its subnet is decided by the
+  // SKU of its public path: a Basic public IP or load balancer passes every
+  // inbound flow, so this is true, while a Standard one blocks inbound traffic
+  // that no NSG allows, so it is false. Null when an effective rule set or a
+  // SKU that decides the answer could not be read; check
+  // securityGroupsEvaluated.
   securityGroupAllowsIngress bool
   // Whether Azure returned an authoritative effective rule set for every network interface
   //

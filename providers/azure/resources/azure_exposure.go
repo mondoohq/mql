@@ -305,6 +305,14 @@ func securityRuleAllowsInternetIngress(direction, access, sourcePrefix string, s
 	return prefixesCoverInternet(sourcePrefixes)
 }
 
+// securedByPerimeter reports a `publicNetworkAccess` of SecuredByPerimeter. A
+// network security perimeter then decides who gets in, and its access rules
+// replace the resource's own firewall, which is why every exposure verdict that
+// reads the resource's rules reports null for it instead of an answer.
+func securedByPerimeter(publicNetworkAccess string) bool {
+	return strings.EqualFold(strings.TrimSpace(publicNetworkAccess), "SecuredByPerimeter")
+}
+
 // publicNetworkAccessEnabled interprets the Azure `publicNetworkAccess` string,
 // which is "Enabled"/"Disabled" on most resources (and may be empty when the
 // API omits it). Empty is treated as enabled because Azure defaults public
@@ -788,6 +796,48 @@ func resolveExposureVerdicts(obs exposureObservations) exposureVerdicts {
 	}
 }
 
+// noNsgAdmitsInternet decides whether a network interface with no NSG on itself
+// or its subnet admits the internet, from the SKU names of the public IPs and
+// public load balancers that lead to it.
+//
+// A Basic SKU public IP or load balancer is open to inbound traffic by default,
+// so with no NSG nothing filters it. A Standard SKU one (and its successors,
+// such as StandardV2) is closed to inbound traffic unless an NSG allows it, so
+// with no NSG nothing gets through. A SKU that could not be read leaves the
+// answer unknown unless another path is already Basic. With no public path at
+// all the answer is a known false.
+func noNsgAdmitsInternet(skus []string) (admits bool, known bool) {
+	known = true
+	for _, sku := range skus {
+		switch {
+		case strings.EqualFold(strings.TrimSpace(sku), "Basic"):
+			return true, true
+		case strings.TrimSpace(sku) == "":
+			known = false
+		}
+	}
+	return false, known
+}
+
+// publicIpSkus returns the SKU name of each public IP address resource, with an
+// empty string for one whose SKU could not be read.
+func publicIpSkus(publicIps []any) []string {
+	skus := make([]string, 0, len(publicIps))
+	for _, raw := range publicIps {
+		ip, ok := raw.(*mqlAzureSubscriptionNetworkServiceIpAddress)
+		if !ok {
+			continue
+		}
+		sku := ip.GetSkuName()
+		if sku.Error != nil {
+			skus = append(skus, "")
+			continue
+		}
+		skus = append(skus, sku.Data)
+	}
+	return skus
+}
+
 // rawVerdict renders a verdict for CreateResource: a determined verdict is its
 // boolean, an undetermined one is null.
 func rawVerdict(v exposureVerdict) *llx.RawData {
@@ -819,8 +869,10 @@ func rawOpenIngressRules(openRules []any, nsgsEvaluated bool) *llx.RawData {
 // chain (the subnet-level NSG and the NIC-level NSG are evaluated in sequence),
 // so each NIC is evaluated per-NSG: the NIC admits internet ingress only when
 // all of its effective NSGs do. The VM is exposed when any NIC admits it. A NIC
-// that Azure reports as having no NSG at all admits every inbound flow and so
-// counts as exposed; a NIC whose rules could not be computed (stopped VM,
+// that Azure reports as having no NSG at all is decided by the SKU of the
+// public path (see noNsgAdmitsInternet): a Basic public IP or load balancer
+// passes every inbound flow, while a Standard one blocks inbound traffic that
+// no NSG allows. A NIC whose rules could not be computed (stopped VM,
 // access denied) is skipped and clears securityGroupsEvaluated instead, so a
 // "closed" verdict is never inferred from a failed lookup. Where the skipped
 // read is what the answer turned on, internetReachable and
@@ -852,6 +904,7 @@ func (a *mqlAzureSubscriptionComputeServiceVm) exposure() (*mqlAzureSubscription
 	// Every NIC must be evaluated authoritatively before a "closed" verdict
 	// means anything; one degraded fetch makes the whole verdict provisional.
 	nsgsEvaluated := true
+	nicWithoutNsg := false
 	openRules := []any{}
 	for _, n := range nics.Data {
 		nic, ok := n.(*mqlAzureSubscriptionNetworkServiceInterface)
@@ -868,18 +921,9 @@ func (a *mqlAzureSubscriptionComputeServiceVm) exposure() (*mqlAzureSubscription
 		}
 		if len(groups) == 0 {
 			// Azure answered, and the NIC has no NSG on itself or its subnet.
-			// Nothing filters inbound traffic, so this is the most exposed
-			// configuration there is — not an absence of evidence.
-			securityGroupAllowsIngress = true
-			openRules = append(openRules, map[string]any{
-				"name":                     "NoNetworkSecurityGroup",
-				"access":                   "Allow",
-				"direction":                "Inbound",
-				"protocol":                 "All",
-				"sourceAddressPrefix":      "*",
-				"destinationAddressPrefix": "*",
-				"destinationPortRange":     "0-65535",
-			})
+			// Whether that admits the internet depends on the SKU of the
+			// public path, decided once the load balancers are known.
+			nicWithoutNsg = true
 			continue
 		}
 		nicAdmits := true
@@ -905,13 +949,34 @@ func (a *mqlAzureSubscriptionComputeServiceVm) exposure() (*mqlAzureSubscription
 	// address only, so reading public IPs off the interfaces alone reports the
 	// recommended topology as closed.
 	loadBalancersEvaluated := true
-	behindPublicLb, err := a.behindPublicLoadBalancer(nics.Data)
+	behindPublicLb, lbSkus, err := a.behindPublicLoadBalancer(nics.Data)
 	if err != nil {
 		// One unreadable listing must not turn into "closed". Drop the signal,
 		// mark the verdict provisional, and say why.
 		logLoadBalancerLookupFailure(a.Id.Data, err)
 		behindPublicLb = false
+		lbSkus = nil
 		loadBalancersEvaluated = false
+	}
+
+	if nicWithoutNsg {
+		skus := append(publicIpSkus(publicIps.Data), lbSkus...)
+		admits, known := noNsgAdmitsInternet(skus)
+		switch {
+		case admits:
+			securityGroupAllowsIngress = true
+			openRules = append(openRules, map[string]any{
+				"name":                     "NoNetworkSecurityGroup",
+				"access":                   "Allow",
+				"direction":                "Inbound",
+				"protocol":                 "All",
+				"sourceAddressPrefix":      "*",
+				"destinationAddressPrefix": "*",
+				"destinationPortRange":     "0-65535",
+			})
+		case !known:
+			nsgsEvaluated = false
+		}
 	}
 
 	verdicts := resolveExposureVerdicts(exposureObservations{
@@ -968,6 +1033,10 @@ func (a *mqlAzureSubscriptionSqlServiceServer) internetReachable() (bool, error)
 	if pna.Error != nil {
 		return false, pna.Error
 	}
+	if securedByPerimeter(pna.Data) {
+		a.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	rules := a.GetFirewallRules()
 	if rules.Error != nil {
 		return false, rules.Error
@@ -1007,6 +1076,10 @@ func (a *mqlAzureSubscriptionPostgreSqlServiceFlexibleServer) internetReachable(
 	if pna.Error != nil {
 		return false, pna.Error
 	}
+	if securedByPerimeter(pna.Data) {
+		a.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	rules := a.GetFirewallRules()
 	if rules.Error != nil {
 		return false, rules.Error
@@ -1018,6 +1091,10 @@ func (a *mqlAzureSubscriptionPostgreSqlServiceServer) internetReachable() (bool,
 	pna := a.GetPublicNetworkAccess()
 	if pna.Error != nil {
 		return false, pna.Error
+	}
+	if securedByPerimeter(pna.Data) {
+		a.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
 	}
 	rules := a.GetFirewallRules()
 	if rules.Error != nil {
@@ -1031,6 +1108,10 @@ func (a *mqlAzureSubscriptionMySqlServiceServer) internetReachable() (bool, erro
 	if pna.Error != nil {
 		return false, pna.Error
 	}
+	if securedByPerimeter(pna.Data) {
+		a.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	rules := a.GetFirewallRules()
 	if rules.Error != nil {
 		return false, rules.Error
@@ -1042,6 +1123,10 @@ func (a *mqlAzureSubscriptionMySqlServiceFlexibleServer) internetReachable() (bo
 	pna := a.GetPublicNetworkAccess()
 	if pna.Error != nil {
 		return false, pna.Error
+	}
+	if securedByPerimeter(pna.Data) {
+		a.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
 	}
 	rules := a.GetFirewallRules()
 	if rules.Error != nil {
@@ -1058,6 +1143,10 @@ func (a *mqlAzureSubscriptionAksServiceCluster) internetReachable() (bool, error
 	pna := a.GetPublicNetworkAccess()
 	if pna.Error != nil {
 		return false, pna.Error
+	}
+	if securedByPerimeter(pna.Data) {
+		a.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
 	}
 	rangesVal := a.GetApiServerAuthorizedIPRanges()
 	if rangesVal.Error != nil {
@@ -1090,6 +1179,10 @@ func (a *mqlAzureSubscriptionStorageServiceAccount) isPublic() (bool, error) {
 	pna := a.GetPublicNetworkAccess()
 	if pna.Error != nil {
 		return false, pna.Error
+	}
+	if securedByPerimeter(pna.Data) {
+		a.IsPublic.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
 	}
 	defaultAction := a.GetNetworkRuleDefaultAction()
 	if defaultAction.Error != nil {
