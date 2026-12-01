@@ -7,8 +7,11 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -195,21 +198,59 @@ func TestInstallIO(t *testing.T) {
 // be exercised without reaching releases.mondoo.com.
 type fakeRegistry struct {
 	latest      string
+	latestErr   error
 	archive     []byte
 	confJSON    []byte
 	schemaJSON  []byte
 	downloadErr error
 	downloads   int
+	lookups     int
+
+	// brokenBodies is how many downloads hand out a body that breaks off
+	// partway before one delivers the whole archive.
+	brokenBodies int
+	// onDownload runs at the start of every download, if set.
+	onDownload func()
 }
 
+// truncatedBody delivers the first half of an archive and then fails the way a
+// dropped connection does.
+type truncatedBody struct {
+	r io.Reader
+}
+
+func newTruncatedBody(archive []byte) io.ReadCloser {
+	return &truncatedBody{r: bytes.NewReader(archive[:len(archive)/2])}
+}
+
+func (b *truncatedBody) Read(p []byte) (int, error) {
+	n, err := b.r.Read(p)
+	if err == io.EOF {
+		return n, io.ErrUnexpectedEOF
+	}
+	return n, err
+}
+
+func (b *truncatedBody) Close() error { return nil }
+
 func (r *fakeRegistry) GetLatestVersion(ctx context.Context, name string) (string, error) {
+	r.lookups++
+	if r.latestErr != nil {
+		return "", r.latestErr
+	}
 	return r.latest, nil
 }
 
 func (r *fakeRegistry) DownloadProvider(ctx context.Context, name, version, os, arch string) (io.ReadCloser, error) {
 	r.downloads++
+	if r.onDownload != nil {
+		r.onDownload()
+	}
 	if r.downloadErr != nil {
 		return nil, r.downloadErr
+	}
+	if r.downloads <= r.brokenBodies {
+		return newTruncatedBody(r.archive), nil
 	}
 	return io.NopCloser(bytes.NewReader(r.archive)), nil
 }
@@ -293,6 +334,92 @@ func TestTryProviderUpdateSchemaOnlyDownloadFails(t *testing.T) {
 	_, err := TryProviderUpdate(schemaOnly, UpdateProvidersConfig{Enabled: true})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "registry is down")
+}
+
+func TestInstallRetriesInterruptedDownload(t *testing.T) {
+	const name = "testp"
+	const version = "1.2.3"
+
+	archive, err := buildTarXz(map[string][]byte{
+		name:                     []byte(`fake-binary`),
+		name + ".json":           []byte(`{"Name":"testp","ID":"testp","Version":"1.2.3"}`),
+		name + ".resources.json": []byte(`{"resources":{}}`),
+	})
+	require.NoError(t, err)
+
+	// Swaps a package-level variable, so this test and its subtests must not
+	// run in parallel with anything that installs a provider.
+	origWait := providerDownloadRetryWait
+	providerDownloadRetryWait = time.Millisecond
+	t.Cleanup(func() { providerDownloadRetryWait = origWait })
+
+	// Synthetic: reproduces the reported symptom, "failed to read body:
+	// unexpected EOF" on `installing provider 'os'` in a CI pipeline. The
+	// server answers 200 with the archive's full Content-Length and then drops
+	// the connection halfway through, which is what the real registry client
+	// sees when a transfer is cut. No capture of the original transfer exists.
+	t.Run("connection dropped mid-archive, then a clean transfer", func(t *testing.T) {
+		var requests atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Both paths announce the whole archive; only the first two
+			// transfers fall short of it.
+			w.Header().Set("Content-Length", strconv.Itoa(len(archive)))
+			w.WriteHeader(http.StatusOK)
+			if requests.Add(1) > 2 {
+				_, _ = w.Write(archive)
+				return
+			}
+			_, _ = w.Write(archive[:len(archive)/2])
+			w.(http.Flusher).Flush()
+			conn, _, err := w.(http.Hijacker).Hijack()
+			if err == nil {
+				_ = conn.Close()
+			}
+		}))
+		defer srv.Close()
+
+		dir := useTestProviderPath(t, NewMondooProviderRegistry(WithBaseURL(srv.URL)))
+
+		installed, err := Install(name, version)
+		require.NoError(t, err)
+		assert.Equal(t, version, installed.Version)
+		assert.FileExists(t, filepath.Join(dir, name, name))
+		assert.Equal(t, int32(3), requests.Load())
+	})
+
+	// Synthetic: a transfer that never completes; no target showed this.
+	t.Run("gives up after the last attempt", func(t *testing.T) {
+		reg := &fakeRegistry{archive: archive, brokenBodies: providerDownloadAttempts}
+		dir := useTestProviderPath(t, reg)
+
+		_, err := Install(name, version)
+		require.ErrorIs(t, err, io.ErrUnexpectedEOF)
+		assert.Contains(t, err.Error(), "failed to install testp-1.2.3, failed to read body")
+		assert.Equal(t, 3, reg.downloads)
+		assert.NoFileExists(t, filepath.Join(dir, name, name))
+	})
+
+	// Synthetic: a failure to get a response (a 404, a registry that is down)
+	// was already retried by the HTTP client and is not repeated here.
+	t.Run("does not retry a failed request", func(t *testing.T) {
+		reg := &fakeRegistry{archive: archive, downloadErr: errors.New("registry is down")}
+		useTestProviderPath(t, reg)
+
+		_, err := Install(name, version)
+		require.ErrorContains(t, err, "registry is down")
+		assert.Equal(t, 1, reg.downloads)
+	})
+
+	// Synthetic: the install is cancelled while the archive is streaming.
+	t.Run("does not retry a cancelled install", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		reg := &fakeRegistry{archive: archive, brokenBodies: providerDownloadAttempts, onDownload: cancel}
+		useTestProviderPath(t, reg)
+
+		_, err := installVersion(ctx, name, version)
+		require.Error(t, err)
+		assert.Equal(t, 1, reg.downloads)
+	})
 }
 
 func TestArchiveFileName(t *testing.T) {
@@ -631,4 +758,171 @@ func TestPeerBelowFloor(t *testing.T) {
 			assert.Equal(t, test.below, peerBelowFloor(test.installed, test.floor))
 		})
 	}
+}
+
+// testProviderArchive builds an installable archive for a provider named
+// `name` that no DefaultProviders entry knows about.
+func testProviderArchive(t *testing.T, name, version string) []byte {
+	t.Helper()
+	archive, err := buildTarXz(map[string][]byte{
+		name:                     []byte(`fake-binary`),
+		name + ".json":           []byte(`{"Name":"` + name + `","ID":"` + providerIDPrefix + name + `","Version":"` + version + `"}`),
+		name + ".resources.json": []byte(`{"resources":{}}`),
+	})
+	require.NoError(t, err)
+	return archive
+}
+
+func TestProviderLookupRegistryName(t *testing.T) {
+	// Synthetic: each shape of lookup the callers build.
+	tests := []struct {
+		name   string
+		lookup ProviderLookup
+		want   string
+	}{
+		{"provider name", ProviderLookup{ProviderName: "bicep"}, "bicep"},
+		{"name wins over id", ProviderLookup{ID: providerIDPrefix + "os", ProviderName: "bicep"}, "bicep"},
+		{"id in the registry namespace", ProviderLookup{ID: providerIDPrefix + "bicep"}, "bicep"},
+		{"id outside the namespace", ProviderLookup{ID: "example.com/providers/bicep"}, ""},
+		{"bare namespace", ProviderLookup{ID: providerIDPrefix}, ""},
+		{"connector name", ProviderLookup{ConnName: "ssh"}, ""},
+		{"connector type", ProviderLookup{ConnType: "registry-image"}, ""},
+		{"meta target", ProviderLookup{Target: "iac", Discovery: "k8s"}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, tt.lookup.registryName())
+		})
+	}
+}
+
+func TestValidateProviderName(t *testing.T) {
+	// Measured: names from DefaultProviders, 2026-11-09.
+	for _, name := range []string{"os", "ms365", "google-workspace", "k8s", "bicep"} {
+		assert.NoError(t, validateProviderName(name), name)
+	}
+	// Every provider this build ships must stay installable: Install rejects
+	// any name the pattern does not match.
+	require.NotEmpty(t, DefaultProviders)
+	for _, provider := range DefaultProviders {
+		assert.NoError(t, validateProviderName(provider.Name), provider.Name)
+	}
+	// Synthetic: anything that would change the URL path or the install
+	// directory, or that no published provider is spelled like.
+	for _, name := range []string{"", "../os", "os/1", "os@1.2.3", "Os", "-os", "os-", "foo--bar", "os.json", "os bicep"} {
+		assert.Error(t, validateProviderName(name), "%q must be rejected", name)
+	}
+}
+
+func TestInstallRejectsInvalidName(t *testing.T) {
+	reg := &fakeRegistry{latest: "1.0.0"}
+	useTestProviderPath(t, reg)
+
+	_, err := Install("../os", "")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid provider name")
+
+	_, err = InstallSchemaOnly("../os", "")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "invalid provider name")
+
+	assert.Equal(t, 0, reg.lookups, "the registry must not be asked for an invalid name")
+	assert.Equal(t, 0, reg.downloads)
+}
+
+// A policy published after this binary was built can require a provider
+// DefaultProviders has never heard of. The registry still knows it.
+func TestEnsureProviderInstallsUnknownNameFromRegistry(t *testing.T) {
+	const name = "testp"
+	const version = "1.2.3"
+	require.Nil(t, DefaultProviders.Lookup(ProviderLookup{ProviderName: name}), "test needs a name outside DefaultProviders")
+
+	reg := &fakeRegistry{latest: version, archive: testProviderArchive(t, name, version)}
+	dir := useTestProviderPath(t, reg)
+
+	existing := Providers{}
+	lookup := ProviderLookup{ID: providerIDPrefix + name, ProviderName: name}
+	installed, err := EnsureProvider(lookup, true, existing)
+	require.NoError(t, err)
+
+	assert.Equal(t, name, installed.Name)
+	assert.Equal(t, version, installed.Version)
+	assert.True(t, installed.HasBinary)
+	assert.FileExists(t, filepath.Join(dir, name, name))
+	assert.Equal(t, 1, reg.downloads)
+	assert.Same(t, installed, existing.Lookup(lookup), "the install must be added to the caller's set")
+}
+
+func TestEnsureProviderUnknownNameNotPublished(t *testing.T) {
+	reg := &fakeRegistry{latestErr: errors.New("cannot determine latest version of provider 'nope'")}
+	useTestProviderPath(t, reg)
+
+	existing := Providers{}
+	_, err := EnsureProvider(ProviderLookup{ProviderName: "nope"}, true, existing)
+	require.Error(t, err)
+
+	var notFound *ProviderNotFoundError
+	require.ErrorAs(t, err, &notFound, "a name the registry does not publish is not found")
+	assert.Contains(t, err.Error(), "cannot find provider for provider=nope")
+	assert.Contains(t, err.Error(), "cannot determine latest version", "the registry's reason must be kept")
+	assert.Equal(t, 1, reg.lookups)
+	assert.Equal(t, 0, reg.downloads)
+	assert.Empty(t, existing)
+}
+
+// Connector lookups have nothing the registry can answer; they must not turn
+// into a registry round-trip.
+func TestEnsureProviderUnknownConnectorStaysNotFound(t *testing.T) {
+	reg := &fakeRegistry{latest: "1.0.0"}
+	useTestProviderPath(t, reg)
+
+	for _, lookup := range []ProviderLookup{
+		{ConnType: "no-such-connector"},
+		{ConnName: "no-such-connector"},
+		{ID: "example.com/providers/other"},
+	} {
+		_, err := EnsureProvider(lookup, true, Providers{})
+		var notFound *ProviderNotFoundError
+		require.ErrorAs(t, err, &notFound, lookup.String())
+		assert.Nil(t, notFound.cause, lookup.String())
+	}
+	assert.Equal(t, 0, reg.lookups)
+	assert.Equal(t, 0, reg.downloads)
+}
+
+// With auto-update off nothing is installed, known to this build or not.
+func TestEnsureProviderUnknownNameWithoutAutoUpdate(t *testing.T) {
+	reg := &fakeRegistry{latest: "1.0.0", archive: testProviderArchive(t, "testp", "1.0.0")}
+	useTestProviderPath(t, reg)
+
+	_, err := EnsureProvider(ProviderLookup{ProviderName: "testp"}, false, Providers{})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "cannot find installed provider for provider=testp")
+	assert.Equal(t, 0, reg.lookups)
+	assert.Equal(t, 0, reg.downloads)
+}
+
+// A provider's schema can declare a dependency on a provider newer than this
+// build; it resolves through the registry the same way.
+func TestInstallDependenciesInstallsUnknownDependencyFromRegistry(t *testing.T) {
+	const name = "testp"
+	const version = "1.2.3"
+	reg := &fakeRegistry{latest: version, archive: testProviderArchive(t, name, version)}
+	useTestProviderPath(t, reg)
+
+	provider := &Provider{
+		Provider: &plugin.Provider{Name: "os", ID: providerIDPrefix + "os"},
+		Schema: &resources.Schema{
+			Dependencies: map[string]*resources.ProviderInfo{
+				name: {Id: providerIDPrefix + name, Name: name},
+			},
+		},
+	}
+	existing := Providers{}
+
+	require.NoError(t, installDependencies(provider, existing))
+	dep := existing.Lookup(ProviderLookup{ProviderName: name})
+	require.NotNil(t, dep, "the dependency must have been installed")
+	assert.Equal(t, version, dep.Version)
+	assert.Equal(t, 1, reg.downloads)
 }

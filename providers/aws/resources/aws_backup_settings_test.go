@@ -68,3 +68,22 @@ func TestBackupVaultSourceVaultFromSeededDetail(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, v.MpaSessionArn.IsNull())
 }
+
+func TestBackupVaultApplianceArn(t *testing.T) {
+	rt := testRuntime()
+	// Synthetic: a local backup vault of an appliance.
+	v := &mqlAwsBackupVault{MqlRuntime: rt, Name: setString("local"), Region: setString("us-east-1")}
+	v.detail = &backup.DescribeBackupVaultOutput{ApplianceArn: aws.String("arn:aws:backup:us-east-1:123456789012:appliance:a-1")}
+	v.detailFetched = true
+	got, err := v.applianceArn()
+	require.NoError(t, err)
+	assert.Equal(t, "arn:aws:backup:us-east-1:123456789012:appliance:a-1", got)
+
+	// Synthetic: a regular vault has no appliance.
+	plain := &mqlAwsBackupVault{MqlRuntime: rt, Name: setString("plain"), Region: setString("us-east-1")}
+	plain.detail = &backup.DescribeBackupVaultOutput{}
+	plain.detailFetched = true
+	_, err = plain.applianceArn()
+	require.NoError(t, err)
+	assert.True(t, plain.ApplianceArn.IsNull())
+}

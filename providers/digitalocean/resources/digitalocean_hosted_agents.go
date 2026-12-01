@@ -5,11 +5,15 @@ package resources
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/digitalocean/godo"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/digitalocean/connection"
+	"go.mondoo.com/mql/types"
 )
 
 // hostedAgentPageSize is the page size requested from the hosted agents
@@ -54,7 +58,19 @@ func hostedAgentConfigArgs(c *godo.HostedAgentConfigSummary) (map[string]*llx.Ra
 		"createdBy":              llx.StringData(c.CreatedBy),
 		"createdAt":              llx.TimeDataPtr(hostedAgentTime(c.CreatedAt)),
 		"updatedAt":              llx.TimeDataPtr(hostedAgentTime(c.UpdatedAt)),
+		"region":                 hostedAgentRegion(c.Region),
 	}, nil
+}
+
+// hostedAgentRegion returns null when the API reports no region. It omits
+// the field for teams without regional placement and for configs created
+// before it, and an empty string would read as a region that matched
+// nothing.
+func hostedAgentRegion(region string) *llx.RawData {
+	if region == "" {
+		return llx.NilData
+	}
+	return llx.StringData(region)
 }
 
 func (r *mqlDigitalocean) hostedAgentConfigs() ([]any, error) {
@@ -90,7 +106,108 @@ func (r *mqlDigitaloceanHostedAgentConfig) credentials() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A 200 without a config body decodes to nil alongside a nil error.
+	if cfg == nil {
+		r.Credentials.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	return hostedAgentCredentialDicts(cfg.Credentials), nil
+}
+
+// ----- Signals consent -----
+
+// signalsConsentList reads the team's Signals consent records once per scan.
+// The listing covers every source (per-agent and inference), so one call
+// answers every config and the team-level inference consent.
+func (r *mqlDigitalocean) signalsConsentList() (*godo.SignalsListConsentsResponse, error) {
+	r.signalsConsentsOnce.Do(func() {
+		conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
+		resp, _, err := conn.Client().Signals.ListConsents(context.Background())
+		if err != nil {
+			// A 404 means the team has no consent records to report, which
+			// leaves every consent field null. Refusals propagate, so a
+			// denied read is never reported as "no consent".
+			if isDoNotFound(err) {
+				return
+			}
+			r.signalsConsentsErr = classifyDoError(err)
+			return
+		}
+		r.signalsConsents = resp
+	})
+	return r.signalsConsents, r.signalsConsentsErr
+}
+
+// agentSignalsConsent returns the consent of one hosted agent config, or nil
+// when the team has no record for it. A config is a Signals environment, and
+// a record names it by environment_id; agent_id is the deprecated alias older
+// records carry instead.
+func agentSignalsConsent(list *godo.SignalsListConsentsResponse, configID string) *bool {
+	if list == nil || configID == "" {
+		return nil
+	}
+	for i := range list.Consents {
+		c := &list.Consents[i]
+		if c.Source != "" && c.Source != godo.SignalsConsentSourceAgent {
+			continue
+		}
+		envID := c.EnvironmentID
+		if envID == "" {
+			envID = c.AgentID
+		}
+		if envID == configID {
+			enabled := c.Enabled
+			return &enabled
+		}
+	}
+	return nil
+}
+
+// inferenceSignalsConsent returns the team-wide serverless inference
+// consent, or nil when the team has no record for it. The inference record
+// is the one of source inference that names no agent.
+func inferenceSignalsConsent(list *godo.SignalsListConsentsResponse) *bool {
+	if list == nil {
+		return nil
+	}
+	for i := range list.Consents {
+		c := &list.Consents[i]
+		if c.Source == godo.SignalsConsentSourceInference && c.AgentID == "" && c.EnvironmentID == "" {
+			enabled := c.Enabled
+			return &enabled
+		}
+	}
+	return nil
+}
+
+func (r *mqlDigitaloceanHostedAgentConfig) signalsConsentEnabled() (bool, error) {
+	parent, err := parentDigitalocean(r.MqlRuntime)
+	if err != nil {
+		return false, err
+	}
+	list, err := parent.signalsConsentList()
+	if err != nil {
+		return false, err
+	}
+	v := agentSignalsConsent(list, r.Id.Data)
+	if v == nil {
+		r.SignalsConsentEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *v, nil
+}
+
+func (r *mqlDigitalocean) inferenceSignalsConsentEnabled() (bool, error) {
+	list, err := r.signalsConsentList()
+	if err != nil {
+		return false, err
+	}
+	v := inferenceSignalsConsent(list)
+	if v == nil {
+		r.InferenceSignalsConsentEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *v, nil
 }
 
 // hostedAgentCredentialDicts converts credential slots to dicts. The slots
@@ -200,4 +317,153 @@ func (r *mqlDigitalocean) hostedAgentTriggers() ([]any, error) {
 
 func (r *mqlDigitaloceanHostedAgentTrigger) id() (string, error) {
 	return r.Id.Data, nil
+}
+
+// ----- connections -----
+
+// hostedAgentConnectionPageSize is the largest page the connection list
+// endpoint accepts.
+const hostedAgentConnectionPageSize = 100
+
+// hostedAgentConnectionProviders returns the external providers whose
+// connections are listed. The connection API is keyed by provider and has no
+// endpoint that enumerates them, so the webhook provider registry supplies
+// the set. "custom" is a signature scheme, not a provider an agent connects
+// to, so it is left out.
+func hostedAgentConnectionProviders(ctx context.Context, svc godo.HostedAgentTriggersService) ([]string, error) {
+	resp, _, err := svc.ListWebhookProviders(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if resp == nil {
+		return nil, nil
+	}
+	seen := map[string]struct{}{}
+	out := make([]string, 0, len(resp.Providers))
+	for _, p := range resp.Providers {
+		key := string(p.Key)
+		if key == "" || p.Key == godo.HostedAgentWebhookProviderCustom {
+			continue
+		}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, key)
+	}
+	return out, nil
+}
+
+// listHostedAgentConnections walks the page/per_page pagination of one
+// provider's connection list. It stops on an empty page, once the reported
+// total is reached, or, when the response carries no total, on a short page. A page that adds no connection not already seen means the
+// endpoint ignores the page parameter, which would otherwise loop forever.
+func listHostedAgentConnections(ctx context.Context, svc godo.HostedAgentsService, provider string) ([]godo.HostedAgentConnection, error) {
+	var all []godo.HostedAgentConnection
+	seen := map[string]struct{}{}
+	for page := 1; ; page++ {
+		resp, _, err := svc.ListConnections(ctx, provider, &godo.HostedAgentConnectionListOptions{Page: page, PerPage: hostedAgentConnectionPageSize})
+		if err != nil {
+			return nil, err
+		}
+		if resp == nil || len(resp.Connections) == 0 {
+			return all, nil
+		}
+		added := 0
+		for _, c := range resp.Connections {
+			if _, ok := seen[c.ID]; ok {
+				continue
+			}
+			seen[c.ID] = struct{}{}
+			all = append(all, c)
+			added++
+		}
+		if added == 0 {
+			return nil, fmt.Errorf("hosted agent connections for %s: page %d repeated earlier connections, so the endpoint is repeating a page", provider, page)
+		}
+		// A response without a pagination total ends on a short page.
+		if total := int(resp.Pagination.Total); total > 0 {
+			if len(all) >= total {
+				return all, nil
+			}
+		} else if len(resp.Connections) < hostedAgentConnectionPageSize {
+			return all, nil
+		}
+	}
+}
+
+// hostedAgentConnectionArgs maps a connection to its MQL fields. The API
+// exposes no token or authorization handle on this surface.
+func hostedAgentConnectionArgs(c *godo.HostedAgentConnection) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.hostedAgentConnection", c.Provider, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	scopes := []any{}
+	grantedAt := llx.NilData
+	if c.OAuth != nil {
+		for _, s := range c.OAuth.Scopes {
+			scopes = append(scopes, s)
+		}
+		grantedAt = llx.TimeDataPtr(gradientaiTime(c.OAuth.GrantedAt))
+	}
+	return map[string]*llx.RawData{
+		"__id":                llx.StringData(id),
+		"id":                  llx.StringData(c.ID),
+		"provider":            llx.StringData(c.Provider),
+		"providerDisplayName": llx.StringData(c.ProviderDisplayName),
+		"actorId":             llx.StringData(c.ActorID),
+		"status":              llx.StringData(c.Status),
+		"owningUserUuid":      llx.StringData(c.OwningUserID),
+		"deletionProtected":   llx.BoolData(c.DeletionProtected),
+		"oauthScopes":         llx.ArrayData(scopes, types.String),
+		"grantedAt":           grantedAt,
+		"createdAt":           llx.TimeDataPtr(gradientaiTime(c.CreatedAt)),
+		"updatedAt":           llx.TimeDataPtr(gradientaiTime(c.UpdatedAt)),
+	}, nil
+}
+
+func (r *mqlDigitalocean) hostedAgentConnections() ([]any, error) {
+	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
+	client := conn.Client()
+	ctx := context.Background()
+
+	providers, err := hostedAgentConnectionProviders(ctx, client.HostedAgentTriggers)
+	if err != nil {
+		if isDoForbidden(err) {
+			return nil, llx.Forbidden(err)
+		}
+		return nil, err
+	}
+
+	out := []any{}
+	for _, provider := range providers {
+		conns, err := listHostedAgentConnections(ctx, client.HostedAgents, provider)
+		if err != nil {
+			// One provider's list failing is a partial result: a provider
+			// without connection support answers 404, and a denied read
+			// for one provider should not hide the others.
+			if isDoNotFound(err) || isDoForbidden(err) {
+				log.Debug().Err(err).Str("provider", provider).Msg("digitalocean> skipping hosted agent connections")
+				continue
+			}
+			return nil, err
+		}
+		for i := range conns {
+			args, err := hostedAgentConnectionArgs(&conns[i])
+			if err != nil {
+				return nil, err
+			}
+			res, err := CreateResource(r.MqlRuntime, "digitalocean.hostedAgentConnection", args)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, res)
+		}
+	}
+	return out, nil
+}
+
+func (r *mqlDigitaloceanHostedAgentConnection) id() (string, error) {
+	return resourceID("digitalocean.hostedAgentConnection", r.Provider.Data, r.Id.Data)
 }

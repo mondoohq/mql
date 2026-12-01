@@ -163,7 +163,7 @@ func collectNpmPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []str
 			continue
 		}
 		for _, pkg := range nodeModuleRootPackages(fs, p) {
-			bom, err := (&packagejson.Extractor{}).Parse(bytes.NewReader(pkg.manifest), pkg.manifestPath)
+			bom, err := (&packagejson.Extractor{Installed: true}).Parse(bytes.NewReader(pkg.manifest), pkg.manifestPath)
 			if err != nil {
 				log.Debug().Err(err).Str("path", pkg.manifestPath).Msg("could not parse package.json")
 				continue
@@ -385,7 +385,10 @@ func (r *mqlNpmPackages) getPaths() ([]string, error) {
 	sort.Strings(paths)
 	paths = slices.Compact(paths)
 
-	if len(paths) == 0 {
+	// paths: [] searches nothing. Falling back to the defaults would answer
+	// a scoped search, such as one fed by an empty files.find, with the
+	// system-wide inventory.
+	if len(paths) == 0 && !r.Paths.IsSet() {
 		conn := r.MqlRuntime.Connection.(shared.Connection)
 		paths = expandNodeStreamPrefixes(conn.FileSystem(), defaultNpmPaths, resolveConnectionPath(conn))
 	}
@@ -413,7 +416,9 @@ func (r *mqlNpmPackages) gatherData() error {
 	var filePaths []string
 	fs := conn.FileSystem()
 
-	if len(paths) > 1 {
+	if len(paths) == 0 {
+		// nothing to search
+	} else if len(paths) > 1 {
 		// no specific path was provided, we search through default locations
 		// here we are not going to have a root package, only direct and transitive dependencies
 		directDependencies, transitiveDependencies, filePaths, err = collectNpmPackagesInPaths(r.MqlRuntime, fs, paths)

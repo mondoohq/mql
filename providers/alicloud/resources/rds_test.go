@@ -6,6 +6,7 @@ package resources
 import (
 	"encoding/json"
 	"testing"
+	"time"
 
 	rdsclient "github.com/alibabacloud-go/rds-20140815/v17/client"
 	"github.com/stretchr/testify/assert"
@@ -137,6 +138,77 @@ func TestRdsRunningParameters(t *testing.T) {
 	})
 }
 
+// TestRdsOperatorPermissionFrom covers the decode of the access granted to
+// Alibaba Cloud technical support, from the JSON the API returns, so a
+// mistyped struct tag or a split on the wrong separator cannot report "no
+// grant" on an instance that has one.
+func TestRdsOperatorPermissionFrom(t *testing.T) {
+	decode := func(t *testing.T, body string) *rdsOperatorPermission {
+		var resp rdsclient.DescribeOperatorPermissionResponseBody
+		require.NoError(t, json.Unmarshal([]byte(body), &resp))
+		return rdsOperatorPermissionFrom(&resp)
+	}
+
+	t.Run("grant with both privileges", func(t *testing.T) {
+		// Synthetic: response shape and values from the SDK's documented
+		// example; no live instance with a grant was available.
+		got := decode(t, `{"CreatedTime":"2026-10-12T02:27:04Z","ExpiredTime":"2030-01-01T11:58:17Z","Privileges":"Control,Data","RequestId":"r1"}`)
+		assert.Equal(t, []string{"Control", "Data"}, got.privileges)
+		require.NotNil(t, got.created)
+		require.NotNil(t, got.expires)
+		assert.Equal(t, time.Date(2026, 10, 12, 2, 27, 4, 0, time.UTC), *got.created)
+		assert.Equal(t, time.Date(2030, 1, 1, 11, 58, 17, 0, time.UTC), *got.expires)
+	})
+
+	t.Run("spaces and empty members are dropped", func(t *testing.T) {
+		// Synthetic: separator variants no target showed.
+		got := decode(t, `{"Privileges":" Control , ,Data,"}`)
+		assert.Equal(t, []string{"Control", "Data"}, got.privileges)
+	})
+
+	t.Run("no grant is an empty list and null times", func(t *testing.T) {
+		// Synthetic: an instance with no grant; no target showed this.
+		for _, body := range []string{`{"RequestId":"r1"}`, `{"Privileges":"","CreatedTime":"","ExpiredTime":"","RequestId":"r1"}`} {
+			got := decode(t, body)
+			assert.Equal(t, []string{}, got.privileges)
+			assert.Nil(t, got.created)
+			assert.Nil(t, got.expires)
+		}
+	})
+
+	t.Run("nil body is no grant", func(t *testing.T) {
+		got := rdsOperatorPermissionFrom(nil)
+		assert.Equal(t, []string{}, got.privileges)
+		assert.Nil(t, got.expires)
+	})
+}
+
+// TestRdsOperatorPermissionActive covers the derived "support currently holds
+// access" predicate. A grant without an expiry has to count as active, so a
+// check for no standing access fails on it.
+func TestRdsOperatorPermissionActive(t *testing.T) {
+	// Synthetic: grants built around a fixed instant; no target showed these.
+	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
+	past := now.Add(-time.Hour)
+	future := now.Add(time.Hour)
+	for _, tc := range []struct {
+		name string
+		p    *rdsOperatorPermission
+		want bool
+	}{
+		{"nil", nil, false},
+		{"no privileges", &rdsOperatorPermission{privileges: []string{}, expires: &future}, false},
+		{"unexpired grant", &rdsOperatorPermission{privileges: []string{"Control"}, expires: &future}, true},
+		{"expired grant", &rdsOperatorPermission{privileges: []string{"Data"}, expires: &past}, false},
+		{"expires exactly now", &rdsOperatorPermission{privileges: []string{"Data"}, expires: &now}, false},
+		{"grant without expiry is standing", &rdsOperatorPermission{privileges: []string{"Control"}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, tc.p.active(now))
+		})
+	}
+}
+
 // TestRdsPeerInstance covers how a disaster recovery replica or warm standby is
 // read from the instance detail. No id means no peer, so the accessor reports
 // null; a peer that names no region is looked up in the instance's own region.
@@ -185,4 +257,144 @@ func TestRdsInstanceAttributePeersDecode(t *testing.T) {
 	id, region = rdsPeerInstance(attr.WarmStandbyInfo.InsName, attr.WarmStandbyInfo.Region, "cn-hangzhou")
 	assert.Equal(t, "rm-ws1", id)
 	assert.Equal(t, "cn-hangzhou", region)
+}
+
+// TestRdsTwoState covers the on/off decoder for the backup policy settings the
+// API returns as strings. Every spelling the policy uses must decode, and an
+// absent or unrecognised value must stay nil so the field reads null instead
+// of claiming log backup is off (or on) for an instance that never said.
+func TestRdsTwoState(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value *string
+		want  *bool
+	}{
+		// Synthetic: spellings from the DescribeBackupPolicy API reference;
+		// no live instance was available.
+		{"EnableBackupLog on", new("1"), new(true)},
+		{"EnableBackupLog off", new("0"), new(false)},
+		{"BackupLog on", new("Enable"), new(true)},
+		{"BackupLog off", new("Disabled"), new(false)},
+		{"HighSpaceUsageProtection off", new("Disable"), new(false)},
+		{"lowercase and space", new(" enable "), new(true)},
+		{"True string", new("True"), new(true)},
+		{"False string", new("False"), new(false)},
+		{"nil is unknown", nil, nil},
+		{"empty is unknown", new(""), nil},
+		{"unrecognised is unknown", new("Pending"), nil},
+		{"substring must not match", new("NotEnabled"), nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, rdsTwoState(tc.value))
+		})
+	}
+}
+
+// TestRdsCompressed covers CompressType, where 0 is the only value that means
+// uncompressed. Reading it as a plain on/off flag would call method codes 2, 4
+// and 8 uncompressed.
+func TestRdsCompressed(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value *string
+		want  *bool
+	}{
+		// Synthetic: codes from the DescribeBackupPolicy API reference.
+		{"no compression", new("0"), new(false)},
+		{"zlib", new("1"), new(true)},
+		{"parallel zlib", new("2"), new(true)},
+		{"QuickLZ with table restore", new("4"), new(true)},
+		{"QuickLZ", new("8"), new(true)},
+		{"nil is unknown", nil, nil},
+		{"empty is unknown", new(""), nil},
+		{"non-numeric is unknown", new("zlib"), nil},
+		{"negative is unknown", new("-1"), nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, rdsCompressed(tc.value))
+		})
+	}
+}
+
+// TestRdsIntString covers the archive retention period, a day count the API
+// returns as a string.
+func TestRdsIntString(t *testing.T) {
+	// Synthetic: no live instance was available.
+	assert.Equal(t, new(int64(365)), rdsIntString(new("365")))
+	assert.Equal(t, new(int64(0)), rdsIntString(new("0")))
+	assert.Equal(t, new(int64(30)), rdsIntString(new(" 30 ")))
+	assert.Nil(t, rdsIntString(nil))
+	assert.Nil(t, rdsIntString(new("")))
+	assert.Nil(t, rdsIntString(new("forever")))
+	assert.Nil(t, rdsIntString(new("-1")))
+}
+
+// TestRdsBackupPolicyFromDecode decodes DescribeBackupPolicy responses through
+// the SDK's JSON tags, so a renamed tag or a field wired to the wrong source
+// shows up as a wrong value rather than a silent null.
+func TestRdsBackupPolicyFromDecode(t *testing.T) {
+	t.Run("MySQL", func(t *testing.T) {
+		// Synthetic: field names and example values from the
+		// DescribeBackupPolicy API reference; no live instance was available.
+		body := `{"BackupRetentionPeriod":7,"PreferredBackupPeriod":"Monday,Wednesday,Friday,Sunday","PreferredBackupTime":"15:00Z-16:00Z","EnableBackupLog":"1","BackupLog":"Enable","LogBackupRetentionPeriod":14,"LocalLogRetentionHours":18,"HighSpaceUsageProtection":"Enable","EnablePitrProtection":true,"PitrRetentionPeriod":5,"CompressType":"4","ArchiveBackupRetentionPeriod":"365","ReleasedKeepPolicy":"Lastest","RequestId":"B87E2AB3-B7C9-4394-9160-7F639F732031"}`
+		var resp rdsclient.DescribeBackupPolicyResponseBody
+		require.NoError(t, json.Unmarshal([]byte(body), &resp))
+		p := rdsBackupPolicyFrom(&resp)
+
+		assert.Nil(t, p.immutableBackupEnabled, "MySQL does not report immutable backup")
+		assert.Equal(t, new(int64(7)), p.backupRetentionDays)
+		assert.Equal(t, []string{"Monday", "Wednesday", "Friday", "Sunday"}, p.preferredBackupPeriod)
+		assert.Equal(t, "15:00Z-16:00Z", p.preferredBackupTime)
+		assert.Equal(t, new(true), p.logBackupEnabled)
+		assert.Equal(t, new(int64(14)), p.logBackupRetentionDays)
+		assert.Equal(t, new(int64(18)), p.localLogRetentionHours)
+		assert.Equal(t, new(true), p.highSpaceUsageProtection)
+		assert.Equal(t, new(true), p.pitrEnabled)
+		assert.Equal(t, new(int64(5)), p.pitrRetentionDays)
+		assert.Equal(t, "", p.backupMethod)
+		assert.Equal(t, new(true), p.backupCompressed)
+		assert.Equal(t, new(int64(365)), p.archiveBackupRetentionDays)
+		assert.Equal(t, "Lastest", p.releasedBackupKeepPolicy)
+	})
+
+	t.Run("PostgreSQL with immutable backup", func(t *testing.T) {
+		// Synthetic: PostgreSQL is the only engine that reports
+		// EnableImmutableBackup; log backup off in the 1/0 spelling.
+		body := `{"BackupRetentionPeriod":30,"EnableImmutableBackup":true,"EnableBackupLog":"0","LogBackupRetentionPeriod":7,"CompressType":"0"}`
+		var resp rdsclient.DescribeBackupPolicyResponseBody
+		require.NoError(t, json.Unmarshal([]byte(body), &resp))
+		p := rdsBackupPolicyFrom(&resp)
+
+		assert.Equal(t, new(true), p.immutableBackupEnabled)
+		assert.Equal(t, new(int64(30)), p.backupRetentionDays)
+		assert.Equal(t, new(false), p.logBackupEnabled)
+		assert.Equal(t, new(false), p.backupCompressed)
+		assert.Nil(t, p.pitrEnabled)
+		assert.Nil(t, p.highSpaceUsageProtection)
+		assert.Nil(t, p.localLogRetentionHours)
+		assert.Nil(t, p.archiveBackupRetentionDays)
+	})
+
+	t.Run("SQL Server reports only BackupLog", func(t *testing.T) {
+		// Synthetic: EnableBackupLog absent, so log backup falls back to the
+		// BackupLog spelling.
+		body := `{"BackupLog":"Disabled","BackupMethod":"Snapshot"}`
+		var resp rdsclient.DescribeBackupPolicyResponseBody
+		require.NoError(t, json.Unmarshal([]byte(body), &resp))
+		p := rdsBackupPolicyFrom(&resp)
+
+		assert.Equal(t, new(false), p.logBackupEnabled)
+		assert.Equal(t, "Snapshot", p.backupMethod)
+	})
+
+	t.Run("absent body", func(t *testing.T) {
+		// Synthetic: nothing reported must read as null, not false or 0.
+		p := rdsBackupPolicyFrom(nil)
+		assert.Nil(t, p.immutableBackupEnabled)
+		assert.Nil(t, p.backupRetentionDays)
+		assert.Nil(t, p.logBackupEnabled)
+		assert.Nil(t, p.backupCompressed)
+		assert.NotNil(t, p.preferredBackupPeriod)
+		assert.Empty(t, p.preferredBackupPeriod)
+	})
 }

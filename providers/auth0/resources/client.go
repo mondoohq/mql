@@ -7,7 +7,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/auth0/go-auth0/management"
+	"github.com/auth0/go-auth0/v3/management"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -15,49 +15,34 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
+// mqlAuth0ClientInternal caches the raw agent ID so the agent accessor can
+// resolve it into a typed auth0.agent reference.
+type mqlAuth0ClientInternal struct {
+	cacheAgentId *string
+}
+
 // clients lists every application (OAuth/OIDC client) registered in the tenant.
 func (a *mqlAuth0) clients() ([]any, error) {
-	conn := a.conn()
-	client := conn.Client()
+	ctx := context.Background()
+	page, err := a.conn().Client().Clients.List(ctx, &management.ListClientsRequestParameters{})
+	list, err := collectPages(ctx, page, err)
+	if err != nil {
+		return nil, classifyAuth0Error(err, "read:clients")
+	}
 
-	var all []any
-	page := 0
-	for {
-		list, err := client.Client.List(context.Background(),
-			management.Page(page),
-			management.PerPage(50),
-			management.IncludeTotals(true),
-		)
+	all := make([]any, 0, len(list))
+	for _, c := range list {
+		r, err := newMqlAuth0Client(a.MqlRuntime, c)
 		if err != nil {
 			return nil, err
 		}
-		for _, c := range list.Clients {
-			r, err := newMqlAuth0Client(a.MqlRuntime, c)
-			if err != nil {
-				return nil, err
-			}
-			all = append(all, r)
-		}
-		if !list.HasNext() {
-			break
-		}
-		page++
+		all = append(all, r)
 	}
 	return all, nil
 }
 
 // newMqlAuth0Client maps a single SDK client to its MQL resource.
 func newMqlAuth0Client(runtime *plugin.Runtime, c *management.Client) (plugin.Resource, error) {
-	jwt := map[string]any{}
-	if c.JWTConfiguration != nil {
-		if c.JWTConfiguration.Algorithm != nil {
-			jwt["alg"] = *c.JWTConfiguration.Algorithm
-		}
-		if c.JWTConfiguration.LifetimeInSeconds != nil {
-			jwt["lifetimeInSeconds"] = *c.JWTConfiguration.LifetimeInSeconds
-		}
-	}
-
 	meta := map[string]any{}
 	if c.ClientMetadata != nil {
 		for k, v := range *c.ClientMetadata {
@@ -68,28 +53,7 @@ func newMqlAuth0Client(runtime *plugin.Runtime, c *management.Client) (plugin.Re
 		}
 	}
 
-	var rotationType, expirationType *string
-	var leeway, tokenLifetime, idleTokenLifetime *int
-	if c.RefreshToken != nil {
-		rotationType = c.RefreshToken.RotationType
-		expirationType = c.RefreshToken.ExpirationType
-		leeway = c.RefreshToken.Leeway
-		tokenLifetime = c.RefreshToken.TokenLifetime
-		idleTokenLifetime = c.RefreshToken.IdleTokenLifetime
-	}
-
-	authMethods := []any{}
-	if am := c.ClientAuthenticationMethods; am != nil {
-		if am.PrivateKeyJWT != nil {
-			authMethods = append(authMethods, "private_key_jwt")
-		}
-		if am.TLSClientAuth != nil {
-			authMethods = append(authMethods, "tls_client_auth")
-		}
-		if am.SelfSignedTLSClientAuth != nil {
-			authMethods = append(authMethods, "self_signed_tls_client_auth")
-		}
-	}
+	rt := refreshTokenSettings(c.RefreshToken)
 
 	myOrg, err := newMqlAuth0ClientMyOrganization(runtime, c.ClientID, c.MyOrganizationConfiguration)
 	if err != nil {
@@ -100,32 +64,39 @@ func newMqlAuth0Client(runtime *plugin.Runtime, c *management.Client) (plugin.Re
 		"id":                         llx.StringDataPtr(c.ClientID),
 		"name":                       llx.StringDataPtr(c.Name),
 		"description":                llx.StringDataPtr(c.Description),
-		"appType":                    llx.StringDataPtr(c.AppType),
+		"appType":                    llx.StringDataPtr(enumPtr(c.AppType)),
 		"isFirstParty":               llx.BoolDataPtr(c.IsFirstParty),
-		"oidcConformant":             llx.BoolDataPtr(c.OIDCConformant),
+		"oidcConformant":             llx.BoolDataPtr(c.OidcConformant),
 		"callbacks":                  llx.ArrayData(strList(c.Callbacks), types.String),
 		"allowedLogoutUrls":          llx.ArrayData(strList(c.AllowedLogoutURLs), types.String),
 		"allowedOrigins":             llx.ArrayData(strList(c.AllowedOrigins), types.String),
 		"webOrigins":                 llx.ArrayData(strList(c.WebOrigins), types.String),
 		"grantTypes":                 llx.ArrayData(strList(c.GrantTypes), types.String),
-		"tokenEndpointAuthMethod":    llx.StringDataPtr(c.TokenEndpointAuthMethod),
-		"refreshTokenRotationType":   llx.StringDataPtr(rotationType),
-		"refreshTokenExpirationType": llx.StringDataPtr(expirationType),
-		"refreshTokenLeeway":         llx.IntDataPtr(leeway),
-		"refreshTokenLifetime":       llx.IntDataPtr(tokenLifetime),
-		"refreshTokenIdleLifetime":   llx.IntDataPtr(idleTokenLifetime),
+		"tokenEndpointAuthMethod":    llx.StringDataPtr(enumPtr(c.TokenEndpointAuthMethod)),
+		"refreshTokenRotationType":   llx.StringDataPtr(rt.rotationType),
+		"refreshTokenExpirationType": llx.StringDataPtr(rt.expirationType),
+		"refreshTokenLeeway":         llx.IntDataPtr(rt.leeway),
+		"refreshTokenLifetime":       llx.IntDataPtr(rt.tokenLifetime),
+		"refreshTokenIdleLifetime":   llx.IntDataPtr(rt.idleTokenLifetime),
 		"ssoDisabled":                llx.BoolDataPtr(c.SSODisabled),
-		"crossOriginAuth":            llx.BoolDataPtr(c.CrossOriginAuth),
+		"crossOriginAuth":            llx.BoolDataPtr(c.CrossOriginAuthentication),
 		"initiateLoginUri":           llx.StringDataPtr(c.InitiateLoginURI),
-		"jwtConfiguration":           llx.DictData(jwt),
+		"jwtConfiguration":           llx.DictData(jwtConfiguration(c.JwtConfiguration)),
 		"clientMetadata":             llx.MapData(meta, types.String),
-		"authenticationMethods":      llx.ArrayData(authMethods, types.String),
+		"authenticationMethods":      llx.ArrayData(authenticationMethods(c.ClientAuthenticationMethods), types.String),
 		"anonymousSessionsEnabled":   llx.BoolDataPtr(anonymousSessionsActive(c.AnonymousSessions)),
 		"myOrganization":             myOrg,
+		"agentId":                    llx.StringDataPtr(c.AgentID),
+		// In CIMD the external client ID is the URL of the Client ID Metadata Document.
+		"metadataDocumentUrl":       llx.StringDataPtr(c.ExternalClientID),
+		"externalMetadataType":      llx.StringDataPtr(enumPtr(c.ExternalMetadataType)),
+		"externalMetadataCreatedBy": llx.StringDataPtr(enumPtr(c.ExternalMetadataCreatedBy)),
+		"externalMetadataStatus":    llx.StringDataPtr(enumPtr(c.ExternalMetadataStatus)),
 	})
 	if err != nil {
 		return nil, err
 	}
+	r.(*mqlAuth0Client).cacheAgentId = c.AgentID
 	return r, nil
 }
 
@@ -147,12 +118,13 @@ func initAuth0Client(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 	}
 
 	conn := runtime.Connection.(*connection.Auth0Connection)
-	c, err := conn.Client().Client.Read(context.Background(), id)
+	c, err := conn.Client().Clients.Get(context.Background(), id, &management.GetClientRequestParameters{})
 	if err != nil {
-		return nil, nil, fmt.Errorf("auth0.client with id %q not found: %w", id, err)
+		return nil, nil, fmt.Errorf("auth0.client with id %q not found: %w", id, classifyAuth0Error(err, "read:clients"))
 	}
 
-	res, err := newMqlAuth0Client(runtime, c)
+	client := management.Client(*c)
+	res, err := newMqlAuth0Client(runtime, &client)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -163,15 +135,17 @@ func initAuth0Client(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 // enabled on, as typed auth0.connection references.
 func (c *mqlAuth0Client) enabledConnections() ([]any, error) {
 	conn := c.MqlRuntime.Connection.(*connection.Auth0Connection)
+	ctx := context.Background()
 
-	list, err := conn.Client().Client.ReadEnabledConnections(context.Background(), c.Id.Data)
+	page, err := conn.Client().Clients.Connections.Get(ctx, c.Id.Data, &management.ConnectionsGetRequest{})
+	list, err := collectPages(ctx, page, err)
 	if err != nil {
-		return nil, err
+		return nil, classifyAuth0Error(err, "read:connections")
 	}
 
-	var result []any
-	for _, ec := range list.Connections {
-		if ec.ID == nil {
+	result := []any{}
+	for _, ec := range list {
+		if ec == nil || ec.ID == nil {
 			continue
 		}
 		// Resolve by ID so initAuth0Connection fetches the fully-populated
@@ -187,17 +161,88 @@ func (c *mqlAuth0Client) enabledConnections() ([]any, error) {
 	return result, nil
 }
 
+// agent resolves the AI agent this application is linked to into a typed
+// auth0.agent reference.
+func (c *mqlAuth0Client) agent() (*mqlAuth0Agent, error) {
+	if c.cacheAgentId == nil || *c.cacheAgentId == "" {
+		c.Agent.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	r, err := NewResource(c.MqlRuntime, "auth0.agent",
+		map[string]*llx.RawData{"id": llx.StringDataPtr(c.cacheAgentId)})
+	if err != nil {
+		return nil, err
+	}
+	return r.(*mqlAuth0Agent), nil
+}
+
 func (r *mqlAuth0Client) id() (string, error) {
 	return "auth0.client/" + r.Id.Data, nil
 }
 
 // anonymousSessionsActive returns whether the client may create anonymous
 // sessions, or nil when the API did not report the setting.
-func anonymousSessionsActive(a *management.ClientAnonymousSessions) *bool {
+func anonymousSessionsActive(a *management.AnonymousSessions) *bool {
 	if a == nil {
 		return nil
 	}
-	return a.Active
+	active := a.Active
+	return &active
+}
+
+// jwtConfiguration maps the ID token signing settings to the dict shape the
+// jwtConfiguration field has always carried: alg and lifetimeInSeconds.
+func jwtConfiguration(j *management.ClientJwtConfiguration) map[string]any {
+	res := map[string]any{}
+	if j == nil {
+		return res
+	}
+	if j.Alg != nil {
+		res["alg"] = string(*j.Alg)
+	}
+	if j.LifetimeInSeconds != nil {
+		res["lifetimeInSeconds"] = *j.LifetimeInSeconds
+	}
+	return res
+}
+
+// authenticationMethods lists the advanced client-authentication methods the
+// application has configured.
+func authenticationMethods(am *management.ClientAuthenticationMethod) []any {
+	res := []any{}
+	if am == nil {
+		return res
+	}
+	if am.PrivateKeyJwt != nil {
+		res = append(res, "private_key_jwt")
+	}
+	if am.TLSClientAuth != nil {
+		res = append(res, "tls_client_auth")
+	}
+	if am.SelfSignedTLSClientAuth != nil {
+		res = append(res, "self_signed_tls_client_auth")
+	}
+	return res
+}
+
+// clientRefreshToken holds an application's refresh token settings. A nil
+// pointer means the API did not return the value.
+type clientRefreshToken struct {
+	rotationType, expirationType             *string
+	leeway, tokenLifetime, idleTokenLifetime *int
+}
+
+func refreshTokenSettings(rt *management.ClientRefreshTokenConfiguration) clientRefreshToken {
+	if rt == nil {
+		return clientRefreshToken{}
+	}
+	return clientRefreshToken{
+		rotationType:      enumVal(rt.RotationType),
+		expirationType:    enumVal(rt.ExpirationType),
+		leeway:            rt.Leeway,
+		tokenLifetime:     rt.TokenLifetime,
+		idleTokenLifetime: rt.IdleTokenLifetime,
+	}
 }
 
 // mqlAuth0ClientMyOrganizationConfigurationInternal caches the raw invitation
@@ -208,7 +253,7 @@ type mqlAuth0ClientMyOrganizationConfigurationInternal struct {
 
 // myOrganizationArgs maps the SDK My Organization configuration to the MQL
 // field values, preserving absent settings as null.
-func myOrganizationArgs(cfg *management.MyOrganizationConfiguration) map[string]*llx.RawData {
+func myOrganizationArgs(cfg *management.ClientMyOrganizationResponseConfiguration) map[string]*llx.RawData {
 	strategies := llx.NilData
 	if cfg.AllowedStrategies != nil {
 		strategies = llx.ArrayData(strList(cfg.AllowedStrategies), types.String)
@@ -217,13 +262,13 @@ func myOrganizationArgs(cfg *management.MyOrganizationConfiguration) map[string]
 		"enforcePermissionCeiling":         llx.BoolDataPtr(cfg.EnforcePermissionCeiling),
 		"enforceSelfAssignmentRestriction": llx.BoolDataPtr(cfg.EnforceSelfAssignmentRestriction),
 		"allowedStrategies":                strategies,
-		"connectionDeletionBehavior":       llx.StringDataPtr(cfg.ConnectionDeletionBehavior),
+		"connectionDeletionBehavior":       llx.StringDataPtr(enumVal(cfg.ConnectionDeletionBehavior)),
 	}
 }
 
 // newMqlAuth0ClientMyOrganization builds the My Organization sub-resource for a
 // client, or a null value when the client has no such configuration.
-func newMqlAuth0ClientMyOrganization(runtime *plugin.Runtime, clientID *string, cfg *management.MyOrganizationConfiguration) (*llx.RawData, error) {
+func newMqlAuth0ClientMyOrganization(runtime *plugin.Runtime, clientID *string, cfg *management.ClientMyOrganizationResponseConfiguration) (*llx.RawData, error) {
 	if cfg == nil || clientID == nil || *clientID == "" {
 		return llx.NilData, nil
 	}

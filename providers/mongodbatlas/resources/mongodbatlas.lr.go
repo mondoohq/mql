@@ -718,6 +718,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mongodbatlas.cluster.effectiveDatabaseEdition": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasCluster).GetEffectiveDatabaseEdition()).ToDataRes(types.String)
 	},
+	"mongodbatlas.cluster.searchAutoMigrationDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasCluster).GetSearchAutoMigrationDisabled()).ToDataRes(types.Bool)
+	},
 	"mongodbatlas.cluster.backupSchedule": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasCluster).GetBackupSchedule()).ToDataRes(types.Resource("mongodbatlas.backupScheduleConfig"))
 	},
@@ -2288,6 +2291,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mongodbatlas.cluster.effectiveDatabaseEdition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMongodbatlasCluster).EffectiveDatabaseEdition, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.cluster.searchAutoMigrationDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasCluster).SearchAutoMigrationDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"mongodbatlas.cluster.backupSchedule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5226,6 +5233,7 @@ type mqlMongodbatlasCluster struct {
 	GlobalClusterSelfManagedSharding          plugin.TValue[bool]
 	DatabaseEdition                           plugin.TValue[string]
 	EffectiveDatabaseEdition                  plugin.TValue[string]
+	SearchAutoMigrationDisabled               plugin.TValue[bool]
 	BackupSchedule                            plugin.TValue[*mqlMongodbatlasBackupScheduleConfig]
 	SearchIndexes                             plugin.TValue[[]any]
 	AdvancedConfiguration                     plugin.TValue[*mqlMongodbatlasClusterAdvancedConfig]
@@ -5406,6 +5414,10 @@ func (c *mqlMongodbatlasCluster) GetDatabaseEdition() *plugin.TValue[string] {
 
 func (c *mqlMongodbatlasCluster) GetEffectiveDatabaseEdition() *plugin.TValue[string] {
 	return &c.EffectiveDatabaseEdition
+}
+
+func (c *mqlMongodbatlasCluster) GetSearchAutoMigrationDisabled() *plugin.TValue[bool] {
+	return &c.SearchAutoMigrationDisabled
 }
 
 func (c *mqlMongodbatlasCluster) GetBackupSchedule() *plugin.TValue[*mqlMongodbatlasBackupScheduleConfig] {

@@ -58,7 +58,9 @@ claude.model @defaults("id displayName") {
   vendor string
   // Model family
   //
-  // Parsed from the model identifier, for example opus, sonnet, or haiku.
+  // Model line the model belongs to, for example opus, sonnet, haiku, or
+  // fable, as the Models API reports it. More lines may be added. Null when
+  // the model belongs to no line.
   family string
   // Object type
   //
@@ -84,6 +86,24 @@ claude.model @defaults("id displayName") {
   structuredOutputsSupported bool
   // Whether extended thinking is supported
   thinkingSupported bool
+  // Lifecycle stage of the model
+  //
+  // One of active, deprecated, or retired. A deprecated model stays
+  // callable for organizations with existing access but is closed to new
+  // adopters and headed for retirement. Inference requests naming a retired
+  // model fail.
+  lifecycle string
+  // Timestamp of the model's most recent deprecation
+  //
+  // Set for deprecated and retired models. Null while the model is active.
+  deprecatedAt time
+  // Scheduled retirement date
+  //
+  // The schedule can be revised until retirement occurs. Null while the
+  // model is active or no retirement is scheduled. A past date on a
+  // deprecated model means retirement is overdue, not that it happened:
+  // `lifecycle` is the retirement signal.
+  retiresAt time
 }
 
 // Claude managed agent
@@ -493,7 +513,9 @@ claude.messageBatch @defaults("id processingStatus") {
 // API on behalf of the entity, `externalUserOnboardedAt` records when
 // the platform onboarded the end user behind the profile, and
 // `enforcementStatus` and `enforcementActions` report the restrictions and
-// bans Anthropic holds open on it.
+// bans Anthropic holds open on it. The `workspaces` and `externalKeys`
+// fields list the organization workspaces attached to the profile and the
+// encryption keys bound to it.
 claude.userProfile @defaults("id name accessType enforcementStatus") {
   // Profile identifier
   id string
@@ -535,6 +557,21 @@ claude.userProfile @defaults("id name accessType enforcementStatus") {
   //
   // Empty when no action is open.
   enforcementActions []claude.userProfile.enforcementAction
+  // Organization workspaces this profile is attached to
+  //
+  // Every inference request through these workspaces must name this
+  // profile, so an enforcement action on the profile reaches all of them.
+  workspaces() []claude.organization.workspace
+  // Customer-managed encryption keys bound to this profile
+  //
+  // Only a workspace attached to this profile can use these keys.
+  externalKeys() []claude.organization.externalKey
+  // Google-managed data controls of this profile
+  //
+  // The encryption key and storage bucket set for each region when
+  // requests naming this profile run on Claude on Google Cloud's Agent
+  // Platform. Every profile has one set.
+  googleDataControls() claude.googleDataControls
 }
 
 // Enforcement action on a Claude user profile
@@ -567,6 +604,188 @@ private claude.userProfile.enforcementAction @defaults("id type reason") {
   // Timestamp the action ends on its own
   //
   // Null when it has no end date, which is always the case for a ban.
+  expiresAt time
+}
+
+// Google-managed data controls for Claude on Google Cloud
+//
+// Customer-managed encryption key (CMEK) and customer-owned storage controls
+// for Claude on Google Cloud's Agent Platform, each set per region. Regions
+// are `us`, `eu`, `sg`, and `global`, and Anthropic may add regions. A user
+// profile has one set, read through `claude.userProfile.googleDataControls`.
+// The organization also has one set for each Google Cloud project it has
+// proved it owns, selected by its project number, for example
+// `claude.googleDataControls(projectNumber: "123456789012")`. A project's set
+// covers its requests that name no user profile, or a profile with no key
+// or bucket of its own for the project. Reading a project's set requires an
+// admin API key.
+claude.googleDataControls @defaults("projectNumber cmekEnabled storageEnabled") {
+  init(projectNumber string)
+  // Google Cloud project number these controls belong to
+  //
+  // In decimal. Null for the controls of a user profile.
+  projectNumber string
+  // User profile these controls belong to
+  //
+  // Null for the controls of a Google Cloud project.
+  userProfile() claude.userProfile
+  // Label value every bucket set up for the user profile must carry
+  //
+  // Null for the controls of a Google Cloud project.
+  bucketLabelValue string
+  // Timestamp a control or a region's status last changed
+  updatedAt time
+  // Whether the customer-managed encryption key control is turned on
+  cmekEnabled bool
+  // Encryption key set for each region, with the region's status
+  //
+  // Empty when cmekEnabled is false.
+  cmekRegions []claude.googleDataControls.cmekRegion
+  // Encryption keys that regions have retired
+  //
+  // Each key must stay usable until its expiresAt.
+  retiredKeys []claude.googleDataControls.retiredKey
+  // Whether the customer-owned storage control is turned on
+  storageEnabled bool
+  // Storage bucket set for each region, with the region's status
+  //
+  // Empty when storageEnabled is false.
+  storageRegions []claude.googleDataControls.storageRegion
+  // Storage buckets that regions have retired
+  //
+  // Each bucket, and Anthropic's access to it, must stay as it was until
+  // its expiresAt.
+  retiredBuckets []claude.googleDataControls.retiredBucket
+}
+
+// Encryption key control of one region
+private claude.googleDataControls.cmekRegion @defaults("region status") {
+  // Region code
+  //
+  // One of us, eu, sg, or global, and Anthropic may add regions.
+  region string
+  // Status of the region's key
+  //
+  // One of not_configured, pending, active, failed, or suspended, and
+  // Anthropic may add values. `active` means the configured key passed
+  // validation and the region applies it, `pending` that the region is
+  // validating it, `failed` that the region cannot use it, and `suspended`
+  // that Anthropic withdrew or paused its approval of customer-managed keys.
+  status string
+  // Encryption key configured for the region
+  //
+  // Null when no key is configured.
+  externalKey() claude.organization.externalKey
+  // Encryption key the region applies now
+  //
+  // While a replacement key is pending or failed, this is the previous key.
+  // Null when the region applies no key.
+  effectiveExternalKey() claude.organization.externalKey
+  // Why the region cannot use the configured key, or why Google Cloud KMS refused its latest use
+  //
+  // Null when there is nothing to report, which does not mean that the key
+  // works.
+  error string
+  // Timestamp the region last got a successful answer from Google Cloud KMS for the key
+  //
+  // Set only while the status is active, and null when there is none to
+  // report.
+  lastCheckedAt time
+  // Timestamp the status last became active
+  //
+  // Null unless the status is active.
+  validatedAt time
+}
+
+// Encryption key that a region has retired
+private claude.googleDataControls.retiredKey @defaults("region expiresAt") {
+  // Code of the region that retired the key
+  region string
+  // Retired encryption key
+  externalKey() claude.organization.externalKey
+  // Timestamp this entry is removed
+  expiresAt time
+}
+
+// Storage control of one region
+private claude.googleDataControls.storageRegion @defaults("region status bucketName") {
+  // Region code
+  //
+  // One of us, eu, sg, or global, and Anthropic may add regions.
+  region string
+  // Status of the region's bucket
+  //
+  // One of not_configured, pending, active, failed, or suspended, and
+  // Anthropic may add values. `active` means the configured bucket passed
+  // verification and the region applies it, `pending` that the region is
+  // verifying it, `failed` that the region stopped retrying verification,
+  // and `suspended` that Anthropic withdrew or paused its approval of
+  // customer-owned storage.
+  status string
+  // Cloud Storage name of the bucket configured for the region
+  //
+  // Null when no bucket is configured.
+  bucketName string
+  // Number of the Google Cloud project that holds the configured bucket
+  bucketProjectNumber string
+  // ID of the Google Cloud project that holds the configured bucket
+  //
+  // Null until the region has confirmed the bucket.
+  bucketProjectId string
+  // Location of the configured bucket, as Cloud Storage reports it
+  //
+  // Null until the region has confirmed the bucket.
+  bucketLocation string
+  // Resource name of the Cloud KMS key the configured bucket encrypts objects under by default
+  //
+  // Null until the region has confirmed the bucket, and when the bucket has
+  // no default key.
+  bucketKmsKeyName string
+  // Cloud Storage name of the bucket the region applies now
+  //
+  // While a replacement bucket is pending or failed, this is the previous
+  // bucket. Null when the region applies no bucket.
+  effectiveBucketName string
+  // Number of the Google Cloud project that holds the bucket the region applies now
+  effectiveBucketProjectNumber string
+  // Checks that the latest verification of the bucket failed
+  //
+  // Empty when it passed or when no verification has run.
+  failedChecks []claude.googleDataControls.failedCheck
+  // Timestamp the status last became active
+  //
+  // Null unless the status is active.
+  validatedAt time
+}
+
+// Failed storage bucket verification check
+private claude.googleDataControls.failedCheck @defaults("check role") {
+  // Check that failed
+  //
+  // One of label_mismatch, location_mismatch, encryption, versioning,
+  // bucket_settings, lifecycle_rules, deletion_policy, grant_mismatch,
+  // kms_key_refused, probe_failed, or project_not_verified, and Anthropic
+  // may add values.
+  check string
+  // What failed and, where it can be fixed, what to change
+  message string
+  // Kind of access of the Anthropic account the check is about
+  //
+  // One of ingest, read, maintenance, media_erasure, or verify, and
+  // Anthropic may add values. Null on a check that is not about one of
+  // these accounts.
+  role string
+}
+
+// Storage bucket that a region has retired
+private claude.googleDataControls.retiredBucket @defaults("region bucketName expiresAt") {
+  // Code of the region that retired the bucket
+  region string
+  // Cloud Storage name of the retired bucket
+  bucketName string
+  // Number of the Google Cloud project that holds the retired bucket
+  projectNumber string
+  // Timestamp this entry is removed
   expiresAt time
 }
 
@@ -619,6 +838,11 @@ claude.organization @defaults("id name") {
   // `activities` field reads. An organization with a parent reads the
   // state inherited from the parent's configuration.
   complianceApiState() string
+  // Whether Access Transparency is enabled for the organization
+  //
+  // Read from the organization's Compliance Settings. Null when Access
+  // Transparency is not available to the organization.
+  accessTransparencyEnabled() bool
   // RBAC groups in the Claude Enterprise tenant
   rbacGroups() []claude.organization.rbacGroup
   // RBAC roles in the Claude Enterprise tenant
@@ -691,6 +915,29 @@ claude.organization.workspace @defaults("id name") {
   defaultInferenceGeo string
   // Allowed inference geographic regions
   allowedInferenceGeos []string
+  // Whether Anthropic human review applies to the workspace
+  //
+  // Human review is off only while the setting is disabled and Anthropic's
+  // approval of that stands. Null when the organization is not enabled for
+  // inference data privacy settings.
+  humanReviewEnabled() bool
+  // Where safeguards data retained for the workspace is stored
+  //
+  // One of internal or external. External sends the data Anthropic's
+  // safeguards systems retain to an External Storage bucket the
+  // organization owns. Internal sends it to Anthropic's storage or, on a
+  // cloud provider's platform, to that provider's storage. A recent change
+  // may not have taken effect yet. Null when the organization is not
+  // enabled for this setting.
+  safeguardsStorageType() string
+  // Where copies of the workspace's transcripts are stored
+  //
+  // One of internal or external. External sends copies of transcripts, and
+  // of Anthropic's safety findings about them, to an External Storage
+  // bucket the organization owns. Internal makes no copies. A recent change
+  // may not have taken effect yet. Null when the organization is not
+  // enabled for this setting.
+  transcriptsStorageType() string
   // Customer-managed encryption key protecting this workspace
   //
   // Deprecated in favor of externalKey, which carries the same
@@ -714,6 +961,13 @@ claude.organization.workspace @defaults("id name") {
   //
   // Keys may not begin with anthropic, which is reserved.
   tags map[string]string
+  // User profile attached to this workspace
+  //
+  // Every inference request through the workspace must name this profile,
+  // and the API rejects a request that names none or a different one. The
+  // attachment cannot be replaced or removed; only deleting the profile
+  // clears it. Null when the workspace has no user profile.
+  userProfile() claude.userProfile
   // Members with access to this workspace
   members() []claude.organization.workspace.member
   // Workspace-level rate limit overrides
@@ -1279,6 +1533,13 @@ claude.organization.externalKey @defaults("id displayName provider attached") {
   attached bool
   // Workspaces whose data this key encrypts
   workspaces() []claude.organization.workspace
+  // User profile this key is bound to
+  //
+  // A key bound to a profile can only be attached to a workspace that has
+  // the same user profile, while an unbound key can be attached to any
+  // workspace. The binding cannot be changed once the key is created. Null
+  // when the key is not bound to a profile.
+  userProfile() claude.userProfile
   // Timestamp when the key configuration was created
   createdAt time
   // Timestamp when the key configuration was last updated
@@ -1333,6 +1594,11 @@ claude.organization.rbacRole @defaults("id name") {
   id string
   // Role name
   name string
+  // Origin of the role
+  //
+  // Either built_in, a role Anthropic provides, or custom. More values may
+  // be added, so a role that is not built_in is not necessarily custom.
+  sourceType string
   // Permissions the role grants
   permissions() []claude.organization.rbacRole.permission
   // Groups the role is attached to

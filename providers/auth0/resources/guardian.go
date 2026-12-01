@@ -6,7 +6,7 @@ package resources
 import (
 	"context"
 
-	"github.com/rs/zerolog/log"
+	"github.com/auth0/go-auth0/v3/management"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/auth0/connection"
@@ -25,52 +25,19 @@ func initAuth0Guardian(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	client := conn.Client()
 	ctx := context.Background()
 
-	factors, err := client.Guardian.MultiFactor.List(ctx)
+	factors, err := client.Guardian.Factors.List(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, classifyAuth0Error(err, "read:guardian_factors")
 	}
+	enabled := guardianFactorsEnabled(factors)
 
-	// Map each factor's enabled state by its Guardian factor name. Factors the
-	// API does not return default to false so a disabled factor never reads null.
-	enabled := map[string]bool{}
-	for _, f := range factors {
-		if f == nil || f.Name == nil {
-			continue
-		}
-		enabled[*f.Name] = f.Enabled != nil && *f.Enabled
-	}
-
-	policy := "never"
-	pols, err := client.Guardian.MultiFactor.Policy(ctx)
+	pols, err := client.Guardian.Policies.List(ctx)
 	if err != nil {
-		return nil, nil, err
-	}
-	if pols != nil {
-		for _, p := range *pols {
-			if p == "all-applications" || p == "confidence-score" {
-				policy = p
-				break
-			}
-		}
-	}
-
-	// WebAuthn user-verification settings live behind separate endpoints and
-	// return an error when the factor is not configured; tolerate that and leave
-	// the field empty rather than failing the whole resource.
-	var platformUV, roamingUV *string
-	if s, err := client.Guardian.MultiFactor.WebAuthnPlatform.Read(ctx); err == nil && s != nil {
-		platformUV = s.UserVerification
-	} else if err != nil {
-		log.Debug().Err(err).Msg("auth0> unable to read webauthn-platform settings")
-	}
-	if s, err := client.Guardian.MultiFactor.WebAuthnRoaming.Read(ctx); err == nil && s != nil {
-		roamingUV = s.UserVerification
-	} else if err != nil {
-		log.Debug().Err(err).Msg("auth0> unable to read webauthn-roaming settings")
+		return nil, nil, classifyAuth0Error(err, "read:mfa_policies")
 	}
 
 	args["__id"] = llx.StringData(conn.Domain())
-	args["policy"] = llx.StringData(policy)
+	args["policy"] = llx.StringData(guardianPolicy(pols))
 	args["otpEnabled"] = llx.BoolData(enabled["otp"])
 	args["webAuthnPlatformEnabled"] = llx.BoolData(enabled["webauthn-platform"])
 	args["webAuthnRoamingEnabled"] = llx.BoolData(enabled["webauthn-roaming"])
@@ -79,7 +46,36 @@ func initAuth0Guardian(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	args["phoneEnabled"] = llx.BoolData(enabled["sms"])
 	args["emailEnabled"] = llx.BoolData(enabled["email"])
 	args["recoveryCodeEnabled"] = llx.BoolData(enabled["recovery-code"])
-	args["webAuthnPlatformUserVerification"] = llx.StringDataPtr(platformUV)
-	args["webAuthnRoamingUserVerification"] = llx.StringDataPtr(roamingUV)
+	// The WebAuthn factor settings endpoints are not part of the Management
+	// API the SDK is generated from, so the user-verification requirement can
+	// no longer be read. Both fields are deprecated.
+	args["webAuthnPlatformUserVerification"] = llx.NilData
+	args["webAuthnRoamingUserVerification"] = llx.NilData
 	return args, nil, nil
+}
+
+// guardianFactorsEnabled maps each factor's enabled state by its Guardian
+// factor name. Factors the API does not return read as false through the map's
+// zero value, so a disabled factor never reads null.
+func guardianFactorsEnabled(factors []*management.GuardianFactor) map[string]bool {
+	enabled := map[string]bool{}
+	for _, f := range factors {
+		if f == nil || f.Name == nil {
+			continue
+		}
+		enabled[string(*f.Name)] = f.Enabled
+	}
+	return enabled
+}
+
+// guardianPolicy returns the tenant's MFA enrollment policy: never when no
+// policy is set, otherwise the first recognized policy.
+func guardianPolicy(pols []management.MfaPolicyEnum) string {
+	for _, p := range pols {
+		switch p {
+		case management.MfaPolicyEnumAllApplications, management.MfaPolicyEnumConfidenceScore:
+			return string(p)
+		}
+	}
+	return "never"
 }

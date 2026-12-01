@@ -15,6 +15,7 @@ import (
 	"github.com/hashicorp/hcl/v2"
 	"github.com/pkg/errors"
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -166,7 +167,7 @@ func newHclConnection(id uint32, path string, asset *inventory.Asset) (*Connecti
 
 	for _, cfg := range resolved.Configs {
 		if err := loader.ParseHclFile(cfg); err != nil {
-			return nil, errors.Wrap(err, "could not parse hcl file")
+			return nil, llx.MalformedData(errors.Wrap(err, "could not parse hcl file"))
 		}
 	}
 
@@ -207,5 +208,24 @@ func NewHclGitConnection(id uint32, asset *inventory.Asset) (*Connection, error)
 	}
 	conn.closer = closer
 	conn.cloneRoot = path
+	labelGitURL(asset)
 	return conn, nil
+}
+
+// labelGitURL puts the repository a git connection cloned on the asset, as
+// the git-http-url label, without a ".git" suffix: the Kubernetes manifest
+// connection labels its assets the same way, so a Terraform file found in a
+// repository can be linked back to it.
+func labelGitURL(asset *inventory.Asset) {
+	if len(asset.Connections) == 0 {
+		return
+	}
+	gitURL := asset.Connections[0].Options[plugin.GitUrlOptionKey]
+	if gitURL == "" {
+		return
+	}
+	if asset.Labels == nil {
+		asset.Labels = map[string]string{}
+	}
+	asset.Labels[plugin.GitUrlOptionKey] = strings.TrimSuffix(gitURL, ".git")
 }

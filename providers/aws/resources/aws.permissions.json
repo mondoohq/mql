@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.5.5",
-  "generated_at": "2026-10-28T11:54:23-07:00",
+  "version": "14.16.1",
+  "generated_at": "2026-12-01T00:31:54Z",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -14,8 +14,11 @@
     "acm-pca:ListCertificateAuthorities",
     "acm:DescribeCertificate",
     "acm:GetCertificate",
+    "acm:GetInventoryConfiguration",
     "acm:ListCertificates",
+    "acm:ListInventoryFindings",
     "acm:ListTagsForCertificate",
+    "acm:SearchInventory",
     "airflow:GetEnvironment",
     "airflow:ListEnvironments",
     "aoss:BatchGetCollection",
@@ -68,11 +71,13 @@
     "appsync:ListGraphqlApis",
     "athena:BatchGetNamedQuery",
     "athena:GetDataCatalog",
+    "athena:GetSystemTableConfiguration",
     "athena:GetWorkGroup",
     "athena:ListCapacityReservations",
     "athena:ListDataCatalogs",
     "athena:ListDatabases",
     "athena:ListNamedQueries",
+    "athena:ListSystemTableStatuses",
     "athena:ListTableMetadata",
     "athena:ListTagsForResource",
     "athena:ListWorkGroups",
@@ -108,11 +113,15 @@
     "bedrock-agentcore:GetConsentPortal",
     "bedrock-agentcore:GetGateway",
     "bedrock-agentcore:GetGatewayTarget",
+    "bedrock-agentcore:GetHarness",
     "bedrock-agentcore:GetMemory",
     "bedrock-agentcore:GetPaymentConnector",
     "bedrock-agentcore:GetPaymentManager",
+    "bedrock-agentcore:GetRegistry",
     "bedrock-agentcore:GetResourcePolicy",
+    "bedrock-agentcore:GetTokenVault",
     "bedrock-agentcore:ListAgentRuntimeEndpoints",
+    "bedrock-agentcore:ListAgentRuntimeVersions",
     "bedrock-agentcore:ListAgentRuntimes",
     "bedrock-agentcore:ListApiKeyCredentialProviders",
     "bedrock-agentcore:ListBrowsers",
@@ -122,28 +131,38 @@
     "bedrock-agentcore:ListGatewayRateLimits",
     "bedrock-agentcore:ListGatewayTargets",
     "bedrock-agentcore:ListGateways",
+    "bedrock-agentcore:ListHarnessEndpoints",
+    "bedrock-agentcore:ListHarnesses",
     "bedrock-agentcore:ListMemories",
     "bedrock-agentcore:ListOauth2CredentialProviders",
     "bedrock-agentcore:ListPaymentConnectors",
     "bedrock-agentcore:ListPaymentCredentialProviders",
     "bedrock-agentcore:ListPaymentManagers",
+    "bedrock-agentcore:ListPolicies",
+    "bedrock-agentcore:ListPolicyEngines",
+    "bedrock-agentcore:ListRegistries",
+    "bedrock-agentcore:ListRegistryRecords",
     "bedrock-agentcore:ListTagsForResource",
     "bedrock-agentcore:ListWorkloadIdentities",
     "bedrock:GetAccountDataRetention",
     "bedrock:GetAgent",
     "bedrock:GetAgentActionGroup",
     "bedrock:GetAgentAlias",
+    "bedrock:GetAutomatedReasoningPolicy",
     "bedrock:GetCustomModel",
+    "bedrock:GetCustomModelDeployment",
     "bedrock:GetDataSource",
     "bedrock:GetEvaluationJob",
     "bedrock:GetFlow",
     "bedrock:GetFoundationModel",
+    "bedrock:GetFoundationModelAvailability",
     "bedrock:GetGuardrail",
     "bedrock:GetImportedModel",
     "bedrock:GetKnowledgeBase",
     "bedrock:GetMarketplaceModelEndpoint",
     "bedrock:GetModelCustomizationJob",
     "bedrock:GetModelImportJob",
+    "bedrock:GetModelInvocationJob",
     "bedrock:GetModelInvocationLoggingConfiguration",
     "bedrock:GetResourcePolicy",
     "bedrock:ListAgentActionGroups",
@@ -151,6 +170,8 @@
     "bedrock:ListAgentCollaborators",
     "bedrock:ListAgentKnowledgeBases",
     "bedrock:ListAgents",
+    "bedrock:ListAutomatedReasoningPolicies",
+    "bedrock:ListCustomModelDeployments",
     "bedrock:ListCustomModels",
     "bedrock:ListDataSources",
     "bedrock:ListEnforcedGuardrailsConfiguration",
@@ -166,6 +187,7 @@
     "bedrock:ListModelCustomizationJobs",
     "bedrock:ListModelImportJobs",
     "bedrock:ListModelInvocationJobs",
+    "bedrock:ListPromptRouters",
     "bedrock:ListPrompts",
     "bedrock:ListProvisionedModelThroughputs",
     "bedrock:ListTagsForResource",
@@ -213,6 +235,7 @@
     "cloudwatch:DescribeAlarms",
     "cloudwatch:DescribeAlarmsForMetric",
     "cloudwatch:GetMetricStatistics",
+    "cloudwatch:GetOTelEnrichment",
     "cloudwatch:ListMetrics",
     "cloudwatch:ListTagsForResource",
     "codeartifact:DescribeDomain",
@@ -274,6 +297,8 @@
     "controltower:ListLandingZones",
     "controltower:ListTagsForResource",
     "datasync:DescribeAgent",
+    "datasync:DescribeLocationAzureBlob",
+    "datasync:DescribeLocationObjectStorage",
     "datasync:DescribeTask",
     "datasync:ListAgents",
     "datasync:ListLocations",
@@ -303,6 +328,7 @@
     "drs:GetLaunchConfiguration",
     "drs:GetReplicationConfiguration",
     "ds:DescribeDirectories",
+    "ds:DescribeSharedDirectories",
     "ds:ListTagsForResource",
     "dsql:GetCluster",
     "dsql:GetStream",
@@ -310,6 +336,7 @@
     "dsql:ListStreams",
     "dynamodb:DescribeContinuousBackups",
     "dynamodb:DescribeExport",
+    "dynamodb:DescribeGlobalTable",
     "dynamodb:DescribeGlobalTableSettings",
     "dynamodb:DescribeLimits",
     "dynamodb:DescribeTable",
@@ -482,6 +509,7 @@
     "elasticmapreduce:DescribeStudio",
     "elasticmapreduce:GetAutoTerminationPolicy",
     "elasticmapreduce:GetBlockPublicAccessConfiguration",
+    "elasticmapreduce:GetSystemTablesConfiguration",
     "elasticmapreduce:ListBootstrapActions",
     "elasticmapreduce:ListClusters",
     "elasticmapreduce:ListInstanceGroups",
@@ -616,6 +644,13 @@
     "iam:ListVirtualMFADevices",
     "identitystore:ListGroups",
     "identitystore:ListUsers",
+    "imagebuilder:GetComponent",
+    "imagebuilder:GetDistributionConfiguration",
+    "imagebuilder:GetImageRecipe",
+    "imagebuilder:ListComponents",
+    "imagebuilder:ListDistributionConfigurations",
+    "imagebuilder:ListImagePipelines",
+    "imagebuilder:ListImageRecipes",
     "inspector2:BatchGetAccountStatus",
     "inspector2:GetConfiguration",
     "inspector2:ListCoverage",
@@ -679,6 +714,9 @@
     "lightsail:GetLoadBalancers",
     "lightsail:GetRelationalDatabases",
     "logs:DescribeAccountPolicies",
+    "logs:DescribeDeliveries",
+    "logs:DescribeDeliveryDestinations",
+    "logs:DescribeDeliverySources",
     "logs:DescribeDestinations",
     "logs:DescribeLogGroups",
     "logs:DescribeLogStreams",
@@ -764,17 +802,25 @@
     "pipes:DescribePipe",
     "pipes:ListPipes",
     "qbusiness:GetApplication",
+    "qbusiness:GetChatControlsConfiguration",
+    "qbusiness:GetDataAccessor",
     "qbusiness:GetDataSource",
+    "qbusiness:GetPlugin",
+    "qbusiness:GetPolicy",
     "qbusiness:GetRetriever",
+    "qbusiness:GetWebExperience",
     "qbusiness:ListApplications",
+    "qbusiness:ListDataAccessors",
     "qbusiness:ListDataSources",
     "qbusiness:ListIndices",
     "qbusiness:ListPlugins",
     "qbusiness:ListRetrievers",
     "qbusiness:ListTagsForResource",
     "qbusiness:ListWebExperiences",
+    "ram:GetPermission",
     "ram:GetResourceShares",
     "ram:ListPrincipals",
+    "ram:ListResourceSharePermissions",
     "ram:ListResources",
     "rds:DescribeDBClusterAutomatedBackups",
     "rds:DescribeDBClusterParameterGroups",
@@ -867,6 +913,12 @@
     "s3:ListAccessPoints",
     "s3:ListAllMyBuckets",
     "s3:ListTagsForResource",
+    "s3vectors:GetIndex",
+    "s3vectors:GetVectorBucket",
+    "s3vectors:GetVectorBucketPolicy",
+    "s3vectors:ListIndexes",
+    "s3vectors:ListTagsForResource",
+    "s3vectors:ListVectorBuckets",
     "sagemaker:DescribeAction",
     "sagemaker:DescribeAlgorithm",
     "sagemaker:DescribeApp",
@@ -894,6 +946,7 @@
     "sagemaker:DescribeInferenceComponent",
     "sagemaker:DescribeLabelingJob",
     "sagemaker:DescribeLineageGroup",
+    "sagemaker:DescribeMlflowTrackingServer",
     "sagemaker:DescribeModel",
     "sagemaker:DescribeModelBiasJobDefinition",
     "sagemaker:DescribeModelCard",
@@ -904,6 +957,7 @@
     "sagemaker:DescribeMonitoringSchedule",
     "sagemaker:DescribeNotebookInstance",
     "sagemaker:DescribeNotebookInstanceLifecycleConfig",
+    "sagemaker:DescribePartnerApp",
     "sagemaker:DescribePipeline",
     "sagemaker:DescribeProcessingJob",
     "sagemaker:DescribeProject",
@@ -943,6 +997,7 @@
     "sagemaker:ListInferenceComponents",
     "sagemaker:ListLabelingJobs",
     "sagemaker:ListLineageGroups",
+    "sagemaker:ListMlflowTrackingServers",
     "sagemaker:ListModelBiasJobDefinitions",
     "sagemaker:ListModelCards",
     "sagemaker:ListModelExplainabilityJobDefinitions",
@@ -953,6 +1008,7 @@
     "sagemaker:ListMonitoringSchedules",
     "sagemaker:ListNotebookInstanceLifecycleConfigs",
     "sagemaker:ListNotebookInstances",
+    "sagemaker:ListPartnerApps",
     "sagemaker:ListPipelines",
     "sagemaker:ListProcessingJobs",
     "sagemaker:ListProjects",
@@ -984,6 +1040,8 @@
     "securityhub:GetFindings",
     "securityhub:GetInsightResults",
     "securityhub:GetInsights",
+    "securityhub:GetSoftwareResourcesV2",
+    "securityhub:GetSoftwareV2",
     "securityhub:ListAutomationRules",
     "securityhub:ListConfigurationPolicies",
     "securityhub:ListConfigurationPolicyAssociations",
@@ -1105,6 +1163,10 @@
     "workspaces-web:ListTrustStores",
     "workspaces-web:ListUserAccessLoggingSettings",
     "workspaces-web:ListUserSettings",
+    "workspaces:BatchGetAgentEnforcedPolicy",
+    "workspaces:BatchGetAgenticConnector",
+    "workspaces:BatchGetAgenticPersonaConfiguration",
+    "workspaces:BatchGetWorkspaceEnforcedPolicy",
     "workspaces:DescribeClientProperties",
     "workspaces:DescribeIpGroups",
     "workspaces:DescribeTags",
@@ -1112,7 +1174,12 @@
     "workspaces:DescribeWorkspaceDirectories",
     "workspaces:DescribeWorkspaceImages",
     "workspaces:DescribeWorkspaces",
-    "workspaces:DescribeWorkspacesConnectionStatus"
+    "workspaces:DescribeWorkspacesConnectionStatus",
+    "workspaces:GetAgenticWorkspaceConfiguration",
+    "workspaces:ListAgentEnforcedPolicies",
+    "workspaces:ListAgenticConnectors",
+    "workspaces:ListAgenticPersonaConfigurations",
+    "workspaces:ListWorkspaceEnforcedPolicies"
   ],
   "details": [
     {
@@ -1136,7 +1203,7 @@
     {
       "permission": "access-analyzer:ListFindings",
       "service": "access-analyzer",
-      "action": "ListFindingsV2",
+      "action": "ListFindings",
       "source_file": "aws_iam_accessanalyzer.go"
     },
     {
@@ -1188,16 +1255,34 @@
       "source_file": "aws_acm.go"
     },
     {
+      "permission": "acm:GetInventoryConfiguration",
+      "service": "acm",
+      "action": "GetInventoryConfiguration",
+      "source_file": "aws_acm_inventory.go"
+    },
+    {
       "permission": "acm:ListCertificates",
       "service": "acm",
       "action": "ListCertificates",
       "source_file": "aws_acm.go"
     },
     {
+      "permission": "acm:ListInventoryFindings",
+      "service": "acm",
+      "action": "ListInventoryFindings",
+      "source_file": "aws_acm_inventory.go"
+    },
+    {
       "permission": "acm:ListTagsForCertificate",
       "service": "acm",
       "action": "ListTagsForCertificate",
       "source_file": "aws_acm.go"
+    },
+    {
+      "permission": "acm:SearchInventory",
+      "service": "acm",
+      "action": "SearchInventory",
+      "source_file": "aws_acm_inventory.go"
     },
     {
       "permission": "airflow:GetEnvironment",
@@ -1530,6 +1615,12 @@
       "source_file": "aws_athena.go"
     },
     {
+      "permission": "athena:GetSystemTableConfiguration",
+      "service": "athena",
+      "action": "GetSystemTableConfiguration",
+      "source_file": "aws_athena_system_tables.go"
+    },
+    {
       "permission": "athena:GetWorkGroup",
       "service": "athena",
       "action": "GetWorkGroup",
@@ -1558,6 +1649,12 @@
       "service": "athena",
       "action": "ListNamedQueries",
       "source_file": "aws_athena.go"
+    },
+    {
+      "permission": "athena:ListSystemTableStatuses",
+      "service": "athena",
+      "action": "ListSystemTableStatuses",
+      "source_file": "aws_athena_system_tables.go"
     },
     {
       "permission": "athena:ListTableMetadata",
@@ -1776,6 +1873,12 @@
       "source_file": "aws_bedrock_agentcore.go"
     },
     {
+      "permission": "bedrock-agentcore:GetHarness",
+      "service": "bedrock-agentcore",
+      "action": "GetHarness",
+      "source_file": "aws_bedrock_agentcore_harness.go"
+    },
+    {
       "permission": "bedrock-agentcore:GetMemory",
       "service": "bedrock-agentcore",
       "action": "GetMemory",
@@ -1794,15 +1897,33 @@
       "source_file": "aws_bedrock_agentcore_payments.go"
     },
     {
+      "permission": "bedrock-agentcore:GetRegistry",
+      "service": "bedrock-agentcore",
+      "action": "GetRegistry",
+      "source_file": "aws_bedrock_agentcore_governance.go"
+    },
+    {
       "permission": "bedrock-agentcore:GetResourcePolicy",
       "service": "bedrock-agentcore",
       "action": "GetResourcePolicy",
       "source_file": "aws_bedrock_agentcore_access.go"
     },
     {
+      "permission": "bedrock-agentcore:GetTokenVault",
+      "service": "bedrock-agentcore",
+      "action": "GetTokenVault",
+      "source_file": "aws_bedrock_agentcore_governance.go"
+    },
+    {
       "permission": "bedrock-agentcore:ListAgentRuntimeEndpoints",
       "service": "bedrock-agentcore",
       "action": "ListAgentRuntimeEndpoints",
+      "source_file": "aws_bedrock_agentcore.go"
+    },
+    {
+      "permission": "bedrock-agentcore:ListAgentRuntimeVersions",
+      "service": "bedrock-agentcore",
+      "action": "ListAgentRuntimeVersions",
       "source_file": "aws_bedrock_agentcore.go"
     },
     {
@@ -1860,6 +1981,18 @@
       "source_file": "aws_bedrock_agentcore.go"
     },
     {
+      "permission": "bedrock-agentcore:ListHarnessEndpoints",
+      "service": "bedrock-agentcore",
+      "action": "ListHarnessEndpoints",
+      "source_file": "aws_bedrock_agentcore_harness.go"
+    },
+    {
+      "permission": "bedrock-agentcore:ListHarnesses",
+      "service": "bedrock-agentcore",
+      "action": "ListHarnesses",
+      "source_file": "aws_bedrock_agentcore_harness.go"
+    },
+    {
       "permission": "bedrock-agentcore:ListMemories",
       "service": "bedrock-agentcore",
       "action": "ListMemories",
@@ -1888,6 +2021,30 @@
       "service": "bedrock-agentcore",
       "action": "ListPaymentManagers",
       "source_file": "aws_bedrock_agentcore_payments.go"
+    },
+    {
+      "permission": "bedrock-agentcore:ListPolicies",
+      "service": "bedrock-agentcore",
+      "action": "ListPolicies",
+      "source_file": "aws_bedrock_agentcore_governance.go"
+    },
+    {
+      "permission": "bedrock-agentcore:ListPolicyEngines",
+      "service": "bedrock-agentcore",
+      "action": "ListPolicyEngines",
+      "source_file": "aws_bedrock_agentcore_governance.go"
+    },
+    {
+      "permission": "bedrock-agentcore:ListRegistries",
+      "service": "bedrock-agentcore",
+      "action": "ListRegistries",
+      "source_file": "aws_bedrock_agentcore_governance.go"
+    },
+    {
+      "permission": "bedrock-agentcore:ListRegistryRecords",
+      "service": "bedrock-agentcore",
+      "action": "ListRegistryRecords",
+      "source_file": "aws_bedrock_agentcore_governance.go"
     },
     {
       "permission": "bedrock-agentcore:ListTagsForResource",
@@ -1932,10 +2089,22 @@
       "source_file": "aws_bedrock_enrichment.go"
     },
     {
+      "permission": "bedrock:GetAutomatedReasoningPolicy",
+      "service": "bedrock",
+      "action": "GetAutomatedReasoningPolicy",
+      "source_file": "aws_bedrock_model_access.go"
+    },
+    {
       "permission": "bedrock:GetCustomModel",
       "service": "bedrock",
       "action": "GetCustomModel",
       "source_file": "aws_bedrock.go"
+    },
+    {
+      "permission": "bedrock:GetCustomModelDeployment",
+      "service": "bedrock",
+      "action": "GetCustomModelDeployment",
+      "source_file": "aws_bedrock_model_access.go"
     },
     {
       "permission": "bedrock:GetDataSource",
@@ -1960,6 +2129,12 @@
       "service": "bedrock",
       "action": "GetFoundationModel",
       "source_file": "aws_bedrock.go"
+    },
+    {
+      "permission": "bedrock:GetFoundationModelAvailability",
+      "service": "bedrock",
+      "action": "GetFoundationModelAvailability",
+      "source_file": "aws_bedrock_model_access.go"
     },
     {
       "permission": "bedrock:GetGuardrail",
@@ -1995,6 +2170,12 @@
       "permission": "bedrock:GetModelImportJob",
       "service": "bedrock",
       "action": "GetModelImportJob",
+      "source_file": "aws_bedrock.go"
+    },
+    {
+      "permission": "bedrock:GetModelInvocationJob",
+      "service": "bedrock",
+      "action": "GetModelInvocationJob",
       "source_file": "aws_bedrock.go"
     },
     {
@@ -2050,6 +2231,18 @@
       "service": "bedrock",
       "action": "ListAgents",
       "source_file": "aws_bedrock.go"
+    },
+    {
+      "permission": "bedrock:ListAutomatedReasoningPolicies",
+      "service": "bedrock",
+      "action": "ListAutomatedReasoningPolicies",
+      "source_file": "aws_bedrock_model_access.go"
+    },
+    {
+      "permission": "bedrock:ListCustomModelDeployments",
+      "service": "bedrock",
+      "action": "ListCustomModelDeployments",
+      "source_file": "aws_bedrock_model_access.go"
     },
     {
       "permission": "bedrock:ListCustomModels",
@@ -2146,6 +2339,12 @@
       "service": "bedrock",
       "action": "ListModelInvocationJobs",
       "source_file": "aws_bedrock.go"
+    },
+    {
+      "permission": "bedrock:ListPromptRouters",
+      "service": "bedrock",
+      "action": "ListPromptRouters",
+      "source_file": "aws_bedrock_model_access.go"
     },
     {
       "permission": "bedrock:ListPrompts",
@@ -2427,6 +2626,12 @@
       "permission": "cloudwatch:GetMetricStatistics",
       "service": "cloudwatch",
       "action": "GetMetricStatistics",
+      "source_file": "aws_cloudwatch.go"
+    },
+    {
+      "permission": "cloudwatch:GetOTelEnrichment",
+      "service": "cloudwatch",
+      "action": "GetOTelEnrichment",
       "source_file": "aws_cloudwatch.go"
     },
     {
@@ -2796,6 +3001,18 @@
       "source_file": "aws_datasync.go"
     },
     {
+      "permission": "datasync:DescribeLocationAzureBlob",
+      "service": "datasync",
+      "action": "DescribeLocationAzureBlob",
+      "source_file": "aws_datasync.go"
+    },
+    {
+      "permission": "datasync:DescribeLocationObjectStorage",
+      "service": "datasync",
+      "action": "DescribeLocationObjectStorage",
+      "source_file": "aws_datasync.go"
+    },
+    {
       "permission": "datasync:DescribeTask",
       "service": "datasync",
       "action": "DescribeTask",
@@ -2976,6 +3193,12 @@
       "source_file": "aws_workdocs.go"
     },
     {
+      "permission": "ds:DescribeSharedDirectories",
+      "service": "ds",
+      "action": "DescribeSharedDirectories",
+      "source_file": "aws_directoryservice.go"
+    },
+    {
       "permission": "ds:ListTagsForResource",
       "service": "ds",
       "action": "ListTagsForResource",
@@ -3015,6 +3238,12 @@
       "permission": "dynamodb:DescribeExport",
       "service": "dynamodb",
       "action": "DescribeExport",
+      "source_file": "aws_dynamodb.go"
+    },
+    {
+      "permission": "dynamodb:DescribeGlobalTable",
+      "service": "dynamodb",
+      "action": "DescribeGlobalTable",
       "source_file": "aws_dynamodb.go"
     },
     {
@@ -4122,6 +4351,12 @@
       "source_file": "aws_emr.go"
     },
     {
+      "permission": "elasticmapreduce:GetSystemTablesConfiguration",
+      "service": "elasticmapreduce",
+      "action": "GetSystemTablesConfiguration",
+      "source_file": "aws_emr_systemtables.go"
+    },
+    {
       "permission": "elasticmapreduce:ListBootstrapActions",
       "service": "elasticmapreduce",
       "action": "ListBootstrapActions",
@@ -4944,6 +5179,48 @@
       "source_file": "aws_identitycenter.go"
     },
     {
+      "permission": "imagebuilder:GetComponent",
+      "service": "imagebuilder",
+      "action": "GetComponent",
+      "source_file": "aws_imagebuilder.go"
+    },
+    {
+      "permission": "imagebuilder:GetDistributionConfiguration",
+      "service": "imagebuilder",
+      "action": "GetDistributionConfiguration",
+      "source_file": "aws_imagebuilder.go"
+    },
+    {
+      "permission": "imagebuilder:GetImageRecipe",
+      "service": "imagebuilder",
+      "action": "GetImageRecipe",
+      "source_file": "aws_imagebuilder.go"
+    },
+    {
+      "permission": "imagebuilder:ListComponents",
+      "service": "imagebuilder",
+      "action": "ListComponents",
+      "source_file": "aws_imagebuilder.go"
+    },
+    {
+      "permission": "imagebuilder:ListDistributionConfigurations",
+      "service": "imagebuilder",
+      "action": "ListDistributionConfigurations",
+      "source_file": "aws_imagebuilder.go"
+    },
+    {
+      "permission": "imagebuilder:ListImagePipelines",
+      "service": "imagebuilder",
+      "action": "ListImagePipelines",
+      "source_file": "aws_imagebuilder.go"
+    },
+    {
+      "permission": "imagebuilder:ListImageRecipes",
+      "service": "imagebuilder",
+      "action": "ListImageRecipes",
+      "source_file": "aws_imagebuilder.go"
+    },
+    {
       "permission": "inspector2:BatchGetAccountStatus",
       "service": "inspector2",
       "action": "BatchGetAccountStatus",
@@ -5332,6 +5609,24 @@
       "service": "logs",
       "action": "DescribeAccountPolicies",
       "source_file": "aws_cloudwatch_logs.go"
+    },
+    {
+      "permission": "logs:DescribeDeliveries",
+      "service": "logs",
+      "action": "DescribeDeliveries",
+      "source_file": "aws_cloudwatch_delivery.go"
+    },
+    {
+      "permission": "logs:DescribeDeliveryDestinations",
+      "service": "logs",
+      "action": "DescribeDeliveryDestinations",
+      "source_file": "aws_cloudwatch_delivery.go"
+    },
+    {
+      "permission": "logs:DescribeDeliverySources",
+      "service": "logs",
+      "action": "DescribeDeliverySources",
+      "source_file": "aws_cloudwatch_delivery.go"
     },
     {
       "permission": "logs:DescribeDestinations",
@@ -5868,10 +6163,34 @@
       "source_file": "aws_qbusiness.go"
     },
     {
+      "permission": "qbusiness:GetChatControlsConfiguration",
+      "service": "qbusiness",
+      "action": "GetChatControlsConfiguration",
+      "source_file": "aws_qbusiness_controls.go"
+    },
+    {
+      "permission": "qbusiness:GetDataAccessor",
+      "service": "qbusiness",
+      "action": "GetDataAccessor",
+      "source_file": "aws_qbusiness_controls.go"
+    },
+    {
       "permission": "qbusiness:GetDataSource",
       "service": "qbusiness",
       "action": "GetDataSource",
       "source_file": "aws_qbusiness.go"
+    },
+    {
+      "permission": "qbusiness:GetPlugin",
+      "service": "qbusiness",
+      "action": "GetPlugin",
+      "source_file": "aws_qbusiness_controls.go"
+    },
+    {
+      "permission": "qbusiness:GetPolicy",
+      "service": "qbusiness",
+      "action": "GetPolicy",
+      "source_file": "aws_qbusiness_controls.go"
     },
     {
       "permission": "qbusiness:GetRetriever",
@@ -5880,10 +6199,22 @@
       "source_file": "aws_qbusiness.go"
     },
     {
+      "permission": "qbusiness:GetWebExperience",
+      "service": "qbusiness",
+      "action": "GetWebExperience",
+      "source_file": "aws_qbusiness_controls.go"
+    },
+    {
       "permission": "qbusiness:ListApplications",
       "service": "qbusiness",
       "action": "ListApplications",
       "source_file": "aws_qbusiness.go"
+    },
+    {
+      "permission": "qbusiness:ListDataAccessors",
+      "service": "qbusiness",
+      "action": "ListDataAccessors",
+      "source_file": "aws_qbusiness_controls.go"
     },
     {
       "permission": "qbusiness:ListDataSources",
@@ -5922,6 +6253,12 @@
       "source_file": "aws_qbusiness.go"
     },
     {
+      "permission": "ram:GetPermission",
+      "service": "ram",
+      "action": "GetPermission",
+      "source_file": "aws_ram.go"
+    },
+    {
       "permission": "ram:GetResourceShares",
       "service": "ram",
       "action": "GetResourceShares",
@@ -5931,6 +6268,12 @@
       "permission": "ram:ListPrincipals",
       "service": "ram",
       "action": "ListPrincipals",
+      "source_file": "aws_ram.go"
+    },
+    {
+      "permission": "ram:ListResourceSharePermissions",
+      "service": "ram",
+      "action": "ListResourceSharePermissions",
       "source_file": "aws_ram.go"
     },
     {
@@ -6564,6 +6907,42 @@
       "source_file": "aws_s3.go"
     },
     {
+      "permission": "s3vectors:GetIndex",
+      "service": "s3vectors",
+      "action": "GetIndex",
+      "source_file": "aws_s3vectors.go"
+    },
+    {
+      "permission": "s3vectors:GetVectorBucket",
+      "service": "s3vectors",
+      "action": "GetVectorBucket",
+      "source_file": "aws_s3vectors.go"
+    },
+    {
+      "permission": "s3vectors:GetVectorBucketPolicy",
+      "service": "s3vectors",
+      "action": "GetVectorBucketPolicy",
+      "source_file": "aws_s3vectors.go"
+    },
+    {
+      "permission": "s3vectors:ListIndexes",
+      "service": "s3vectors",
+      "action": "ListIndexes",
+      "source_file": "aws_s3vectors.go"
+    },
+    {
+      "permission": "s3vectors:ListTagsForResource",
+      "service": "s3vectors",
+      "action": "ListTagsForResource",
+      "source_file": "aws_s3vectors.go"
+    },
+    {
+      "permission": "s3vectors:ListVectorBuckets",
+      "service": "s3vectors",
+      "action": "ListVectorBuckets",
+      "source_file": "aws_s3vectors.go"
+    },
+    {
       "permission": "sagemaker:DescribeAction",
       "service": "sagemaker",
       "action": "DescribeAction",
@@ -6732,6 +7111,12 @@
       "source_file": "aws_sagemaker_lineage.go"
     },
     {
+      "permission": "sagemaker:DescribeMlflowTrackingServer",
+      "service": "sagemaker",
+      "action": "DescribeMlflowTrackingServer",
+      "source_file": "aws_sagemaker_mlflow.go"
+    },
+    {
       "permission": "sagemaker:DescribeModel",
       "service": "sagemaker",
       "action": "DescribeModel",
@@ -6790,6 +7175,12 @@
       "service": "sagemaker",
       "action": "DescribeNotebookInstanceLifecycleConfig",
       "source_file": "aws_sagemaker_infra.go"
+    },
+    {
+      "permission": "sagemaker:DescribePartnerApp",
+      "service": "sagemaker",
+      "action": "DescribePartnerApp",
+      "source_file": "aws_sagemaker_mlflow.go"
     },
     {
       "permission": "sagemaker:DescribePipeline",
@@ -7026,6 +7417,12 @@
       "source_file": "aws_sagemaker_lineage.go"
     },
     {
+      "permission": "sagemaker:ListMlflowTrackingServers",
+      "service": "sagemaker",
+      "action": "ListMlflowTrackingServers",
+      "source_file": "aws_sagemaker_mlflow.go"
+    },
+    {
       "permission": "sagemaker:ListModelBiasJobDefinitions",
       "service": "sagemaker",
       "action": "ListModelBiasJobDefinitions",
@@ -7084,6 +7481,12 @@
       "service": "sagemaker",
       "action": "ListNotebookInstances",
       "source_file": "aws_sagemaker.go"
+    },
+    {
+      "permission": "sagemaker:ListPartnerApps",
+      "service": "sagemaker",
+      "action": "ListPartnerApps",
+      "source_file": "aws_sagemaker_mlflow.go"
     },
     {
       "permission": "sagemaker:ListPipelines",
@@ -7194,6 +7597,12 @@
       "source_file": "aws_secretsmanager.go"
     },
     {
+      "permission": "secretsmanager:DescribeSecret",
+      "service": "secretsmanager",
+      "action": "DescribeSecret",
+      "source_file": "aws_secretsmanager_crossaccount.go"
+    },
+    {
       "permission": "secretsmanager:GetResourcePolicy",
       "service": "secretsmanager",
       "action": "GetResourcePolicy",
@@ -7270,6 +7679,18 @@
       "service": "securityhub",
       "action": "GetInsights",
       "source_file": "aws_securityhub.go"
+    },
+    {
+      "permission": "securityhub:GetSoftwareResourcesV2",
+      "service": "securityhub",
+      "action": "GetSoftwareResourcesV2",
+      "source_file": "aws_securityhub_software.go"
+    },
+    {
+      "permission": "securityhub:GetSoftwareV2",
+      "service": "securityhub",
+      "action": "GetSoftwareV2",
+      "source_file": "aws_securityhub_software.go"
     },
     {
       "permission": "securityhub:ListAutomationRules",
@@ -8040,6 +8461,30 @@
       "source_file": "aws_workspacesweb.go"
     },
     {
+      "permission": "workspaces:BatchGetAgentEnforcedPolicy",
+      "service": "workspaces",
+      "action": "BatchGetAgentEnforcedPolicy",
+      "source_file": "aws_workspaces_agentic.go"
+    },
+    {
+      "permission": "workspaces:BatchGetAgenticConnector",
+      "service": "workspaces",
+      "action": "BatchGetAgenticConnector",
+      "source_file": "aws_workspaces_agentic.go"
+    },
+    {
+      "permission": "workspaces:BatchGetAgenticPersonaConfiguration",
+      "service": "workspaces",
+      "action": "BatchGetAgenticPersonaConfiguration",
+      "source_file": "aws_workspaces_agentic.go"
+    },
+    {
+      "permission": "workspaces:BatchGetWorkspaceEnforcedPolicy",
+      "service": "workspaces",
+      "action": "BatchGetWorkspaceEnforcedPolicy",
+      "source_file": "aws_workspaces_agentic.go"
+    },
+    {
       "permission": "workspaces:DescribeClientProperties",
       "service": "workspaces",
       "action": "DescribeClientProperties",
@@ -8086,6 +8531,36 @@
       "service": "workspaces",
       "action": "DescribeWorkspacesConnectionStatus",
       "source_file": "aws_workspaces.go"
+    },
+    {
+      "permission": "workspaces:GetAgenticWorkspaceConfiguration",
+      "service": "workspaces",
+      "action": "GetAgenticWorkspaceConfiguration",
+      "source_file": "aws_workspaces_agentic.go"
+    },
+    {
+      "permission": "workspaces:ListAgentEnforcedPolicies",
+      "service": "workspaces",
+      "action": "ListAgentEnforcedPolicies",
+      "source_file": "aws_workspaces_agentic.go"
+    },
+    {
+      "permission": "workspaces:ListAgenticConnectors",
+      "service": "workspaces",
+      "action": "ListAgenticConnectors",
+      "source_file": "aws_workspaces_agentic.go"
+    },
+    {
+      "permission": "workspaces:ListAgenticPersonaConfigurations",
+      "service": "workspaces",
+      "action": "ListAgenticPersonaConfigurations",
+      "source_file": "aws_workspaces_agentic.go"
+    },
+    {
+      "permission": "workspaces:ListWorkspaceEnforcedPolicies",
+      "service": "workspaces",
+      "action": "ListWorkspaceEnforcedPolicies",
+      "source_file": "aws_workspaces_agentic.go"
     }
   ]
 }

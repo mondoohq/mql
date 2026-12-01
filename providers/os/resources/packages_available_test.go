@@ -14,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
@@ -22,9 +23,10 @@ import (
 	"go.mondoo.com/mql/utils/syncx"
 )
 
-// rpmUpdateHostConn answers the commands packages.list and package.available
-// run on a running rpm host, and counts the update checks. Everything else
-// (asset, filesystem) comes from an empty mock connection.
+// rpmUpdateHostConn answers the commands packages.list, package.available and
+// package.files run on a running rpm host, and counts the update checks and
+// every command it runs. Everything else (asset, filesystem) comes from an
+// empty mock connection.
 type rpmUpdateHostConn struct {
 	shared.Connection
 
@@ -33,6 +35,7 @@ type rpmUpdateHostConn struct {
 
 	mu           sync.Mutex
 	updateChecks int
+	commands     map[string]int
 }
 
 const rpmUpdateHostList = "openssl 1:3.0.8-1.amzn2023.0.14 x86_64__Amazon Linux__TLS toolkit__Apache-2.0__1700000000\n" +
@@ -47,9 +50,17 @@ func (c *rpmUpdateHostConn) RunCommand(command string) (*shared.Command, error) 
 			ExitStatus: exit,
 		}
 	}
+	c.mu.Lock()
+	if c.commands == nil {
+		c.commands = map[string]int{}
+	}
+	c.commands[command]++
+	c.mu.Unlock()
 	switch {
 	case command == "rpm --version":
 		return out("RPM version 4.16.1.3\n", 0), nil
+	case command == "rpm -E '%{_dbpath}'":
+		return out("/var/lib/rpm\n", 0), nil
 	case strings.HasPrefix(command, "rpm -qa"):
 		return out(rpmUpdateHostList, 0), nil
 	case strings.Contains(command, "check-update") || strings.HasPrefix(command, "zypper "):
@@ -65,6 +76,13 @@ func (c *rpmUpdateHostConn) checks() int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.updateChecks
+}
+
+// ran returns how often command ran.
+func (c *rpmUpdateHostConn) ran(command string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.commands[command]
 }
 
 func newRpmUpdateHost(t *testing.T, updateStdout string, updateExit int) (*plugin.Runtime, *rpmUpdateHostConn) {
@@ -297,4 +315,46 @@ func TestPackageOutdatedFailedZypperCheck(t *testing.T) {
 	outdated := pkgs["openssl"].GetOutdated()
 	require.ErrorIs(t, outdated.Error, packages.ErrUpdateCheckFailed)
 	assert.Contains(t, outdated.Error.Error(), "System management is locked")
+}
+
+// A container image or a disk snapshot cannot ask any manager for updates.
+// Each one answered "no newer version", which reads as fully patched; with
+// StructuredErrors that is not applicable.
+func TestPkgUpdatesWithoutCommands(t *testing.T) {
+	withStructuredErrors(t, true)
+	pm := &fakeUpdatesPkgManager{updates: map[string]packages.PackageUpdate{}}
+	u := &pkgUpdates{pm: pm, noCommands: true}
+	_, err := u.lookup("bash", "x86_64")
+	require.Error(t, err)
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_NOT_APPLICABLE, llx.KindOf(err))
+	assert.Equal(t, 0, pm.calls, "no manager is asked")
+
+	// v13 behavior without the StructuredErrors feature
+	withStructuredErrors(t, false)
+	pm = &fakeUpdatesPkgManager{updates: map[string]packages.PackageUpdate{}}
+	u = &pkgUpdates{pm: pm, noCommands: true}
+	assert.Equal(t, "", lookupOK(t, u, "bash", "x86_64"))
+	assert.Equal(t, 0, pm.calls, "no manager is asked, and none warns about a check that cannot run")
+}
+
+// An Oracle home gets its Release Updates from My Oracle Support, which no
+// check on the host can ask, so available and outdated are unknown (null), not
+// "no newer version".
+func TestPackageUpdatesUnknownAreNull(t *testing.T) {
+	p := &mqlPackage{updates: &pkgUpdates{pm: &packages.OraclePkgManager{}}}
+
+	available := p.GetAvailable()
+	require.NoError(t, available.Error)
+	assert.True(t, available.IsNull())
+
+	outdated := p.GetOutdated()
+	require.NoError(t, outdated.Error)
+	assert.True(t, outdated.IsNull())
+
+	// a manager that can answer still reports no newer version as false
+	q := &mqlPackage{updates: &pkgUpdates{pm: &fakeUpdatesPkgManager{updates: map[string]packages.PackageUpdate{}}}}
+	outdated = q.GetOutdated()
+	require.NoError(t, outdated.Error)
+	assert.False(t, outdated.IsNull())
+	assert.False(t, outdated.Data)
 }

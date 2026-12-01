@@ -64,26 +64,64 @@ func (r *mqlDigitaloceanDatabase) replicas() ([]any, error) {
 	}
 
 	all := make([]any, 0, len(replicas))
-	for _, rep := range replicas {
-		tags := make([]any, len(rep.Tags))
-		for i, t := range rep.Tags {
-			tags[i] = t
-		}
-		res, err := CreateResource(r.MqlRuntime, "digitalocean.database.replica", map[string]*llx.RawData{
-			"databaseId": llx.StringData(r.Id.Data),
-			"name":       llx.StringData(rep.Name),
-			"region":     llx.StringData(rep.Region),
-			"status":     llx.StringData(rep.Status),
-			"createdAt":  llx.TimeData(rep.CreatedAt),
-			"size":       llx.StringData(rep.Size),
-			"tags":       llx.ArrayData(tags, "\x02"),
-		})
+	for i := range replicas {
+		rep := &replicas[i]
+		res, err := CreateResource(r.MqlRuntime, "digitalocean.database.replica", databaseReplicaArgs(r.Id.Data, rep))
 		if err != nil {
 			return nil, err
 		}
+		res.(*mqlDigitaloceanDatabaseReplica).cacheVpcID = rep.PrivateNetworkUUID
 		all = append(all, res)
 	}
 	return all, nil
+}
+
+// mqlDigitaloceanDatabaseReplicaInternal keeps the replica's VPC UUID so the
+// typed vpc() accessor resolves it from the account's VPC list.
+type mqlDigitaloceanDatabaseReplicaInternal struct {
+	cacheVpcID string
+}
+
+// databaseReplicaArgs maps a read-only replica to its MQL fields. The
+// connection blocks also carry the replica's URI, user, and password, which
+// are deliberately not surfaced; host, port, and TLS are reported per
+// endpoint, and an endpoint the replica does not publish leaves its fields
+// null.
+func databaseReplicaArgs(databaseID string, rep *godo.DatabaseReplica) map[string]*llx.RawData {
+	tags := make([]any, len(rep.Tags))
+	for i, t := range rep.Tags {
+		tags[i] = t
+	}
+	pubHost, pubPort, pubSSL := poolConnection(rep.Connection)
+	privHost, privPort, privSSL := poolConnection(rep.PrivateConnection)
+
+	// storage_size_mib is omitted when the API does not report it, which
+	// decodes to zero; no replica holds zero storage.
+	storage := llx.NilData
+	if rep.StorageSizeMib > 0 {
+		storage = llx.IntData(int64(rep.StorageSizeMib))
+	}
+
+	return map[string]*llx.RawData{
+		"databaseId":        llx.StringData(databaseID),
+		"name":              llx.StringData(rep.Name),
+		"region":            llx.StringData(rep.Region),
+		"status":            llx.StringData(rep.Status),
+		"createdAt":         llx.TimeData(rep.CreatedAt),
+		"size":              llx.StringData(rep.Size),
+		"tags":              llx.ArrayData(tags, types.String),
+		"storageSizeMib":    storage,
+		"host":              llx.StringDataPtr(pubHost),
+		"port":              llx.IntDataPtr(pubPort),
+		"sslEnabled":        llx.BoolDataPtr(pubSSL),
+		"privateHost":       llx.StringDataPtr(privHost),
+		"privatePort":       llx.IntDataPtr(privPort),
+		"privateSslEnabled": llx.BoolDataPtr(privSSL),
+	}
+}
+
+func (r *mqlDigitaloceanDatabaseReplica) vpc() (*mqlDigitaloceanVpc, error) {
+	return resolveVpcRef(r.MqlRuntime, &r.Vpc, r.cacheVpcID)
 }
 
 func (r *mqlDigitaloceanDatabaseReplica) id() (string, error) {
@@ -91,9 +129,11 @@ func (r *mqlDigitaloceanDatabaseReplica) id() (string, error) {
 }
 
 // databaseEngineHasPools reports whether an engine supports connection pools.
-// DigitalOcean offers PgBouncer pools on PostgreSQL clusters only.
+// DigitalOcean offers PgBouncer pools on PostgreSQL clusters only, including
+// PostgreSQL Advanced Edition (engine advanced_pg), whose standby nodes take
+// their own read-only pools.
 func databaseEngineHasPools(engine string) bool {
-	return engine == "pg"
+	return engine == "pg" || engine == "advanced_pg"
 }
 
 func (r *mqlDigitaloceanDatabase) pools() ([]any, error) {
@@ -185,7 +225,7 @@ func (r *mqlDigitalocean) vpcPeerings() ([]any, error) {
 		res, err := CreateResource(r.MqlRuntime, "digitalocean.vpcPeering", map[string]*llx.RawData{
 			"id":        llx.StringData(p.ID),
 			"name":      llx.StringData(p.Name),
-			"vpcIds":    llx.ArrayData(vpcIds, "\x02"),
+			"vpcIds":    llx.ArrayData(vpcIds, types.String),
 			"status":    llx.StringData(string(p.Status)),
 			"createdAt": llx.TimeData(p.CreatedAt),
 		})
@@ -244,9 +284,9 @@ func (r *mqlDigitaloceanKubernetesCluster) nodePools() ([]any, error) {
 			"autoScale": llx.BoolData(np.AutoScale),
 			"minNodes":  llx.IntData(int64(np.MinNodes)),
 			"maxNodes":  llx.IntData(int64(np.MaxNodes)),
-			"tags":      llx.ArrayData(npTags, "\x02"),
+			"tags":      llx.ArrayData(npTags, types.String),
 			"labels":    llx.DictData(labels),
-			"taints":    llx.ArrayData(taints, "\x13"),
+			"taints":    llx.ArrayData(taints, types.Dict),
 		})
 		if err != nil {
 			return nil, err
@@ -558,8 +598,8 @@ func newManifestResource(runtime *plugin.Runtime, m *godo.RepositoryManifest) (p
 		"compressedSizeBytes": llx.IntData(int64(m.CompressedSizeBytes)),
 		"sizeBytes":           llx.IntData(int64(m.SizeBytes)),
 		"updatedAt":           llx.TimeData(m.UpdatedAt),
-		"tags":                llx.ArrayData(tags, "string"),
-		"blobs":               llx.ArrayData(blobs, "dict"),
+		"tags":                llx.ArrayData(tags, types.String),
+		"blobs":               llx.ArrayData(blobs, types.Dict),
 	})
 }
 
@@ -735,7 +775,7 @@ func (r *mqlDigitalocean) apps() ([]any, error) {
 			"liveDomain":             llx.StringData(app.LiveDomain),
 			"projectId":              llx.StringData(app.ProjectID),
 			"activeDeploymentId":     llx.StringData(activeDeploymentId),
-			"domains":                llx.ArrayData(domains, "\x13"),
+			"domains":                llx.ArrayData(domains, types.Dict),
 
 			"enhancedThreatControlEnabled": llx.BoolData(app.Spec != nil && app.Spec.EnhancedThreatControlEnabled),
 			"secureHeaderKey":              llx.StringData(secureHeaderKey),
@@ -805,10 +845,10 @@ func (r *mqlDigitalocean) alertPolicies() ([]any, error) {
 			"value":       llx.FloatData(float64(p.Value)),
 			"window":      llx.StringData(p.Window),
 			"enabled":     llx.BoolData(p.Enabled),
-			"entities":    llx.ArrayData(entities, "\x02"),
-			"tags":        llx.ArrayData(pTags, "\x02"),
-			"alertEmails": llx.ArrayData(emails, "\x02"),
-			"alertSlack":  llx.ArrayData(slacks, "\x13"),
+			"entities":    llx.ArrayData(entities, types.String),
+			"tags":        llx.ArrayData(pTags, types.String),
+			"alertEmails": llx.ArrayData(emails, types.String),
+			"alertSlack":  llx.ArrayData(slacks, types.Dict),
 		})
 		if err != nil {
 			return nil, err
@@ -858,7 +898,7 @@ func (r *mqlDigitalocean) uptimeChecks() ([]any, error) {
 			"name":    llx.StringData(c.Name),
 			"type":    llx.StringData(c.Type),
 			"target":  llx.StringData(c.Target),
-			"regions": llx.ArrayData(regions, "\x02"),
+			"regions": llx.ArrayData(regions, types.String),
 			"enabled": llx.BoolData(c.Enabled),
 		})
 		if err != nil {
@@ -989,7 +1029,7 @@ func (r *mqlDigitalocean) spacesKeys() ([]any, error) {
 		res, err := CreateResource(r.MqlRuntime, "digitalocean.spacesKey", map[string]*llx.RawData{
 			"name":      llx.StringData(k.Name),
 			"accessKey": llx.StringData(k.AccessKey),
-			"grants":    llx.ArrayData(grants, "\x13"),
+			"grants":    llx.ArrayData(grants, types.Dict),
 			"createdAt": llx.TimeDataPtr(parseDoTime(k.CreatedAt)),
 		})
 		if err != nil {

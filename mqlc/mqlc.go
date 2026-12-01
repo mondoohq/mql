@@ -333,6 +333,13 @@ type CompilerConfig struct {
 	// root is an error rather than a silent fall back to global resolution.
 	RootedNamespace bool
 
+	// Cache lets this compile use the compile cache (see cache.go). It is for
+	// a caller that knows it compiles the same queries many times against one
+	// schema, such as a scan of many assets; a caller that compiles a query
+	// once leaves it off and keeps nothing it will not use again.
+	// MQL_COMPILE_CACHE turns the cache on for every compile of the process.
+	Cache bool
+
 	// EditorMode suppresses non-fatal interactive advisories, like standalone
 	// where warnings, that would otherwise spam terminals during live shell recompiles.
 	EditorMode bool
@@ -2336,6 +2343,16 @@ func (c *compiler) compileOperand(operand *parser.Operand) (*llx.Primitive, erro
 		// special case for empty: there's no ref for an empty value
 		// since we're not really referencing anything
 		res = llx.EmptyPrimitive
+		// So there is nothing to call anything on either. `empty.length`
+		// gets here, and so does `x == empty` with a next line that starts
+		// with `[`, which goes on with this one.
+		if len(calls) > 0 {
+			what := "a field"
+			if calls[0].Accessor != nil {
+				what = "an element"
+			}
+			return nil, errors.New("cannot ask for " + what + " of `empty`")
+		}
 	} else {
 		id := *operand.Value.Ident
 		orgcalls := calls
@@ -2915,9 +2932,18 @@ func (c *compiler) addValueFieldChunks(ref uint64, autoExpandRef uint64) {
 		return true
 	})
 
+	leafFieldsOnly := c.Features.IsActive(mql.AssessmentLeafFields)
 	visitTreeNodes(&assessmentBlockTree, assessmentBlockTree.nodes[0], make([]string, 0, 16), func(tree *fieldTree, node *fieldTreeNode, path []string) {
 		// add the node to the assessment block tree
 		chunkAdded := addToTree(&defaultFieldsBlockTree, path, defaultFieldsRef, defaultFieldsBlock, node.chunk)
+		// A resource the predicate only passes through (authMethods in
+		// authMethods.registrationDetails) stays in the block as the binding of
+		// its children but is not an entrypoint: postCompile expands every
+		// resource entrypoint with its @defaults, which would run fields the
+		// check never asked for, for every failing item.
+		if leafFieldsOnly && len(node.children) != 0 && types.Type(node.chunk.Function.GetType()).IsResource() {
+			return
+		}
 		if chunkAdded && node.chunk.Function != nil {
 			defaultFieldsBlock.Entrypoints = append(defaultFieldsBlock.Entrypoints, (defaultFieldsRef&0xFFFFFFFF00000000)|uint64(len(defaultFieldsBlock.Chunks)))
 		}
@@ -3235,6 +3261,13 @@ func Compile(input string, props PropsHandler, conf CompilerConfig) (*llx.CodeBu
 		}
 	}()
 
+	key, cacheable := compileCacheKey(input, conf)
+	if cacheable {
+		if res := cachedCompile(key, props); res != nil {
+			return res, nil
+		}
+	}
+
 	res, err := compile(input, props, conf)
 	if err != nil {
 		return res, err
@@ -3244,5 +3277,8 @@ func Compile(input string, props PropsHandler, conf CompilerConfig) (*llx.CodeBu
 		return res, errors.New("failed to compile: received an unspecified empty code structure")
 	}
 
+	if cacheable {
+		storeCompile(key, res)
+	}
 	return res, nil
 }

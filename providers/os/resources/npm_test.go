@@ -83,6 +83,44 @@ func TestNpmPackage_unique(t *testing.T) {
 	require.Equal(t, "yosay/usr/local/lib/node_modules/generator-code/package.json", pkg3.MqlID())
 }
 
+// Synthetic: a default location holds a package; paths: [] must not reach it.
+func TestNpmPackages_emptyPathsSearchesNothing(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(mockFS, "/usr/local/lib/node_modules/yo/package.json",
+		[]byte(`{"name": "yo", "version": "5.0.0"}`), 0o644))
+	conn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{}, "", nil, mockFS)
+	require.NoError(t, err)
+	r := &plugin.Runtime{
+		Resources:  &syncx.Map[plugin.Resource]{},
+		Connection: conn,
+		Callback:   &providerCallbacks{},
+	}
+
+	defaults, err := CreateResource(r, "npm.packages", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	defaultList := defaults.(*mqlNpmPackages).GetList()
+	require.NoError(t, defaultList.Error)
+	require.Len(t, defaultList.Data, 1)
+
+	res, err := CreateResource(r, "npm.packages", map[string]*llx.RawData{
+		"paths": llx.ArrayData([]any{}, types.String),
+	})
+	require.NoError(t, err)
+	empty := res.(*mqlNpmPackages)
+	assert.NotEqual(t, defaults.MqlID(), empty.MqlID())
+
+	list := empty.GetList()
+	require.NoError(t, list.Error)
+	assert.Empty(t, list.Data)
+	direct := empty.GetDirectDependencies()
+	require.NoError(t, direct.Error)
+	assert.Empty(t, direct.Data)
+	assert.True(t, empty.GetRoot().IsNull())
+	paths := empty.GetPaths()
+	require.NoError(t, paths.Error)
+	assert.Empty(t, paths.Data)
+}
+
 // Mock callbacks for testing
 // These are needed during calls to CreateSharedResource
 type providerCallbacks struct{}
@@ -148,6 +186,7 @@ func TestCollectNpmPackagesInPaths(t *testing.T) {
 				// "lodash": "^4.17.21" is declared, not installed: nothing is in node_modules
 				for _, pkg := range transitive {
 					require.NotEqual(t, "lodash", pkg.Name, "a declared range is not an installed package")
+					require.NotEqual(t, "test-app", pkg.Name, "a project's own manifest is not an installed package")
 				}
 			},
 		},
@@ -461,7 +500,7 @@ func TestNpmDefaultsFindNvmGlobalsAndHomeApps(t *testing.T) {
 		Callback:   &providerCallbacks{},
 	}
 
-	direct, _, _, err := collectNpmPackagesInPaths(r, conn.FileSystem(), defaultNpmPaths)
+	direct, transitive, _, err := collectNpmPackagesInPaths(r, conn.FileSystem(), defaultNpmPaths)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{
 		"lodash@4.17.20",
@@ -469,6 +508,8 @@ func TestNpmDefaultsFindNvmGlobalsAndHomeApps(t *testing.T) {
 		"alice-app@1.0.0",
 		"node-app@2.0.0",
 	}, packageNames(direct))
+	// the apps' own manifests name the projects, not installed packages
+	assert.ElementsMatch(t, []string{"lodash@4.17.20", "left-pad@1.3.0"}, packageNames(transitive))
 }
 
 // npm11PackageJSON is the start of the package.json nodejs24-npm installs on Fedora 44.
@@ -499,9 +540,10 @@ func TestCollectNpmPackagesInPaths_fedoraVersionedNodeModules(t *testing.T) {
 	require.NoError(t, afero.WriteFile(mockFS, "/usr/lib/node_modules_24/.package-lock.json", []byte(`{}`), 0o644))
 
 	r := npmTestRuntime(t, mockFS)
-	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"npm@11.16.0", "@scope/tool@1.2.3"}, packageNames(direct))
+	assert.ElementsMatch(t, []string{"npm@11.16.0", "@scope/tool@1.2.3"}, packageNames(transitive))
 }
 
 func TestCollectNpmPackagesInPaths_rhel10LinkedNodeModulesOnce(t *testing.T) {
@@ -551,11 +593,13 @@ func TestCollectNpmPackagesInPaths_debianModuleRoots(t *testing.T) {
 	writeNpmManifest(t, mockFS, "/usr/local/lib/node_modules/semver", "semver", "7.5.0")
 
 	r := npmTestRuntime(t, mockFS)
-	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{
+	installed := []string{
 		"npm@7.5.2", "node-gyp@7.1.2", "@types/node@14.14.20", "extend@3.0.2", "semver@7.5.0",
-	}, packageNames(direct))
+	}
+	assert.ElementsMatch(t, installed, packageNames(direct))
+	assert.ElementsMatch(t, installed, packageNames(transitive))
 }
 
 func TestCollectNpmPackagesInPaths_debian9LibNodejs(t *testing.T) {

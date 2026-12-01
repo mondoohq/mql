@@ -36,31 +36,33 @@ const (
 	DiscoverySubscriptions = "subscriptions"
 	DiscoveryInstances     = "instances"
 	// TODO: this probably needs some more work on the linking to its OS counterpart side
-	DiscoveryInstancesApi            = "instances-api"
-	DiscoverySqlServers              = "sql-servers"
-	DiscoveryPostgresFlexibleServers = "postgres-flexible-servers"
-	DiscoveryMySqlFlexibleServers    = "mysql-flexible-servers"
-	DiscoveryAksClusters             = "aks-clusters"
-	DiscoveryAppServiceApps          = "app-service-webapps"
-	DiscoveryCacheRedis              = "cache-redis-instances"
-	DiscoveryBatchAccounts           = "batch-accounts"
-	DiscoveryStorageAccounts         = "storage-accounts"
-	DiscoveryStorageContainers       = "storage-containers"
-	DiscoveryKeyVaults               = "keyvaults-vaults"
-	DiscoveryManagedHsms             = "keyvaults-managed-hsms"
-	DiscoveryIotHubs                 = "iot-hubs"
-	DiscoverySecurityGroups          = "security-groups"
-	DiscoveryCosmosDb                = "cosmosdb"
-	DiscoveryVirtualNetworks         = "virtual-networks"
-	DiscoveryContainerRegistries     = "container-registries"
-	DiscoveryRecoveryServicesVaults  = "recovery-services-vaults"
-	DiscoverySynapseWorkspaces       = "synapse-workspaces"
-	DiscoveryDataFactories           = "data-factories"
-	DiscoveryFunctionApps            = "function-apps"
-	DiscoveryApplicationGateways     = "application-gateways"
-	DiscoveryFirewalls               = "firewalls"
-	DiscoveryContainerApps           = "container-apps"
-	DiscoveryCognitiveServices       = "cognitiveservices-accounts"
+	DiscoveryInstancesApi              = "instances-api"
+	DiscoverySqlServers                = "sql-servers"
+	DiscoveryPostgresFlexibleServers   = "postgres-flexible-servers"
+	DiscoveryMySqlFlexibleServers      = "mysql-flexible-servers"
+	DiscoveryAksClusters               = "aks-clusters"
+	DiscoveryAppServiceApps            = "app-service-webapps"
+	DiscoveryCacheRedis                = "cache-redis-instances"
+	DiscoveryBatchAccounts             = "batch-accounts"
+	DiscoveryStorageAccounts           = "storage-accounts"
+	DiscoveryStorageContainers         = "storage-containers"
+	DiscoveryKeyVaults                 = "keyvaults-vaults"
+	DiscoveryManagedHsms               = "keyvaults-managed-hsms"
+	DiscoveryIotHubs                   = "iot-hubs"
+	DiscoverySecurityGroups            = "security-groups"
+	DiscoveryCosmosDb                  = "cosmosdb"
+	DiscoveryVirtualNetworks           = "virtual-networks"
+	DiscoveryContainerRegistries       = "container-registries"
+	DiscoveryRecoveryServicesVaults    = "recovery-services-vaults"
+	DiscoverySynapseWorkspaces         = "synapse-workspaces"
+	DiscoveryDataFactories             = "data-factories"
+	DiscoveryFunctionApps              = "function-apps"
+	DiscoveryApplicationGateways       = "application-gateways"
+	DiscoveryFirewalls                 = "firewalls"
+	DiscoveryContainerApps             = "container-apps"
+	DiscoveryCognitiveServices         = "cognitiveservices-accounts"
+	DiscoveryMachineLearningWorkspaces = "machinelearning-workspaces"
+	DiscoveryHybridMachines            = "hybrid-machines"
 
 	// optionBuiltByTenantStage marks a connection config that stage 1 of staged
 	// discovery built for a subscription, meaning stage 1 has already read that
@@ -78,22 +80,25 @@ const (
 )
 
 // Auto includes all API resources except storage containers (which require
-// additional permissions and can be very numerous) and virtual machines, which
-// have to be asked for explicitly. Defined in terms of AllAPIResources so the
-// two lists don't drift apart.
+// additional permissions and can be very numerous), and virtual machines and
+// Arc-enabled servers, which have to be asked for explicitly because their
+// asset count tracks the size of the fleet rather than the subscription's
+// control plane. Defined in terms of AllAPIResources so the two lists don't
+// drift apart.
 var Auto = append(
 	[]string{DiscoverySubscriptions},
 	slices.DeleteFunc(slices.Clone(AllAPIResources), func(s string) bool {
-		return s == DiscoveryStorageContainers || s == DiscoveryInstancesApi
+		return s == DiscoveryStorageContainers || s == DiscoveryInstancesApi || s == DiscoveryHybridMachines
 	})...,
 )
 
 // All includes every discovery target: Auto plus OS-level instance discovery,
-// virtual machines and storage containers.
+// virtual machines, Arc-enabled servers and storage containers.
 var All = append(
 	slices.Clone(Auto),
 	// DiscoveryInstances, note: we disable this for now since we dont support policies for this. we support the API version (DiscoveryInstancesApi)
 	DiscoveryInstancesApi,
+	DiscoveryHybridMachines,
 	DiscoveryStorageContainers,
 )
 
@@ -123,6 +128,8 @@ var AllAPIResources = []string{
 	DiscoveryFirewalls,
 	DiscoveryContainerApps,
 	DiscoveryCognitiveServices,
+	DiscoveryMachineLearningWorkspaces,
+	DiscoveryHybridMachines,
 }
 
 // genericDiscoverySpec maps an ARM resource type to the discovery metadata
@@ -157,8 +164,18 @@ func isWebAppKind(kind string) bool {
 	return !isFunctionAppKind(kind)
 }
 
+// isSqlServerKind reports whether an ARM "Microsoft.Sql/servers" resource is
+// a SQL logical server the customer manages. A regular server has kind
+// "v12.0". Every Synapse workspace also owns a hidden server of kind
+// "v12.0,analytics" in its managed resource group, whose deny assignment
+// refuses every write, so its findings can't be remediated there. The
+// workspace is discovered as its own asset.
+func isSqlServerKind(kind string) bool {
+	return !strings.Contains(strings.ToLower(kind), "analytics")
+}
+
 var genericDiscoverySpecs = []genericDiscoverySpec{
-	{armType: "Microsoft.Sql/servers", discoveryTarget: DiscoverySqlServers, service: "sql", objectType: "server"},
+	{armType: "Microsoft.Sql/servers", discoveryTarget: DiscoverySqlServers, service: "sql", objectType: "server", matchKind: isSqlServerKind},
 	{armType: "Microsoft.DBforMySQL/flexibleServers", discoveryTarget: DiscoveryMySqlFlexibleServers, service: "mysql", objectType: "flexible-server"},
 	{armType: "Microsoft.DBforPostgreSQL/flexibleServers", discoveryTarget: DiscoveryPostgresFlexibleServers, service: "postgresql", objectType: "flexible-server"},
 	{armType: "Microsoft.ContainerService/managedClusters", discoveryTarget: DiscoveryAksClusters, service: "aks", objectType: "cluster"},
@@ -182,6 +199,8 @@ var genericDiscoverySpecs = []genericDiscoverySpec{
 	{armType: "Microsoft.DataFactory/factories", discoveryTarget: DiscoveryDataFactories, service: "datafactory", objectType: "factory"},
 	{armType: "Microsoft.App/containerApps", discoveryTarget: DiscoveryContainerApps, service: "containerapps", objectType: "app"},
 	{armType: "Microsoft.CognitiveServices/accounts", discoveryTarget: DiscoveryCognitiveServices, service: "cognitiveservices", objectType: "account"},
+	{armType: "Microsoft.MachineLearningServices/workspaces", discoveryTarget: DiscoveryMachineLearningWorkspaces, service: "machinelearning", objectType: "workspace"},
+	{armType: "Microsoft.HybridCompute/machines", discoveryTarget: DiscoveryHybridMachines, service: "hybridcompute", objectType: "machine"},
 }
 
 type azureObject struct {
@@ -1198,6 +1217,14 @@ func getTitleFamily(azureObject azureObject) (azureObjectPlatformInfo, error) {
 	case "cognitiveservices":
 		if azureObject.objectType == "account" {
 			return azureObjectPlatformInfo{title: "Azure AI Services Account", platform: "azure-cognitiveservices-account"}, nil
+		}
+	case "machinelearning":
+		if azureObject.objectType == "workspace" {
+			return azureObjectPlatformInfo{title: "Azure Machine Learning Workspace", platform: "azure-machinelearning-workspace"}, nil
+		}
+	case "hybridcompute":
+		if azureObject.objectType == "machine" {
+			return azureObjectPlatformInfo{title: "Azure Arc-enabled Server", platform: "azure-hybridcompute-machine"}, nil
 		}
 	}
 	return azureObjectPlatformInfo{}, fmt.Errorf("missing runtime info for azure object service %s type %s", azureObject.service, azureObject.objectType)

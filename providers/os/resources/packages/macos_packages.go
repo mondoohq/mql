@@ -69,6 +69,9 @@ type infoPlist struct {
 	// HasLocalizedDisplayName is LSHasLocalizedDisplayName. Bundles store it as
 	// a boolean, a number or a string, so it is decoded loosely.
 	HasLocalizedDisplayName any `plist:"LSHasLocalizedDisplayName"`
+	// CrAppModeShortcutID is set by Chromium-based browsers on the bundle
+	// they generate for an installed web app.
+	CrAppModeShortcutID string `plist:"CrAppModeShortcutID"`
 }
 
 // parse macos system version property list
@@ -133,12 +136,20 @@ func macOSApplicationPackages(conn shared.Connection, platform *inventory.Platfo
 		// identifier. A missing or unreadable one is not an error here, the
 		// version checks below decide what its absence means.
 		info, isBundle := entryInfoPlist(conn, entry)
+		if kind := wrapperBundleKind(info); kind != "" {
+			log.Debug().
+				Str("name", entry.Name).
+				Str("path", entry.Path).
+				Str("kind", kind).
+				Msg("skipping bundle that wraps a script, workflow or website")
+			continue
+		}
 
 		// system_profiler only surfaces CFBundleShortVersionString as the
-		// version. Some bundles (e.g. PWAs) ship a version only in
+		// version. Some bundles ship a version only in
 		// CFBundleVersion, so fall back to the bundle's Info.plist when
 		// system_profiler reports no version, or a version we cannot use.
-		version := stripVersionLabel(entry.Version)
+		version := stripVersionLabel(stripAppName(entry.Name, entry.Version))
 		if !looksLikeVersion(version) {
 			// Plenty of directories genuinely end in .app without being
 			// applications: Firefox origin storage (https+++example.app),
@@ -152,13 +163,16 @@ func macOSApplicationPackages(conn shared.Connection, platform *inventory.Platfo
 			// Entries reporting a version we can use are never checked, because
 			// some real applications have no Contents/Info.plist. Wrapped iOS
 			// apps keep theirs under Wrapper/ and would otherwise be lost.
-			bundleVersion := stripVersionLabel(bundleVersionOf(info))
+			bundleVersion := stripVersionLabel(stripAppName(entry.Name, bundleVersionOf(info)))
 			if !isBundle {
 				log.Debug().
 					Str("name", entry.Name).
 					Str("path", entry.Path).
 					Msg("skipping entry that is not an application bundle")
 				continue
+			}
+			if v, ok := corroboratedBuildVersion(version, info); ok {
+				bundleVersion = v
 			}
 			// system_profiler reported something, and it was not a version.
 			// CFBundleVersion is the one other place a version can come from,
@@ -307,6 +321,11 @@ func unreportedApplications(reported, added []sysProfilerItem) (count int, syste
 type MacOSPkgManager struct {
 	conn     shared.Connection
 	platform *inventory.Platform
+
+	// receipts are the installer receipts List read to date the installs,
+	// keyed by the bundle path they laid down. Sources reads them again to
+	// tell installer packages and App Store installs from copied bundles.
+	receipts map[string]macOSReceipt
 }
 
 func (mpm *MacOSPkgManager) Name() string {
@@ -334,7 +353,13 @@ func (mpm *MacOSPkgManager) List() ([]Package, error) {
 		log.Debug().Int("applications", len(pkgs)).
 			Msg("system_profiler listed no applications, Spotlight indexing may be off; using the application folders")
 	}
-	applyMacOSReceiptInstallDates(pkgs, readMacOSReceipts(mpm.conn))
+	mpm.receipts = readMacOSReceipts(mpm.conn)
+	applyMacOSReceiptInstallDates(pkgs, mpm.receipts)
+	// .NET runtimes are directories and Java runtimes are .jdk bundles, not
+	// application bundles, so they are added after the receipt dates, which
+	// only apply to applications.
+	pkgs = append(pkgs, macOSDotnetPackages(mpm.conn.FileSystem(), mpm.platform)...)
+	pkgs = append(pkgs, macOSJavaPackages(mpm.conn, mpm.platform)...)
 	return pkgs, nil
 }
 
@@ -442,6 +467,61 @@ func isApplicationBundlePath(path string) bool {
 	}
 
 	return true
+}
+
+// wrapperExecutables maps the CFBundleExecutable of a bundle that only wraps a
+// script or a workflow to what it wraps. Every such bundle runs the same
+// runtime binary that its authoring tool copies in, so the executable name
+// identifies them even though they carry no bundle identifier or version of
+// their own: osacompile writes neither.
+var wrapperExecutables = map[string]string{
+	// Script Editor and osacompile: a plain applet, a droplet (a script with
+	// an open handler) and an AppleScriptObjC applet.
+	"applet":      "applescript",
+	"droplet":     "applescript",
+	"CocoaApplet": "applescript",
+	// Automator saves a workflow as an application by copying its stub.
+	"Automator Application Stub": "automator",
+	"Application Stub":           "automator",
+	// Chromium-based browsers launch an installed web app through this loader.
+	"app_mode_loader": "web-app",
+}
+
+// wrapperBundleIDPrefixes are bundle identifier prefixes of bundles that only
+// wrap a workflow or a website.
+var wrapperBundleIDPrefixes = map[string]string{
+	// Automator names a saved workflow com.apple.Automator.<name>. The stub it
+	// copies from is com.apple.Automator.Automator-Application-Stub. Automator
+	// itself is com.apple.Automator and does not match.
+	"com.apple.Automator.": "automator",
+	// Safari's File > Add to Dock names a web app com.apple.Safari.WebApp.<UUID>.
+	"com.apple.Safari.WebApp.": "web-app",
+}
+
+// wrapperBundleKind returns what a bundle wraps when it is an AppleScript
+// applet, an Automator workflow or a web app, and "" for every other bundle.
+//
+// Those bundles have the shape of an application, so system_profiler reports
+// them and they pass isApplicationBundlePath, but they are not software that
+// was installed. An applet or workflow is a user's script, and a web app is a
+// shortcut to a website that runs inside a browser which is reported on its
+// own. None of them has a version that advisory data could match: applets
+// carry none, Automator copies report the stub's version, and web apps report
+// the website's. The software that runs them (Script Editor, Automator, the
+// browser) is reported as its own package.
+func wrapperBundleKind(info infoPlist) string {
+	if kind, ok := wrapperExecutables[info.Executable]; ok {
+		return kind
+	}
+	if info.CrAppModeShortcutID != "" {
+		return "web-app"
+	}
+	for prefix, kind := range wrapperBundleIDPrefixes {
+		if strings.HasPrefix(info.BundleID, prefix) {
+			return kind
+		}
+	}
+	return ""
 }
 
 // dependencyCacheMarkers are whole-segment path markers for caches that hold
@@ -552,6 +632,75 @@ func stripVersionLabel(version string) string {
 	return m[1]
 }
 
+// buildLabel matches a version written as a build number behind the word
+// "Build": Sublime Text sets CFBundleShortVersionString to "Build 4215".
+var buildLabel = regexp.MustCompile(`(?i)^build\s+(\d+)$`)
+
+// corroboratedBuildVersion returns the build number from a "Build N" version
+// when the bundle's CFBundleVersion is exactly N, and false otherwise.
+//
+// Sublime Text has no other version: every release is a build number
+// (CFBundleShortVersionString "Build 4169", CFBundleVersion "4169"), its
+// release notes and its Homebrew cask are numbered the same way, and without
+// this the editor is dropped from the inventory. stripVersionLabel does not
+// strip "Build" on its own, because a build number in front of nothing else
+// usually is not the version. The two Info.plist keys agreeing on the number
+// is what says it is the only version the bundle has. A launcher stub or any
+// bundle whose CFBundleVersion differs keeps failing looksLikeVersion.
+func corroboratedBuildVersion(version string, info infoPlist) (string, bool) {
+	m := buildLabel.FindStringSubmatch(strings.TrimSpace(version))
+	if m == nil || strings.TrimSpace(info.BundleVersion) != m[1] {
+		return "", false
+	}
+	return m[1], true
+}
+
+// appNamedVersion matches the dotted version at the start of what follows an
+// application's own name in its version string, and nothing after it.
+var appNamedVersion = regexp.MustCompile(`^\d+(?:\.\d+)+`)
+
+// stripAppName returns the version from a version string that begins with the
+// application's own name, and every other version unchanged.
+//
+// R writes a sentence about the build into CFBundleShortVersionString:
+// "R 4.4.1 GUI 1.80 Big Sur ARM build". It fails looksLikeVersion in both
+// places a version can come from, so R.app used to be dropped from the
+// inventory. Only the dotted version right after the name is kept. Unlike the
+// decoration other bundles put after a version ("1.0 (1234)"), the rest is a
+// second product's version (the GUI) and a build target, and keeping it would
+// put the whole sentence in the purl.
+//
+// The prefix has to be the application's own name. That is what tells this
+// apart from a hypervisor launcher stub, whose version names a different
+// product ("Windows 11" on a stub named "Google Chrome") and must keep failing
+// looksLikeVersion. The name is stripped as often as it repeats, because one R
+// release ships "R R 4.6.0 GUI 1.83 High Sierra build". A remainder that does
+// not start with a dotted version is not a version, and the input is returned
+// as it was.
+func stripAppName(name, version string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return version
+	}
+	rest := strings.TrimSpace(version)
+	stripped := false
+	for {
+		after, ok := strings.CutPrefix(rest, name+" ")
+		if !ok {
+			break
+		}
+		rest = strings.TrimSpace(after)
+		stripped = true
+	}
+	if !stripped {
+		return version
+	}
+	if v := appNamedVersion.FindString(rest); v != "" {
+		return v
+	}
+	return version
+}
+
 // versionPaddedSeparators matches a version built only from numeric components
 // and dot separators, where the separators carry whitespace padding. Adobe ships
 // the Acrobat updater that way: CFBundleShortVersionString is literally
@@ -587,8 +736,7 @@ func normalizeVersion(version string) string {
 // bundleVersionOf returns an app's version as its Info.plist states it. It
 // prefers CFBundleShortVersionString (the user-facing version) and falls back
 // to CFBundleVersion (the build version). system_profiler surfaces only the
-// former, so this recovers a version for bundles, such as PWAs, that ship only
-// the latter.
+// former, so this recovers a version for bundles that ship only the latter.
 func bundleVersionOf(info infoPlist) string {
 	if info.ShortVersion != "" {
 		return info.ShortVersion

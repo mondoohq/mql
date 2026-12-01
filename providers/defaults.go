@@ -77,6 +77,37 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"aoscx": {
+		Provider: &plugin.Provider{
+			Name:            "aoscx",
+			ID:              "go.mondoo.com/mql/providers/aoscx",
+			ConnectionTypes: []string{"aoscx"},
+			Connectors: []plugin.Connector{
+				{
+					Name:  "aoscx",
+					Use:   "aoscx",
+					Short: "a remote HPE Aruba Networking AOS-CX switch",
+				},
+			},
+		},
+	},
+
+	"apic": {
+		Provider: &plugin.Provider{
+			Name:            "apic",
+			ID:              "go.mondoo.com/mql/providers/apic",
+			ConnectionTypes: []string{"apic"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "apic",
+					Use:   "apic",
+					Short: "a Cisco APIC controller and the ACI fabric it manages",
+				},
+			},
+		},
+	},
+
 	"arista": {
 		Provider: &plugin.Provider{
 			Name:            "arista",
@@ -360,6 +391,22 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "cockroachdb",
 					Use:   "cockroachdb [host]",
 					Short: "a CockroachDB cluster",
+				},
+			},
+		},
+	},
+
+	"codesphere": {
+		Provider: &plugin.Provider{
+			Name:            "codesphere",
+			ID:              "go.mondoo.com/mql/providers/codesphere",
+			ConnectionTypes: []string{"codesphere"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "codesphere",
+					Use:   "codesphere",
+					Short: "a Codesphere installation",
 				},
 			},
 		},
@@ -689,6 +736,38 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "ibm",
 					Use:   "ibm",
 					Short: "an IBM Cloud account",
+				},
+			},
+		},
+	},
+
+	"ibmi": {
+		Provider: &plugin.Provider{
+			Name:            "ibmi",
+			ID:              "go.mondoo.com/mql/providers/ibmi",
+			ConnectionTypes: []string{"ibmi"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "ibmi",
+					Use:   "ibmi [host]",
+					Short: "a remote IBM i (IBM Power) system",
+				},
+			},
+		},
+	},
+
+	"ibmz": {
+		Provider: &plugin.Provider{
+			Name:            "ibmz",
+			ID:              "go.mondoo.com/mql/providers/ibmz",
+			ConnectionTypes: []string{"ibmz"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "ibmz",
+					Use:   "ibmz [host]",
+					Short: "a remote IBM Z (z/OS) system",
 				},
 			},
 		},
@@ -1509,6 +1588,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"talos": {
+		Provider: &plugin.Provider{
+			Name:            "talos",
+			ID:              "go.mondoo.com/mql/providers/talos",
+			ConnectionTypes: []string{"talos"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "talos",
+					Use:   "talos [node]",
+					Short: "a Talos Linux node",
+				},
+			},
+		},
+	},
+
 	"terraform": {
 		Provider: &plugin.Provider{
 			Name:            "terraform",
@@ -1518,9 +1613,10 @@ var DefaultProviders Providers = map[string]*Provider{
 			Connectors: []plugin.Connector{
 
 				{
-					Name:  "terraform",
-					Use:   "terraform PATH",
-					Short: "Terraform HCL configurations, plan files, and state files",
+					Name:    "terraform",
+					Use:     "terraform PATH",
+					Short:   "Terraform HCL configurations, plan files, and state files",
+					Aliases: []string{"tf"},
 				},
 
 				{
@@ -1558,7 +1654,7 @@ var DefaultProviders Providers = map[string]*Provider{
 				{
 					Name:  "unifi",
 					Use:   "unifi",
-					Short: "a UniFi network controller",
+					Short: "a Ubiquiti UniFi network controller",
 				},
 			},
 		},

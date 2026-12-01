@@ -185,3 +185,13 @@ func TestClassifyNilErrorDoesNotReportEmpty(t *testing.T) {
 	// not answer "empty" and quietly drop a region's real results.
 	require.Equal(t, dispositionFail, classifyError("ecr", nil))
 }
+
+// Secondary network ACLs are not offered in every region, and EC2 answers
+// UnsupportedOperation there. That reads as empty for this lister only: the
+// bare ec2 service keeps treating the code as a failure.
+func TestClassifySecondaryNetworkAclsUnsupportedIsEmpty(t *testing.T) {
+	// Measured: the code DescribeSecondaryNetworkAcls returned in us-east-1 on 2026-11-30; the message text is abbreviated, the rule matches the code only.
+	err := apiErr("UnsupportedOperation", "The functionality you requested is not supported in this region.")
+	require.Equal(t, dispositionEmpty, classifyError("ec2/secondaryNetworkAcls", err))
+	require.Equal(t, dispositionFail, classifyError("ec2", err))
+}

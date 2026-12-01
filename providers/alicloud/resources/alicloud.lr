@@ -16,8 +16,8 @@ option root = "alicloud"
 // Kubernetes, Function Compute, NAS file storage, Web Application Firewall,
 // Cloud Firewall, Anti-DDoS, Security Center, Key Management Service,
 // ActionTrail, Log Service, Cloud Config, CloudSSO, Cloud Enterprise Network,
-// Resource Directory, API Gateway, Certificate Management Service, and
-// PrivateLink resources.
+// Resource Directory, API Gateway, Certificate Management Service,
+// PrivateLink, Platform for AI, and Model Studio resources.
 alicloud @root {
   // Account (UID) that the active credential belongs to
   accountId() string
@@ -287,6 +287,21 @@ alicloud.ram.role {
   updateDate time
   // Maximum session duration in seconds allowed when assuming the role
   maxSessionDuration int
+  // Whether the role can be used to sign in to the Alibaba Cloud console
+  //
+  // True when an identity that assumes the role may open a console session
+  // with it, not only call the API. Null when the API does not report it.
+  allowConsoleLogin bool
+  // Whether the role is a service-linked role
+  //
+  // A service-linked role is created and managed by an Alibaba Cloud service
+  // for its own use. Its trust and permission policies are set by the service,
+  // so checks aimed at roles that customers create can exclude it.
+  isServiceLinkedRole() bool
+  // Principal name of the role, including its domain suffix
+  //
+  // For example `ECSAdmin@role.123456.onaliyunservice.com`.
+  rolePrincipalName() string
   // Tags attached to the role
   tags map[string]string
   // Trust policy document controlling which identities may assume the role
@@ -1523,6 +1538,59 @@ alicloud.ess.scalingGroup @defaults("name scalingGroupId lifecycleState totalCap
   creationTime time
   // Time the scaling group was last modified
   modificationTime time
+  // Number of instances currently in the warm pool
+  //
+  // Null when the group has no warm pool.
+  warmPoolCapacity int
+  // Status of the warm pool
+  //
+  // Either Active or Deleting. Null when the group has no warm pool.
+  warmPoolStatus string
+  // State warm pool instances are kept in
+  //
+  // Either Running, where scale-out is fastest and the instances are billed in
+  // full, or Stopped, where only their disks, elastic IP addresses, and
+  // snapshots are billed but a scale-out can fail for lack of inventory. Null
+  // when the group has no warm pool.
+  warmPoolInstanceState string
+  // Minimum number of instances the warm pool always keeps
+  //
+  // Null when the group has no warm pool.
+  warmPoolMinCapacity int
+  // Number of instances the group and its warm pool together hold ready
+  //
+  // The group's own instances plus the warm pool instances are kept at this
+  // value. Null when the group has no warm pool.
+  warmPoolPreparedCapacity int
+  // Whether scale-in returns instances to the warm pool
+  //
+  // True when instances removed from the group go back into the warm pool
+  // instead of being released. Null when the group has no warm pool.
+  warmPoolReuseOnScaleIn bool
+  // Zones the group treats as impaired during a zone shift
+  //
+  // Null when no zone shift is configured on the group.
+  zoneShiftImpairedZoneIds []string
+  // Time the zone shift ends and the impaired zones are restored
+  //
+  // Null when no zone shift is configured on the group.
+  zoneShiftExpiresAt time
+  // How health checks treat instances in impaired zones during a zone shift
+  //
+  // Either ReplaceUnhealthy, where unhealthy instances in every zone are
+  // replaced, or IgnoreUnhealthy, where unhealthy instances in impaired zones
+  // are left in place. Null when no zone shift is configured on the group.
+  zoneShiftImpairedZoneHealthCheck string
+  // Scaling rule types blocked from scaling in during a zone shift
+  //
+  // Any of StepScalingRule, TargetTrackingScalingRule, or None. The block covers
+  // every zone of the group, not only the impaired ones. Null when no zone shift
+  // is configured on the group.
+  zoneShiftScaleInBlockedRuleTypes []string
+  // Whether scale-out skips impaired zones during a zone shift
+  //
+  // Null when no zone shift is configured on the group.
+  zoneShiftScaleOutHealthyZonesOnly bool
   // VPC the scaling group launches instances into
   //
   // Null on a classic-network group.
@@ -1567,6 +1635,11 @@ alicloud.ess.scalingConfiguration @defaults("name scalingConfigurationId instanc
   lifecycleState string
   // Instance type launched from this configuration, for example ecs.g6.large
   instanceType string
+  // How vSwitches are chosen for secondary elastic network interfaces
+  //
+  // Strict when every secondary network interface must use a vSwitch from the
+  // configuration's vSwitch list. Empty when no constraint is set.
+  secondaryEniVSwitchConstraint string
   // Startup script and cloud-init data written into every instance
   //
   // The user data as plain text, decoded from the base64 form the API returns.
@@ -2097,6 +2170,11 @@ alicloud.vpc.vswitch {
   ipv6CidrBlock string
   // Whether IPv6 is enabled for the vSwitch
   enabledIpv6 bool
+  // Whether the vSwitch is an IPv6 single-stack vSwitch
+  //
+  // True when the vSwitch hands out IPv6 addresses only. Null when the service
+  // does not report it.
+  ipv6Only() bool
   // Lifecycle status
   //
   // One of Pending or Available.
@@ -2495,6 +2573,10 @@ alicloud.vpc.eipAddress {
   bandwidthPackageBandwidth string
   // Maximum bandwidth of the EIP in Mbit/s
   eipBandwidth string
+  // Bandwidth cap of the EIP within its shared bandwidth plan, in Mbit/s
+  //
+  // Empty when the EIP has no cap of its own in the plan or has not joined one.
+  commonBandwidthPackageIpBandwidth string
   // Business type of the EIP
   bizType string
   // Business (payment) status of the EIP
@@ -3370,6 +3452,92 @@ alicloud.rds.instance {
   vectorSupportStatus() string
   // Read-only state of the instance, empty when it reports none
   readOnlyStatus() string
+  // Access to the instance granted to Alibaba Cloud technical support
+  //
+  // The kinds of access the account has granted Alibaba Cloud operations staff,
+  // for example Control (view and change the instance configuration) and Data
+  // (view table schemas, indexes, and SQL statements). Empty when no grant has
+  // been made or it has been revoked.
+  operatorPrivileges() []string
+  // Time the access grant to Alibaba Cloud technical support was made
+  //
+  // Null when there is no grant.
+  operatorPrivilegesCreateTime() time
+  // Time the access grant to Alibaba Cloud technical support expires
+  //
+  // Null when there is no grant or it carries no expiry time.
+  operatorPrivilegesExpireTime() time
+  // Whether Alibaba Cloud technical support currently holds access to the instance
+  //
+  // True when operatorPrivileges is not empty and operatorPrivilegesExpireTime
+  // has not passed. A grant without an expiry time counts as in effect, so a
+  // check for no standing support access fails on it.
+  operatorAccessActive() bool
+  // Whether immutable backup is enabled for the instance
+  //
+  // Immutable backup sets cannot be deleted or altered before their retention
+  // period ends, even by an account administrator, which protects them from
+  // ransomware and accidental deletion. Only PostgreSQL instances report the
+  // setting; null for other engines.
+  immutableBackupEnabled() bool
+  // Days that data backups are retained
+  //
+  // Null when the instance reports no backup retention period.
+  backupRetentionDays() int
+  // Days of the week on which data backups run
+  //
+  // For example ["Monday", "Wednesday", "Friday"]. Empty when the instance
+  // reports no backup cycle.
+  preferredBackupPeriod() []string
+  // Window in which data backups start, in UTC, for example 15:00Z-16:00Z
+  preferredBackupTime() string
+  // Whether log backup is enabled for the instance
+  //
+  // Log backups make restoring to a point in time between data backups
+  // possible. On SQL Server, true only when log backups run every 5 minutes.
+  // Null when the instance reports no log backup setting.
+  logBackupEnabled() bool
+  // Days that log backups are retained
+  //
+  // Null when the instance reports no log backup retention period.
+  logBackupRetentionDays() int
+  // Hours that binary logs are kept on the instance before they are removed
+  //
+  // MySQL only; null for other engines.
+  localLogRetentionHours() int
+  // Whether binary logs are deleted when the instance runs short of storage
+  //
+  // When true, binary logs are removed once storage usage passes 80% or less
+  // than 5 GB remains, even if they have not been backed up, which leaves a gap
+  // in the recovery window. MySQL only; null for other engines.
+  highSpaceUsageProtection() bool
+  // Whether point-in-time recovery is enabled for the instance
+  //
+  // MySQL only; null for other engines.
+  pitrEnabled() bool
+  // Days within which the instance can be restored to a point in time
+  //
+  // MySQL only; null for other engines.
+  pitrRetentionDays() int
+  // Backup method of the instance
+  //
+  // One of Physical or Snapshot. Reported for SQL Server instances with cloud
+  // disks; empty for other instances.
+  backupMethod() string
+  // Whether data backups are compressed
+  //
+  // Null when the instance reports no compression setting.
+  backupCompressed() bool
+  // Days that archived backups are retained
+  //
+  // MySQL only; null when the instance reports no archive retention period.
+  archiveBackupRetentionDays() int
+  // Backups kept after the instance is released
+  //
+  // One of None (no backup sets are kept), Lastest (the last backup set is
+  // kept, spelled as the API returns it), or All (every backup set is kept).
+  // Empty when the instance reports no policy.
+  releasedBackupKeepPolicy() string
 }
 
 // ApsaraDB for Redis
@@ -3381,6 +3549,57 @@ alicloud.rds.instance {
 alicloud.redis {
   // ApsaraDB for Redis (Tair) instances across all enabled regions
   instances() []alicloud.redis.instance
+  // Tair AI gateway instances across all enabled regions
+  aiGateways() []alicloud.redis.aiGateway
+}
+
+// Tair AI gateway instance
+//
+// A Tair AI gateway (semantic cache) instance, keyed by instanceId, for
+// example tg-bp1zxszhcgatnx. Exposes the instance class and status, the
+// billing method, the VPC and vSwitch it is attached to, the gateway
+// parameters, and which gateway plug-ins are switched on. Select one with
+// `alicloud.redis.aiGateway(instanceId: "tg-bp1zxszhcgatnx", regionId: "cn-hangzhou")`.
+alicloud.redis.aiGateway @defaults("instanceId instanceName instanceStatus regionId") {
+  init(instanceId string, regionId string)
+  // Instance ID, for example tg-bp1zxszhcgatnx
+  instanceId string
+  // Instance name
+  instanceName string
+  // Lifecycle status, for example Normal, Creating, Changing, or Released
+  instanceStatus string
+  // Instance type
+  instanceType string
+  // Instance class (specification)
+  instanceClass string
+  // Billing method, for example PostPaid (pay-as-you-go)
+  chargeType string
+  // Network type, for example VPC
+  networkType string
+  // Region ID the instance is deployed in, for example cn-hangzhou
+  regionId string
+  // Zone ID the instance is deployed in, for example cn-hangzhou-h
+  zoneId string
+  // Time the instance was created
+  createTime time
+  // Time the instance expires
+  endTime time
+  // ID of the resource group the instance belongs to
+  resourceGroupId string
+  // Resource group that contains the instance
+  resourceGroup() alicloud.resourceManager.resourceGroup
+  // VPC the instance is attached to
+  vpc() alicloud.vpc.network
+  // vSwitch the instance is attached to
+  vswitch() alicloud.vpc.vswitch
+  // Tags attached to the instance, as key/value pairs
+  tags map[string]string
+  // Gateway parameters, keyed by parameter name
+  parameters() map[string]string
+  // Gateway plug-in switches, keyed by plug-in parameter name
+  //
+  // Each value records whether that plug-in is switched on for the gateway.
+  pluginSwitches() map[string]string
 }
 
 // ApsaraDB for Redis instance
@@ -3658,6 +3877,55 @@ alicloud.mongodb.instance {
   securityGroups() []alicloud.ecs.securitygroup
   // Whether the audit log feature is enabled
   auditPolicyEnabled() bool
+  // Database accounts on the instance
+  //
+  // Every account the instance reports, including the system account root,
+  // with its account type and the roles granted to it. Use it to find accounts
+  // holding administrative roles such as root or userAdminAnyDatabase.
+  accounts() []alicloud.mongodb.instance.account
+  // Roles defined on the instance
+  //
+  // The roles that can be granted to accounts, each with the database it is
+  // defined in.
+  roles() []alicloud.mongodb.instance.role
+  // Names of the databases on the instance
+  //
+  // Includes the system databases admin, local, and config.
+  databases() []string
+}
+
+// ApsaraDB for MongoDB database account
+//
+// A database account on an ApsaraDB for MongoDB instance, keyed by the account
+// type, the database the account belongs to, and the account name. Reports
+// the account status and the roles granted to it.
+private alicloud.mongodb.instance.account @defaults("name dbName characterType status") {
+  // Account name, for example root
+  name string
+  // Database the account belongs to, for example admin
+  dbName string
+  // Account type
+  //
+  // normal for a replica set account. For a sharded cluster, cs for a
+  // ConfigServer account or db for a shard account.
+  characterType string
+  // Account status, for example Available
+  status string
+  // Account description
+  description string
+  // Roles granted to the account
+  roles []alicloud.mongodb.instance.role
+}
+
+// ApsaraDB for MongoDB database role
+//
+// A role on an ApsaraDB for MongoDB instance, identified by its name and the
+// database it is defined in, for example readWrite on admin.
+private alicloud.mongodb.instance.role @defaults("name dbName") {
+  // Role name, for example read, readWrite, or root
+  name string
+  // Database the role is defined in, for example admin
+  dbName string
 }
 
 // PolarDB
@@ -3816,13 +4084,19 @@ alicloud.polardb.cluster {
   // gathered across every whitelist group. An entry of 0.0.0.0/0 means the
   // cluster accepts connections from any source.
   accessWhitelist() []string
+  // IP access whitelist entries set for projects on the cluster
+  //
+  // The flattened set of CIDR entries from every project whitelist, kept
+  // separately from accessWhitelist. An entry of 0.0.0.0/0 means the project
+  // accepts connections from any source.
+  projectAccessWhitelist() []string
   // Whether the IP whitelist admits every address
   //
-  // True when an entry in accessWhitelist admits any source address: the 0.0.0.0/0
-  // block, the bare 0.0.0.0 the console writes for it, any other block with a
-  // /0 prefix length, the % wildcard, an address range spanning the whole
-  // space, or ::/0. An empty whitelist reports false, and an entry that cannot
-  // be parsed is not counted as open.
+  // True when an entry in accessWhitelist or projectAccessWhitelist admits any
+  // source address: the 0.0.0.0/0 block, the bare 0.0.0.0 the console writes
+  // for it, any other block with a /0 prefix length, the % wildcard, an address
+  // range spanning the whole space, or ::/0. Empty whitelists report false, and
+  // an entry that cannot be parsed is not counted as open.
   whitelistAllowsAllAddresses() bool
   // Connection endpoints of the cluster
   //
@@ -6772,6 +7046,10 @@ alicloud.cloudFirewall {
   // 2 (Premium), 3 (Enterprise), 4 (Ultimate), or 10 (pay-as-you-go). 0 when
   // the service is not provisioned.
   edition() int
+  // Whether Agentic 2.0 is enabled on Cloud Firewall
+  //
+  // Null when the API does not report it.
+  agenticEnabled() bool
   // Internet-boundary control policies in both the inbound and outbound directions
   controlPolicies() []alicloud.cloudFirewall.controlPolicy
   // Whether Cloud Firewall delivers its traffic logs to Log Service
@@ -7306,6 +7584,12 @@ alicloud.cloudsso.directory @defaults("directoryId directoryName region") {
   // True lets a signed-in user mint credentials that outlive the sign-in
   // session, widening the window in which a compromised session is useful.
   allowUserToGetCredentials() bool
+  // Whether users may change their own security email in the user portal
+  //
+  // The security email receives the verification codes that confirm a user's
+  // identity, so a user who can change it can redirect those codes. False,
+  // the default, leaves the address to administrators.
+  allowUserManageSecurityEmail() bool
   // Network ranges users may sign in from
   //
   // Semicolon-separated CIDR blocks restricting where sign-ins are accepted.
@@ -7511,6 +7795,16 @@ alicloud.cloudsso.user @defaults("userName displayName status provisionType") {
   mfaDevices() []alicloud.cloudsso.mfaDevice
   // Groups the user belongs to
   groups() []alicloud.cloudsso.group
+  // Security email bound to the user
+  //
+  // The address that receives the user's identity verification codes. Null
+  // when none is configured.
+  securityEmail() string
+  // Verification state of the security email
+  //
+  // One of active (verified) or pending. Null when no security email is
+  // configured.
+  securityEmailStatus() string
 }
 
 // CloudSSO group
@@ -7759,6 +8053,16 @@ private alicloud.sas.config {
   //
   // Empty when no automatic assessment is scheduled.
   configAssessmentCycleDays []int
+  // How often the automatic configuration assessment runs
+  //
+  // One of DAILY, WEEKLY, MONTHLY, or 6HOURLY. WEEKLY runs on
+  // configAssessmentCycleDays and MONTHLY on configAssessmentDaysOfMonth. Null
+  // when the policy does not report a frequency.
+  configAssessmentFrequency string
+  // Days of the month a MONTHLY configuration assessment runs
+  //
+  // Empty for every other frequency.
+  configAssessmentDaysOfMonth []int
   // Baseline standards the configuration assessment applies
   //
   // Empty when no standard is selected, in which case the assessment has
@@ -9353,4 +9657,408 @@ alicloud.privatelink.endpoint @defaults("endpointName endpointId serviceName end
   tags map[string]string
   // Security groups that filter the endpoint's traffic
   securityGroups() []alicloud.ecs.securitygroup
+}
+
+// Alibaba Cloud Platform for AI (PAI)
+//
+// Platform for AI resources across an Alibaba Cloud account. Exposes the AI
+// workspaces and their members, the Elastic Algorithm Service (EAS) model
+// inference services, the EAS dedicated gateways, and the Data Science
+// Workshop (DSW) notebook instances in every region that offers PAI. Use it to
+// audit who can administer AI workspaces, which model services and notebooks
+// are reachable from the internet, which gateways accept public traffic and
+// from where, and which RAM roles notebooks run with.
+alicloud.pai {
+  // AI workspaces across all regions that offer PAI
+  workspaces() []alicloud.pai.workspace
+  // EAS model inference services across all regions that offer PAI
+  easServices() []alicloud.pai.easService
+  // EAS dedicated gateways across all regions that offer PAI
+  easGateways() []alicloud.pai.easGateway
+  // DSW notebook instances across all regions that offer PAI
+  dswInstances() []alicloud.pai.dswInstance
+}
+
+// PAI AI workspace
+//
+// A single PAI workspace, keyed by workspaceId within its region. Exposes the
+// workspace name, status, creator, administrators, environment types, and the
+// resource group it belongs to, along with its members and their roles. For
+// example `alicloud.pai.workspace(workspaceId: "12345", regionId: "cn-hangzhou")`.
+alicloud.pai.workspace {
+  // Region ID the workspace resides in, for example cn-hangzhou
+  regionId string
+  // Workspace ID, used with regionId as the lookup key
+  workspaceId string
+  // Workspace name
+  name string
+  // Display name shown in the console
+  displayName string
+  // Description of the workspace
+  description string
+  // Workspace status
+  //
+  // One of ENABLED, INITIALIZING, FAILURE, DISABLED, FROZEN, or UPDATING.
+  status string
+  // Account UID of the workspace creator
+  creator string
+  // Names of the workspace administrators
+  adminNames []string
+  // Whether this is the account's default workspace in the region
+  isDefault bool
+  // Environment types the workspace provides
+  //
+  // A workspace with only prod has no development environment; one with dev
+  // and prod separates the two.
+  envTypes []string
+  // Time the workspace was created
+  createTime time
+  // Time the workspace was last modified
+  modifiedTime time
+  // Resource group ID of the workspace
+  resourceGroupId string
+  // Resource group the workspace belongs to
+  resourceGroup() alicloud.resourceManager.resourceGroup
+  // Members of the workspace and their roles
+  members() []alicloud.pai.workspace.member
+}
+
+// PAI workspace member
+private alicloud.pai.workspace.member {
+  // Member ID within the workspace
+  memberId string
+  // Account name of the member
+  accountName string
+  // Display name of the member
+  displayName string
+  // Account type of the member
+  //
+  // 1 for an Alibaba Cloud account, 5 for a RAM user, or 6 for a RAM role.
+  accountType string
+  // Workspace roles granted to the member
+  //
+  // For example PAI.AlgoDeveloper, PAI.AlgoOperator, PAI.LabelManager,
+  // PAI.MaxComputeDeveloper, or PAI.WorkspaceAdmin.
+  roles []string
+  // Time the member was added to the workspace
+  createTime time
+}
+
+// PAI-EAS model inference service
+//
+// A single Elastic Algorithm Service (EAS) online inference service, keyed by
+// name within its region. Exposes the service status, image, deployment source,
+// safety lock, labels, the workspace and dedicated gateway it belongs to, its
+// public and VPC endpoints, and the VPC, vSwitch, and security group its
+// instances attach to. Use it to find model endpoints reachable from the
+// internet and services with no deletion protection. For example
+// `alicloud.pai.easService(name: "my-llm", regionId: "cn-hangzhou")`.
+alicloud.pai.easService {
+  // Region ID the service resides in, for example cn-hangzhou
+  regionId string
+  // Service name, used with regionId as the lookup key
+  name string
+  // System-generated service ID, for example eas-m-xxxxxxxx
+  id string
+  // Service status, for example Running, Stopped, or Failed
+  status string
+  // Reason for the current status
+  reason string
+  // Message describing the service status
+  message string
+  // Container image the service runs, empty for processor-based services
+  image string
+  // Deployment source, for example dsw or quickstart
+  source string
+  // Service role, for example Queue for a queue service, empty for a standard service
+  role string
+  // Application type, for example LLM
+  appType string
+  // Safety lock level that guards the service against changes
+  //
+  // For example dangerous, which blocks destructive operations such as deleting
+  // or stopping the service, or all, which blocks every change.
+  safetyLock string
+  // Service group the service belongs to
+  serviceGroup string
+  // Traffic state, for example standalone, grouping, or blue-green
+  trafficState string
+  // vCPU cores requested per instance
+  cpu int
+  // Memory requested per instance in MB
+  memory int
+  // GPUs requested per instance
+  gpu int
+  // Total number of instances
+  totalInstance int
+  // Number of running instances
+  runningInstance int
+  // Whether horizontal auto scaling is on
+  autoscalerEnabled bool
+  // Labels applied to the service
+  labels map[string]string
+  // Time the service was created
+  createTime time
+  // Time the service was last updated
+  updateTime time
+  // Account UID of the caller that created the service
+  callerUid string
+  // Workspace the service belongs to, null when the service has none
+  workspace() alicloud.pai.workspace
+  // Dedicated gateway the service is bound to, null when it uses the shared gateway
+  gateway() alicloud.pai.easGateway
+  // Public endpoint of the service, empty when it has none
+  internetEndpoint() string
+  // VPC endpoint of the service
+  intranetEndpoint() string
+  // Public endpoint for synchronous requests to an asynchronous service
+  secondaryInternetEndpoint() string
+  // VPC endpoint for synchronous requests to an asynchronous service
+  secondaryIntranetEndpoint() string
+  // Whether the service has a public endpoint
+  //
+  // True when internetEndpoint is non-empty, so the model can be invoked from
+  // the internet by anyone holding its token.
+  isPublic() bool
+  // VPC the service instances attach to, null when the service has no VPC configuration
+  vpc() alicloud.vpc.network
+  // vSwitch the service instances attach to, null when the service has no VPC configuration
+  vswitch() alicloud.vpc.vswitch
+  // Security group applied to the service instances, null when the service has no VPC configuration
+  securityGroup() alicloud.ecs.securitygroup
+}
+
+// PAI-EAS dedicated gateway
+//
+// A single EAS dedicated gateway, keyed by gatewayId within its region. Exposes
+// whether the gateway accepts public and VPC traffic, its domains, whether it
+// redirects HTTP to HTTPS, and the CIDR blocks allowed to reach it over the
+// internet. For example
+// `alicloud.pai.easGateway(gatewayId: "gw-xxxx", regionId: "cn-hangzhou")`.
+alicloud.pai.easGateway {
+  // Region ID the gateway resides in, for example cn-hangzhou
+  regionId string
+  // Gateway ID, used with regionId as the lookup key
+  gatewayId string
+  // Gateway alias
+  name string
+  // Gateway status, for example Running
+  status string
+  // Instance type the gateway nodes run on
+  instanceType string
+  // Number of gateway nodes
+  replicas int
+  // Billing method, PrePaid or PostPaid
+  chargeType string
+  // Whether this is the account's default gateway in the region
+  isDefault bool
+  // Whether the gateway accepts traffic from the internet
+  internetEnabled bool
+  // Public domain of the gateway, empty when internet access is off
+  internetDomain string
+  // Whether the gateway accepts traffic from VPCs
+  intranetEnabled bool
+  // VPC domain of the gateway
+  intranetDomain string
+  // Whether the gateway redirects HTTP requests to HTTPS
+  sslRedirectionEnabled bool
+  // Labels applied to the gateway
+  labels map[string]string
+  // Time the gateway was created
+  createTime time
+  // Time the gateway was last updated
+  updateTime time
+  // CIDR blocks allowed to reach the gateway over the internet
+  //
+  // Each entry holds `entry` (the CIDR block) and `comment`.
+  internetAcl() []dict
+}
+
+// PAI-DSW notebook instance
+//
+// A single Data Science Workshop (DSW) notebook instance, keyed by instanceId
+// within its region. Exposes the instance status, owner, workspace, image,
+// accessibility within the workspace, the VPC placement and port forwards
+// that can expose it to the internet, the RAM roles it obtains credentials
+// for, the environment variable names it sets, and its idle shutdown settings.
+// For example
+// `alicloud.pai.dswInstance(instanceId: "dsw-xxxx", regionId: "cn-hangzhou")`.
+alicloud.pai.dswInstance {
+  // Region ID the instance resides in, for example cn-hangzhou
+  regionId string
+  // Instance ID, used with regionId as the lookup key
+  instanceId string
+  // Instance name
+  name string
+  // Instance status, for example Running, Stopped, or Failed
+  status string
+  // Who in the workspace can use the instance
+  //
+  // PRIVATE limits it to the owner and the workspace administrators; PUBLIC
+  // opens it to every member of the workspace.
+  accessibility string
+  // Name of the user who owns the instance
+  userName string
+  // Workspace the instance belongs to, null when it has none
+  workspace() alicloud.pai.workspace
+  // ECS instance type the notebook runs on, for example ecs.g6.xlarge
+  ecsSpec string
+  // Accelerator type, CPU or GPU
+  acceleratorType string
+  // Billing method, for example PayAsYouGo or Subscription
+  paymentType string
+  // Name of the notebook image
+  imageName string
+  // Image ID
+  imageId string
+  // Address of the notebook image in its registry
+  imageUrl string
+  // Labels applied to the instance
+  labels map[string]string
+  // Tags applied to the instance
+  tags map[string]string
+  // Names of the environment variables set on the instance
+  //
+  // Values are never returned. A name such as OPENAI_API_KEY or AWS_SECRET_ACCESS_KEY
+  // suggests a credential stored in plain text on the notebook.
+  environmentVariableNames []string
+  // Time the instance was created
+  createTime time
+  // Time the instance was last modified
+  modifiedTime time
+  // VPC the instance attaches to, null when it has no VPC configuration
+  vpc() alicloud.vpc.network
+  // vSwitch the instance attaches to, null when it has no VPC configuration
+  vswitch() alicloud.vpc.vswitch
+  // Security group applied to the instance's VPC interface, null when it has no VPC configuration
+  securityGroup() alicloud.ecs.securitygroup
+  // Network interface that carries the default route, eth0 or eth1
+  //
+  // eth1 sends all outbound traffic through the attached VPC.
+  defaultRoute string
+  // Extra CIDR blocks routed through the attached VPC
+  extendedCidrs []string
+  // Port forwards configured on the instance
+  forwardInfos() []alicloud.pai.dswInstance.forwardInfo
+  // Whether an enabled port forward exposes the instance to the internet
+  //
+  // True when an enabled forward has a public access type, an EIP, or a
+  // public connect endpoint.
+  hasInternetForwarding() bool
+  // Whether the instance obtains RAM role credentials
+  credentialConfigEnabled bool
+  // ARNs of the RAM roles the instance obtains credentials for
+  //
+  // Includes roles in other accounts. Only role identifiers are returned,
+  // never the credentials.
+  ramRoleArns []string
+  // RAM roles in this account that the instance obtains credentials for
+  ramRoles() []alicloud.ram.role
+  // Whether the idle culler stops the instance when it is idle
+  idleCullerEnabled bool
+  // Minutes of idleness after which the idle culler stops the instance
+  idleCullerMaxIdleTimeInMinutes int
+  // CPU utilization percentage below which the instance counts as idle
+  idleCullerCpuPercentThreshold int
+  // GPU utilization percentage below which the instance counts as idle
+  idleCullerGpuPercentThreshold int
+  // Time a scheduled shutdown stops the instance, null when no shutdown is scheduled
+  shutdownTime time
+}
+
+// PAI-DSW instance port forward
+private alicloud.pai.dswInstance.forwardInfo {
+  // Forward name, for example ssh
+  name string
+  // Whether the forward is on
+  enabled bool
+  // Access types of the forward, for example PUBLIC or PRIVATE
+  accessTypes []string
+  // Port inside the instance the forward targets, for example 22
+  forwardPort string
+  // External port the forward listens on
+  externalPort string
+  // Public endpoint of the forward, empty when it has none
+  internetEndpoint string
+  // Public port of the forward
+  internetPort string
+  // VPC endpoint of the forward
+  intranetEndpoint string
+  // VPC port of the forward
+  intranetPort string
+  // Readiness of the forward, for example Ready
+  phase string
+  // NAT gateway that carries the forward, null when it uses none
+  natGateway() alicloud.vpc.natGateway
+  // Elastic IP address the forward is reachable on, null when it uses none
+  eip() alicloud.vpc.eipAddress
+}
+
+// Alibaba Cloud Model Studio
+//
+// Model Studio (Bailian) workspaces and API keys across an Alibaba Cloud
+// account. Exposes the workspaces in every region that offers Model Studio,
+// and the API keys that call its models, with their status, creator, IP
+// allowlist, and model access scope. Use it to find enabled keys with no IP
+// restriction or with access to every model.
+alicloud.modelStudio {
+  // Model Studio workspaces across all regions that offer Model Studio
+  workspaces() []alicloud.modelStudio.workspace
+  // Model Studio API keys across all regions that offer Model Studio
+  apiKeys() []alicloud.modelStudio.apiKey
+}
+
+// Model Studio workspace
+//
+// A single Model Studio workspace, keyed by workspaceId. Exposes the workspace
+// name, region, service site, and the API host its models are called on, and
+// the API keys created in it.
+alicloud.modelStudio.workspace {
+  // Region ID the workspace resides in, for example cn-beijing
+  regionId string
+  // Workspace ID
+  workspaceId string
+  // Workspace name
+  name string
+  // Service deployment scope the workspace belongs to
+  serviceSite string
+  // Host the workspace's model APIs are called on
+  apiHost string
+  // Time the workspace was created
+  createTime time
+  // API keys created in the workspace
+  apiKeys() []alicloud.modelStudio.apiKey
+}
+
+// Model Studio API key
+//
+// A single Model Studio API key, keyed by its numeric ID. Exposes whether the
+// key is enabled, who created it and when, its workspace, and its permissions:
+// the IP allowlist and which models it may call. The key value is never
+// returned.
+alicloud.modelStudio.apiKey {
+  // Region ID of the endpoint the key was read from
+  regionId string
+  // API key ID
+  id int
+  // Description of the key
+  description string
+  // Account that created the key
+  createdBy string
+  // Time the key was created
+  createdAt time
+  // Whether the key is enabled
+  enabled bool
+  // Workspace the key belongs to
+  workspace() alicloud.modelStudio.workspace
+  // Permission type, All for full permissions or Custom for scoped permissions
+  authType string
+  // IP addresses or CIDR blocks allowed to use the key
+  //
+  // An empty list means the key is accepted from any address.
+  accessIps []string
+  // Whether the key may call every model the workspace has inference permissions for
+  allowAllModels bool
+  // Models the key may call when allowAllModels is false
+  accessibleModels []string
 }

@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/digitalocean/godo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func newTestGodoClient(t *testing.T, handler http.HandlerFunc) *godo.Client {
@@ -74,7 +76,7 @@ func TestPaginateToken_ErrorPropagates(t *testing.T) {
 
 func TestListHostedAgentTriggers_FollowsPageToken(t *testing.T) {
 	client := newTestGodoClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "/v2/agents/triggers", r.URL.Path)
+		assert.Equal(t, "/v2/harness-runtime/triggers", r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Query().Get("page_token") {
 		case "":
@@ -96,7 +98,7 @@ func TestListHostedAgentTriggers_FollowsPageToken(t *testing.T) {
 
 func TestListHostedAgentConfigs_FollowsPageToken(t *testing.T) {
 	client := newTestGodoClient(t, func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "/v2/agents/configs", r.URL.Path)
+		assert.Equal(t, "/v2/harness-runtime/configs", r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Query().Get("page_token") {
 		case "":
@@ -121,13 +123,15 @@ func TestHostedAgentConfigArgs_Decode(t *testing.T) {
 		"content_hash": "sha256:abc",
 		"created_by": "user@example.com",
 		"created_at": "2026-05-01T10:00:00Z",
-		"updated_at": "2026-05-02T10:00:00Z"
+		"updated_at": "2026-05-02T10:00:00Z",
+		"region": "ric1"
 	}`
 	var c godo.HostedAgentConfigSummary
 	require.NoError(t, json.Unmarshal([]byte(raw), &c))
 	args, err := hostedAgentConfigArgs(&c)
 	require.NoError(t, err)
 	assert.Equal(t, "digitalocean.hostedAgentConfig/cfg-1", args["__id"].Value)
+	assert.Equal(t, "ric1", args["region"].Value)
 	assert.Equal(t, "reviewer", args["name"].Value)
 	assert.Equal(t, "v1alpha1", args["agentSpecSchemaVersion"].Value)
 	assert.Equal(t, "sha256:abc", args["contentHash"].Value)
@@ -140,6 +144,9 @@ func TestHostedAgentConfigArgs_Decode(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, args["createdAt"].Value)
 	assert.Nil(t, args["updatedAt"].Value)
+	// Synthetic: a team without regional placement gets no region field;
+	// it stays null rather than an empty slug.
+	assert.Nil(t, args["region"].Value)
 
 	_, err = hostedAgentConfigArgs(&godo.HostedAgentConfigSummary{})
 	require.Error(t, err)
@@ -229,4 +236,199 @@ func TestHostedAgentTriggerArgs_CronWithoutOutput(t *testing.T) {
 func TestHostedAgentTriggerArgs_EmptyIDRejected(t *testing.T) {
 	_, err := hostedAgentTriggerArgs(&godo.HostedAgentTrigger{Name: "no-id"})
 	require.Error(t, err)
+}
+
+func TestHostedAgentConnectionProviders_DropsCustomAndDuplicates(t *testing.T) {
+	// Synthetic: response shape from godo's webhook provider registry type.
+	client := newTestGodoClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/v2/harness-runtime/webhook-providers", r.URL.Path)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"providers":[{"key":"github"},{"key":"custom"},{"key":"gitlab"},{"key":"github"},{"key":""}]}`)
+	})
+	got, err := hostedAgentConnectionProviders(context.Background(), client.HostedAgentTriggers)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"github", "gitlab"}, got)
+}
+
+func TestListHostedAgentConnections_FollowsPages(t *testing.T) {
+	// Synthetic: page/per_page pagination with a reported total.
+	client := newTestGodoClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/v2/harness-runtime/auth/github/connections", r.URL.Path)
+		assert.Equal(t, "100", r.URL.Query().Get("per_page"))
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Query().Get("page") {
+		case "1":
+			fmt.Fprint(w, `{"connections":[{"id":"c-1"},{"id":"c-2"}],"pagination":{"page":1,"per_page":2,"total":3}}`)
+		case "2":
+			fmt.Fprint(w, `{"connections":[{"id":"c-3"}],"pagination":{"page":2,"per_page":2,"total":3}}`)
+		default:
+			t.Fatalf("unexpected page %q", r.URL.Query().Get("page"))
+		}
+	})
+	conns, err := listHostedAgentConnections(context.Background(), client.HostedAgents, "github")
+	require.NoError(t, err)
+	ids := []string{}
+	for _, c := range conns {
+		ids = append(ids, c.ID)
+	}
+	assert.Equal(t, []string{"c-1", "c-2", "c-3"}, ids)
+}
+
+func TestListHostedAgentConnections_StuckPageFails(t *testing.T) {
+	// Synthetic: an endpoint that ignores the page parameter and keeps
+	// answering the first page must not loop forever.
+	calls := 0
+	client := newTestGodoClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"connections":[{"id":"c-1"}],"pagination":{"page":1,"per_page":1,"total":3}}`)
+	})
+	_, err := listHostedAgentConnections(context.Background(), client.HostedAgents, "github")
+	require.Error(t, err)
+	assert.Equal(t, 2, calls)
+}
+
+func TestListHostedAgentConnections_NotFoundPropagates(t *testing.T) {
+	client := newTestGodoClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNotFound)
+		fmt.Fprint(w, `{"id":"not_found","message":"provider not found"}`)
+	})
+	_, err := listHostedAgentConnections(context.Background(), client.HostedAgents, "gitlab")
+	require.Error(t, err)
+	assert.True(t, isDoNotFound(err))
+}
+
+func TestHostedAgentConnectionArgs_OAuth(t *testing.T) {
+	// Synthetic: fields from godo's HostedAgentConnection json tags.
+	raw := `{
+		"id": "conn-1",
+		"provider": "github",
+		"provider_display_name": "GitHub",
+		"user_id": "reviewer-bot",
+		"status": "active",
+		"owning_user_id": "6e1f0c1a-0000-4000-8000-000000000001",
+		"deletion_protected": true,
+		"created_at": "2026-05-01T10:00:00Z",
+		"oauth": {"scopes": ["repo", "read:org"], "granted_at": "2026-05-01T10:05:00Z"}
+	}`
+	var c godo.HostedAgentConnection
+	require.NoError(t, json.Unmarshal([]byte(raw), &c))
+	args, err := hostedAgentConnectionArgs(&c)
+	require.NoError(t, err)
+	assert.Equal(t, "digitalocean.hostedAgentConnection/github/conn-1", args["__id"].Value)
+	assert.Equal(t, "reviewer-bot", args["actorId"].Value)
+	assert.Equal(t, "GitHub", args["providerDisplayName"].Value)
+	assert.Equal(t, "active", args["status"].Value)
+	assert.Equal(t, "6e1f0c1a-0000-4000-8000-000000000001", args["owningUserUuid"].Value)
+	assert.Equal(t, true, args["deletionProtected"].Value)
+	assert.Equal(t, []any{"repo", "read:org"}, args["oauthScopes"].Value)
+	assert.NotNil(t, args["grantedAt"].Value)
+	assert.NotNil(t, args["createdAt"].Value)
+	assert.Nil(t, args["updatedAt"].Value)
+}
+
+func TestHostedAgentConnectionArgs_NoOAuth(t *testing.T) {
+	// Synthetic: an API-key connection carries no oauth block.
+	c := godo.HostedAgentConnection{ID: "conn-2", Provider: "github", Status: "pending"}
+	args, err := hostedAgentConnectionArgs(&c)
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, args["oauthScopes"].Value)
+	assert.Nil(t, args["grantedAt"].Value)
+	assert.Equal(t, false, args["deletionProtected"].Value)
+}
+
+func TestHostedAgentConnectionArgs_EmptyIDRejected(t *testing.T) {
+	_, err := hostedAgentConnectionArgs(&godo.HostedAgentConnection{Provider: "github"})
+	require.Error(t, err)
+}
+
+func TestListHostedAgentConnections_NoPaginationBlock(t *testing.T) {
+	// Synthetic: a response without a pagination block (total 0) must not
+	// stop after a full first page.
+	client := newTestGodoClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("page") == "1" {
+			conns := make([]string, 0, hostedAgentConnectionPageSize)
+			for i := 0; i < hostedAgentConnectionPageSize; i++ {
+				conns = append(conns, fmt.Sprintf(`{"id":"c-%d"}`, i))
+			}
+			fmt.Fprintf(w, `{"connections":[%s]}`, strings.Join(conns, ","))
+			return
+		}
+		fmt.Fprint(w, `{"connections":[{"id":"last"}]}`)
+	})
+	conns, err := listHostedAgentConnections(context.Background(), client.HostedAgents, "github")
+	require.NoError(t, err)
+	assert.Len(t, conns, hostedAgentConnectionPageSize+1)
+}
+
+func TestListHostedAgentConnections_NoPaginationShortPage(t *testing.T) {
+	// Synthetic: without a total, a short page is the last one.
+	calls := 0
+	client := newTestGodoClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"connections":[{"id":"c-1"}]}`)
+	})
+	conns, err := listHostedAgentConnections(context.Background(), client.HostedAgents, "github")
+	require.NoError(t, err)
+	assert.Len(t, conns, 1)
+	assert.Equal(t, 1, calls)
+}
+
+// Synthetic: consent records in the shape of godo's SignalsListConsentsResponse JSON; no live account was checked.
+func TestSignalsConsentLookups(t *testing.T) {
+	var list godo.SignalsListConsentsResponse
+	require.NoError(t, json.Unmarshal([]byte(`{"team_id":7,"consents":[
+		{"id":1,"team_id":7,"source":"agent","agent_id":"","environment_id":"env-on","enabled":true},
+		{"id":2,"team_id":7,"source":"agent","agent_id":"env-legacy","enabled":false},
+		{"id":3,"team_id":7,"source":"inference","agent_id":"","enabled":true},
+		{"id":4,"team_id":7,"source":"inference","agent_id":"","environment_id":"env-off","enabled":true}
+	]}`), &list))
+
+	on := agentSignalsConsent(&list, "env-on")
+	require.NotNil(t, on)
+	assert.True(t, *on)
+
+	// Older records name the environment only through the deprecated agent_id.
+	legacy := agentSignalsConsent(&list, "env-legacy")
+	require.NotNil(t, legacy)
+	assert.False(t, *legacy)
+
+	// An inference record naming an environment is not an agent consent.
+	assert.Nil(t, agentSignalsConsent(&list, "env-off"))
+	assert.Nil(t, agentSignalsConsent(&list, "env-unknown"))
+	assert.Nil(t, agentSignalsConsent(nil, "env-on"))
+
+	inf := inferenceSignalsConsent(&list)
+	require.NotNil(t, inf)
+	assert.True(t, *inf)
+
+	// Synthetic: a team with only agent records has no inference consent.
+	assert.Nil(t, inferenceSignalsConsent(&godo.SignalsListConsentsResponse{Consents: list.Consents[:2]}))
+}
+
+// Synthetic: the consent listing read through the API, then a team without consent records (404); no live account was checked.
+func TestSignalsConsentFields(t *testing.T) {
+	rt := statusRuntime(t, map[string]route{
+		"/v1/consent": {200, `{"team_id":7,"consents":[{"source":"inference","enabled":false},{"source":"agent","environment_id":"cfg-1","enabled":true}]}`},
+	})
+	cfg := &mqlDigitaloceanHostedAgentConfig{MqlRuntime: rt, Id: strVal("cfg-1")}
+	v, err := cfg.signalsConsentEnabled()
+	require.NoError(t, err)
+	assert.True(t, v)
+
+	root, err := parentDigitalocean(rt)
+	require.NoError(t, err)
+	inf, err := root.inferenceSignalsConsentEnabled()
+	require.NoError(t, err)
+	assert.False(t, inf)
+	assert.Equal(t, plugin.State(0), root.InferenceSignalsConsentEnabled.State, "a read false must not be null")
+
+	rt = statusRuntime(t, map[string]route{})
+	cfg = &mqlDigitaloceanHostedAgentConfig{MqlRuntime: rt, Id: strVal("cfg-1")}
+	_, err = cfg.signalsConsentEnabled()
+	require.NoError(t, err)
+	assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, cfg.SignalsConsentEnabled.State)
 }

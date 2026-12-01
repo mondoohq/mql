@@ -12,6 +12,10 @@ extend-exclude = [
   "*.permissions.json",
   # Test fixtures and recordings often contain captured real-world data.
   "**/testdata/**",
+  # The license identifiers that CycloneDX and SPDX publish.
+  "sbom/cyclonedx_license_ids.txt",
+  "sbom/spdx_exception_ids.txt",
+  "sbom/spdx_license_ids.txt",
   # Lockfiles and binary-ish assets.
   "go.sum",
   "*.svg",
@@ -93,6 +97,9 @@ automattic = "automattic"
 # Python package on PyPI providing Mozilla's CA bundle. The project spells it
 # without the trailing "y", so every reference to it must stay verbatim.
 certifi = "certifi"
+# Alibaba Cloud RDS ReleasedKeepPolicy / ArchiveBackupKeepPolicy value
+# (None, Lastest, All). The API returns it with this spelling.
+lastest = "lastest"
 # Misspelled JSON serialization tag kept for wire/persisted-data compatibility
 # (the Go field itself is spelled correctly).
 reciever = "reciever"

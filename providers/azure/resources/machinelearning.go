@@ -7,15 +7,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
-	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
 	ml "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/machinelearning/armmachinelearning/v4"
-	"github.com/rs/zerolog/log"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -30,6 +28,42 @@ type mqlAzureSubscriptionMachineLearningServiceWorkspaceInternal struct {
 	cacheOutboundRules                 map[string]ml.OutboundRuleClassification
 	cacheServerlessComputeSubnetId     *string
 	cachePrimaryUserAssignedIdentityId *string
+	cachePrivateEndpointConnections    []*ml.PrivateEndpointConnection
+	cacheSharedPrivateLinks            []*ml.SharedPrivateLinkResource
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) privateLinkConnections() ([]any, error) {
+	return azurePrivateEndpointConnectionsToMql(a.MqlRuntime, a.cachePrivateEndpointConnections)
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) sharedPrivateLinks() ([]any, error) {
+	return mlSharedPrivateLinksToMql(a.MqlRuntime, a.Id.Data, a.cacheSharedPrivateLinks)
+}
+
+// mlSharedPrivateLinksToMql builds the shared private link resources of a
+// workspace. The API returns them by name only, so the cache key is the
+// workspace id plus the link name; an entry without a name is skipped.
+func mlSharedPrivateLinksToMql(runtime *plugin.Runtime, workspaceId string, links []*ml.SharedPrivateLinkResource) ([]any, error) {
+	res := make([]any, 0, len(links))
+	for _, l := range links {
+		if l == nil || l.Name == nil || *l.Name == "" {
+			continue
+		}
+		p := orZero(l.Properties)
+		r, err := CreateResource(runtime, ResourceAzureSubscriptionMachineLearningServiceWorkspaceSharedPrivateLink, map[string]*llx.RawData{
+			"__id":                  llx.StringData(subResourceCacheID(nil, workspaceId, "sharedPrivateLinks", *l.Name)),
+			"name":                  llx.StringDataPtr(l.Name),
+			"groupId":               llx.StringDataPtr(p.GroupID),
+			"privateLinkResourceId": llx.StringDataPtr(p.PrivateLinkResourceID),
+			"status":                llx.StringDataPtr(stringEnumPtr(p.Status)),
+			"requestMessage":        llx.StringDataPtr(p.RequestMessage),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
 }
 
 // serverlessComputeSubnet resolves the subnet serverless jobs attach to. Null
@@ -74,6 +108,16 @@ func initAzureSubscriptionMachineLearningService(runtime *plugin.Runtime, args m
 
 func (a *mqlAzureSubscriptionMachineLearningService) id() (string, error) {
 	return "azure.subscription.machineLearningService/" + a.SubscriptionId.Data, nil
+}
+
+// initAzureSubscriptionMachineLearningServiceWorkspace resolves a single
+// workspace by its ARM id. Called without arguments, as for a discovered
+// azure-machinelearning-workspace asset, it takes the id from the asset.
+func initAzureSubscriptionMachineLearningServiceWorkspace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return initFromServiceList(runtime, args,
+		ResourceAzureSubscriptionMachineLearningService,
+		func(s *mqlAzureSubscriptionMachineLearningService) *plugin.TValue[[]any] { return s.GetWorkspaces() },
+		ResourceAzureSubscriptionMachineLearningServiceWorkspace)
 }
 
 func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) id() (string, error) {
@@ -166,10 +210,8 @@ func (a *mqlAzureSubscriptionMachineLearningService) workspaces() ([]any, error)
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			var respErr *azcore.ResponseError
-			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
-				log.Warn().Err(err).Msg("could not list machine learning workspaces due to access denied")
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.Workspaces, err, "Microsoft.MachineLearningServices/workspaces/read")
 			}
 			return nil, err
 		}
@@ -184,7 +226,7 @@ func (a *mqlAzureSubscriptionMachineLearningService) workspaces() ([]any, error)
 			res = append(res, mqlWs)
 		}
 	}
-	return res, nil
+	return keepTagMatches(a.MqlRuntime, res), nil
 }
 
 func machineLearningWorkspaceToMql(runtime *plugin.Runtime, ws *ml.Workspace) (*mqlAzureSubscriptionMachineLearningServiceWorkspace, error) {
@@ -211,11 +253,17 @@ func machineLearningWorkspaceToMql(runtime *plugin.Runtime, ws *ml.Workspace) (*
 		provisioningState = string(*props.ProvisioningState)
 	}
 	var outboundRules map[string]ml.OutboundRuleClassification
+	var managedNetworkStatus *string
+	var managedNetworkSparkReady *bool
 	if props.ManagedNetwork != nil {
 		if props.ManagedNetwork.IsolationMode != nil {
 			managedNetworkIsolationMode = string(*props.ManagedNetwork.IsolationMode)
 		}
 		outboundRules = props.ManagedNetwork.OutboundRules
+		if st := props.ManagedNetwork.Status; st != nil {
+			managedNetworkStatus = stringEnumPtr(st.Status)
+			managedNetworkSparkReady = st.SparkReady
+		}
 	}
 
 	var encryptionStatus, encryptionKeyUri string
@@ -257,6 +305,8 @@ func machineLearningWorkspaceToMql(runtime *plugin.Runtime, ws *ml.Workspace) (*
 		"provisioningState":               llx.StringData(provisioningState),
 		"publicNetworkAccess":             llx.StringData(publicNetworkAccess),
 		"managedNetworkIsolationMode":     llx.StringData(managedNetworkIsolationMode),
+		"managedNetworkStatus":            llx.StringDataPtr(managedNetworkStatus),
+		"managedNetworkSparkReady":        llx.BoolDataPtr(managedNetworkSparkReady),
 		"hbiWorkspace":                    llx.BoolDataPtr(props.HbiWorkspace),
 		"allowPublicAccessWhenBehindVnet": llx.BoolDataPtr(props.AllowPublicAccessWhenBehindVnet),
 		"v1LegacyMode":                    llx.BoolDataPtr(props.V1LegacyMode),
@@ -297,6 +347,8 @@ func machineLearningWorkspaceToMql(runtime *plugin.Runtime, ws *ml.Workspace) (*
 	mqlWs.cacheOutboundRules = outboundRules
 	mqlWs.cacheServerlessComputeSubnetId = serverlessComputeSubnetId
 	mqlWs.cachePrimaryUserAssignedIdentityId = props.PrimaryUserAssignedIdentity
+	mqlWs.cachePrivateEndpointConnections = props.PrivateEndpointConnections
+	mqlWs.cacheSharedPrivateLinks = props.SharedPrivateLinkResources
 	sysData, err := convert.JsonToDict(ws.SystemData)
 	if err != nil {
 		return nil, err
@@ -418,10 +470,8 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) onlineEndpoints() 
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			var respErr *azcore.ResponseError
-			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
-				log.Warn().Err(err).Msg("could not list machine learning online endpoints due to access denied")
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.OnlineEndpoints, err, "Microsoft.MachineLearningServices/workspaces/onlineEndpoints/read")
 			}
 			return nil, err
 		}
@@ -572,10 +622,8 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceOnlineEndpoint) depl
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			var respErr *azcore.ResponseError
-			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
-				log.Warn().Err(err).Msg("could not list machine learning online deployments due to access denied")
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.Deployments, err, "Microsoft.MachineLearningServices/workspaces/onlineEndpoints/deployments/read")
 			}
 			return nil, err
 		}
@@ -677,10 +725,8 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) serverlessEndpoint
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			var respErr *azcore.ResponseError
-			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
-				log.Warn().Err(err).Msg("could not list machine learning serverless endpoints due to access denied")
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.ServerlessEndpoints, err, "Microsoft.MachineLearningServices/workspaces/serverlessEndpoints/read")
 			}
 			return nil, err
 		}
@@ -775,10 +821,8 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) computes() ([]any,
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			var respErr *azcore.ResponseError
-			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
-				log.Warn().Err(err).Msg("could not list machine learning computes due to access denied")
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.Computes, err, "Microsoft.MachineLearningServices/workspaces/computes/read")
 			}
 			return nil, err
 		}
@@ -887,10 +931,8 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) models() ([]any, e
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			var respErr *azcore.ResponseError
-			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
-				log.Warn().Err(err).Msg("could not list machine learning models due to access denied")
-				return res, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.Models, err, "Microsoft.MachineLearningServices/workspaces/models/read")
 			}
 			return nil, err
 		}
@@ -954,6 +996,13 @@ type mqlAzureSubscriptionMachineLearningServiceWorkspaceServerlessEndpointIntern
 type mqlAzureSubscriptionMachineLearningServiceWorkspaceComputeInternal struct {
 	cacheSystemData any
 	cacheSubnetId   *string
+
+	// instanceLock guards the compute instance settings read with a newer API
+	// version than the SDK speaks; one fetch feeds all four idle and schedule
+	// fields.
+	instanceLock    sync.Mutex
+	instanceFetched bool
+	instance        mlComputeInstanceSettings
 }
 
 // mlComputeNodeAccess holds the node-level network and access settings of a
@@ -1039,4 +1088,230 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) systemMetad
 
 func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceModel) systemMetadata() (*mqlAzureSubscriptionSystemData, error) {
 	return systemMetadataFromRaw(a.MqlRuntime, a.Id.Data, a.cacheSystemData, &a.SystemMetadata)
+}
+
+// The armmachinelearning module speaks API version 2024-04-01, which has
+// neither a workspace's system datastore auth mode nor a compute instance's
+// idle shutdown time. Those are read with a request through the azcore ARM
+// pipeline at a newer stable API version (see arm_raw.go).
+const mlRestAPIVersion = "2025-09-01"
+
+// mlSystemDatastoresAuthMode normalizes a workspace's system datastore auth
+// mode. Azure returns it in either case ("identity", "Identity"), and leaves
+// it out on a workspace that never set it, which then uses the storage account
+// key.
+func mlSystemDatastoresAuthMode(mode *string) string {
+	return strings.ToLower(orDefault(mode, "accesskey"))
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) systemDatastoresAuthMode() (string, error) {
+	conn, err := azureConn(a.MqlRuntime)
+	if err != nil {
+		return "", err
+	}
+	client, err := newRawArmClient(conn, "mql-azure-machinelearning")
+	if err != nil {
+		return "", err
+	}
+	var ws struct {
+		Properties *struct {
+			SystemDatastoresAuthMode *string `json:"systemDatastoresAuthMode"`
+		} `json:"properties"`
+	}
+	if err := armGetJSON(context.Background(), client, a.Id.Data, mlRestAPIVersion, &ws); err != nil {
+		return "", classifyAzureRefusal(err, "Microsoft.MachineLearningServices/workspaces/read")
+	}
+	var mode *string
+	if ws.Properties != nil {
+		mode = ws.Properties.SystemDatastoresAuthMode
+	}
+	return mlSystemDatastoresAuthMode(mode), nil
+}
+
+// mlComputeInstanceSettings are the idle shutdown and start/stop schedule
+// settings of a compute instance.
+type mlComputeInstanceSettings struct {
+	idleTimeBeforeShutdown string
+	schedules              []any
+}
+
+// mlComputeInstanceResponse is the part of a compute read that carries a
+// compute instance's idle shutdown and schedules.
+type mlComputeInstanceResponse struct {
+	Properties *struct {
+		Properties *struct {
+			IdleTimeBeforeShutdown *string `json:"idleTimeBeforeShutdown"`
+			Schedules              *struct {
+				ComputeStartStop []map[string]any `json:"computeStartStop"`
+			} `json:"schedules"`
+		} `json:"properties"`
+	} `json:"properties"`
+}
+
+// settings extracts the compute instance settings. Absent values mean idle
+// shutdown is off and no schedule is set.
+func (r mlComputeInstanceResponse) settings() mlComputeInstanceSettings {
+	out := mlComputeInstanceSettings{schedules: []any{}}
+	if r.Properties == nil || r.Properties.Properties == nil {
+		return out
+	}
+	p := r.Properties.Properties
+	out.idleTimeBeforeShutdown = convert.ToValue(p.IdleTimeBeforeShutdown)
+	if p.Schedules != nil {
+		for _, s := range p.Schedules.ComputeStartStop {
+			if s == nil {
+				continue
+			}
+			// The schedule key is a deprecated block Azure no longer uses.
+			delete(s, "schedule")
+			out.schedules = append(out.schedules, s)
+		}
+	}
+	return out
+}
+
+// isComputeInstance reports whether the compute is a compute instance, the only
+// type with idle shutdown and start/stop schedules. Other types read null.
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) isComputeInstance() bool {
+	return a.ComputeType.Data == string(ml.ComputeTypeComputeInstance)
+}
+
+// instanceSettings fetches the compute instance settings once.
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) instanceSettings() (mlComputeInstanceSettings, error) {
+	a.instanceLock.Lock()
+	defer a.instanceLock.Unlock()
+	if a.instanceFetched {
+		return a.instance, nil
+	}
+	conn, err := azureConn(a.MqlRuntime)
+	if err != nil {
+		return mlComputeInstanceSettings{}, err
+	}
+	client, err := newRawArmClient(conn, "mql-azure-machinelearning")
+	if err != nil {
+		return mlComputeInstanceSettings{}, err
+	}
+	var resp mlComputeInstanceResponse
+	if err := armGetJSON(context.Background(), client, a.Id.Data, mlRestAPIVersion, &resp); err != nil {
+		return mlComputeInstanceSettings{}, classifyAzureRefusal(err, "Microsoft.MachineLearningServices/workspaces/computes/read")
+	}
+	a.instance = resp.settings()
+	a.instanceFetched = true
+	return a.instance, nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) idleTimeBeforeShutdown() (string, error) {
+	if !a.isComputeInstance() {
+		a.IdleTimeBeforeShutdown.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	s, err := a.instanceSettings()
+	if err != nil {
+		return "", err
+	}
+	return s.idleTimeBeforeShutdown, nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) idleShutdownEnabled() (bool, error) {
+	if !a.isComputeInstance() {
+		a.IdleShutdownEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	s, err := a.instanceSettings()
+	if err != nil {
+		return false, err
+	}
+	return s.idleTimeBeforeShutdown != "", nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) idleShutdownMinutes() (int64, error) {
+	if !a.isComputeInstance() {
+		a.IdleShutdownMinutes.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
+	}
+	s, err := a.instanceSettings()
+	if err != nil {
+		return 0, err
+	}
+	if s.idleTimeBeforeShutdown == "" {
+		return 0, nil
+	}
+	minutes, err := iso8601DurationMinutes(s.idleTimeBeforeShutdown)
+	if err != nil {
+		return 0, llx.MalformedData(err)
+	}
+	return minutes, nil
+}
+
+func (a *mqlAzureSubscriptionMachineLearningServiceWorkspaceCompute) startStopSchedules() ([]any, error) {
+	if !a.isComputeInstance() {
+		a.StartStopSchedules.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	s, err := a.instanceSettings()
+	if err != nil {
+		return nil, err
+	}
+	return s.schedules, nil
+}
+
+// iso8601DurationMinutes converts an ISO 8601 duration of weeks, days, hours,
+// minutes, and seconds ("PT30M", "P1DT2H", "PT90S") to whole minutes, rounding
+// seconds down. Years and months have no fixed length and are rejected.
+func iso8601DurationMinutes(d string) (int64, error) {
+	s := strings.ToUpper(strings.TrimSpace(d))
+	if !strings.HasPrefix(s, "P") || len(s) < 3 {
+		return 0, fmt.Errorf("invalid ISO 8601 duration %q", d)
+	}
+	s = s[1:]
+	var seconds float64
+	inTime := false
+	num := ""
+	sawUnit, sawTimeUnit := false, false
+	for _, r := range s {
+		switch {
+		case r == 'T':
+			if inTime || num != "" {
+				return 0, fmt.Errorf("invalid ISO 8601 duration %q", d)
+			}
+			inTime = true
+		case r >= '0' && r <= '9' || r == '.' || r == ',':
+			if r == ',' {
+				r = '.'
+			}
+			num += string(r)
+		default:
+			if num == "" {
+				return 0, fmt.Errorf("invalid ISO 8601 duration %q", d)
+			}
+			var v float64
+			if _, err := fmt.Sscanf(num, "%g", &v); err != nil {
+				return 0, fmt.Errorf("invalid ISO 8601 duration %q", d)
+			}
+			num = ""
+			var unit float64
+			switch {
+			case !inTime && r == 'W':
+				unit = 7 * 24 * 3600
+			case !inTime && r == 'D':
+				unit = 24 * 3600
+			case inTime && r == 'H':
+				unit = 3600
+			case inTime && r == 'M':
+				unit = 60
+			case inTime && r == 'S':
+				unit = 1
+			default:
+				return 0, fmt.Errorf("unsupported ISO 8601 duration %q: only weeks, days, hours, minutes, and seconds have a fixed length", d)
+			}
+			seconds += v * unit
+			sawUnit = true
+			sawTimeUnit = sawTimeUnit || inTime
+		}
+	}
+	// A "T" must be followed by at least one time component.
+	if num != "" || !sawUnit || inTime && !sawTimeUnit {
+		return 0, fmt.Errorf("invalid ISO 8601 duration %q", d)
+	}
+	return int64(seconds) / 60, nil
 }

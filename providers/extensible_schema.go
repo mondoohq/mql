@@ -4,7 +4,9 @@
 package providers
 
 import (
+	"reflect"
 	"sync"
+	"sync/atomic"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/resources"
@@ -26,6 +28,16 @@ type extensibleSchema struct {
 	lastRefreshed  int64
 	coordinator    ProvidersCoordinator
 	sync           sync.Mutex
+	// version counts how often the aggregate was replaced. Two reads with the
+	// same version saw the same schema.
+	version atomic.Uint64
+}
+
+// SchemaVersion identifies the schema's current content: the object, and how
+// often its aggregate was replaced. A compile of the same query against the
+// same version gives the same code, which is what mqlc's compile cache uses.
+func (x *extensibleSchema) SchemaVersion() (uintptr, uint64) {
+	return reflect.ValueOf(x).Pointer(), x.version.Load()
 }
 
 func newExtensibleSchema() extensibleSchema {
@@ -41,9 +53,29 @@ func newExtensibleSchema() extensibleSchema {
 
 func (x *extensibleSchema) Add(name string, schema resources.ResourcesSchema) {
 	x.sync.Lock()
+	defer x.sync.Unlock()
+
+	// Adding the schema that is already there under that name changes
+	// nothing, and rebuilding the aggregate for it is not free: it is every
+	// resource of every loaded provider, copied. A builtin provider is
+	// "started" again for every runtime that asks for it, with the same schema
+	// object each time, so a scan of many assets rebuilt the aggregate once
+	// per asset.
+	if sameSchemaObject(x.loaded[name], schema) && len(x.roAggregate.Resources) != 0 {
+		return
+	}
 	x.unsafeAdd(name, schema)
 	x.unsafeRefresh()
-	x.sync.Unlock()
+}
+
+// sameSchemaObject says whether two schemas are one object in memory. Two
+// schemas with the same content are not the same object.
+func sameSchemaObject(a, b resources.ResourcesSchema) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	va, vb := reflect.ValueOf(a), reflect.ValueOf(b)
+	return va.Kind() == reflect.Pointer && vb.Kind() == reflect.Pointer && va.Pointer() == vb.Pointer()
 }
 
 func (x *extensibleSchema) Schema() *resources.Schema {
@@ -109,6 +141,9 @@ func (x *extensibleSchema) AllProviderRoots() map[string]string {
 
 func (x *extensibleSchema) Close() {
 	x.sync.Lock()
+	// Under the lock: a compile that sees the new version has to wait for
+	// the lock to read the schema, so it reads what is left after Close.
+	x.version.Add(1)
 	x.loaded = map[string]resources.ResourcesSchema{}
 	x.roAggregate = resources.Schema{
 		Resources:        map[string]*resources.ResourceInfo{},
@@ -217,6 +252,7 @@ func (x *extensibleSchema) unsafeAdd(name string, schema resources.ResourcesSche
 }
 
 func (x *extensibleSchema) unsafeRefresh() {
+	x.version.Add(1)
 	res := resources.Schema{
 		Resources:        map[string]*resources.ResourceInfo{},
 		Dependencies:     map[string]*resources.ProviderInfo{},

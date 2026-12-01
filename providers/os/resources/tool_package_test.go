@@ -4,16 +4,22 @@
 package resources
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"testing"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 func TestParseOllamaVersion(t *testing.T) {
@@ -212,6 +218,76 @@ func TestToolPackageCandidates(t *testing.T) {
 	assert.NotContains(t, toolPackageSpecs["zed"].binaryNames, "zed", "zfs-zed owns /usr/sbin/zed")
 }
 
+// Only an absent path means the tool's config is absent. A stat that failed
+// for another reason, such as an SSH transport that stalled mid-scan
+// ("could not parse file stat"), must not read as "not installed".
+func TestConfigStatError(t *testing.T) {
+	missing := fmt.Errorf("stat /home/alice/.continue: %w", fs.ErrNotExist)
+	notDir := &fs.PathError{Op: "stat", Path: "/home/alice/.claude.json/x", Err: syscall.ENOTDIR}
+	denied := &fs.PathError{Op: "stat", Path: "/home/alice/.claude", Err: fs.ErrPermission}
+	stalled := errors.New("could not parse file stat: '/home/alice/.continue'")
+
+	assert.NoError(t, configStatError(missing), "a missing path is an absence")
+	assert.NoError(t, configStatError(notDir), "a path under a file is an absence")
+	assert.Equal(t, stalled, configStatError(stalled), "a failed stat is an error")
+
+	t.Run("v13 reads a refused stat as absent", func(t *testing.T) {
+		require.False(t, plugin.StructuredErrors())
+		assert.NoError(t, configStatError(denied))
+	})
+	t.Run("structured errors", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		err := configStatError(denied)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+		assert.NoError(t, configStatError(missing))
+	})
+}
+
+func TestConfigPresent(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	require.NoError(t, mockFS.MkdirAll("/home/alice/.continue", 0o755))
+	writeMemFSFile(t, mockFS, "/home/alice/.claude.json", []byte("{}"))
+	rt := memFSRuntime(t, mockFS)
+
+	ok, err := configPresent(rt, "/home/alice/.continue", false)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	ok, err = configPresent(rt, "/home/alice/.continue", true)
+	require.NoError(t, err)
+	assert.False(t, ok, "a directory is not a config file")
+	ok, err = configPresent(rt, "/home/alice/.claude.json", true)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	ok, err = configPresent(rt, "/home/alice/.claude.json", false)
+	require.NoError(t, err)
+	assert.False(t, ok, "a file is not a config directory")
+	ok, err = configPresent(rt, "/home/alice/.codex", false)
+	require.NoError(t, err)
+	assert.False(t, ok)
+}
+
+// A connection whose platform came back empty must not report the OS as a
+// package named "" with the purl "pkg:platform/".
+func TestResolveOSRuntimePackageEmptyPlatform(t *testing.T) {
+	rt := memFSRuntime(t, afero.NewMemMapFs())
+	asset := rt.Connection.(shared.Connection).Asset()
+
+	asset.Platform = nil
+	pkg, err := resolveOSRuntimePackage(rt)
+	require.NoError(t, err)
+	assert.Nil(t, pkg)
+
+	asset.Platform = &inventory.Platform{}
+	_, err = resolveOSRuntimePackage(rt)
+	assert.ErrorIs(t, err, errPlatformUnknown)
+
+	asset.Platform = &inventory.Platform{Name: "sles", Title: "SUSE Linux Enterprise Server 15 SP7", Version: "15.7", Family: []string{"suse", "linux", "unix", "os"}}
+	pkg, err = resolveOSRuntimePackage(rt)
+	require.NoError(t, err)
+	require.NotNil(t, pkg)
+	assert.Equal(t, "SUSE Linux Enterprise Server 15 SP7", pkg.GetName().Data)
+}
+
 // VS Code and its forks as scanned assets report them, so an IDE-plugin agent
 // resolves its host editor on macOS and Windows too.
 func TestVSCodeHostCandidates(t *testing.T) {
@@ -405,4 +481,33 @@ func TestToolPackageSpecsSharedConfig(t *testing.T) {
 	assert.True(t, toolPackageSpecs["devin.desktop"].configShared, "the Devin CLI shares ~/.config/devin")
 	assert.True(t, toolPackageSpecs["anthropic.cli"].configShared, "every anthropic-sdk-go client writes ~/.config/anthropic")
 	assert.Empty(t, toolPackageSpecs["anthropic.cli"].binaryNames, "Apache Ant owns a binary named ant")
+}
+
+// A CLI installed with `npm install -g` keeps its version in its package.json
+// under a global prefix, which is read without running the binary.
+func TestNpmGlobalVersion(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	write := func(path, body string) {
+		require.NoError(t, afero.WriteFile(fs, path, []byte(body), 0o644))
+	}
+	write("/usr/local/lib/node_modules/@google/gemini-cli/package.json", `{"name":"@google/gemini-cli","version":"0.64.0"}`)
+	write("/home/dev/.nvm/versions/node/v22.11.0/lib/node_modules/@google/gemini-cli/package.json", `{"name":"@google/gemini-cli","version":"0.66.0"}`)
+	// A directory whose manifest names another package is not the tool.
+	write("/usr/lib/node_modules/@openai/codex/package.json", `{"name":"something-else","version":"9.9.9"}`)
+
+	afs := &afero.Afero{Fs: fs}
+	assert.Equal(t, "0.66.0", npmGlobalVersion(afs, "@google/gemini-cli"), "highest version across prefixes")
+	assert.Equal(t, "", npmGlobalVersion(afs, "@openai/codex"))
+	assert.Equal(t, "", npmGlobalVersion(afs, "@mariozechner/pi-coding-agent"))
+}
+
+func TestFindVSCodeExtensionTrailingBytes(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	manifest := filepath.Join("/home/alice", ".vscode", "extensions", "example.extension-1.0.0", "package.json")
+	// Synthetic: a complete object followed by leftover bytes of an older, longer file.
+	writeMemFSFile(t, mem, manifest, []byte(`{"publisher":"example","name":"extension","version":"1.2.3"}`+"\n]}\"leftover"))
+	version, found, err := findVSCodeExtension(&afero.Afero{Fs: mem}, []string{"/home/alice"}, []string{"example.extension"})
+	require.NoError(t, err)
+	assert.True(t, found)
+	assert.Equal(t, "1.2.3", version)
 }

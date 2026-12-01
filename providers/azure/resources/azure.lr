@@ -25,6 +25,47 @@ azure {
   // access, which is common for service principals scoped to a single
   // subscription.
   managementGroups() []azure.managementGroup
+  // Tenant-wide policy on moving subscriptions into and out of the tenant
+  //
+  // The subscription policies an administrator sets in the portal under
+  // Subscriptions > Manage policies, which decide whether a subscription
+  // may be transferred to another Microsoft Entra tenant, or brought in
+  // from one, and which principals are exempt. Read from the tenant the
+  // credential signs in to, so it is the same for every subscription the
+  // scan reaches. A tenant that never set the policy reports the effective
+  // default, both directions permitted and no exemptions, never null.
+  subscriptionTenantPolicy() azure.subscriptionTenantPolicy
+}
+
+// Azure subscription tenant policy
+//
+// The tenant's rules for subscription transfers between Microsoft Entra
+// tenants. A subscription that leaves the tenant takes its resources and
+// their data out of the tenant's governance; one that enters brings
+// resources, billing, and possibly unvetted identities in. Setting both
+// blocks to true is what "Permit no one" means in the portal, with
+// exemptedPrincipals as the only accounts still allowed to move a
+// subscription either way.
+private azure.subscriptionTenantPolicy @defaults("blockSubscriptionsLeavingTenant blockSubscriptionsIntoTenant") {
+  // Resource ID of the policy (providers/Microsoft.Subscription/policies/default)
+  id string
+  // Tenant the policy applies to
+  tenantId string
+  // Whether subscriptions are blocked from leaving the tenant
+  //
+  // False when the tenant never set a policy, which lets any user with
+  // owner access to a subscription transfer it to another tenant.
+  blockSubscriptionsLeavingTenant bool
+  // Whether subscriptions are blocked from entering the tenant
+  //
+  // False when the tenant never set a policy, which lets a subscription
+  // from another tenant be moved into this one.
+  blockSubscriptionsIntoTenant bool
+  // Object IDs of the principals exempt from both blocks
+  //
+  // Users who may still move a subscription out of or into the tenant
+  // while the blocks are on. Empty when no one is exempt.
+  exemptedPrincipals []string
 }
 
 // Azure management group
@@ -83,6 +124,51 @@ azure.managementGroup @defaults("name displayName subscriptionCount") {
   // the subscription inherits are visible here; a sibling branch of the
   // hierarchy the subscription does not sit under will report none.
   policyAssignments() []azure.subscription.policy.assignment
+  // Hierarchy settings of the tenant this group belongs to
+  //
+  // Hierarchy settings exist only on the tenant root group and apply to
+  // the whole tree, so every group in a tenant reports the same settings,
+  // read from its root group. A tenant that never changed them reports
+  // the effective defaults: new subscriptions land in the root group and
+  // any user may create management groups. Reading them needs
+  // Microsoft.Management/managementGroups/settings/read on the root group.
+  hierarchySettings() azure.managementGroup.hierarchySettings
+}
+
+// Azure management group hierarchy settings
+//
+// Tenant-wide settings of the management group hierarchy, set on the
+// tenant root group: where newly created or newly transferred
+// subscriptions are placed, and whether creating a management group
+// requires permission on the root group. Without a default group, new
+// subscriptions land in the root group and only inherit what is assigned
+// there; without the authorization requirement, any user in the tenant
+// can create management groups under the root.
+private azure.managementGroup.hierarchySettings @defaults("defaultManagementGroupId requireAuthorizationForGroupCreation") {
+  // Resource ID of the settings on the tenant root group
+  id string
+  // Tenant the hierarchy belongs to
+  tenantId string
+  // Resource ID of the management group new subscriptions are placed in
+  //
+  // The tenant root group's ID when no default group was set, which is
+  // where Azure places new subscriptions in that case, for example
+  // `/providers/Microsoft.Management/managementGroups/<tenant ID>`.
+  // Always set, even when the credential cannot read the group itself.
+  defaultManagementGroupId string
+  // Management group new subscriptions are placed in
+  //
+  // The group named by defaultManagementGroupId, the tenant root group
+  // when no default group was set. Null when the credential cannot read
+  // that group; compare defaultManagementGroupId then.
+  defaultManagementGroup() azure.managementGroup
+  // Whether creating a management group requires write access on the root group
+  //
+  // When true, a user needs
+  // Microsoft.Management/managementGroups/write on the tenant root group
+  // to create a new group directly under it. False when the setting was
+  // never changed, which lets any user create management groups.
+  requireAuthorizationForGroupCreation bool
 }
 
 // Microsoft Entra principal
@@ -109,6 +195,12 @@ private azure.entraPrincipal @defaults("displayName principalType") {
   principalType string
   // User principal name, for users
   userPrincipalName string
+  // Whether a user is a member of the tenant or a guest
+  //
+  // "Member" or "Guest" for users, empty for other object types. A guest
+  // holding an Azure role is an outside account with standing access to
+  // the subscription.
+  userType string
   // Application (client) ID, for service principals and applications
   appId string
   // Tenant that owns the application behind a service principal
@@ -137,6 +229,27 @@ private azure.entraPrincipal @defaults("displayName principalType") {
   // escalation path, because whoever can add members to it can grant
   // themselves the group's roles.
   isAssignableToRole bool
+  // Azure role assignments granted directly to this principal in the subscription
+  //
+  // Every assignment in the subscription's role-assignment list that
+  // names this principal, at any scope that list covers: the
+  // subscription itself, its resource groups and resources, and the
+  // management groups above it. Assignments made to a group this
+  // principal belongs to are not included; they appear on the group.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
+  // Managed identity behind this principal
+  //
+  // Set when servicePrincipalType is "ManagedIdentity" and the identity
+  // lives in the subscription: a user-assigned identity, or the
+  // system-assigned identity of one of the subscription's resources. Its
+  // attachedResources are the workloads that hold this principal's
+  // grants, for example
+  // `azure.subscription.iam.principals.where(roleAssignments.any(role.isPrivilegeEscalating)) { managedIdentity.attachedResources }`.
+  // Null for other principals, for managed identities of another
+  // subscription, and for identities whose owning resource the
+  // subscription's resources list does not report (such as those Microsoft
+  // Defender creates for its own extensions).
+  managedIdentity() azure.subscription.managedIdentity
 }
 
 
@@ -308,6 +421,14 @@ azure.subscription @defaults ("name") {
   automation() azure.subscription.automationService
   // Azure Virtual Desktop resources in the subscription
   desktopVirtualization() azure.subscription.desktopVirtualizationService
+  // Azure AI Bot Service resources in the subscription
+  botService() azure.subscription.botService
+  // Azure AI Video Indexer resources in the subscription
+  videoIndexer() azure.subscription.videoIndexerService
+  // Azure Health Bot resources in the subscription
+  healthBot() azure.subscription.healthBotService
+  // Azure SRE Agent resources in the subscription
+  sreAgent() azure.subscription.sreAgentService
 }
 
 // Azure function
@@ -895,6 +1016,19 @@ azure.subscription.computeService.vm @defaults("name location properties.hardwar
   flexProfilePreferredVmSize string
   // ID of the resource that manages this VM (e.g. VMSS ARM resource ID)
   managedBy string
+  // VM size (for example "Standard_D2s_v5")
+  //
+  // With a flex profile this is unset and flexProfilePreferredVmSize holds
+  // the preferred size.
+  vmSize string
+  // Priority of the VM ("Regular", "Low", or "Spot")
+  priority string
+  // What happens to a Spot or Low priority VM when Azure evicts it ("Deallocate" or "Delete"); null for a Regular VM
+  evictionPolicy string
+  // Dedicated host the VM is placed on; null when it does not run on a dedicated host
+  dedicatedHost() azure.subscription.computeService.dedicatedHost
+  // Dedicated host group the VM is placed in; null when it does not run in a host group
+  dedicatedHostGroup() azure.subscription.computeService.dedicatedHostGroup
   // Unique 128-bit VM identifier
   vmId string
   // Provisioning state of the VM (e.g. Succeeded, Failed, Creating, Updating, Deleting)
@@ -1262,6 +1396,33 @@ azure.subscription.computeService.hybridMachine @defaults("name location osName 
   systemMetadata() azure.subscription.systemData
   // Installed Arc machine extensions
   extensions() []azure.subscription.computeService.hybridMachine.extension
+  // Platform Arc manages the machine through
+  //
+  // One of "AVS", "AWS", "EPS", "GCP", "HCI", "SCVMM", or "VMware". Null for
+  // a machine onboarded directly with the Connected Machine agent.
+  kind string
+  // Managed identity type ("SystemAssigned" for an onboarded machine)
+  identityType string
+  // Object ID (principal ID) of the machine's system-assigned managed identity
+  principalId string
+  // System-assigned managed identity of the machine, null when it has none
+  systemAssignedIdentity() azure.subscription.managedIdentity
+  // How OS patches are applied ("AutomaticByPlatform", "AutomaticByOS", "Manual", or "ImageDefault")
+  patchMode string
+  // How the machine is assessed for missing patches ("AutomaticByPlatform" for periodic assessment, or "ImageDefault")
+  assessmentMode string
+  // Whether hotpatching is enabled, so security updates apply without a reboot
+  //
+  // Null when the machine has not reported its patch settings.
+  hotpatchEnabled bool
+  // Whether the Connected Machine agent upgrades itself automatically
+  //
+  // Null when the setting was never configured.
+  agentAutoUpgradeEnabled bool
+  // Whether SQL Server was discovered on the machine
+  //
+  // Null when the agent has not reported discovery.
+  mssqlDiscovered bool
 }
 
 // Extension installed on an Azure Arc-enabled server (Microsoft.HybridCompute/machines/extensions)
@@ -2190,10 +2351,28 @@ azure.subscription.batchService.account @defaults("id name location") {
   networkProfile dict
   // Private endpoint connections
   //
-  // One entry per private endpoint connection. Keys: `id`, `name`,
-  // `type`, `etag`, and `properties` (with `groupIds`, `privateEndpoint`,
-  // `privateLinkServiceConnectionState`, and `provisioningState`).
-  privateEndpointConnections []dict
+  // Deprecated in favor of privateLinkConnections, which carries the
+  // connections as typed resources.
+  privateEndpointConnections @maturity("deprecated") @replaced_by("azure.subscription.batchService.account.privateLinkConnections") []dict
+  // Private endpoint connections to the account
+  privateLinkConnections() []azure.subscription.privateEndpointConnection
+  // Managed identity type ("SystemAssigned", "UserAssigned", "SystemAssigned,UserAssigned", or "None")
+  identityType string
+  // System-assigned managed identity of the account, null when it has none
+  systemAssignedIdentity() azure.subscription.managedIdentity
+  // Default action for the account endpoint ("Allow" or "Deny")
+  //
+  // Null when the account sets no access profile for the endpoint, which
+  // then follows publicNetworkAccess alone.
+  accountAccessDefaultAction string
+  // Source IP ranges allowed to reach the account endpoint when the default action is Deny
+  accountAccessIpRules []string
+  // Default action for the node management endpoint ("Allow" or "Deny")
+  //
+  // Null when the account sets no access profile for the endpoint.
+  nodeManagementAccessDefaultAction string
+  // Source IP ranges allowed to reach the node management endpoint when the default action is Deny
+  nodeManagementAccessIpRules []string
   // Batch account pools
   pools() []azure.subscription.batchService.account.pool
   // Batch account diagnostic settings
@@ -2906,6 +3085,32 @@ azure.subscription.networkService.firewall @defaults("id name location") {
   natRules() []azure.subscription.networkService.firewall.natRule
   // List of application rules for the firewall
   applicationRules() []azure.subscription.networkService.firewall.applicationRule
+  // Diagnostic settings configured on the firewall (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
+  diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Availability zones the firewall is deployed across
+  zones []string
+  // Virtual hub the firewall is deployed into, null for a firewall in a virtual network
+  virtualHub() azure.subscription.networkService.virtualHub
+  // IP groups referenced by the firewall's classic rules
+  //
+  // Azure lists only the IP groups that classic rule collections on the
+  // firewall itself reference. A firewall managed by a firewall policy
+  // reports none here, even when the policy's rules use IP groups.
+  ipGroups() []azure.subscription.networkService.ipGroup
+  // Public IP addresses of a firewall deployed into a virtual hub
+  //
+  // Empty for a firewall in a virtual network, whose public addresses are
+  // reached through ipConfigurations.
+  hubPublicIpAddresses []string
+  // Private IP address of a firewall deployed into a virtual hub
+  //
+  // Null for a firewall in a virtual network.
+  hubPrivateIpAddress string
+  // TCP idle timeout, in minutes
+  //
+  // How long the firewall keeps an idle TCP flow open before dropping it,
+  // from 4 to 64. Null when the firewall does not report a custom value.
+  tcpIdleTimeoutInMinutes int
 }
 
 // Azure network firewall IP configuration
@@ -3731,6 +3936,8 @@ azure.subscription.networkService.virtualNetwork @defaults("id name location") {
   defaultNatGateway() azure.subscription.networkService.natGateway
   // Flow logs that target this virtual network
   flowLogs() []azure.subscription.networkService.watcher.flowlog
+  // Diagnostic settings configured on the virtual network (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
+  diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
 }
 
 // Azure VNet peering
@@ -3826,6 +4033,8 @@ azure.subscription.networkService.loadBalancer @defaults("id name location") {
   outboundRules() []azure.subscription.networkService.outboundRule
   // List of Load Balancer rules
   loadBalancerRules() []azure.subscription.networkService.loadBalancerRule
+  // Public IP addresses bound to the load balancer's internet-facing frontends, empty for an internal-only load balancer
+  publicIpAddresses() []azure.subscription.networkService.ipAddress
 }
 
 // Azure network probe
@@ -4205,6 +4414,10 @@ azure.subscription.networkService.interface @defaults("name location properties.
   migrationPhase string
   // Immutable GUID Azure assigns to the network interface
   resourceGuid string
+  // Index of the physical network adapter the interface is placed on
+  //
+  // Null when the interface does not report one.
+  networkAdapterIndex int
   // Network security group attached to the NIC; null when the NIC inherits NSG enforcement from its subnet only
   networkSecurityGroup() azure.subscription.networkService.securityGroup
   // Custom DNS servers configured on the network interface (overrides VNet-level DNS); empty when the NIC inherits VNet DNS
@@ -4383,6 +4596,12 @@ private azure.subscription.networkService.ipAddress @defaults("name location ipA
   ipAllocationMethod string
   // IP address version (IPv4, IPv6)
   ipVersion string
+  // Fully qualified domain name of the A record for this public IP, empty when no DNS name is configured
+  fqdn string
+  // Reverse FQDN (PTR record) that resolves to this public IP, empty when none is set
+  reverseFqdn string
+  // Domain name label that, with the regional DNS zone, forms the FQDN; empty when no DNS name is configured
+  domainNameLabel string
   // Availability zones for the public IP address
   zones []string
   // DDoS protection mode ("VirtualNetworkInherited", "Enabled", "Disabled")
@@ -4508,6 +4727,14 @@ private azure.subscription.networkService.securityGroup @defaults("id name locat
   securityRules() []azure.subscription.networkService.securityrule
   // Security group default security rules
   defaultSecurityRules() []azure.subscription.networkService.securityrule
+  // Provisioning state of the security group ("Succeeded", "Updating", "Deleting", or "Failed")
+  provisioningState string
+  // Whether rule changes are applied to existing flows
+  //
+  // When false, a connection already allowed keeps flowing after a rule
+  // that would now deny it is added, until the connection ends. Null when
+  // the setting was never configured, which behaves as false.
+  flushConnection bool
   // Network Watcher flow log that targets this security group
   //
   // Resolves the flow log whose target resource is this network security group,
@@ -4515,6 +4742,8 @@ private azure.subscription.networkService.securityGroup @defaults("id name locat
   // no flow log targets the NSG. Use this to verify NSG flow logs are enabled
   // with adequate retention without traversing every Network Watcher.
   flowLog() azure.subscription.networkService.watcher.flowlog
+  // Diagnostic settings configured on the network security group (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
+  diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
 }
 
 // Azure network security rule
@@ -4873,6 +5102,84 @@ azure.subscription.networkService.applicationGateway @defaults("id name location
   // the platform to anyone probing the endpoint. Null when the gateway does
   // not carry a global configuration block.
   disableDefaultServerHeaderInResponse bool
+  // Public IP addresses bound to the application gateway's internet-facing frontends, empty for an internal-only gateway
+  publicIpAddresses() []azure.subscription.networkService.ipAddress
+  // Diagnostic settings configured on the application gateway (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
+  diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // SKU name ("Basic", "Standard_v2", or "WAF_v2"; the retired v1 SKUs report "Standard_Small", "WAF_Medium", and similar)
+  skuName string
+  // SKU tier ("Basic", "Standard_v2", or "WAF_v2"; the retired v1 tiers report "Standard" or "WAF")
+  skuTier string
+  // Fixed instance count, null when the gateway autoscales
+  capacity int
+  // Availability zones the gateway is deployed across
+  zones []string
+  // Provisioning state of the gateway ("Succeeded", "Updating", "Deleting", or "Failed")
+  provisioningState string
+  // Private endpoint connections to the gateway's private link frontends
+  privateEndpointConnections() []azure.subscription.privateEndpointConnection
+  // Backend address pools the gateway forwards requests to
+  backendAddressPools() []azure.subscription.networkService.applicationGateway.backendAddressPool
+  // Request routing rules that bind each listener to its backend
+  requestRoutingRules() []azure.subscription.networkService.applicationGateway.requestRoutingRule
+  // Deployment tier of the gateway
+  //
+  // For example Standard, Accelerated, Elastic, or NetworkIsolated. Applies
+  // only to the Standard_v2 and WAF_v2 SKUs. Null when the gateway does not
+  // report a tier.
+  deploymentTier string
+  // Whether the gateway runs on confidential compute
+  //
+  // Null when the gateway does not report the setting.
+  confidentialComputeEnabled bool
+}
+
+// Azure Application Gateway backend address pool
+//
+// Set of backend targets an Application Gateway forwards requests to.
+// Members are listed as IP addresses and FQDNs (ipAddresses, fqdns) or as
+// network interface IP configurations (backendIpConfigurations).
+private azure.subscription.networkService.applicationGateway.backendAddressPool @defaults("name") {
+  // ARM resource ID
+  id string
+  // Backend address pool name
+  name string
+  // IP addresses of the pool's members
+  ipAddresses []string
+  // Fully qualified domain names of the pool's members
+  fqdns []string
+  // Provisioning state of the pool
+  provisioningState string
+  // Network interface IP configurations that are members of the pool
+  //
+  // Lists standalone network interfaces. Members that are virtual machine
+  // scale set instances are not included.
+  backendIpConfigurations() []azure.subscription.networkService.interface.ipConfiguration
+}
+
+// Azure Application Gateway request routing rule
+//
+// Rule that binds a listener to the backend it forwards to. A "Basic" rule
+// sends every request to one backend pool with one set of HTTP settings; a
+// "PathBasedRouting" rule chooses by URL path. A rule that redirects instead
+// of forwarding has no backend pool.
+private azure.subscription.networkService.applicationGateway.requestRoutingRule @defaults("name ruleType priority") {
+  // ARM resource ID
+  id string
+  // Rule name
+  name string
+  // Rule type ("Basic" or "PathBasedRouting")
+  ruleType string
+  // Evaluation priority, lower numbers first; null on gateways that predate rule priorities
+  priority int
+  // Provisioning state of the rule
+  provisioningState string
+  // Listener the rule applies to
+  listener() azure.subscription.networkService.applicationGateway.listener
+  // Backend address pool requests are forwarded to; null for a path-based or redirect rule
+  backendAddressPool() azure.subscription.networkService.applicationGateway.backendAddressPool
+  // Backend HTTP settings used to reach the pool; null for a path-based or redirect rule
+  backendHttpSettings() azure.subscription.networkService.applicationGateway.backendHttpSettings
 }
 
 // Azure Application Gateway IP configuration
@@ -4880,13 +5187,15 @@ azure.subscription.networkService.applicationGateway @defaults("id name location
 // Gateway IP configuration on an Application Gateway. Each entry binds the
 // gateway into a subnet, from which the gateway draws its private addresses.
 // The `subnet` reference traces the network the gateway is deployed into.
-private azure.subscription.networkService.applicationGateway.gatewayIpConfig @defaults("name subnetId") {
+private azure.subscription.networkService.applicationGateway.gatewayIpConfig @defaults("name") {
   // ARM resource ID
   id string
   // Gateway IP configuration name
   name string
   // ARM resource ID of the bound subnet
-  subnetId string
+  //
+  // Deprecated in favor of subnet.
+  subnetId @maturity("deprecated") @replaced_by("azure.subscription.networkService.applicationGateway.gatewayIpConfig.subnet") string
   // Subnet the application gateway is deployed into
   subnet() azure.subscription.networkService.subnet
 }
@@ -4894,20 +5203,24 @@ private azure.subscription.networkService.applicationGateway.gatewayIpConfig @de
 // Azure Application Gateway frontend IP configuration
 //
 // Single frontend IP configuration on an Application Gateway. A
-// configuration bound to a `subnetId` is an internal (private) frontend; one
-// with a `publicIpAddressId` is internet-facing. Use this to audit whether a
+// configuration bound to a `subnet` is an internal (private) frontend; one
+// with a `publicIpAddress` is internet-facing. Use this to audit whether a
 // gateway exposes a public entry point.
-private azure.subscription.networkService.applicationGateway.frontendIpConfig @defaults("name subnetId publicIpAddressId") {
+private azure.subscription.networkService.applicationGateway.frontendIpConfig @defaults("name privateIPAddress") {
   // ARM resource ID
   id string
   // Frontend IP configuration name
   name string
   // ARM resource ID of the bound subnet; non-empty for internal (private) frontends
-  subnetId string
+  //
+  // Deprecated in favor of subnet.
+  subnetId @maturity("deprecated") @replaced_by("azure.subscription.networkService.applicationGateway.frontendIpConfig.subnet") string
   // Bound subnet; null for internet-facing frontends that have no subnet
   subnet() azure.subscription.networkService.subnet
-  // ARM resource ID of the bound public IP address; non-empty for internet-facing frontends (cached for the typed `publicIpAddress` accessor)
-  publicIpAddressId string
+  // ARM resource ID of the bound public IP address; non-empty for internet-facing frontends
+  //
+  // Deprecated in favor of publicIpAddress.
+  publicIpAddressId @maturity("deprecated") @replaced_by("azure.subscription.networkService.applicationGateway.frontendIpConfig.publicIpAddress") string
   // Bound public IP address; null for internal frontends that have no public IP
   publicIpAddress() azure.subscription.networkService.ipAddress
   // Static private IP address, when allocation is static
@@ -4949,6 +5262,10 @@ private azure.subscription.networkService.applicationGateway.listener @defaults(
   sslProfileId string
   // Name of the SSL profile bound to the listener (matches `name` of an entry in the parent gateway's `sslProfiles`); empty when no profile is set
   sslProfileName string
+  // SSL certificate the listener presents; null for an Http listener
+  sslCertificate() azure.subscription.networkService.applicationGateway.sslCertificate
+  // SSL profile bound to the listener; null when no profile is set
+  sslProfile() azure.subscription.networkService.applicationGateway.sslProfile
   // Provisioning state of the listener
   provisioningState string
 }
@@ -6654,6 +6971,18 @@ azure.subscription.networkService.virtualAppliance @defaults("id name location")
   migrationType string
   // Virtual hub the appliance is deployed in
   virtualHub() azure.subscription.networkService.virtualHub
+  // Idle timeout of the appliance's internal load balancer, in minutes
+  //
+  // Applies to a managed appliance. Null when no load balancer configuration
+  // is set, in which case Azure uses 5 minutes.
+  loadBalancerIdleTimeoutInMinutes int
+  // Load distribution policy of the appliance's internal load balancer
+  //
+  // For example Default (five-tuple hash), SourceIP (source and destination
+  // IP), or SourceIPProtocol (source and destination IP plus protocol).
+  // SourceIP keeps a client on one appliance instance. Null when no load
+  // balancer configuration is set, in which case Azure uses Default.
+  loadBalancerDistribution string
 }
 
 // Azure virtual network appliance
@@ -7030,6 +7359,8 @@ private azure.subscription.storageService.account @defaults("id name location") 
   networkRuleIpRanges []string
   // Virtual network subnet resource IDs allowed by network rules
   networkRuleVirtualNetworkSubnetIds []string
+  // Virtual network subnets allowed by network rules
+  networkRuleSubnets() []azure.subscription.networkService.subnet
   // Provisioning state of the storage account
   provisioningState string
   // When the storage account was created
@@ -8128,7 +8459,9 @@ azure.subscription.webService.appsite @defaults("id name location") {
   // Virtual network connections for the web app site
   virtualNetworkConnections() []azure.subscription.webService.appsite.virtualNetworkConnection
   // ARM resource ID of the subnet the app is regionally VNet-integrated with; empty when no regional VNet integration is configured
-  virtualNetworkSubnetId string
+  //
+  // Deprecated in favor of virtualNetworkSubnet.
+  virtualNetworkSubnetId @maturity("deprecated") @replaced_by("azure.subscription.webService.appsite.virtualNetworkSubnet") string
   // Subnet the app is regionally VNet-integrated with; null when no regional VNet integration is configured
   virtualNetworkSubnet() azure.subscription.networkService.subnet
   // Creation and last-modification provenance recorded by Azure Resource Manager
@@ -8159,6 +8492,64 @@ private azure.subscription.webService.appsite.outboundVnetRouting @defaults("all
   contentShareTrafficEnabled bool
   // Whether container image pull traffic is routed through VNet
   imagePullTrafficEnabled bool
+}
+
+// Network security perimeter configuration of an Azure resource
+//
+// Association between a resource (an AI Services account, an AI Search
+// service) and an Azure Network Security Perimeter. `associationAccessMode`
+// reports "Learning", "Audit", or "Enforced"; only "Enforced" blocks traffic
+// that violates the perimeter rules. `accessRules` lists the inbound and
+// outbound rules of the profile in effect, `enabledLogCategories` the
+// categories shipped to diagnostics, and `provisioningIssues` any errors that
+// prevented the configuration from propagating.
+private azure.subscription.networkSecurityPerimeterConfiguration @defaults("name associationAccessMode provisioningState") {
+  // NSP configuration resource ID
+  id string
+  // NSP configuration name
+  name string
+  // Resource type
+  type string
+  // Provisioning state of the NSP configuration ("Accepted", "Canceled", "Deleting", "Failed", or "Succeeded")
+  provisioningState string
+  // ARM resource ID of the network security perimeter
+  perimeterId string
+  // Location of the network security perimeter
+  perimeterLocation string
+  // Universal unique ID of the network security perimeter
+  perimeterGuid string
+  // Profile name on the perimeter
+  profileName string
+  // Current access rules version
+  accessRulesVersion int
+  // Current diagnostic settings version
+  diagnosticSettingsVersion int
+  // Log categories enabled on the profile
+  enabledLogCategories []string
+  // Access rules attached to the profile
+  //
+  // Each entry has keys: name; direction ("Inbound" or "Outbound");
+  // addressPrefixes (inbound CIDRs); subscriptions (inbound, each with an
+  // ARM subscription id); fullyQualifiedDomainNames (outbound FQDNs);
+  // networkSecurityPerimeters (inbound, each with id, location, perimeterGuid);
+  // and, on AI Search, emailAddresses and phoneNumbers (outbound).
+  accessRules []dict
+  // Resource association name
+  associationName string
+  // Resource association access mode
+  //
+  // One of "Learning", "Audit", or "Enforced". "Learning" and "Audit" only
+  // log access that violates the perimeter rules; "Enforced" blocks it.
+  associationAccessMode string
+  // Issues that prevented the configuration from propagating
+  //
+  // Each entry has keys: name; issueType ("ConfigurationPropagationFailure",
+  // "MissingPerimeterConfiguration", "MissingIdentityConfiguration", or
+  // "Unknown"); severity ("Error" or "Warning"); description;
+  // suggestedAccessRules; and suggestedResourceIds.
+  provisioningIssues []dict
+  // Creation and last-modification provenance recorded by Azure Resource Manager
+  systemMetadata() azure.subscription.systemData
 }
 
 // Azure private endpoint connection
@@ -8808,6 +9199,15 @@ private azure.subscription.sqlService.server @defaults("name location properties
   administratorLogin string
   // SQL Database server vulnerability assessment settings
   vulnerabilityAssessmentSettings() azure.subscription.sqlService.server.vulnerabilityassessmentsettings
+  // Whether vulnerability assessment express configuration is enabled
+  //
+  // Express configuration is the default vulnerability assessment mode for new
+  // servers. It runs recurring scans without a storage account and is reported
+  // separately from vulnerabilityAssessmentSettings, whose recurringScanEnabled
+  // stays false on a server that uses express configuration. True when the
+  // server's express configuration state is "Enabled", false when "Disabled",
+  // null when the server has no express configuration resource.
+  vulnerabilityAssessmentExpressEnabled() bool
   virtualNetworkRules() []azure.subscription.sqlService.virtualNetworkRule
   // Server key type for the encryption protector ("AzureKeyVault" or "ServiceManaged")
   encryptionProtectorServerKeyType() string
@@ -9579,6 +9979,14 @@ private azure.subscription.postgreSqlService.flexibleServer @defaults("name loca
   storageTier string
   // Storage type backing the server ("Premium_LRS", "PremiumV2_LRS", or "UltraSSD_LRS")
   storageType string
+  // Provisioned storage IOPS
+  storageIops int
+  // Provisioned storage throughput in MB/s; null for storage types without a separate throughput setting
+  storageThroughput int
+  // Compute SKU name (for example "Standard_B1ms" or "Standard_D2ds_v5")
+  skuName string
+  // Compute tier ("Burstable", "GeneralPurpose", or "MemoryOptimized")
+  skuTier string
   // Role of the server in a replication set
   //
   // One of Primary, AsyncReplica, GeoAsyncReplica, or None. A replica
@@ -9661,6 +10069,8 @@ private azure.subscription.postgreSqlService.flexibleServer @defaults("name loca
   userAssignedIdentities() []azure.subscription.managedIdentity
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Diagnostic settings configured on the PostgreSQL flexible server (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
+  diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
 }
 
 // Azure Database for PostgreSQL server
@@ -10193,6 +10603,14 @@ private azure.subscription.mySqlService.flexibleServer @defaults("name location 
   storageLogOnDisk bool
   // Storage redundancy type ("LocalRedundancy" or "ZoneRedundancy")
   storageRedundancy string
+  // Provisioned storage size in GiB
+  storageSizeGB int
+  // Provisioned storage IOPS
+  storageIops int
+  // Compute SKU name (for example "Standard_B1ms" or "Standard_D2ds_v4")
+  skuName string
+  // Compute tier ("Burstable", "GeneralPurpose", or "MemoryOptimized")
+  skuTier string
   // Interval between automatic backups, in hours
   backupIntervalHours int
   // Maintenance patch strategy ("Regular" or "VirtualCanary")
@@ -10205,6 +10623,8 @@ private azure.subscription.mySqlService.flexibleServer @defaults("name location 
   azureAdAdministrators() []azure.subscription.mySqlService.flexibleServer.administrator
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Diagnostic settings configured on the MySQL flexible server (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
+  diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
 }
 
 // Azure Database for MySQL flexible server Microsoft Entra administrator
@@ -10421,6 +10841,8 @@ private azure.subscription.cosmosDbService.account.virtualNetworkRule @defaults(
   subnetId string
   // Whether to allow requests from the subnet even if the service endpoint is not configured
   ignoreMissingVNetServiceEndpoint bool
+  // Virtual network subnet the rule allows
+  subnet() azure.subscription.networkService.subnet
 }
 
 // Azure Cosmos DB for MongoDB (vCore) cluster
@@ -10978,6 +11400,15 @@ azure.subscription.keyVaultService.managedHsm @defaults("name location") {
   provisioningState string
   // Scheduled purge date (if soft-deleted)
   scheduledPurgeDate time
+  // Security domain activation status ("Active", "NotActivated", "Failed", or "Unknown")
+  //
+  // A pool whose security domain was never downloaded is "NotActivated" and
+  // cannot perform key operations.
+  securityDomainActivationStatus string
+  // Detail message for the security domain activation status
+  securityDomainActivationStatusMessage string
+  // Detail message about the pool's current state
+  statusMessage string
   // Geo-replicated regions
   regions []dict
   // Private endpoint connections
@@ -11002,6 +11433,8 @@ azure.subscription.keyVaultService.managedHsm @defaults("name location") {
   // does not appear here; initialAdminObjectIds names its bootstrap
   // administrators.
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
+  // Diagnostic settings configured on the Managed HSM pool (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
+  diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
 }
 
 // Azure Key Vault vault
@@ -11027,6 +11460,10 @@ private azure.subscription.keyVaultService.vault @defaults("vaultName type vault
   tags map[string]string
   // Vault URL
   vaultUri() string
+  // Microsoft Entra tenant that authenticates requests to the vault
+  tenantId() string
+  // Provisioning state of the vault ("Succeeded" or "RegisteringDns")
+  provisioningState() string
   // Raw vault properties
   //
   // The unprocessed vault property bag from Azure Resource Manager,
@@ -11126,6 +11563,8 @@ private azure.subscription.keyVaultService.vault.networkAcls @defaults("defaultA
   ipRules []string
   // List of virtual network subnet resource IDs
   virtualNetworkSubnetIds []string
+  // Virtual network subnets allowed to reach the vault
+  virtualNetworkSubnets() []azure.subscription.networkService.subnet
 }
 
 // Inbound network rule set of a managed HSM pool
@@ -11146,6 +11585,8 @@ private azure.subscription.keyVaultService.managedHsm.networkRuleSet @defaults("
   ipRules []string
   // Resource IDs of the virtual network subnets allowed to reach the pool
   virtualNetworkSubnetIds []string
+  // Virtual network subnets allowed to reach the pool
+  virtualNetworkSubnets() []azure.subscription.networkService.subnet
   // Names of the Azure service tags allowed to reach the pool
   serviceTags []string
 }
@@ -11184,6 +11625,12 @@ private azure.subscription.keyVaultService.key @defaults("kid keyName") {
   keySize() int
   // Elliptic curve name for EC keys (P-256, P-256K, P-384, P-521)
   curveName() string
+  // Identifier of the key in an external key manager
+  //
+  // Set when the key material is held outside Azure in an external key
+  // manager and Key Vault only brokers access to it. Null for a key whose
+  // material Key Vault or its HSM holds.
+  externalKeyId() string
   // Permitted key operations (sign, verify, encrypt, decrypt, wrapKey, unwrapKey, import)
   keyOps() []string
   // Key name
@@ -11770,7 +12217,7 @@ private azure.subscription.monitorService.logprofile @defaults("id name location
   properties dict
   // ID of the log profile storage account
   storageAccountId string
-  // Log profile storage account
+  // Storage account the log profile archives to; null when none is configured or the named account could not be read
   storageAccount() azure.subscription.storageService.account
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
@@ -11788,7 +12235,7 @@ private azure.subscription.monitorService.diagnosticsetting @defaults("id name")
   properties dict
   // ID of the diagnostic setting storage account
   storageAccountId string
-  // Diagnostic setting storage account
+  // Storage account the setting archives logs to; null when no storage destination is configured or the named account could not be read
   storageAccount() azure.subscription.storageService.account
   // ID of the Log Analytics workspace logs are sent to; empty when no workspace destination is configured
   workspaceId string
@@ -11974,6 +12421,38 @@ private azure.subscription.cloudDefenderService @defaults("forServers.enabled fo
   // An empty list means no recommendation is routed to an owner with a due
   // date, so unhealthy assessments have no one accountable for fixing them.
   governanceRules() []azure.subscription.cloudDefenderService.governanceRule
+  // Microsoft Defender External Attack Surface Management (EASM) workspaces
+  //
+  // Defender EASM is enabled in a subscription by creating a workspace,
+  // which then discovers and inventories the organization's internet-facing
+  // assets. Empty when the subscription has no workspace, including when
+  // the Microsoft.Easm resource provider was never registered.
+  easmWorkspaces() []azure.subscription.cloudDefenderService.easmWorkspace
+}
+
+// Microsoft Defender External Attack Surface Management workspace
+//
+// A Defender EASM workspace (Microsoft.Easm/workspaces): the resource that
+// turns on external attack surface discovery for the organization and holds
+// the inventory of its internet-facing assets. A workspace whose
+// provisioningState is not "Succeeded" is not running discovery.
+private azure.subscription.cloudDefenderService.easmWorkspace @defaults("name location provisioningState") {
+  // Workspace resource ID
+  id string
+  // Workspace name
+  name string
+  // Azure region of the workspace
+  location string
+  // Workspace tags
+  tags map[string]string
+  // Provisioning state
+  //
+  // "Succeeded" once the workspace is provisioned; "Failed" or "Canceled"
+  // when provisioning did not complete, or a transitional state while it
+  // is still being created, updated, or deleted.
+  provisioningState string
+  // Data plane endpoint used to query the workspace's asset inventory
+  dataPlaneEndpoint string
 }
 
 // Microsoft Defender for Cloud governance rule
@@ -12857,6 +13336,28 @@ private azure.subscription.cloudDefenderService.defenderForAIServices @defaults(
   replacedBy []string
   // Coverage status of resources under this plan (FullyCovered, NotCovered, PartiallyCovered)
   resourcesCoverageStatus string
+  // Components offered under the plan and whether each is turned on
+  //
+  // The plan is billed as a whole but its capabilities are switched
+  // individually, so a subscription on the Standard tier can still have
+  // user prompt evidence turned off, which leaves alerts without the
+  // prompt that triggered them. Select a component by name, for example
+  // `extensions.where(name == "AIPromptEvidence")`.
+  extensions() []azure.subscription.cloudDefenderService.defenderForAIServices.extension
+}
+
+// Microsoft Defender for AI services extension
+private azure.subscription.cloudDefenderService.defenderForAIServices.extension {
+  // Extension name
+  name string
+  // Whether the extension is enabled
+  isEnabled bool
+  // Additional extension properties
+  additionalProperties dict
+  // Status code of the enablement/disablement operation (Succeeded or Failed)
+  operationStatusCode string
+  // Status message of the enablement/disablement operation
+  operationStatusMessage string
 }
 
 // Microsoft Defender for Resource Manager
@@ -13038,6 +13539,17 @@ private azure.subscription.authorizationService {
   roleAssignmentSchedules() []azure.subscription.authorizationService.roleAssignmentSchedule
   // PIM role management policies: the rules governing how privileged roles are activated and assigned
   roleManagementPolicies() []azure.subscription.authorizationService.roleManagementPolicy
+  // Microsoft Entra principals holding a role assignment in the subscription
+  //
+  // One entry per distinct user, group, service principal, or device
+  // named by roleAssignments, resolved against the directory, so each
+  // grantee can be audited once with all of its grants in its own
+  // roleAssignments, for example
+  // `principals.where(roleAssignments.any(role.isPrivilegeEscalating))`.
+  // A grant to a deleted principal has no entry here; find those with
+  // `roleAssignments.where(principal == null)`. Requires Microsoft Graph
+  // directory read access, like the principal field of a role assignment.
+  principals() []azure.entraPrincipal
 }
 
 // Azure PIM role management policy
@@ -13398,6 +13910,19 @@ private azure.subscription.resourceIdentity @defaults("type principalId") {
   tenantId string
   // User-assigned managed identities attached to the resource
   userAssignedIdentities() []azure.subscription.managedIdentity
+  // System-assigned managed identity of the resource
+  //
+  // Null when the resource has no system-assigned identity.
+  systemAssignedIdentity() azure.subscription.managedIdentity
+  // Azure role assignments the resource can exercise through its identities
+  //
+  // The assignments granted to the system-assigned identity and to every
+  // attached user-assigned identity, at any scope the subscription's
+  // role-assignment list covers. This is what code running on the
+  // resource is authorized to do, so
+  // `azure.subscription.resources.where(resourceIdentity.roleAssignments.any(role.isPrivilegeEscalating))`
+  // finds every resource whose identity can grant itself more access.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
 }
 
 // Azure managed database maintenance window
@@ -13619,6 +14144,14 @@ private azure.subscription.managedIdentity @defaults("name") {
   federatedCredentials() []azure.subscription.managedIdentity.federatedCredential
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Resources in the subscription that use this identity
+  //
+  // For a user-assigned identity, every resource it is attached to; for a
+  // system-assigned identity, the resource that owns it. Drawn from the
+  // subscription's resources list, so a resource in another subscription
+  // that uses this identity is not included. Pair with roleAssignments
+  // to see which workloads hold the identity's privileges.
+  attachedResources() []azure.subscription.resource
 }
 
 // Federated identity credential on a user-assigned managed identity
@@ -13759,7 +14292,27 @@ azure.subscription.aksService.cluster @defaults("name location kubernetesVersion
   // CIDR ranges authorized to access the AKS API server
   apiServerAuthorizedIPRanges []string
   // Private DNS zone mode for the AKS cluster
+  //
+  // "system" or "none", or the ARM resource ID of a custom zone, which
+  // apiServerPrivateDnsZone resolves.
   privateDnsZone string
+  // Custom private DNS zone the private API server's name is registered in
+  //
+  // Null when the cluster uses the AKS-managed zone ("system"), no zone
+  // ("none"), or is not a private cluster.
+  apiServerPrivateDnsZone() azure.subscription.dnsService.privateZone
+  // Kubernetes version the control plane is running
+  //
+  // kubernetesVersion is the requested version, which may be a major.minor
+  // alias such as "1.30"; this is the resolved patch version.
+  currentKubernetesVersion string
+  // How egress traffic leaves the cluster ("loadBalancer", "managedNATGateway", "userAssignedNATGateway", "userDefinedRouting", or "none")
+  outboundType string
+  // Whether Container insights sends container logs to Log Analytics
+  //
+  // True when either the Azure Monitor profile or the legacy omsagent
+  // add-on enables it.
+  containerInsightsEnabled bool
   // Whether Microsoft Defender security monitoring is enabled
   defenderEnabled bool
   // Whether Microsoft Defender security gating is enabled
@@ -14036,6 +14589,12 @@ private azure.subscription.aksService.cluster.nodePool @defaults("name mode vmSi
   proximityPlacementGroupId string
   // Resource ID of the dedicated host group (empty when not configured)
   hostGroupId string
+  // Subnet the pool's nodes are joined to; null when AKS created the virtual network
+  vnetSubnet() azure.subscription.networkService.subnet
+  // Subnet pods are placed in; null unless the pool uses a dedicated pod subnet
+  podSubnet() azure.subscription.networkService.subnet
+  // Public IP prefix node public IPs are allocated from; null when not configured
+  nodePublicIpPrefix() azure.subscription.networkService.publicIpPrefix
   // Provisioning state of the pool
   provisioningState string
   // Power state of the pool ("Running" or "Stopped")
@@ -14693,8 +15252,20 @@ private azure.subscription.iotService.iotHub @defaults("id name location") {
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
   // Diagnostic settings categories the IoT hub can emit (available log and metric categories)
   diagnosticSettingsCategories() []azure.subscription.monitorService.diagnosticSettingsCategory
+  // Legacy IP filter rules, applied in order; the first matching rule decides
+  ipFilterRules() []azure.subscription.iotService.iotHub.ipFilterRule
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+}
+
+// IoT hub IP filter rule
+private azure.subscription.iotService.iotHub.ipFilterRule @defaults("name action ipMask") {
+  // Rule name
+  name string
+  // Action for matching addresses ("Accept" or "Reject")
+  action string
+  // Address range the rule matches, in CIDR notation
+  ipMask string
 }
 
 // Azure Cache for Redis
@@ -14805,7 +15376,9 @@ azure.subscription.cacheService.redisInstance @defaults("id hostName") {
   // Static IP address (when deployed in a VNet)
   staticIp string
   // Subnet ID for VNet-injected caches
-  subnetId string
+  //
+  // Deprecated in favor of subnet.
+  subnetId @maturity("deprecated") @replaced_by("azure.subscription.cacheService.redisInstance.subnet") string
   // Subnet the cache is injected into; null when the cache is not VNet-injected
   subnet() azure.subscription.networkService.subnet
   // Availability zones for the cache
@@ -14829,6 +15402,53 @@ azure.subscription.cacheService.redisInstance @defaults("id hostName") {
   patchSchedules() []azure.subscription.cacheService.redisInstance.patchSchedule
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Diagnostic settings configured on the Redis cache (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
+  diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // System-assigned managed identity of the cache, null when it has none
+  systemAssignedIdentity() azure.subscription.managedIdentity
+  // Data-plane access policies defined on the cache, built-in and custom
+  accessPolicies() []azure.subscription.cacheService.redisInstance.accessPolicy
+  // Microsoft Entra principals granted data-plane access, each with its access policy
+  accessPolicyAssignments() []azure.subscription.cacheService.redisInstance.accessPolicyAssignment
+}
+
+// Azure Cache for Redis access policy
+//
+// A named set of Redis permissions that Microsoft Entra principals are
+// assigned to. The built-in policies are "Data Owner", "Data Contributor",
+// and "Data Reader"; custom policies list their own permissions.
+private azure.subscription.cacheService.redisInstance.accessPolicy @defaults("name type") {
+  // ARM resource ID
+  id string
+  // Policy name
+  name string
+  // Policy type ("BuiltIn" or "Custom")
+  type string
+  // Redis ACL permissions the policy grants (for example "+@read +@connection ~*")
+  permissions string
+  // Provisioning state of the policy
+  provisioningState string
+}
+
+// Azure Cache for Redis access policy assignment
+//
+// Grants a Microsoft Entra principal data-plane access to the cache with one
+// access policy.
+private azure.subscription.cacheService.redisInstance.accessPolicyAssignment @defaults("objectIdAlias accessPolicyName") {
+  // ARM resource ID
+  id string
+  // Assignment name
+  name string
+  // Name of the access policy assigned
+  accessPolicyName string
+  // Object ID of the Microsoft Entra principal granted access
+  objectId string
+  // Username the principal authenticates to Redis with
+  objectIdAlias string
+  // Provisioning state of the assignment
+  provisioningState string
+  // Access policy assigned
+  accessPolicy() azure.subscription.cacheService.redisInstance.accessPolicy
 }
 
 // Azure Cache for Redis firewall rule
@@ -14946,8 +15566,14 @@ azure.subscription.dataFactoryService.factory @defaults("name location") {
   integrationRuntimes() []azure.subscription.dataFactoryService.factory.integrationRuntime
   // Managed virtual network for the factory, if one exists
   managedVirtualNetwork() azure.subscription.dataFactoryService.factory.managedVirtualNetwork
+  // Microsoft Purview account the factory reports data lineage to; null when not connected
+  purviewAccount() azure.subscription.purviewService.account
+  // Private endpoint connections to the factory
+  privateEndpointConnections() []azure.subscription.privateEndpointConnection
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Diagnostic settings configured on the data factory (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
+  diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
 }
 
 // Azure Data Factory linked service
@@ -15195,6 +15821,72 @@ azure.subscription.synapseService.workspace @defaults("name location") {
   firewallRules() []azure.subscription.synapseService.workspace.firewallRule
   // Dedicated SQL pools in the workspace
   sqlPools() []azure.subscription.synapseService.workspace.sqlPool
+  // Diagnostic settings configured on the Synapse workspace (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
+  diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Login name of the Microsoft Entra administrator of the workspace's SQL endpoints
+  //
+  // Null when no Entra administrator is set, which leaves only SQL
+  // authentication with sqlAdministratorLogin.
+  sqlEntraAdminLogin() string
+  // Object ID of the Microsoft Entra administrator of the workspace's SQL endpoints, null when none is set
+  sqlEntraAdminObjectId() string
+  // Threat detection state of the workspace's SQL endpoints ("Enabled", "Disabled", or "New")
+  //
+  // "New" means threat detection was never configured.
+  sqlThreatDetectionState() string
+  // Auditing state of the workspace's SQL endpoints ("Enabled" or "Disabled")
+  sqlAuditingState() string
+  // Days SQL audit records are retained, or 0 for unlimited retention
+  sqlAuditingRetentionDays() int
+  // Minimum TLS version dedicated SQL pools accept (for example "1.2")
+  sqlMinimalTlsVersion() string
+  // Whether recurring SQL vulnerability assessment scans are enabled
+  //
+  // Null when no vulnerability assessment is configured on the workspace.
+  sqlVulnerabilityAssessmentRecurringScansEnabled() bool
+  // Apache Spark pools in the workspace
+  bigDataPools() []azure.subscription.synapseService.workspace.bigDataPool
+}
+
+// Synapse Apache Spark pool
+//
+// An Apache Spark pool in a Synapse workspace, selected by `name`. Carries
+// the Spark runtime version, node sizing and scaling, auto-pause, and the
+// isolation and package settings that decide what code a session can load.
+private azure.subscription.synapseService.workspace.bigDataPool @defaults("name sparkVersion nodeSize") {
+  // Full resource ID of the pool
+  id string
+  // Pool name
+  name string
+  // Apache Spark version (for example "3.4")
+  sparkVersion string
+  // Node size ("Small", "Medium", "Large", "XLarge", "XXLarge", or "XXXLarge")
+  nodeSize string
+  // Node size family ("MemoryOptimized", "HardwareAcceleratedFPGA", or "HardwareAcceleratedGPU")
+  nodeSizeFamily string
+  // Number of nodes when autoscale is off
+  nodeCount int
+  // Whether the pool scales its node count automatically
+  autoScaleEnabled bool
+  // Minimum node count when autoscaling
+  autoScaleMinNodeCount int
+  // Maximum node count when autoscaling
+  autoScaleMaxNodeCount int
+  // Whether the pool pauses after a period of inactivity
+  autoPauseEnabled bool
+  // Idle minutes before the pool pauses
+  autoPauseDelayInMinutes int
+  // Whether the pool runs on hardware isolated to a single customer
+  computeIsolationEnabled bool
+  // Whether notebooks can install packages for their own session
+  //
+  // When true, session code can pull packages from public feeds at run
+  // time, outside any pool-level library review.
+  sessionLevelPackagesEnabled bool
+  // Whether Spark adds and removes executors with the workload
+  dynamicExecutorAllocationEnabled bool
+  // Provisioning state of the pool
+  provisioningState string
 }
 
 // Synapse workspace IP firewall rule
@@ -15359,6 +16051,8 @@ azure.subscription.containerRegistryService.registry @defaults("id name location
   connectedRegistries() []azure.subscription.containerRegistryService.registry.connectedRegistry
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Diagnostic settings configured on the container registry (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
+  diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
 }
 
 // Network rule set for an Azure Container Registry
@@ -16029,6 +16723,8 @@ azure.subscription.recoveryServicesService.vault @defaults("id name location sku
   protectedItems() []azure.subscription.recoveryServicesService.vault.protectedItem
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Diagnostic settings configured on the Recovery Services vault (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
+  diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
 }
 
 // Soft-deleted Azure Recovery Services vault
@@ -16251,7 +16947,9 @@ azure.subscription.functionsService.functionApp @defaults("id name location") {
   // Whether public network access is enabled ("Enabled" or "Disabled")
   publicNetworkAccess string
   // ARM resource ID of the subnet the function app is regionally VNet-integrated with; empty when no regional VNet integration is configured
-  virtualNetworkSubnetId string
+  //
+  // Deprecated in favor of virtualNetworkSubnet.
+  virtualNetworkSubnetId @maturity("deprecated") @replaced_by("azure.subscription.functionsService.functionApp.virtualNetworkSubnet") string
   // Subnet the function app is regionally VNet-integrated with; null when no regional VNet integration is configured
   virtualNetworkSubnet() azure.subscription.networkService.subnet
   // Raw Azure Resource Manager site properties
@@ -16276,6 +16974,40 @@ azure.subscription.functionsService.functionApp @defaults("id name location") {
   connectionStrings() []dict
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Diagnostic settings configured on the function app (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
+  diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
+  // Whether the function app is enabled
+  enabled bool
+  // Managed identity type ("SystemAssigned", "UserAssigned", "SystemAssigned, UserAssigned", or "None")
+  identityType string
+  // Whether traffic from the front end to the workers is encrypted
+  endToEndEncryptionEnabled bool
+  // App Service plan the function app runs on
+  //
+  // A Consumption or Flex Consumption app reports its dynamic plan.
+  appServicePlan() azure.subscription.webService.appServicePlan
+  // App Service Environment the function app runs in, null outside an App Service Environment
+  hostingEnvironment() azure.subscription.webService.hostingEnvironment
+  // Private endpoint connections to the function app
+  privateEndpointConnections() []azure.subscription.privateEndpointConnection
+  // Basic authentication (publishing credentials) policy for FTP deployment
+  ftp() azure.subscription.webService.appsite.basicPublishingCredentialsPolicies
+  // Basic authentication (publishing credentials) policy for the SCM (Kudu) site
+  scm() azure.subscription.webService.appsite.basicPublishingCredentialsPolicies
+  // Authentication (Easy Auth) settings, version 2
+  authSettingsV2() azure.subscription.webService.appsiteauthsettingsv2
+  // Host name bindings, including custom domains and their TLS binding state
+  hostNameBindings() []azure.subscription.webService.appsite.hostNameBinding
+  // How a Flex Consumption app authenticates to its deployment storage
+  //
+  // One of "SystemAssignedIdentity", "UserAssignedIdentity", or
+  // "StorageAccountConnectionString". Null for an app on any other plan.
+  deploymentStorageAuthType string
+  // Managed identity a Flex Consumption app uses to reach its deployment storage
+  //
+  // Null when the app authenticates with a connection string or is not a
+  // Flex Consumption app.
+  deploymentStorageIdentity() azure.subscription.managedIdentity
 }
 
 // Azure Function App application setting
@@ -16375,6 +17107,8 @@ azure.subscription.serviceBusService.namespace @defaults("id name location") {
   serviceBusEndpoint string
   // Whether local (SAS key) authentication is disabled
   disableLocalAuth bool
+  // Minimum TLS version the namespace accepts from clients (1.0, 1.1, 1.2, or 1.3)
+  minimumTlsVersion string
   // Whether the namespace is zone-redundant
   zoneRedundant bool
   // Provisioning state
@@ -17984,7 +18718,9 @@ azure.subscription.containerAppService.containerApp @defaults("name location pro
   // Outbound IP addresses used by the container app
   outboundIpAddresses []string
   // ARM resource ID of the parent managed environment
-  managedEnvironmentId string
+  //
+  // Deprecated in favor of managedEnvironment.
+  managedEnvironmentId @maturity("deprecated") @replaced_by("azure.subscription.containerAppService.containerApp.managedEnvironment") string
   // Parent managed environment that hosts the container app
   managedEnvironment() azure.subscription.containerAppService.managedEnvironment
   // Active revision mode ("Single" or "Multiple")
@@ -18070,6 +18806,47 @@ azure.subscription.containerAppService.containerApp @defaults("name location pro
   revisions() []azure.subscription.containerAppService.containerApp.revision
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Secrets declared on the app, by name and source; values are never returned
+  secrets() []azure.subscription.containerAppService.containerApp.secret
+  // Custom domains bound to the app's ingress
+  customDomains() []azure.subscription.containerAppService.containerApp.customDomain
+}
+
+// Container App secret
+//
+// A secret declared on a Container App, selected by `name`. Reports whether
+// the value is stored in the app itself or referenced from Key Vault, and for
+// a Key Vault reference the secret and the managed identity that reads it.
+// The secret value is never read.
+private azure.subscription.containerAppService.containerApp.secret @defaults("name keyVaultReferenced") {
+  // Secret name
+  name string
+  // Whether the value is referenced from Key Vault rather than stored in the app
+  keyVaultReferenced bool
+  // Key Vault secret URL the value is read from, empty when stored in the app
+  keyVaultSecretUrl string
+  // Key Vault secret the value is read from, null when stored in the app
+  keyVaultSecret() azure.subscription.keyVaultService.secret
+  // Managed identity the app reads the Key Vault secret with, null when stored in the app
+  identity() azure.subscription.managedIdentity
+}
+
+// Container App custom domain
+private azure.subscription.containerAppService.containerApp.customDomain @defaults("name bindingType") {
+  // Host name
+  name string
+  // TLS binding of the host name ("SniEnabled", "Disabled", or "Auto")
+  //
+  // "Disabled" serves the host name without a certificate, so HTTPS
+  // requests to it fail.
+  bindingType string
+  // ARM resource ID of the bound certificate, an environment or a managed certificate; empty when none is bound
+  certificateId string
+  // Environment certificate bound to the host name
+  //
+  // Null when no certificate is bound or the binding uses a managed
+  // certificate, which certificateId still identifies.
+  certificate() azure.subscription.containerAppService.managedEnvironment.certificate
 }
 
 // Ingress IP restriction rule of a container app
@@ -19084,6 +19861,11 @@ azure.subscription.searchService.service @defaults("id name location publicNetwo
   computeType string
   // Availability of semantic search ("disabled", "free", or "standard")
   semanticSearch string
+  // Billing plan for agentic knowledge retrieval
+  //
+  // For example free or standard. Null when knowledge retrieval is not
+  // configured on the service.
+  knowledgeRetrieval string
   // Whether a service upgrade is available ("available" or "notAvailable")
   upgradeAvailable string
   // When the service was last upgraded
@@ -19136,8 +19918,41 @@ azure.subscription.searchService.service @defaults("id name location publicNetwo
   // write index content through Entra ID (for example who holds Search Index
   // Data Reader or Search Service Contributor).
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
+  // Private endpoint connections to the service
+  privateEndpointConnections() []azure.subscription.privateEndpointConnection
+  // Shared private links the service uses to reach its data sources
+  //
+  // Outbound private endpoints the service creates so indexers and skillsets
+  // reach a data source (a storage account, a SQL server, a Key Vault) over
+  // the Microsoft backbone instead of its public endpoint.
+  sharedPrivateLinks() []azure.subscription.searchService.service.sharedPrivateLink
+  // Network security perimeter configurations associated with the service
+  //
+  // Relevant when publicNetworkAccess is securedByPerimeter: the perimeter's
+  // access rules, not the service's IP rules, then decide who may connect.
+  networkSecurityPerimeterConfigurations() []azure.subscription.networkSecurityPerimeterConfiguration
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+}
+
+// Shared private link of an Azure AI Search service
+private azure.subscription.searchService.service.sharedPrivateLink @defaults("name groupId status") {
+  // Shared private link resource ID
+  id string
+  // Shared private link name
+  name string
+  // Sub-resource (group ID) of the target the link connects to, such as blob or sqlServer
+  groupId string
+  // ARM resource ID of the resource the link connects to
+  privateLinkResourceId string
+  // Approval status of the link ("Pending", "Approved", "Rejected", or "Disconnected")
+  status string
+  // Provisioning state of the link ("Updating", "Deleting", "Failed", "Succeeded", or "Incomplete")
+  provisioningState string
+  // Region of the target resource, set only for targets with regional DNS
+  resourceRegion string
+  // Message sent to the target resource's owner with the approval request
+  requestMessage string
 }
 
 // Azure Lighthouse
@@ -19249,6 +20064,372 @@ azure.subscription.lighthouseService.registrationAssignment @defaults("name scop
   systemMetadata() azure.subscription.systemData
 }
 
+// Azure AI Bot Service
+//
+// Azure AI Bot Service registrations in the subscription, backed by the
+// `Microsoft.BotService` resource provider. A bot registration binds a
+// messaging endpoint to an Entra app identity and to the channels (Teams,
+// Direct Line, Web Chat) that deliver user messages to it, so this is the
+// entry point for auditing bot authentication, network exposure, and channel
+// security.
+private azure.subscription.botService {
+  // Subscription identifier
+  subscriptionId string
+  // Bot registrations in the subscription
+  bots() []azure.subscription.botService.bot
+}
+
+// Azure AI Bot Service bot
+//
+// Single bot registration, selected by `name` (for example
+// `azure.subscription.botService.bots.where(name == "support-bot")`).
+// `msaAppType` and `msaAppTenantId` describe the Entra app identity the bot
+// authenticates as, `disableLocalAuth` whether only Entra tokens are accepted,
+// `publicNetworkAccess` whether the bot is reachable from the public internet,
+// and `isCmekEnabled` with `cmkKey` the customer-managed key encrypting bot
+// data. `channels` lists the channels the bot is connected to and their
+// sites, and `connections` the OAuth connection settings the bot uses to call
+// other services on behalf of users.
+azure.subscription.botService.bot @defaults("id name kind publicNetworkAccess") {
+  // Bot resource ID
+  id string
+  // Bot resource name
+  name string
+  // Bot location
+  location string
+  // Bot tags
+  tags map[string]string
+  // Bot kind ("azurebot", "bot", "designer", "function", or "sdk")
+  kind string
+  // Billable SKU the resource is provisioned at
+  skuData azure.subscription.resourceSku
+  // Display name of the bot
+  displayName string
+  // Description of the bot
+  description string
+  // Messaging endpoint the channels deliver user messages to
+  endpoint string
+  // Version of the messaging endpoint
+  endpointVersion string
+  // Provisioning state of the bot
+  provisioningState string
+  // Whether the bot is reachable from the public internet ("Enabled" or "Disabled")
+  publicNetworkAccess string
+  // Whether local authentication is disabled, so only managed identities and Entra ID tokens are accepted
+  disableLocalAuth bool
+  // Whether bot data is encrypted with a customer-managed key
+  isCmekEnabled bool
+  // Customer-managed key encryption status
+  cmekEncryptionStatus string
+  // Customer-managed Key Vault key encrypting bot data
+  //
+  // Null when the bot uses Microsoft-managed keys.
+  cmkKey() azure.subscription.keyVaultService.key
+  // Microsoft Entra app ID the bot authenticates as
+  msaAppId string
+  // Kind of app identity ("MultiTenant", "SingleTenant", or "UserAssignedMSI")
+  //
+  // "MultiTenant" accepts tokens for the app from any Entra tenant.
+  msaAppType string
+  // Entra tenant of the app identity, set for SingleTenant and UserAssignedMSI bots
+  msaAppTenantId string
+  // User-assigned managed identity the bot authenticates as
+  //
+  // Null unless msaAppType is "UserAssignedMSI".
+  msaAppManagedIdentity() azure.subscription.managedIdentity
+  // Channels the bot is enabled for, such as "webchat" or "msteams"
+  enabledChannels []string
+  // Channels the bot is configured for
+  configuredChannels []string
+  // Whether the bot supports streaming
+  isStreamingSupported bool
+  // Private endpoint connections to the bot
+  privateEndpointConnections() []azure.subscription.privateEndpointConnection
+  // Channels the bot is connected to
+  channels() []azure.subscription.botService.bot.channel
+  // OAuth connection settings the bot uses to sign users in to other services
+  connections() []azure.subscription.botService.bot.connection
+}
+
+// Channel of an Azure AI Bot Service bot
+private azure.subscription.botService.bot.channel @defaults("channelName provisioningState") {
+  // Channel resource ID
+  id string
+  // Channel resource name
+  name string
+  // Channel type, such as "DirectLineChannel", "WebChatChannel", or "MsTeamsChannel"
+  channelName string
+  // Channel location
+  location string
+  // Channel tags
+  tags map[string]string
+  // Provisioning state of the channel
+  provisioningState string
+  // Sites of a Direct Line or Web Chat channel
+  //
+  // Empty for channel types that have no sites.
+  sites []azure.subscription.botService.bot.channel.site
+}
+
+// Site of an Azure AI Bot Service Direct Line or Web Chat channel
+//
+// A site is one client application's access to the channel. Its secret keys
+// are not exposed. `isSecureSiteEnabled` with `trustedOrigins` restricts which
+// web origins can exchange the site secret for a token, and `isV1Enabled`
+// reports whether the legacy Bot Framework v1 protocol is still accepted.
+private azure.subscription.botService.bot.channel.site @defaults("siteName isEnabled isSecureSiteEnabled") {
+  // Site ID
+  siteId string
+  // Site name
+  siteName string
+  // Whether the site is enabled
+  isEnabled bool
+  // Whether the site requires enhanced authentication, accepting tokens only from trustedOrigins
+  isSecureSiteEnabled bool
+  // Origin URLs allowed to obtain tokens, applied when isSecureSiteEnabled is true
+  trustedOrigins []string
+  // Whether the legacy Bot Framework v1 protocol is enabled
+  isV1Enabled bool
+  // Whether the Bot Framework v3 protocol is enabled
+  isV3Enabled bool
+  // Whether clients can exchange the site secret for a token
+  isTokenEnabled bool
+  // Whether users are blocked from uploading files
+  isBlockUserUploadEnabled bool
+  // Whether conversation data is kept out of storage
+  isNoStorageEnabled bool
+  // Whether detailed logging is enabled
+  isDetailedLoggingEnabled bool
+}
+
+// OAuth connection setting of an Azure AI Bot Service bot
+//
+// Credentials are not exposed.
+private azure.subscription.botService.bot.connection @defaults("name serviceProviderDisplayName") {
+  // Connection setting resource ID
+  id string
+  // Connection setting name
+  name string
+  // Display name of the identity provider, such as "Azure Active Directory v2" or "GitHub"
+  serviceProviderDisplayName string
+  // ID of the identity provider
+  serviceProviderId string
+  // OAuth scopes requested on behalf of the user
+  scopes string
+  // Provisioning state of the connection setting
+  provisioningState string
+}
+
+// Azure AI Video Indexer
+//
+// Video Indexer accounts (ARM-based) in the subscription, which extract
+// insights from video and audio stored in a linked storage account.
+private azure.subscription.videoIndexerService {
+  // Subscription identifier
+  subscriptionId string
+  // Video Indexer accounts in the subscription
+  accounts() []azure.subscription.videoIndexerService.account
+}
+
+// Azure AI Video Indexer account
+//
+// Single Video Indexer account, selected by `name` (for example
+// `azure.subscription.videoIndexer.accounts.where(name == "media-insights")`).
+// `publicNetworkAccess` reports whether the account is reachable from the
+// public internet and `privateEndpointConnections` the private endpoints into
+// it. `storageAccount` resolves the storage account holding the account's media
+// and insights, whose own network rules (such as the trusted-service bypass)
+// decide who else can reach that data; `storageAccessIdentity` is the identity
+// the account reaches it with. `openAiAccount` resolves the Azure OpenAI
+// resource connected for generative insights.
+azure.subscription.videoIndexerService.account @defaults("id name location publicNetworkAccess") {
+  // Account resource ID
+  id string
+  // Account name
+  name string
+  // Account location
+  location string
+  // Account tags
+  tags map[string]string
+  // Managed identity attached to the resource
+  resourceIdentity azure.subscription.resourceIdentity
+  // Data-plane ID of the account, used by the Video Indexer API and portal
+  accountId string
+  // Microsoft Entra tenant of the account
+  tenantId string
+  // Whether the account is reachable from the public internet ("Enabled" or "Disabled")
+  //
+  // An account that never set it reads "Enabled", which is what Azure uses
+  // then.
+  publicNetworkAccess string
+  // Private endpoint connections to the account
+  privateEndpointConnections() []azure.subscription.privateEndpointConnection
+  // Storage account holding the account's media and insights
+  storageAccount() azure.subscription.storageService.account
+  // User-assigned identity the account reaches its storage account with
+  //
+  // Null when no user-assigned identity is configured for storage access.
+  storageAccessIdentity() azure.subscription.managedIdentity
+  // Azure OpenAI account connected for generative insights
+  //
+  // Null when no Azure OpenAI resource is connected.
+  openAiAccount() azure.subscription.cognitiveServicesService.account
+  // User-assigned identity the account reaches its Azure OpenAI account with
+  //
+  // Null when no user-assigned identity is configured for Azure OpenAI access.
+  openAiAccessIdentity() azure.subscription.managedIdentity
+  // Total minutes of media indexed by the account
+  totalMinutesIndexed int
+  // Provisioning state of the account
+  //
+  // One of "Succeeded", "Failed", "Canceled", "Accepted", "Provisioning", or "Deleting".
+  provisioningState string
+}
+
+// Azure Health Bot
+//
+// Azure Health Bot (healthcare agent service) instances in the subscription.
+private azure.subscription.healthBotService {
+  // Subscription identifier
+  subscriptionId string
+  // Health Bot instances in the subscription
+  bots() []azure.subscription.healthBotService.bot
+}
+
+// Azure Health Bot instance
+//
+// Single Health Bot instance, selected by `name` (for example
+// `azure.subscription.healthBot.bots.where(name == "triage-bot")`).
+// `accessControlMethod` reports how users of the bot's management portal are
+// authorized (Microsoft Entra access management or the portal's own legacy
+// user list), and `encryptionKey` resolves the customer-managed key encrypting
+// the bot's data (null when Microsoft-managed keys are used).
+azure.subscription.healthBotService.bot @defaults("id name location accessControlMethod") {
+  // Health Bot resource ID
+  id string
+  // Health Bot name
+  name string
+  // Health Bot location
+  location string
+  // Health Bot tags
+  tags map[string]string
+  // Billable SKU the resource is provisioned at
+  skuData azure.subscription.resourceSku
+  // Managed identity attached to the resource
+  resourceIdentity azure.subscription.resourceIdentity
+  // How users of the management portal are authorized
+  //
+  // As Azure reports it. The API documents no fixed set of values; it tells a
+  // bot that uses Microsoft Entra access management (roles assigned in the
+  // Azure portal's access control) from one that uses the management portal's
+  // legacy user list. Empty when Azure does not report it.
+  accessControlMethod string
+  // Whether the bot's data is encrypted with a customer-managed key
+  //
+  // False when the bot uses Microsoft-managed keys.
+  customerManagedKeyEnabled bool
+  // Customer-managed Key Vault key encrypting the bot's data
+  //
+  // Null when the bot uses Microsoft-managed keys.
+  encryptionKey() azure.subscription.keyVaultService.key
+  // Name of the customer-managed key
+  //
+  // Empty when the bot uses Microsoft-managed keys.
+  encryptionKeyName string
+  // Version of the customer-managed key
+  //
+  // Empty when the bot uses Microsoft-managed keys or follows the key's
+  // latest version.
+  encryptionKeyVersion string
+  // User-assigned identity the bot reads its customer-managed key with
+  //
+  // Null when the bot uses Microsoft-managed keys or reads the key with its
+  // system-assigned identity.
+  encryptionIdentity() azure.subscription.managedIdentity
+  // Link to the bot's management portal
+  botManagementPortalLink string
+  // Provisioning state of the bot
+  provisioningState string
+}
+
+// Azure SRE Agent
+//
+// SRE Agents in the subscription, which investigate and remediate incidents
+// on the resources they are given.
+private azure.subscription.sreAgentService {
+  // Subscription identifier
+  subscriptionId string
+  // SRE Agents in the subscription
+  agents() []azure.subscription.sreAgentService.agent
+}
+
+// Azure SRE Agent
+//
+// Single SRE Agent, selected by `name` (for example
+// `azure.subscription.sreAgent.agents.where(name == "ops-agent")`).
+// `actionAccessLevel` is the access its identity gets on the resources it
+// manages ("Low" is read only, "High" lets it act), `actionMode` whether its
+// write actions run without approval, and `managedResources` with
+// `managedResourceGroups` the scopes it is given. Response plans and scheduled
+// tasks are configured in the agent itself, not through Azure Resource
+// Manager, and are not listed here.
+azure.subscription.sreAgentService.agent @defaults("id name actionMode actionAccessLevel") {
+  // Agent resource ID
+  id string
+  // Agent name
+  name string
+  // Agent location
+  location string
+  // Agent tags
+  tags map[string]string
+  // Managed identity attached to the resource
+  resourceIdentity azure.subscription.resourceIdentity
+  // Provisioning state of the agent
+  //
+  // One of "Succeeded", "Failed", "Canceled", "InProgress", or "Deleting".
+  provisioningState string
+  // Power state of the agent ("Running" or "Stopped")
+  powerState string
+  // Running state of the agent, as Azure reports it
+  runningState string
+  // Endpoint of the agent
+  agentEndpoint string
+  // Upgrade channel of the agent ("Preview" or "Stable")
+  upgradeChannel string
+  // Default run mode of the agent's write actions
+  //
+  // "Review" asks a user to approve each write action, "Autonomous" runs them
+  // without approval, and "ReadOnly" runs none. Empty when Azure does not
+  // report it.
+  actionMode string
+  // Access level of the agent on the resources it manages
+  //
+  // "Low" gives it read-only (Reader) permissions on its managed resource
+  // groups, "High" lets it take approved actions with its own managed
+  // identity. Empty when Azure does not report it.
+  actionAccessLevel string
+  // User-assigned identity the agent takes actions with
+  //
+  // Null when the configured identity is not a user-assigned managed
+  // identity.
+  actionIdentity() azure.subscription.managedIdentity
+  // User-assigned identity the agent reads its managed resources with
+  //
+  // Null when the configured identity is not a user-assigned managed
+  // identity.
+  knowledgeGraphIdentity() azure.subscription.managedIdentity
+  // ARM IDs of the scopes the agent manages
+  //
+  // Resource groups, subscriptions, or single resources, as configured. A
+  // scope wider than needed, such as a whole subscription, widens what the
+  // agent's identity can read and change.
+  managedResources []string
+  // Resource groups of this subscription the agent manages
+  //
+  // The resource-group entries of managedResources.
+  managedResourceGroups() []azure.subscription.resourcegroup
+}
+
 // Azure Machine Learning
 //
 // Machine Learning namespace covering the Azure Machine Learning workspaces in
@@ -19264,6 +20445,68 @@ private azure.subscription.machineLearningService {
   subscriptionId string
   // Azure Machine Learning workspaces in the subscription
   workspaces() []azure.subscription.machineLearningService.workspace
+  // Azure Machine Learning registries in the subscription
+  registries() []azure.subscription.machineLearningService.registry
+}
+
+// Azure Machine Learning registry
+//
+// Single Azure Machine Learning registry, which shares models, components,
+// and environments across workspaces and regions, selected by `name` (for
+// example
+// `azure.subscription.machineLearningService.registries.where(name == "shared-models")`).
+// `publicNetworkAccess` reports whether the registry is reachable from the
+// public internet, `privateEndpointConnections` the private connections into
+// it, and `regions` the per-region container registries and storage accounts
+// that hold its assets. `intellectualPropertyPublisher` is set on registries
+// that publish models whose weights are protected from download.
+azure.subscription.machineLearningService.registry @defaults("id name location publicNetworkAccess") {
+  // Registry resource ID
+  id string
+  // Registry name
+  name string
+  // Primary location of the registry
+  location string
+  // Registry tags
+  tags map[string]string
+  // Registry kind
+  kind string
+  // Billable SKU the resource is provisioned at
+  skuData azure.subscription.resourceSku
+  // Managed identity attached to the registry
+  resourceIdentity azure.subscription.resourceIdentity
+  // Whether the registry is reachable from the public internet ("Enabled" or "Disabled")
+  publicNetworkAccess string
+  // Publisher name for intellectual-property-protected assets
+  //
+  // Empty when the registry does not publish protected assets.
+  intellectualPropertyPublisher string
+  // URL of the discovery service clients use to resolve registry endpoints
+  discoveryUrl string
+  // MLflow registry URI
+  mlFlowRegistryUri string
+  // Private endpoint connections to the registry
+  privateEndpointConnections() []azure.subscription.privateEndpointConnection
+  // Regions the registry replicates its assets to
+  regions() []azure.subscription.machineLearningService.registry.region
+  // Microsoft Entra role assignments granting access to the registry
+  //
+  // The effective role assignments at the registry scope, including those
+  // inherited from the resource group, subscription, and management-group
+  // ancestors. These decide who can publish and consume shared models.
+  roleAssignments() []azure.subscription.authorizationService.roleAssignment
+  // Creation and last-modification provenance recorded by Azure Resource Manager
+  systemMetadata() azure.subscription.systemData
+}
+
+// Region of an Azure Machine Learning registry
+private azure.subscription.machineLearningService.registry.region @defaults("location") {
+  // Azure region
+  location string
+  // Container registries holding the registry's environment images in this region
+  containerRegistries() []azure.subscription.containerRegistryService.registry
+  // Storage accounts holding the registry's model and data assets in this region
+  storageAccounts() []azure.subscription.storageService.account
 }
 
 // Azure Machine Learning workspace
@@ -19321,6 +20564,14 @@ azure.subscription.machineLearningService.workspace @defaults("id name location 
   //
   // One of "Disabled", "AllowInternetOutbound", or "AllowOnlyApprovedOutbound".
   managedNetworkIsolationMode string
+  // Provisioning status of the managed virtual network ("Active" or "Inactive")
+  //
+  // An isolation mode other than "Disabled" only confines compute once the
+  // managed network is "Active". Empty when the workspace has no managed
+  // network.
+  managedNetworkStatus string
+  // Whether Spark jobs are ready to run inside the managed virtual network
+  managedNetworkSparkReady bool
   // Whether the workspace is flagged high-business-impact, which limits the diagnostic data Microsoft collects
   hbiWorkspace bool
   // Whether public network access is allowed even when the workspace is behind a virtual network
@@ -19365,6 +20616,14 @@ azure.subscription.machineLearningService.workspace @defaults("id name location 
   // True means the backing storage uses Data Lake Storage semantics,
   // where POSIX ACLs govern access alongside role assignments.
   storageHnsEnabled bool
+  // How the workspace authenticates to its system datastores
+  //
+  // One of "accesskey" (the storage account key, stored as a workspace
+  // secret), "identity" (the workspace's managed identity, through Microsoft
+  // Entra ID role assignments), or "userdelegationsas" (a user delegation
+  // SAS). Lowercased, as the API returns it in either case. A workspace that
+  // never set the mode reads "accesskey", which is what Azure uses then.
+  systemDatastoresAuthMode() string
   // Tenant that owns the workspace
   workspaceTenantId string
   // URL of the discovery service that clients use to resolve workspace-scoped endpoints
@@ -19377,27 +20636,37 @@ azure.subscription.machineLearningService.workspace @defaults("id name location 
   encryptionStatus string
   // Private endpoint connections to the workspace
   //
-  // Each entry carries `id`, `name`, `type`, and a `properties` object holding
-  // `provisioningState`, `privateEndpoint` (with the connected private
-  // endpoint's `id`), and `privateLinkServiceConnectionState` (with `status`,
-  // `description`, and `actionsRequired`).
-  privateEndpointConnections []dict
+  // Deprecated in favor of privateLinkConnections, which carries the
+  // connections as typed resources.
+  privateEndpointConnections @maturity("deprecated") @replaced_by("azure.subscription.machineLearningService.workspace.privateLinkConnections") []dict
+  // Private endpoint connections to the workspace
+  privateLinkConnections() []azure.subscription.privateEndpointConnection
+  // Shared private links the workspace uses to reach other resources
+  sharedPrivateLinks() []azure.subscription.machineLearningService.workspace.sharedPrivateLink
   // Customer-managed Key Vault key encrypting workspace data (null when Microsoft-managed)
   encryptionKey() azure.subscription.keyVaultService.key
   // Resource ID of the linked Key Vault
-  keyVaultId string
+  //
+  // Deprecated in favor of keyVault.
+  keyVaultId @maturity("deprecated") @replaced_by("azure.subscription.machineLearningService.workspace.keyVault") string
   // Key Vault linked to the workspace, holding its secrets
   keyVault() azure.subscription.keyVaultService.vault
   // Resource ID of the linked Storage account
-  storageAccountId string
+  //
+  // Deprecated in favor of storageAccount.
+  storageAccountId @maturity("deprecated") @replaced_by("azure.subscription.machineLearningService.workspace.storageAccount") string
   // Storage account linked to the workspace, holding its datastores
   storageAccount() azure.subscription.storageService.account
   // Resource ID of the linked Application Insights component
-  applicationInsightsId string
+  //
+  // Deprecated in favor of applicationInsights.
+  applicationInsightsId @maturity("deprecated") @replaced_by("azure.subscription.machineLearningService.workspace.applicationInsights") string
   // Application Insights component linked to the workspace for telemetry
   applicationInsights() azure.subscription.monitorService.applicationInsight
   // Resource ID of the linked Container Registry
-  containerRegistryId string
+  //
+  // Deprecated in favor of containerRegistry.
+  containerRegistryId @maturity("deprecated") @replaced_by("azure.subscription.machineLearningService.workspace.containerRegistry") string
   // Container Registry linked to the workspace, holding its environment images
   containerRegistry() azure.subscription.containerRegistryService.registry
   // Real-time inference (online) endpoints serving models from the workspace
@@ -19435,6 +20704,20 @@ azure.subscription.machineLearningService.workspace @defaults("id name location 
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+}
+
+// Shared private link of an Azure Machine Learning workspace
+private azure.subscription.machineLearningService.workspace.sharedPrivateLink @defaults("name groupId status") {
+  // Shared private link name
+  name string
+  // Sub-resource (group ID) of the target the link connects to
+  groupId string
+  // ARM resource ID of the resource the link connects to
+  privateLinkResourceId string
+  // Approval status of the link ("Pending", "Approved", "Rejected", "Disconnected", or "Timeout")
+  status string
+  // Message sent to the target resource's owner with the approval request
+  requestMessage string
 }
 
 // Machine Learning workspace managed-network outbound rule
@@ -19683,6 +20966,32 @@ azure.subscription.machineLearningService.workspace.compute @defaults("name comp
   // Null when the instance has no assigned user, and for compute types
   // other than ComputeInstance.
   assignedUserTenantId string
+  // Whether a compute instance shuts down after a period of inactivity
+  //
+  // False when the instance has no idle shutdown time, so it runs (and is
+  // billed) until stopped. Null for compute types other than
+  // ComputeInstance.
+  idleShutdownEnabled() bool
+  // Inactivity period after which a compute instance shuts down
+  //
+  // An ISO 8601 duration as Azure returns it, for example "PT30M". Azure
+  // accepts 15 minutes to 3 days. Empty when idle shutdown is off, and null
+  // for compute types other than ComputeInstance.
+  idleTimeBeforeShutdown() string
+  // Inactivity period after which a compute instance shuts down, in minutes
+  //
+  // idleTimeBeforeShutdown converted to whole minutes. 0 when idle shutdown
+  // is off, and null for compute types other than ComputeInstance.
+  idleShutdownMinutes() int
+  // Start and stop schedules of a compute instance
+  //
+  // One entry per schedule with `action` ("Start" or "Stop"), `status`
+  // ("Enabled" or "Disabled"), `triggerType` ("Cron" or "Recurrence"),
+  // `provisioningStatus`, and the `cron` (`expression`, `startTime`,
+  // `timeZone`) or `recurrence` (`frequency`, `interval`, `schedule`,
+  // `startTime`, `timeZone`) that triggers it. Empty when the instance has
+  // no schedule, and null for compute types other than ComputeInstance.
+  startStopSchedules() []dict
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
 }
@@ -20192,6 +21501,12 @@ azure.subscription.cognitiveServicesService.account @defaults("id name location 
   capabilityHosts() []azure.subscription.cognitiveServicesService.account.capabilityHost
   // Private endpoint connections to the account
   privateEndpointConnections() []azure.subscription.privateEndpointConnection
+  // Network security perimeter configurations associated with the account
+  //
+  // An account in a perimeter whose association accessMode is "Enforced"
+  // only accepts the traffic the perimeter's access rules admit; "Learning"
+  // and "Audit" log violations without blocking them.
+  networkSecurityPerimeterConfigurations() []azure.subscription.networkSecurityPerimeterConfiguration
   // Microsoft Entra role assignments granting access to the account
   //
   // The effective role assignments at the account scope, including those
@@ -20487,7 +21802,12 @@ private azure.subscription.cognitiveServicesService.account.raiPolicy @defaults(
   // Custom blocklist references. Each entry has {blocklistName, source, blocking}.
   customBlocklists []dict
   // Custom RAI topic references attached to the policy
-  customTopics []azure.subscription.cognitiveServicesService.account.raiPolicy.topicRef
+  //
+  // Deprecated, please use raiTopics on the account. Azure stops reporting the
+  // topics a policy applies from api-version 2026-11-01 on, so this list cannot
+  // be read once the provider moves to that version. The account's raiTopics
+  // lists every custom topic but not which policy applies it.
+  customTopics @maturity("deprecated") []azure.subscription.cognitiveServicesService.account.raiPolicy.topicRef
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
 }
@@ -22725,6 +24045,16 @@ azure.subscription.netAppService.account.capacityPool.volume @defaults("id name 
   smbAccessBasedEnumeration string
   // SMB non-browsable state ("Enabled" or "Disabled")
   smbNonBrowsable string
+  // SMB opportunistic locks state ("Enabled" or "Disabled")
+  //
+  // Applies to SMB and dual-protocol volumes. Null when the volume does not
+  // report the setting.
+  smbOplocks string
+  // Type of LDAP server the volume uses
+  //
+  // For example ActiveDirectory or OpenLdap. Applies when ldapEnabled is true.
+  // Null when the volume does not report one.
+  ldapServerType string
   // Whether the .snapshot directory is visible to clients
   snapshotDirectoryVisible bool
   // Whether cool access tiering is enabled on the volume

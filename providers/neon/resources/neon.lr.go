@@ -362,6 +362,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"neon.project.allowedIpsProtectedBranchesOnly": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNeonProject).GetAllowedIpsProtectedBranchesOnly()).ToDataRes(types.Bool)
 	},
+	"neon.project.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNeonProject).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"neon.project.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNeonProject).GetInternetReachable()).ToDataRes(types.Bool)
+	},
 	"neon.project.enableLogicalReplication": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNeonProject).GetEnableLogicalReplication()).ToDataRes(types.Bool)
 	},
@@ -556,6 +562,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"neon.endpoint.passwordlessAccess": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNeonEndpoint).GetPasswordlessAccess()).ToDataRes(types.Bool)
+	},
+	"neon.endpoint.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNeonEndpoint).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"neon.endpoint.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNeonEndpoint).GetInternetReachable()).ToDataRes(types.Bool)
 	},
 	"neon.endpoint.poolerEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNeonEndpoint).GetPoolerEnabled()).ToDataRes(types.Bool)
@@ -1199,6 +1211,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlNeonProject).AllowedIpsProtectedBranchesOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"neon.project.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNeonProject).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"neon.project.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNeonProject).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"neon.project.enableLogicalReplication": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNeonProject).EnableLogicalReplication, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -1477,6 +1497,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"neon.endpoint.passwordlessAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNeonEndpoint).PasswordlessAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"neon.endpoint.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNeonEndpoint).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"neon.endpoint.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNeonEndpoint).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"neon.endpoint.poolerEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2623,6 +2651,8 @@ type mqlNeonProject struct {
 	BlockVpcConnections             plugin.TValue[bool]
 	AllowedIps                      plugin.TValue[[]any]
 	AllowedIpsProtectedBranchesOnly plugin.TValue[bool]
+	PublicNetworkAccess             plugin.TValue[bool]
+	InternetReachable               plugin.TValue[bool]
 	EnableLogicalReplication        plugin.TValue[bool]
 	StorePasswords                  plugin.TValue[bool]
 	Hipaa                           plugin.TValue[bool]
@@ -2725,6 +2755,18 @@ func (c *mqlNeonProject) GetAllowedIps() *plugin.TValue[[]any] {
 
 func (c *mqlNeonProject) GetAllowedIpsProtectedBranchesOnly() *plugin.TValue[bool] {
 	return &c.AllowedIpsProtectedBranchesOnly
+}
+
+func (c *mqlNeonProject) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
+	})
+}
+
+func (c *mqlNeonProject) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
+	})
 }
 
 func (c *mqlNeonProject) GetEnableLogicalReplication() *plugin.TValue[bool] {
@@ -3453,6 +3495,8 @@ type mqlNeonEndpoint struct {
 	CurrentState          plugin.TValue[string]
 	Disabled              plugin.TValue[bool]
 	PasswordlessAccess    plugin.TValue[bool]
+	PublicNetworkAccess   plugin.TValue[bool]
+	InternetReachable     plugin.TValue[bool]
 	PoolerEnabled         plugin.TValue[bool]
 	PoolerMode            plugin.TValue[string]
 	AutoscalingLimitMinCu plugin.TValue[float64]
@@ -3527,6 +3571,18 @@ func (c *mqlNeonEndpoint) GetDisabled() *plugin.TValue[bool] {
 
 func (c *mqlNeonEndpoint) GetPasswordlessAccess() *plugin.TValue[bool] {
 	return &c.PasswordlessAccess
+}
+
+func (c *mqlNeonEndpoint) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
+	})
+}
+
+func (c *mqlNeonEndpoint) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
+	})
 }
 
 func (c *mqlNeonEndpoint) GetPoolerEnabled() *plugin.TValue[bool] {

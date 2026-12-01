@@ -9,11 +9,12 @@ import (
 	"fmt"
 
 	actiontrailclient "github.com/alibabacloud-go/actiontrail-20200706/v3/client"
+	aiworkspaceclient "github.com/alibabacloud-go/aiworkspace-20210204/v6/client"
 	albclient "github.com/alibabacloud-go/alb-20200616/v2/client"
 	casclient "github.com/alibabacloud-go/cas-20200407/v4/client"
 	cbnclient "github.com/alibabacloud-go/cbn-20170912/v2/client"
 	cloudapiclient "github.com/alibabacloud-go/cloudapi-20160714/v5/client"
-	cloudfwclient "github.com/alibabacloud-go/cloudfw-20171207/v11/client"
+	cloudfwclient "github.com/alibabacloud-go/cloudfw-20171207/v12/client"
 	cloudssoclient "github.com/alibabacloud-go/cloudsso-20210515/client"
 	configclient "github.com/alibabacloud-go/config-20200907/v4/client"
 	crclient "github.com/alibabacloud-go/cr-20181201/v3/client"
@@ -21,21 +22,24 @@ import (
 	openapi "github.com/alibabacloud-go/darabonba-openapi/v2/client"
 	ddoscooclient "github.com/alibabacloud-go/ddoscoo-20200101/v5/client"
 	ddsclient "github.com/alibabacloud-go/dds-20151201/v10/client"
+	easclient "github.com/alibabacloud-go/eas-20210701/v7/client"
 	ecsclient "github.com/alibabacloud-go/ecs-20140526/v7/client"
 	esclient "github.com/alibabacloud-go/elasticsearch-20170613/v6/client"
 	essclient "github.com/alibabacloud-go/ess-20220222/v2/client"
 	fcclient "github.com/alibabacloud-go/fc-20230330/v4/client"
 	imsclient "github.com/alibabacloud-go/ims-20190815/v4/client"
 	kmsclient "github.com/alibabacloud-go/kms-20160120/v4/client"
+	modelstudioclient "github.com/alibabacloud-go/modelstudio-20260210/v2/client"
 	nasclient "github.com/alibabacloud-go/nas-20170626/v4/client"
 	nlbclient "github.com/alibabacloud-go/nlb-20220430/v4/client"
+	dswclient "github.com/alibabacloud-go/pai-dsw-20220101/v2/client"
 	polardbclient "github.com/alibabacloud-go/polardb-20170801/v10/client"
 	privatelinkclient "github.com/alibabacloud-go/privatelink-20200415/v5/client"
 	rkvclient "github.com/alibabacloud-go/r-kvstore-20150101/v8/client"
 	ramclient "github.com/alibabacloud-go/ram-20150501/v2/client"
 	rdsclient "github.com/alibabacloud-go/rds-20140815/v17/client"
 	rmclient "github.com/alibabacloud-go/resourcemanager-20200331/v3/client"
-	sasclient "github.com/alibabacloud-go/sas-20181203/v10/client"
+	sasclient "github.com/alibabacloud-go/sas-20181203/v11/client"
 	slbclient "github.com/alibabacloud-go/slb-20140515/v4/client"
 	slsclient "github.com/alibabacloud-go/sls-20201230/v6/client"
 	stsclient "github.com/alibabacloud-go/sts-20150401/v2/client"
@@ -53,7 +57,7 @@ import (
 // global (region-less), Cloud Config is a center service reached through
 // cn-shanghai, Certificate Management Service answers its China center on the
 // bare cas host, and Log Service (SLS) puts the region ahead of a fixed log
-// host.
+// host. PAI Elastic Algorithm Service (eas) answers on pai-eas.<region>.
 func endpoint(service, region string) string {
 	switch service {
 	case "ram", "ims", "actiontrail", "resourcemanager", "cbn":
@@ -68,6 +72,8 @@ func endpoint(service, region string) string {
 		return "config.cn-shanghai.aliyuncs.com"
 	case "sls":
 		return region + ".log.aliyuncs.com"
+	case "eas":
+		return "pai-eas." + region + ".aliyuncs.com"
 	}
 	return fmt.Sprintf("%s.%s.aliyuncs.com", service, region)
 }
@@ -522,6 +528,100 @@ func (c *AlicloudConnection) ResourceManagerClient() (*rmclient.Client, error) {
 		return nil, err
 	}
 	return client.(*rmclient.Client), nil
+}
+
+// EasClient returns a PAI Elastic Algorithm Service (EAS) client for a region.
+func (c *AlicloudConnection) EasClient(region string) (*easclient.Client, error) {
+	client, err := c.cachedClient("eas/"+region, func() (any, error) {
+		return easclient.NewClient(c.config("eas", region))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return client.(*easclient.Client), nil
+}
+
+// AiWorkspaceClient returns a PAI AI workspace client for a region.
+func (c *AlicloudConnection) AiWorkspaceClient(region string) (*aiworkspaceclient.Client, error) {
+	client, err := c.cachedClient("aiworkspace/"+region, func() (any, error) {
+		return aiworkspaceclient.NewClient(c.config("aiworkspace", region))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return client.(*aiworkspaceclient.Client), nil
+}
+
+// DswClient returns a PAI Data Science Workshop (DSW) client for a region.
+func (c *AlicloudConnection) DswClient(region string) (*dswclient.Client, error) {
+	client, err := c.cachedClient("pai-dsw/"+region, func() (any, error) {
+		return dswclient.NewClient(c.config("pai-dsw", region))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return client.(*dswclient.Client), nil
+}
+
+// ModelStudioClient returns a Model Studio client for a region.
+func (c *AlicloudConnection) ModelStudioClient(region string) (*modelstudioclient.Client, error) {
+	client, err := c.cachedClient("modelstudio/"+region, func() (any, error) {
+		return modelstudioclient.NewClient(c.config("modelstudio", region))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return client.(*modelstudioclient.Client), nil
+}
+
+// modelStudioRegions are the regions Alibaba Cloud publishes a Model Studio
+// OpenAPI endpoint for. The SDK carries no endpoint map, so the list is kept
+// here. Source: the ModelStudio endpoint list in Alibaba Cloud's OpenAPI
+// metadata (api.aliyun.com/meta/v1/products/ModelStudio/endpoints.json), read
+// November 2026. Review it when Model Studio opens a new region: a region
+// missing here is never scanned.
+var modelStudioRegions = []string{"cn-beijing", "cn-hongkong", "ap-southeast-1", "us-east-1", "eu-central-1"}
+
+// ModelStudioRegions returns the scanned regions that offer Model Studio.
+func (c *AlicloudConnection) ModelStudioRegions() ([]string, error) {
+	regions, err := c.GetRegions()
+	if err != nil {
+		return nil, err
+	}
+	endpoints := map[string]*string{}
+	for _, r := range modelStudioRegions {
+		ep := endpoint("modelstudio", r)
+		endpoints[r] = &ep
+	}
+	return regionsWithEndpoint(regions, endpoints), nil
+}
+
+// PaiRegions returns the scanned regions that offer Platform for AI. PAI runs
+// in a subset of the regions enabled on an account, and a region without it
+// has no PAI endpoint to call, so the list is narrowed to the regions the EAS
+// SDK publishes an endpoint for.
+func (c *AlicloudConnection) PaiRegions() ([]string, error) {
+	regions, err := c.GetRegions()
+	if err != nil {
+		return nil, err
+	}
+	client, err := c.EasClient(c.region)
+	if err != nil {
+		return nil, err
+	}
+	return regionsWithEndpoint(regions, client.EndpointMap), nil
+}
+
+// regionsWithEndpoint keeps the regions that have an entry in a service's
+// endpoint map, preserving their order.
+func regionsWithEndpoint(regions []string, endpoints map[string]*string) []string {
+	res := []string{}
+	for _, r := range regions {
+		if ep, ok := endpoints[r]; ok && ep != nil && *ep != "" {
+			res = append(res, r)
+		}
+	}
+	return res
 }
 
 // GetRegions returns the region IDs to scan. When the caller pinned a region

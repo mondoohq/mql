@@ -13,6 +13,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/digitalocean/connection"
+	"go.mondoo.com/mql/types"
 )
 
 func (r *mqlDigitalocean) microDroplets() ([]any, error) {
@@ -26,17 +27,53 @@ func (r *mqlDigitalocean) microDroplets() ([]any, error) {
 
 	all := make([]any, 0, len(instances))
 	for i := range instances {
-		args, err := microDropletArgs(&instances[i])
-		if err != nil {
-			return nil, err
-		}
-		res, err := CreateResource(r.MqlRuntime, "digitalocean.microDroplet", args)
+		res, err := newMicroDroplet(r.MqlRuntime, &instances[i])
 		if err != nil {
 			return nil, err
 		}
 		all = append(all, res)
 	}
 	return all, nil
+}
+
+type mqlDigitaloceanMicroDropletInternal struct {
+	cacheForkedFrom string
+}
+
+// newMicroDroplet creates the resource and keeps the id of the instance it
+// was forked from, which forkedFrom resolves on demand.
+func newMicroDroplet(runtime *plugin.Runtime, md *godo.MicroVM) (*mqlDigitaloceanMicroDroplet, error) {
+	args, err := microDropletArgs(md)
+	if err != nil {
+		return nil, err
+	}
+	res, err := CreateResource(runtime, "digitalocean.microDroplet", args)
+	if err != nil {
+		return nil, err
+	}
+	mqlMd := res.(*mqlDigitaloceanMicroDroplet)
+	mqlMd.cacheForkedFrom = md.ForkedFrom
+	return mqlMd, nil
+}
+
+func (r *mqlDigitaloceanMicroDroplet) forkedFrom() (*mqlDigitaloceanMicroDroplet, error) {
+	if r.cacheForkedFrom == "" {
+		r.ForkedFrom.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	res, err := NewResource(r.MqlRuntime, "digitalocean.microDroplet", map[string]*llx.RawData{
+		"id": llx.StringData(r.cacheForkedFrom),
+	})
+	if err != nil {
+		// The source can be destroyed after the fork; forkId still records
+		// that this instance was forked.
+		if isDoNotFound(err) {
+			r.ForkedFrom.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		return nil, err
+	}
+	return res.(*mqlDigitaloceanMicroDroplet), nil
 }
 
 // microDropletArgs maps a MicroVM to its MQL fields. DigitalOcean renamed the
@@ -76,10 +113,10 @@ func microDropletArgs(md *godo.MicroVM) (map[string]*llx.RawData, error) {
 		"vcpus":                vcpus,
 		"memoryMib":            memoryMib,
 		"diskGb":               diskGb,
-		"ports":                llx.ArrayData(microVMPorts(md.Ports), "\x05"),
-		"urls":                 llx.ArrayData(microVMURLs(md.URLs), "\x13"),
+		"ports":                llx.ArrayData(microVMPorts(md.Ports), types.Int),
+		"urls":                 llx.ArrayData(microVMURLs(md.URLs), types.Dict),
 		"httpProtocol":         llx.StringData(string(md.HTTPProtocol)),
-		"tags":                 llx.ArrayData(toStringSlice(md.Tags), "\x02"),
+		"tags":                 llx.ArrayData(toStringSlice(md.Tags), types.String),
 		"failureReason":        llx.StringData(md.FailureReason),
 		"networking":           llx.StringData(string(md.Networking)),
 		"image":                llx.StringData(image),
@@ -87,8 +124,50 @@ func microDropletArgs(md *godo.MicroVM) (map[string]*llx.RawData, error) {
 		"autoPauseEnabled":     llx.BoolData(autoPauseEnabled),
 		"autoPauseIdleTimeout": llx.StringData(autoPauseIdleTimeout),
 		"autoResumeEnabled":    llx.BoolData(md.AutoResume != nil && *md.AutoResume),
+		"egressDefaultAction":  llx.StringData(microVMEgressDefaultAction(md.EgressPolicy)),
+		"egressRules":          llx.ArrayData(microVMEgressRules(md.EgressPolicy), types.Dict),
 		"createdAt":            llx.TimeDataPtr(parseDoTime(md.Created)),
+		"forkId":               microVMForkID(md.ForkID),
 	}, nil
+}
+
+// microVMForkID is null for an instance no fork created, where the API omits
+// the field.
+func microVMForkID(id string) *llx.RawData {
+	if id == "" {
+		return llx.NilData
+	}
+	return llx.StringData(id)
+}
+
+// microVMEgressDefaultAction returns what happens to outbound traffic no
+// egress rule matches. An instance without a policy has unrestricted
+// egress, which is reported as allow so it fails a check that requires
+// deny. A policy that names no default action gets the API's default,
+// deny.
+func microVMEgressDefaultAction(p *godo.MicroVMEgressPolicy) string {
+	if p == nil {
+		return string(godo.MicroVMEgressActionAllow)
+	}
+	if p.DefaultAction == "" {
+		return string(godo.MicroVMEgressActionDeny)
+	}
+	return strings.ToLower(string(p.DefaultAction))
+}
+
+// microVMEgressRules converts the allowed outbound destinations to dicts.
+func microVMEgressRules(p *godo.MicroVMEgressPolicy) []any {
+	if p == nil {
+		return []any{}
+	}
+	out := make([]any, 0, len(p.Rules))
+	for _, r := range p.Rules {
+		out = append(out, map[string]any{
+			"domain": r.Domain,
+			"ip":     r.IP,
+		})
+	}
+	return out
 }
 
 func initDigitaloceanMicroDroplet(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -109,11 +188,11 @@ func initDigitaloceanMicroDroplet(runtime *plugin.Runtime, args map[string]*llx.
 	if md == nil {
 		return nil, nil, fmt.Errorf("digitalocean.microDroplet with id %q not found", id)
 	}
-	mdArgs, err := microDropletArgs(md)
+	res, err := newMicroDroplet(runtime, md)
 	if err != nil {
 		return nil, nil, err
 	}
-	return mdArgs, nil, nil
+	return nil, res, nil
 }
 
 // microDropletIsPublic reports whether an instance answers on an address
@@ -166,4 +245,54 @@ func microVMURLs(urls []godo.MicroVMURL) []any {
 		})
 	}
 	return out
+}
+
+// accessTokens lists the instance's access tokens. The list endpoint is not
+// paginated and returns metadata only; the token value exists solely in the
+// create response.
+func (r *mqlDigitaloceanMicroDroplet) accessTokens() ([]any, error) {
+	if r.Id.Data == "" {
+		return nil, errors.New("cannot list MicroDroplet access tokens without an id")
+	}
+	conn := r.MqlRuntime.Connection.(*connection.DigitaloceanConnection)
+	tokens, _, err := conn.Client().MicroVMs.ListAccessTokens(context.Background(), r.Id.Data)
+	if err != nil {
+		// An instance deleted between the listing and this call answers 404,
+		// which is genuinely no tokens. Denied and transient reads propagate.
+		if isDoNotFound(err) {
+			return []any{}, nil
+		}
+		return nil, classifyDoError(err)
+	}
+	out := make([]any, 0, len(tokens))
+	for i := range tokens {
+		args, err := microDropletAccessTokenArgs(r.Id.Data, &tokens[i])
+		if err != nil {
+			return nil, err
+		}
+		res, err := CreateResource(r.MqlRuntime, "digitalocean.microDroplet.accessToken", args)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// microDropletAccessTokenArgs maps an access token's metadata to its MQL
+// fields. Token ids are scoped to their instance in the API, so the cache
+// key carries both. An empty expiry means the token never expires and stays
+// null.
+func microDropletAccessTokenArgs(microVMID string, t *godo.MicroVMAccessToken) (map[string]*llx.RawData, error) {
+	id, err := resourceID("digitalocean.microDroplet.accessToken", microVMID, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]*llx.RawData{
+		"__id":      llx.StringData(id),
+		"id":        llx.StringData(t.ID),
+		"name":      llx.StringData(t.Name),
+		"createdAt": llx.TimeDataPtr(parseDoTime(t.Created)),
+		"expiresAt": llx.TimeDataPtr(parseDoTime(t.ExpiresAt)),
+	}, nil
 }

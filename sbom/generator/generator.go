@@ -6,6 +6,7 @@ package generator
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -143,6 +144,10 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 		var fieldErrors []string
 		var decodedCount int
 		var runningBinaries []BomPackage
+		// packageSources collects the separate package-source query's
+		// entries; they are merged once every data point is read, since the
+		// queries come in no fixed order.
+		packageSources := map[string]BomPackage{}
 		for _, k := range keys {
 			dataValue := dataPoints.Values[k]
 			jsondata, err := reporter.JsonValue(dataValue.Content)
@@ -165,7 +170,7 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 				bom.Asset.Platform.Family = rb.Asset.Family
 				bom.Asset.Platform.Arch = rb.Asset.Arch
 				bom.Asset.Platform.Cpes = rb.Asset.CPEs
-				bom.Asset.Platform.Labels = rb.Asset.Labels
+				bom.Asset.Platform.Labels = platformLabels(rb.Asset.Labels, rb.Asset.PlatformMetadata)
 				bom.Asset.PlatformIds = enrichPlatformIds(rb.Asset.IDs)
 				bom.Asset.Platform.Title = rb.Asset.PlatformTitle
 			}
@@ -200,6 +205,10 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 				})
 			}
 
+			for _, src := range rb.PackageSources {
+				packageSources[packageSourceKey(src.Format, src.Name, src.Version, src.Arch)] = src
+			}
+
 			if rb.Packages != nil {
 				for _, pkg := range rb.Packages {
 					bomPkg := &sbom.Package{
@@ -212,6 +221,14 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 						Type:         pkg.Format,
 						License:      pkg.License, //nolint:staticcheck // kept for consumers that have not moved to Licenses
 						Licenses:     sbom.DeclaredLicenses(pkg.License),
+						OsProvided:   pkg.OSProvided,
+					}
+					if pkg.Source != nil && pkg.Source.Channel != "" {
+						bomPkg.Source = &sbom.PackageSource{
+							Channel: pkg.Source.Channel,
+							Name:    pkg.Source.Name,
+							Url:     pkg.Source.URL,
+						}
 					}
 
 					for _, filepath := range pkg.FilePaths {
@@ -323,6 +340,7 @@ func GenerateBom(r *reporter.Report) []*sbom.Sbom {
 				pkg.BomRef = sbom.BomRefFor(pkg)
 			}
 		}
+		applyPackageSources(bom.Packages, packageSources)
 
 		if len(fieldErrors) > 0 {
 			if decodedCount == 0 {
@@ -451,4 +469,46 @@ func enrichPlatformIds(ids []string) []string {
 		}
 	}
 	return platformIds
+}
+
+// platformLabels merges the asset labels with the platform metadata into the
+// labels of the SBOM platform, metadata last, the order the vulnerability
+// database merges them in for an EOL lookup. The extended support programs
+// (SLES LTSS, Ubuntu Pro, ELS, ESU) are detected into the metadata, so without
+// it the lookup falls back to the end of general support.
+func platformLabels(labels, metadata map[string]string) map[string]string {
+	if len(metadata) == 0 {
+		return labels
+	}
+	merged := make(map[string]string, len(labels)+len(metadata))
+	maps.Copy(merged, labels)
+	maps.Copy(merged, metadata)
+	return merged
+}
+
+// packageSourceKey identifies an os package across the package query and the
+// package-source query.
+func packageSourceKey(format, name, version, arch string) string {
+	return format + "\x00" + name + "\x00" + version + "\x00" + arch
+}
+
+// applyPackageSources sets where each package came from, from the separate
+// package-source query. A package the package query already carried a source
+// for keeps it.
+func applyPackageSources(pkgs []*sbom.Package, sources map[string]BomPackage) {
+	if len(sources) == 0 {
+		return
+	}
+	for _, pkg := range pkgs {
+		src, ok := sources[packageSourceKey(pkg.Type, pkg.Name, pkg.Version, pkg.Architecture)]
+		if !ok {
+			continue
+		}
+		if pkg.OsProvided == nil {
+			pkg.OsProvided = src.OSProvided
+		}
+		if pkg.Source == nil && src.Source != nil && src.Source.Channel != "" {
+			pkg.Source = &sbom.PackageSource{Channel: src.Source.Channel, Name: src.Source.Name, Url: src.Source.URL}
+		}
+	}
 }

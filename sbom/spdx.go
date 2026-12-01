@@ -355,7 +355,32 @@ func (s *Spdx) convertToSbom(doc *spdx.Document) *Sbom {
 		bom.Asset.Platform = pf
 	}
 
+	// A Yocto/OpenEmbedded SBOM carries CPEs and no purls. Synthesize a
+	// pkg:yocto purl from each installed package's name so it can match the
+	// Yocto advisories, and mark the asset as a Yocto image. bom.Packages is
+	// built 1:1 with doc.Packages above, so the index aligns to read each
+	// package's purpose.
+	if isYoctoSbom(bom.Generator) {
+		for i, bomPkg := range bom.Packages {
+			synthesizeYoctoPurl(bomPkg, spdxPackageInstalled(doc.Packages[i].PrimaryPackagePurpose))
+		}
+		setYoctoPlatform(bom)
+	}
+
 	return bom
+}
+
+// spdxPackageInstalled reports whether an SPDX 2.x package purpose describes
+// something installed on the device rather than a source or build input. An
+// unset purpose is treated as installed: a Yocto runtime-package SBOM commonly
+// omits it, and the whole document is the installed set.
+func spdxPackageInstalled(purpose string) bool {
+	switch strings.ToUpper(strings.TrimSpace(purpose)) {
+	case "SOURCE", "ARCHIVE", "FILE", "PATCH":
+		return false
+	default:
+		return true
+	}
 }
 
 // purlDistroPlatform reads the platform a package was installed on out of its
@@ -670,20 +695,26 @@ func (s extractedLicenseSet) render() []*spdx.OtherLicense {
 // synthesized for a free-form name are registered in extracted so the document
 // declares them before referencing them.
 //
-// The fallback scalar is passed through unchanged. It has rendered verbatim for
-// as long as the field has existed and producers set it to whatever their
-// package manager reported; re-encoding it here would rewrite what every
-// existing document says about a large share of OS packages, which is a
-// migration to make deliberately rather than as a side effect of adding a list.
+// The fallback scalar is read as DeclaredLicense reads it, so it follows the
+// same rules as a list entry. Producers set it to whatever their package
+// manager reported ("UNKNOWN", "GPLv2+ and MIT"), and a strict consumer rejects
+// such a value when it is written verbatim.
 func spdxLicense(licenses []*License, fallback string, extracted extractedLicenseSet) string {
+	if len(licenses) == 0 {
+		licenses = DeclaredLicenses(fallback)
+	}
 	parts := make([]string, 0, len(licenses))
 	for _, l := range licenses {
-		if v := strings.TrimSpace(l.GetExpression()); v != "" {
-			parts = append(parts, v)
-			continue
+		v := strings.TrimSpace(l.GetExpression())
+		if v == "" {
+			v = strings.TrimSpace(l.GetSpdxId())
 		}
-		if v := strings.TrimSpace(l.GetSpdxId()); v != "" {
-			parts = append(parts, v)
+		if v != "" {
+			// An entry that cannot be written as a valid expression is left
+			// out. One missing license is better than an invalid field.
+			if v = spdxListedExpression(v, extracted); v != "" {
+				parts = append(parts, v)
+			}
 			continue
 		}
 		// A free-form name is not a legal operand: "see LICENSE" has a space in
@@ -705,7 +736,7 @@ func spdxLicense(licenses []*License, fallback string, extracted extractedLicens
 		}
 	}
 	if len(parts) == 0 {
-		return strings.TrimSpace(fallback)
+		return ""
 	}
 	if len(parts) == 1 {
 		return parts[0]
@@ -720,6 +751,84 @@ func spdxLicense(licenses []*License, fallback string, extracted extractedLicens
 		}
 	}
 	return strings.Join(parts, " AND ")
+}
+
+// spdxListedExpression makes every operand of a license expression one that
+// SPDX accepts.
+//
+// An operand must be an identifier on the SPDX license list or a LicenseRef-*
+// that the document defines. Package metadata also holds one-token values that
+// are neither, such as "UNLICENSED" and "UNKNOWN". Such an operand becomes a
+// LicenseRef-* registered in extracted, as a free-form name does, so the value
+// survives and the expression stays valid.
+//
+// SPDX has no reference form for an exception. When the exception after WITH is
+// not on the SPDX exceptions list, the whole expression becomes one
+// LicenseRef-*, so the text survives.
+//
+// These stay as written: the operators, a listed exception after WITH, a
+// LicenseRef-* or DocumentRef-*, a listed identifier in any letter case, a
+// listed identifier with the "+" suffix, and NONE and NOASSERTION.
+//
+// The result is "" when an operand has no letter or digit, because there is no
+// identifier to build for it.
+func spdxListedExpression(expr string, extracted extractedLicenseSet) string {
+	if expr == "NONE" || expr == spdxNoAssertionValue {
+		return expr
+	}
+	var out, word strings.Builder
+	exception, invalid, unlistedException := false, false, false
+	refs := map[string]string{}
+	flush := func() {
+		w := word.String()
+		word.Reset()
+		switch {
+		case w == "":
+		case w == "AND" || w == "OR":
+			out.WriteString(w)
+		case w == "WITH":
+			exception = true
+			out.WriteString(w)
+		case exception:
+			exception = false
+			unlistedException = unlistedException || !isSPDXExceptionID(w)
+			out.WriteString(w)
+		case strings.HasPrefix(w, licenseRefPrefix) || strings.HasPrefix(w, "DocumentRef-"):
+			out.WriteString(w)
+		case isSPDXLicenseID(strings.TrimSuffix(w, "+")):
+			out.WriteString(w)
+		default:
+			ref := spdxLicenseRef(w)
+			if ref == "" {
+				invalid = true
+				return
+			}
+			refs[ref] = w
+			out.WriteString(ref)
+		}
+	}
+	for _, r := range expr {
+		switch r {
+		case ' ', '\t', '(', ')':
+			flush()
+			out.WriteRune(r)
+		default:
+			word.WriteRune(r)
+		}
+	}
+	flush()
+	if invalid {
+		return ""
+	}
+	if unlistedException {
+		ref := spdxLicenseRef(expr)
+		extracted.addNamed(ref, expr)
+		return ref
+	}
+	for ref, name := range refs {
+		extracted.addNamed(ref, name)
+	}
+	return out.String()
 }
 
 // spdxLicenseRef builds the LicenseRef-* identifier that stands for a free-form

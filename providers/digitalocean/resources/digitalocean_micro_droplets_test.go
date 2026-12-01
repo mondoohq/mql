@@ -91,6 +91,9 @@ func TestMicroDropletArgs_AbsentOptionals(t *testing.T) {
 	assert.Equal(t, false, args["autoPauseEnabled"].Value)
 	assert.Equal(t, "", args["autoPauseIdleTimeout"].Value)
 	assert.Equal(t, false, args["autoResumeEnabled"].Value)
+	// No egress policy means egress is unrestricted.
+	assert.Equal(t, "allow", args["egressDefaultAction"].Value)
+	assert.Equal(t, []any{}, args["egressRules"].Value)
 	// An absent timestamp must stay null. Decoding "" to the zero time would
 	// report 1 January year 1 as a real creation date.
 	assert.Nil(t, args["createdAt"].Value)
@@ -161,4 +164,115 @@ func TestMicroVMEndpoint(t *testing.T) {
 		{Hostname: "app.example.com"},
 	}))
 	assert.Equal(t, "", microVMEndpoint(nil))
+}
+
+func TestMicroDropletArgs_EgressPolicyDecode(t *testing.T) {
+	// Synthetic: API-shaped egress_policy block decoded through the SDK's
+	// struct tags; no live MicroDroplet with a policy was available.
+	raw := `{
+		"id": "md-4",
+		"networking": "public",
+		"egress_policy": {
+			"default_action": "deny",
+			"rules": [
+				{"domain": "*.github.com"},
+				{"ip": "203.0.113.7"}
+			]
+		}
+	}`
+	var md godo.MicroVM
+	require.NoError(t, json.Unmarshal([]byte(raw), &md))
+
+	args, err := microDropletArgs(&md)
+	require.NoError(t, err)
+
+	assert.Equal(t, "deny", args["egressDefaultAction"].Value)
+	assert.Equal(t, []any{
+		map[string]any{"domain": "*.github.com", "ip": ""},
+		map[string]any{"domain": "", "ip": "203.0.113.7"},
+	}, args["egressRules"].Value)
+}
+
+func TestMicroVMEgressDefaultAction(t *testing.T) {
+	cases := []struct {
+		name   string
+		policy *godo.MicroVMEgressPolicy
+		want   string
+	}{
+		// Synthetic: no policy means unrestricted egress, which must read as
+		// allow so a check requiring deny fails on it.
+		{"no policy is unrestricted", nil, "allow"},
+		// Synthetic: a policy without a default action gets the API default.
+		{"policy without action defaults to deny", &godo.MicroVMEgressPolicy{
+			Rules: []godo.MicroVMEgressRule{{Domain: "example.com"}},
+		}, "deny"},
+		{"explicit allow", &godo.MicroVMEgressPolicy{DefaultAction: godo.MicroVMEgressActionAllow}, "allow"},
+		{"explicit deny", &godo.MicroVMEgressPolicy{DefaultAction: godo.MicroVMEgressActionDeny}, "deny"},
+		// Synthetic: casing must not defeat `egressDefaultAction == "deny"`.
+		{"uppercase deny", &godo.MicroVMEgressPolicy{DefaultAction: "DENY"}, "deny"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, microVMEgressDefaultAction(c.policy))
+		})
+	}
+}
+
+func TestMicroVMEgressRules_AbsentPolicy(t *testing.T) {
+	// Synthetic: no policy and a policy with no rules both list nothing,
+	// never null, so `egressRules.length` stays queryable.
+	assert.Equal(t, []any{}, microVMEgressRules(nil))
+	assert.Equal(t, []any{}, microVMEgressRules(&godo.MicroVMEgressPolicy{DefaultAction: godo.MicroVMEgressActionDeny}))
+}
+
+// Synthetic: the access token list in the shape godo's own test serves; no live account was checked.
+func TestMicroDropletAccessTokens(t *testing.T) {
+	rt := statusRuntime(t, map[string]route{
+		"/v2/microvms/aaa-111/access_tokens": {200, `{"access_tokens":[
+			{"id":"tok-1","micro_vm_id":"aaa-111","name":"alice","created_at":"2026-10-21T14:02:11Z"},
+			{"id":"tok-2","micro_vm_id":"aaa-111","name":"bob","created_at":"2026-10-22T14:02:11Z","expires_at":"2026-11-21T14:02:11Z"}
+		]}`},
+	})
+	md := &mqlDigitaloceanMicroDroplet{MqlRuntime: rt, Id: strVal("aaa-111")}
+	out, err := md.accessTokens()
+	require.NoError(t, err)
+	require.Len(t, out, 2)
+
+	alice := out[0].(*mqlDigitaloceanMicroDropletAccessToken)
+	assert.Equal(t, "alice", alice.Name.Data)
+	require.NotNil(t, alice.CreatedAt.Data)
+	assert.Nil(t, alice.ExpiresAt.Data, "a token without an expiry never expires and reads null")
+
+	bob := out[1].(*mqlDigitaloceanMicroDropletAccessToken)
+	require.NotNil(t, bob.ExpiresAt.Data)
+	assert.Equal(t, "2026-11-21T14:02:11Z", bob.ExpiresAt.Data.UTC().Format("2006-01-02T15:04:05Z"))
+
+	// Token ids are scoped to their instance, so the key carries both.
+	assert.NotEqual(t, alice.__id, bob.__id)
+	assert.Contains(t, alice.__id, "aaa-111")
+}
+
+// Synthetic: an instance deleted since it was listed has no tokens; a refusal is an error; no live account was checked.
+func TestMicroDropletAccessTokensNotFoundAndForbidden(t *testing.T) {
+	rt := statusRuntime(t, map[string]route{})
+	out, err := (&mqlDigitaloceanMicroDroplet{MqlRuntime: rt, Id: strVal("gone")}).accessTokens()
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, out)
+
+	rt = statusRuntime(t, map[string]route{
+		"/v2/microvms/aaa-111/access_tokens": {403, `{"id":"forbidden","message":"denied"}`},
+	})
+	_, err = (&mqlDigitaloceanMicroDroplet{MqlRuntime: rt, Id: strVal("aaa-111")}).accessTokens()
+	require.Error(t, err)
+}
+
+// Synthetic: fork lineage as godo v1.247 decodes it; no forked instance was scanned.
+func TestMicroDropletArgs_ForkLineage(t *testing.T) {
+	forked, err := microDropletArgs(&godo.MicroVM{ID: "md-2", ForkID: "fork-aaa", ForkedFrom: "md-1"})
+	require.NoError(t, err)
+	assert.Equal(t, "fork-aaa", forked["forkId"].Value)
+
+	root, err := microDropletArgs(&godo.MicroVM{ID: "md-1"})
+	require.NoError(t, err)
+	assert.Nil(t, root["forkId"].Value)
 }

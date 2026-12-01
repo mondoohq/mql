@@ -3,6 +3,8 @@
 
 package resources
 
+import "fmt"
+
 // pagedFetch abstracts the Dropbox "list" + "list/continue" cursor pattern
 // used by nearly every team/... list endpoint. first calls the initial list
 // endpoint; next calls the continuation endpoint with the cursor returned by
@@ -11,6 +13,10 @@ package resources
 // a single reusable route (e.g. devices/list_members_devices), where the
 // caller's first/next closures simply invoke that same route with and
 // without a cursor.
+//
+// A page that reports more results but returns an empty cursor, or the same
+// cursor it was called with, would loop forever; pagedFetch returns an error
+// instead.
 func pagedFetch[T any](
 	first func() ([]T, string, bool, error),
 	next func(cursor string) ([]T, string, bool, error),
@@ -20,8 +26,16 @@ func pagedFetch[T any](
 		return nil, err
 	}
 	all := append([]T{}, items...)
+	prev := ""
 	for hasMore {
-		items, cursor, hasMore, err = next(cursor)
+		if cursor == "" {
+			return nil, fmt.Errorf("dropbox: page reports more results but returned no cursor")
+		}
+		if cursor == prev {
+			return nil, fmt.Errorf("dropbox: continuation returned the cursor it was called with (%q), stopping pagination", prev)
+		}
+		prev = cursor
+		items, cursor, hasMore, err = next(prev)
 		if err != nil {
 			return nil, err
 		}

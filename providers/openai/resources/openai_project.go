@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"github.com/openai/openai-go/v3"
+	"github.com/openai/openai-go/v3/packages/pagination"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -85,6 +86,17 @@ func initOpenaiProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	return mapProject(*p), nil, nil
 }
 
+// projectAPIKeyPager lists every enabled API key of a project. Without an
+// owner_project_access filter the endpoint applies its membership-based
+// visibility rules, which can leave out enabled keys, among them the keys
+// whose owner no longer has access to the project. Asking for `any` returns
+// them all.
+func projectAPIKeyPager(ctx context.Context, client *openai.Client, projectID string) *pagination.ConversationCursorPageAutoPager[openai.ProjectAPIKey] {
+	return client.Admin.Organization.Projects.APIKeys.ListAutoPaging(ctx, projectID, openai.AdminOrganizationProjectAPIKeyListParams{
+		OwnerProjectAccess: openai.AdminOrganizationProjectAPIKeyListParamsOwnerProjectAccessAny,
+	})
+}
+
 func (r *mqlOpenaiProject) apiKeys() ([]any, error) {
 	conn := openaiConn(r.MqlRuntime)
 	client, err := adminPlaneClient(conn, "openai.project.apiKeys")
@@ -96,7 +108,7 @@ func (r *mqlOpenaiProject) apiKeys() ([]any, error) {
 	}
 	ctx := context.Background()
 
-	iter := client.Admin.Organization.Projects.APIKeys.ListAutoPaging(ctx, r.Id.Data, openai.AdminOrganizationProjectAPIKeyListParams{})
+	iter := projectAPIKeyPager(ctx, client, r.Id.Data)
 	var res []any
 	for iter.Next() {
 		k := iter.Current()
@@ -123,6 +135,8 @@ func (r *mqlOpenaiProject) apiKeys() ([]any, error) {
 			"ownerType":     llx.StringData(ownerType),
 			"ownerName":     llx.StringData(ownerName),
 			"ownerId":       llx.StringData(ownerId),
+
+			"ownerHasProjectAccess": llx.BoolDataPtr(ownerProjectAccess(k.OwnerProjectAccess)),
 		})
 		if err != nil {
 			return nil, err
@@ -167,6 +181,7 @@ func (r *mqlOpenaiProject) serviceAccounts() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		mqlSA.(*mqlOpenaiProjectServiceAccount).cacheProjectId = r.Id.Data
 		res = append(res, mqlSA)
 	}
 	if err := iter.Err(); err != nil {
@@ -321,6 +336,22 @@ func resolveProject(runtime *plugin.Runtime, projectID string) (*mqlOpenaiProjec
 	return nil, nil
 }
 
+// ownerProjectAccess reads whether a key's owner still has access to the
+// key's project. Any value other than active or inactive, including an absent
+// one, is reported as unknown rather than guessed.
+func ownerProjectAccess(access openai.ProjectAPIKeyOwnerProjectAccess) *bool {
+	var v bool
+	switch access {
+	case openai.ProjectAPIKeyOwnerProjectAccessActive:
+		v = true
+	case openai.ProjectAPIKeyOwnerProjectAccessInactive:
+		v = false
+	default:
+		return nil
+	}
+	return &v
+}
+
 type mqlOpenaiProjectApiKeyInternal struct {
 	cacheOwnerId   string
 	cacheProjectId string
@@ -345,17 +376,38 @@ func (r *mqlOpenaiProjectApiKey) owner() (*mqlOpenaiOrganizationUser, error) {
 }
 
 func (r *mqlOpenaiProjectApiKey) serviceAccount() (*mqlOpenaiProjectServiceAccount, error) {
-	if r.OwnerType.Data != "service_account" || r.cacheOwnerId == "" || r.cacheProjectId == "" {
+	if r.OwnerType.Data != "service_account" {
 		r.ServiceAccount.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
+	sa, err := findProjectServiceAccount(r.MqlRuntime, r.cacheProjectId, r.cacheOwnerId)
+	if err != nil {
+		return nil, err
+	}
+	if sa == nil {
+		r.ServiceAccount.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return sa, nil
+}
 
-	project, err := resolveProject(r.MqlRuntime, r.cacheProjectId)
+type mqlOpenaiProjectServiceAccountInternal struct {
+	cacheProjectId string
+}
+
+// findProjectServiceAccount finds a service account in its project's service
+// account list, so a reference costs no call per referring object. A project
+// or service account that no longer exists is reported as (nil, nil) for the
+// caller to null.
+func findProjectServiceAccount(runtime *plugin.Runtime, projectID, serviceAccountID string) (*mqlOpenaiProjectServiceAccount, error) {
+	if projectID == "" || serviceAccountID == "" {
+		return nil, nil
+	}
+	project, err := resolveProject(runtime, projectID)
 	if err != nil {
 		return nil, err
 	}
 	if project == nil {
-		r.ServiceAccount.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
 	accounts := project.GetServiceAccounts()
@@ -364,13 +416,9 @@ func (r *mqlOpenaiProjectApiKey) serviceAccount() (*mqlOpenaiProjectServiceAccou
 	}
 	for i := range accounts.Data {
 		sa, ok := accounts.Data[i].(*mqlOpenaiProjectServiceAccount)
-		if !ok {
-			continue
-		}
-		if sa.Id.Data == r.cacheOwnerId {
+		if ok && sa.Id.Data == serviceAccountID {
 			return sa, nil
 		}
 	}
-	r.ServiceAccount.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
 }

@@ -16,6 +16,7 @@ alias os.base.file = file
 alias os.base.packages = packages
 alias os.base.service = service
 alias os.base.services = services
+alias os.unix.ssh = ssh
 alias os.unix.sshd = sshd
 alias os.base.agentinstructions = agentinstructions
 alias os.base.agentskills = agentskills
@@ -74,6 +75,7 @@ alias os.base.processes = processes
 alias os.base.runningBinaries = runningBinaries
 alias os.base.python = python
 alias os.base.qualia = qualia
+alias os.base.rmm = rmm
 alias os.base.roo = roo
 alias os.base.squid = squid
 alias os.base.tomcat = tomcat
@@ -81,6 +83,7 @@ alias os.base.trae = trae
 alias os.base.vscode = vscode
 alias os.base.vulnmgmt = vulnmgmt
 alias os.base.warp = warp
+alias os.base.websites = websites
 alias os.base.windsurf = windsurf
 alias os.base.winget = winget
 alias os.base.yum = yum
@@ -91,6 +94,9 @@ alias os.unix.crontab = crontab
 alias os.unix.exim = exim
 alias os.unix.inetd = inetd
 alias os.unix.jail = jail
+alias os.unix.ipfilter = ipfilter
+alias os.unix.geli = geli
+alias os.unix.ipfw = ipfw
 alias os.unix.jails = jails
 alias os.unix.kernel = kernel
 alias os.unix.loginconf = loginconf
@@ -150,6 +156,9 @@ alias os.any.inetd = inetd
 alias os.any.ip6tables = ip6tables
 alias os.any.iptables = iptables
 alias os.any.jail = jail
+alias os.any.ipfilter = ipfilter
+alias os.any.geli = geli
+alias os.any.ipfw = ipfw
 alias os.any.jails = jails
 alias os.any.kernel = kernel
 alias os.any.launchd = launchd
@@ -181,6 +190,7 @@ alias os.any.selinux = selinux
 alias os.any.shadow = shadow
 alias os.any.snmpd = snmpd
 alias os.any.sriov = sriov
+alias os.any.ssh = ssh
 alias os.any.sshd = sshd
 alias os.any.sudo = sudo
 alias os.any.sudoers = sudoers
@@ -901,15 +911,25 @@ os.any @root {
 // Operating system root certificate trust store
 //
 // X.509 root certificates that the asset's operating system trusts for TLS
-// validation, derived from the platform-appropriate trust-store files (e.g.
-// `/etc/ssl/certs/ca-certificates.crt` on Debian,
-// `/etc/pki/tls/certs/ca-bundle.crt` on RHEL, the macOS SecTrust store, the
-// Windows Root certificate store). Reads each trust-store file and exposes
-// the parsed `network.certificate` list so audits can pin specific issuers,
-// detect untrusted local additions, or count the trust-store size.
+// validation, read from the platform's trust store: the bundle file on Linux,
+// BSD, macOS, Solaris and AIX (for example `/etc/ssl/certs/ca-certificates.crt`
+// on Debian, `/etc/pki/tls/certs/ca-bundle.crt` on RHEL, `/etc/ssl/cert.pem`
+// on macOS) and the `LocalMachine\Root` certificate store on Windows. Exposes
+// the parsed certificate list so audits can pin specific issuers, detect
+// untrusted local additions, or count the trust-store size.
+//
+// On Windows the list is the local Root store, which includes the roots added
+// by Group Policy and those already downloaded through the Automatic Root
+// Certificates Update. Windows fetches further trusted roots on demand when a
+// chain needs one, so a CA missing from this list may still be trusted. On
+// macOS `/etc/ssl/cert.pem` is the bundle OpenSSL-based tools read; the
+// keychain roots macOS applications validate against are not included.
 os.rootCertificates {
   []certificate(content)
   // List of files that define these certificates
+  //
+  // Empty on Windows, where the roots are read from the certificate store
+  // rather than a file.
   files []file
   content(files) []string
   // Number of certificates in the trust-store files that could not be parsed
@@ -1543,6 +1563,9 @@ package @defaults("name version") {
   //             (FreeBSD, DragonFly BSD)
   //   macOS     the application bundle path
   //   Windows   the install location from the uninstall registry
+  //   googet    the files googet recorded as installed for the package,
+  //             without directories; none for packages that install
+  //             through a script, such as the Compute Engine drivers
   //
   // Empty on package managers with no such record, among them flatpak, snap,
   // homebrew, nix, gentoo, and the NetBSD and OpenBSD package tools.
@@ -1614,6 +1637,90 @@ package @defaults("name version") {
 
   // macOS application details; null for anything that is not a macOS application
   macos() package.macos
+
+  // Windows install identity; null for anything that is not a Windows application from the Uninstall registry
+  windows() package.windows
+  // Whether the operating system vendor provides this package
+  //
+  // True for software the OS vendor ships: an application that comes with
+  // macOS or Windows, and any package from the distribution's own
+  // repositories, whether it came with the image or was installed later.
+  // False for third-party software: a vendor's repository such as nginx.org or
+  // download.docker.com, an app store, Homebrew, or a file installed by hand.
+  //
+  // Decided by the signing key the operating system itself installed, not by
+  // the package name: Debian's nginx is true, nginx.org's nginx on the same
+  // host is false. On rpm the package's signature is checked against the keys
+  // the distribution's own key package installs. On dpkg the installed version
+  // is matched against the apt indexes, and the index's release file must be
+  // signed by the distribution's archive keyring. On apk the installed build
+  // is matched against the repository indexes apk downloaded, and the index
+  // must be signed by a key the distribution's key package installed
+  // (alpine-keys, wolfi-keys). On pacman the installed version is matched
+  // against the sync databases, and the package must be signed by a key from
+  // the distribution's keyring package (archlinux-keyring). On macOS the
+  // application must be signed with Apple's OS signing identity or live on the
+  // sealed system volume. On Windows an AppX package must be a system component,
+  // provisioned in the Windows image (Calculator, Photos, Edge), or a
+  // Microsoft framework; Edge and WebView2 count when Edge Update records
+  // Windows as their source.
+  //
+  // Null when nothing on the system answers: a dpkg system with no apt
+  // indexes (most container images), an outdated dpkg package whose name a
+  // third-party index also lists, any other program from the Windows
+  // Uninstall registry, an apk or pacman system with no repository indexes
+  // (most container images), an outdated apk or pacman package whose name a
+  // third-party repository also lists, a distribution whose key package is
+  // not known, and package managers without such a record (snap, flatpak).
+  osProvided() bool
+
+  // Where the installed build came from
+  //
+  // How the package reached the system, and from which repository or store.
+  // `channel` is the filterable part: everything from an app store, every
+  // vendor repository, everything installed from a file.
+  source() package.source
+}
+
+// Where an installed package came from
+//
+// The channel a package arrived through and the repository, store or
+// installer that delivered it. `channel` is one of "os" (provided by the
+// operating system vendor), "vendor-repository", "app-store", "homebrew",
+// "installer", "direct", "snap", "flatpak", "chocolatey", "winget", or
+// "unknown".
+private package.source @defaults("channel name") {
+  // How the package reached the system, e.g. "app-store", "homebrew", "direct"
+  //
+  // "os" for software the operating system vendor provides. "vendor-repository"
+  // for an apt, dnf, apk or pacman repository someone added, such as nginx.org.
+  // "app-store" for the Mac App Store and the Microsoft Store. "homebrew" for a
+  // formula or cask. "installer" for a vendor installer package: a macOS .pkg,
+  // a Windows MSI or setup program. "direct" for software copied in or
+  // installed from a file: an application dragged from a disk image, a .deb,
+  // .rpm or .apk installed by hand, an Arch package built locally or from the
+  // AUR. "snap", "flatpak", "chocolatey" and "winget" for
+  // those package managers. "unknown" when no record on the system answers.
+  channel string
+  // Repository, store, cask or installer that delivered the package
+  //
+  // The name the system itself records: the apt release's Origin ("Debian",
+  // "nginx", "Docker"), the dnf repository id ("baseos", "docker-ce-stable"),
+  // the apk repository's tag ("testing") or address without scheme, the pacman
+  // repository ("core", "extra"),
+  // "mac-app-store", "microsoft-store", the Homebrew formula or cask, or the
+  // installer package identifier, the winget package identifier ("7zip.7zip"),
+  // or the Chocolatey package id ("git.install"). Empty when the channel has
+  // none.
+  name string
+  // Address of the repository, without credentials
+  //
+  // Scheme, host and path of the apt, dnf, apk or pacman repository, or the
+  // Chocolatey feed, the package came from, e.g.
+  // "http://nginx.org/packages/debian". User names, passwords, tokens and query
+  // strings are removed. Empty for channels that are not a repository, and for a
+  // Chocolatey package whose feed is not recorded.
+  url string
 }
 
 // macOS application details of a package
@@ -1626,6 +1733,30 @@ private package.macos @defaults("bundleId teamId appStore") {
   teamId string
   // Whether the Mac App Store installs and updates the application
   appStore bool
+}
+
+// Windows install identity of a package
+private package.windows @defaults("productCode upgradeCode appId installer") {
+  // MSI ProductCode, e.g. "23170F69-40C1-2702-2603-000001000000"
+  //
+  // Upper case GUID without braces. Empty when the entry is not an MSI.
+  productCode string
+  // MSI UpgradeCode or Burn bundle BundleUpgradeCode, e.g. "F608407A-6091-42E0-A1BA-B8FFFC21199B"
+  //
+  // Upper case GUID without braces. Stays the same across releases of a product line. Empty when the installer does not report one.
+  upgradeCode string
+  // BundleUpgradeCode of a WiX Burn bundle folded into this MSI entry
+  //
+  // Upper case GUID without braces. Set only when the bundle and the MSI describe one install, for example a .NET runtime. Empty otherwise.
+  bundleUpgradeCode string
+  // Uninstall key name of an entry that is not an MSI or Burn bundle, e.g. "Notepad3"
+  //
+  // Inno Setup's "_is1" suffix is removed and a GUID is written in upper case without braces. Empty for MSI and Burn entries.
+  appId string
+  // Installer technology that wrote the entry
+  //
+  // One of msi, burn, inno, installshield, squirrel, chromium or unknown.
+  installer string
 }
 
 // File recorded for a package
@@ -1983,6 +2114,83 @@ private sshd.config.matchBlock @defaults("criteria") @context("file.context") {
   permitRootLogin(params) []string
 }
 
+// OpenSSH client namespace
+//
+// Namespace hosting `ssh.config` and `ssh.knownHosts`, the OpenSSH client's
+// configuration and the host keys it trusts.
+ssh {}
+
+// OpenSSH client configuration
+//
+// Host and Match blocks of an OpenSSH client configuration (ssh_config),
+// with the files it includes. The default file is /etc/ssh/ssh_config; pass a
+// path for a user's configuration, for example
+// `ssh.config("/home/alice/.ssh/config")`. Relative Include paths resolve
+// against the configuration's directory, as ssh resolves them. `blocks` lists
+// the Host and Match blocks in the order ssh reads them, where the first value
+// set for a setting wins, so settings such as `StrictHostKeyChecking`,
+// `ForwardAgent` or `ProxyCommand` can be checked per host. `hosts` lists the
+// host names the Host blocks name.
+ssh.config @defaults("file.path hosts") {
+  init(path? string)
+  // File of this SSH client configuration
+  file() file
+  // Files making up this configuration: the file and the ones it includes
+  files(file) []file
+  // Settings outside any Host or Match block, keyed by lowercase keyword
+  params(file) map[string]string
+  // Host and Match blocks, in the order ssh reads them
+  blocks(file) []ssh.config.block
+  // Host names the Host blocks name, without wildcard or negated patterns
+  hosts(file) []string
+}
+
+// Host or Match block of an SSH client configuration
+private ssh.config.block @defaults("kind criteria") @context("file.context") {
+  // Block keyword: Host or Match
+  kind string
+  // The block's criteria as written (e.g., "bastion *.internal", "host prod exec true")
+  criteria string
+  // Host patterns of a Host block (e.g., "bastion", "*.internal", "!jump")
+  patterns []string
+  // Settings in this block, keyed by lowercase keyword; ssh uses the first value it reads
+  params map[string]string
+}
+
+// Known SSH hosts
+//
+// Host keys an OpenSSH client trusts, read from a known_hosts file. The
+// default file is /etc/ssh/ssh_known_hosts; pass a user's file, for example
+// `ssh.knownHosts("/home/alice/.ssh/known_hosts")`. Each entry lists the
+// hosts it applies to (empty when they are hashed), the key type and key, and
+// whether it marks a certificate authority or a revoked key. Lines that are
+// not entries are skipped and counted in `unreadableLines`.
+ssh.knownHosts @defaults("file.path") {
+  init(path? string)
+  // File of this known hosts list
+  file() file
+  // Entries in file order
+  entries(file) []ssh.knownHosts.entry
+  // Number of lines that could not be read as entries
+  unreadableLines(file) int
+}
+
+// Entry of a known_hosts file
+private ssh.knownHosts.entry @defaults("hosts keyType") @context("file.context") {
+  // Hosts as written: names, addresses, patterns, or `[host]:port`; empty when hashed
+  hosts []string
+  // Whether the host names are hashed (HashKnownHosts) and can't be read back
+  hashed bool
+  // Marker of the entry: cert-authority, revoked, or empty
+  marker string
+  // Key type (e.g., ssh-ed25519, ecdsa-sha2-nistp256, ssh-rsa)
+  keyType string
+  // Public key, base64 encoded
+  key string
+  // Comment after the key
+  comment string
+}
+
 // inetd super-server namespace
 //
 // Namespace hosting `inetd.config`, the entry point for examining which
@@ -2248,6 +2456,15 @@ auditd.rules {
   // applies rules in order and ignores changes after `-e 2`, so any `-e 2`
   // makes it true. False when there is no -e control.
   immutable(path) bool
+  // Whether a task rule stops all syscall auditing
+  //
+  // True when the first task-list rule to match every process is
+  // `-a never,task` with no filter other than a key, as SUSE's default
+  // /etc/audit/rules.d/audit.rules ships it. Every process then starts
+  // without syscall auditing, so no syscall rule and no file watch produces
+  // events, whatever `syscalls` and `watches` list. False when an earlier
+  // `-a always,task` rule with a filter enables auditing for some processes.
+  disablesSyscallAuditing(path) bool
 }
 
 // Kernel audit rules in effect
@@ -2282,6 +2499,14 @@ auditd.loadedRules {
   // trailing slash and permissions become a set, so `-p aw` and `-p wa`
   // compare equal.
   watches() []auditd.rule.watch
+  // Whether a loaded task rule stops all syscall auditing
+  //
+  // True when the first task-list rule to match every process is
+  // `-a never,task` with no filter other than a key. Every process then
+  // starts without syscall auditing, so no syscall rule and no file watch
+  // produces events. False when an earlier `-a always,task` rule with a
+  // filter enables auditing for some processes.
+  disablesSyscallAuditing() bool
 }
 
 // auditd (Linux Audit Daemon) rule
@@ -2327,12 +2552,21 @@ private auditd.rule.watch @defaults("path permissions") {
   // Access types that trigger the watch, a set ordered r, w, x, a
   //
   // From -p or -F perm=. A -w rule without -p watches all four, as auditctl
-  // does.
+  // does. A syscall rule on a path or directory without -F perm= and without
+  // -S audits every syscall on it, and reads as all four.
   permissions []string
   // Key tagging records this rule produces (from -k or -F key=)
   keyname string
   // Syntax the watch was written in: "watch" for -w, "path" or "dir" for a syscall rule with -F path= or -F dir=
   type string
+  // CPU architecture the watch is restricted to
+  //
+  // "b64" or "b32" from the `-F arch=` filter of a syscall rule, read as
+  // `auditd.rule.syscall` reads it. Empty for a -w rule and for a syscall
+  // rule without an architecture filter, which apply to all architectures.
+  // A watch restricted to b32 does not see the 64-bit syscalls of a 64-bit
+  // system.
+  arch string
 }
 
 // auditd (Linux Audit Daemon) rule for a syscall
@@ -2366,11 +2600,12 @@ private auditd.rule.syscall @defaults("action list") {
   keyname string
   // CPU architecture this rule is restricted to
   //
-  // The value of the `-F arch=` filter, normally `b64` or `b32`. An
+  // The value of the `-F arch=` filter as `b64` or `b32`. A machine name
+  // (`x86_64`, `aarch64`, `i686`) reads by its word size, and an
   // architecture number, which an auditctl without that architecture's
-  // syscall table lists (`arch=0x40000028`), reads `b64` or `b32` by its
-  // 64-bit flag. Empty when the rule has no architecture filter and therefore
-  // applies to all architectures.
+  // syscall table lists (`arch=0x40000028`), by its 64-bit flag. Any other
+  // value is kept as written. Empty when the rule has no architecture filter
+  // and therefore applies to all architectures.
   arch string
   // Minimum audit UID this rule is restricted to
   //
@@ -3556,6 +3791,14 @@ private iis.binding @defaults("protocol bindingInformation port") {
   certificateHash string
   // Certificate store the bound certificate is held in, for example "My"
   certificateStoreName string
+  // Certificate bound to an HTTPS binding
+  //
+  // The certificate whose thumbprint is certificateHash, read from the
+  // machine's certificateStoreName store. Null for a binding with no
+  // certificate, one that takes its certificate from the central certificate
+  // store, or one whose certificate is no longer in the store, as happens
+  // when it is deleted or renewed without the binding being updated.
+  certificate() network.certificate
   // SSL binding flags
   //
   // A bit field. 1 selects the certificate by hostname (SNI) and 2 uses the
@@ -6955,6 +7198,8 @@ cassandra {
 // reads as the server default rather than as empty. That matters most where
 // the default is permissive: `authenticator` and `authorizer` both default to
 // their AllowAll variants, which authenticate nobody and authorize everybody.
+// With no file at all every field is null, so a host without Cassandra does
+// not read as a node running on those defaults.
 //
 // Option names follow Cassandra 4.1 and later, which renamed most of
 // cassandra.yaml. Settings that name an implementation class are read in both
@@ -7130,6 +7375,12 @@ cassandra.conf {
 
   // user_defined_functions_enabled option, allowing user code to run in the server
   userDefinedFunctionsEnabled(params) bool
+  // scripted_user_defined_functions_enabled option, allowing JavaScript UDFs
+  //
+  // Cassandra 4.0 names it enable_scripted_user_defined_functions, which is
+  // read when the 4.1 name is absent. Cassandra 5.0 removed scripted UDFs
+  // and refuses to start when this option is true.
+  scriptedUserDefinedFunctionsEnabled(params) bool
   // materialized_views_enabled option
   materializedViewsEnabled(params) bool
   // sasi_indexes_enabled option
@@ -7196,7 +7447,11 @@ cassandra.env @defaults("localJmx jmxPort jmxAuthenticate") {
   // JVM system properties the script appends to JVM_OPTS
   //
   // Keyed without the -D prefix, with $VAR references expanded and only the
-  // live branch of the JMX conditional included.
+  // live branch of the JMX conditional included. CASSANDRA_HOME and
+  // CASSANDRA_CONF, which the launcher sets before it reads the script,
+  // expand to the install's directories: the directory holding the script
+  // for CASSANDRA_CONF, and for CASSANDRA_HOME the parent of a tarball's
+  // conf directory or the package's home (/usr/share/cassandra).
   properties(file) map[string]string
 
   // Whether JMX is reachable from localhost only
@@ -7241,12 +7496,18 @@ cassandra.rackdc @defaults("dc rack") {
   // Properties file
   file() file
   // All properties as written in the file
+  //
+  // Read the way java.util.Properties reads them, so a value keeps its
+  // trailing whitespace.
   params(file) map[string]string
   // dc property, the data center name this node reports
   dc(params) string
   // rack property, the rack name this node reports
   rack(params) string
   // prefer_local property, routing traffic over the private address within a data center
+  //
+  // True for "true" in any case, as Cassandra reads it. Cassandra does not
+  // trim this value, so "true" followed by whitespace is false.
   preferLocal(params) bool
   // dc_suffix property, appended to the data center name the snitch derives
   dcSuffix(params) string
@@ -8359,6 +8620,30 @@ docker {
   networks() []docker.network
   // All volumes stored on the Docker host, named and anonymous
   volumes() []docker.volume
+  // Engine serving the Docker API: Docker, or Podman through its Docker-compatible API
+  engine() docker.engine
+}
+
+// Engine serving the Docker API
+//
+// The daemon that answers the Docker API on this host. Podman serves the same
+// API, so `name` tells the two apart, for example
+// `docker.engine.name == "Podman"`.
+private docker.engine @defaults("name version") {
+  // Engine name: Docker or Podman
+  name string
+  // Engine version (e.g., 27.3.1)
+  version string
+  // Highest Docker API version the engine supports (e.g., 1.47)
+  apiVersion string
+  // Operating system the engine runs on (e.g., linux)
+  os string
+  // Processor architecture the engine runs on (e.g., amd64)
+  arch string
+  // Host name of the machine the engine runs on
+  hostname() string
+  // Operating system of the machine the engine runs on (e.g., Ubuntu 24.04.1 LTS, Docker Desktop)
+  operatingSystem() string
 }
 
 // Dockerfile parser
@@ -8625,6 +8910,9 @@ private docker.file.from @defaults("name image tag") @context("file.context") {
 // build-time credential handling.
 private docker.file.run @defaults("script") @context("file.context") {
   // Raw command text of the RUN instruction
+  //
+  // For shell form, the command line. For exec form, the JSON array as
+  // written, such as `["nginx", "-g", "daemon off;"]`.
   script string
   // `--mount=...` flags applied to this RUN
   //
@@ -8959,7 +9247,12 @@ docker.image {
 // `docker.containers.none(mounts.any(hostPath == "/var/run/docker.sock"))`
 // finds containers that control the Docker daemon. Filter by state, for
 // example `docker.containers.where(state == "running")`.
+//
+// On a scan of a container, `docker.container` with no argument is the
+// container being scanned, as its engine reports it; `docker.container("web")`
+// looks one up by ID, ID prefix, or name.
 docker.container @defaults("names.first status"){
+  init(id string)
   // The running container as its own asset
   //
   // A container is a separate asset, not a part of this host, so its operating
@@ -8989,6 +9282,8 @@ docker.container @defaults("names.first status"){
   status string
   // Container labels, as key/value pairs
   labels map[string]string
+  // Time the container was created
+  createdAt() time
   // Host-dependent runtime configuration
   //
   // The daemon-side `HostConfig` from container inspection, covering privilege
@@ -11409,6 +11704,89 @@ private pf.table @defaults("name") {
   addresses() []string
 }
 
+// IP Filter packet filter
+//
+// The IP Filter firewall of Oracle Solaris 10 and 11 and illumos, run as the
+// svc:/network/ipfilter:default service and controlled with ipf and
+// ipfstat. Check `enabled` to confirm the service is online, then audit the
+// active `rules`, for example that inbound traffic is blocked by default.
+// `file` is the configuration the service loads at boot. Oracle Solaris
+// 11.4 deprecates IP Filter in favor of PF (see the `pf` resource). Reading
+// the active rules needs root; without it, `rules` fails with a permission
+// error. Not applicable on other platforms.
+ipfilter @defaults("enabled") {
+  // Whether the svc:/network/ipfilter:default service is online
+  enabled() bool
+  // Active rules, inbound and outbound, as `ipfstat -io` prints them
+  //
+  // One rule per entry, outbound rules first. Empty when no rules are
+  // loaded, and on a host without ipfstat.
+  rules() []string
+  // Configuration file IP Filter loads at boot, /etc/ipf/ipf.conf
+  //
+  // The active rules can differ from this file until it is reloaded.
+  file() file
+}
+
+// IPFW packet filter
+//
+// The ipfw firewall built into FreeBSD. Check `enabled` to confirm ipfw is
+// filtering, then audit the loaded `rules` in evaluation order and
+// `defaultAccept`, which decides what the final rule 65535 does with a packet
+// no other rule matched. Reading the rules needs root.
+ipfw @defaults("enabled") {
+  // Whether ipfw is enabled
+  //
+  // The net.inet.ip.fw.enable sysctl. False while the ipfw kernel module is
+  // not loaded.
+  enabled() bool
+  // Rules of the loaded ruleset, in evaluation order
+  //
+  // One rule per entry as `ipfw list` prints it, starting with the rule
+  // number, for example "00100 allow ip from any to any via lo0". Empty
+  // while the ipfw kernel module is not loaded.
+  rules() []string
+  // Whether the default rule accepts packets
+  //
+  // The net.inet.ip.fw.default_to_accept sysctl: true when rule 65535 is
+  // `allow ip from any to any`, false when it is `deny ip from any to any`,
+  // the default. False while the ipfw kernel module is not loaded.
+  defaultAccept() bool
+}
+
+// GELI disk encryption
+//
+// The GELI-encrypted providers attached on a FreeBSD host, as `geli list`
+// reports them. For example `geli.providers.all(keyLength >= 256)` asserts
+// that every attached provider uses a 256-bit key, and
+// `geli.providers.none(state == "SUSPENDED")` that none is suspended.
+// Providers that exist on disk but are not attached are not listed. On some
+// systems `geli list` needs root.
+geli {
+  // Attached GELI providers
+  //
+  // Empty when the GELI kernel class (geom_eli) is not loaded.
+  providers() []geli.provider
+}
+
+// Attached GELI provider
+private geli.provider @defaults("name encryptionAlgorithm keyLength") {
+  // Name of the decrypted provider, for example ada0p3.eli
+  name string
+  // Underlying encrypted provider, for example ada0p3
+  device string
+  // Encryption algorithm, for example AES-XTS
+  encryptionAlgorithm string
+  // Encryption key length in bits
+  keyLength int
+  // Data authentication algorithm, for example HMAC/SHA256
+  //
+  // Empty when the provider was initialized without data authentication.
+  authenticationAlgorithm string
+  // State: ACTIVE, or SUSPENDED when the keys have been removed from memory
+  state string
+}
+
 // fstab persistent mount table
 //
 // Filesystem mount table (/etc/fstab) that defines which devices are
@@ -11977,6 +12355,93 @@ ports {
   listening() []port
 }
 
+// Websites this server hosts
+//
+// The sites the web servers on this host are configured to serve, one
+// `website` per host name on each listener, whatever software serves it:
+// nginx, Apache HTTP Server, or IIS. Each web server is read only when it is
+// installed, and a site is listed whether or not its server is running. A web
+// server whose configuration cannot be read is left out, and the sites of the
+// others are still listed. Configuration audits of each web server stay on
+// `nginx.conf`, `apache2.conf`, and `iis`.
+websites {
+  []website
+}
+
+// Host name a web server answers for on one listener
+//
+// One site as its web server is configured to serve it: the `name` it
+// answers for on the `address` and `port` of one listener, and the
+// `certificates` it presents when that listener speaks TLS. A server block
+// or virtual host with several names is one entry per name. A name that more
+// than one web server declares on the same listener is one entry, with each
+// of them in `sources`.
+private website @defaults("name port tls") {
+  // Host name the site answers for, as configured
+  //
+  // Lowercase, and can be a wildcard such as `*.example.com` or, for nginx, a
+  // regular expression starting with `~`. Empty when the configuration names
+  // none: an IIS binding without a host name, an nginx server block named `_`,
+  // or an Apache virtual host without ServerName or ServerAlias whose main
+  // configuration sets no ServerName either.
+  name string
+  // Local address the listener accepts connections on
+  //
+  // `*` for every address, as with `listen 443`, `<VirtualHost *:443>`, or an
+  // IIS binding on all unassigned addresses. Otherwise an IP address, or a
+  // host name when the configuration gives one.
+  address string
+  // TCP port the listener accepts connections on
+  port int
+  // Whether the listener speaks TLS
+  tls bool
+  // Web servers whose configuration declares the site
+  //
+  // One or more of `nginx`, `apache2`, and `iis`.
+  sources []string
+  // Configuration file that declares the site
+  //
+  // The file holding the nginx server block or the Apache virtual host, the
+  // main Apache configuration file for a site the main server answers, or
+  // applicationHost.config for IIS.
+  file() file
+  // Certificates the site presents
+  //
+  // The leaf certificate of each certificate the configuration names for the
+  // site, without the intermediates a chain file holds after it, so the
+  // fingerprints identify this site rather than its issuer. Empty when the
+  // listener does not speak TLS. A certificate file that exists but cannot be
+  // read, for example by a scan without root, is an error.
+  certificates() []network.certificate
+  // Process listening on the port
+  //
+  // Null when no process listens on it, for example while the web server is
+  // stopped, or on a scan that cannot list sockets, such as one of a container
+  // image. For IIS this is the System process, which holds the listeners of
+  // http.sys.
+  process() process
+  // Directory the site serves files from
+  //
+  // nginx's root for `location /` or the server block, Apache's DocumentRoot,
+  // or the physical path of the IIS site's root application. Empty when the
+  // configuration sets none.
+  documentRoot string
+  // Upstream that requests for `/` are forwarded to
+  //
+  // The proxy_pass of nginx's `location /` or Apache's `ProxyPass /`, as
+  // written, which can name an nginx upstream group or an Apache balancer.
+  // Set when this server is the edge in front of another server rather than
+  // the origin of the content. Empty when the site serves `/` itself.
+  proxyTarget string
+  // Whether the site answers for names no other site claims on its listener
+  //
+  // For nginx, the server block marked default_server on the listener, or
+  // else the first one on it. For Apache, the first virtual host on the
+  // address and port, or the main server on a port no virtual host claims.
+  // For IIS, a binding without a host name.
+  isDefault bool
+}
+
 // Windows audit policies
 //
 // Deprecated in favor of windows.auditPolicy, which reports subcategory
@@ -12368,10 +12833,12 @@ private rsyslog.action @defaults("type target sourceFile") {
   type string
   // Destination of the action
   //
-  // For omfile a filesystem path; for omfwd a `host` or `host:port`; for
-  // omusrmsg a comma-separated user list (or `*` for wall); for omhttp /
-  // omkafka the relevant URL or broker list. Legacy prefixes such as `@@`,
-  // `-`, `|`, and `:omrelp:` are removed.
+  // For omfile a filesystem path; for omfwd and omrelp the host name or
+  // address without the port, which is in `port` (`@@192.0.2.10:6514` and
+  // `action(type="omfwd" target="192.0.2.10" port="6514")` both give
+  // `192.0.2.10`); for omusrmsg a comma-separated user list (or `*` for
+  // wall); for omhttp / omkafka the relevant URL or broker list. Legacy
+  // prefixes such as `@@`, `-`, `|`, and `:omrelp:` are removed.
   target string
   // Transport protocol for network actions: `"tcp"`, `"udp"`, or empty
   protocol string
@@ -15770,34 +16237,87 @@ macos {
 // macOS hardware overview
 //
 // Hardware and firmware details reported by `system_profiler`: chip
-// type, model identifiers, installed memory, serial number, and
+// type, model identifier, product name, part number, installed memory, serial number, and
 // Activation Lock status. Useful for asset inventory and for
 // distinguishing Apple Silicon from Intel Macs in conditional audits.
-macos.hardware @defaults("machineName chipType physicalMemory serialNumber") {
+macos.hardware @defaults("machineName chipType physicalMemoryBytes serialNumber") {
   // Activation Lock security feature status
   activationLockStatus string
   // Boot ROM (firmware) version identifier
   bootRomVersion string
   // Processor chip type (e.g., "Apple M1", "Apple M2", "Intel")
   chipType string
-  // Specific model identifier (e.g., "MacBookPro18,3")
+  // Full product name of the model
+  //
+  // The name Apple sells the model under, with size, chip, and release year where
+  // they tell models apart, for example "MacBook Pro (14-inch, M4 Pro, Nov 2024)" for
+  // `Mac16,8`. A model identifier missing from the name table is returned unchanged.
+  fullDisplayName() string
+  // Model identifier (e.g., "MacBookPro18,3")
   machineModel string
-  // User-friendly hardware name (e.g., "MacBook Pro")
+  // Product line (e.g., "MacBook Pro")
+  //
+  // The product family only, without size, chip, or year. See fullDisplayName for the full product name.
   machineName string
-  // Apple's model number for the device (e.g., "A2442")
+  // Order part number for the configuration sold (e.g., "MX2J3LL/A")
+  //
+  // Apple's part number, ending in a region suffix such as "LL/A". Build-to-order configurations start with "Z". This is not the regulatory model number printed on the case (e.g., "A2442").
   modelNumber string
+  // Processor core counts as reported by system_profiler
+  //
+  // Deprecated in favor of cores, performanceCores, and efficiencyCores, which can be
+  // compared as numbers. On Apple Silicon this is a string such as "proc 16:12:4"
+  // (total, performance, and efficiency cores); Intel Macs and virtual machines
+  // report only the total.
+  numberProcessors @maturity("deprecated") string
   // Total number of processor cores
-  numberProcessors string
+  cores int
+  // Number of performance cores (0 on Intel Macs and virtual machines)
+  performanceCores int
+  // Number of efficiency cores (0 on Intel Macs and virtual machines)
+  efficiencyCores int
   // Version of the OS bootloader
   osLoaderVersion string
   // Total RAM installed (e.g., "16 GB")
-  physicalMemory string
+  //
+  // Deprecated in favor of physicalMemoryBytes, which can be compared as a number.
+  physicalMemory @maturity("deprecated") string
+  // Total RAM installed, in bytes (0 if system_profiler reports an unknown format)
+  physicalMemoryBytes int
   // Universally unique identifier for the hardware platform
   platformUUID string
   // Unique Device Identifier for MDM provisioning
   provisioningUDID string
   // Apple's unique serial number for the device
   serialNumber string
+}
+
+// AppleCare and warranty coverage of this Mac
+//
+// The coverage macOS shows under System Settings > General > AppleCare &
+// Warranty, read from the copy macOS caches in each user's
+// `~/Library/Application Support/com.apple.NewDeviceOutreach` when that pane
+// loads. The cache is matched to this Mac by serial number (it also holds the
+// account's other Apple devices); with several users, the most recently
+// refreshed copy wins. Every field is null when no user has opened the pane.
+macos.coverage @defaults("appleCare label expires") {
+  // Whether the coverage is an AppleCare plan
+  //
+  // True for AppleCare and AppleCare+, false for the limited warranty or no coverage.
+  appleCare bool
+  // Coverage name as macOS shows it, for example "AppleCare+" or "Limited Warranty"
+  label string
+  // When the coverage ends
+  //
+  // Null when macOS shows no end date or one this resource cannot read: the
+  // cached text follows the user's language, and only English dates are read.
+  expires time
+  // The end of coverage as macOS words it, for example "Expires October 26, 2028"
+  expirationLabel string
+  // Whether the coverage includes theft and loss
+  theftAndLoss bool
+  // When macOS last refreshed this cached coverage
+  updated time
 }
 
 // macOS system profiler report for one data type
@@ -15922,6 +16442,87 @@ macos.filevault @defaults("enabled status") {
   hasInstitutionalRecoveryKey() bool
   // Users authorized to unlock the FileVault-encrypted startup disk at boot
   users() []string
+}
+
+// macOS storage volumes
+//
+// Every volume on the disks attached to a Mac, as `diskutil list` and
+// `diskutil info` report them: APFS volumes, HFS+, ExFAT, FAT and other
+// partitions, and disk images. Mounted APFS snapshots are not volumes and are
+// left out. Audit encryption per volume, for example
+// `macos.volumes.where(internal && userStorage && filesystemType == "apfs").all(fileVault)`
+// for internal APFS user volumes, or
+// `macos.volumes.where(internal == false && userStorage && filesystemType.in(["apfs", "hfs"])).all(fileVault)`
+// for external APFS and HFS+ volumes. The list is empty, not an error, when no
+// volume of a kind is attached.
+macos.volumes {
+  []macos.volume
+}
+
+// macOS storage volume
+//
+// One volume, selected by its `deviceIdentifier` (for example `disk3s5`):
+// its name, filesystem, APFS roles, whether its disk is internal, and its
+// encryption state.
+private macos.volume @defaults("deviceIdentifier name filesystemType internal fileVault") {
+  // Device identifier, for example disk3s5
+  deviceIdentifier string
+  // Volume name
+  name string
+  // Volume UUID
+  uuid string
+  // Mount point, empty when the volume is not mounted
+  //
+  // The APFS System volume of a sealed system is not mounted itself; its
+  // snapshot is mounted at `/`.
+  mountPoint string
+  // Filesystem type, for example apfs, hfs, msdos, exfat or ntfs
+  //
+  // Empty when macOS does not recognize the filesystem.
+  filesystemType string
+  // Filesystem name, for example APFS, HFS+, Journaled HFS+, ExFAT or MS-DOS FAT32
+  filesystem string
+  // Partition type of the partition holding the volume
+  //
+  // For example Apple_HFS, EFI, Microsoft Basic Data, Windows_NTFS or
+  // DOS_FAT_32. Empty for APFS volumes, which live in an APFS container, and
+  // for a filesystem that fills a whole disk.
+  partitionType string
+  // APFS volume roles, for example System, Data, Preboot, Recovery, VM or Update
+  //
+  // Empty for an APFS volume with no specific role and for volumes of other
+  // filesystems.
+  roles []string
+  // Whether the volume is on an internal disk
+  //
+  // False for external disks and attached disk images.
+  internal bool
+  // Bus the volume's disk is attached through, for example Apple Fabric, PCI-Express, USB, Thunderbolt or Disk Image
+  busProtocol string
+  // Whether macOS reserves the volume for its own use and hides it from `diskutil list`
+  osInternal bool
+  // Whether the volume can hold user data
+  //
+  // False for volumes macOS reserves for itself: those it marks internal to
+  // the OS, APFS volumes with a Preboot, Recovery, VM, Update, xART, Hardware
+  // or Installer role, and EFI and Apple_Boot partitions. True for every
+  // other volume, including the APFS System and Data volumes and volumes with
+  // no specific role. CIS macOS benchmarks require these volumes encrypted.
+  userStorage bool
+  // Whether the volume's contents are encrypted
+  //
+  // On Macs that encrypt internal storage at rest with a hardware key, this
+  // can be true while FileVault is off. Use `fileVault` to check that a
+  // password or recovery key protects the volume.
+  encrypted bool
+  // Whether the volume is encrypted with a key that a password or recovery key protects
+  //
+  // diskutil reports this as FileVault for the startup volume, for any other
+  // encrypted APFS volume, and for an encrypted CoreStorage volume. False when
+  // diskutil reports no FileVault state, as for an unencrypted HFS+ volume.
+  fileVault bool
+  // Whether the volume is encrypted and locked
+  locked bool
 }
 
 // macOS Gatekeeper application execution policy
@@ -16245,10 +16846,12 @@ private macos.preferences.user @defaults("user.name domain") {
 // macOS Software Update configuration and pending updates
 //
 // Automatic-update policy and the list of updates currently available
-// to install. Policy fields read from
-// `/Library/Preferences/com.apple.SoftwareUpdate.plist` (with
-// `/Library/Managed Preferences/` taking precedence when an MDM
-// configuration profile has been delivered). The `updates` list is
+// to install. Each policy field is resolved separately, highest
+// precedence first, from a Declarative Device Management software update
+// settings declaration, an MDM configuration profile
+// (`/Library/Managed Preferences/com.apple.SoftwareUpdate.plist`), and the
+// local preference (`/Library/Preferences/com.apple.SoftwareUpdate.plist`).
+// The `updates` list is
 // produced from `softwareupdate -l --no-scan` so it does not initiate
 // a network check.
 macos.softwareupdate @defaults("autoCheckEnabled autoInstallMacOSUpdates") {
@@ -21231,7 +21834,8 @@ windows.defender.networkProtectionSettings @defaults("enableNetworkProtection") 
   enableDnsSinkhole bool
   // Whether network protection blocks connections it would otherwise only warn about
   //
-  // Null when the Defender platform does not report this preference.
+  // The Group Policy value when one is configured, since Get-MpPreference does
+  // not report it. Null when neither reports a value.
   enableConvertWarnToBlock bool
 }
 
@@ -21592,6 +22196,97 @@ private mdm.intune @defaults("deviceId tenantId") {
   deviceId string
   // Microsoft Entra tenant the device is enrolled in
   tenantId string
+}
+
+// Remote monitoring and management agents
+//
+// Remote monitoring and management (RMM), remote access, patch management, and
+// client management agents recognized on this asset. products lists every
+// agent that was found, each carrying the packages, services, and processes
+// that make it up. installed and healthy answer the fleet-wide questions
+// directly, and the product ids let an audit allow only the approved tool, for
+// example `rmm.products.all(id == "ninjaone")` fails on an asset that also
+// runs any other recognized agent. Agents are recognized on Windows, Linux,
+// and macOS.
+//
+// Recognized agents. Select one by its `id`, for example
+// `rmm.products.where(id == "connectwise-screenconnect")`. An agent not listed
+// here is not reported, so installed reads false on an asset managed only by
+// an unlisted tool, and a platform without a mark is not checked for that
+// agent.
+//
+// | id | Product | Vendor | Category | Windows | Linux | macOS |
+// |---|---|---|---|:---:|:---:|:---:|
+// | `atera` | Atera Agent | Atera | rmm | ✓ | ✓ | ✓ |
+// | `connectwise-automate` | ConnectWise Automate Agent | ConnectWise | rmm | ✓ | ✓ | ✓ |
+// | `datto-rmm` | Datto RMM Agent | Datto | rmm | ✓ | ✓ | ✓ |
+// | `kaseya-vsa` | Kaseya VSA Agent | Kaseya | rmm | ✓ | ✓ | |
+// | `kaseya-vsa-x` | Kaseya VSA X Agent | Kaseya | rmm | ✓ | | ✓ |
+// | `n-able-n-central` | N-able N-central Agent | N-able | rmm | ✓ | | ✓ |
+// | `n-able-n-sight` | N-able N-sight RMM Agent | N-able | rmm | ✓ | ✓ | ✓ |
+// | `ninjaone` | NinjaOne Agent | NinjaOne | rmm | ✓ | ✓ | ✓ |
+// | `syncro` | Syncro Agent | Syncro | rmm | ✓ | ✓ | |
+// | `tactical-rmm` | Tactical RMM Agent | AmidaWare | rmm | ✓ | ✓ | ✓ |
+// | `connectwise-screenconnect` | ConnectWise ScreenConnect Client | ConnectWise | remoteAccess | ✓ | ✓ | ✓ |
+// | `automox` | Automox Agent | Automox | patchManagement | ✓ | ✓ | ✓ |
+// | `baramundi` | baramundi Management Agent | baramundi software | clientManagement | ✓ | | |
+// | `matrix42` | Matrix42 UEM Agent, and the Empirum Agent it replaced | Matrix42 | clientManagement | ✓ | | ✓ |
+// | `microsoft-configmgr` | Microsoft Configuration Manager Client (SCCM, MECM) | Microsoft | clientManagement | ✓ | | |
+// | `opsi` | opsi Client Agent | uib | clientManagement | ✓ | ✓ | ✓ |
+rmm @defaults("installed healthy") @maturity("preview") {
+  // Every recognized management agent found on this asset
+  products() []rmm.product
+  // Whether at least one recognized agent is installed
+  installed() bool
+  // Whether every installed agent is running, and enabled to start at boot where the platform reports it
+  healthy() bool
+}
+
+// Remote management agent
+//
+// A single agent recognized on this asset. The `id` field selects the
+// product, for example `rmm.products.where(id == "datto-rmm")`. installed,
+// running, and enabled report the agent's own components, and healthy
+// combines them for the platform the asset runs.
+private rmm.product @defaults("name vendor installed healthy") {
+  // Stable identifier for the product, for example datto-rmm
+  id string
+  // Product name
+  name string
+  // Vendor that publishes the product
+  vendor string
+  // Product category
+  //
+  // One of rmm, remoteAccess, patchManagement, or clientManagement.
+  category string
+  // Whether the agent is installed
+  installed bool
+  // Whether the agent is running
+  //
+  // Every service the agent needs is running, or, for an agent recognized
+  // by its process, a live process of the agent exists.
+  running bool
+  // Whether every service the agent needs is enabled to start at boot
+  //
+  // Null on platforms whose service manager does not report a distinct
+  // boot-start setting, which includes launchd on macOS, and for agents
+  // recognized by their process.
+  enabled bool
+  // Whether the agent is installed, running, and enabled where boot-start is reported
+  healthy bool
+  // Version of the agent, null when no matched package reports one
+  version string
+  // Signals that identified the agent
+  //
+  // Each entry names what matched: `package`, `path`, `service`, or
+  // `process`.
+  detectedBy []string
+  // Services that make up the agent
+  services() []service
+  // Packages that installed the agent
+  packages() []package
+  // Processes the agent is running, empty unless the agent is recognized by its process
+  processes() []process
 }
 
 // Windows Package Manager (winget)
@@ -22389,8 +23084,11 @@ private vscode.extension @defaults("editor name version") {
   // Package URL
   //
   // Package URL identifying the extension in the form
-  // pkg:vscode-extension/<publisher>/<name>@<version>, per
+  // pkg:vscode-extension/<publisher>/<name>@<version>?editor=<editor>, per
   // https://github.com/package-url/purl-spec/blob/main/docs/types/definitions/vscode-extension-definition.md
+  // The editor qualifier (e.g. vscode, cursor, windsurf) names the editor the
+  // extension is installed in, since VS Code forks install from their own
+  // marketplaces.
   purl() string
 }
 
@@ -28973,6 +29671,12 @@ private java.keystore.entry @defaults("alias isTrustedCertificate") {
 // Finds the `cacerts` file of each JDK or JRE on the asset and reads it,
 // so a check can ask what the machine's Java runtimes trust without
 // knowing where any of them is installed.
+//
+// On Windows the runtimes are found in the vendor directories under
+// `C:\Program Files` and `C:\Program Files (x86)` that the Java installers
+// use, such as `Java`, `Eclipse Adoptium`, `Microsoft`, `Amazon Corretto`,
+// `Zulu` and `BellSoft`. A runtime installed elsewhere, or per user under
+// `AppData`, is not found.
 java.truststores {
   []java.keystore(paths)
   // Paths of the trust stores that were found
@@ -29390,4 +30094,46 @@ aix.audit @defaults("running binMode streamMode") {
   classes() map[string][]string
   // Audit classes recorded per user (users stanza)
   users() map[string][]string
+}
+
+// AIX logical partition
+//
+// The logical partition (LPAR) this AIX system runs in, as `lparstat -i`
+// reports it: its name and number, whether its processors are shared or
+// dedicated and capped or uncapped, its entitled capacity, virtual
+// processors, simultaneous multithreading and online memory. Fields
+// lparstat does not report, such as the shared pool of a dedicated
+// partition, are null. Needs no root. AIX only.
+aix.lpar @defaults("partitionName type mode entitledCapacity") {
+  // Name of the partition as defined on the HMC (Partition Name)
+  partitionName() string
+  // Number of the partition (Partition Number)
+  partitionNumber() int
+  // Processor type of the partition (Type)
+  //
+  // Shared or Dedicated, followed by -SMT when simultaneous multithreading
+  // is on and the thread count when it is above 2, for example
+  // Shared-SMT-4 or Dedicated-SMT.
+  type() string
+  // Processor mode of the partition (Mode)
+  //
+  // Capped or Uncapped for shared partitions, Capped or Donating for
+  // dedicated ones.
+  mode() string
+  // Processing units the partition is entitled to (Entitled Capacity)
+  entitledCapacity() float
+  // Virtual processors online (Online Virtual CPUs)
+  onlineVirtualCpus() int
+  // Maximum virtual processors the partition can have (Maximum Virtual CPUs)
+  maxVirtualCpus() int
+  // Hardware threads per processor, from the partition type
+  //
+  // 1 when simultaneous multithreading is off.
+  smtThreads() int
+  // Shared processor pool the partition draws from (Shared Pool ID)
+  //
+  // Null for a dedicated partition.
+  sharedPoolId() int
+  // Memory online in the partition, in bytes (Online Memory)
+  onlineMemoryBytes() int
 }

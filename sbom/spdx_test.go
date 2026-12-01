@@ -131,6 +131,33 @@ func TestSpdxJsonDecoder_PurlWithoutDistro(t *testing.T) {
 	assert.Equal(t, "spdx", sbomReport.Asset.Platform.Name)
 }
 
+// TestSpdxJsonDecoder_Yocto pins that a Yocto 6.0+ SBOM, which emits pkg:yocto
+// purls natively, imports with those purls and their type preserved -- so no
+// import-side synthesis is needed for the forward-looking path. The soname-
+// renamed library (libcurl4) keeps its name; the vulnerability backend
+// reconciles it to the recipe's packages.
+func TestSpdxJsonDecoder_Yocto(t *testing.T) {
+	f, err := os.Open("testdata/yocto-6.0.spdx.json")
+	require.NoError(t, err)
+
+	decoder := sbom.NewSPDX(sbom.FormatSpdxJSON)
+
+	sbomReport, err := decoder.Parse(f)
+	require.NoError(t, err)
+	require.NotNil(t, sbomReport)
+
+	byName := map[string]*sbom.Package{}
+	for _, p := range sbomReport.Packages {
+		byName[p.Name] = p
+	}
+	require.Contains(t, byName, "curl")
+	require.Contains(t, byName, "libcurl4")
+	assert.Equal(t, "pkg:yocto/core/curl@8.7.1", byName["curl"].Purl)
+	assert.Equal(t, "yocto", byName["curl"].Type, "the pkg:yocto purl type is preserved on import")
+	assert.Equal(t, "pkg:yocto/core/libcurl4@8.7.1", byName["libcurl4"].Purl)
+	assert.Equal(t, "yocto", byName["libcurl4"].Type)
+}
+
 func TestSpdxJsonDecoder_Alpine_syft(t *testing.T) {
 	f, err := os.Open("testdata/alpine-3.19.syft.spdx.json")
 	require.NoError(t, err)
@@ -162,4 +189,40 @@ func TestSpdxJsonDecoder_DistroNameWithDash(t *testing.T) {
 	assert.Equal(t, "opensuse-leap", sbomReport.Asset.Platform.Name)
 	assert.Equal(t, "15.6", sbomReport.Asset.Platform.Version)
 	assert.Equal(t, "x86_64", sbomReport.Asset.Platform.Arch)
+}
+
+// TestSpdxJsonDecoder_YoctoCpeOnly pins the ≤5.x Yocto build path: the SBOM is
+// produced by OpenEmbedded's create-spdx, carries CPEs and no purls, and names
+// each package by its recipe output (curl, libcurl4). The importer recognizes
+// the Yocto origin and synthesizes a pkg:yocto/core/<name>@<version> purl from
+// the name -- regardless of the CPE -- so the package can match the Yocto
+// advisories, and marks the asset as a Yocto image.
+func TestSpdxJsonDecoder_YoctoCpeOnly(t *testing.T) {
+	f, err := os.Open("testdata/yocto-5.x.spdx23.json")
+	require.NoError(t, err)
+	defer f.Close()
+
+	sbomReport, err := sbom.NewSPDX(sbom.FormatSpdxJSON).Parse(f)
+	require.NoError(t, err)
+	require.NotNil(t, sbomReport)
+
+	byName := map[string]*sbom.Package{}
+	for _, p := range sbomReport.Packages {
+		byName[p.Name] = p
+	}
+
+	// Every installed package gains a pkg:yocto purl from its name, whatever its
+	// purpose (install, library) or its (inconsistent) CPE product. libzstd1's
+	// CPE product is "zstandard" -- the synthesized purl uses the package name.
+	for name, version := range map[string]string{"curl": "8.7.1", "libcurl4": "8.7.1", "libzstd1": "1.5.5"} {
+		require.Contains(t, byName, name)
+		assert.Equal(t, "pkg:yocto/core/"+name+"@"+version, byName[name].Purl, name)
+		assert.Equal(t, "yocto", byName[name].Type, name)
+		// The CPEs are kept alongside the synthesized purl.
+		assert.NotEmpty(t, byName[name].Cpes, name)
+	}
+
+	require.NotNil(t, sbomReport.Asset)
+	require.NotNil(t, sbomReport.Asset.Platform)
+	assert.Equal(t, "yocto", sbomReport.Asset.Platform.Name)
 }

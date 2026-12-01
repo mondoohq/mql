@@ -10,22 +10,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestRouteIsDefault(t *testing.T) {
-	assert.True(t, routeIsDefault("0.0.0.0/0", ""))
-	assert.True(t, routeIsDefault("", "::/0"))
-	assert.True(t, routeIsDefault("0.0.0.0/0", "::/0"))
-
-	// A more specific destination is not a default route on its own. Half of a
-	// split default is deliberately included here: one /1 covers half the
-	// address space, and it takes the pair to carry unmatched traffic, which is
-	// routesReachInternet's decision rather than this one's.
-	assert.False(t, routeIsDefault("10.0.0.0/16", ""))
-	assert.False(t, routeIsDefault("0.0.0.0/1", ""))
-	assert.False(t, routeIsDefault("128.0.0.0/1", ""))
-	assert.False(t, routeIsDefault("", "2600:1f18::/56"))
-	assert.False(t, routeIsDefault("", ""))
-}
-
 func TestBlockModeStopsIngress(t *testing.T) {
 	assert.True(t, blockModeStopsIngress(string(ec2types.InternetGatewayBlockModeBlockBidirectional)))
 	assert.True(t, blockModeStopsIngress(string(ec2types.InternetGatewayBlockModeBlockIngress)))
@@ -155,4 +139,105 @@ func TestRoutesReachInternet(t *testing.T) {
 			assert.Equal(t, test.expected, routesReachInternet(test.routes))
 		})
 	}
+}
+
+// TestRoutesReachInternetByFamily covers the per-family decision behind an
+// instance's exposure: only an active default route (or a split default) to an
+// internet gateway makes the subnet public, and only for its own family.
+func TestRoutesReachInternetByFamily(t *testing.T) {
+	const igw = "igw-0123456789abcdef0"
+
+	tests := []struct {
+		name     string
+		routes   []internetRoute
+		wantIpv4 bool
+		wantIpv6 bool
+	}{
+		{
+			// Synthetic: the IPv4 default route to an internet gateway.
+			name:     "ipv4 default route to an internet gateway",
+			routes:   []internetRoute{{ipv4Cidr: "10.0.0.0/16", gatewayId: "local"}, {ipv4Cidr: "0.0.0.0/0", gatewayId: igw}},
+			wantIpv4: true,
+		},
+		{
+			// Synthetic: the IPv6 default route; IPv4 has no route out.
+			name:     "ipv6 default route to an internet gateway",
+			routes:   []internetRoute{{ipv6Cidr: "::/0", gatewayId: igw}},
+			wantIpv6: true,
+		},
+		{
+			// Synthetic: a route to one public prefix through an internet gateway
+			// does not carry traffic from the rest of the internet.
+			name:   "specific prefix through an internet gateway",
+			routes: []internetRoute{{ipv4Cidr: "198.51.100.0/24", gatewayId: igw}},
+		},
+		{
+			// Synthetic: a route to a managed prefix list has neither CIDR set.
+			name:   "prefix list destination through an internet gateway",
+			routes: []internetRoute{{gatewayId: igw}},
+		},
+		{
+			// Synthetic: a private subnet whose default route goes to a NAT gateway.
+			// The route's target is reported as natGatewayId, so gatewayId is empty.
+			name:   "default route to a NAT gateway only",
+			routes: []internetRoute{{ipv4Cidr: "0.0.0.0/0"}},
+		},
+		{
+			// Synthetic: an egress-only internet gateway carries no inbound traffic.
+			name:   "ipv6 default route to an egress-only internet gateway",
+			routes: []internetRoute{{ipv6Cidr: "::/0", gatewayId: "eigw-0123456789abcdef0"}},
+		},
+		{
+			// Synthetic: the split default counts per family.
+			name: "ipv4 split default",
+			routes: []internetRoute{
+				{ipv4Cidr: "0.0.0.0/1", gatewayId: igw},
+				{ipv4Cidr: "128.0.0.0/1", gatewayId: igw},
+			},
+			wantIpv4: true,
+		},
+		{
+			// Synthetic: both families routed.
+			name: "dual stack",
+			routes: []internetRoute{
+				{ipv4Cidr: "0.0.0.0/0", gatewayId: igw},
+				{ipv6Cidr: "::/0", gatewayId: igw},
+			},
+			wantIpv4: true,
+			wantIpv6: true,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			ipv4, ipv6 := routesReachInternetByFamily(test.routes)
+			assert.Equal(t, test.wantIpv4, ipv4, "ipv4")
+			assert.Equal(t, test.wantIpv6, ipv6, "ipv6")
+		})
+	}
+}
+
+func TestTribool(t *testing.T) {
+	values := []tribool{triFalse, triUnknown, triTrue}
+	// Synthetic: the full truth tables of Kleene's three-valued logic.
+	wantAnd := [3][3]tribool{
+		{triFalse, triFalse, triFalse},
+		{triFalse, triUnknown, triUnknown},
+		{triFalse, triUnknown, triTrue},
+	}
+	wantOr := [3][3]tribool{
+		{triFalse, triUnknown, triTrue},
+		{triUnknown, triUnknown, triTrue},
+		{triTrue, triTrue, triTrue},
+	}
+	for i, a := range values {
+		for j, b := range values {
+			assert.Equal(t, wantAnd[i][j], a.and(b), "and(%d, %d)", a, b)
+			assert.Equal(t, wantOr[i][j], a.or(b), "or(%d, %d)", a, b)
+		}
+	}
+
+	assert.Nil(t, triUnknown.rawData().Value)
+	assert.Equal(t, true, triTrue.rawData().Value)
+	assert.Equal(t, false, triFalse.rawData().Value)
 }

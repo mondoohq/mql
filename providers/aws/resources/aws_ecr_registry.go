@@ -172,6 +172,7 @@ func (a *mqlAwsEcr) pullThroughCacheRules() ([]any, error) {
 				r := mqlRule.(*mqlAwsEcrPullThroughCacheRule)
 				r.cacheCredentialArn = convert.ToValue(rule.CredentialArn)
 				r.cacheCustomRoleArn = convert.ToValue(rule.CustomRoleArn)
+				r.cacheUpstreamRoleArn = convert.ToValue(rule.UpstreamRoleArn)
 				res = append(res, r)
 			}
 		}
@@ -180,8 +181,9 @@ func (a *mqlAwsEcr) pullThroughCacheRules() ([]any, error) {
 }
 
 type mqlAwsEcrPullThroughCacheRuleInternal struct {
-	cacheCredentialArn string
-	cacheCustomRoleArn string
+	cacheCredentialArn   string
+	cacheCustomRoleArn   string
+	cacheUpstreamRoleArn string
 }
 
 func (a *mqlAwsEcrPullThroughCacheRule) id() (string, error) {
@@ -218,6 +220,10 @@ func ecrRole(runtime *plugin.Runtime, roleArn string, field *plugin.TValue[*mqlA
 
 func (a *mqlAwsEcrPullThroughCacheRule) customRole() (*mqlAwsIamRole, error) {
 	return ecrRole(a.MqlRuntime, a.cacheCustomRoleArn, &a.CustomRole)
+}
+
+func (a *mqlAwsEcrPullThroughCacheRule) upstreamRole() (*mqlAwsIamRole, error) {
+	return ecrRole(a.MqlRuntime, a.cacheUpstreamRoleArn, &a.UpstreamRole)
 }
 
 // --- repository creation templates ---

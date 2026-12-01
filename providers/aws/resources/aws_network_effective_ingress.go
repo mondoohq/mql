@@ -246,7 +246,7 @@ func (a *mqlAwsEc2Networkinterface) effectiveIngress() ([]any, error) {
 					}
 				}
 
-				mqlRule, err := a.newEffectiveIngress(sg, perm, source, protocol.Data, fromPort.Data, toPort.Data, verdict, matched)
+				mqlRule, err := newEffectiveIngress(a.MqlRuntime, a.Id.Data, sg, perm, source, protocol.Data, fromPort.Data, toPort.Data, verdict, matched)
 				if err != nil {
 					return nil, err
 				}
@@ -266,7 +266,13 @@ func verdictIsReachable(verdict string) bool {
 	return verdict != naclVerdictDeny
 }
 
-func (a *mqlAwsEc2Networkinterface) newEffectiveIngress(
+// newEffectiveIngress creates one effective ingress entry. idPrefix scopes the
+// entry's cache key to whoever evaluated it (a network interface, or an
+// instance's interface listed in its DescribeInstances record), so entries for
+// the same rule on different interfaces never collide.
+func newEffectiveIngress(
+	runtime *plugin.Runtime,
+	idPrefix string,
 	sg *mqlAwsEc2Securitygroup,
 	perm *mqlAwsEc2SecuritygroupIppermission,
 	source string,
@@ -277,7 +283,7 @@ func (a *mqlAwsEc2Networkinterface) newEffectiveIngress(
 	matched *mqlAwsEc2NetworkaclEntry,
 ) (plugin.Resource, error) {
 	args := map[string]*llx.RawData{
-		"__id":              llx.StringData(fmt.Sprintf("%s/%s/%s/%d-%d/%s", a.Id.Data, sg.Id.Data, protocol, fromPort, toPort, source)),
+		"__id":              llx.StringData(fmt.Sprintf("%s/%s/%s/%d-%d/%s", idPrefix, sg.Id.Data, protocol, fromPort, toPort, source)),
 		"source":            llx.StringData(source),
 		"protocol":          llx.StringData(protocol),
 		"fromPort":          llx.IntData(fromPort),
@@ -292,7 +298,7 @@ func (a *mqlAwsEc2Networkinterface) newEffectiveIngress(
 	} else {
 		args["networkAclEntry"] = llx.NilData
 	}
-	return CreateResource(a.MqlRuntime, ResourceAwsNetworkEffectiveIngress, args)
+	return CreateResource(runtime, ResourceAwsNetworkEffectiveIngress, args)
 }
 
 // isShadowed reports whether an earlier entry in the same direction makes this

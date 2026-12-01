@@ -3440,6 +3440,13 @@ func (a *mqlAwsSagemaker) modelPackages() ([]any, error) {
 	return res, nil
 }
 
+// modelPackagesListInput lists versioned and unversioned packages. With no
+// ModelPackageType, ListModelPackages returns only unversioned packages, so
+// every version registered in a model package group would be left out.
+func modelPackagesListInput() *sagemaker.ListModelPackagesInput {
+	return &sagemaker.ListModelPackagesInput{ModelPackageType: sagemakerTypes.ModelPackageTypeBoth}
+}
+
 func (a *mqlAwsSagemaker) getModelPackages(conn *connection.AwsConnection) []*jobpool.Job {
 	tasks := make([]*jobpool.Job, 0)
 	regions, err := conn.Regions()
@@ -3453,7 +3460,7 @@ func (a *mqlAwsSagemaker) getModelPackages(conn *connection.AwsConnection) []*jo
 			ctx := context.Background()
 			res := []any{}
 
-			paginator := sagemaker.NewListModelPackagesPaginator(svc, &sagemaker.ListModelPackagesInput{})
+			paginator := sagemaker.NewListModelPackagesPaginator(svc, modelPackagesListInput())
 			for paginator.HasMorePages() {
 				page, err := paginator.NextPage(ctx)
 				if err != nil {
@@ -4567,4 +4574,192 @@ func initAwsSagemakerProcessingjob(runtime *plugin.Runtime, args map[string]*llx
 		}
 	}
 	return nil, nil, errors.New("sagemaker processing job does not exist")
+}
+
+// sagemakerRegionList fans collect out over the connection's regions. A region
+// that refuses the call or doesn't offer it is logged and skipped.
+func sagemakerRegionList(conn *connection.AwsConnection, collect func(svc *sagemaker.Client, region string) ([]any, error)) ([]any, error) {
+	regions, err := conn.Regions()
+	if err != nil {
+		return nil, err
+	}
+	tasks := make([]*jobpool.Job, 0, len(regions))
+	for _, region := range regions {
+		tasks = append(tasks, jobpool.NewJob(func() (jobpool.JobResult, error) {
+			res, err := collect(conn.Sagemaker(region), region)
+			if err != nil {
+				if Is400AccessDeniedError(err) || IsServiceNotAvailableInRegionError(err) {
+					log.Warn().Str("region", region).Msg("error accessing region for AWS API")
+					return []any{}, nil
+				}
+				return nil, err
+			}
+			return jobpool.JobResult(res), nil
+		}))
+	}
+	pool := jobpool.CreatePool(tasks, 5)
+	pool.Run()
+	if pool.HasErrors() {
+		return nil, pool.GetErrors()
+	}
+	res := []any{}
+	for i := range pool.Jobs {
+		if pool.Jobs[i].Result != nil {
+			res = append(res, pool.Jobs[i].Result.([]any)...)
+		}
+	}
+	return res, nil
+}
+
+func (a *mqlAwsSagemakerDomain) homeEfsFileSystem() (*mqlAwsEfsFilesystem, error) {
+	if err := a.fetchDetails(); err != nil {
+		return nil, err
+	}
+	fsId := convert.ToValue(a.cacheHomeEfsId)
+	if fsId == "" {
+		a.HomeEfsFileSystem.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	res, err := NewResource(a.MqlRuntime, ResourceAwsEfsFilesystem,
+		map[string]*llx.RawData{"arn": llx.StringData(fmt.Sprintf(efsFilesystemArnPattern, a.Region.Data, conn.AccountId(), fsId))})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsEfsFilesystem), nil
+}
+
+// sagemakerCrossRegionTraffic reads one value out of an endpoint or endpoint
+// configuration's cross-region traffic configuration. Both members are
+// required whenever the configuration is present, so a nil configuration or a
+// nil member means the endpoint carries no cross-region traffic setting and
+// reads null rather than 0.
+func sagemakerCrossRegionTraffic(cfg *sagemakerTypes.CrossRegionTrafficConfig, get func(*sagemakerTypes.CrossRegionTrafficConfig) *int32) *int64 {
+	if cfg == nil {
+		return nil
+	}
+	v := get(cfg)
+	if v == nil {
+		return nil
+	}
+	n := int64(*v)
+	return &n
+}
+
+func sagemakerCrossRegionMaxPercent(c *sagemakerTypes.CrossRegionTrafficConfig) *int32 {
+	return c.MaxCrossRegionPercentPerEndpoint
+}
+
+func sagemakerCrossRegionMaxInvocations(c *sagemakerTypes.CrossRegionTrafficConfig) *int32 {
+	return c.MaxInvocationsPerSecondPerInstance
+}
+
+func (a *mqlAwsSagemakerEndpoint) crossRegionMaxPercent() (int64, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return 0, err
+	}
+	v := sagemakerCrossRegionTraffic(resp.CrossRegionTrafficConfig, sagemakerCrossRegionMaxPercent)
+	if v == nil {
+		a.CrossRegionMaxPercent.State = plugin.StateIsNull | plugin.StateIsSet
+		return 0, nil
+	}
+	return *v, nil
+}
+
+func (a *mqlAwsSagemakerEndpoint) crossRegionMaxInvocationsPerSecondPerInstance() (int64, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return 0, err
+	}
+	v := sagemakerCrossRegionTraffic(resp.CrossRegionTrafficConfig, sagemakerCrossRegionMaxInvocations)
+	if v == nil {
+		a.CrossRegionMaxInvocationsPerSecondPerInstance.State = plugin.StateIsNull | plugin.StateIsSet
+		return 0, nil
+	}
+	return *v, nil
+}
+
+func (a *mqlAwsSagemakerEndpointConfig) crossRegionMaxPercent() (int64, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return 0, err
+	}
+	v := sagemakerCrossRegionTraffic(resp.CrossRegionTrafficConfig, sagemakerCrossRegionMaxPercent)
+	if v == nil {
+		a.CrossRegionMaxPercent.State = plugin.StateIsNull | plugin.StateIsSet
+		return 0, nil
+	}
+	return *v, nil
+}
+
+func (a *mqlAwsSagemakerEndpointConfig) crossRegionMaxInvocationsPerSecondPerInstance() (int64, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return 0, err
+	}
+	v := sagemakerCrossRegionTraffic(resp.CrossRegionTrafficConfig, sagemakerCrossRegionMaxInvocations)
+	if v == nil {
+		a.CrossRegionMaxInvocationsPerSecondPerInstance.State = plugin.StateIsNull | plugin.StateIsSet
+		return 0, nil
+	}
+	return *v, nil
+}
+
+// sagemakerTracingEnabled reports whether request tracing is on. An absent
+// tracing configuration means tracing is disabled.
+func sagemakerTracingEnabled(cfg *sagemakerTypes.TracingConfig) bool {
+	return cfg != nil && cfg.EnableTracing != nil && *cfg.EnableTracing
+}
+
+// sagemakerTracingSampling returns the share of requests traced, or nil when
+// the resource has no tracing configuration.
+func sagemakerTracingSampling(cfg *sagemakerTypes.TracingConfig) *int64 {
+	if cfg == nil || cfg.InitialSamplingPercentage == nil {
+		return nil
+	}
+	v := int64(*cfg.InitialSamplingPercentage)
+	return &v
+}
+
+func (a *mqlAwsSagemakerEndpoint) tracingEnabled() (bool, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return false, err
+	}
+	return sagemakerTracingEnabled(resp.TracingConfig), nil
+}
+
+func (a *mqlAwsSagemakerEndpoint) tracingSamplingPercentage() (int64, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return 0, err
+	}
+	v := sagemakerTracingSampling(resp.TracingConfig)
+	if v == nil {
+		a.TracingSamplingPercentage.State = plugin.StateIsNull | plugin.StateIsSet
+		return 0, nil
+	}
+	return *v, nil
+}
+
+func (a *mqlAwsSagemakerEndpointConfig) tracingEnabled() (bool, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return false, err
+	}
+	return sagemakerTracingEnabled(resp.TracingConfig), nil
+}
+
+func (a *mqlAwsSagemakerEndpointConfig) tracingSamplingPercentage() (int64, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return 0, err
+	}
+	v := sagemakerTracingSampling(resp.TracingConfig)
+	if v == nil {
+		a.TracingSamplingPercentage.State = plugin.StateIsNull | plugin.StateIsSet
+		return 0, nil
+	}
+	return *v, nil
 }

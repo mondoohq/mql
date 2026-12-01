@@ -1,0 +1,30 @@
+{
+  "connectors": [
+    {
+      "name": "opentofu",
+      "aliases": [
+        "tofu"
+      ],
+      "flags": [
+        {
+          "long": "ignore-dot-terraform",
+          "type": "Bool",
+          "default": "false"
+        }
+      ]
+    },
+    {
+      "name": "terraform",
+      "aliases": [
+        "tf"
+      ],
+      "flags": [
+        {
+          "long": "ignore-dot-terraform",
+          "type": "Bool",
+          "default": "false"
+        }
+      ]
+    }
+  ]
+}

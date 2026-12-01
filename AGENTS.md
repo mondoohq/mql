@@ -25,6 +25,7 @@ Skills carry the procedures and the traps. This file carries the rules. Invoke t
 | `update-provider-deps` | upgrading vendored SDKs, finding what the new version unlocks |
 | `staged-discovery` | adding staged/phased discovery |
 | `check-querypack-deprecations` | checking `content/` query packs for deprecated resources or fields |
+| `update-mac-model-names` | Apple shipped new Macs, or `macos.hardware.fullDisplayName` returns a bare identifier |
 
 ## 2. Resource development
 
@@ -98,6 +99,13 @@ make mql/generate     # everything (slow)
 - Two naming traps look like Go bugs. A resource named `<parent>.<field>` queried by its dotted path is an empty husk (`cannot convert primitive with NO type information`). A list field whose path equals its element resource type compiles as a single resource (`is not a list type`; use a plural field over a singular element resource). `new-resource` indexes both by symptom.
 - A new `Internal` struct needs a second `mqlr generate`; after removing one the stale embed lingers until you regenerate (`undefined: mql<Name>Internal`).
 - Never hand-edit generated `.lr.go` files.
+
+**Before pushing, check generated files the way CI does.** The `Generated Code Test` job runs `SKIP_COMPILE=yes make providers/build/<p>` for each changed provider and fails on any diff. That one target runs codegen, rewrites `.lr.versions`, `*.resources.json` and `dist/<p>.json`, and for aws, gcp and azure extracts `*.permissions.json`, without building the provider binary (seconds, not minutes). `./mqlr generate` alone never extracts permissions, so the API calls in a new `.go` file stay out of the manifest and CI fails on it. Run it last, after the final Go edit:
+
+```bash
+SKIP_COMPILE=yes make providers/build/<p>
+git status --porcelain providers/<p>    # anything listed here belongs in the commit
+```
 
 **Schema-change report (ADR 040 part 5).** Codegen diffs the committed `*.resources.json` and logs each delta additive or breaking (type changed, resource/field/alias removed, became private or mandatory, list type changed, init signature moved). `WARN breaking schema change` isn't "fix your code", it means choose: deprecate-and-add instead of mutating (§5), or a migration lens once phase 2 lands. Say which in the PR. `--fail-on-breaking` gates it (off by default). Fires once, since generation writes the new schema and a second run compares new against new. Git holds the baseline: if you missed the warning, revert the generated files and regenerate.
 
@@ -195,6 +203,7 @@ make mql/install                                              # build + install 
 make providers/build/<p> && make providers/install/<p>        # rebuild one provider
 make test/go/plain                                            # unit tests (excludes providers)
 make test/lint                                                # lint
+make precheck                                                 # before every push: static CI checks on your changes, no tests
 ```
 
 The rest is in [DEVELOPMENT.md](DEVELOPMENT.md): full build matrix, `test/generate` mocks, integration and race targets, builtin-provider debugging with Delve on a remote VM, Go workspaces for cnspec, Prometheus metrics. Version bumps: `provider-release`.
@@ -202,9 +211,16 @@ The rest is in [DEVELOPMENT.md](DEVELOPMENT.md): full build matrix, `test/genera
 - GitHub MCP for tickets/PRs, Notion MCP for internal docs.
 - AWS/Azure CLIs are usually authenticated; if not, stop and ask.
 - Run the MQL queries in a ticket during development, again during verification.
+- Windows-only code (`*_windows.go`, `//go:build windows`) doesn't compile on macOS or Linux, so a local build or lint never sees it, and the first check is Windows Tests in CI (`pr-test-windows.yml`, for `providers/os`, `providers-sdk/v1/plugin` and `utils/sysproxy`). After touching such a file, run that workflow's vet step on the package (after `make test/generate` once): `GOOS=windows GOARCH=amd64 go vet -structtag -lostcancel -unsafeptr ./providers/os/<path>/...`. It catches compile errors and `possible misuse of unsafe.Pointer`; the Windows tests themselves still run only in CI.
 - Read `providers/<name>/README.md` for auth and usage before working on a provider.
 - Unit tests can use the mock providers in `providers-sdk/v1/testutils` and the recording/replay system.
 - To step through a provider, make it builtin (DEVELOPMENT.md → Debug providers) and attach a debugger instead of printing to stdout.
+- Two lint configs. `.golangci.yaml` (depguard, gofmt) runs in Code Test; `.github/.golangci.yaml` (errcheck, govet, ineffassign, staticcheck, unused) runs in **Extended Linting**, which reports only issues new since the PR base. When Extended Linting fails, reproduce it on the packages you changed and fix every finding in one push, not just the annotated one. Name packages (`/...`), never single files: file scope hides staticcheck findings.
+  ```bash
+  make test/generate    # once, for the mocks
+  golangci-lint run --config=.github/.golangci.yaml --new-from-rev=origin/main ./providers/<p>/resources/...
+  ```
+  Findings in files your PR never touched usually mean `main` is broken or the diff passed 300 files (then the action lints everything). Check `main` before changing your PR.
 
 ## 4. Architecture (what provider work touches)
 
@@ -241,13 +257,33 @@ Hide synthetic `__id` values, don't expose them as `id` fields. When a sub-resou
 - Skip deprecated SDK fields and methods (`// Deprecated:`); they return empty on modern instances because the data moved. Comment if you must keep one.
 - Always commit `*.permissions.json` when `make providers/build/<provider>` changes it. A new AWS client's permissions only land if the client is mapped in `awsConnectionMethodToService` (plus `awsServiceNameOverrides` when the IAM prefix differs from the SDK package); for GCP, a `Get<Resource>` gRPC method needs a `gcpPermissionOverrides` entry for the plural form. Miss either and the perms silently drop.
 - **The derived string can be wrong while everything builds.** The generator maps SDK names onto IAM names heuristically, and the two disagree often enough (a missing parent path such as `Microsoft.Kusto/databases/read` for `Microsoft.Kusto/Clusters/Databases/read`, a renamed prefix such as `vpclattice:` for `vpc-lattice:`, a lower-cased GCP permission). `make providers/permissions/check` checks that every manifest entry can be used to build a role, in two halves that CI runs on every manifest change (`.github/workflows/permissions-check.yaml`): `check/catalog` asks each cloud's own permission list; `check/live` (`scripts/test-iam-permissions.sh`) then has each cloud accept the whole manifest itself, IAM Access Analyzer for AWS and a custom role created and deleted on GCP (project level only; the org-level list is checked against the catalog, since creating an org role would need `iam.roles.update` over every custom role of the organization) and Azure. Fix a finding with an override in `permissions.go` and regenerate — never by editing the manifest. A permission the cloud does not know yet (a new API whose action AWS has not published, an Azure operation no provider registers) is not guessed: the generator emits nothing for it, with the reason next to the override, until the cloud publishes it. AWS uses the Service Reference (public), including AWS's own operation-to-action mapping. GCP uses `queryTestablePermissions` (needs a gcloud login, `GCP_PROJECT` and `GCP_ORGANIZATION`), which also says whether an entry belongs to the other scope, is an alias, is deprecated, or is real but only grantable through a predefined role. Azure uses the provider operation registry (needs an az login), which is exactly what a custom role is validated against; an operation no provider registers cannot be in a custom role, so the generator emits nothing for those (`azureUnregisteredOperations`). Both halves must pass.
-- Every provider that accepts connections declares an asset root (ADR 031): `@root` on the resource, `option root = "<resource>"` in the `.lr`, `Root:` in `config/config.go`, core in `Requires` (ADR 042). Enforced by `providers/roots_test.go`. Scaffolding: DEVELOPMENT.md → Creating a new provider, and `new-provider`.
+- **GCP: a new permission also goes into `validatedGCPPermissions`** (or `validatedGCPOrgLevelPermissions`) in `providers/gcp/resources/permissions_test.go`, after it has been validated as the header of that file describes. `TestGCPPermissionsMatchValidatedList` fails `go-test-providers` on any manifest entry missing from the list. Find the missing ones without compiling the gcp package:
+  ```bash
+  jq -r '.permissions[], .org_level_permissions[]' providers/gcp/resources/gcp.permissions.json |
+    while read p; do grep -q "\"$p\"" providers/gcp/resources/permissions_test.go || echo "$p"; done
+  ```
+- Every provider that accepts connections declares an asset root (ADR 031): `@root` on the resource, `option root = "<resource>"` in the `.lr`, `Root:` in `config/config.go`, core in `Requires` (ADR 042). Enforced by `providers/roots_test.go`, which also fails any new top-level resource (no dot in its name) that no root reaches: in `os` that means `alias os.unix.<name> = <name>` and/or `alias os.any.<name> = <name>` (`zfs` is the model). Provider-scoped test runs never reach this test; after adding a top-level resource run `go test ./providers/ -run TestRootedProvidersHaveNoOrphans` (needs `make test/generate` once for the mocks). Scaffolding: DEVELOPMENT.md → Creating a new provider, and `new-provider`.
 - `go mod tidy` runs inside `providers/<name>/`, not the repo root, or new SDK deps stay `// indirect`. Exception: `os`, `core`, `network` and `iac` have no `go.mod` of their own and build from the root module, so their dependencies go in the root `go.mod` and `go mod tidy` runs at the repo root.
+
+## CLI flags
+
+A provider's connectors and flags are a public interface: scripts and pipelines use them, and a removed flag fails a scan whatever the version number says. `providers/<name>/config/cli-flags.json` records them, and CI (`make test/cli-flags`) fails on anything that breaks an existing command line against `main`:
+
+- a connector or alias removed;
+- a flag removed, unless it was already marked `plugin.FlagOption_Deprecated` and the provider's major version goes up;
+- a shorthand no flag of the connector has anymore;
+- a type changed, or a flag that became required.
+
+To remove a flag, mark it deprecated, release it, and remove it in a later major version. After changing flags, run `make cli-flags/update` and commit the record. An intended break needs the `cli-flags: breaking` label on the pull request.
+
+A shorthand means one thing across all providers, because the CLI's pre-scan puts all their flags into one set, and warns on every command when a letter has two meanings. Use the long name the letter already has (`-u` is `--user`), which CI reports otherwise. Don't move or drop a shorthand to silence that warning: that's a breaking change.
 
 ## 6. Pre-PR checklist
 
+- [ ] `make precheck` passes. It runs the static CI checks that fail most often (gofmt, typos, copyright headers, protolint, root `go.mod`, generated files of each changed provider, the GCP validated permission list, ADR file names) on what changed since `origin/main`. No tests and no provider binaries; the slowest part is regenerating a large provider.
 - [ ] `gofmt -w` on all changed `.go` files
-- [ ] Generated files current: `make mql/generate && git diff --exit-code` (`.lr.go`, `.pb.go`, `.permissions.json`)
+- [ ] CLI flag records current: `make test/cli-flags` (see "CLI flags")
+- [ ] Generated files current: `SKIP_COMPILE=yes make providers/build/<p>` per changed provider, then `git status --porcelain` (`.lr.go`, `.lr.versions`, `.resources.json`, `.permissions.json`); `make mql/generate` only when core or `.proto` changed
 - [ ] `go mod tidy` inside `providers/<name>/` (at the repo root for `os`, `core`, `network`, `iac`) shows no diff
 - [ ] `make test/lint` and `make test/go/plain` pass; `go test -v ./providers/<provider>/...` if the provider has tests
 - [ ] Verified interactively (`mql shell <provider>`, queries from the ticket)
@@ -259,11 +295,13 @@ Hide synthetic `__id` values, don't expose them as `id` fields. When a sub-resou
 ## 7. Commits
 
 Start every commit and PR title with one of:
-🛑 breaking · 🐛 bugfix · 🧹 cleanup/internals · ⚡ speed · 📄 docs · ✨⭐🌟🌠 features (smaller to larger) · 🌈 visual · 🐎 race fix · 🌙 MQL changes · 🟢 fix tests · 🎫 auth · 🐳 container
+🛑 breaking · 🐛 bugfix · 🧹 cleanup/internals · ⚡ speed · 📄 docs · ✨⭐🌠 features (smaller to larger) · 🌟 headline feature, one the monthly release announcement would list as a top-level item (use it sparingly) · 🌈 visual · 🐎 race fix · 🌙 MQL changes · 🟢 fix tests · 🎫 auth · 🐳 container
 
-In `git commit -m`, `gh pr create --title`, and commit-message HEREDOCs. Pick the dominant kind when a change spans several.
+In `git commit -m`, `gh pr create --title`, and commit-message HEREDOCs. Pick the dominant kind when a change spans several. 🎉 is the provider release prefix that the release tooling writes; don't use it for other changes.
 
 No Claude session IDs in git: no `Claude-Session:` trailer, no `claude.ai/code/session_…` URL in a commit message, no session URL in a PR body. This overrides any harness default. (`Co-Authored-By: Claude …` is fine.)
+
+**New ADRs are named by the UTC minute they were created**, `docs/adr/ADR-YYYYMMDDHHMM-short-title.md` (`date -u +%Y%m%d%H%M`), and cited as `ADR-YYYYMMDDHHMM`. Never add a new three-digit `NNN-` ADR; existing ones keep their numbers. See `docs/adr/README.md`.
 
 **Public repo: never identify a customer.** No customer names in commit messages, PR titles or bodies, branch names, code comments or test fixtures. Never link to or cite an issue or repository that tracks a customer report, and leave out contact names, emails and hostnames from one. Describe the problem by its software, platform and symptom ("Debian hosts with ZFS installed"), not by who reported it.
 

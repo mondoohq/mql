@@ -74,6 +74,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/guardduty"
 	"github.com/aws/aws-sdk-go-v2/service/iam"
 	"github.com/aws/aws-sdk-go-v2/service/identitystore"
+	"github.com/aws/aws-sdk-go-v2/service/imagebuilder"
 	"github.com/aws/aws-sdk-go-v2/service/inspector2"
 	"github.com/aws/aws-sdk-go-v2/service/kafka"
 	"github.com/aws/aws-sdk-go-v2/service/keyspaces"
@@ -105,6 +106,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/route53resolver"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3control"
+	"github.com/aws/aws-sdk-go-v2/service/s3vectors"
 	"github.com/aws/aws-sdk-go-v2/service/sagemaker"
 	"github.com/aws/aws-sdk-go-v2/service/scheduler"
 	"github.com/aws/aws-sdk-go-v2/service/secretsmanager"
@@ -412,6 +414,10 @@ func (t *AwsConnection) OpenSearchServerless(region string) *opensearchserverles
 	return regionalClient(t, "opensearchserverless", region, opensearchserverless.NewFromConfig)
 }
 
+func (t *AwsConnection) ImageBuilder(region string) *imagebuilder.Client {
+	return regionalClient(t, "imagebuilder", region, imagebuilder.NewFromConfig)
+}
+
 func (t *AwsConnection) RedshiftServerless(region string) *redshiftserverless.Client {
 	return regionalClient(t, "redshiftserverless", region, redshiftserverless.NewFromConfig)
 }
@@ -661,6 +667,10 @@ func (t *AwsConnection) BedrockAgent(region string) *bedrockagent.Client {
 
 func (t *AwsConnection) QBusiness(region string) *qbusiness.Client {
 	return regionalClient(t, "qbusiness", region, qbusiness.NewFromConfig)
+}
+
+func (t *AwsConnection) S3Vectors(region string) *s3vectors.Client {
+	return regionalClient(t, "s3vectors", region, s3vectors.NewFromConfig)
 }
 
 func (t *AwsConnection) BedrockAgentCoreControl(region string) *bedrockagentcorecontrol.Client {

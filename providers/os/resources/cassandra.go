@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"path"
@@ -188,27 +189,47 @@ func probeCassandraFile(runtime *plugin.Runtime, resource any, state *plugin.TVa
 	return nil, nil
 }
 
-// readCassandraFile reports the content of a located configuration file, and
-// the empty string when there is none. Every parser treats empty content as a
-// server running on its defaults, so the callers do not need to distinguish
-// the two. A file whose existence the scan was refused is not one that is
-// missing (see cassandraRefusal).
+// readCassandraFile reports the content of a located configuration file.
+//
+// Empty content from a file that exists is a server running on its
+// defaults, and every parser reads it that way. No file is not: with none
+// located (Cassandra is not installed), every field of the resource is
+// marked null, so a host without Cassandra does not read as a node running
+// AllowAllAuthenticator. A file that was located but does not exist, which
+// only an explicit path produces, is a missing file (see cassandraMissing),
+// and one whose existence the scan was refused is a refusal (see
+// cassandraRefusal).
 func readCassandraFile(resource any, file *mqlFile) (string, error) {
 	if file == nil {
+		markUnsetFieldsNull(resource)
 		return "", nil
 	}
 	exists := file.GetExists()
 	if exists.Error != nil && errors.Is(exists.Error, fs.ErrPermission) {
 		return "", cassandraRefusal(resource, exists.Error)
 	}
-	if exists.Error != nil || !exists.Data {
-		return "", nil
+	if exists.Error != nil {
+		return "", exists.Error
+	}
+	if !exists.Data {
+		return "", cassandraMissing(resource, file.Path.Data)
 	}
 	content := file.GetContent()
 	if content.Error != nil {
 		return "", content.Error
 	}
 	return content.Data, nil
+}
+
+// cassandraMissing reports an explicitly named configuration file that does
+// not exist. With structured errors on it is a NotFound error. Without them
+// every field of the resource is null, as for a refusal.
+func cassandraMissing(resource any, p string) error {
+	if plugin.StructuredErrors() {
+		return llx.NotFound(fmt.Errorf("%s does not exist", p))
+	}
+	markUnsetFieldsNull(resource)
+	return nil
 }
 
 // cassandraRefusal reports a configuration file the scan was refused. With
@@ -598,6 +619,14 @@ func (c *mqlCassandraConf) userDefinedFunctionsEnabled(params any) (bool, error)
 	return yamlconf.Bool(cassandraParams(params), false, "user_defined_functions_enabled"), nil
 }
 
+func (c *mqlCassandraConf) scriptedUserDefinedFunctionsEnabled(params any) (bool, error) {
+	p := cassandraParams(params)
+	if v, ok := yamlconf.Lookup(p, "scripted_user_defined_functions_enabled"); ok && v != nil {
+		return yamlconf.Bool(p, false, "scripted_user_defined_functions_enabled"), nil
+	}
+	return yamlconf.Bool(p, false, "enable_scripted_user_defined_functions"), nil
+}
+
 func (c *mqlCassandraConf) materializedViewsEnabled(params any) (bool, error) {
 	return yamlconf.Bool(cassandraParams(params), false, "materialized_views_enabled"), nil
 }
@@ -686,7 +715,51 @@ func (c *mqlCassandraEnv) parseEnv(file *mqlFile) (*cassandraconf.Env, error) {
 	if err != nil {
 		return nil, err
 	}
-	return cassandraconf.ParseEnv(content), nil
+	var launcher map[string]string
+	if file != nil {
+		if conn, ok := c.MqlRuntime.Connection.(shared.Connection); ok {
+			launcher = cassandraLauncherVars(&afero.Afero{Fs: conn.FileSystem()}, file.Path.Data)
+		}
+	}
+	return cassandraconf.ParseEnvWithLauncher(content, launcher), nil
+}
+
+// cassandraPackageHomes lists where an install that keeps its configuration
+// under /etc has its CASSANDRA_HOME: the Debian and RPM packages, then the
+// official container image, which unpacks the tarball into /opt/cassandra
+// and points CASSANDRA_CONF at /etc/cassandra.
+var cassandraPackageHomes = []string{
+	"/usr/share/cassandra",
+	"/opt/cassandra",
+}
+
+// cassandraLauncherVars returns the variables the launch script sets before
+// it sources the cassandra-env.sh at envPath. cassandra.in.sh sets
+// CASSANDRA_CONF to the directory that holds the file. A tarball sets
+// CASSANDRA_HOME to the parent of its conf directory; a package install keeps
+// its configuration under /etc and its home in a fixed place, the first of
+// cassandraPackageHomes that has a lib directory. With no home found,
+// CASSANDRA_HOME is left out and expands to empty, as before.
+func cassandraLauncherVars(afs *afero.Afero, envPath string) map[string]string {
+	if envPath == "" {
+		return nil
+	}
+	conf := path.Dir(envPath)
+	vars := map[string]string{"CASSANDRA_CONF": conf}
+	if path.Base(conf) == "conf" && !strings.HasPrefix(conf, "/etc/") {
+		vars["CASSANDRA_HOME"] = path.Dir(conf)
+		return vars
+	}
+	if !strings.HasPrefix(conf+"/", "/etc/") {
+		return vars
+	}
+	for _, home := range cassandraPackageHomes {
+		if ok, _ := afs.DirExists(path.Join(home, "lib")); ok {
+			vars["CASSANDRA_HOME"] = home
+			break
+		}
+	}
+	return vars
 }
 
 func (c *mqlCassandraEnv) variables(file *mqlFile) (map[string]any, error) {
@@ -795,15 +868,19 @@ func (c *mqlCassandraRackdc) params(file *mqlFile) (map[string]any, error) {
 }
 
 func (c *mqlCassandraRackdc) dc(params map[string]any) (string, error) {
-	return propString(params, "dc"), nil
+	return strings.TrimSpace(propString(params, "dc")), nil
 }
 
 func (c *mqlCassandraRackdc) rack(params map[string]any) (string, error) {
-	return propString(params, "rack"), nil
+	return strings.TrimSpace(propString(params, "rack")), nil
 }
 
+// dc and rack are trimmed because GossipingPropertyFileSnitch trims them.
+// prefer_local is not: the snitch passes the raw value to Java's
+// Boolean.parseBoolean, so case-insensitive "true" is on and anything else,
+// "true " with trailing whitespace included, is off.
 func (c *mqlCassandraRackdc) preferLocal(params map[string]any) (bool, error) {
-	return propString(params, "prefer_local") == "true", nil
+	return strings.EqualFold(propString(params, "prefer_local"), "true"), nil
 }
 
 func (c *mqlCassandraRackdc) dcSuffix(params map[string]any) (string, error) {

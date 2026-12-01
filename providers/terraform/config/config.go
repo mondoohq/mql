@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "terraform",
 	ID:      "go.mondoo.com/mql/providers/terraform",
-	Version: "14.0.8",
+	Version: "14.0.18",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -46,9 +46,10 @@ var Config = plugin.Provider{
 	},
 	Connectors: []plugin.Connector{
 		{
-			Name:  "terraform",
-			Use:   "terraform PATH",
-			Short: "Terraform HCL configurations, plan files, and state files",
+			Name:    "terraform",
+			Aliases: []string{"tf"},
+			Use:     "terraform PATH",
+			Short:   "Terraform HCL configurations, plan files, and state files",
 			Long: `Use the terraform connector to query Terraform HCL, plan, or state files as well as directories of files.
 
 A directory is read the way Terraform itself reads it: the .tf, .tf.json,

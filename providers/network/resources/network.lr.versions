@@ -159,6 +159,7 @@ http.get 9.0.5
 http.get.body 9.0.5
 http.get.followRedirects 9.0.5
 http.get.header 9.0.5
+http.get.requestHeaders 14.0.11
 http.get.statusCode 9.0.5
 http.get.url 9.0.5
 http.get.version 9.0.5

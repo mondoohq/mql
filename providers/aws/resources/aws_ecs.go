@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -506,6 +507,7 @@ func (a *mqlAwsEcsCluster) containerInstances() ([]any, error) {
 					"attributes":        llx.ArrayData(attributes, types.Dict),
 					"tags":              llx.MapData(ecsTagsToMap(ci.Tags), types.String),
 					"version":           llx.IntData(ci.Version),
+					"gpuDevices":        llx.ArrayData(ecsGpuDevices(ci.GpuDevices), types.Dict),
 				}
 				if strings.HasPrefix(convert.ToValue(ci.Ec2InstanceId), "i-") {
 					mqlInstanceResource, err := CreateResource(a.MqlRuntime, "aws.ec2.instance",
@@ -651,6 +653,17 @@ func initAwsEcsTask(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[
 		args["ephemeralStorageSizeInGiB"] = llx.NilData
 	}
 
+	args["isolationMode"] = llx.NilData
+	args["attestationPolicyStatus"] = llx.NilData
+	if te := t.TrustedExecutionSummary; te != nil {
+		if te.IsolationMode != "" {
+			args["isolationMode"] = llx.StringData(string(te.IsolationMode))
+		}
+		if te.AttestationPolicyStatus != "" {
+			args["attestationPolicyStatus"] = llx.StringData(string(te.AttestationPolicyStatus))
+		}
+	}
+
 	res, err := CreateResource(runtime, "aws.ecs.task", args)
 	if err != nil {
 		return args, nil, err
@@ -764,29 +777,30 @@ func (t *mqlAwsEcsTask) containers() ([]any, error) {
 			continue
 		}
 
-		mqlContainer, err := CreateResource(t.MqlRuntime, "aws.ecs.container",
-			map[string]*llx.RawData{
-				"arn":                llx.StringDataPtr(c.ContainerArn),
-				"clusterName":        llx.StringData(t.clusterName),
-				"command":            llx.ArrayData(cmds, types.Any),
-				"containerName":      llx.StringDataPtr(c.Name),
-				"cpuUnits":           llx.StringDataPtr(c.Cpu),
-				"image":              llx.StringData(convert.ToValue(c.Image)),
-				"imageDigest":        llx.StringDataPtr(c.ImageDigest),
-				"logDriver":          llx.StringData(containerLogDriverMap[convert.ToValue(c.Name)]),
-				"name":               llx.StringData(name),
-				"platformFamily":     llx.StringData(t.PlatformFamily.Data),
-				"platformVersion":    llx.StringData(t.PlatformVersion.Data),
-				"publicIp":           llx.StringData(publicIp),
-				"region":             llx.StringData(t.region),
-				"runtimeId":          llx.StringDataPtr(c.RuntimeId),
-				"status":             llx.StringDataPtr(c.LastStatus),
-				"memorySoftLimit":    llx.StringDataPtr(c.MemoryReservation),
-				"memoryHardLimit":    llx.StringDataPtr(c.Memory),
-				"reason":             llx.StringDataPtr(c.Reason),
-				"user":               llx.StringData(containerUserMap[convert.ToValue(c.Name)]),
-				"initProcessEnabled": llx.BoolData(containerInitProcessMap[convert.ToValue(c.Name)]),
-			})
+		containerArgs := map[string]*llx.RawData{
+			"arn":                llx.StringDataPtr(c.ContainerArn),
+			"clusterName":        llx.StringData(t.clusterName),
+			"command":            llx.ArrayData(cmds, types.Any),
+			"containerName":      llx.StringDataPtr(c.Name),
+			"cpuUnits":           llx.StringDataPtr(c.Cpu),
+			"image":              llx.StringData(convert.ToValue(c.Image)),
+			"imageDigest":        llx.StringDataPtr(c.ImageDigest),
+			"logDriver":          llx.StringData(containerLogDriverMap[convert.ToValue(c.Name)]),
+			"name":               llx.StringData(name),
+			"platformFamily":     llx.StringData(t.PlatformFamily.Data),
+			"platformVersion":    llx.StringData(t.PlatformVersion.Data),
+			"publicIp":           llx.StringData(publicIp),
+			"region":             llx.StringData(t.region),
+			"runtimeId":          llx.StringDataPtr(c.RuntimeId),
+			"status":             llx.StringDataPtr(c.LastStatus),
+			"memorySoftLimit":    llx.StringDataPtr(c.MemoryReservation),
+			"memoryHardLimit":    llx.StringDataPtr(c.Memory),
+			"reason":             llx.StringDataPtr(c.Reason),
+			"user":               llx.StringData(containerUserMap[convert.ToValue(c.Name)]),
+			"initProcessEnabled": llx.BoolData(containerInitProcessMap[convert.ToValue(c.Name)]),
+		}
+		maps.Copy(containerArgs, ecsGpuSharingArgs(c.GpuSharingStrategy))
+		mqlContainer, err := CreateResource(t.MqlRuntime, "aws.ecs.container", containerArgs)
 		if err != nil {
 			return nil, err
 		}
@@ -796,6 +810,62 @@ func (t *mqlAwsEcsTask) containers() ([]any, error) {
 		containers = append(containers, mqlContainer)
 	}
 	return containers, nil
+}
+
+// initAwsEcsContainer resolves a container from its ARN, or from the scanned
+// asset's ARN on an aws-ecs-container asset. A container ARN
+// (arn:aws:ecs:<region>:<account>:container/<cluster>/<task-id>/<container-id>)
+// names its task, so only that task is described.
+func initAwsEcsContainer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformEcsContainer); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch ecs container")
+	}
+	containerArn, ok := args["arn"].Value.(string)
+	if !ok || containerArn == "" {
+		return nil, nil, errors.New("arn required to fetch ecs container")
+	}
+
+	taskArn, err := ecsContainerTaskArn(containerArn)
+	if err != nil {
+		return nil, nil, err
+	}
+	task, err := NewResource(runtime, "aws.ecs.task", map[string]*llx.RawData{"arn": llx.StringData(taskArn)})
+	if err != nil {
+		return nil, nil, err
+	}
+	containers := task.(*mqlAwsEcsTask).GetContainers()
+	if containers.Error != nil {
+		return nil, nil, containers.Error
+	}
+	for _, c := range containers.Data {
+		if container := c.(*mqlAwsEcsContainer); container.Arn.Data == containerArn {
+			return args, container, nil
+		}
+	}
+	return nil, nil, errors.Newf("ecs container %q not found", containerArn)
+}
+
+// ecsContainerTaskArn is the ARN of the task a container runs in. Only the
+// current ARN format, which carries the cluster, names the task.
+func ecsContainerTaskArn(containerArn string) (string, error) {
+	parsed, err := validateAndParseARN(containerArn, "ecs")
+	if err != nil {
+		return "", err
+	}
+	parts := strings.Split(parsed.Resource, "/")
+	if len(parts) != 4 || parts[0] != "container" {
+		return "", errors.Newf("ecs container arn %q does not name its cluster and task", containerArn)
+	}
+	parsed.Resource = "task/" + parts[1] + "/" + parts[2]
+	return parsed.String(), nil
 }
 
 type mqlAwsEcsContainerInternal struct {
@@ -922,6 +992,56 @@ func (s *mqlAwsEcsContainer) id() (string, error) {
 
 func ecsTagsToMap(tags []ecstypes.Tag) map[string]any {
 	return tagsToMap(tags, func(t ecstypes.Tag) *string { return t.Key }, func(t ecstypes.Tag) *string { return t.Value })
+}
+
+// ecsGpuSharingArgs flattens a GPU sharing strategy into the gpuSharing* fields
+// shared by containers and container definitions. All three are null when the
+// container does not share a GPU; the compute limit is also null when unset.
+func ecsGpuSharingArgs(s ecstypes.SharingStrategy) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"gpuSharingStrategy":          llx.NilData,
+		"gpuSharingMemoryInMiB":       llx.NilData,
+		"gpuSharingMaxComputePercent": llx.NilData,
+	}
+	if mps, ok := s.(*ecstypes.SharingStrategyMemberNvidiaMps); ok && mps != nil {
+		args["gpuSharingStrategy"] = llx.StringData(string(ecstypes.GpuSharingModeNvidiaMps))
+		args["gpuSharingMemoryInMiB"] = llx.IntDataPtr(mps.Value.Memory)
+		args["gpuSharingMaxComputePercent"] = llx.IntDataPtr(mps.Value.MaxComputePercent)
+	}
+	return args
+}
+
+// ecsGpuRequirementSharing returns the sharing strategy of the container
+// definition's GPU resource requirement, nil when it has none.
+func ecsGpuRequirementSharing(reqs []ecstypes.ResourceRequirement) ecstypes.SharingStrategy {
+	for _, rr := range reqs {
+		if rr.Type == ecstypes.ResourceTypeGpu && rr.SharingStrategy != nil {
+			return rr.SharingStrategy
+		}
+	}
+	return nil
+}
+
+// ecsGpuDevices converts the GPUs a container instance reports into dicts.
+func ecsGpuDevices(devices []ecstypes.GpuDevice) []any {
+	res := make([]any, 0, len(devices))
+	for _, d := range devices {
+		res = append(res, map[string]any{
+			"gpuId":                convert.ToValue(d.GpuId),
+			"sharingMode":          string(d.SharingMode),
+			"containerCount":       int32PtrAny(d.ContainerCount),
+			"totalMemoryInMiB":     int32PtrAny(d.TotalMemoryInMiB),
+			"remainingMemoryInMiB": int32PtrAny(d.RemainingMemoryInMiB),
+		})
+	}
+	return res
+}
+
+func int32PtrAny(v *int32) any {
+	if v == nil {
+		return nil
+	}
+	return int64(*v)
 }
 
 // validateAndParseARN validates that the given string is a valid ECS ARN
@@ -1321,41 +1441,42 @@ func createContainerDefinitionResource(runtime *plugin.Runtime, taskDefArn strin
 		logConfigData = llx.ResourceData(logConfigResource, "aws.ecs.taskDefinition.containerDefinition.logConfiguration")
 	}
 
-	return CreateResource(runtime, ResourceAwsEcsTaskDefinitionContainerDefinition,
-		map[string]*llx.RawData{
-			"__id":                           llx.StringData(taskDefArn + "/container/" + name),
-			"name":                           llx.StringData(name),
-			"image":                          llx.StringData(image),
-			"privileged":                     llx.BoolData(privileged),
-			"readonlyRootFilesystem":         llx.BoolData(readonlyRootFilesystem),
-			"user":                           llx.StringData(user),
-			"environment":                    llx.ArrayData(envVars, types.Resource("aws.ecs.taskDefinition.containerDefinition.environmentVariable")),
-			"secrets":                        llx.ArrayData(secrets, types.Resource("aws.ecs.taskDefinition.containerDefinition.secret")),
-			"logConfiguration":               logConfigData,
-			"memory":                         llx.IntData(memory),
-			"cpu":                            llx.IntData(cpu),
-			"portMappings":                   llx.ArrayData(portMappings, types.Resource("aws.ecs.taskDefinition.containerDefinition.portMapping")),
-			"initProcessEnabled":             llx.BoolData(initProcessEnabled),
-			"resourceRequirements":           llx.MapData(resourceRequirements, types.String),
-			"essential":                      llx.BoolData(convert.ToValue(cd.Essential)),
-			"linuxCapabilitiesAdd":           llx.ArrayData(capAdd, types.String),
-			"linuxCapabilitiesDrop":          llx.ArrayData(capDrop, types.String),
-			"entryPoint":                     llx.ArrayData(toAnySlice(cd.EntryPoint), types.String),
-			"command":                        llx.ArrayData(toAnySlice(cd.Command), types.String),
-			"workingDirectory":               llx.StringData(convert.ToValue(cd.WorkingDirectory)),
-			"dockerLabels":                   llx.MapData(dockerLabels, types.String),
-			"healthCheck":                    llx.DictData(healthCheck),
-			"mountPoints":                    llx.ArrayData(mountPoints, types.Dict),
-			"volumesFrom":                    llx.ArrayData(volumesFrom, types.Dict),
-			"dependsOn":                      llx.ArrayData(dependsOn, types.Dict),
-			"ulimits":                        llx.ArrayData(ulimits, types.Dict),
-			"dnsServers":                     llx.ArrayData(toAnySlice(cd.DnsServers), types.String),
-			"repositoryCredentialsParameter": llx.StringData(repositoryCredentialsParameter),
-			"startTimeout":                   llx.IntData(int64(convert.ToValue(cd.StartTimeout))),
-			"stopTimeout":                    llx.IntData(int64(convert.ToValue(cd.StopTimeout))),
-			"pseudoTerminal":                 llx.BoolData(convert.ToValue(cd.PseudoTerminal)),
-			"interactive":                    llx.BoolData(convert.ToValue(cd.Interactive)),
-		})
+	args := map[string]*llx.RawData{
+		"__id":                           llx.StringData(taskDefArn + "/container/" + name),
+		"name":                           llx.StringData(name),
+		"image":                          llx.StringData(image),
+		"privileged":                     llx.BoolData(privileged),
+		"readonlyRootFilesystem":         llx.BoolData(readonlyRootFilesystem),
+		"user":                           llx.StringData(user),
+		"environment":                    llx.ArrayData(envVars, types.Resource("aws.ecs.taskDefinition.containerDefinition.environmentVariable")),
+		"secrets":                        llx.ArrayData(secrets, types.Resource("aws.ecs.taskDefinition.containerDefinition.secret")),
+		"logConfiguration":               logConfigData,
+		"memory":                         llx.IntData(memory),
+		"cpu":                            llx.IntData(cpu),
+		"portMappings":                   llx.ArrayData(portMappings, types.Resource("aws.ecs.taskDefinition.containerDefinition.portMapping")),
+		"initProcessEnabled":             llx.BoolData(initProcessEnabled),
+		"resourceRequirements":           llx.MapData(resourceRequirements, types.String),
+		"essential":                      llx.BoolData(convert.ToValue(cd.Essential)),
+		"linuxCapabilitiesAdd":           llx.ArrayData(capAdd, types.String),
+		"linuxCapabilitiesDrop":          llx.ArrayData(capDrop, types.String),
+		"entryPoint":                     llx.ArrayData(toAnySlice(cd.EntryPoint), types.String),
+		"command":                        llx.ArrayData(toAnySlice(cd.Command), types.String),
+		"workingDirectory":               llx.StringData(convert.ToValue(cd.WorkingDirectory)),
+		"dockerLabels":                   llx.MapData(dockerLabels, types.String),
+		"healthCheck":                    llx.DictData(healthCheck),
+		"mountPoints":                    llx.ArrayData(mountPoints, types.Dict),
+		"volumesFrom":                    llx.ArrayData(volumesFrom, types.Dict),
+		"dependsOn":                      llx.ArrayData(dependsOn, types.Dict),
+		"ulimits":                        llx.ArrayData(ulimits, types.Dict),
+		"dnsServers":                     llx.ArrayData(toAnySlice(cd.DnsServers), types.String),
+		"repositoryCredentialsParameter": llx.StringData(repositoryCredentialsParameter),
+		"startTimeout":                   llx.IntData(int64(convert.ToValue(cd.StartTimeout))),
+		"stopTimeout":                    llx.IntData(int64(convert.ToValue(cd.StopTimeout))),
+		"pseudoTerminal":                 llx.BoolData(convert.ToValue(cd.PseudoTerminal)),
+		"interactive":                    llx.BoolData(convert.ToValue(cd.Interactive)),
+	}
+	maps.Copy(args, ecsGpuSharingArgs(ecsGpuRequirementSharing(cd.ResourceRequirements)))
+	return CreateResource(runtime, ResourceAwsEcsTaskDefinitionContainerDefinition, args)
 }
 
 // createVolumeResource builds one task-definition volume. taskDefArn qualifies
@@ -1839,6 +1960,17 @@ func (a *mqlAwsEcsTaskDefinition) enableFaultInjection() (bool, error) {
 		return false, err
 	}
 	return convert.ToValue(a.cachedTD.EnableFaultInjection), nil
+}
+
+func (a *mqlAwsEcsTaskDefinition) isolationMode() (string, error) {
+	if err := a.fetchDetail(); err != nil {
+		return "", err
+	}
+	if a.cachedTD == nil || a.cachedTD.TrustedExecutionConfiguration == nil || a.cachedTD.TrustedExecutionConfiguration.IsolationMode == "" {
+		a.IsolationMode.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return string(a.cachedTD.TrustedExecutionConfiguration.IsolationMode), nil
 }
 
 func (a *mqlAwsEcsTaskDefinition) cpu() (string, error) {
@@ -3105,4 +3237,38 @@ func ecsIamRoleRef(runtime *plugin.Runtime, arnPtr *string, field *plugin.TValue
 type mqlAwsEcsTaskSetInternal struct {
 	cacheClusterArn string
 	cacheServiceArn string
+}
+
+func (a *mqlAwsEcsCluster) associatedCapacityProviders() ([]any, error) {
+	res := []any{}
+	names := a.CapacityProviders.Data
+	if len(names) == 0 {
+		return res, nil
+	}
+	obj, err := CreateResource(a.MqlRuntime, ResourceAwsEcs, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	all := obj.(*mqlAwsEcs).GetCapacityProviders()
+	if all.Error != nil {
+		return nil, all.Error
+	}
+	byName := map[string]*mqlAwsEcsCapacityProvider{}
+	for _, raw := range all.Data {
+		cp, ok := raw.(*mqlAwsEcsCapacityProvider)
+		if ok && cp.Region.Data == a.Region.Data {
+			byName[cp.Name.Data] = cp
+		}
+	}
+	for _, n := range names {
+		name, _ := n.(string)
+		cp, ok := byName[name]
+		if !ok {
+			log.Debug().Str("cluster", a.Arn.Data).Str("capacityProvider", name).
+				Msg("capacity provider associated with the cluster is not in the capacity provider list, skipping it")
+			continue
+		}
+		res = append(res, cp)
+	}
+	return res, nil
 }

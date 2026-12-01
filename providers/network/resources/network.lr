@@ -44,6 +44,16 @@ http.get @defaults("url statusCode") {
   url url
   // Follow redirects
   followRedirects bool
+  // Headers sent with this request
+  //
+  // Request header names mapped to their values, for endpoints that expect
+  // an API token or a specific `Accept` type, for example
+  // `http.get(url: url("https://vault.example.com/v1/sys/health"), requestHeaders: {"X-Vault-Namespace": "team-a"})`.
+  // Empty when the request carries only the default headers. A followed
+  // redirect to another host does not receive these headers. The values
+  // are part of the query, so read a secret from the asset instead of
+  // writing it into a policy.
+  requestHeaders map[string]string
   // Header returned from this request
   header() http.header
   // Status returned from this request

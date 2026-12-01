@@ -16,41 +16,45 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceOpenai                                  string = "openai"
-	ResourceOpenaiCertificate                       string = "openai.certificate"
-	ResourceOpenaiContainer                         string = "openai.container"
-	ResourceOpenaiContainerFile                     string = "openai.container.file"
-	ResourceOpenaiSpendAlert                        string = "openai.spendAlert"
-	ResourceOpenaiModel                             string = "openai.model"
-	ResourceOpenaiBatch                             string = "openai.batch"
-	ResourceOpenaiSkill                             string = "openai.skill"
-	ResourceOpenaiFile                              string = "openai.file"
-	ResourceOpenaiFineTuningJob                     string = "openai.fineTuningJob"
-	ResourceOpenaiFineTuningJobCheckpoint           string = "openai.fineTuningJob.checkpoint"
-	ResourceOpenaiFineTuningJobCheckpointPermission string = "openai.fineTuningJob.checkpoint.permission"
-	ResourceOpenaiVectorStore                       string = "openai.vectorStore"
-	ResourceOpenaiVectorStoreFile                   string = "openai.vectorStore.file"
-	ResourceOpenaiProject                           string = "openai.project"
-	ResourceOpenaiProjectRateLimit                  string = "openai.project.rateLimit"
-	ResourceOpenaiProjectUser                       string = "openai.project.user"
-	ResourceOpenaiProjectApiKey                     string = "openai.project.apiKey"
-	ResourceOpenaiProjectServiceAccount             string = "openai.project.serviceAccount"
-	ResourceOpenaiOrganizationUser                  string = "openai.organizationUser"
-	ResourceOpenaiOrganizationUserRoleAssignment    string = "openai.organizationUser.roleAssignment"
-	ResourceOpenaiAdminApiKey                       string = "openai.adminApiKey"
-	ResourceOpenaiRole                              string = "openai.role"
-	ResourceOpenaiGroup                             string = "openai.group"
-	ResourceOpenaiInvite                            string = "openai.invite"
-	ResourceOpenaiAuditLog                          string = "openai.auditLog"
-	ResourceOpenaiUsageEntry                        string = "openai.usageEntry"
-	ResourceOpenaiCostEntry                         string = "openai.costEntry"
-	ResourceOpenaiAgent                             string = "openai.agent"
-	ResourceOpenaiAgentTool                         string = "openai.agent.tool"
-	ResourceOpenaiVault                             string = "openai.vault"
-	ResourceOpenaiVaultCredential                   string = "openai.vault.credential"
-	ResourceOpenaiEnvironmentTemplate               string = "openai.environmentTemplate"
-	ResourceOpenaiEnvironmentTemplateSkill          string = "openai.environmentTemplate.skill"
-	ResourceOpenaiEnvironmentTemplateFile           string = "openai.environmentTemplate.file"
+	ResourceOpenai                                       string = "openai"
+	ResourceOpenaiCertificate                            string = "openai.certificate"
+	ResourceOpenaiContainer                              string = "openai.container"
+	ResourceOpenaiContainerFile                          string = "openai.container.file"
+	ResourceOpenaiSpendAlert                             string = "openai.spendAlert"
+	ResourceOpenaiExternalKey                            string = "openai.externalKey"
+	ResourceOpenaiModel                                  string = "openai.model"
+	ResourceOpenaiBatch                                  string = "openai.batch"
+	ResourceOpenaiSkill                                  string = "openai.skill"
+	ResourceOpenaiFile                                   string = "openai.file"
+	ResourceOpenaiFineTuningJob                          string = "openai.fineTuningJob"
+	ResourceOpenaiFineTuningJobCheckpoint                string = "openai.fineTuningJob.checkpoint"
+	ResourceOpenaiFineTuningJobCheckpointPermission      string = "openai.fineTuningJob.checkpoint.permission"
+	ResourceOpenaiVectorStore                            string = "openai.vectorStore"
+	ResourceOpenaiVectorStoreFile                        string = "openai.vectorStore.file"
+	ResourceOpenaiProject                                string = "openai.project"
+	ResourceOpenaiProjectRateLimit                       string = "openai.project.rateLimit"
+	ResourceOpenaiProjectUser                            string = "openai.project.user"
+	ResourceOpenaiProjectApiKey                          string = "openai.project.apiKey"
+	ResourceOpenaiProjectServiceAccount                  string = "openai.project.serviceAccount"
+	ResourceOpenaiWorkloadIdentityProvider               string = "openai.workloadIdentityProvider"
+	ResourceOpenaiWorkloadIdentityProviderFederationRule string = "openai.workloadIdentityProvider.federationRule"
+	ResourceOpenaiOrganizationUser                       string = "openai.organizationUser"
+	ResourceOpenaiOrganizationUserRoleAssignment         string = "openai.organizationUser.roleAssignment"
+	ResourceOpenaiAdminApiKey                            string = "openai.adminApiKey"
+	ResourceOpenaiRole                                   string = "openai.role"
+	ResourceOpenaiGroup                                  string = "openai.group"
+	ResourceOpenaiInvite                                 string = "openai.invite"
+	ResourceOpenaiAuditLog                               string = "openai.auditLog"
+	ResourceOpenaiUsageEntry                             string = "openai.usageEntry"
+	ResourceOpenaiCostEntry                              string = "openai.costEntry"
+	ResourceOpenaiAgent                                  string = "openai.agent"
+	ResourceOpenaiAgentTool                              string = "openai.agent.tool"
+	ResourceOpenaiVault                                  string = "openai.vault"
+	ResourceOpenaiVaultCredential                        string = "openai.vault.credential"
+	ResourceOpenaiEnvironmentTemplate                    string = "openai.environmentTemplate"
+	ResourceOpenaiEnvironmentTemplateSkill               string = "openai.environmentTemplate.skill"
+	ResourceOpenaiEnvironmentTemplateFile                string = "openai.environmentTemplate.file"
+	ResourceOpenaiAutomation                             string = "openai.automation"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -76,6 +80,10 @@ func init() {
 		"openai.spendAlert": {
 			// to override args, implement: initOpenaiSpendAlert(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOpenaiSpendAlert,
+		},
+		"openai.externalKey": {
+			// to override args, implement: initOpenaiExternalKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenaiExternalKey,
 		},
 		"openai.model": {
 			Init:   initOpenaiModel,
@@ -132,6 +140,14 @@ func init() {
 		"openai.project.serviceAccount": {
 			// to override args, implement: initOpenaiProjectServiceAccount(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOpenaiProjectServiceAccount,
+		},
+		"openai.workloadIdentityProvider": {
+			// to override args, implement: initOpenaiWorkloadIdentityProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenaiWorkloadIdentityProvider,
+		},
+		"openai.workloadIdentityProvider.federationRule": {
+			// to override args, implement: initOpenaiWorkloadIdentityProviderFederationRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenaiWorkloadIdentityProviderFederationRule,
 		},
 		"openai.organizationUser": {
 			Init:   initOpenaiOrganizationUser,
@@ -196,6 +212,10 @@ func init() {
 		"openai.environmentTemplate.file": {
 			// to override args, implement: initOpenaiEnvironmentTemplateFile(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOpenaiEnvironmentTemplateFile,
+		},
+		"openai.automation": {
+			Init:   initOpenaiAutomation,
+			Create: createOpenaiAutomation,
 		},
 	}
 }
@@ -334,6 +354,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenai).GetCertificates()).ToDataRes(types.Array(types.Resource("openai.certificate")))
 	},
+	"openai.externalKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetExternalKeys()).ToDataRes(types.Array(types.Resource("openai.externalKey")))
+	},
+	"openai.workloadIdentityProviders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetWorkloadIdentityProviders()).ToDataRes(types.Array(types.Resource("openai.workloadIdentityProvider")))
+	},
 	"openai.containers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenai).GetContainers()).ToDataRes(types.Array(types.Resource("openai.container")))
 	},
@@ -351,6 +377,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.environmentTemplates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenai).GetEnvironmentTemplates()).ToDataRes(types.Array(types.Resource("openai.environmentTemplate")))
+	},
+	"openai.automations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetAutomations()).ToDataRes(types.Array(types.Resource("openai.automation")))
 	},
 	"openai.certificate.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiCertificate).GetId()).ToDataRes(types.String)
@@ -436,6 +465,72 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.spendAlert.notificationSubjectPrefix": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiSpendAlert).GetNotificationSubjectPrefix()).ToDataRes(types.String)
 	},
+	"openai.externalKey.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetId()).ToDataRes(types.String)
+	},
+	"openai.externalKey.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetName()).ToDataRes(types.String)
+	},
+	"openai.externalKey.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetProvider()).ToDataRes(types.String)
+	},
+	"openai.externalKey.purpose": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetPurpose()).ToDataRes(types.String)
+	},
+	"openai.externalKey.workspaceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetWorkspaceId()).ToDataRes(types.String)
+	},
+	"openai.externalKey.projects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetProjects()).ToDataRes(types.Array(types.Resource("openai.project")))
+	},
+	"openai.externalKey.kmsArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetKmsArn()).ToDataRes(types.String)
+	},
+	"openai.externalKey.roleArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetRoleArn()).ToDataRes(types.String)
+	},
+	"openai.externalKey.kmsProjectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetKmsProjectId()).ToDataRes(types.String)
+	},
+	"openai.externalKey.kmsKeyLocation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetKmsKeyLocation()).ToDataRes(types.String)
+	},
+	"openai.externalKey.kmsKeyRingName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetKmsKeyRingName()).ToDataRes(types.String)
+	},
+	"openai.externalKey.kmsKeyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetKmsKeyName()).ToDataRes(types.String)
+	},
+	"openai.externalKey.kmsKeyVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetKmsKeyVersion()).ToDataRes(types.String)
+	},
+	"openai.externalKey.audience": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetAudience()).ToDataRes(types.String)
+	},
+	"openai.externalKey.workloadIdentityProjectNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetWorkloadIdentityProjectNumber()).ToDataRes(types.String)
+	},
+	"openai.externalKey.workloadIdentityPoolId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetWorkloadIdentityPoolId()).ToDataRes(types.String)
+	},
+	"openai.externalKey.workloadIdentityProviderId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetWorkloadIdentityProviderId()).ToDataRes(types.String)
+	},
+	"openai.externalKey.vaultUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetVaultUri()).ToDataRes(types.String)
+	},
+	"openai.externalKey.keyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetKeyName()).ToDataRes(types.String)
+	},
+	"openai.externalKey.keyVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetKeyVersion()).ToDataRes(types.String)
+	},
+	"openai.externalKey.tenantId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetTenantId()).ToDataRes(types.String)
+	},
+	"openai.externalKey.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiExternalKey).GetCreatedAt()).ToDataRes(types.Time)
+	},
 	"openai.model.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiModel).GetId()).ToDataRes(types.String)
 	},
@@ -450,6 +545,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.model.baseModel": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiModel).GetBaseModel()).ToDataRes(types.String)
+	},
+	"openai.model.fineTuningJob": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiModel).GetFineTuningJob()).ToDataRes(types.Resource("openai.fineTuningJob"))
 	},
 	"openai.batch.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiBatch).GetId()).ToDataRes(types.String)
@@ -561,6 +659,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.fineTuningJob.fineTunedModel": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiFineTuningJob).GetFineTunedModel()).ToDataRes(types.String)
+	},
+	"openai.fineTuningJob.outputModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiFineTuningJob).GetOutputModel()).ToDataRes(types.Resource("openai.model"))
 	},
 	"openai.fineTuningJob.trainingFile": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiFineTuningJob).GetTrainingFile()).ToDataRes(types.Resource("openai.file"))
@@ -727,6 +828,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.project.rateLimits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiProject).GetRateLimits()).ToDataRes(types.Array(types.Resource("openai.project.rateLimit")))
 	},
+	"openai.project.defaultServiceTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiProject).GetDefaultServiceTier()).ToDataRes(types.String)
+	},
+	"openai.project.enabledServiceTiers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiProject).GetEnabledServiceTiers()).ToDataRes(types.Array(types.String))
+	},
 	"openai.project.spendLimitAmount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiProject).GetSpendLimitAmount()).ToDataRes(types.Int)
 	},
@@ -744,6 +851,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.project.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiProject).GetCertificates()).ToDataRes(types.Array(types.Resource("openai.certificate")))
+	},
+	"openai.project.externalKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiProject).GetExternalKeys()).ToDataRes(types.Array(types.Resource("openai.externalKey")))
 	},
 	"openai.project.rateLimit.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiProjectRateLimit).GetId()).ToDataRes(types.String)
@@ -814,6 +924,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.project.apiKey.ownerId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiProjectApiKey).GetOwnerId()).ToDataRes(types.String)
 	},
+	"openai.project.apiKey.ownerHasProjectAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiProjectApiKey).GetOwnerHasProjectAccess()).ToDataRes(types.Bool)
+	},
 	"openai.project.apiKey.owner": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiProjectApiKey).GetOwner()).ToDataRes(types.Resource("openai.organizationUser"))
 	},
@@ -834,6 +947,87 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.project.serviceAccount.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiProjectServiceAccount).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"openai.project.serviceAccount.federationRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiProjectServiceAccount).GetFederationRules()).ToDataRes(types.Array(types.Resource("openai.workloadIdentityProvider.federationRule")))
+	},
+	"openai.workloadIdentityProvider.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProvider).GetId()).ToDataRes(types.String)
+	},
+	"openai.workloadIdentityProvider.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProvider).GetName()).ToDataRes(types.String)
+	},
+	"openai.workloadIdentityProvider.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProvider).GetDescription()).ToDataRes(types.String)
+	},
+	"openai.workloadIdentityProvider.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProvider).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"openai.workloadIdentityProvider.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProvider).GetType()).ToDataRes(types.String)
+	},
+	"openai.workloadIdentityProvider.issuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProvider).GetIssuer()).ToDataRes(types.String)
+	},
+	"openai.workloadIdentityProvider.audience": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProvider).GetAudience()).ToDataRes(types.String)
+	},
+	"openai.workloadIdentityProvider.verificationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProvider).GetVerificationType()).ToDataRes(types.String)
+	},
+	"openai.workloadIdentityProvider.discoveryUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProvider).GetDiscoveryUrl()).ToDataRes(types.String)
+	},
+	"openai.workloadIdentityProvider.jwks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProvider).GetJwks()).ToDataRes(types.Dict)
+	},
+	"openai.workloadIdentityProvider.attributeTransformations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProvider).GetAttributeTransformations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"openai.workloadIdentityProvider.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProvider).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"openai.workloadIdentityProvider.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProvider).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"openai.workloadIdentityProvider.federationRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProvider).GetFederationRules()).ToDataRes(types.Array(types.Resource("openai.workloadIdentityProvider.federationRule")))
+	},
+	"openai.workloadIdentityProvider.federationRule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).GetId()).ToDataRes(types.String)
+	},
+	"openai.workloadIdentityProvider.federationRule.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).GetName()).ToDataRes(types.String)
+	},
+	"openai.workloadIdentityProvider.federationRule.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).GetDescription()).ToDataRes(types.String)
+	},
+	"openai.workloadIdentityProvider.federationRule.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"openai.workloadIdentityProvider.federationRule.attributeMatchers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).GetAttributeMatchers()).ToDataRes(types.Dict)
+	},
+	"openai.workloadIdentityProvider.federationRule.permissionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).GetPermissionType()).ToDataRes(types.String)
+	},
+	"openai.workloadIdentityProvider.federationRule.permissionScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).GetPermissionScopes()).ToDataRes(types.Array(types.String))
+	},
+	"openai.workloadIdentityProvider.federationRule.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"openai.workloadIdentityProvider.federationRule.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"openai.workloadIdentityProvider.federationRule.workloadIdentityProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).GetWorkloadIdentityProvider()).ToDataRes(types.Resource("openai.workloadIdentityProvider"))
+	},
+	"openai.workloadIdentityProvider.federationRule.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).GetProject()).ToDataRes(types.Resource("openai.project"))
+	},
+	"openai.workloadIdentityProvider.federationRule.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).GetServiceAccount()).ToDataRes(types.Resource("openai.project.serviceAccount"))
 	},
 	"openai.organizationUser.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiOrganizationUser).GetId()).ToDataRes(types.String)
@@ -973,6 +1167,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.invite.expiresAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiInvite).GetExpiresAt()).ToDataRes(types.Time)
 	},
+	"openai.invite.projects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiInvite).GetProjects()).ToDataRes(types.Array(types.Resource("openai.project")))
+	},
+	"openai.invite.projectRoles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiInvite).GetProjectRoles()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"openai.auditLog.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiAuditLog).GetId()).ToDataRes(types.String)
 	},
@@ -1101,6 +1301,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.agent.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiAgent).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"openai.agent.automations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAgent).GetAutomations()).ToDataRes(types.Array(types.Resource("openai.automation")))
 	},
 	"openai.agent.tool.type": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiAgentTool).GetType()).ToDataRes(types.String)
@@ -1285,6 +1488,114 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.environmentTemplate.file.sizeBytes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiEnvironmentTemplateFile).GetSizeBytes()).ToDataRes(types.Int)
 	},
+	"openai.automation.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetId()).ToDataRes(types.String)
+	},
+	"openai.automation.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetName()).ToDataRes(types.String)
+	},
+	"openai.automation.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetType()).ToDataRes(types.String)
+	},
+	"openai.automation.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetStatus()).ToDataRes(types.String)
+	},
+	"openai.automation.pauseReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetPauseReason()).ToDataRes(types.String)
+	},
+	"openai.automation.expression": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetExpression()).ToDataRes(types.String)
+	},
+	"openai.automation.timezone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetTimezone()).ToDataRes(types.String)
+	},
+	"openai.automation.runAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetRunAt()).ToDataRes(types.Time)
+	},
+	"openai.automation.metadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"openai.automation.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"openai.automation.createdByType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetCreatedByType()).ToDataRes(types.String)
+	},
+	"openai.automation.createdBySessionId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetCreatedBySessionId()).ToDataRes(types.String)
+	},
+	"openai.automation.createdByToolCallId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetCreatedByToolCallId()).ToDataRes(types.String)
+	},
+	"openai.automation.targetType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetTargetType()).ToDataRes(types.String)
+	},
+	"openai.automation.targetSessionId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetTargetSessionId()).ToDataRes(types.String)
+	},
+	"openai.automation.targetInstructions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetTargetInstructions()).ToDataRes(types.String)
+	},
+	"openai.automation.agent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetAgent()).ToDataRes(types.Resource("openai.agent"))
+	},
+	"openai.automation.inlineAgentModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetInlineAgentModel()).ToDataRes(types.String)
+	},
+	"openai.automation.inlineAgentInstructions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetInlineAgentInstructions()).ToDataRes(types.String)
+	},
+	"openai.automation.inlineAgentTools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetInlineAgentTools()).ToDataRes(types.Array(types.Resource("openai.agent.tool")))
+	},
+	"openai.automation.vaults": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetVaults()).ToDataRes(types.Array(types.Resource("openai.vault")))
+	},
+	"openai.automation.environmentType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetEnvironmentType()).ToDataRes(types.String)
+	},
+	"openai.automation.environmentTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetEnvironmentTemplate()).ToDataRes(types.Resource("openai.environmentTemplate"))
+	},
+	"openai.automation.environmentId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetEnvironmentId()).ToDataRes(types.String)
+	},
+	"openai.automation.networkPolicyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetNetworkPolicyType()).ToDataRes(types.String)
+	},
+	"openai.automation.networkPolicyAllowedDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetNetworkPolicyAllowedDomains()).ToDataRes(types.Array(types.String))
+	},
+	"openai.automation.desktopEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetDesktopEnabled()).ToDataRes(types.Bool)
+	},
+	"openai.automation.containerSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetContainerSize()).ToDataRes(types.String)
+	},
+	"openai.automation.capabilityDirectories": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetCapabilityDirectories()).ToDataRes(types.Array(types.String))
+	},
+	"openai.automation.npmPackages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetNpmPackages()).ToDataRes(types.Array(types.String))
+	},
+	"openai.automation.pythonPackages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetPythonPackages()).ToDataRes(types.Array(types.String))
+	},
+	"openai.automation.systemPackages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetSystemPackages()).ToDataRes(types.Array(types.String))
+	},
+	"openai.automation.plugins": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetPlugins()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"openai.automation.skills": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetSkills()).ToDataRes(types.Array(types.Resource("openai.environmentTemplate.skill")))
+	},
+	"openai.automation.files": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetFiles()).ToDataRes(types.Array(types.Resource("openai.environmentTemplate.file")))
+	},
+	"openai.automation.workspaceDirectory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAutomation).GetWorkspaceDirectory()).ToDataRes(types.String)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -1389,6 +1700,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenai).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openai.externalKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).ExternalKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).WorkloadIdentityProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openai.containers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenai).Containers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -1411,6 +1730,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.environmentTemplates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenai).EnvironmentTemplates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.automations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).Automations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openai.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1541,6 +1864,98 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenaiSpendAlert).NotificationSubjectPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"openai.externalKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).__id, ok = v.Value.(string)
+		return
+	},
+	"openai.externalKey.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.purpose": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).Purpose, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.workspaceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).WorkspaceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.kmsArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).KmsArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.roleArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).RoleArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.kmsProjectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).KmsProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.kmsKeyLocation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).KmsKeyLocation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.kmsKeyRingName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).KmsKeyRingName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.kmsKeyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).KmsKeyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.kmsKeyVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).KmsKeyVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.audience": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).Audience, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.workloadIdentityProjectNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).WorkloadIdentityProjectNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.workloadIdentityPoolId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).WorkloadIdentityPoolId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.workloadIdentityProviderId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).WorkloadIdentityProviderId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.vaultUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).VaultUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.keyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).KeyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.keyVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).KeyVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.tenantId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).TenantId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.externalKey.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiExternalKey).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"openai.model.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiModel).__id, ok = v.Value.(string)
 		return
@@ -1563,6 +1978,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.model.baseModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiModel).BaseModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.model.fineTuningJob": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiModel).FineTuningJob, ok = plugin.RawToTValue[*mqlOpenaiFineTuningJob](v.Value, v.Error)
 		return
 	},
 	"openai.batch.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1727,6 +2146,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.fineTuningJob.fineTunedModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiFineTuningJob).FineTunedModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.fineTuningJob.outputModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiFineTuningJob).OutputModel, ok = plugin.RawToTValue[*mqlOpenaiModel](v.Value, v.Error)
 		return
 	},
 	"openai.fineTuningJob.trainingFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1969,6 +2392,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenaiProject).RateLimits, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openai.project.defaultServiceTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiProject).DefaultServiceTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.project.enabledServiceTiers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiProject).EnabledServiceTiers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openai.project.spendLimitAmount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiProject).SpendLimitAmount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
@@ -1991,6 +2422,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.project.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiProject).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.project.externalKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiProject).ExternalKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openai.project.rateLimit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2097,6 +2532,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenaiProjectApiKey).OwnerId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"openai.project.apiKey.ownerHasProjectAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiProjectApiKey).OwnerHasProjectAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"openai.project.apiKey.owner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiProjectApiKey).Owner, ok = plugin.RawToTValue[*mqlOpenaiOrganizationUser](v.Value, v.Error)
 		return
@@ -2127,6 +2566,122 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.project.serviceAccount.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiProjectServiceAccount).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.project.serviceAccount.federationRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiProjectServiceAccount).FederationRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProvider).__id, ok = v.Value.(string)
+		return
+	},
+	"openai.workloadIdentityProvider.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProvider).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProvider).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProvider).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProvider).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProvider).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.issuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProvider).Issuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.audience": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProvider).Audience, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.verificationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProvider).VerificationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.discoveryUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProvider).DiscoveryUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.jwks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProvider).Jwks, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.attributeTransformations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProvider).AttributeTransformations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProvider).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProvider).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.federationRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProvider).FederationRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.federationRule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).__id, ok = v.Value.(string)
+		return
+	},
+	"openai.workloadIdentityProvider.federationRule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.federationRule.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.federationRule.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.federationRule.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.federationRule.attributeMatchers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).AttributeMatchers, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.federationRule.permissionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).PermissionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.federationRule.permissionScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).PermissionScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.federationRule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.federationRule.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.federationRule.workloadIdentityProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).WorkloadIdentityProvider, ok = plugin.RawToTValue[*mqlOpenaiWorkloadIdentityProvider](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.federationRule.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).Project, ok = plugin.RawToTValue[*mqlOpenaiProject](v.Value, v.Error)
+		return
+	},
+	"openai.workloadIdentityProvider.federationRule.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiWorkloadIdentityProviderFederationRule).ServiceAccount, ok = plugin.RawToTValue[*mqlOpenaiProjectServiceAccount](v.Value, v.Error)
 		return
 	},
 	"openai.organizationUser.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2337,6 +2892,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenaiInvite).ExpiresAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"openai.invite.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiInvite).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.invite.projectRoles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiInvite).ProjectRoles, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"openai.auditLog.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiAuditLog).__id, ok = v.Value.(string)
 		return
@@ -2523,6 +3086,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.agent.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiAgent).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.agent.automations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAgent).Automations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openai.agent.tool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2793,6 +3360,154 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenaiEnvironmentTemplateFile).SizeBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"openai.automation.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).__id, ok = v.Value.(string)
+		return
+	},
+	"openai.automation.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.pauseReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).PauseReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.expression": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).Expression, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.timezone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).Timezone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.runAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).RunAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.automation.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).Metadata, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"openai.automation.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"openai.automation.createdByType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).CreatedByType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.createdBySessionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).CreatedBySessionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.createdByToolCallId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).CreatedByToolCallId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.targetType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).TargetType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.targetSessionId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).TargetSessionId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.targetInstructions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).TargetInstructions, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.agent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).Agent, ok = plugin.RawToTValue[*mqlOpenaiAgent](v.Value, v.Error)
+		return
+	},
+	"openai.automation.inlineAgentModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).InlineAgentModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.inlineAgentInstructions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).InlineAgentInstructions, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.inlineAgentTools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).InlineAgentTools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.automation.vaults": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).Vaults, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.automation.environmentType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).EnvironmentType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.environmentTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).EnvironmentTemplate, ok = plugin.RawToTValue[*mqlOpenaiEnvironmentTemplate](v.Value, v.Error)
+		return
+	},
+	"openai.automation.environmentId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).EnvironmentId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.networkPolicyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).NetworkPolicyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.networkPolicyAllowedDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).NetworkPolicyAllowedDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.automation.desktopEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).DesktopEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openai.automation.containerSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).ContainerSize, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.automation.capabilityDirectories": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).CapabilityDirectories, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.automation.npmPackages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).NpmPackages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.automation.pythonPackages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).PythonPackages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.automation.systemPackages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).SystemPackages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.automation.plugins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).Plugins, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"openai.automation.skills": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).Skills, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.automation.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.automation.workspaceDirectory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAutomation).WorkspaceDirectory, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -2822,34 +3537,37 @@ type mqlOpenai struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOpenaiInternal
-	Organization          plugin.TValue[string]
-	ProjectId             plugin.TValue[string]
-	Models                plugin.TValue[[]any]
-	Files                 plugin.TValue[[]any]
-	FineTuningJobs        plugin.TValue[[]any]
-	VectorStores          plugin.TValue[[]any]
-	Projects              plugin.TValue[[]any]
-	Users                 plugin.TValue[[]any]
-	Invites               plugin.TValue[[]any]
-	AuditLogs             plugin.TValue[[]any]
-	UsageReport           plugin.TValue[[]any]
-	CostReport            plugin.TValue[[]any]
-	AdminApiKeys          plugin.TValue[[]any]
-	Roles                 plugin.TValue[[]any]
-	Groups                plugin.TValue[[]any]
-	DataRetentionType     plugin.TValue[string]
-	SpendLimitAmount      plugin.TValue[int64]
-	SpendLimitCurrency    plugin.TValue[string]
-	SpendLimitInterval    plugin.TValue[string]
-	SpendLimitEnforcement plugin.TValue[string]
-	SpendAlerts           plugin.TValue[[]any]
-	Certificates          plugin.TValue[[]any]
-	Containers            plugin.TValue[[]any]
-	Batches               plugin.TValue[[]any]
-	Skills                plugin.TValue[[]any]
-	Agents                plugin.TValue[[]any]
-	Vaults                plugin.TValue[[]any]
-	EnvironmentTemplates  plugin.TValue[[]any]
+	Organization              plugin.TValue[string]
+	ProjectId                 plugin.TValue[string]
+	Models                    plugin.TValue[[]any]
+	Files                     plugin.TValue[[]any]
+	FineTuningJobs            plugin.TValue[[]any]
+	VectorStores              plugin.TValue[[]any]
+	Projects                  plugin.TValue[[]any]
+	Users                     plugin.TValue[[]any]
+	Invites                   plugin.TValue[[]any]
+	AuditLogs                 plugin.TValue[[]any]
+	UsageReport               plugin.TValue[[]any]
+	CostReport                plugin.TValue[[]any]
+	AdminApiKeys              plugin.TValue[[]any]
+	Roles                     plugin.TValue[[]any]
+	Groups                    plugin.TValue[[]any]
+	DataRetentionType         plugin.TValue[string]
+	SpendLimitAmount          plugin.TValue[int64]
+	SpendLimitCurrency        plugin.TValue[string]
+	SpendLimitInterval        plugin.TValue[string]
+	SpendLimitEnforcement     plugin.TValue[string]
+	SpendAlerts               plugin.TValue[[]any]
+	Certificates              plugin.TValue[[]any]
+	ExternalKeys              plugin.TValue[[]any]
+	WorkloadIdentityProviders plugin.TValue[[]any]
+	Containers                plugin.TValue[[]any]
+	Batches                   plugin.TValue[[]any]
+	Skills                    plugin.TValue[[]any]
+	Agents                    plugin.TValue[[]any]
+	Vaults                    plugin.TValue[[]any]
+	EnvironmentTemplates      plugin.TValue[[]any]
+	Automations               plugin.TValue[[]any]
 }
 
 // createOpenai creates a new instance of this resource
@@ -3171,6 +3889,38 @@ func (c *mqlOpenai) GetCertificates() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOpenai) GetExternalKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExternalKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai", c.__id, "externalKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.externalKeys()
+	})
+}
+
+func (c *mqlOpenai) GetWorkloadIdentityProviders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WorkloadIdentityProviders, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai", c.__id, "workloadIdentityProviders")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.workloadIdentityProviders()
+	})
+}
+
 func (c *mqlOpenai) GetContainers() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Containers, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -3264,6 +4014,22 @@ func (c *mqlOpenai) GetEnvironmentTemplates() *plugin.TValue[[]any] {
 		}
 
 		return c.environmentTemplates()
+	})
+}
+
+func (c *mqlOpenai) GetAutomations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Automations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai", c.__id, "automations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.automations()
 	})
 }
 
@@ -3575,16 +4341,178 @@ func (c *mqlOpenaiSpendAlert) GetNotificationSubjectPrefix() *plugin.TValue[stri
 	return &c.NotificationSubjectPrefix
 }
 
+// mqlOpenaiExternalKey for the openai.externalKey resource
+type mqlOpenaiExternalKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenaiExternalKeyInternal
+	Id                            plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Provider                      plugin.TValue[string]
+	Purpose                       plugin.TValue[string]
+	WorkspaceId                   plugin.TValue[string]
+	Projects                      plugin.TValue[[]any]
+	KmsArn                        plugin.TValue[string]
+	RoleArn                       plugin.TValue[string]
+	KmsProjectId                  plugin.TValue[string]
+	KmsKeyLocation                plugin.TValue[string]
+	KmsKeyRingName                plugin.TValue[string]
+	KmsKeyName                    plugin.TValue[string]
+	KmsKeyVersion                 plugin.TValue[string]
+	Audience                      plugin.TValue[string]
+	WorkloadIdentityProjectNumber plugin.TValue[string]
+	WorkloadIdentityPoolId        plugin.TValue[string]
+	WorkloadIdentityProviderId    plugin.TValue[string]
+	VaultUri                      plugin.TValue[string]
+	KeyName                       plugin.TValue[string]
+	KeyVersion                    plugin.TValue[string]
+	TenantId                      plugin.TValue[string]
+	CreatedAt                     plugin.TValue[*time.Time]
+}
+
+// createOpenaiExternalKey creates a new instance of this resource
+func createOpenaiExternalKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenaiExternalKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openai.externalKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenaiExternalKey) MqlName() string {
+	return "openai.externalKey"
+}
+
+func (c *mqlOpenaiExternalKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenaiExternalKey) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenaiExternalKey) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenaiExternalKey) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlOpenaiExternalKey) GetPurpose() *plugin.TValue[string] {
+	return &c.Purpose
+}
+
+func (c *mqlOpenaiExternalKey) GetWorkspaceId() *plugin.TValue[string] {
+	return &c.WorkspaceId
+}
+
+func (c *mqlOpenaiExternalKey) GetProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Projects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.externalKey", c.__id, "projects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.projects()
+	})
+}
+
+func (c *mqlOpenaiExternalKey) GetKmsArn() *plugin.TValue[string] {
+	return &c.KmsArn
+}
+
+func (c *mqlOpenaiExternalKey) GetRoleArn() *plugin.TValue[string] {
+	return &c.RoleArn
+}
+
+func (c *mqlOpenaiExternalKey) GetKmsProjectId() *plugin.TValue[string] {
+	return &c.KmsProjectId
+}
+
+func (c *mqlOpenaiExternalKey) GetKmsKeyLocation() *plugin.TValue[string] {
+	return &c.KmsKeyLocation
+}
+
+func (c *mqlOpenaiExternalKey) GetKmsKeyRingName() *plugin.TValue[string] {
+	return &c.KmsKeyRingName
+}
+
+func (c *mqlOpenaiExternalKey) GetKmsKeyName() *plugin.TValue[string] {
+	return &c.KmsKeyName
+}
+
+func (c *mqlOpenaiExternalKey) GetKmsKeyVersion() *plugin.TValue[string] {
+	return &c.KmsKeyVersion
+}
+
+func (c *mqlOpenaiExternalKey) GetAudience() *plugin.TValue[string] {
+	return &c.Audience
+}
+
+func (c *mqlOpenaiExternalKey) GetWorkloadIdentityProjectNumber() *plugin.TValue[string] {
+	return &c.WorkloadIdentityProjectNumber
+}
+
+func (c *mqlOpenaiExternalKey) GetWorkloadIdentityPoolId() *plugin.TValue[string] {
+	return &c.WorkloadIdentityPoolId
+}
+
+func (c *mqlOpenaiExternalKey) GetWorkloadIdentityProviderId() *plugin.TValue[string] {
+	return &c.WorkloadIdentityProviderId
+}
+
+func (c *mqlOpenaiExternalKey) GetVaultUri() *plugin.TValue[string] {
+	return &c.VaultUri
+}
+
+func (c *mqlOpenaiExternalKey) GetKeyName() *plugin.TValue[string] {
+	return &c.KeyName
+}
+
+func (c *mqlOpenaiExternalKey) GetKeyVersion() *plugin.TValue[string] {
+	return &c.KeyVersion
+}
+
+func (c *mqlOpenaiExternalKey) GetTenantId() *plugin.TValue[string] {
+	return &c.TenantId
+}
+
+func (c *mqlOpenaiExternalKey) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
 // mqlOpenaiModel for the openai.model resource
 type mqlOpenaiModel struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlOpenaiModelInternal it will be used here
-	Id          plugin.TValue[string]
-	CreatedAt   plugin.TValue[*time.Time]
-	OwnedBy     plugin.TValue[string]
-	IsFineTuned plugin.TValue[bool]
-	BaseModel   plugin.TValue[string]
+	Id            plugin.TValue[string]
+	CreatedAt     plugin.TValue[*time.Time]
+	OwnedBy       plugin.TValue[string]
+	IsFineTuned   plugin.TValue[bool]
+	BaseModel     plugin.TValue[string]
+	FineTuningJob plugin.TValue[*mqlOpenaiFineTuningJob]
 }
 
 // createOpenaiModel creates a new instance of this resource
@@ -3640,6 +4568,22 @@ func (c *mqlOpenaiModel) GetIsFineTuned() *plugin.TValue[bool] {
 func (c *mqlOpenaiModel) GetBaseModel() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.BaseModel, func() (string, error) {
 		return c.baseModel()
+	})
+}
+
+func (c *mqlOpenaiModel) GetFineTuningJob() *plugin.TValue[*mqlOpenaiFineTuningJob] {
+	return plugin.GetOrCompute[*mqlOpenaiFineTuningJob](&c.FineTuningJob, func() (*mqlOpenaiFineTuningJob, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.model", c.__id, "fineTuningJob")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiFineTuningJob), nil
+			}
+		}
+
+		return c.fineTuningJob()
 	})
 }
 
@@ -3974,6 +4918,7 @@ type mqlOpenaiFineTuningJob struct {
 	CreatedAt       plugin.TValue[*time.Time]
 	FinishedAt      plugin.TValue[*time.Time]
 	FineTunedModel  plugin.TValue[string]
+	OutputModel     plugin.TValue[*mqlOpenaiModel]
 	TrainingFile    plugin.TValue[*mqlOpenaiFile]
 	ValidationFile  plugin.TValue[*mqlOpenaiFile]
 	TrainedTokens   plugin.TValue[int64]
@@ -4038,6 +4983,22 @@ func (c *mqlOpenaiFineTuningJob) GetFinishedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlOpenaiFineTuningJob) GetFineTunedModel() *plugin.TValue[string] {
 	return &c.FineTunedModel
+}
+
+func (c *mqlOpenaiFineTuningJob) GetOutputModel() *plugin.TValue[*mqlOpenaiModel] {
+	return plugin.GetOrCompute[*mqlOpenaiModel](&c.OutputModel, func() (*mqlOpenaiModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.fineTuningJob", c.__id, "outputModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiModel), nil
+			}
+		}
+
+		return c.outputModel()
+	})
 }
 
 func (c *mqlOpenaiFineTuningJob) GetTrainingFile() *plugin.TValue[*mqlOpenaiFile] {
@@ -4472,12 +5433,15 @@ type mqlOpenaiProject struct {
 	McpEnabled              plugin.TValue[bool]
 	WebSearchEnabled        plugin.TValue[bool]
 	RateLimits              plugin.TValue[[]any]
+	DefaultServiceTier      plugin.TValue[string]
+	EnabledServiceTiers     plugin.TValue[[]any]
 	SpendLimitAmount        plugin.TValue[int64]
 	SpendLimitCurrency      plugin.TValue[string]
 	SpendLimitInterval      plugin.TValue[string]
 	SpendLimitEnforcement   plugin.TValue[string]
 	SpendAlerts             plugin.TValue[[]any]
 	Certificates            plugin.TValue[[]any]
+	ExternalKeys            plugin.TValue[[]any]
 }
 
 // createOpenaiProject creates a new instance of this resource
@@ -4680,6 +5644,18 @@ func (c *mqlOpenaiProject) GetRateLimits() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOpenaiProject) GetDefaultServiceTier() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DefaultServiceTier, func() (string, error) {
+		return c.defaultServiceTier()
+	})
+}
+
+func (c *mqlOpenaiProject) GetEnabledServiceTiers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EnabledServiceTiers, func() ([]any, error) {
+		return c.enabledServiceTiers()
+	})
+}
+
 func (c *mqlOpenaiProject) GetSpendLimitAmount() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.SpendLimitAmount, func() (int64, error) {
 		return c.spendLimitAmount()
@@ -4733,6 +5709,22 @@ func (c *mqlOpenaiProject) GetCertificates() *plugin.TValue[[]any] {
 		}
 
 		return c.certificates()
+	})
+}
+
+func (c *mqlOpenaiProject) GetExternalKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExternalKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.project", c.__id, "externalKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.externalKeys()
 	})
 }
 
@@ -4901,18 +5893,19 @@ type mqlOpenaiProjectApiKey struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOpenaiProjectApiKeyInternal
-	Id             plugin.TValue[string]
-	Name           plugin.TValue[string]
-	RedactedValue  plugin.TValue[string]
-	CreatedAt      plugin.TValue[*time.Time]
-	LastUsedAt     plugin.TValue[*time.Time]
-	ExpiresAt      plugin.TValue[*time.Time]
-	OwnerType      plugin.TValue[string]
-	OwnerName      plugin.TValue[string]
-	OwnerId        plugin.TValue[string]
-	Owner          plugin.TValue[*mqlOpenaiOrganizationUser]
-	ServiceAccount plugin.TValue[*mqlOpenaiProjectServiceAccount]
-	UsageReport    plugin.TValue[[]any]
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	RedactedValue         plugin.TValue[string]
+	CreatedAt             plugin.TValue[*time.Time]
+	LastUsedAt            plugin.TValue[*time.Time]
+	ExpiresAt             plugin.TValue[*time.Time]
+	OwnerType             plugin.TValue[string]
+	OwnerName             plugin.TValue[string]
+	OwnerId               plugin.TValue[string]
+	OwnerHasProjectAccess plugin.TValue[bool]
+	Owner                 plugin.TValue[*mqlOpenaiOrganizationUser]
+	ServiceAccount        plugin.TValue[*mqlOpenaiProjectServiceAccount]
+	UsageReport           plugin.TValue[[]any]
 }
 
 // createOpenaiProjectApiKey creates a new instance of this resource
@@ -4983,6 +5976,10 @@ func (c *mqlOpenaiProjectApiKey) GetOwnerId() *plugin.TValue[string] {
 	return &c.OwnerId
 }
 
+func (c *mqlOpenaiProjectApiKey) GetOwnerHasProjectAccess() *plugin.TValue[bool] {
+	return &c.OwnerHasProjectAccess
+}
+
 func (c *mqlOpenaiProjectApiKey) GetOwner() *plugin.TValue[*mqlOpenaiOrganizationUser] {
 	return plugin.GetOrCompute[*mqlOpenaiOrganizationUser](&c.Owner, func() (*mqlOpenaiOrganizationUser, error) {
 		if c.MqlRuntime.HasRecording {
@@ -5035,11 +6032,12 @@ func (c *mqlOpenaiProjectApiKey) GetUsageReport() *plugin.TValue[[]any] {
 type mqlOpenaiProjectServiceAccount struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOpenaiProjectServiceAccountInternal it will be used here
-	Id        plugin.TValue[string]
-	Name      plugin.TValue[string]
-	Role      plugin.TValue[string]
-	CreatedAt plugin.TValue[*time.Time]
+	mqlOpenaiProjectServiceAccountInternal
+	Id              plugin.TValue[string]
+	Name            plugin.TValue[string]
+	Role            plugin.TValue[string]
+	CreatedAt       plugin.TValue[*time.Time]
+	FederationRules plugin.TValue[[]any]
 }
 
 // createOpenaiProjectServiceAccount creates a new instance of this resource
@@ -5088,6 +6086,278 @@ func (c *mqlOpenaiProjectServiceAccount) GetRole() *plugin.TValue[string] {
 
 func (c *mqlOpenaiProjectServiceAccount) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
+}
+
+func (c *mqlOpenaiProjectServiceAccount) GetFederationRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FederationRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.project.serviceAccount", c.__id, "federationRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.federationRules()
+	})
+}
+
+// mqlOpenaiWorkloadIdentityProvider for the openai.workloadIdentityProvider resource
+type mqlOpenaiWorkloadIdentityProvider struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpenaiWorkloadIdentityProviderInternal it will be used here
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Description              plugin.TValue[string]
+	Enabled                  plugin.TValue[bool]
+	Type                     plugin.TValue[string]
+	Issuer                   plugin.TValue[string]
+	Audience                 plugin.TValue[string]
+	VerificationType         plugin.TValue[string]
+	DiscoveryUrl             plugin.TValue[string]
+	Jwks                     plugin.TValue[any]
+	AttributeTransformations plugin.TValue[map[string]any]
+	CreatedAt                plugin.TValue[*time.Time]
+	UpdatedAt                plugin.TValue[*time.Time]
+	FederationRules          plugin.TValue[[]any]
+}
+
+// createOpenaiWorkloadIdentityProvider creates a new instance of this resource
+func createOpenaiWorkloadIdentityProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenaiWorkloadIdentityProvider{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openai.workloadIdentityProvider", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenaiWorkloadIdentityProvider) MqlName() string {
+	return "openai.workloadIdentityProvider"
+}
+
+func (c *mqlOpenaiWorkloadIdentityProvider) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenaiWorkloadIdentityProvider) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenaiWorkloadIdentityProvider) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenaiWorkloadIdentityProvider) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOpenaiWorkloadIdentityProvider) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlOpenaiWorkloadIdentityProvider) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlOpenaiWorkloadIdentityProvider) GetIssuer() *plugin.TValue[string] {
+	return &c.Issuer
+}
+
+func (c *mqlOpenaiWorkloadIdentityProvider) GetAudience() *plugin.TValue[string] {
+	return &c.Audience
+}
+
+func (c *mqlOpenaiWorkloadIdentityProvider) GetVerificationType() *plugin.TValue[string] {
+	return &c.VerificationType
+}
+
+func (c *mqlOpenaiWorkloadIdentityProvider) GetDiscoveryUrl() *plugin.TValue[string] {
+	return &c.DiscoveryUrl
+}
+
+func (c *mqlOpenaiWorkloadIdentityProvider) GetJwks() *plugin.TValue[any] {
+	return &c.Jwks
+}
+
+func (c *mqlOpenaiWorkloadIdentityProvider) GetAttributeTransformations() *plugin.TValue[map[string]any] {
+	return &c.AttributeTransformations
+}
+
+func (c *mqlOpenaiWorkloadIdentityProvider) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOpenaiWorkloadIdentityProvider) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlOpenaiWorkloadIdentityProvider) GetFederationRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FederationRules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.workloadIdentityProvider", c.__id, "federationRules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.federationRules()
+	})
+}
+
+// mqlOpenaiWorkloadIdentityProviderFederationRule for the openai.workloadIdentityProvider.federationRule resource
+type mqlOpenaiWorkloadIdentityProviderFederationRule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenaiWorkloadIdentityProviderFederationRuleInternal
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Description              plugin.TValue[string]
+	Enabled                  plugin.TValue[bool]
+	AttributeMatchers        plugin.TValue[any]
+	PermissionType           plugin.TValue[string]
+	PermissionScopes         plugin.TValue[[]any]
+	CreatedAt                plugin.TValue[*time.Time]
+	UpdatedAt                plugin.TValue[*time.Time]
+	WorkloadIdentityProvider plugin.TValue[*mqlOpenaiWorkloadIdentityProvider]
+	Project                  plugin.TValue[*mqlOpenaiProject]
+	ServiceAccount           plugin.TValue[*mqlOpenaiProjectServiceAccount]
+}
+
+// createOpenaiWorkloadIdentityProviderFederationRule creates a new instance of this resource
+func createOpenaiWorkloadIdentityProviderFederationRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenaiWorkloadIdentityProviderFederationRule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openai.workloadIdentityProvider.federationRule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenaiWorkloadIdentityProviderFederationRule) MqlName() string {
+	return "openai.workloadIdentityProvider.federationRule"
+}
+
+func (c *mqlOpenaiWorkloadIdentityProviderFederationRule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenaiWorkloadIdentityProviderFederationRule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenaiWorkloadIdentityProviderFederationRule) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenaiWorkloadIdentityProviderFederationRule) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlOpenaiWorkloadIdentityProviderFederationRule) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlOpenaiWorkloadIdentityProviderFederationRule) GetAttributeMatchers() *plugin.TValue[any] {
+	return &c.AttributeMatchers
+}
+
+func (c *mqlOpenaiWorkloadIdentityProviderFederationRule) GetPermissionType() *plugin.TValue[string] {
+	return &c.PermissionType
+}
+
+func (c *mqlOpenaiWorkloadIdentityProviderFederationRule) GetPermissionScopes() *plugin.TValue[[]any] {
+	return &c.PermissionScopes
+}
+
+func (c *mqlOpenaiWorkloadIdentityProviderFederationRule) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOpenaiWorkloadIdentityProviderFederationRule) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlOpenaiWorkloadIdentityProviderFederationRule) GetWorkloadIdentityProvider() *plugin.TValue[*mqlOpenaiWorkloadIdentityProvider] {
+	return plugin.GetOrCompute[*mqlOpenaiWorkloadIdentityProvider](&c.WorkloadIdentityProvider, func() (*mqlOpenaiWorkloadIdentityProvider, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.workloadIdentityProvider.federationRule", c.__id, "workloadIdentityProvider")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiWorkloadIdentityProvider), nil
+			}
+		}
+
+		return c.workloadIdentityProvider()
+	})
+}
+
+func (c *mqlOpenaiWorkloadIdentityProviderFederationRule) GetProject() *plugin.TValue[*mqlOpenaiProject] {
+	return plugin.GetOrCompute[*mqlOpenaiProject](&c.Project, func() (*mqlOpenaiProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.workloadIdentityProvider.federationRule", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlOpenaiWorkloadIdentityProviderFederationRule) GetServiceAccount() *plugin.TValue[*mqlOpenaiProjectServiceAccount] {
+	return plugin.GetOrCompute[*mqlOpenaiProjectServiceAccount](&c.ServiceAccount, func() (*mqlOpenaiProjectServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.workloadIdentityProvider.federationRule", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiProjectServiceAccount), nil
+			}
+		}
+
+		return c.serviceAccount()
+	})
 }
 
 // mqlOpenaiOrganizationUser for the openai.organizationUser resource
@@ -5568,14 +6838,16 @@ func (c *mqlOpenaiGroup) GetRoles() *plugin.TValue[[]any] {
 type mqlOpenaiInvite struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlOpenaiInviteInternal it will be used here
-	Id         plugin.TValue[string]
-	Email      plugin.TValue[string]
-	Role       plugin.TValue[string]
-	Status     plugin.TValue[string]
-	CreatedAt  plugin.TValue[*time.Time]
-	AcceptedAt plugin.TValue[*time.Time]
-	ExpiresAt  plugin.TValue[*time.Time]
+	mqlOpenaiInviteInternal
+	Id           plugin.TValue[string]
+	Email        plugin.TValue[string]
+	Role         plugin.TValue[string]
+	Status       plugin.TValue[string]
+	CreatedAt    plugin.TValue[*time.Time]
+	AcceptedAt   plugin.TValue[*time.Time]
+	ExpiresAt    plugin.TValue[*time.Time]
+	Projects     plugin.TValue[[]any]
+	ProjectRoles plugin.TValue[map[string]any]
 }
 
 // createOpenaiInvite creates a new instance of this resource
@@ -5636,6 +6908,26 @@ func (c *mqlOpenaiInvite) GetAcceptedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlOpenaiInvite) GetExpiresAt() *plugin.TValue[*time.Time] {
 	return &c.ExpiresAt
+}
+
+func (c *mqlOpenaiInvite) GetProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Projects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.invite", c.__id, "projects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.projects()
+	})
+}
+
+func (c *mqlOpenaiInvite) GetProjectRoles() *plugin.TValue[map[string]any] {
+	return &c.ProjectRoles
 }
 
 // mqlOpenaiAuditLog for the openai.auditLog resource
@@ -5991,6 +7283,7 @@ type mqlOpenaiAgent struct {
 	Tools                  plugin.TValue[[]any]
 	CreatedAt              plugin.TValue[*time.Time]
 	UpdatedAt              plugin.TValue[*time.Time]
+	Automations            plugin.TValue[[]any]
 }
 
 // createOpenaiAgent creates a new instance of this resource
@@ -6079,6 +7372,22 @@ func (c *mqlOpenaiAgent) GetCreatedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlOpenaiAgent) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+func (c *mqlOpenaiAgent) GetAutomations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Automations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.agent", c.__id, "automations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.automations()
+	})
 }
 
 // mqlOpenaiAgentTool for the openai.agent.tool resource
@@ -6678,4 +7987,259 @@ func (c *mqlOpenaiEnvironmentTemplateFile) GetFile() *plugin.TValue[*mqlOpenaiFi
 
 func (c *mqlOpenaiEnvironmentTemplateFile) GetSizeBytes() *plugin.TValue[int64] {
 	return &c.SizeBytes
+}
+
+// mqlOpenaiAutomation for the openai.automation resource
+type mqlOpenaiAutomation struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOpenaiAutomationInternal
+	Id                          plugin.TValue[string]
+	Name                        plugin.TValue[string]
+	Type                        plugin.TValue[string]
+	Status                      plugin.TValue[string]
+	PauseReason                 plugin.TValue[string]
+	Expression                  plugin.TValue[string]
+	Timezone                    plugin.TValue[string]
+	RunAt                       plugin.TValue[*time.Time]
+	Metadata                    plugin.TValue[map[string]any]
+	CreatedAt                   plugin.TValue[*time.Time]
+	CreatedByType               plugin.TValue[string]
+	CreatedBySessionId          plugin.TValue[string]
+	CreatedByToolCallId         plugin.TValue[string]
+	TargetType                  plugin.TValue[string]
+	TargetSessionId             plugin.TValue[string]
+	TargetInstructions          plugin.TValue[string]
+	Agent                       plugin.TValue[*mqlOpenaiAgent]
+	InlineAgentModel            plugin.TValue[string]
+	InlineAgentInstructions     plugin.TValue[string]
+	InlineAgentTools            plugin.TValue[[]any]
+	Vaults                      plugin.TValue[[]any]
+	EnvironmentType             plugin.TValue[string]
+	EnvironmentTemplate         plugin.TValue[*mqlOpenaiEnvironmentTemplate]
+	EnvironmentId               plugin.TValue[string]
+	NetworkPolicyType           plugin.TValue[string]
+	NetworkPolicyAllowedDomains plugin.TValue[[]any]
+	DesktopEnabled              plugin.TValue[bool]
+	ContainerSize               plugin.TValue[string]
+	CapabilityDirectories       plugin.TValue[[]any]
+	NpmPackages                 plugin.TValue[[]any]
+	PythonPackages              plugin.TValue[[]any]
+	SystemPackages              plugin.TValue[[]any]
+	Plugins                     plugin.TValue[map[string]any]
+	Skills                      plugin.TValue[[]any]
+	Files                       plugin.TValue[[]any]
+	WorkspaceDirectory          plugin.TValue[string]
+}
+
+// createOpenaiAutomation creates a new instance of this resource
+func createOpenaiAutomation(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenaiAutomation{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openai.automation", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenaiAutomation) MqlName() string {
+	return "openai.automation"
+}
+
+func (c *mqlOpenaiAutomation) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenaiAutomation) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlOpenaiAutomation) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenaiAutomation) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlOpenaiAutomation) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlOpenaiAutomation) GetPauseReason() *plugin.TValue[string] {
+	return &c.PauseReason
+}
+
+func (c *mqlOpenaiAutomation) GetExpression() *plugin.TValue[string] {
+	return &c.Expression
+}
+
+func (c *mqlOpenaiAutomation) GetTimezone() *plugin.TValue[string] {
+	return &c.Timezone
+}
+
+func (c *mqlOpenaiAutomation) GetRunAt() *plugin.TValue[*time.Time] {
+	return &c.RunAt
+}
+
+func (c *mqlOpenaiAutomation) GetMetadata() *plugin.TValue[map[string]any] {
+	return &c.Metadata
+}
+
+func (c *mqlOpenaiAutomation) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlOpenaiAutomation) GetCreatedByType() *plugin.TValue[string] {
+	return &c.CreatedByType
+}
+
+func (c *mqlOpenaiAutomation) GetCreatedBySessionId() *plugin.TValue[string] {
+	return &c.CreatedBySessionId
+}
+
+func (c *mqlOpenaiAutomation) GetCreatedByToolCallId() *plugin.TValue[string] {
+	return &c.CreatedByToolCallId
+}
+
+func (c *mqlOpenaiAutomation) GetTargetType() *plugin.TValue[string] {
+	return &c.TargetType
+}
+
+func (c *mqlOpenaiAutomation) GetTargetSessionId() *plugin.TValue[string] {
+	return &c.TargetSessionId
+}
+
+func (c *mqlOpenaiAutomation) GetTargetInstructions() *plugin.TValue[string] {
+	return &c.TargetInstructions
+}
+
+func (c *mqlOpenaiAutomation) GetAgent() *plugin.TValue[*mqlOpenaiAgent] {
+	return plugin.GetOrCompute[*mqlOpenaiAgent](&c.Agent, func() (*mqlOpenaiAgent, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.automation", c.__id, "agent")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiAgent), nil
+			}
+		}
+
+		return c.agent()
+	})
+}
+
+func (c *mqlOpenaiAutomation) GetInlineAgentModel() *plugin.TValue[string] {
+	return &c.InlineAgentModel
+}
+
+func (c *mqlOpenaiAutomation) GetInlineAgentInstructions() *plugin.TValue[string] {
+	return &c.InlineAgentInstructions
+}
+
+func (c *mqlOpenaiAutomation) GetInlineAgentTools() *plugin.TValue[[]any] {
+	return &c.InlineAgentTools
+}
+
+func (c *mqlOpenaiAutomation) GetVaults() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Vaults, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.automation", c.__id, "vaults")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vaults()
+	})
+}
+
+func (c *mqlOpenaiAutomation) GetEnvironmentType() *plugin.TValue[string] {
+	return &c.EnvironmentType
+}
+
+func (c *mqlOpenaiAutomation) GetEnvironmentTemplate() *plugin.TValue[*mqlOpenaiEnvironmentTemplate] {
+	return plugin.GetOrCompute[*mqlOpenaiEnvironmentTemplate](&c.EnvironmentTemplate, func() (*mqlOpenaiEnvironmentTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.automation", c.__id, "environmentTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiEnvironmentTemplate), nil
+			}
+		}
+
+		return c.environmentTemplate()
+	})
+}
+
+func (c *mqlOpenaiAutomation) GetEnvironmentId() *plugin.TValue[string] {
+	return &c.EnvironmentId
+}
+
+func (c *mqlOpenaiAutomation) GetNetworkPolicyType() *plugin.TValue[string] {
+	return &c.NetworkPolicyType
+}
+
+func (c *mqlOpenaiAutomation) GetNetworkPolicyAllowedDomains() *plugin.TValue[[]any] {
+	return &c.NetworkPolicyAllowedDomains
+}
+
+func (c *mqlOpenaiAutomation) GetDesktopEnabled() *plugin.TValue[bool] {
+	return &c.DesktopEnabled
+}
+
+func (c *mqlOpenaiAutomation) GetContainerSize() *plugin.TValue[string] {
+	return &c.ContainerSize
+}
+
+func (c *mqlOpenaiAutomation) GetCapabilityDirectories() *plugin.TValue[[]any] {
+	return &c.CapabilityDirectories
+}
+
+func (c *mqlOpenaiAutomation) GetNpmPackages() *plugin.TValue[[]any] {
+	return &c.NpmPackages
+}
+
+func (c *mqlOpenaiAutomation) GetPythonPackages() *plugin.TValue[[]any] {
+	return &c.PythonPackages
+}
+
+func (c *mqlOpenaiAutomation) GetSystemPackages() *plugin.TValue[[]any] {
+	return &c.SystemPackages
+}
+
+func (c *mqlOpenaiAutomation) GetPlugins() *plugin.TValue[map[string]any] {
+	return &c.Plugins
+}
+
+func (c *mqlOpenaiAutomation) GetSkills() *plugin.TValue[[]any] {
+	return &c.Skills
+}
+
+func (c *mqlOpenaiAutomation) GetFiles() *plugin.TValue[[]any] {
+	return &c.Files
+}
+
+func (c *mqlOpenaiAutomation) GetWorkspaceDirectory() *plugin.TValue[string] {
+	return &c.WorkspaceDirectory
 }

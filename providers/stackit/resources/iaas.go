@@ -89,6 +89,23 @@ func serverAgentProvisioned(s *iaas.Server) *bool {
 	return provisioned
 }
 
+// serverVmMonitoring reports whether VM monitoring through the server agent
+// is enabled, or nil when the API reports no setting for it.
+func serverVmMonitoring(s *iaas.Server) *bool {
+	if s == nil {
+		return nil
+	}
+	agent, ok := s.GetAgentOk()
+	if !ok || agent == nil {
+		return nil
+	}
+	monitoring, ok := agent.GetVmMonitoringOk()
+	if !ok {
+		return nil
+	}
+	return monitoring
+}
+
 // serverBootVolumeDeleteOnTermination reports whether the boot volume is
 // deleted along with the server, or nil when the server has no boot volume or
 // the API reports no setting for it.
@@ -158,6 +175,7 @@ func buildServer(runtime *plugin.Runtime, s *iaas.Server) (plugin.Resource, erro
 		"volumeIds":        strSliceData(s.GetVolumes()),
 		"securityGroupIds": strSliceData(s.GetSecurityGroups()),
 		"agentProvisioned": llx.BoolDataPtr(serverAgentProvisioned(s)),
+		"vmMonitoring":     llx.BoolDataPtr(serverVmMonitoring(s)),
 		"bootVolumeDeleteOnTermination": llx.BoolDataPtr(
 			serverBootVolumeDeleteOnTermination(s)),
 		"userData": llx.StringData(string(s.GetUserData())),
@@ -424,6 +442,9 @@ func buildVolume(runtime *plugin.Runtime, v *iaas.Volume) (plugin.Resource, erro
 		"labels":                 labelData(v.GetLabels()),
 		"encryptionKeyProjectId": llx.StringData(enc.projectID),
 	}
+	secureBoot, uefi := imageConfigBootFlags(v.GetImageConfigOk())
+	args["secureBoot"] = llx.BoolDataPtr(secureBoot)
+	args["uefi"] = llx.BoolDataPtr(uefi)
 	res, err := CreateResource(runtime, "stackit.volume", args)
 	if err != nil {
 		return nil, err
@@ -578,6 +599,7 @@ func buildSnapshot(runtime *plugin.Runtime, s *iaas.Snapshot) (plugin.Resource, 
 		"size":             llx.IntData(int64(s.GetSize())),
 		"availabilityZone": llx.StringData(s.GetAvailabilityZone()),
 		"volumeId":         llx.StringData(s.GetVolumeId()),
+		"encrypted":        llx.BoolDataPtr(s.Encrypted),
 		"createdAt":        llx.TimeDataPtr(timeOrNil(createdAt, ok1)),
 		"updatedAt":        llx.TimeDataPtr(timeOrNil(updatedAt, ok2)),
 		"labels":           labelData(s.GetLabels()),
@@ -686,7 +708,20 @@ func buildImage(runtime *plugin.Runtime, img *iaas.Image) (plugin.Resource, erro
 		"updatedAt":   llx.TimeDataPtr(timeOrNil(updatedAt, ok2)),
 		"labels":      labelData(img.GetLabels()),
 	}
+	secureBoot, uefi := imageConfigBootFlags(img.GetConfigOk())
+	args["secureBoot"] = llx.BoolDataPtr(secureBoot)
+	args["uefi"] = llx.BoolDataPtr(uefi)
 	return CreateResource(runtime, "stackit.image", args)
+}
+
+// imageConfigBootFlags reads the Secure Boot and UEFI flags of an image
+// configuration, nil for either one the configuration does not carry and for
+// both when there is no configuration.
+func imageConfigBootFlags(cfg *iaas.ImageConfig, ok bool) (secureBoot, uefi *bool) {
+	if !ok || cfg == nil {
+		return nil, nil
+	}
+	return optBool(cfg.GetSecureBootOk()), optBool(cfg.GetUefiOk())
 }
 
 func (r *mqlStackitImage) id() (string, error) {
@@ -1148,6 +1183,7 @@ func securityGroupRuleArgs(securityGroupID string, rule *iaas.SecurityGroupRule)
 	}
 
 	createdAt, okCreated := rule.GetCreatedAtOk()
+	updatedAt, okUpdated := rule.GetUpdatedAtOk()
 
 	return map[string]*llx.RawData{
 		"id":                    llx.StringData(rule.GetId()),
@@ -1163,6 +1199,7 @@ func securityGroupRuleArgs(securityGroupID string, rule *iaas.SecurityGroupRule)
 		"ipRange":               llx.StringData(rule.GetIpRange()),
 		"remoteSecurityGroupId": llx.StringData(rule.GetRemoteSecurityGroupId()),
 		"createdAt":             llx.TimeDataPtr(timeOrNil(createdAt, okCreated)),
+		"updatedAt":             llx.TimeDataPtr(timeOrNil(updatedAt, okUpdated)),
 	}
 }
 

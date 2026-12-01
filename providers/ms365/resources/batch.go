@@ -4,12 +4,12 @@
 package resources
 
 import (
+	"container/heap"
 	"context"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	abstractions "github.com/microsoft/kiota-abstractions-go"
@@ -40,12 +40,26 @@ type batchResult[T serialization.Parsable] struct {
 // caps a payload at 20; 19 matches the SDK's own BatchRequestCollection.
 const batchChunkSize = 19
 
-// batchConcurrency is how many $batch calls batchEach keeps in flight. A
-// per-user sub-request can take well over a second, so a field over every
-// member of a large tenant took hours one chunk at a time. Graph throttles
-// per app and tenant, and the SDK's retry handler backs off on 429, so a
-// higher value buys little once the tenant is throttled.
-const batchConcurrency = 4
+// batchMaxConcurrency is the most $batch calls batchEach keeps in flight. A
+// per-user sub-request can take over a second, so a field over every member
+// of a large tenant takes hours one chunk at a time. But Graph throttles per
+// app and tenant: with four calls in flight a tenant's per-user endpoint
+// answered nearly every sub-request with 429, which made the walk far slower
+// than one call at a time. batchEach starts here and drops to one call when
+// Graph throttles most of a chunk (see batchPacer).
+//
+// More calls in flight would not make ordinary tenants faster either: with
+// four in flight, hosted scans took as long as with one.
+const batchMaxConcurrency = 2
+
+// batchRampUpChunks is how many chunks in a row must come back without heavy
+// throttling before batchEach allows one more call in flight.
+const batchRampUpChunks = 50
+
+// batchPauseWindow is how many recent chunks batchPacer looks at to decide
+// whether Graph throttles the fetch as a whole. When at least half of them
+// were heavily throttled, the whole fetch pauses.
+const batchPauseWindow = 8
 
 // batchMaxRetries is how often batchEach resends a sub-request that Graph
 // throttled or could not serve (see batchStatusIsTransient) before recording
@@ -54,19 +68,31 @@ const batchConcurrency = 4
 // would otherwise surface as errors on single users.
 const batchMaxRetries = 5
 
-// batchMaxRetryWait caps the wait before resending throttled sub-requests.
+// batchMaxSendFailures is how many $batch calls in a row may fail before
+// batchEach gives up. A failed call's keys go back into the queue: a walk over
+// every member of a large tenant takes hours, and one connection reset or
+// gateway error must not throw away every key that was still queued.
+const batchMaxSendFailures = 8
+
+// batchMaxRetryWait caps how long a throttled key waits before it is sent
+// again, and how long the whole fetch pauses.
 const batchMaxRetryWait = time.Minute
 
-// batchRetryBackoff is the wait before the first resend when Graph sent no
-// Retry-After; it doubles with every attempt. A variable so tests can shorten
+// batchRetryBackoff is the wait before a throttled key is sent again when
+// Graph sent no Retry-After, doubling with each attempt, and the pause after
+// a failed $batch call or sustained throttling without a Retry-After,
+// doubling while pauses follow one another. A variable so tests can shorten
 // it.
 var batchRetryBackoff = time.Second
+
+// batchProgressEvery is how many chunks pass between progress log lines.
+const batchProgressEvery = 500
 
 // batchGet issues every request in reqs against the Microsoft Graph $batch
 // endpoint and returns, per caller key, the deserialized response of type T.
 //
 // This collapses an N-call N+1 pattern into ceil(N/19) HTTP round-trips, up
-// to batchConcurrency of them in flight.
+// to batchMaxConcurrency of them in flight.
 //
 // The adapter selects the service root, so v1.0 and beta requests must not be
 // mixed in one call -- pass the matching client's adapter for each.
@@ -99,28 +125,32 @@ func batchGet[T serialization.Parsable](
 }
 
 // batchEach issues one Graph request per key through the $batch endpoint,
-// batchChunkSize keys per call and up to batchConcurrency calls in flight, and
-// passes each successful sub-response to each as its chunk returns.
+// batchChunkSize keys per call, and passes each successful sub-response to
+// each as its chunk returns.
 //
 // It replaces the SDK's BatchRequestCollection for large fetches. That
 // collection builds every request up front and keeps every chunk's response
 // until the last one returns, so a per-user field on a large tenant held
 // gigabytes and the scan was OOM-killed. Here build runs per chunk, and a
-// chunk's raw responses are dropped once each has seen them; a chunk is only
-// sent once an earlier one has been handed over, so at most batchConcurrency
-// responses are held, and memory grows only by what each keeps.
+// chunk's raw responses are dropped once each has seen them; at most
+// batchMaxConcurrency chunks are in flight, so memory grows only by what each
+// keeps.
 //
-// Chunks may complete in any order. each, and every write to errs and
-// statuses, runs on the calling goroutine, so each needs no locking.
+// Chunks may complete in any order. build, each, and every write to errs and
+// statuses run on the calling goroutine, so neither needs locking.
 //
 // A failed sub-request, or an error returned by each, is recorded under its
-// key in errs and does not stop the fetch; statuses holds every sub-response's
-// status code. An error from build or from sending a chunk ends the fetch.
+// key in errs and does not stop the fetch; statuses holds every key's last
+// status code. An error from build ends the fetch.
 //
-// A sub-request that Graph throttled or could not serve is sent again, after
-// the longest Retry-After the throttled sub-responses asked for (or an
-// exponential backoff), up to batchMaxRetries times; only then is it recorded
-// in errs.
+// A sub-request that Graph throttled or could not serve is sent again once
+// the Retry-After of its sub-response is over (or a backoff that doubles with
+// every attempt), up to batchMaxRetries times; only then is it recorded in
+// errs. Keys that were not throttled keep going in the meantime. A $batch
+// call that fails as a whole sends all its keys again; only
+// batchMaxSendFailures failed calls in a row, or a cancelled ctx, end the
+// fetch. Sustained heavy throttling and failed calls pause the whole fetch:
+// see batchPacer.
 func batchEach[T serialization.Parsable](
 	ctx context.Context,
 	adapter abstractions.RequestAdapter,
@@ -131,52 +161,11 @@ func batchEach[T serialization.Parsable](
 ) (errs map[string]error, statuses map[string]int32, err error) {
 	errs = map[string]error{}
 	statuses = make(map[string]int32, len(keys))
-	pending := keys
-	for attempt := 0; ; attempt++ {
-		retry, retryAfter, err := batchEachPass(ctx, adapter, pending, build, constructor, each, errs, statuses)
-		if err != nil || len(retry) == 0 {
-			return errs, statuses, err
-		}
-		if attempt == batchMaxRetries {
-			for _, key := range retry {
-				errs[key] = fmt.Errorf("batch request failed with status %d", statuses[key])
-			}
-			return errs, statuses, nil
-		}
-		wait := retryAfter
-		if wait == 0 {
-			wait = batchRetryBackoff << attempt
-		}
-		wait = min(wait, batchMaxRetryWait)
-		log.Debug().Int("keys", len(retry)).Int("attempt", attempt+1).Dur("wait", wait).
-			Msg("ms365> resending throttled batch sub-requests")
-		select {
-		case <-time.After(wait):
-		case <-ctx.Done():
-			return errs, statuses, ctx.Err()
-		}
-		pending = retry
-	}
-}
-
-// batchEachPass sends one $batch call per batchChunkSize keys, up to
-// batchConcurrency at a time, and hands the outcome of every sub-request to
-// handleBatchChunk. It returns the keys to resend and the longest Retry-After
-// their sub-responses asked for.
-func batchEachPass[T serialization.Parsable](
-	ctx context.Context,
-	adapter abstractions.RequestAdapter,
-	keys []string,
-	build func(key string) (*abstractions.RequestInformation, error),
-	constructor serialization.ParsableFactory,
-	each func(key string, val T) error,
-	errs map[string]error,
-	statuses map[string]int32,
-) (retry []string, retryAfter time.Duration, err error) {
 
 	type chunkResult struct {
 		// the SDK assigns each step a generated id; map it back to the caller key
 		idToKey map[string]string
+		sentAt  time.Time
 		resp    msgraphgocore.BatchResponse
 		err     error
 	}
@@ -189,65 +178,286 @@ func batchEachPass[T serialization.Parsable](
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	results := make(chan chunkResult)
-	// a slot is taken before a chunk is sent and freed once it is handed over
-	slots := make(chan struct{}, batchConcurrency)
 
-	go func() {
-		var wg sync.WaitGroup
-		defer func() {
-			wg.Wait()
-			close(results)
-		}()
-		for start := 0; start < len(keys); start += batchChunkSize {
-			select {
-			case slots <- struct{}{}:
-			case <-ctx.Done():
-				return
+	next := 0 // keys[next:] have not been sent yet
+	retries := &batchRetryQueue{}
+	attempts := map[string]int{}
+	pacer := newBatchPacer(batchMaxConcurrency)
+	inFlight := 0
+	var chunks, throttled, gaveUp, pauses, sendFailures int
+	var idle time.Duration
+	start := time.Now()
+	// endpoint names the call this fetch makes, for the log lines; it comes
+	// from the first request built, since every key runs the same call.
+	endpoint := ""
+
+	// nextChunk takes up to batchChunkSize keys that may be sent at now:
+	// resends whose wait is over first, then keys not sent yet.
+	nextChunk := func(now time.Time) []string {
+		var chunk []string
+		for len(chunk) < batchChunkSize && retries.Len() > 0 && !(*retries)[0].notBefore.After(now) {
+			chunk = append(chunk, heap.Pop(retries).(batchRetry).key)
+		}
+		n := min(batchChunkSize-len(chunk), len(keys)-next)
+		chunk = append(chunk, keys[next:next+n]...)
+		next += n
+		return chunk
+	}
+
+	for {
+		for err == nil && inFlight < pacer.limit && pacer.ready(time.Now()) {
+			sentAt := time.Now()
+			chunk := nextChunk(sentAt)
+			if len(chunk) == 0 {
+				break
 			}
-			chunk := keys[start:min(start+batchChunkSize, len(keys))]
 			batch := msgraphgocore.NewBatchRequest(adapter)
 			idToKey := make(map[string]string, len(chunk))
 			for _, key := range chunk {
-				reqInfo, err := build(key)
-				if err != nil {
-					results <- chunkResult{err: transformError(err)}
-					return
+				reqInfo, buildErr := build(key)
+				if buildErr != nil {
+					err = transformError(buildErr)
+					break
 				}
-				item, err := batch.AddBatchRequestStep(*reqInfo)
-				if err != nil {
-					results <- chunkResult{err: err}
-					return
+				if endpoint == "" {
+					endpoint = batchEndpoint(adapter, reqInfo)
+				}
+				item, addErr := batch.AddBatchRequestStep(*reqInfo)
+				if addErr != nil {
+					err = addErr
+					break
 				}
 				idToKey[*item.GetId()] = key
 			}
-			wg.Add(1)
+			if err != nil {
+				cancel()
+				break
+			}
+			inFlight++
 			go func() {
-				defer wg.Done()
-				resp, err := batch.Send(ctx, adapter)
-				if err != nil {
-					err = transformError(err)
+				// The result is posted even when Send panics, since the loop
+				// below waits for one result per chunk in flight.
+				res := chunkResult{idToKey: idToKey, sentAt: sentAt}
+				defer func() { results <- res }()
+				defer recoverAsError("sending a Graph $batch", &res.err)
+				resp, sendErr := batch.Send(ctx, adapter)
+				if sendErr != nil {
+					sendErr = transformError(sendErr)
 				}
-				results <- chunkResult{idToKey: idToKey, resp: resp, err: err}
+				res.resp, res.err = resp, sendErr
 			}()
 		}
-	}()
 
-	for res := range results {
+		if inFlight == 0 {
+			if err != nil || (next == len(keys) && retries.Len() == 0) {
+				break
+			}
+			// Nothing may be sent yet: the fetch is paused, or every key left
+			// is a resend still waiting out its Retry-After.
+			now := time.Now()
+			wake := pacer.pausedUntil
+			if !wake.After(now) && retries.Len() > 0 {
+				wake = (*retries)[0].notBefore
+			}
+			if wait := wake.Sub(now); wait > 0 {
+				idle += wait
+				select {
+				case <-time.After(wait):
+				case <-ctx.Done():
+					return errs, statuses, ctx.Err()
+				}
+			}
+			continue
+		}
+
+		res := <-results
+		inFlight--
 		if err != nil {
 			// the fetch already failed; drain what is still in flight
 			continue
 		}
+		now := time.Now()
 		if res.err != nil {
-			err = res.err
-			cancel()
+			sendFailures++
+			if ctx.Err() != nil || sendFailures > batchMaxSendFailures {
+				err = res.err
+				cancel()
+				continue
+			}
+			log.Warn().Err(res.err).Str("endpoint", endpoint).Int("failures", sendFailures).Int("keys", len(res.idToKey)).
+				Msg("ms365> batch call failed, sending its keys again")
+			for _, key := range res.idToKey {
+				heap.Push(retries, batchRetry{key: key, notBefore: now})
+			}
+			pauses++
+			pacer.failed(now)
 			continue
 		}
-		chunkRetry, chunkRetryAfter := handleBatchChunk(res.resp, res.idToKey, constructor, each, errs, statuses)
-		retry = append(retry, chunkRetry...)
-		retryAfter = max(retryAfter, chunkRetryAfter)
-		<-slots
+		sendFailures = 0
+		retry, retryAfter := handleBatchChunk(res.resp, res.idToKey, constructor, each, errs, statuses)
+		chunks++
+		for _, key := range retry {
+			attempts[key]++
+			if attempts[key] > batchMaxRetries {
+				errs[key] = fmt.Errorf("batch request failed with status %d", statuses[key])
+				gaveUp++
+				continue
+			}
+			wait := retryAfter
+			if wait == 0 {
+				wait = batchRetryBackoff << (attempts[key] - 1)
+			}
+			heap.Push(retries, batchRetry{key: key, notBefore: now.Add(min(wait, batchMaxRetryWait))})
+		}
+		throttled += len(retry)
+		if pacer.observe(now, res.sentAt, len(retry), len(res.idToKey), retryAfter) {
+			pauses++
+		}
+		if chunks%batchProgressEvery == 0 {
+			log.Debug().Str("endpoint", endpoint).Int("keys", len(keys)).Int("sent", next).Int("resends", retries.Len()).
+				Int("throttled", throttled).Int("concurrency", pacer.limit).Dur("elapsed", time.Since(start)).
+				Msg("ms365> batch progress")
+		}
 	}
-	return retry, retryAfter, err
+
+	if err != nil {
+		log.Warn().Err(err).Str("endpoint", endpoint).Int("keys", len(keys)).Int("sent", next).Int("resends", retries.Len()).
+			Int("chunks", chunks).Dur("elapsed", time.Since(start)).
+			Msg("ms365> batch fetch failed")
+	} else if throttled > 0 || pauses > 0 || chunks >= batchProgressEvery {
+		// Info, not Debug: this is the only record of how much a fetch lost to
+		// throttling, and hosted scans do not log at Debug.
+		log.Info().Str("endpoint", endpoint).Int("keys", len(keys)).Int("chunks", chunks).Int("throttled", throttled).
+			Int("gave_up", gaveUp).Int("pauses", pauses).Dur("idle", idle).Dur("elapsed", time.Since(start)).
+			Msg("ms365> batch done")
+	}
+	return errs, statuses, err
+}
+
+// batchRetry is a key to send again once notBefore has passed.
+type batchRetry struct {
+	key       string
+	notBefore time.Time
+}
+
+// batchRetryQueue is a min-heap of resends ordered by notBefore.
+type batchRetryQueue []batchRetry
+
+func (q batchRetryQueue) Len() int           { return len(q) }
+func (q batchRetryQueue) Less(i, j int) bool { return q[i].notBefore.Before(q[j].notBefore) }
+func (q batchRetryQueue) Swap(i, j int)      { q[i], q[j] = q[j], q[i] }
+func (q *batchRetryQueue) Push(x any)        { *q = append(*q, x.(batchRetry)) }
+func (q *batchRetryQueue) Pop() any {
+	old := *q
+	r := old[len(old)-1]
+	*q = old[:len(old)-1]
+	return r
+}
+
+// batchPacer decides how many $batch calls may be in flight and when the
+// whole fetch pauses.
+//
+// A throttled sub-request only holds back its own key: batchEach sends that
+// key again once its Retry-After is over and keeps sending the others. A
+// heavily throttled chunk, one where Graph throttled at least half of the
+// sub-requests, also drops the limit to one call; batchRampUpChunks chunks in
+// a row without heavy throttling raise it by one again, up to max.
+//
+// Only sustained heavy throttling pauses the whole fetch: at least half of the
+// last batchPauseWindow chunks sent since the previous pause. The pause is
+// the longest Retry-After those chunks asked for, or a backoff that doubles
+// while pauses follow one another without a chunk in between that got
+// through.
+//
+// Pausing on every heavily throttled chunk, as before, made hosted scans of
+// ordinary tenants three to eight times slower: Graph throttles a burst of
+// chunks now and then, and each of them stopped the fetch. Not pausing at all
+// does not work either: a large tenant's per-user endpoint, throttled almost
+// constantly, then let through a few hundred users per ten minutes.
+type batchPacer struct {
+	max, limit int
+	clean      int // chunks in a row without heavy throttling
+	// recent holds, for the chunks sent since the last pause, whether each was
+	// heavily throttled and the Retry-After it asked for; at most
+	// batchPauseWindow of them
+	recent       []batchChunkOutcome
+	pausesInARow int
+	pausedUntil  time.Time
+}
+
+type batchChunkOutcome struct {
+	heavy      bool
+	retryAfter time.Duration
+}
+
+func newBatchPacer(maxInFlight int) *batchPacer {
+	return &batchPacer{max: maxInFlight, limit: maxInFlight}
+}
+
+// ready reports whether a chunk may be sent at now.
+func (p *batchPacer) ready(now time.Time) bool {
+	return !now.Before(p.pausedUntil)
+}
+
+// observe records a chunk sent at sentAt that came back at now, of whose sent
+// sub-requests Graph throttled throttled, and retryAfter the longest
+// Retry-After they asked for. It reports whether the fetch pauses for it.
+func (p *batchPacer) observe(now, sentAt time.Time, throttled, sent int, retryAfter time.Duration) bool {
+	heavy := throttled > 0 && 2*throttled >= sent
+	if heavy {
+		p.clean = 0
+		p.limit = 1
+	} else {
+		p.pausesInARow = 0
+		p.clean++
+		if p.clean >= batchRampUpChunks && p.limit < p.max {
+			p.limit++
+			p.clean = 0
+		}
+	}
+	// A chunk sent before the last pause ended was throttled by what caused
+	// that pause, which says nothing about whether Graph is still throttling.
+	if sentAt.Before(p.pausedUntil) {
+		return false
+	}
+	p.recent = append(p.recent, batchChunkOutcome{heavy: heavy, retryAfter: retryAfter})
+	if len(p.recent) > batchPauseWindow {
+		p.recent = p.recent[1:]
+	}
+	heavyChunks := 0
+	var wait time.Duration
+	for _, o := range p.recent {
+		if o.heavy {
+			heavyChunks++
+			wait = max(wait, o.retryAfter)
+		}
+	}
+	if 2*heavyChunks < batchPauseWindow {
+		return false
+	}
+	if wait == 0 {
+		wait = batchRetryBackoff << min(p.pausesInARow, 6)
+	}
+	p.pausesInARow++
+	p.pause(now, wait)
+	return true
+}
+
+// failed records a $batch call that failed as a whole at now, which pauses
+// the fetch for the backoff.
+func (p *batchPacer) failed(now time.Time) {
+	p.clean = 0
+	p.limit = 1
+	wait := batchRetryBackoff << min(p.pausesInARow, 6)
+	p.pausesInARow++
+	p.pause(now, wait)
+}
+
+func (p *batchPacer) pause(now time.Time, wait time.Duration) {
+	if until := now.Add(min(wait, batchMaxRetryWait)); until.After(p.pausedUntil) {
+		p.pausedUntil = until
+	}
+	p.recent = p.recent[:0]
 }
 
 // handleBatchChunk passes each successful sub-response of one $batch call to
@@ -303,6 +513,22 @@ func handleBatchChunk[T serialization.Parsable](
 		}
 	}
 	return retry, retryAfter
+}
+
+// batchEndpoint names the Graph call a request makes, built from the API
+// version and the request's URL template, e.g.
+// "beta/users/{user-id}/authentication/requirements". The template holds
+// placeholders, never the ids filled into them, so the name is safe to log.
+func batchEndpoint(adapter abstractions.RequestAdapter, reqInfo *abstractions.RequestInformation) string {
+	t := strings.TrimPrefix(reqInfo.UrlTemplate, "{+baseurl}")
+	if i := strings.Index(t, "{?"); i >= 0 {
+		t = t[:i]
+	}
+	t = strings.ReplaceAll(t, "%2D", "-")
+	if base := strings.TrimRight(adapter.GetBaseUrl(), "/"); base != "" {
+		t = base[strings.LastIndex(base, "/")+1:] + t
+	}
+	return t
 }
 
 // batchStatusIsTransient reports whether a sub-request failed in a way that

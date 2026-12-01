@@ -243,6 +243,7 @@ use (
    ./mql/providers/cloudflare
    ./mql/providers/cloudformation
    ./mql/providers/cockroachdb
+   ./mql/providers/codesphere
    ./mql/providers/databricks
    ./mql/providers/datadog
    ./mql/providers/depsdev
@@ -296,6 +297,7 @@ use (
    ./mql/providers/snowflake
    ./mql/providers/stackit
    ./mql/providers/tailscale
+   ./mql/providers/talos
    ./mql/providers/terraform
    ./mql/providers/vcd
    ./mql/providers/vercel

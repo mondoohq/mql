@@ -15,7 +15,7 @@ import (
 var Config = plugin.Provider{
 	Name:    "aws",
 	ID:      "go.mondoo.com/mql/providers/aws",
-	Version: "14.6.0",
+	Version: "14.16.1",
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
 	},
@@ -123,6 +123,9 @@ Notes:
 				resources.DiscoveryDocumentDBInstances,
 				resources.DiscoverySnsTopics,
 				resources.DiscoverySqsQueues,
+				resources.DiscoveryBedrockAgents,
+				resources.DiscoveryBedrockAgentCoreGateways,
+				resources.DiscoveryBedrockAgentCoreRuntimes,
 				resources.DiscoveryVPCs,
 			},
 			Flags: []plugin.Flag{

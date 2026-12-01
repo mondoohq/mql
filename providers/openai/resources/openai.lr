@@ -78,6 +78,10 @@ openai @defaults("organization") @maturity("preview") @root {
   spendAlerts() []openai.spendAlert
   // Certificates uploaded to the organization (requires admin API key)
   certificates() []openai.certificate
+  // Customer-managed encryption keys registered with the organization (requires admin API key)
+  externalKeys() []openai.externalKey
+  // External identity providers whose tokens the organization accepts in place of API keys (requires admin API key)
+  workloadIdentityProviders() []openai.workloadIdentityProvider
   // Code interpreter containers
   containers() []openai.container
   // Batch jobs submitted to the Batch API
@@ -90,6 +94,8 @@ openai @defaults("organization") @maturity("preview") @root {
   vaults() []openai.vault
   // Environment templates that provision agent sandboxes
   environmentTemplates() []openai.environmentTemplate
+  // Scheduled agent runs that start without anyone present
+  automations() []openai.automation
 }
 
 // OpenAI certificate
@@ -207,6 +213,101 @@ openai.spendAlert @defaults("thresholdAmount interval") @maturity("preview") {
   notificationSubjectPrefix string
 }
 
+// OpenAI customer-managed encryption key
+//
+// Key configuration registered with the organization that points at a key
+// held in the customer's own AWS KMS, Google Cloud KMS, or Azure Key Vault.
+// The `provider` field names the key service and `purpose` what the key is
+// used for. The location fields that apply to the key service are set:
+// `kmsArn` and `roleArn` for aws, the `kms*` and `workloadIdentity*` fields
+// and `audience` for gcp, and `vaultUri`, `keyName`, `keyVersion`, and
+// `tenantId` for azure. The `projects` field lists the projects bound to
+// the key, and `openai.project.externalKeys` reads the binding from the
+// project side, so projects outside every key can be found. The API
+// returns no key material.
+openai.externalKey @defaults("name provider purpose") @maturity("preview") {
+  // Key configuration identifier
+  id string
+  // Name of the key configuration
+  name string
+  // Key service holding the key
+  //
+  // One of aws, gcp, or azure.
+  provider string
+  // What the key is used for
+  //
+  // One of ekm, for enterprise key management of organization data, or
+  // psp_decryption. Null when the API reports no purpose.
+  purpose string
+  // Identifier of the workspace the key configuration belongs to
+  workspaceId string
+  // Projects bound to this key
+  projects() []openai.project
+  // ARN of the AWS KMS key
+  //
+  // Set when provider is aws.
+  kmsArn string
+  // ARN of the IAM role assumed to reach the AWS KMS key
+  //
+  // Set when provider is aws.
+  roleArn string
+  // Google Cloud project holding the Cloud KMS key
+  //
+  // Set when provider is gcp.
+  kmsProjectId string
+  // Location of the Cloud KMS key ring
+  //
+  // Set when provider is gcp, for example `us-east1` or `global`.
+  kmsKeyLocation string
+  // Name of the Cloud KMS key ring
+  //
+  // Set when provider is gcp.
+  kmsKeyRingName string
+  // Name of the Cloud KMS key
+  //
+  // Set when provider is gcp.
+  kmsKeyName string
+  // Cloud KMS key version
+  //
+  // Set when provider is gcp and the configuration pins a version.
+  kmsKeyVersion string
+  // Audience of the workload identity federation token
+  //
+  // Set when provider is gcp.
+  audience string
+  // Google Cloud project number holding the workload identity pool
+  //
+  // Set when provider is gcp.
+  workloadIdentityProjectNumber string
+  // Workload identity pool used to reach the Cloud KMS key
+  //
+  // Set when provider is gcp.
+  workloadIdentityPoolId string
+  // Workload identity pool provider used to reach the Cloud KMS key
+  //
+  // Set when provider is gcp.
+  workloadIdentityProviderId string
+  // Key Vault URI
+  //
+  // Set when provider is azure, for example
+  // `https://example.vault.azure.net`.
+  vaultUri string
+  // Name of the key within the Key Vault
+  //
+  // Set when provider is azure.
+  keyName string
+  // Version of the Key Vault key
+  //
+  // Set when provider is azure and the configuration pins a version.
+  keyVersion string
+  // Microsoft Entra tenant the Key Vault belongs to
+  //
+  // Set when provider is azure.
+  tenantId string
+  // Timestamp when the key configuration was created
+  createdAt time
+}
+
 // OpenAI model
 //
 // AI model available in the OpenAI account, including both base models
@@ -232,6 +333,11 @@ openai.model @defaults("id ownedBy") @maturity("preview") {
   // Extracted from the fine-tuned model ID. For example, a model with
   // id "ft:gpt-4o-mini:my-org:custom:abc123" has baseModel "gpt-4o-mini".
   baseModel() string
+  // Fine-tuning job that produced this model
+  //
+  // Null for a base model, and for a fine-tuned model whose job is not among
+  // the fine-tuning jobs the project key can list.
+  fineTuningJob() openai.fineTuningJob
 }
 
 // OpenAI batch job
@@ -376,6 +482,12 @@ openai.fineTuningJob @defaults("id model status") @maturity("preview") {
   finishedAt time
   // Identifier of the resulting fine-tuned model (empty until succeeded)
   fineTunedModel string
+  // Fine-tuned model the job produced
+  //
+  // Null until the job succeeds, and when the model has since been deleted
+  // while the job record remains. `fineTunedModel` keeps the identifier in
+  // that case.
+  outputModel() openai.model
   // Training file
   trainingFile() openai.file
   // Validation file (null if not provided)
@@ -601,6 +713,18 @@ openai.project @defaults("id name status") @maturity("preview") {
   webSearchEnabled() bool
   // Per-model rate limits for this project (requires admin API key)
   rateLimits() []openai.project.rateLimit
+  // Service tier for requests that name none or ask for auto (requires admin API key)
+  //
+  // For example standard, fast, or scale. Null when the project reports no
+  // service tier settings.
+  defaultServiceTier() string
+  // Service tiers the project may request in addition to standard (requires admin API key)
+  //
+  // For example flex, fast, or ultrafast. The single value all admits every
+  // tier, including tiers OpenAI adds later. An empty list allows only the
+  // standard tier. Organization policy and model eligibility still apply.
+  // Null when the project reports no service tier settings.
+  enabledServiceTiers() []string
   // Hard spend limit in cents, null when no limit is set (requires admin API key)
   spendLimitAmount() int
   // Currency of the hard spend limit, null when no limit is set
@@ -615,6 +739,8 @@ openai.project @defaults("id name status") @maturity("preview") {
   spendAlerts() []openai.spendAlert
   // Certificates activated for this project (requires admin API key)
   certificates() []openai.certificate
+  // Customer-managed encryption keys this project is bound to (requires admin API key)
+  externalKeys() []openai.externalKey
 }
 
 // OpenAI project rate limit
@@ -700,6 +826,11 @@ openai.project.apiKey @defaults("id name") @maturity("preview") {
   ownerName string
   // Owner identifier
   ownerId string
+  // Whether the key's owner still has access to the project
+  //
+  // False for a key whose owner has lost access to the project while the key
+  // stays enabled. Null when the API reports neither active nor inactive.
+  ownerHasProjectAccess bool
   // Organization member that owns the key
   //
   // Null when a service account owns the key, and when the member has since
@@ -734,6 +865,112 @@ openai.project.serviceAccount @defaults("id name role") @maturity("preview") {
   role string
   // Creation timestamp
   createdAt time
+  // Federation rules that let an external workload act as this service account (requires admin API key)
+  //
+  // Each rule names the workload identity provider whose tokens it accepts.
+  // An empty list means no external workload can act as the service account
+  // through workload identity federation.
+  federationRules() []openai.workloadIdentityProvider.federationRule
+}
+
+// OpenAI workload identity provider
+//
+// External OpenID Connect issuer the organization trusts, so that workloads
+// such as CI pipelines or jobs in another cloud exchange the issuer's tokens
+// for OpenAI access instead of holding an API key. The `issuer` and
+// `audience` fields name the tokens the provider accepts,
+// `verificationType` says where the keys that check token signatures come
+// from, and `federationRules` lists which project service account a matching
+// token may act as and with which permissions.
+openai.workloadIdentityProvider @defaults("name issuer enabled") @maturity("preview") {
+  // Workload identity provider identifier
+  id string
+  // Display name
+  name string
+  // Description
+  description string
+  // Whether the provider accepts tokens
+  enabled bool
+  // Protocol of the provider
+  //
+  // Currently always oidc.
+  type string
+  // Issuer URL a token must carry in its iss claim
+  issuer string
+  // Audience a token must carry in its aud claim
+  audience string
+  // Source of the keys that verify token signatures
+  //
+  // One of discovery, where the keys are read from the issuer's discovery
+  // document at discoveryUrl, or uploaded_jwks, where the keys were uploaded
+  // to OpenAI and are listed in jwks.
+  verificationType string
+  // OpenID discovery document URL, null when the signing keys were uploaded
+  discoveryUrl string
+  // Uploaded JSON Web Key Set, null when the signing keys come from discovery
+  //
+  // Holds public keys only.
+  jwks dict
+  // Attribute transformations applied to incoming tokens, keyed by attribute name
+  //
+  // Each value is the expression that derives the attribute from the
+  // token's claims. Federation rules match on the derived attributes.
+  attributeTransformations map[string]string
+  // Creation timestamp
+  createdAt time
+  // Last update timestamp
+  updatedAt time
+  // Rules mapping this provider's tokens to project service accounts (requires admin API key)
+  federationRules() []openai.workloadIdentityProvider.federationRule
+}
+
+// OpenAI workload identity federation rule
+//
+// Rule that lets tokens from one workload identity provider act as one
+// project service account. A token qualifies when its attributes carry the
+// values listed in `attributeMatchers`, and `permissionType` with
+// `permissionScopes` bounds what the exchanged credential may do. The
+// `serviceAccount` and `project` fields name the identity a qualifying
+// workload receives, so enabled rules with few matchers or with the service
+// account's full permissions show which external workloads can reach a
+// project.
+openai.workloadIdentityProvider.federationRule @defaults("name enabled permissionType") @maturity("preview") {
+  // Federation rule identifier
+  id string
+  // Display name
+  name string
+  // Description
+  description string
+  // Whether the rule accepts tokens
+  enabled bool
+  // Attribute values a token must carry, keyed by attribute name
+  //
+  // Values are strings, booleans, or numbers.
+  attributeMatchers dict
+  // Permissions the exchanged credential carries
+  //
+  // One of service_account_default, where the credential carries every
+  // permission of the service account, or restricted, where it is limited
+  // to permissionScopes.
+  permissionType string
+  // Scopes the exchanged credential is limited to
+  //
+  // Null unless permissionType is restricted.
+  permissionScopes []string
+  // Creation timestamp
+  createdAt time
+  // Last update timestamp
+  updatedAt time
+  // Workload identity provider whose tokens the rule accepts
+  workloadIdentityProvider() openai.workloadIdentityProvider
+  // Project that holds the service account
+  //
+  // Null when the project no longer exists.
+  project() openai.project
+  // Service account a qualifying token acts as
+  //
+  // Null when the service account no longer exists.
+  serviceAccount() openai.project.serviceAccount
 }
 
 // OpenAI organization user
@@ -920,6 +1157,15 @@ openai.invite @defaults("id email status") @maturity("preview") {
   acceptedAt time
   // Expiration timestamp
   expiresAt time
+  // Projects the invitee joins on acceptance
+  //
+  // Leaves out a project that no longer exists in the organization.
+  projects() []openai.project
+  // Project role granted on acceptance, keyed by project ID
+  //
+  // Each role is one of owner or member, for example
+  // `projectRoles["proj_abc123"] == "member"`.
+  projectRoles map[string]string
 }
 
 // OpenAI audit log entry
@@ -1118,6 +1364,8 @@ openai.agent @defaults("id name model") @maturity("preview") {
   createdAt time
   // Last update timestamp
   updatedAt time
+  // Automations that start a new session with this agent on a schedule
+  automations() []openai.automation
 }
 
 // Tool available to an OpenAI agent
@@ -1318,8 +1566,8 @@ openai.environmentTemplate @defaults("id name networkPolicyType") @maturity("pre
 // Skill placed in an OpenAI agent sandbox
 //
 // Skill available inside the sandbox an agent session runs in, either resolved
-// from the project skill library or supplied with the template. The `type`
-// field separates the two: a skill_reference entry resolves `skill` at the
+// from the project skill library or supplied with the template or automation. The
+// `type` field separates the two: a skill_reference entry resolves `skill` at the
 // selector in `version`, and an inline entry carries its own `name` and
 // `description` and is not registered in the project, so nothing else can
 // review or replace it.
@@ -1349,8 +1597,8 @@ openai.environmentTemplate.skill @defaults("type name version") @maturity("previ
 // File written into the sandbox an agent session runs in, before the agent
 // starts. The `type` field separates a file_id entry, which resolves `file`
 // from the project uploads at session start, from an inline entry, whose
-// contents travel with the template and are reported only as `sizeBytes`. The
-// `path` field is where the file lands inside the sandbox.
+// contents travel with the template or automation and are reported only as
+// `sizeBytes`. The `path` field is where the file lands inside the sandbox.
 openai.environmentTemplate.file @defaults("path type") @maturity("preview") {
   // Absolute path the file takes inside the sandbox
   path string
@@ -1360,11 +1608,178 @@ openai.environmentTemplate.file @defaults("path type") @maturity("preview") {
   type string
   // Uploaded project file resolved at session start
   //
-  // Null for an inline file, whose contents travel with the template, and for
-  // a reference to a file the project no longer lists.
+  // Null for an inline file, whose contents travel with the template or automation,
+  // and for a reference to a file the project no longer lists.
   file() openai.file
   // Decoded size of an inline file in bytes
   //
   // Null for a file_id entry, whose size is reported on the uploaded file.
   sizeBytes int
+}
+
+// OpenAI agent automation
+//
+// Agent run that starts on a schedule without anyone present, either
+// repeatedly on the cron `expression` interpreted in `timezone`, or once at
+// `runAt`. The `status` field reports whether it still fires, and
+// `createdByType` whether a developer or an agent set it up. A new_session
+// automation starts a fresh session with the saved `agent`, or with the inline
+// agent the `inlineAgent` fields describe, in the environment the
+// `environment` fields select: `networkPolicyType` and
+// `networkPolicyAllowedDomains` bound where the run can send data, `vaults`
+// lists the credentials it can use, and `skills` and `files` list what is
+// placed in its sandbox. An existing_session automation sends
+// `targetInstructions` into the session in `targetSessionId` instead.
+openai.automation @defaults("name type status") @maturity("preview") {
+  init(id string)
+  // Automation identifier
+  id string
+  // Automation display name
+  name string
+  // Schedule type
+  //
+  // One of periodic, which fires on a cron expression, or once, which fires a
+  // single time.
+  type string
+  // Delivery state
+  //
+  // One of active, paused, or completed. Only a once automation completes, and
+  // completed means its schedule has finished, not that the agent's work has.
+  status string
+  // Reason the automation was paused
+  //
+  // For example target_session_failed, set when the session it delivers into
+  // failed. Null when the automation was not paused for a recorded reason.
+  pauseReason string
+  // Cron expression a periodic automation fires on
+  //
+  // Null for a once automation.
+  expression string
+  // Timezone the cron expression is interpreted in
+  //
+  // Null for a once automation.
+  timezone string
+  // Point a once automation runs at
+  //
+  // Null for a periodic automation.
+  runAt time
+  // User-provided metadata key-value pairs
+  metadata map[string]string
+  // Creation timestamp
+  createdAt time
+  // Creator of the automation
+  //
+  // One of developer, for an automation created through the API, or agent, for
+  // one an agent created from inside a session.
+  createdByType string
+  // Session of the agent that created the automation
+  //
+  // Null when a developer created it.
+  createdBySessionId string
+  // Tool call through which the agent created the automation
+  //
+  // Null when a developer created it.
+  createdByToolCallId string
+  // What each run is delivered to
+  //
+  // One of new_session, where each run starts a fresh session, or
+  // existing_session, where each run sends instructions into a session that
+  // already exists.
+  targetType string
+  // Session each run of an existing_session automation is delivered to
+  //
+  // Null for a new_session automation.
+  targetSessionId string
+  // Instructions sent into the existing session on each run
+  //
+  // Null for a new_session automation.
+  targetInstructions string
+  // Saved agent each new session runs
+  //
+  // Null when the automation runs an inline agent, for an existing_session
+  // automation, and when the agent is no longer listed in the project.
+  agent() openai.agent
+  // Model the inline agent runs on
+  //
+  // Null when the automation runs a saved agent or targets an existing session.
+  inlineAgentModel string
+  // Instructions the inline agent runs with
+  //
+  // Null when the automation runs a saved agent or targets an existing session.
+  inlineAgentInstructions string
+  // Tools available to the inline agent
+  //
+  // Null when the automation runs a saved agent or targets an existing session.
+  inlineAgentTools []openai.agent.tool
+  // Vaults whose credentials each new session can use
+  //
+  // Vaults the project no longer lists are left out.
+  vaults() []openai.vault
+  // Environment each new session runs in
+  //
+  // One of none, openai_hosted, or self_hosted. Null for an existing_session
+  // automation.
+  environmentType string
+  // Environment template an openai_hosted environment starts from
+  //
+  // Null when no template is selected, and when the template is no longer
+  // listed in the project.
+  environmentTemplate() openai.environmentTemplate
+  // Identifier of an existing environment each session reuses
+  //
+  // Null when each session provisions a new environment.
+  environmentId string
+  // Outbound network policy mode
+  //
+  // One of enabled, where the sandbox reaches any destination, disabled, where
+  // it has no outbound access, or restricted, where only the listed domains
+  // are reachable. Null when the automation keeps the policy of its
+  // environment template.
+  networkPolicyType string
+  // Domains a restricted sandbox may reach
+  //
+  // Null when the automation keeps the policy of its environment template.
+  networkPolicyAllowedDomains []string
+  // Whether the sandbox has a desktop the agent can operate
+  //
+  // Null when the automation keeps the setting of its environment template.
+  desktopEnabled bool
+  // Container size of an openai_hosted environment
+  //
+  // One of small, medium, or large. Null when the automation keeps the size of
+  // its environment template.
+  containerSize string
+  // Directories that expose capabilities to the agent
+  //
+  // Null when the automation keeps the directories of its environment template.
+  capabilityDirectories []string
+  // npm packages installed globally in the sandbox
+  //
+  // Null when the automation keeps the packages of its environment template.
+  npmPackages []string
+  // Python packages installed in the sandbox
+  //
+  // Null when the automation keeps the packages of its environment template.
+  pythonPackages []string
+  // System packages installed in the sandbox
+  //
+  // Null when the automation keeps the packages of its environment template.
+  systemPackages []string
+  // Plugins installed in the sandbox
+  //
+  // Maps each installed plugin name to the description it declares. Null when
+  // the automation keeps the plugins of its environment template.
+  plugins map[string]string
+  // Skills placed in the sandbox
+  //
+  // Null when the automation keeps the skills of its environment template.
+  skills []openai.environmentTemplate.skill
+  // Files placed in the sandbox
+  //
+  // Null when the automation keeps the files of its environment template.
+  files []openai.environmentTemplate.file
+  // Working directory of a self_hosted environment
+  //
+  // Null for every other environment type.
+  workspaceDirectory string
 }

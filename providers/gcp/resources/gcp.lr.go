@@ -47,6 +47,7 @@ const (
 	ResourceGcpProjectTagBinding                                                       string = "gcp.project.tagBinding"
 	ResourceGcpOrganizationTagKey                                                      string = "gcp.organization.tagKey"
 	ResourceGcpOrganizationTagValue                                                    string = "gcp.organization.tagValue"
+	ResourceGcpResourcemanagerBoundary                                                 string = "gcp.resourcemanager.boundary"
 	ResourceGcpOrganizationAssuredWorkload                                             string = "gcp.organization.assuredWorkload"
 	ResourceGcpOrganizationAssuredWorkloadViolation                                    string = "gcp.organization.assuredWorkload.violation"
 	ResourceGcpService                                                                 string = "gcp.service"
@@ -352,6 +353,7 @@ const (
 	ResourceGcpProjectAppEngineServiceApplication                                      string = "gcp.project.appEngineService.application"
 	ResourceGcpProjectAppEngineServiceService                                          string = "gcp.project.appEngineService.service"
 	ResourceGcpProjectAppEngineServiceVersion                                          string = "gcp.project.appEngineService.version"
+	ResourceGcpProjectAppEngineServiceVersionNetworkInterface                          string = "gcp.project.appEngineService.version.networkInterface"
 	ResourceGcpProjectApiGatewayService                                                string = "gcp.project.apiGatewayService"
 	ResourceGcpProjectApiGatewayServiceApi                                             string = "gcp.project.apiGatewayService.api"
 	ResourceGcpProjectApiGatewayServiceApiConfig                                       string = "gcp.project.apiGatewayService.apiConfig"
@@ -406,6 +408,9 @@ const (
 	ResourceGcpProjectArtifactRegistryServiceRepositoryModeConfig                      string = "gcp.project.artifactRegistryService.repository.modeConfig"
 	ResourceGcpProjectArtifactRegistryServiceRepositoryUpstreamPolicy                  string = "gcp.project.artifactRegistryService.repository.upstreamPolicy"
 	ResourceGcpProjectBackupdrService                                                  string = "gcp.project.backupdrService"
+	ResourceGcpProjectBackupdrServiceRestoreVerificationPlan                           string = "gcp.project.backupdrService.restoreVerificationPlan"
+	ResourceGcpProjectBackupdrServiceRestoreVerificationPlanAssociation                string = "gcp.project.backupdrService.restoreVerificationPlan.association"
+	ResourceGcpProjectBackupdrServiceRestoreTemplate                                   string = "gcp.project.backupdrService.restoreTemplate"
 	ResourceGcpProjectBackupdrServiceManagementServer                                  string = "gcp.project.backupdrService.managementServer"
 	ResourceGcpProjectBackupdrServiceBackupVault                                       string = "gcp.project.backupdrService.backupVault"
 	ResourceGcpProjectBackupdrServiceDataSource                                        string = "gcp.project.backupdrService.dataSource"
@@ -451,8 +456,16 @@ const (
 	ResourceGcpAccesscontextmanagerAccessLevel                                         string = "gcp.accesscontextmanager.accessLevel"
 	ResourceGcpAccesscontextmanagerServicePerimeter                                    string = "gcp.accesscontextmanager.servicePerimeter"
 	ResourceGcpAccesscontextmanagerServicePerimeterConfig                              string = "gcp.accesscontextmanager.servicePerimeter.config"
+	ResourceGcpProjectAgentRegistryService                                             string = "gcp.project.agentRegistryService"
+	ResourceGcpProjectAgentRegistryServiceAgent                                        string = "gcp.project.agentRegistryService.agent"
+	ResourceGcpProjectAgentRegistryServiceMcpServer                                    string = "gcp.project.agentRegistryService.mcpServer"
+	ResourceGcpProjectAgentRegistryServiceEndpoint                                     string = "gcp.project.agentRegistryService.endpoint"
+	ResourceGcpProjectAgentRegistryServiceBinding                                      string = "gcp.project.agentRegistryService.binding"
+	ResourceGcpProjectAgentIdentityService                                             string = "gcp.project.agentIdentityService"
+	ResourceGcpProjectAgentIdentityServiceAuthProvider                                 string = "gcp.project.agentIdentityService.authProvider"
 	ResourceGcpProjectModelArmorService                                                string = "gcp.project.modelArmorService"
 	ResourceGcpProjectModelArmorServiceTemplate                                        string = "gcp.project.modelArmorService.template"
+	ResourceGcpProjectModelArmorServiceTemplateRaiFilter                               string = "gcp.project.modelArmorService.template.raiFilter"
 	ResourceGcpProjectModelArmorServiceFloorSetting                                    string = "gcp.project.modelArmorService.floorSetting"
 	ResourceGcpProjectIdentityPlatformService                                          string = "gcp.project.identityPlatformService"
 	ResourceGcpProjectIdentityPlatformServiceConfig                                    string = "gcp.project.identityPlatformService.config"
@@ -460,6 +473,8 @@ const (
 	ResourceGcpProjectDiscoveryEngineService                                           string = "gcp.project.discoveryEngineService"
 	ResourceGcpProjectDiscoveryEngineServiceDataStore                                  string = "gcp.project.discoveryEngineService.dataStore"
 	ResourceGcpProjectDiscoveryEngineServiceEngine                                     string = "gcp.project.discoveryEngineService.engine"
+	ResourceGcpProjectDiscoveryEngineServiceWidgetConfig                               string = "gcp.project.discoveryEngineService.widgetConfig"
+	ResourceGcpProjectDiscoveryEngineServiceAssistant                                  string = "gcp.project.discoveryEngineService.assistant"
 	ResourceGcpProjectDocumentaiService                                                string = "gcp.project.documentaiService"
 	ResourceGcpProjectDocumentaiServiceProcessor                                       string = "gcp.project.documentaiService.processor"
 	ResourceGcpProjectDocumentaiServiceProcessorVersion                                string = "gcp.project.documentaiService.processor.version"
@@ -691,6 +706,10 @@ func init() {
 		"gcp.organization.tagValue": {
 			Init:   initGcpOrganizationTagValue,
 			Create: createGcpOrganizationTagValue,
+		},
+		"gcp.resourcemanager.boundary": {
+			// to override args, implement: initGcpResourcemanagerBoundary(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpResourcemanagerBoundary,
 		},
 		"gcp.organization.assuredWorkload": {
 			// to override args, implement: initGcpOrganizationAssuredWorkload(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1561,7 +1580,7 @@ func init() {
 			Create: createGcpProjectMonitoringServiceServiceSlo,
 		},
 		"gcp.project.binaryAuthorizationControl": {
-			// to override args, implement: initGcpProjectBinaryAuthorizationControl(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectBinaryAuthorizationControl,
 			Create: createGcpProjectBinaryAuthorizationControl,
 		},
 		"gcp.project.binaryAuthorizationControl.policy": {
@@ -1873,7 +1892,7 @@ func init() {
 			Create: createGcpProjectFilestoreServiceInstanceNetwork,
 		},
 		"gcp.project.cloudTasksService": {
-			// to override args, implement: initGcpProjectCloudTasksService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectCloudTasksService,
 			Create: createGcpProjectCloudTasksService,
 		},
 		"gcp.project.cloudTasksService.queue": {
@@ -1893,7 +1912,7 @@ func init() {
 			Create: createGcpProjectCloudSchedulerServiceJob,
 		},
 		"gcp.project.appEngineService": {
-			// to override args, implement: initGcpProjectAppEngineService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectAppEngineService,
 			Create: createGcpProjectAppEngineService,
 		},
 		"gcp.project.appEngineService.firewallRule": {
@@ -1912,8 +1931,12 @@ func init() {
 			// to override args, implement: initGcpProjectAppEngineServiceVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectAppEngineServiceVersion,
 		},
+		"gcp.project.appEngineService.version.networkInterface": {
+			// to override args, implement: initGcpProjectAppEngineServiceVersionNetworkInterface(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectAppEngineServiceVersionNetworkInterface,
+		},
 		"gcp.project.apiGatewayService": {
-			// to override args, implement: initGcpProjectApiGatewayService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectApiGatewayService,
 			Create: createGcpProjectApiGatewayService,
 		},
 		"gcp.project.apiGatewayService.api": {
@@ -1929,7 +1952,7 @@ func init() {
 			Create: createGcpProjectApiGatewayServiceGateway,
 		},
 		"gcp.project.workstationsService": {
-			// to override args, implement: initGcpProjectWorkstationsService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectWorkstationsService,
 			Create: createGcpProjectWorkstationsService,
 		},
 		"gcp.project.workstationsService.cluster": {
@@ -1937,7 +1960,7 @@ func init() {
 			Create: createGcpProjectWorkstationsServiceCluster,
 		},
 		"gcp.project.workbenchService": {
-			// to override args, implement: initGcpProjectWorkbenchService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectWorkbenchService,
 			Create: createGcpProjectWorkbenchService,
 		},
 		"gcp.project.workbenchService.instance": {
@@ -1945,7 +1968,7 @@ func init() {
 			Create: createGcpProjectWorkbenchServiceInstance,
 		},
 		"gcp.project.notebooksService": {
-			// to override args, implement: initGcpProjectNotebooksService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectNotebooksService,
 			Create: createGcpProjectNotebooksService,
 		},
 		"gcp.project.notebooksService.instance": {
@@ -1953,7 +1976,7 @@ func init() {
 			Create: createGcpProjectNotebooksServiceInstance,
 		},
 		"gcp.project.composerService": {
-			// to override args, implement: initGcpProjectComposerService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectComposerService,
 			Create: createGcpProjectComposerService,
 		},
 		"gcp.project.composerService.environment": {
@@ -1961,7 +1984,7 @@ func init() {
 			Create: createGcpProjectComposerServiceEnvironment,
 		},
 		"gcp.project.healthcareService": {
-			// to override args, implement: initGcpProjectHealthcareService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectHealthcareService,
 			Create: createGcpProjectHealthcareService,
 		},
 		"gcp.project.healthcareService.dataset": {
@@ -2057,7 +2080,7 @@ func init() {
 			Create: createGcpProjectComputeServiceInstanceTemplateInstanceProperties,
 		},
 		"gcp.project.cloudDeployService": {
-			// to override args, implement: initGcpProjectCloudDeployService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectCloudDeployService,
 			Create: createGcpProjectCloudDeployService,
 		},
 		"gcp.project.cloudDeployService.deliveryPipeline": {
@@ -2073,7 +2096,7 @@ func init() {
 			Create: createGcpProjectCloudDeployServiceRelease,
 		},
 		"gcp.project.dataflowService": {
-			// to override args, implement: initGcpProjectDataflowService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectDataflowService,
 			Create: createGcpProjectDataflowService,
 		},
 		"gcp.project.dataflowService.job": {
@@ -2127,6 +2150,18 @@ func init() {
 		"gcp.project.backupdrService": {
 			Init:   initGcpProjectBackupdrService,
 			Create: createGcpProjectBackupdrService,
+		},
+		"gcp.project.backupdrService.restoreVerificationPlan": {
+			// to override args, implement: initGcpProjectBackupdrServiceRestoreVerificationPlan(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectBackupdrServiceRestoreVerificationPlan,
+		},
+		"gcp.project.backupdrService.restoreVerificationPlan.association": {
+			// to override args, implement: initGcpProjectBackupdrServiceRestoreVerificationPlanAssociation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectBackupdrServiceRestoreVerificationPlanAssociation,
+		},
+		"gcp.project.backupdrService.restoreTemplate": {
+			// to override args, implement: initGcpProjectBackupdrServiceRestoreTemplate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectBackupdrServiceRestoreTemplate,
 		},
 		"gcp.project.backupdrService.managementServer": {
 			// to override args, implement: initGcpProjectBackupdrServiceManagementServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -2308,6 +2343,34 @@ func init() {
 			// to override args, implement: initGcpAccesscontextmanagerServicePerimeterConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpAccesscontextmanagerServicePerimeterConfig,
 		},
+		"gcp.project.agentRegistryService": {
+			Init:   initGcpProjectAgentRegistryService,
+			Create: createGcpProjectAgentRegistryService,
+		},
+		"gcp.project.agentRegistryService.agent": {
+			// to override args, implement: initGcpProjectAgentRegistryServiceAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectAgentRegistryServiceAgent,
+		},
+		"gcp.project.agentRegistryService.mcpServer": {
+			// to override args, implement: initGcpProjectAgentRegistryServiceMcpServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectAgentRegistryServiceMcpServer,
+		},
+		"gcp.project.agentRegistryService.endpoint": {
+			// to override args, implement: initGcpProjectAgentRegistryServiceEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectAgentRegistryServiceEndpoint,
+		},
+		"gcp.project.agentRegistryService.binding": {
+			// to override args, implement: initGcpProjectAgentRegistryServiceBinding(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectAgentRegistryServiceBinding,
+		},
+		"gcp.project.agentIdentityService": {
+			Init:   initGcpProjectAgentIdentityService,
+			Create: createGcpProjectAgentIdentityService,
+		},
+		"gcp.project.agentIdentityService.authProvider": {
+			// to override args, implement: initGcpProjectAgentIdentityServiceAuthProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectAgentIdentityServiceAuthProvider,
+		},
 		"gcp.project.modelArmorService": {
 			Init:   initGcpProjectModelArmorService,
 			Create: createGcpProjectModelArmorService,
@@ -2315,6 +2378,10 @@ func init() {
 		"gcp.project.modelArmorService.template": {
 			Init:   initGcpProjectModelArmorServiceTemplate,
 			Create: createGcpProjectModelArmorServiceTemplate,
+		},
+		"gcp.project.modelArmorService.template.raiFilter": {
+			// to override args, implement: initGcpProjectModelArmorServiceTemplateRaiFilter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectModelArmorServiceTemplateRaiFilter,
 		},
 		"gcp.project.modelArmorService.floorSetting": {
 			// to override args, implement: initGcpProjectModelArmorServiceFloorSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -2343,6 +2410,14 @@ func init() {
 		"gcp.project.discoveryEngineService.engine": {
 			// to override args, implement: initGcpProjectDiscoveryEngineServiceEngine(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectDiscoveryEngineServiceEngine,
+		},
+		"gcp.project.discoveryEngineService.widgetConfig": {
+			// to override args, implement: initGcpProjectDiscoveryEngineServiceWidgetConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDiscoveryEngineServiceWidgetConfig,
+		},
+		"gcp.project.discoveryEngineService.assistant": {
+			// to override args, implement: initGcpProjectDiscoveryEngineServiceAssistant(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectDiscoveryEngineServiceAssistant,
 		},
 		"gcp.project.documentaiService": {
 			Init:   initGcpProjectDocumentaiService,
@@ -2545,7 +2620,7 @@ func init() {
 			Create: createGcpProjectContainerAnalysisServiceNote,
 		},
 		"gcp.project.cloudBuildService": {
-			// to override args, implement: initGcpProjectCloudBuildService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectCloudBuildService,
 			Create: createGcpProjectCloudBuildService,
 		},
 		"gcp.project.cloudBuildService.trigger": {
@@ -2633,7 +2708,7 @@ func init() {
 			Create: createGcpProjectPrivilegedAccessManagerServiceGrant,
 		},
 		"gcp.project.iapService": {
-			// to override args, implement: initGcpProjectIapService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectIapService,
 			Create: createGcpProjectIapService,
 		},
 		"gcp.project.iapService.brand": {
@@ -2649,7 +2724,7 @@ func init() {
 			Create: createGcpProjectIapServiceTunnelDestGroup,
 		},
 		"gcp.project.sourceRepositoriesService": {
-			// to override args, implement: initGcpProjectSourceRepositoriesService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initGcpProjectSourceRepositoriesService,
 			Create: createGcpProjectSourceRepositoriesService,
 		},
 		"gcp.project.sourceRepositoriesService.repo": {
@@ -2933,6 +3008,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.organization.tagKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpOrganization).GetTagKeys()).ToDataRes(types.Array(types.Resource("gcp.organization.tagKey")))
+	},
+	"gcp.organization.boundaries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpOrganization).GetBoundaries()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.boundary")))
 	},
 	"gcp.organization.assuredWorkloads": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpOrganization).GetAssuredWorkloads()).ToDataRes(types.Array(types.Resource("gcp.organization.assuredWorkload")))
@@ -3489,6 +3567,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.redisService.cluster.serverCaPool": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectRedisServiceCluster).GetServerCaPool()).ToDataRes(types.String)
 	},
+	"gcp.project.redisService.cluster.caPool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectRedisServiceCluster).GetCaPool()).ToDataRes(types.Resource("gcp.project.certificateAuthorityService.caPool"))
+	},
+	"gcp.project.redisService.cluster.aclPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectRedisServiceCluster).GetAclPolicy()).ToDataRes(types.String)
+	},
+	"gcp.project.redisService.cluster.aclPolicyAppliedRevision": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectRedisServiceCluster).GetAclPolicyAppliedRevision()).ToDataRes(types.String)
+	},
+	"gcp.project.redisService.cluster.aclPolicyAppliedRevisionNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectRedisServiceCluster).GetAclPolicyAppliedRevisionNumber()).ToDataRes(types.Int)
+	},
 	"gcp.project.redisService.cluster.pscServiceAttachments": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectRedisServiceCluster).GetPscServiceAttachments()).ToDataRes(types.Array(types.Dict))
 	},
@@ -3717,6 +3807,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.folder.essentialContacts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpFolder).GetEssentialContacts()).ToDataRes(types.Array(types.Resource("gcp.essentialContact")))
 	},
+	"gcp.folder.boundaries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpFolder).GetBoundaries()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.boundary")))
+	},
 	"gcp.folder.firewallPolicies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpFolder).GetFirewallPolicies()).ToDataRes(types.Array(types.Resource("gcp.hierarchicalFirewallPolicy")))
 	},
@@ -3771,11 +3864,20 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.number": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetNumber()).ToDataRes(types.String)
 	},
+	"gcp.project.managementType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProject).GetManagementType()).ToDataRes(types.String)
+	},
 	"gcp.project.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
 	},
 	"gcp.project.hasPublicIamBinding": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetHasPublicIamBinding()).ToDataRes(types.Bool)
+	},
+	"gcp.project.billingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProject).GetBillingEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.billingAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProject).GetBillingAccount()).ToDataRes(types.String)
 	},
 	"gcp.project.primitiveRoleBindings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetPrimitiveRoleBindings()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
@@ -3926,6 +4028,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.modelArmor": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetModelArmor()).ToDataRes(types.Resource("gcp.project.modelArmorService"))
+	},
+	"gcp.project.agentRegistry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProject).GetAgentRegistry()).ToDataRes(types.Resource("gcp.project.agentRegistryService"))
+	},
+	"gcp.project.agentIdentity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProject).GetAgentIdentity()).ToDataRes(types.Resource("gcp.project.agentIdentityService"))
 	},
 	"gcp.project.identityPlatform": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetIdentityPlatform()).ToDataRes(types.Resource("gcp.project.identityPlatformService"))
@@ -4118,6 +4226,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.organization.tagValue.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpOrganizationTagValue).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.resourcemanager.boundary.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpResourcemanagerBoundary).GetName()).ToDataRes(types.String)
+	},
+	"gcp.resourcemanager.boundary.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpResourcemanagerBoundary).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.resourcemanager.boundary.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpResourcemanagerBoundary).GetState()).ToDataRes(types.String)
+	},
+	"gcp.resourcemanager.boundary.tagFilterKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpResourcemanagerBoundary).GetTagFilterKey()).ToDataRes(types.String)
+	},
+	"gcp.resourcemanager.boundary.tagFilterValue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpResourcemanagerBoundary).GetTagFilterValue()).ToDataRes(types.String)
+	},
+	"gcp.resourcemanager.boundary.tagKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpResourcemanagerBoundary).GetTagKey()).ToDataRes(types.Resource("gcp.organization.tagKey"))
+	},
+	"gcp.resourcemanager.boundary.tagValue": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpResourcemanagerBoundary).GetTagValue()).ToDataRes(types.Resource("gcp.organization.tagValue"))
+	},
+	"gcp.resourcemanager.boundary.managementProject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpResourcemanagerBoundary).GetManagementProject()).ToDataRes(types.Resource("gcp.project"))
+	},
+	"gcp.resourcemanager.boundary.createTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpResourcemanagerBoundary).GetCreateTime()).ToDataRes(types.Time)
+	},
+	"gcp.resourcemanager.boundary.updateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpResourcemanagerBoundary).GetUpdateTime()).ToDataRes(types.Time)
 	},
 	"gcp.organization.assuredWorkload.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpOrganizationAssuredWorkload).GetName()).ToDataRes(types.String)
@@ -4499,6 +4637,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.computeService.address.addressType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceAddress).GetAddressType()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.address.isExternal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceAddress).GetIsExternal()).ToDataRes(types.Bool)
 	},
 	"gcp.project.computeService.address.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceAddress).GetCreated()).ToDataRes(types.Time)
@@ -4916,6 +5057,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.computeService.instance.localSsdEncryptionMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceInstance).GetLocalSsdEncryptionMode()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.instance.effectiveOsLoginEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstance).GetEffectiveOsLoginEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instance.effectiveSerialPortEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstance).GetEffectiveSerialPortEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instance.effectiveSerialPortLoggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstance).GetEffectiveSerialPortLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instance.effectiveBlockProjectSshKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstance).GetEffectiveBlockProjectSshKeys()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instance.effectiveOsConfigEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstance).GetEffectiveOsConfigEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instance.effectiveOsInventoryEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstance).GetEffectiveOsInventoryEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instance.effectiveGuestAttributesEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstance).GetEffectiveGuestAttributesEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.computeService.instance.effectiveVmDnsSetting": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstance).GetEffectiveVmDnsSetting()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.instance.upcomingMaintenance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstance).GetUpcomingMaintenance()).ToDataRes(types.Dict)
+	},
+	"gcp.project.computeService.instance.machineImage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstance).GetMachineImage()).ToDataRes(types.Resource("gcp.project.computeService.machineImage"))
+	},
+	"gcp.project.computeService.instance.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceInstance).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
 	},
 	"gcp.project.computeService.instance.exposure.internetReachable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceInstanceExposure).GetInternetReachable()).ToDataRes(types.Bool)
@@ -5469,6 +5643,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.computeService.image.public": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceImage).GetPublic()).ToDataRes(types.Bool)
 	},
+	"gcp.project.computeService.image.deprecationState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceImage).GetDeprecationState()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.image.deprecatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceImage).GetDeprecatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.computeService.image.obsoleteAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceImage).GetObsoleteAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.computeService.image.deletedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceImage).GetDeletedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.computeService.image.replacement": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceImage).GetReplacement()).ToDataRes(types.Resource("gcp.project.computeService.image"))
+	},
+	"gcp.project.computeService.image.guestOsFeatures": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceImage).GetGuestOsFeatures()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.image.licenseCodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceImage).GetLicenseCodes()).ToDataRes(types.Array(types.Int))
+	},
 	"gcp.project.computeService.image.managedBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceImage).GetManagedBy()).ToDataRes(types.String)
 	},
@@ -5673,6 +5868,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.computeService.network.networkProfile": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceNetwork).GetNetworkProfile()).ToDataRes(types.String)
 	},
+	"gcp.project.computeService.network.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceNetwork).GetInstances()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.instance")))
+	},
 	"gcp.project.computeService.subnetwork.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceSubnetwork).GetId()).ToDataRes(types.String)
 	},
@@ -5762,6 +5960,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.computeService.subnetwork.utilizationDetails": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceSubnetwork).GetUtilizationDetails()).ToDataRes(types.Dict)
+	},
+	"gcp.project.computeService.subnetwork.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceSubnetwork).GetInstances()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.instance")))
+	},
+	"gcp.project.computeService.subnetwork.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceSubnetwork).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
 	},
 	"gcp.project.computeService.subnetwork.logConfig.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceSubnetworkLogConfig).GetId()).ToDataRes(types.String)
@@ -6894,6 +7098,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.sqlService.instance.settings.ipConfiguration.serverCaPool": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSqlServiceInstanceSettingsIpConfiguration).GetServerCaPool()).ToDataRes(types.String)
 	},
+	"gcp.project.sqlService.instance.settings.ipConfiguration.caPool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectSqlServiceInstanceSettingsIpConfiguration).GetCaPool()).ToDataRes(types.Resource("gcp.project.certificateAuthorityService.caPool"))
+	},
 	"gcp.project.sqlService.instance.settings.ipConfiguration.customSubjectAlternativeNames": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectSqlServiceInstanceSettingsIpConfiguration).GetCustomSubjectAlternativeNames()).ToDataRes(types.Array(types.String))
 	},
@@ -7883,6 +8090,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.gkeService.cluster.nodeAutoprovisioning": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceCluster).GetNodeAutoprovisioning()).ToDataRes(types.Resource("gcp.project.gkeService.cluster.nodeAutoprovisioningConfig"))
+	},
+	"gcp.project.gkeService.cluster.endOfStandardSupport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetEndOfStandardSupport()).ToDataRes(types.Time)
+	},
+	"gcp.project.gkeService.cluster.endOfExtendedSupport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetEndOfExtendedSupport()).ToDataRes(types.Time)
+	},
+	"gcp.project.gkeService.cluster.autoUpgradeStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetAutoUpgradeStatus()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.gkeService.cluster.autoUpgradePausedReasons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetAutoUpgradePausedReasons()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.gkeService.cluster.minorTargetVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetMinorTargetVersion()).ToDataRes(types.String)
+	},
+	"gcp.project.gkeService.cluster.patchTargetVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectGkeServiceCluster).GetPatchTargetVersion()).ToDataRes(types.String)
 	},
 	"gcp.project.gkeService.cluster.nodeAutoprovisioningConfig.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectGkeServiceClusterNodeAutoprovisioningConfig).GetEnabled()).ToDataRes(types.Bool)
@@ -9525,6 +9750,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.iamService.serviceAccount.hasAdminRole": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectIamServiceServiceAccount).GetHasAdminRole()).ToDataRes(types.Bool)
 	},
+	"gcp.project.iamService.serviceAccount.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectIamServiceServiceAccount).GetInstances()).ToDataRes(types.Array(types.Resource("gcp.project.computeService.instance")))
+	},
+	"gcp.project.iamService.serviceAccount.cloudRunServices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectIamServiceServiceAccount).GetCloudRunServices()).ToDataRes(types.Array(types.Resource("gcp.project.cloudRunService.service")))
+	},
+	"gcp.project.iamService.serviceAccount.cloudFunctions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectIamServiceServiceAccount).GetCloudFunctions()).ToDataRes(types.Array(types.Resource("gcp.project.cloudFunction")))
+	},
+	"gcp.project.iamService.serviceAccount.cloudFunctionsV2": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectIamServiceServiceAccount).GetCloudFunctionsV2()).ToDataRes(types.Array(types.Resource("gcp.project.cloudFunctionV2")))
+	},
+	"gcp.project.iamService.serviceAccount.gkeNodePools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectIamServiceServiceAccount).GetGkeNodePools()).ToDataRes(types.Array(types.Resource("gcp.project.gkeService.cluster.nodepool")))
+	},
 	"gcp.project.iamService.serviceAccount.key.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectIamServiceServiceAccountKey).GetName()).ToDataRes(types.String)
 	},
@@ -9918,6 +10158,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.cloudFunction.buildWorkerPool": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudFunction).GetBuildWorkerPool()).ToDataRes(types.String)
 	},
+	"gcp.project.cloudFunction.workerPool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudFunction).GetWorkerPool()).ToDataRes(types.Resource("gcp.project.cloudBuildService.workerPool"))
+	},
 	"gcp.project.cloudFunction.buildId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudFunction).GetBuildId()).ToDataRes(types.String)
 	},
@@ -10016,6 +10259,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.cloudFunctionV2.buildConfig.buildWorkerPool": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudFunctionV2BuildConfig).GetBuildWorkerPool()).ToDataRes(types.String)
+	},
+	"gcp.project.cloudFunctionV2.buildConfig.workerPool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudFunctionV2BuildConfig).GetWorkerPool()).ToDataRes(types.Resource("gcp.project.cloudBuildService.workerPool"))
 	},
 	"gcp.project.cloudFunctionV2.buildConfig.environmentVariables": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudFunctionV2BuildConfig).GetEnvironmentVariables()).ToDataRes(types.Map(types.String, types.String))
@@ -10554,6 +10800,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.dataprocService.cluster.config.gceCluster.zoneUri": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDataprocServiceClusterConfigGceCluster).GetZoneUri()).ToDataRes(types.String)
 	},
+	"gcp.project.dataprocService.cluster.config.gceCluster.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDataprocServiceClusterConfigGceCluster).GetZone()).ToDataRes(types.Resource("gcp.project.computeService.zone"))
+	},
 	"gcp.project.dataprocService.cluster.config.gceCluster.reservationAffinity.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDataprocServiceClusterConfigGceClusterReservationAffinity).GetId()).ToDataRes(types.String)
 	},
@@ -10820,6 +11069,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.cloudRunService.service.threatDetectionEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudRunServiceService).GetThreatDetectionEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cloudRunService.service.sshEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCloudRunServiceService).GetSshEnabled()).ToDataRes(types.Bool)
 	},
 	"gcp.project.cloudRunService.service.launchStage": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectCloudRunServiceService).GetLaunchStage()).ToDataRes(types.String)
@@ -11736,6 +11988,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.firestoreService.database.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectFirestoreServiceDatabase).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"gcp.project.firestoreService.database.deletedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectFirestoreServiceDatabase).GetDeletedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.firestoreService.database.previousId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectFirestoreServiceDatabase).GetPreviousId()).ToDataRes(types.String)
+	},
+	"gcp.project.firestoreService.database.databaseEdition": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectFirestoreServiceDatabase).GetDatabaseEdition()).ToDataRes(types.String)
+	},
+	"gcp.project.firestoreService.database.freeTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectFirestoreServiceDatabase).GetFreeTier()).ToDataRes(types.Bool)
+	},
+	"gcp.project.firestoreService.database.firestoreDataAccessMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectFirestoreServiceDatabase).GetFirestoreDataAccessMode()).ToDataRes(types.String)
+	},
+	"gcp.project.firestoreService.database.mongodbCompatibleDataAccessMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectFirestoreServiceDatabase).GetMongodbCompatibleDataAccessMode()).ToDataRes(types.String)
+	},
+	"gcp.project.firestoreService.database.realtimeUpdatesMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectFirestoreServiceDatabase).GetRealtimeUpdatesMode()).ToDataRes(types.String)
+	},
 	"gcp.project.firestoreService.database.indexes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectFirestoreServiceDatabase).GetIndexes()).ToDataRes(types.Array(types.Resource("gcp.project.firestoreService.database.index")))
 	},
@@ -12156,6 +12429,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.bigtableService.instance.instanceType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigtableServiceInstance).GetInstanceType()).ToDataRes(types.String)
 	},
+	"gcp.project.bigtableService.instance.edition": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBigtableServiceInstance).GetEdition()).ToDataRes(types.String)
+	},
 	"gcp.project.bigtableService.instance.labels": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBigtableServiceInstance).GetLabels()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -12398,6 +12674,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.alloydbService.cluster.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.alloydbService.cluster.deletedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetDeletedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.alloydbService.cluster.subscriptionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetSubscriptionType()).ToDataRes(types.String)
+	},
+	"gcp.project.alloydbService.cluster.trialStartTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetTrialStartTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.alloydbService.cluster.trialEndTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetTrialEndTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.alloydbService.cluster.trialUpgradeTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetTrialUpgradeTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.alloydbService.cluster.trialGraceEndTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetTrialGraceEndTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.alloydbService.cluster.satisfiesPzs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetSatisfiesPzs()).ToDataRes(types.Bool)
+	},
+	"gcp.project.alloydbService.cluster.pscServiceOwnedProjectNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetPscServiceOwnedProjectNumber()).ToDataRes(types.Int)
+	},
+	"gcp.project.alloydbService.cluster.dataplexEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetDataplexEnabled()).ToDataRes(types.Bool)
 	},
 	"gcp.project.alloydbService.cluster.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAlloydbServiceCluster).GetInstances()).ToDataRes(types.Array(types.Resource("gcp.project.alloydbService.instance")))
@@ -12920,6 +13223,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.computeService.vpnTunnel.selfLink": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceVpnTunnel).GetSelfLink()).ToDataRes(types.String)
+	},
+	"gcp.project.computeService.vpnTunnel.phase1EncryptionAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceVpnTunnel).GetPhase1EncryptionAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.vpnTunnel.phase1IntegrityAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceVpnTunnel).GetPhase1IntegrityAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.vpnTunnel.phase1PrfAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceVpnTunnel).GetPhase1PrfAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.vpnTunnel.phase1DhGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceVpnTunnel).GetPhase1DhGroups()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.vpnTunnel.phase2EncryptionAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceVpnTunnel).GetPhase2EncryptionAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.vpnTunnel.phase2IntegrityAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceVpnTunnel).GetPhase2IntegrityAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.computeService.vpnTunnel.phase2PfsGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceVpnTunnel).GetPhase2PfsGroups()).ToDataRes(types.Array(types.String))
 	},
 	"gcp.project.computeService.storagePool.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceStoragePool).GetId()).ToDataRes(types.String)
@@ -14127,6 +14451,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.appEngineService.service.split": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAppEngineServiceService).GetSplit()).ToDataRes(types.Dict)
 	},
+	"gcp.project.appEngineService.service.ingressTrafficAllowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceService).GetIngressTrafficAllowed()).ToDataRes(types.String)
+	},
 	"gcp.project.appEngineService.service.versions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAppEngineServiceService).GetVersions()).ToDataRes(types.Array(types.Resource("gcp.project.appEngineService.version")))
 	},
@@ -14160,6 +14487,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.appEngineService.version.vpcAccessConnector": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetVpcAccessConnector()).ToDataRes(types.Dict)
 	},
+	"gcp.project.appEngineService.version.vpcEgress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetVpcEgress()).ToDataRes(types.String)
+	},
+	"gcp.project.appEngineService.version.networkInterfaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetNetworkInterfaces()).ToDataRes(types.Array(types.Resource("gcp.project.appEngineService.version.networkInterface")))
+	},
 	"gcp.project.appEngineService.version.handlers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetHandlers()).ToDataRes(types.Array(types.Dict))
 	},
@@ -14168,6 +14501,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.appEngineService.version.appEngineBundledServices": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAppEngineServiceVersion).GetAppEngineBundledServices()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.appEngineService.version.networkInterface.network": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersionNetworkInterface).GetNetwork()).ToDataRes(types.Resource("gcp.project.computeService.network"))
+	},
+	"gcp.project.appEngineService.version.networkInterface.subnetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersionNetworkInterface).GetSubnetwork()).ToDataRes(types.Resource("gcp.project.computeService.subnetwork"))
+	},
+	"gcp.project.appEngineService.version.networkInterface.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAppEngineServiceVersionNetworkInterface).GetTags()).ToDataRes(types.Array(types.String))
 	},
 	"gcp.project.apiGatewayService.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectApiGatewayService).GetProjectId()).ToDataRes(types.String)
@@ -14360,6 +14702,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.workbenchService.instance.updateTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetUpdateTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.workbenchService.instance.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.project.workbenchService.instance.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectWorkbenchServiceInstance).GetPublic()).ToDataRes(types.Bool)
 	},
 	"gcp.project.notebooksService.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectNotebooksService).GetProjectId()).ToDataRes(types.String)
@@ -15780,6 +16128,117 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.backupdrService.backupPlans": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBackupdrService).GetBackupPlans()).ToDataRes(types.Array(types.Resource("gcp.project.backupdrService.backupPlan")))
 	},
+	"gcp.project.backupdrService.restoreVerificationPlans": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrService).GetRestoreVerificationPlans()).ToDataRes(types.Array(types.Resource("gcp.project.backupdrService.restoreVerificationPlan")))
+	},
+	"gcp.project.backupdrService.restoreTemplates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrService).GetRestoreTemplates()).ToDataRes(types.Array(types.Resource("gcp.project.backupdrService.restoreTemplate")))
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.schedule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).GetSchedule()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.timeZone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).GetTimeZone()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.successCleanupDelaySeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).GetSuccessCleanupDelaySeconds()).ToDataRes(types.Int)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.successCleanupSkipped": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).GetSuccessCleanupSkipped()).ToDataRes(types.Bool)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.failureCleanupDelaySeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).GetFailureCleanupDelaySeconds()).ToDataRes(types.Int)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.failureCleanupSkipped": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).GetFailureCleanupSkipped()).ToDataRes(types.Bool)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.associations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).GetAssociations()).ToDataRes(types.Array(types.Resource("gcp.project.backupdrService.restoreVerificationPlan.association")))
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.resourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).GetResourceType()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.restoreTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).GetRestoreTemplate()).ToDataRes(types.Resource("gcp.project.backupdrService.restoreTemplate"))
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.lastTriggerTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).GetLastTriggerTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.nextTriggerTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).GetNextTriggerTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.lastTriggerError": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).GetLastTriggerError()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.lastVerificationExecution": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).GetLastVerificationExecution()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.backupdrService.restoreTemplate.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreTemplate.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreTemplate.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreTemplate.resourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).GetResourceType()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreTemplate.dataSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).GetDataSource()).ToDataRes(types.Resource("gcp.project.backupdrService.dataSource"))
+	},
+	"gcp.project.backupdrService.restoreTemplate.lastExecution": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).GetLastExecution()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreTemplate.lastExecutionState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).GetLastExecutionState()).ToDataRes(types.String)
+	},
+	"gcp.project.backupdrService.restoreTemplate.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.backupdrService.restoreTemplate.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.backupdrService.restoreTemplate.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 	"gcp.project.backupdrService.managementServer.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectBackupdrServiceManagementServer).GetName()).ToDataRes(types.String)
 	},
@@ -16185,6 +16644,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.vertexaiService.endpoint.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceEndpoint).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"gcp.project.vertexaiService.endpoint.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceEndpoint).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.project.vertexaiService.endpoint.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceEndpoint).GetPublic()).ToDataRes(types.Bool)
+	},
+	"gcp.project.vertexaiService.endpoint.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceEndpoint).GetManagedBy()).ToDataRes(types.String)
+	},
 	"gcp.project.vertexaiService.endpoint.deployment.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceEndpointDeployment).GetId()).ToDataRes(types.String)
 	},
@@ -16355,6 +16823,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.vertexaiService.featureOnlineStore.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStore).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStore).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStore).GetPublic()).ToDataRes(types.Bool)
 	},
 	"gcp.project.vertexaiService.tensorboard.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceTensorboard).GetName()).ToDataRes(types.String)
@@ -16689,6 +17163,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.vertexaiService.notebookRuntimeTemplate.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"gcp.project.vertexaiService.notebookRuntimeTemplate.managedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate).GetManagedBy()).ToDataRes(types.String)
+	},
 	"gcp.project.vertexaiService.notebookExecutionJob.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceNotebookExecutionJob).GetName()).ToDataRes(types.String)
 	},
@@ -16773,6 +17250,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.vertexaiService.reasoningEngine.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"gcp.project.vertexaiService.reasoningEngine.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.project.vertexaiService.reasoningEngine.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetPublic()).ToDataRes(types.Bool)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.secrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetSecrets()).ToDataRes(types.Array(types.Resource("gcp.project.secretmanagerService.secret")))
+	},
+	"gcp.project.vertexaiService.reasoningEngine.envVarNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetEnvVarNames()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.vertexaiService.reasoningEngine.networkAttachment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetNetworkAttachment()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.minInstances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetMinInstances()).ToDataRes(types.Int)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.maxInstances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetMaxInstances()).ToDataRes(types.Int)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.sourceRepository": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetSourceRepository()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.revision": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetRevision()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.containerImage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetContainerImage()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.pythonVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetPythonVersion()).ToDataRes(types.String)
+	},
 	"gcp.project.vertexaiService.ragCorpus.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceRagCorpus).GetName()).ToDataRes(types.String)
 	},
@@ -16812,6 +17322,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.vertexaiService.ragCorpus.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceRagCorpus).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"gcp.project.vertexaiService.ragCorpus.vectorSearchIndex": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceRagCorpus).GetVectorSearchIndex()).ToDataRes(types.Resource("gcp.project.vertexaiService.index"))
+	},
+	"gcp.project.vertexaiService.ragCorpus.vectorSearchIndexEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceRagCorpus).GetVectorSearchIndexEndpoint()).ToDataRes(types.Resource("gcp.project.vertexaiService.indexEndpoint"))
+	},
 	"gcp.project.vertexaiService.featureGroup.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceFeatureGroup).GetName()).ToDataRes(types.String)
 	},
@@ -16832,6 +17348,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.vertexaiService.featureGroup.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceFeatureGroup).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.vertexaiService.featureGroup.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureGroup).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.project.vertexaiService.featureGroup.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceFeatureGroup).GetPublic()).ToDataRes(types.Bool)
 	},
 	"gcp.project.vertexaiService.persistentResource.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServicePersistentResource).GetName()).ToDataRes(types.String)
@@ -17526,6 +18048,183 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.accesscontextmanager.servicePerimeter.config.egressPolicies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpAccesscontextmanagerServicePerimeterConfig).GetEgressPolicies()).ToDataRes(types.Array(types.Dict))
 	},
+	"gcp.project.agentRegistryService.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryService).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.agents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryService).GetAgents()).ToDataRes(types.Array(types.Resource("gcp.project.agentRegistryService.agent")))
+	},
+	"gcp.project.agentRegistryService.mcpServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryService).GetMcpServers()).ToDataRes(types.Array(types.Resource("gcp.project.agentRegistryService.mcpServer")))
+	},
+	"gcp.project.agentRegistryService.endpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryService).GetEndpoints()).ToDataRes(types.Array(types.Resource("gcp.project.agentRegistryService.endpoint")))
+	},
+	"gcp.project.agentRegistryService.bindings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryService).GetBindings()).ToDataRes(types.Array(types.Resource("gcp.project.agentRegistryService.binding")))
+	},
+	"gcp.project.agentRegistryService.agent.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceAgent).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.agent.agentId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceAgent).GetAgentId()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.agent.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceAgent).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.agent.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceAgent).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.agent.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceAgent).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.agent.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceAgent).GetVersion()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.agent.protocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceAgent).GetProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.agentRegistryService.agent.urls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceAgent).GetUrls()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.agentRegistryService.agent.skills": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceAgent).GetSkills()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.agentRegistryService.agent.attributes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceAgent).GetAttributes()).ToDataRes(types.Dict)
+	},
+	"gcp.project.agentRegistryService.agent.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceAgent).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.agentRegistryService.agent.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceAgent).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.agentRegistryService.mcpServer.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceMcpServer).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.mcpServer.mcpServerId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceMcpServer).GetMcpServerId()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.mcpServer.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceMcpServer).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.mcpServer.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceMcpServer).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.mcpServer.interfaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceMcpServer).GetInterfaces()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.agentRegistryService.mcpServer.tools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceMcpServer).GetTools()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.agentRegistryService.mcpServer.attributes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceMcpServer).GetAttributes()).ToDataRes(types.Dict)
+	},
+	"gcp.project.agentRegistryService.mcpServer.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceMcpServer).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.agentRegistryService.mcpServer.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceMcpServer).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.agentRegistryService.endpoint.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceEndpoint).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.endpoint.endpointId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceEndpoint).GetEndpointId()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.endpoint.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceEndpoint).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.endpoint.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceEndpoint).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.endpoint.interfaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceEndpoint).GetInterfaces()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.agentRegistryService.endpoint.attributes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceEndpoint).GetAttributes()).ToDataRes(types.Dict)
+	},
+	"gcp.project.agentRegistryService.endpoint.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceEndpoint).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.agentRegistryService.endpoint.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceEndpoint).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.agentRegistryService.binding.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceBinding).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.binding.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceBinding).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.binding.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceBinding).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.binding.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceBinding).GetSource()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.binding.target": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceBinding).GetTarget()).ToDataRes(types.String)
+	},
+	"gcp.project.agentRegistryService.binding.authProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceBinding).GetAuthProvider()).ToDataRes(types.Resource("gcp.project.agentIdentityService.authProvider"))
+	},
+	"gcp.project.agentRegistryService.binding.scopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceBinding).GetScopes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.agentRegistryService.binding.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceBinding).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.agentRegistryService.binding.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentRegistryServiceBinding).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.agentIdentityService.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentIdentityService).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.agentIdentityService.authProviders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentIdentityService).GetAuthProviders()).ToDataRes(types.Array(types.Resource("gcp.project.agentIdentityService.authProvider")))
+	},
+	"gcp.project.agentIdentityService.authProvider.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.agentIdentityService.authProvider.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.agentIdentityService.authProvider.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).GetState()).ToDataRes(types.String)
+	},
+	"gcp.project.agentIdentityService.authProvider.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).GetType()).ToDataRes(types.String)
+	},
+	"gcp.project.agentIdentityService.authProvider.allowedScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).GetAllowedScopes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.agentIdentityService.authProvider.blockedScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).GetBlockedScopes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.agentIdentityService.authProvider.workloadIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).GetWorkloadIds()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.agentIdentityService.authProvider.deleted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).GetDeleted()).ToDataRes(types.Bool)
+	},
+	"gcp.project.agentIdentityService.authProvider.expireTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).GetExpireTime()).ToDataRes(types.Time)
+	},
+	"gcp.project.agentIdentityService.authProvider.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.agentIdentityService.authProvider.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.project.agentIdentityService.authProvider.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).GetPublic()).ToDataRes(types.Bool)
+	},
+	"gcp.project.agentIdentityService.authProvider.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.agentIdentityService.authProvider.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 	"gcp.project.modelArmorService.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectModelArmorService).GetProjectId()).ToDataRes(types.String)
 	},
@@ -17555,6 +18254,48 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.modelArmorService.template.templateMetadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectModelArmorServiceTemplate).GetTemplateMetadata()).ToDataRes(types.Dict)
+	},
+	"gcp.project.modelArmorService.template.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectModelArmorServiceTemplate).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.modelArmorService.template.sdpBasicEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectModelArmorServiceTemplate).GetSdpBasicEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.modelArmorService.template.inspectTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectModelArmorServiceTemplate).GetInspectTemplate()).ToDataRes(types.Resource("gcp.project.dlpService.inspectTemplate"))
+	},
+	"gcp.project.modelArmorService.template.deidentifyTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectModelArmorServiceTemplate).GetDeidentifyTemplate()).ToDataRes(types.Resource("gcp.project.dlpService.deidentifyTemplate"))
+	},
+	"gcp.project.modelArmorService.template.piAndJailbreakFilterEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectModelArmorServiceTemplate).GetPiAndJailbreakFilterEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.modelArmorService.template.piAndJailbreakConfidenceLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectModelArmorServiceTemplate).GetPiAndJailbreakConfidenceLevel()).ToDataRes(types.String)
+	},
+	"gcp.project.modelArmorService.template.maliciousUriFilterEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectModelArmorServiceTemplate).GetMaliciousUriFilterEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.modelArmorService.template.csamFilterEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectModelArmorServiceTemplate).GetCsamFilterEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.modelArmorService.template.raiFilters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectModelArmorServiceTemplate).GetRaiFilters()).ToDataRes(types.Array(types.Resource("gcp.project.modelArmorService.template.raiFilter")))
+	},
+	"gcp.project.modelArmorService.template.enforcementType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectModelArmorServiceTemplate).GetEnforcementType()).ToDataRes(types.String)
+	},
+	"gcp.project.modelArmorService.template.logSanitizeOperations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectModelArmorServiceTemplate).GetLogSanitizeOperations()).ToDataRes(types.Bool)
+	},
+	"gcp.project.modelArmorService.template.logTemplateOperations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectModelArmorServiceTemplate).GetLogTemplateOperations()).ToDataRes(types.Bool)
+	},
+	"gcp.project.modelArmorService.template.raiFilter.filterType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectModelArmorServiceTemplateRaiFilter).GetFilterType()).ToDataRes(types.String)
+	},
+	"gcp.project.modelArmorService.template.raiFilter.confidenceLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectModelArmorServiceTemplateRaiFilter).GetConfidenceLevel()).ToDataRes(types.String)
 	},
 	"gcp.project.modelArmorService.floorSetting.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectModelArmorServiceFloorSetting).GetName()).ToDataRes(types.String)
@@ -17763,6 +18504,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.discoveryEngineService.dataStore.workspaceSuperAdminEmail": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetWorkspaceSuperAdminEmail()).ToDataRes(types.String)
 	},
+	"gcp.project.discoveryEngineService.dataStore.sensitiveDataProtectionPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetSensitiveDataProtectionPolicy()).ToDataRes(types.Resource("gcp.project.dlpService.contentPolicy"))
+	},
 	"gcp.project.discoveryEngineService.dataStore.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -17789,6 +18533,93 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.discoveryEngineService.engine.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.engine.appType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetAppType()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.engine.features": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetFeatures()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.discoveryEngineService.engine.modelConfigs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetModelConfigs()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.discoveryEngineService.engine.observabilityEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetObservabilityEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.engine.sensitiveLoggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetSensitiveLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.engine.marketplaceAgentVisibility": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetMarketplaceAgentVisibility()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.engine.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetKmsKey()).ToDataRes(types.Resource("gcp.project.kmsService.keyring.cryptokey"))
+	},
+	"gcp.project.discoveryEngineService.engine.iamPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetIamPolicy()).ToDataRes(types.Array(types.Resource("gcp.resourcemanager.binding")))
+	},
+	"gcp.project.discoveryEngineService.engine.public": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetPublic()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.engine.widgetConfig": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetWidgetConfig()).ToDataRes(types.Resource("gcp.project.discoveryEngineService.widgetConfig"))
+	},
+	"gcp.project.discoveryEngineService.engine.assistants": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceEngine).GetAssistants()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.assistant")))
+	},
+	"gcp.project.discoveryEngineService.widgetConfig.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceWidgetConfig).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.widgetConfig.allowPublicAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceWidgetConfig).GetAllowPublicAccess()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.widgetConfig.enableWebApp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceWidgetConfig).GetEnableWebApp()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.widgetConfig.allowlistedDomains": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceWidgetConfig).GetAllowlistedDomains()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.widgetConfig.workforceIdentityPoolProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceWidgetConfig).GetWorkforceIdentityPoolProvider()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.widgetConfig.llmEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceWidgetConfig).GetLlmEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.discoveryEngineService.assistant.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.assistant.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.assistant.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.assistant.modelArmorPromptTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).GetModelArmorPromptTemplate()).ToDataRes(types.Resource("gcp.project.modelArmorService.template"))
+	},
+	"gcp.project.discoveryEngineService.assistant.modelArmorResponseTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).GetModelArmorResponseTemplate()).ToDataRes(types.Resource("gcp.project.modelArmorService.template"))
+	},
+	"gcp.project.discoveryEngineService.assistant.modelArmorFailureMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).GetModelArmorFailureMode()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.assistant.bannedPhrases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).GetBannedPhrases()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.assistant.sensitiveDataProtectionPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).GetSensitiveDataProtectionPolicy()).ToDataRes(types.Resource("gcp.project.dlpService.contentPolicy"))
+	},
+	"gcp.project.discoveryEngineService.assistant.webGroundingType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).GetWebGroundingType()).ToDataRes(types.String)
+	},
+	"gcp.project.discoveryEngineService.assistant.enabledTools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).GetEnabledTools()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.discoveryEngineService.assistant.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.discoveryEngineService.assistant.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"gcp.project.documentaiService.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectDocumentaiService).GetProjectId()).ToDataRes(types.String)
@@ -20106,6 +20937,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.memorystoreService.instance.serverCaPool": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetServerCaPool()).ToDataRes(types.String)
 	},
+	"gcp.project.memorystoreService.instance.caPool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetCaPool()).ToDataRes(types.Resource("gcp.project.certificateAuthorityService.caPool"))
+	},
 	"gcp.project.memorystoreService.instance.transitEncryptionMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectMemorystoreServiceInstance).GetTransitEncryptionMode()).ToDataRes(types.String)
 	},
@@ -20541,6 +21375,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.organization.tagKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpOrganization).TagKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.organization.boundaries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpOrganization).Boundaries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.organization.assuredWorkloads": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -21347,6 +22185,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectRedisServiceCluster).ServerCaPool, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.redisService.cluster.caPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectRedisServiceCluster).CaPool, ok = plugin.RawToTValue[*mqlGcpProjectCertificateAuthorityServiceCaPool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.redisService.cluster.aclPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectRedisServiceCluster).AclPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.redisService.cluster.aclPolicyAppliedRevision": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectRedisServiceCluster).AclPolicyAppliedRevision, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.redisService.cluster.aclPolicyAppliedRevisionNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectRedisServiceCluster).AclPolicyAppliedRevisionNumber, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"gcp.project.redisService.cluster.pscServiceAttachments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectRedisServiceCluster).PscServiceAttachments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -21683,6 +22537,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpFolder).EssentialContacts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"gcp.folder.boundaries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpFolder).Boundaries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.folder.firewallPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpFolder).FirewallPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -21763,12 +22621,24 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProject).Number, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.managementType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProject).ManagementType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProject).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.hasPublicIamBinding": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProject).HasPublicIamBinding, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.billingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProject).BillingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.billingAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProject).BillingAccount, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.primitiveRoleBindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -21969,6 +22839,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.modelArmor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProject).ModelArmor, ok = plugin.RawToTValue[*mqlGcpProjectModelArmorService](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProject).AgentRegistry, ok = plugin.RawToTValue[*mqlGcpProjectAgentRegistryService](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProject).AgentIdentity, ok = plugin.RawToTValue[*mqlGcpProjectAgentIdentityService](v.Value, v.Error)
 		return
 	},
 	"gcp.project.identityPlatform": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22241,6 +23119,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.organization.tagValue.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpOrganizationTagValue).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.resourcemanager.boundary.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpResourcemanagerBoundary).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.resourcemanager.boundary.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpResourcemanagerBoundary).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.resourcemanager.boundary.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpResourcemanagerBoundary).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.resourcemanager.boundary.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpResourcemanagerBoundary).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.resourcemanager.boundary.tagFilterKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpResourcemanagerBoundary).TagFilterKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.resourcemanager.boundary.tagFilterValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpResourcemanagerBoundary).TagFilterValue, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.resourcemanager.boundary.tagKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpResourcemanagerBoundary).TagKey, ok = plugin.RawToTValue[*mqlGcpOrganizationTagKey](v.Value, v.Error)
+		return
+	},
+	"gcp.resourcemanager.boundary.tagValue": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpResourcemanagerBoundary).TagValue, ok = plugin.RawToTValue[*mqlGcpOrganizationTagValue](v.Value, v.Error)
+		return
+	},
+	"gcp.resourcemanager.boundary.managementProject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpResourcemanagerBoundary).ManagementProject, ok = plugin.RawToTValue[*mqlGcpProject](v.Value, v.Error)
+		return
+	},
+	"gcp.resourcemanager.boundary.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpResourcemanagerBoundary).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.resourcemanager.boundary.updateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpResourcemanagerBoundary).UpdateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"gcp.organization.assuredWorkload.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22781,6 +23703,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.computeService.address.addressType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceAddress).AddressType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.address.isExternal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceAddress).IsExternal, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.computeService.address.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -23357,6 +24283,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.computeService.instance.localSsdEncryptionMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceInstance).LocalSsdEncryptionMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instance.effectiveOsLoginEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstance).EffectiveOsLoginEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instance.effectiveSerialPortEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstance).EffectiveSerialPortEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instance.effectiveSerialPortLoggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstance).EffectiveSerialPortLoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instance.effectiveBlockProjectSshKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstance).EffectiveBlockProjectSshKeys, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instance.effectiveOsConfigEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstance).EffectiveOsConfigEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instance.effectiveOsInventoryEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstance).EffectiveOsInventoryEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instance.effectiveGuestAttributesEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstance).EffectiveGuestAttributesEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instance.effectiveVmDnsSetting": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstance).EffectiveVmDnsSetting, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instance.upcomingMaintenance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstance).UpcomingMaintenance, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instance.machineImage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstance).MachineImage, ok = plugin.RawToTValue[*mqlGcpProjectComputeServiceMachineImage](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.instance.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceInstance).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.computeService.instance.exposure.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -24155,6 +25125,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectComputeServiceImage).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"gcp.project.computeService.image.deprecationState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceImage).DeprecationState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.image.deprecatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceImage).DeprecatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.image.obsoleteAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceImage).ObsoleteAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.image.deletedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceImage).DeletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.image.replacement": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceImage).Replacement, ok = plugin.RawToTValue[*mqlGcpProjectComputeServiceImage](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.image.guestOsFeatures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceImage).GuestOsFeatures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.image.licenseCodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceImage).LicenseCodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.project.computeService.image.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceImage).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -24439,6 +25437,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectComputeServiceNetwork).NetworkProfile, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.computeService.network.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceNetwork).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.project.computeService.subnetwork.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceSubnetwork).__id, ok = v.Value.(string)
 		return
@@ -24561,6 +25563,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.computeService.subnetwork.utilizationDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceSubnetwork).UtilizationDetails, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.subnetwork.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceSubnetwork).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.subnetwork.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceSubnetwork).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.computeService.subnetwork.logConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -26179,6 +27189,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectSqlServiceInstanceSettingsIpConfiguration).ServerCaPool, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.sqlService.instance.settings.ipConfiguration.caPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectSqlServiceInstanceSettingsIpConfiguration).CaPool, ok = plugin.RawToTValue[*mqlGcpProjectCertificateAuthorityServiceCaPool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.sqlService.instance.settings.ipConfiguration.customSubjectAlternativeNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectSqlServiceInstanceSettingsIpConfiguration).CustomSubjectAlternativeNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -27589,6 +28603,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.gkeService.cluster.nodeAutoprovisioning": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectGkeServiceCluster).NodeAutoprovisioning, ok = plugin.RawToTValue[*mqlGcpProjectGkeServiceClusterNodeAutoprovisioningConfig](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.endOfStandardSupport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).EndOfStandardSupport, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.endOfExtendedSupport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).EndOfExtendedSupport, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.autoUpgradeStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).AutoUpgradeStatus, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.autoUpgradePausedReasons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).AutoUpgradePausedReasons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.minorTargetVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).MinorTargetVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.gkeService.cluster.patchTargetVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectGkeServiceCluster).PatchTargetVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.gkeService.cluster.nodeAutoprovisioningConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -30099,6 +31137,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectIamServiceServiceAccount).HasAdminRole, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"gcp.project.iamService.serviceAccount.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectIamServiceServiceAccount).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.iamService.serviceAccount.cloudRunServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectIamServiceServiceAccount).CloudRunServices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.iamService.serviceAccount.cloudFunctions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectIamServiceServiceAccount).CloudFunctions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.iamService.serviceAccount.cloudFunctionsV2": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectIamServiceServiceAccount).CloudFunctionsV2, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.iamService.serviceAccount.gkeNodePools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectIamServiceServiceAccount).GkeNodePools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.project.iamService.serviceAccount.key.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectIamServiceServiceAccountKey).__id, ok = v.Value.(string)
 		return
@@ -30655,6 +31713,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectCloudFunction).BuildWorkerPool, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.cloudFunction.workerPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudFunction).WorkerPool, ok = plugin.RawToTValue[*mqlGcpProjectCloudBuildServiceWorkerPool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.cloudFunction.buildId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudFunction).BuildId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -30793,6 +31855,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.cloudFunctionV2.buildConfig.buildWorkerPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudFunctionV2BuildConfig).BuildWorkerPool, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudFunctionV2.buildConfig.workerPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudFunctionV2BuildConfig).WorkerPool, ok = plugin.RawToTValue[*mqlGcpProjectCloudBuildServiceWorkerPool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.cloudFunctionV2.buildConfig.environmentVariables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -31567,6 +32633,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectDataprocServiceClusterConfigGceCluster).ZoneUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.dataprocService.cluster.config.gceCluster.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDataprocServiceClusterConfigGceCluster).Zone, ok = plugin.RawToTValue[*mqlGcpProjectComputeServiceZone](v.Value, v.Error)
+		return
+	},
 	"gcp.project.dataprocService.cluster.config.gceCluster.reservationAffinity.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDataprocServiceClusterConfigGceClusterReservationAffinity).__id, ok = v.Value.(string)
 		return
@@ -31973,6 +33043,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.cloudRunService.service.threatDetectionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectCloudRunServiceService).ThreatDetectionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cloudRunService.service.sshEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCloudRunServiceService).SshEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.cloudRunService.service.launchStage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -33307,6 +34381,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectFirestoreServiceDatabase).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"gcp.project.firestoreService.database.deletedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectFirestoreServiceDatabase).DeletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.firestoreService.database.previousId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectFirestoreServiceDatabase).PreviousId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.firestoreService.database.databaseEdition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectFirestoreServiceDatabase).DatabaseEdition, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.firestoreService.database.freeTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectFirestoreServiceDatabase).FreeTier, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.firestoreService.database.firestoreDataAccessMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectFirestoreServiceDatabase).FirestoreDataAccessMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.firestoreService.database.mongodbCompatibleDataAccessMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectFirestoreServiceDatabase).MongodbCompatibleDataAccessMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.firestoreService.database.realtimeUpdatesMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectFirestoreServiceDatabase).RealtimeUpdatesMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.firestoreService.database.indexes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectFirestoreServiceDatabase).Indexes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -33927,6 +35029,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectBigtableServiceInstance).InstanceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.bigtableService.instance.edition": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBigtableServiceInstance).Edition, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.bigtableService.instance.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectBigtableServiceInstance).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -34277,6 +35383,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.alloydbService.cluster.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectAlloydbServiceCluster).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.deletedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceCluster).DeletedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.subscriptionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceCluster).SubscriptionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.trialStartTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceCluster).TrialStartTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.trialEndTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceCluster).TrialEndTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.trialUpgradeTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceCluster).TrialUpgradeTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.trialGraceEndTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceCluster).TrialGraceEndTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.satisfiesPzs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceCluster).SatisfiesPzs, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.pscServiceOwnedProjectNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceCluster).PscServiceOwnedProjectNumber, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.alloydbService.cluster.dataplexEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAlloydbServiceCluster).DataplexEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.alloydbService.cluster.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -35037,6 +36179,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.computeService.vpnTunnel.selfLink": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceVpnTunnel).SelfLink, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.vpnTunnel.phase1EncryptionAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceVpnTunnel).Phase1EncryptionAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.vpnTunnel.phase1IntegrityAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceVpnTunnel).Phase1IntegrityAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.vpnTunnel.phase1PrfAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceVpnTunnel).Phase1PrfAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.vpnTunnel.phase1DhGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceVpnTunnel).Phase1DhGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.vpnTunnel.phase2EncryptionAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceVpnTunnel).Phase2EncryptionAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.vpnTunnel.phase2IntegrityAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceVpnTunnel).Phase2IntegrityAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.vpnTunnel.phase2PfsGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceVpnTunnel).Phase2PfsGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.computeService.storagePool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -36803,6 +37973,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectAppEngineServiceService).Split, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.appEngineService.service.ingressTrafficAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceService).IngressTrafficAllowed, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.appEngineService.service.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectAppEngineServiceService).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -36851,6 +38025,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectAppEngineServiceVersion).VpcAccessConnector, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.appEngineService.version.vpcEgress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersion).VpcEgress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.appEngineService.version.networkInterfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersion).NetworkInterfaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"gcp.project.appEngineService.version.handlers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectAppEngineServiceVersion).Handlers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -36861,6 +38043,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.appEngineService.version.appEngineBundledServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectAppEngineServiceVersion).AppEngineBundledServices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.appEngineService.version.networkInterface.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersionNetworkInterface).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.appEngineService.version.networkInterface.network": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersionNetworkInterface).Network, ok = plugin.RawToTValue[*mqlGcpProjectComputeServiceNetwork](v.Value, v.Error)
+		return
+	},
+	"gcp.project.appEngineService.version.networkInterface.subnetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersionNetworkInterface).Subnetwork, ok = plugin.RawToTValue[*mqlGcpProjectComputeServiceSubnetwork](v.Value, v.Error)
+		return
+	},
+	"gcp.project.appEngineService.version.networkInterface.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAppEngineServiceVersionNetworkInterface).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"gcp.project.apiGatewayService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -37149,6 +38347,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.workbenchService.instance.updateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectWorkbenchServiceInstance).UpdateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.workbenchService.instance.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectWorkbenchServiceInstance).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.notebooksService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -39227,6 +40433,166 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectBackupdrService).BackupPlans, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.backupdrService.restoreVerificationPlans": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrService).RestoreVerificationPlans, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreTemplates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrService).RestoreTemplates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.schedule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).Schedule, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.timeZone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).TimeZone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.successCleanupDelaySeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).SuccessCleanupDelaySeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.successCleanupSkipped": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).SuccessCleanupSkipped, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.failureCleanupDelaySeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).FailureCleanupDelaySeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.failureCleanupSkipped": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).FailureCleanupSkipped, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.associations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).Associations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlan).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.resourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).ResourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.restoreTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).RestoreTemplate, ok = plugin.RawToTValue[*mqlGcpProjectBackupdrServiceRestoreTemplate](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.lastTriggerTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).LastTriggerTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.nextTriggerTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).NextTriggerTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.lastTriggerError": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).LastTriggerError, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.lastVerificationExecution": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).LastVerificationExecution, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreVerificationPlan.association.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreTemplate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.backupdrService.restoreTemplate.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreTemplate.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreTemplate.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreTemplate.resourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).ResourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreTemplate.dataSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).DataSource, ok = plugin.RawToTValue[*mqlGcpProjectBackupdrServiceDataSource](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreTemplate.lastExecution": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).LastExecution, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreTemplate.lastExecutionState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).LastExecutionState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreTemplate.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreTemplate.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.backupdrService.restoreTemplate.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectBackupdrServiceRestoreTemplate).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"gcp.project.backupdrService.managementServer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectBackupdrServiceManagementServer).__id, ok = v.Value.(string)
 		return
@@ -39799,6 +41165,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectVertexaiServiceEndpoint).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"gcp.project.vertexaiService.endpoint.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceEndpoint).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.endpoint.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceEndpoint).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.endpoint.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceEndpoint).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.vertexaiService.endpoint.deployment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceEndpointDeployment).__id, ok = v.Value.(string)
 		return
@@ -40041,6 +41419,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.vertexaiService.featureOnlineStore.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStore).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStore).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureOnlineStore.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureOnlineStore).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.vertexaiService.tensorboard.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -40511,6 +41897,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"gcp.project.vertexaiService.notebookRuntimeTemplate.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.vertexaiService.notebookExecutionJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceNotebookExecutionJob).__id, ok = v.Value.(string)
 		return
@@ -40631,6 +42021,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"gcp.project.vertexaiService.reasoningEngine.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.secrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).Secrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.envVarNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).EnvVarNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.networkAttachment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).NetworkAttachment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.minInstances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).MinInstances, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.maxInstances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).MaxInstances, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.sourceRepository": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).SourceRepository, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.revision": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).Revision, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.containerImage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).ContainerImage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.pythonVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).PythonVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"gcp.project.vertexaiService.ragCorpus.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceRagCorpus).__id, ok = v.Value.(string)
 		return
@@ -40687,6 +42121,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectVertexaiServiceRagCorpus).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"gcp.project.vertexaiService.ragCorpus.vectorSearchIndex": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagCorpus).VectorSearchIndex, ok = plugin.RawToTValue[*mqlGcpProjectVertexaiServiceIndex](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.ragCorpus.vectorSearchIndexEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceRagCorpus).VectorSearchIndexEndpoint, ok = plugin.RawToTValue[*mqlGcpProjectVertexaiServiceIndexEndpoint](v.Value, v.Error)
+		return
+	},
 	"gcp.project.vertexaiService.featureGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceFeatureGroup).__id, ok = v.Value.(string)
 		return
@@ -40717,6 +42159,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.vertexaiService.featureGroup.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceFeatureGroup).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureGroup.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureGroup).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.featureGroup.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceFeatureGroup).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gcp.project.vertexaiService.persistentResource.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -41735,6 +43185,270 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpAccesscontextmanagerServicePerimeterConfig).EgressPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"gcp.project.agentRegistryService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryService).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.agentRegistryService.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryService).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.agents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryService).Agents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.mcpServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryService).McpServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryService).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.bindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryService).Bindings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.agent.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceAgent).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.agentRegistryService.agent.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceAgent).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.agent.agentId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceAgent).AgentId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.agent.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceAgent).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.agent.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceAgent).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.agent.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceAgent).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.agent.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceAgent).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.agent.protocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceAgent).Protocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.agent.urls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceAgent).Urls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.agent.skills": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceAgent).Skills, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.agent.attributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceAgent).Attributes, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.agent.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceAgent).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.agent.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceAgent).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.mcpServer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceMcpServer).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.agentRegistryService.mcpServer.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceMcpServer).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.mcpServer.mcpServerId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceMcpServer).McpServerId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.mcpServer.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceMcpServer).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.mcpServer.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceMcpServer).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.mcpServer.interfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceMcpServer).Interfaces, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.mcpServer.tools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceMcpServer).Tools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.mcpServer.attributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceMcpServer).Attributes, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.mcpServer.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceMcpServer).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.mcpServer.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceMcpServer).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.endpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceEndpoint).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.agentRegistryService.endpoint.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceEndpoint).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.endpoint.endpointId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceEndpoint).EndpointId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.endpoint.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceEndpoint).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.endpoint.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceEndpoint).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.endpoint.interfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceEndpoint).Interfaces, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.endpoint.attributes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceEndpoint).Attributes, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.endpoint.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceEndpoint).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.endpoint.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceEndpoint).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.binding.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceBinding).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.agentRegistryService.binding.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceBinding).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.binding.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceBinding).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.binding.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceBinding).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.binding.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceBinding).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.binding.target": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceBinding).Target, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.binding.authProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceBinding).AuthProvider, ok = plugin.RawToTValue[*mqlGcpProjectAgentIdentityServiceAuthProvider](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.binding.scopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceBinding).Scopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.binding.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceBinding).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentRegistryService.binding.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentRegistryServiceBinding).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentityService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityService).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.agentIdentityService.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityService).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentityService.authProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityService).AuthProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentityService.authProvider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.agentIdentityService.authProvider.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentityService.authProvider.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentityService.authProvider.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentityService.authProvider.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentityService.authProvider.allowedScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).AllowedScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentityService.authProvider.blockedScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).BlockedScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentityService.authProvider.workloadIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).WorkloadIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentityService.authProvider.deleted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).Deleted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentityService.authProvider.expireTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).ExpireTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentityService.authProvider.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentityService.authProvider.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentityService.authProvider.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentityService.authProvider.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.agentIdentityService.authProvider.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"gcp.project.modelArmorService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectModelArmorService).__id, ok = v.Value.(string)
 		return
@@ -41781,6 +43495,66 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.modelArmorService.template.templateMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectModelArmorServiceTemplate).TemplateMetadata, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.modelArmorService.template.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectModelArmorServiceTemplate).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.modelArmorService.template.sdpBasicEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectModelArmorServiceTemplate).SdpBasicEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.modelArmorService.template.inspectTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectModelArmorServiceTemplate).InspectTemplate, ok = plugin.RawToTValue[*mqlGcpProjectDlpServiceInspectTemplate](v.Value, v.Error)
+		return
+	},
+	"gcp.project.modelArmorService.template.deidentifyTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectModelArmorServiceTemplate).DeidentifyTemplate, ok = plugin.RawToTValue[*mqlGcpProjectDlpServiceDeidentifyTemplate](v.Value, v.Error)
+		return
+	},
+	"gcp.project.modelArmorService.template.piAndJailbreakFilterEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectModelArmorServiceTemplate).PiAndJailbreakFilterEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.modelArmorService.template.piAndJailbreakConfidenceLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectModelArmorServiceTemplate).PiAndJailbreakConfidenceLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.modelArmorService.template.maliciousUriFilterEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectModelArmorServiceTemplate).MaliciousUriFilterEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.modelArmorService.template.csamFilterEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectModelArmorServiceTemplate).CsamFilterEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.modelArmorService.template.raiFilters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectModelArmorServiceTemplate).RaiFilters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.modelArmorService.template.enforcementType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectModelArmorServiceTemplate).EnforcementType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.modelArmorService.template.logSanitizeOperations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectModelArmorServiceTemplate).LogSanitizeOperations, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.modelArmorService.template.logTemplateOperations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectModelArmorServiceTemplate).LogTemplateOperations, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.modelArmorService.template.raiFilter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectModelArmorServiceTemplateRaiFilter).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.modelArmorService.template.raiFilter.filterType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectModelArmorServiceTemplateRaiFilter).FilterType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.modelArmorService.template.raiFilter.confidenceLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectModelArmorServiceTemplateRaiFilter).ConfidenceLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.modelArmorService.floorSetting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -42083,6 +43857,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).WorkspaceSuperAdminEmail, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.discoveryEngineService.dataStore.sensitiveDataProtectionPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).SensitiveDataProtectionPolicy, ok = plugin.RawToTValue[*mqlGcpProjectDlpServiceContentPolicy](v.Value, v.Error)
+		return
+	},
 	"gcp.project.discoveryEngineService.dataStore.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDiscoveryEngineServiceDataStore).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -42121,6 +43899,130 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.discoveryEngineService.engine.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.appType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).AppType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.features": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).Features, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.modelConfigs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).ModelConfigs, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.observabilityEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).ObservabilityEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.sensitiveLoggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).SensitiveLoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.marketplaceAgentVisibility": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).MarketplaceAgentVisibility, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).KmsKey, ok = plugin.RawToTValue[*mqlGcpProjectKmsServiceKeyringCryptokey](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.iamPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).IamPolicy, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.public": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).Public, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.widgetConfig": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).WidgetConfig, ok = plugin.RawToTValue[*mqlGcpProjectDiscoveryEngineServiceWidgetConfig](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.engine.assistants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceEngine).Assistants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.widgetConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceWidgetConfig).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.discoveryEngineService.widgetConfig.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceWidgetConfig).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.widgetConfig.allowPublicAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceWidgetConfig).AllowPublicAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.widgetConfig.enableWebApp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceWidgetConfig).EnableWebApp, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.widgetConfig.allowlistedDomains": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceWidgetConfig).AllowlistedDomains, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.widgetConfig.workforceIdentityPoolProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceWidgetConfig).WorkforceIdentityPoolProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.widgetConfig.llmEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceWidgetConfig).LlmEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.assistant.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.discoveryEngineService.assistant.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.assistant.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.assistant.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.assistant.modelArmorPromptTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).ModelArmorPromptTemplate, ok = plugin.RawToTValue[*mqlGcpProjectModelArmorServiceTemplate](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.assistant.modelArmorResponseTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).ModelArmorResponseTemplate, ok = plugin.RawToTValue[*mqlGcpProjectModelArmorServiceTemplate](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.assistant.modelArmorFailureMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).ModelArmorFailureMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.assistant.bannedPhrases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).BannedPhrases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.assistant.sensitiveDataProtectionPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).SensitiveDataProtectionPolicy, ok = plugin.RawToTValue[*mqlGcpProjectDlpServiceContentPolicy](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.assistant.webGroundingType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).WebGroundingType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.assistant.enabledTools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).EnabledTools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.assistant.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.discoveryEngineService.assistant.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectDiscoveryEngineServiceAssistant).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"gcp.project.documentaiService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -45579,6 +47481,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectMemorystoreServiceInstance).ServerCaPool, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"gcp.project.memorystoreService.instance.caPool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectMemorystoreServiceInstance).CaPool, ok = plugin.RawToTValue[*mqlGcpProjectCertificateAuthorityServiceCaPool](v.Value, v.Error)
+		return
+	},
 	"gcp.project.memorystoreService.instance.transitEncryptionMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectMemorystoreServiceInstance).TransitEncryptionMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -46049,6 +47955,7 @@ type mqlGcpOrganization struct {
 	SccSecurityHealthAnalyticsCustomModules plugin.TValue[[]any]
 	SccEventThreatDetectionCustomModules    plugin.TValue[[]any]
 	TagKeys                                 plugin.TValue[[]any]
+	Boundaries                              plugin.TValue[[]any]
 	AssuredWorkloads                        plugin.TValue[[]any]
 	ModelArmorFloorSetting                  plugin.TValue[*mqlGcpProjectModelArmorServiceFloorSetting]
 }
@@ -46599,6 +48506,22 @@ func (c *mqlGcpOrganization) GetTagKeys() *plugin.TValue[[]any] {
 		}
 
 		return c.tagKeys()
+	})
+}
+
+func (c *mqlGcpOrganization) GetBoundaries() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Boundaries, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.organization", c.__id, "boundaries")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.boundaries()
 	})
 }
 
@@ -48276,6 +50199,10 @@ type mqlGcpProjectRedisServiceCluster struct {
 	ClusterEndpoints                     plugin.TValue[[]any]
 	ServerCaMode                         plugin.TValue[string]
 	ServerCaPool                         plugin.TValue[string]
+	CaPool                               plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
+	AclPolicy                            plugin.TValue[string]
+	AclPolicyAppliedRevision             plugin.TValue[string]
+	AclPolicyAppliedRevisionNumber       plugin.TValue[int64]
 	PscServiceAttachments                plugin.TValue[[]any]
 	AsyncClusterEndpointsDeletionEnabled plugin.TValue[bool]
 }
@@ -48463,6 +50390,34 @@ func (c *mqlGcpProjectRedisServiceCluster) GetServerCaMode() *plugin.TValue[stri
 
 func (c *mqlGcpProjectRedisServiceCluster) GetServerCaPool() *plugin.TValue[string] {
 	return &c.ServerCaPool
+}
+
+func (c *mqlGcpProjectRedisServiceCluster) GetCaPool() *plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool] {
+	return plugin.GetOrCompute[*mqlGcpProjectCertificateAuthorityServiceCaPool](&c.CaPool, func() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.redisService.cluster", c.__id, "caPool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCertificateAuthorityServiceCaPool), nil
+			}
+		}
+
+		return c.caPool()
+	})
+}
+
+func (c *mqlGcpProjectRedisServiceCluster) GetAclPolicy() *plugin.TValue[string] {
+	return &c.AclPolicy
+}
+
+func (c *mqlGcpProjectRedisServiceCluster) GetAclPolicyAppliedRevision() *plugin.TValue[string] {
+	return &c.AclPolicyAppliedRevision
+}
+
+func (c *mqlGcpProjectRedisServiceCluster) GetAclPolicyAppliedRevisionNumber() *plugin.TValue[int64] {
+	return &c.AclPolicyAppliedRevisionNumber
 }
 
 func (c *mqlGcpProjectRedisServiceCluster) GetPscServiceAttachments() *plugin.TValue[[]any] {
@@ -49120,6 +51075,7 @@ type mqlGcpFolder struct {
 	AuditConfig                             plugin.TValue[[]any]
 	Logging                                 plugin.TValue[*mqlGcpFolderLoggingService]
 	EssentialContacts                       plugin.TValue[[]any]
+	Boundaries                              plugin.TValue[[]any]
 	FirewallPolicies                        plugin.TValue[[]any]
 	DenyPolicies                            plugin.TValue[[]any]
 	SccSecurityHealthAnalyticsCustomModules plugin.TValue[[]any]
@@ -49356,6 +51312,22 @@ func (c *mqlGcpFolder) GetEssentialContacts() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlGcpFolder) GetBoundaries() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Boundaries, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.folder", c.__id, "boundaries")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.boundaries()
+	})
+}
+
 func (c *mqlGcpFolder) GetFirewallPolicies() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.FirewallPolicies, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -49534,8 +51506,11 @@ type mqlGcpProject struct {
 	Labels                                  plugin.TValue[map[string]any]
 	DeleteTime                              plugin.TValue[*time.Time]
 	Number                                  plugin.TValue[string]
+	ManagementType                          plugin.TValue[string]
 	IamPolicy                               plugin.TValue[[]any]
 	HasPublicIamBinding                     plugin.TValue[bool]
+	BillingEnabled                          plugin.TValue[bool]
+	BillingAccount                          plugin.TValue[string]
 	PrimitiveRoleBindings                   plugin.TValue[[]any]
 	AuditConfig                             plugin.TValue[[]any]
 	DataAccessLoggingEnabled                plugin.TValue[bool]
@@ -49586,6 +51561,8 @@ type mqlGcpProject struct {
 	Backupdr                                plugin.TValue[*mqlGcpProjectBackupdrService]
 	Vertexai                                plugin.TValue[*mqlGcpProjectVertexaiService]
 	ModelArmor                              plugin.TValue[*mqlGcpProjectModelArmorService]
+	AgentRegistry                           plugin.TValue[*mqlGcpProjectAgentRegistryService]
+	AgentIdentity                           plugin.TValue[*mqlGcpProjectAgentIdentityService]
 	IdentityPlatform                        plugin.TValue[*mqlGcpProjectIdentityPlatformService]
 	DiscoveryEngine                         plugin.TValue[*mqlGcpProjectDiscoveryEngineService]
 	Documentai                              plugin.TValue[*mqlGcpProjectDocumentaiService]
@@ -49738,6 +51715,12 @@ func (c *mqlGcpProject) GetNumber() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlGcpProject) GetManagementType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagementType, func() (string, error) {
+		return c.managementType()
+	})
+}
+
 func (c *mqlGcpProject) GetIamPolicy() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.IamPolicy, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -49757,6 +51740,18 @@ func (c *mqlGcpProject) GetIamPolicy() *plugin.TValue[[]any] {
 func (c *mqlGcpProject) GetHasPublicIamBinding() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasPublicIamBinding, func() (bool, error) {
 		return c.hasPublicIamBinding()
+	})
+}
+
+func (c *mqlGcpProject) GetBillingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.BillingEnabled, func() (bool, error) {
+		return c.billingEnabled()
+	})
+}
+
+func (c *mqlGcpProject) GetBillingAccount() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BillingAccount, func() (string, error) {
+		return c.billingAccount()
 	})
 }
 
@@ -50537,6 +52532,38 @@ func (c *mqlGcpProject) GetModelArmor() *plugin.TValue[*mqlGcpProjectModelArmorS
 		}
 
 		return c.modelArmor()
+	})
+}
+
+func (c *mqlGcpProject) GetAgentRegistry() *plugin.TValue[*mqlGcpProjectAgentRegistryService] {
+	return plugin.GetOrCompute[*mqlGcpProjectAgentRegistryService](&c.AgentRegistry, func() (*mqlGcpProjectAgentRegistryService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project", c.__id, "agentRegistry")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectAgentRegistryService), nil
+			}
+		}
+
+		return c.agentRegistry()
+	})
+}
+
+func (c *mqlGcpProject) GetAgentIdentity() *plugin.TValue[*mqlGcpProjectAgentIdentityService] {
+	return plugin.GetOrCompute[*mqlGcpProjectAgentIdentityService](&c.AgentIdentity, func() (*mqlGcpProjectAgentIdentityService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project", c.__id, "agentIdentity")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectAgentIdentityService), nil
+			}
+		}
+
+		return c.agentIdentity()
 	})
 }
 
@@ -51469,6 +53496,136 @@ func (c *mqlGcpOrganizationTagValue) GetIamPolicy() *plugin.TValue[[]any] {
 
 		return c.iamPolicy()
 	})
+}
+
+// mqlGcpResourcemanagerBoundary for the gcp.resourcemanager.boundary resource
+type mqlGcpResourcemanagerBoundary struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpResourcemanagerBoundaryInternal
+	Name              plugin.TValue[string]
+	DisplayName       plugin.TValue[string]
+	State             plugin.TValue[string]
+	TagFilterKey      plugin.TValue[string]
+	TagFilterValue    plugin.TValue[string]
+	TagKey            plugin.TValue[*mqlGcpOrganizationTagKey]
+	TagValue          plugin.TValue[*mqlGcpOrganizationTagValue]
+	ManagementProject plugin.TValue[*mqlGcpProject]
+	CreateTime        plugin.TValue[*time.Time]
+	UpdateTime        plugin.TValue[*time.Time]
+}
+
+// createGcpResourcemanagerBoundary creates a new instance of this resource
+func createGcpResourcemanagerBoundary(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpResourcemanagerBoundary{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.resourcemanager.boundary", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpResourcemanagerBoundary) MqlName() string {
+	return "gcp.resourcemanager.boundary"
+}
+
+func (c *mqlGcpResourcemanagerBoundary) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpResourcemanagerBoundary) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpResourcemanagerBoundary) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpResourcemanagerBoundary) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpResourcemanagerBoundary) GetTagFilterKey() *plugin.TValue[string] {
+	return &c.TagFilterKey
+}
+
+func (c *mqlGcpResourcemanagerBoundary) GetTagFilterValue() *plugin.TValue[string] {
+	return &c.TagFilterValue
+}
+
+func (c *mqlGcpResourcemanagerBoundary) GetTagKey() *plugin.TValue[*mqlGcpOrganizationTagKey] {
+	return plugin.GetOrCompute[*mqlGcpOrganizationTagKey](&c.TagKey, func() (*mqlGcpOrganizationTagKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.resourcemanager.boundary", c.__id, "tagKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpOrganizationTagKey), nil
+			}
+		}
+
+		return c.tagKey()
+	})
+}
+
+func (c *mqlGcpResourcemanagerBoundary) GetTagValue() *plugin.TValue[*mqlGcpOrganizationTagValue] {
+	return plugin.GetOrCompute[*mqlGcpOrganizationTagValue](&c.TagValue, func() (*mqlGcpOrganizationTagValue, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.resourcemanager.boundary", c.__id, "tagValue")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpOrganizationTagValue), nil
+			}
+		}
+
+		return c.tagValue()
+	})
+}
+
+func (c *mqlGcpResourcemanagerBoundary) GetManagementProject() *plugin.TValue[*mqlGcpProject] {
+	return plugin.GetOrCompute[*mqlGcpProject](&c.ManagementProject, func() (*mqlGcpProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.resourcemanager.boundary", c.__id, "managementProject")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProject), nil
+			}
+		}
+
+		return c.managementProject()
+	})
+}
+
+func (c *mqlGcpResourcemanagerBoundary) GetCreateTime() *plugin.TValue[*time.Time] {
+	return &c.CreateTime
+}
+
+func (c *mqlGcpResourcemanagerBoundary) GetUpdateTime() *plugin.TValue[*time.Time] {
+	return &c.UpdateTime
 }
 
 // mqlGcpOrganizationAssuredWorkload for the gcp.organization.assuredWorkload resource
@@ -52969,6 +55126,7 @@ type mqlGcpProjectComputeServiceAddress struct {
 	Id               plugin.TValue[string]
 	Address          plugin.TValue[string]
 	AddressType      plugin.TValue[string]
+	IsExternal       plugin.TValue[bool]
 	Created          plugin.TValue[*time.Time]
 	Description      plugin.TValue[string]
 	IpVersion        plugin.TValue[string]
@@ -53032,6 +55190,12 @@ func (c *mqlGcpProjectComputeServiceAddress) GetAddress() *plugin.TValue[string]
 
 func (c *mqlGcpProjectComputeServiceAddress) GetAddressType() *plugin.TValue[string] {
 	return &c.AddressType
+}
+
+func (c *mqlGcpProjectComputeServiceAddress) GetIsExternal() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsExternal, func() (bool, error) {
+		return c.isExternal()
+	})
 }
 
 func (c *mqlGcpProjectComputeServiceAddress) GetCreated() *plugin.TValue[*time.Time] {
@@ -53722,70 +55886,81 @@ type mqlGcpProjectComputeServiceInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectComputeServiceInstanceInternal
-	Id                              plugin.TValue[string]
-	ProjectId                       plugin.TValue[string]
-	Name                            plugin.TValue[string]
-	Description                     plugin.TValue[string]
-	ConfidentialCompute             plugin.TValue[*mqlGcpProjectComputeServiceInstanceConfidentialCompute]
-	CanIpForward                    plugin.TValue[bool]
-	CpuPlatform                     plugin.TValue[string]
-	Created                         plugin.TValue[*time.Time]
-	DeletionProtection              plugin.TValue[bool]
-	EnableDisplay                   plugin.TValue[bool]
-	GuestAccelerators               plugin.TValue[[]any]
-	Fingerprint                     plugin.TValue[string]
-	SelfLink                        plugin.TValue[string]
-	Hostname                        plugin.TValue[string]
-	KeyRevocationActionType         plugin.TValue[string]
-	Labels                          plugin.TValue[map[string]any]
-	LastStartTimestamp              plugin.TValue[*time.Time]
-	LastStopTimestamp               plugin.TValue[*time.Time]
-	LastSuspendedTimestamp          plugin.TValue[*time.Time]
-	Metadata                        plugin.TValue[map[string]any]
-	MinCpuPlatform                  plugin.TValue[string]
-	Nics                            plugin.TValue[[]any]
-	NetworkStackTypes               plugin.TValue[[]any]
-	HasPublicIp                     plugin.TValue[bool]
-	Exposure                        plugin.TValue[*mqlGcpProjectComputeServiceInstanceExposure]
-	UsesDefaultServiceAccount       plugin.TValue[bool]
-	HasFullCloudPlatformScope       plugin.TValue[bool]
-	BlockProjectSshKeysEnabled      plugin.TValue[bool]
-	OsLoginEnabled                  plugin.TValue[bool]
-	HasInstanceSshKeys              plugin.TValue[bool]
-	InstanceSshKeys                 plugin.TValue[[]any]
-	SerialPortEnabled               plugin.TValue[bool]
-	PrivateIpv6GoogleAccess         plugin.TValue[string]
-	ReservationAffinity             plugin.TValue[any]
-	ResourcePolicies                plugin.TValue[[]any]
-	PhysicalHostResourceStatus      plugin.TValue[string]
-	Scheduling                      plugin.TValue[any]
-	ShieldedInstanceConfig          plugin.TValue[*mqlGcpProjectComputeServiceInstanceShieldedInstanceConfig]
-	ShieldedInstanceIntegrityPolicy plugin.TValue[any]
-	StartRestricted                 plugin.TValue[bool]
-	Status                          plugin.TValue[string]
-	StatusMessage                   plugin.TValue[string]
-	SourceMachineImage              plugin.TValue[string]
-	Tags                            plugin.TValue[[]any]
-	TotalEgressBandwidthTier        plugin.TValue[string]
-	ServiceAccounts                 plugin.TValue[[]any]
-	Disks                           plugin.TValue[[]any]
-	MachineType                     plugin.TValue[*mqlGcpProjectComputeServiceMachineType]
-	Zone                            plugin.TValue[*mqlGcpProjectComputeServiceZone]
-	SatisfiesPzi                    plugin.TValue[bool]
-	SatisfiesPzs                    plugin.TValue[bool]
-	WorkloadIdentityConfig          plugin.TValue[any]
-	InstanceEncryptionKey           plugin.TValue[any]
-	InstanceEncryption              plugin.TValue[*mqlGcpProjectComputeServiceCustomerEncryptionKey]
-	SourceMachineImageEncryptionKey plugin.TValue[any]
-	SourceMachineImageEncryption    plugin.TValue[*mqlGcpProjectComputeServiceCustomerEncryptionKey]
-	AdvancedMachineFeatures         plugin.TValue[any]
-	Inventory                       plugin.TValue[*mqlGcpProjectComputeServiceInstanceOsInventory]
-	VulnerabilityReport             plugin.TValue[*mqlGcpProjectComputeServiceInstanceVulnerabilityReport]
-	ManagedBy                       plugin.TValue[string]
-	Networks                        plugin.TValue[[]any]
-	Subnetworks                     plugin.TValue[[]any]
-	ServiceAccountRefs              plugin.TValue[[]any]
-	LocalSsdEncryptionMode          plugin.TValue[string]
+	Id                                plugin.TValue[string]
+	ProjectId                         plugin.TValue[string]
+	Name                              plugin.TValue[string]
+	Description                       plugin.TValue[string]
+	ConfidentialCompute               plugin.TValue[*mqlGcpProjectComputeServiceInstanceConfidentialCompute]
+	CanIpForward                      plugin.TValue[bool]
+	CpuPlatform                       plugin.TValue[string]
+	Created                           plugin.TValue[*time.Time]
+	DeletionProtection                plugin.TValue[bool]
+	EnableDisplay                     plugin.TValue[bool]
+	GuestAccelerators                 plugin.TValue[[]any]
+	Fingerprint                       plugin.TValue[string]
+	SelfLink                          plugin.TValue[string]
+	Hostname                          plugin.TValue[string]
+	KeyRevocationActionType           plugin.TValue[string]
+	Labels                            plugin.TValue[map[string]any]
+	LastStartTimestamp                plugin.TValue[*time.Time]
+	LastStopTimestamp                 plugin.TValue[*time.Time]
+	LastSuspendedTimestamp            plugin.TValue[*time.Time]
+	Metadata                          plugin.TValue[map[string]any]
+	MinCpuPlatform                    plugin.TValue[string]
+	Nics                              plugin.TValue[[]any]
+	NetworkStackTypes                 plugin.TValue[[]any]
+	HasPublicIp                       plugin.TValue[bool]
+	Exposure                          plugin.TValue[*mqlGcpProjectComputeServiceInstanceExposure]
+	UsesDefaultServiceAccount         plugin.TValue[bool]
+	HasFullCloudPlatformScope         plugin.TValue[bool]
+	BlockProjectSshKeysEnabled        plugin.TValue[bool]
+	OsLoginEnabled                    plugin.TValue[bool]
+	HasInstanceSshKeys                plugin.TValue[bool]
+	InstanceSshKeys                   plugin.TValue[[]any]
+	SerialPortEnabled                 plugin.TValue[bool]
+	PrivateIpv6GoogleAccess           plugin.TValue[string]
+	ReservationAffinity               plugin.TValue[any]
+	ResourcePolicies                  plugin.TValue[[]any]
+	PhysicalHostResourceStatus        plugin.TValue[string]
+	Scheduling                        plugin.TValue[any]
+	ShieldedInstanceConfig            plugin.TValue[*mqlGcpProjectComputeServiceInstanceShieldedInstanceConfig]
+	ShieldedInstanceIntegrityPolicy   plugin.TValue[any]
+	StartRestricted                   plugin.TValue[bool]
+	Status                            plugin.TValue[string]
+	StatusMessage                     plugin.TValue[string]
+	SourceMachineImage                plugin.TValue[string]
+	Tags                              plugin.TValue[[]any]
+	TotalEgressBandwidthTier          plugin.TValue[string]
+	ServiceAccounts                   plugin.TValue[[]any]
+	Disks                             plugin.TValue[[]any]
+	MachineType                       plugin.TValue[*mqlGcpProjectComputeServiceMachineType]
+	Zone                              plugin.TValue[*mqlGcpProjectComputeServiceZone]
+	SatisfiesPzi                      plugin.TValue[bool]
+	SatisfiesPzs                      plugin.TValue[bool]
+	WorkloadIdentityConfig            plugin.TValue[any]
+	InstanceEncryptionKey             plugin.TValue[any]
+	InstanceEncryption                plugin.TValue[*mqlGcpProjectComputeServiceCustomerEncryptionKey]
+	SourceMachineImageEncryptionKey   plugin.TValue[any]
+	SourceMachineImageEncryption      plugin.TValue[*mqlGcpProjectComputeServiceCustomerEncryptionKey]
+	AdvancedMachineFeatures           plugin.TValue[any]
+	Inventory                         plugin.TValue[*mqlGcpProjectComputeServiceInstanceOsInventory]
+	VulnerabilityReport               plugin.TValue[*mqlGcpProjectComputeServiceInstanceVulnerabilityReport]
+	ManagedBy                         plugin.TValue[string]
+	Networks                          plugin.TValue[[]any]
+	Subnetworks                       plugin.TValue[[]any]
+	ServiceAccountRefs                plugin.TValue[[]any]
+	LocalSsdEncryptionMode            plugin.TValue[string]
+	EffectiveOsLoginEnabled           plugin.TValue[bool]
+	EffectiveSerialPortEnabled        plugin.TValue[bool]
+	EffectiveSerialPortLoggingEnabled plugin.TValue[bool]
+	EffectiveBlockProjectSshKeys      plugin.TValue[bool]
+	EffectiveOsConfigEnabled          plugin.TValue[bool]
+	EffectiveOsInventoryEnabled       plugin.TValue[bool]
+	EffectiveGuestAttributesEnabled   plugin.TValue[bool]
+	EffectiveVmDnsSetting             plugin.TValue[string]
+	UpcomingMaintenance               plugin.TValue[any]
+	MachineImage                      plugin.TValue[*mqlGcpProjectComputeServiceMachineImage]
+	IamPolicy                         plugin.TValue[[]any]
 }
 
 // createGcpProjectComputeServiceInstance creates a new instance of this resource
@@ -54181,6 +56356,74 @@ func (c *mqlGcpProjectComputeServiceInstance) GetServiceAccountRefs() *plugin.TV
 
 func (c *mqlGcpProjectComputeServiceInstance) GetLocalSsdEncryptionMode() *plugin.TValue[string] {
 	return &c.LocalSsdEncryptionMode
+}
+
+func (c *mqlGcpProjectComputeServiceInstance) GetEffectiveOsLoginEnabled() *plugin.TValue[bool] {
+	return &c.EffectiveOsLoginEnabled
+}
+
+func (c *mqlGcpProjectComputeServiceInstance) GetEffectiveSerialPortEnabled() *plugin.TValue[bool] {
+	return &c.EffectiveSerialPortEnabled
+}
+
+func (c *mqlGcpProjectComputeServiceInstance) GetEffectiveSerialPortLoggingEnabled() *plugin.TValue[bool] {
+	return &c.EffectiveSerialPortLoggingEnabled
+}
+
+func (c *mqlGcpProjectComputeServiceInstance) GetEffectiveBlockProjectSshKeys() *plugin.TValue[bool] {
+	return &c.EffectiveBlockProjectSshKeys
+}
+
+func (c *mqlGcpProjectComputeServiceInstance) GetEffectiveOsConfigEnabled() *plugin.TValue[bool] {
+	return &c.EffectiveOsConfigEnabled
+}
+
+func (c *mqlGcpProjectComputeServiceInstance) GetEffectiveOsInventoryEnabled() *plugin.TValue[bool] {
+	return &c.EffectiveOsInventoryEnabled
+}
+
+func (c *mqlGcpProjectComputeServiceInstance) GetEffectiveGuestAttributesEnabled() *plugin.TValue[bool] {
+	return &c.EffectiveGuestAttributesEnabled
+}
+
+func (c *mqlGcpProjectComputeServiceInstance) GetEffectiveVmDnsSetting() *plugin.TValue[string] {
+	return &c.EffectiveVmDnsSetting
+}
+
+func (c *mqlGcpProjectComputeServiceInstance) GetUpcomingMaintenance() *plugin.TValue[any] {
+	return &c.UpcomingMaintenance
+}
+
+func (c *mqlGcpProjectComputeServiceInstance) GetMachineImage() *plugin.TValue[*mqlGcpProjectComputeServiceMachineImage] {
+	return plugin.GetOrCompute[*mqlGcpProjectComputeServiceMachineImage](&c.MachineImage, func() (*mqlGcpProjectComputeServiceMachineImage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService.instance", c.__id, "machineImage")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectComputeServiceMachineImage), nil
+			}
+		}
+
+		return c.machineImage()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceInstance) GetIamPolicy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IamPolicy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService.instance", c.__id, "iamPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iamPolicy()
+	})
 }
 
 // mqlGcpProjectComputeServiceInstanceExposure for the gcp.project.computeService.instance.exposure resource
@@ -55763,6 +58006,13 @@ type mqlGcpProjectComputeServiceImage struct {
 	ShieldedInstanceInitialState plugin.TValue[any]
 	IamPolicy                    plugin.TValue[[]any]
 	Public                       plugin.TValue[bool]
+	DeprecationState             plugin.TValue[string]
+	DeprecatedAt                 plugin.TValue[*time.Time]
+	ObsoleteAt                   plugin.TValue[*time.Time]
+	DeletedAt                    plugin.TValue[*time.Time]
+	Replacement                  plugin.TValue[*mqlGcpProjectComputeServiceImage]
+	GuestOsFeatures              plugin.TValue[[]any]
+	LicenseCodes                 plugin.TValue[[]any]
 	ManagedBy                    plugin.TValue[string]
 }
 
@@ -55963,6 +58213,46 @@ func (c *mqlGcpProjectComputeServiceImage) GetPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
 		return c.public()
 	})
+}
+
+func (c *mqlGcpProjectComputeServiceImage) GetDeprecationState() *plugin.TValue[string] {
+	return &c.DeprecationState
+}
+
+func (c *mqlGcpProjectComputeServiceImage) GetDeprecatedAt() *plugin.TValue[*time.Time] {
+	return &c.DeprecatedAt
+}
+
+func (c *mqlGcpProjectComputeServiceImage) GetObsoleteAt() *plugin.TValue[*time.Time] {
+	return &c.ObsoleteAt
+}
+
+func (c *mqlGcpProjectComputeServiceImage) GetDeletedAt() *plugin.TValue[*time.Time] {
+	return &c.DeletedAt
+}
+
+func (c *mqlGcpProjectComputeServiceImage) GetReplacement() *plugin.TValue[*mqlGcpProjectComputeServiceImage] {
+	return plugin.GetOrCompute[*mqlGcpProjectComputeServiceImage](&c.Replacement, func() (*mqlGcpProjectComputeServiceImage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService.image", c.__id, "replacement")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectComputeServiceImage), nil
+			}
+		}
+
+		return c.replacement()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceImage) GetGuestOsFeatures() *plugin.TValue[[]any] {
+	return &c.GuestOsFeatures
+}
+
+func (c *mqlGcpProjectComputeServiceImage) GetLicenseCodes() *plugin.TValue[[]any] {
+	return &c.LicenseCodes
 }
 
 func (c *mqlGcpProjectComputeServiceImage) GetManagedBy() *plugin.TValue[string] {
@@ -56393,6 +58683,7 @@ type mqlGcpProjectComputeServiceNetwork struct {
 	FirewallPolicy                        plugin.TValue[string]
 	FirewallPolicyRef                     plugin.TValue[*mqlGcpProjectComputeServiceFirewallPolicy]
 	NetworkProfile                        plugin.TValue[string]
+	Instances                             plugin.TValue[[]any]
 }
 
 // createGcpProjectComputeServiceNetwork creates a new instance of this resource
@@ -56582,6 +58873,22 @@ func (c *mqlGcpProjectComputeServiceNetwork) GetNetworkProfile() *plugin.TValue[
 	return &c.NetworkProfile
 }
 
+func (c *mqlGcpProjectComputeServiceNetwork) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService.network", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
 // mqlGcpProjectComputeServiceSubnetwork for the gcp.project.computeService.subnetwork resource
 type mqlGcpProjectComputeServiceSubnetwork struct {
 	MqlRuntime *plugin.Runtime
@@ -56617,6 +58924,8 @@ type mqlGcpProjectComputeServiceSubnetwork struct {
 	SystemReservedInternalIpv6Ranges plugin.TValue[[]any]
 	SystemReservedExternalIpv6Ranges plugin.TValue[[]any]
 	UtilizationDetails               plugin.TValue[any]
+	Instances                        plugin.TValue[[]any]
+	IamPolicy                        plugin.TValue[[]any]
 }
 
 // createGcpProjectComputeServiceSubnetwork creates a new instance of this resource
@@ -56798,6 +59107,38 @@ func (c *mqlGcpProjectComputeServiceSubnetwork) GetSystemReservedExternalIpv6Ran
 
 func (c *mqlGcpProjectComputeServiceSubnetwork) GetUtilizationDetails() *plugin.TValue[any] {
 	return &c.UtilizationDetails
+}
+
+func (c *mqlGcpProjectComputeServiceSubnetwork) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService.subnetwork", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+func (c *mqlGcpProjectComputeServiceSubnetwork) GetIamPolicy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IamPolicy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.computeService.subnetwork", c.__id, "iamPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iamPolicy()
+	})
 }
 
 // mqlGcpProjectComputeServiceSubnetworkLogConfig for the gcp.project.computeService.subnetwork.logConfig resource
@@ -60184,6 +62525,7 @@ type mqlGcpProjectSqlServiceInstanceSettingsIpConfiguration struct {
 	EnablePrivatePathForGoogleCloudServices plugin.TValue[bool]
 	ServerCaMode                            plugin.TValue[string]
 	ServerCaPool                            plugin.TValue[string]
+	CaPool                                  plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
 	CustomSubjectAlternativeNames           plugin.TValue[[]any]
 	ServerCertificateRotationMode           plugin.TValue[string]
 	PscConfig                               plugin.TValue[*mqlGcpProjectSqlServiceInstanceSettingsIpConfigurationPscConfig]
@@ -60282,6 +62624,22 @@ func (c *mqlGcpProjectSqlServiceInstanceSettingsIpConfiguration) GetServerCaMode
 
 func (c *mqlGcpProjectSqlServiceInstanceSettingsIpConfiguration) GetServerCaPool() *plugin.TValue[string] {
 	return &c.ServerCaPool
+}
+
+func (c *mqlGcpProjectSqlServiceInstanceSettingsIpConfiguration) GetCaPool() *plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool] {
+	return plugin.GetOrCompute[*mqlGcpProjectCertificateAuthorityServiceCaPool](&c.CaPool, func() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.sqlService.instance.settings.ipConfiguration", c.__id, "caPool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCertificateAuthorityServiceCaPool), nil
+			}
+		}
+
+		return c.caPool()
+	})
 }
 
 func (c *mqlGcpProjectSqlServiceInstanceSettingsIpConfiguration) GetCustomSubjectAlternativeNames() *plugin.TValue[[]any] {
@@ -62834,6 +65192,12 @@ type mqlGcpProjectGkeServiceCluster struct {
 	StatusMessage                            plugin.TValue[string]
 	NodePoolAutoConfig                       plugin.TValue[any]
 	NodeAutoprovisioning                     plugin.TValue[*mqlGcpProjectGkeServiceClusterNodeAutoprovisioningConfig]
+	EndOfStandardSupport                     plugin.TValue[*time.Time]
+	EndOfExtendedSupport                     plugin.TValue[*time.Time]
+	AutoUpgradeStatus                        plugin.TValue[[]any]
+	AutoUpgradePausedReasons                 plugin.TValue[[]any]
+	MinorTargetVersion                       plugin.TValue[string]
+	PatchTargetVersion                       plugin.TValue[string]
 }
 
 // createGcpProjectGkeServiceCluster creates a new instance of this resource
@@ -63301,6 +65665,42 @@ func (c *mqlGcpProjectGkeServiceCluster) GetNodePoolAutoConfig() *plugin.TValue[
 
 func (c *mqlGcpProjectGkeServiceCluster) GetNodeAutoprovisioning() *plugin.TValue[*mqlGcpProjectGkeServiceClusterNodeAutoprovisioningConfig] {
 	return &c.NodeAutoprovisioning
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetEndOfStandardSupport() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.EndOfStandardSupport, func() (*time.Time, error) {
+		return c.endOfStandardSupport()
+	})
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetEndOfExtendedSupport() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.EndOfExtendedSupport, func() (*time.Time, error) {
+		return c.endOfExtendedSupport()
+	})
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetAutoUpgradeStatus() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AutoUpgradeStatus, func() ([]any, error) {
+		return c.autoUpgradeStatus()
+	})
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetAutoUpgradePausedReasons() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AutoUpgradePausedReasons, func() ([]any, error) {
+		return c.autoUpgradePausedReasons()
+	})
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetMinorTargetVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.MinorTargetVersion, func() (string, error) {
+		return c.minorTargetVersion()
+	})
+}
+
+func (c *mqlGcpProjectGkeServiceCluster) GetPatchTargetVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PatchTargetVersion, func() (string, error) {
+		return c.patchTargetVersion()
+	})
 }
 
 // mqlGcpProjectGkeServiceClusterNodeAutoprovisioningConfig for the gcp.project.gkeService.cluster.nodeAutoprovisioningConfig resource
@@ -69963,6 +72363,11 @@ type mqlGcpProjectIamServiceServiceAccount struct {
 	ProjectBindings       plugin.TValue[[]any]
 	ProjectRoles          plugin.TValue[[]any]
 	HasAdminRole          plugin.TValue[bool]
+	Instances             plugin.TValue[[]any]
+	CloudRunServices      plugin.TValue[[]any]
+	CloudFunctions        plugin.TValue[[]any]
+	CloudFunctionsV2      plugin.TValue[[]any]
+	GkeNodePools          plugin.TValue[[]any]
 }
 
 // createGcpProjectIamServiceServiceAccount creates a new instance of this resource
@@ -70153,6 +72558,86 @@ func (c *mqlGcpProjectIamServiceServiceAccount) GetProjectRoles() *plugin.TValue
 func (c *mqlGcpProjectIamServiceServiceAccount) GetHasAdminRole() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasAdminRole, func() (bool, error) {
 		return c.hasAdminRole()
+	})
+}
+
+func (c *mqlGcpProjectIamServiceServiceAccount) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.iamService.serviceAccount", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+func (c *mqlGcpProjectIamServiceServiceAccount) GetCloudRunServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CloudRunServices, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.iamService.serviceAccount", c.__id, "cloudRunServices")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.cloudRunServices()
+	})
+}
+
+func (c *mqlGcpProjectIamServiceServiceAccount) GetCloudFunctions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CloudFunctions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.iamService.serviceAccount", c.__id, "cloudFunctions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.cloudFunctions()
+	})
+}
+
+func (c *mqlGcpProjectIamServiceServiceAccount) GetCloudFunctionsV2() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CloudFunctionsV2, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.iamService.serviceAccount", c.__id, "cloudFunctionsV2")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.cloudFunctionsV2()
+	})
+}
+
+func (c *mqlGcpProjectIamServiceServiceAccount) GetGkeNodePools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.GkeNodePools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.iamService.serviceAccount", c.__id, "gkeNodePools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.gkeNodePools()
 	})
 }
 
@@ -71033,6 +73518,7 @@ type mqlGcpProjectCloudFunction struct {
 	KmsKeyName            plugin.TValue[string]
 	KmsKey                plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
 	BuildWorkerPool       plugin.TValue[string]
+	WorkerPool            plugin.TValue[*mqlGcpProjectCloudBuildServiceWorkerPool]
 	BuildId               plugin.TValue[string]
 	BuildName             plugin.TValue[string]
 	SecretEnvVars         plugin.TValue[map[string]any]
@@ -71269,6 +73755,22 @@ func (c *mqlGcpProjectCloudFunction) GetKmsKey() *plugin.TValue[*mqlGcpProjectKm
 
 func (c *mqlGcpProjectCloudFunction) GetBuildWorkerPool() *plugin.TValue[string] {
 	return &c.BuildWorkerPool
+}
+
+func (c *mqlGcpProjectCloudFunction) GetWorkerPool() *plugin.TValue[*mqlGcpProjectCloudBuildServiceWorkerPool] {
+	return plugin.GetOrCompute[*mqlGcpProjectCloudBuildServiceWorkerPool](&c.WorkerPool, func() (*mqlGcpProjectCloudBuildServiceWorkerPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudFunction", c.__id, "workerPool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCloudBuildServiceWorkerPool), nil
+			}
+		}
+
+		return c.workerPool()
+	})
 }
 
 func (c *mqlGcpProjectCloudFunction) GetBuildId() *plugin.TValue[string] {
@@ -71510,6 +74012,7 @@ type mqlGcpProjectCloudFunctionV2BuildConfig struct {
 	EntryPoint           plugin.TValue[string]
 	Source               plugin.TValue[any]
 	BuildWorkerPool      plugin.TValue[string]
+	WorkerPool           plugin.TValue[*mqlGcpProjectCloudBuildServiceWorkerPool]
 	EnvironmentVariables plugin.TValue[map[string]any]
 	DockerRepositoryRef  plugin.TValue[*mqlGcpProjectArtifactRegistryServiceRepository]
 	ServiceAccountRef    plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
@@ -71573,6 +74076,22 @@ func (c *mqlGcpProjectCloudFunctionV2BuildConfig) GetSource() *plugin.TValue[any
 
 func (c *mqlGcpProjectCloudFunctionV2BuildConfig) GetBuildWorkerPool() *plugin.TValue[string] {
 	return &c.BuildWorkerPool
+}
+
+func (c *mqlGcpProjectCloudFunctionV2BuildConfig) GetWorkerPool() *plugin.TValue[*mqlGcpProjectCloudBuildServiceWorkerPool] {
+	return plugin.GetOrCompute[*mqlGcpProjectCloudBuildServiceWorkerPool](&c.WorkerPool, func() (*mqlGcpProjectCloudBuildServiceWorkerPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cloudFunctionV2.buildConfig", c.__id, "workerPool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCloudBuildServiceWorkerPool), nil
+			}
+		}
+
+		return c.workerPool()
+	})
 }
 
 func (c *mqlGcpProjectCloudFunctionV2BuildConfig) GetEnvironmentVariables() *plugin.TValue[map[string]any] {
@@ -73215,6 +75734,7 @@ type mqlGcpProjectDataprocServiceClusterConfigGceCluster struct {
 	Subnetwork              plugin.TValue[*mqlGcpProjectComputeServiceSubnetwork]
 	Tags                    plugin.TValue[[]any]
 	ZoneUri                 plugin.TValue[string]
+	Zone                    plugin.TValue[*mqlGcpProjectComputeServiceZone]
 }
 
 // createGcpProjectDataprocServiceClusterConfigGceCluster creates a new instance of this resource
@@ -73352,6 +75872,22 @@ func (c *mqlGcpProjectDataprocServiceClusterConfigGceCluster) GetTags() *plugin.
 
 func (c *mqlGcpProjectDataprocServiceClusterConfigGceCluster) GetZoneUri() *plugin.TValue[string] {
 	return &c.ZoneUri
+}
+
+func (c *mqlGcpProjectDataprocServiceClusterConfigGceCluster) GetZone() *plugin.TValue[*mqlGcpProjectComputeServiceZone] {
+	return plugin.GetOrCompute[*mqlGcpProjectComputeServiceZone](&c.Zone, func() (*mqlGcpProjectComputeServiceZone, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.dataprocService.cluster.config.gceCluster", c.__id, "zone")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectComputeServiceZone), nil
+			}
+		}
+
+		return c.zone()
+	})
 }
 
 // mqlGcpProjectDataprocServiceClusterConfigGceClusterReservationAffinity for the gcp.project.dataprocService.cluster.config.gceCluster.reservationAffinity resource
@@ -74312,6 +76848,7 @@ type mqlGcpProjectCloudRunServiceService struct {
 	InvokerIamDisabled                         plugin.TValue[bool]
 	IapEnabled                                 plugin.TValue[bool]
 	ThreatDetectionEnabled                     plugin.TValue[bool]
+	SshEnabled                                 plugin.TValue[bool]
 	LaunchStage                                plugin.TValue[string]
 	Template                                   plugin.TValue[*mqlGcpProjectCloudRunServiceServiceRevisionTemplate]
 	Traffic                                    plugin.TValue[[]any]
@@ -74452,6 +76989,10 @@ func (c *mqlGcpProjectCloudRunServiceService) GetIapEnabled() *plugin.TValue[boo
 
 func (c *mqlGcpProjectCloudRunServiceService) GetThreatDetectionEnabled() *plugin.TValue[bool] {
 	return &c.ThreatDetectionEnabled
+}
+
+func (c *mqlGcpProjectCloudRunServiceService) GetSshEnabled() *plugin.TValue[bool] {
+	return &c.SshEnabled
 }
 
 func (c *mqlGcpProjectCloudRunServiceService) GetLaunchStage() *plugin.TValue[string] {
@@ -77316,25 +79857,32 @@ type mqlGcpProjectFirestoreServiceDatabase struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectFirestoreServiceDatabaseInternal
-	ProjectId                     plugin.TValue[string]
-	Name                          plugin.TValue[string]
-	Uid                           plugin.TValue[string]
-	LocationId                    plugin.TValue[string]
-	Type                          plugin.TValue[string]
-	ConcurrencyMode               plugin.TValue[string]
-	AppEngineIntegrationMode      plugin.TValue[string]
-	PointInTimeRecoveryEnablement plugin.TValue[string]
-	DeleteProtectionState         plugin.TValue[string]
-	Tags                          plugin.TValue[map[string]any]
-	CmekConfig                    plugin.TValue[any]
-	KmsKey                        plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
-	VersionRetentionPeriod        plugin.TValue[string]
-	EarliestVersionTime           plugin.TValue[*time.Time]
-	Etag                          plugin.TValue[string]
-	CreatedAt                     plugin.TValue[*time.Time]
-	UpdatedAt                     plugin.TValue[*time.Time]
-	Indexes                       plugin.TValue[[]any]
-	BackupSchedules               plugin.TValue[[]any]
+	ProjectId                       plugin.TValue[string]
+	Name                            plugin.TValue[string]
+	Uid                             plugin.TValue[string]
+	LocationId                      plugin.TValue[string]
+	Type                            plugin.TValue[string]
+	ConcurrencyMode                 plugin.TValue[string]
+	AppEngineIntegrationMode        plugin.TValue[string]
+	PointInTimeRecoveryEnablement   plugin.TValue[string]
+	DeleteProtectionState           plugin.TValue[string]
+	Tags                            plugin.TValue[map[string]any]
+	CmekConfig                      plugin.TValue[any]
+	KmsKey                          plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	VersionRetentionPeriod          plugin.TValue[string]
+	EarliestVersionTime             plugin.TValue[*time.Time]
+	Etag                            plugin.TValue[string]
+	CreatedAt                       plugin.TValue[*time.Time]
+	UpdatedAt                       plugin.TValue[*time.Time]
+	DeletedAt                       plugin.TValue[*time.Time]
+	PreviousId                      plugin.TValue[string]
+	DatabaseEdition                 plugin.TValue[string]
+	FreeTier                        plugin.TValue[bool]
+	FirestoreDataAccessMode         plugin.TValue[string]
+	MongodbCompatibleDataAccessMode plugin.TValue[string]
+	RealtimeUpdatesMode             plugin.TValue[string]
+	Indexes                         plugin.TValue[[]any]
+	BackupSchedules                 plugin.TValue[[]any]
 }
 
 // createGcpProjectFirestoreServiceDatabase creates a new instance of this resource
@@ -77452,6 +80000,34 @@ func (c *mqlGcpProjectFirestoreServiceDatabase) GetCreatedAt() *plugin.TValue[*t
 
 func (c *mqlGcpProjectFirestoreServiceDatabase) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectFirestoreServiceDatabase) GetDeletedAt() *plugin.TValue[*time.Time] {
+	return &c.DeletedAt
+}
+
+func (c *mqlGcpProjectFirestoreServiceDatabase) GetPreviousId() *plugin.TValue[string] {
+	return &c.PreviousId
+}
+
+func (c *mqlGcpProjectFirestoreServiceDatabase) GetDatabaseEdition() *plugin.TValue[string] {
+	return &c.DatabaseEdition
+}
+
+func (c *mqlGcpProjectFirestoreServiceDatabase) GetFreeTier() *plugin.TValue[bool] {
+	return &c.FreeTier
+}
+
+func (c *mqlGcpProjectFirestoreServiceDatabase) GetFirestoreDataAccessMode() *plugin.TValue[string] {
+	return &c.FirestoreDataAccessMode
+}
+
+func (c *mqlGcpProjectFirestoreServiceDatabase) GetMongodbCompatibleDataAccessMode() *plugin.TValue[string] {
+	return &c.MongodbCompatibleDataAccessMode
+}
+
+func (c *mqlGcpProjectFirestoreServiceDatabase) GetRealtimeUpdatesMode() *plugin.TValue[string] {
+	return &c.RealtimeUpdatesMode
 }
 
 func (c *mqlGcpProjectFirestoreServiceDatabase) GetIndexes() *plugin.TValue[[]any] {
@@ -79013,6 +81589,7 @@ type mqlGcpProjectBigtableServiceInstance struct {
 	DisplayName  plugin.TValue[string]
 	State        plugin.TValue[string]
 	InstanceType plugin.TValue[string]
+	Edition      plugin.TValue[string]
 	Labels       plugin.TValue[map[string]any]
 	CreatedAt    plugin.TValue[*time.Time]
 	Clusters     plugin.TValue[[]any]
@@ -79078,6 +81655,10 @@ func (c *mqlGcpProjectBigtableServiceInstance) GetState() *plugin.TValue[string]
 
 func (c *mqlGcpProjectBigtableServiceInstance) GetInstanceType() *plugin.TValue[string] {
 	return &c.InstanceType
+}
+
+func (c *mqlGcpProjectBigtableServiceInstance) GetEdition() *plugin.TValue[string] {
+	return &c.Edition
 }
 
 func (c *mqlGcpProjectBigtableServiceInstance) GetLabels() *plugin.TValue[map[string]any] {
@@ -79721,40 +82302,49 @@ type mqlGcpProjectAlloydbServiceCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectAlloydbServiceClusterInternal
-	ProjectId               plugin.TValue[string]
-	Name                    plugin.TValue[string]
-	DisplayName             plugin.TValue[string]
-	Uid                     plugin.TValue[string]
-	State                   plugin.TValue[string]
-	ClusterType             plugin.TValue[string]
-	DatabaseVersion         plugin.TValue[string]
-	NetworkConfig           plugin.TValue[any]
-	PscEnabled              plugin.TValue[bool]
-	EncryptionConfig        plugin.TValue[any]
-	EncryptionInfo          plugin.TValue[any]
-	AutomatedBackupPolicy   plugin.TValue[any]
-	ContinuousBackupConfig  plugin.TValue[any]
-	ContinuousBackupInfo    plugin.TValue[any]
-	SslConfig               plugin.TValue[any]
-	Labels                  plugin.TValue[map[string]any]
-	Annotations             plugin.TValue[map[string]any]
-	PrimaryConfig           plugin.TValue[any]
-	SecondaryConfig         plugin.TValue[any]
-	MaintenanceUpdatePolicy plugin.TValue[any]
-	MaintenanceSchedule     plugin.TValue[any]
-	Location                plugin.TValue[string]
-	Reconciling             plugin.TValue[bool]
-	Etag                    plugin.TValue[string]
-	CreatedAt               plugin.TValue[*time.Time]
-	UpdatedAt               plugin.TValue[*time.Time]
-	Instances               plugin.TValue[[]any]
-	Backups                 plugin.TValue[[]any]
-	KmsKey                  plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
-	Users                   plugin.TValue[[]any]
-	Network                 plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
-	PrimaryCluster          plugin.TValue[*mqlGcpProjectAlloydbServiceCluster]
-	SecondaryClusters       plugin.TValue[[]any]
-	ManagedBy               plugin.TValue[string]
+	ProjectId                    plugin.TValue[string]
+	Name                         plugin.TValue[string]
+	DisplayName                  plugin.TValue[string]
+	Uid                          plugin.TValue[string]
+	State                        plugin.TValue[string]
+	ClusterType                  plugin.TValue[string]
+	DatabaseVersion              plugin.TValue[string]
+	NetworkConfig                plugin.TValue[any]
+	PscEnabled                   plugin.TValue[bool]
+	EncryptionConfig             plugin.TValue[any]
+	EncryptionInfo               plugin.TValue[any]
+	AutomatedBackupPolicy        plugin.TValue[any]
+	ContinuousBackupConfig       plugin.TValue[any]
+	ContinuousBackupInfo         plugin.TValue[any]
+	SslConfig                    plugin.TValue[any]
+	Labels                       plugin.TValue[map[string]any]
+	Annotations                  plugin.TValue[map[string]any]
+	PrimaryConfig                plugin.TValue[any]
+	SecondaryConfig              plugin.TValue[any]
+	MaintenanceUpdatePolicy      plugin.TValue[any]
+	MaintenanceSchedule          plugin.TValue[any]
+	Location                     plugin.TValue[string]
+	Reconciling                  plugin.TValue[bool]
+	Etag                         plugin.TValue[string]
+	CreatedAt                    plugin.TValue[*time.Time]
+	UpdatedAt                    plugin.TValue[*time.Time]
+	DeletedAt                    plugin.TValue[*time.Time]
+	SubscriptionType             plugin.TValue[string]
+	TrialStartTime               plugin.TValue[*time.Time]
+	TrialEndTime                 plugin.TValue[*time.Time]
+	TrialUpgradeTime             plugin.TValue[*time.Time]
+	TrialGraceEndTime            plugin.TValue[*time.Time]
+	SatisfiesPzs                 plugin.TValue[bool]
+	PscServiceOwnedProjectNumber plugin.TValue[int64]
+	DataplexEnabled              plugin.TValue[bool]
+	Instances                    plugin.TValue[[]any]
+	Backups                      plugin.TValue[[]any]
+	KmsKey                       plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	Users                        plugin.TValue[[]any]
+	Network                      plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
+	PrimaryCluster               plugin.TValue[*mqlGcpProjectAlloydbServiceCluster]
+	SecondaryClusters            plugin.TValue[[]any]
+	ManagedBy                    plugin.TValue[string]
 }
 
 // createGcpProjectAlloydbServiceCluster creates a new instance of this resource
@@ -79896,6 +82486,42 @@ func (c *mqlGcpProjectAlloydbServiceCluster) GetCreatedAt() *plugin.TValue[*time
 
 func (c *mqlGcpProjectAlloydbServiceCluster) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectAlloydbServiceCluster) GetDeletedAt() *plugin.TValue[*time.Time] {
+	return &c.DeletedAt
+}
+
+func (c *mqlGcpProjectAlloydbServiceCluster) GetSubscriptionType() *plugin.TValue[string] {
+	return &c.SubscriptionType
+}
+
+func (c *mqlGcpProjectAlloydbServiceCluster) GetTrialStartTime() *plugin.TValue[*time.Time] {
+	return &c.TrialStartTime
+}
+
+func (c *mqlGcpProjectAlloydbServiceCluster) GetTrialEndTime() *plugin.TValue[*time.Time] {
+	return &c.TrialEndTime
+}
+
+func (c *mqlGcpProjectAlloydbServiceCluster) GetTrialUpgradeTime() *plugin.TValue[*time.Time] {
+	return &c.TrialUpgradeTime
+}
+
+func (c *mqlGcpProjectAlloydbServiceCluster) GetTrialGraceEndTime() *plugin.TValue[*time.Time] {
+	return &c.TrialGraceEndTime
+}
+
+func (c *mqlGcpProjectAlloydbServiceCluster) GetSatisfiesPzs() *plugin.TValue[bool] {
+	return &c.SatisfiesPzs
+}
+
+func (c *mqlGcpProjectAlloydbServiceCluster) GetPscServiceOwnedProjectNumber() *plugin.TValue[int64] {
+	return &c.PscServiceOwnedProjectNumber
+}
+
+func (c *mqlGcpProjectAlloydbServiceCluster) GetDataplexEnabled() *plugin.TValue[bool] {
+	return &c.DataplexEnabled
 }
 
 func (c *mqlGcpProjectAlloydbServiceCluster) GetInstances() *plugin.TValue[[]any] {
@@ -81488,6 +84114,13 @@ type mqlGcpProjectComputeServiceVpnTunnel struct {
 	VpnGatewayInterface          plugin.TValue[int64]
 	ResourceManagerTags          plugin.TValue[map[string]any]
 	SelfLink                     plugin.TValue[string]
+	Phase1EncryptionAlgorithms   plugin.TValue[[]any]
+	Phase1IntegrityAlgorithms    plugin.TValue[[]any]
+	Phase1PrfAlgorithms          plugin.TValue[[]any]
+	Phase1DhGroups               plugin.TValue[[]any]
+	Phase2EncryptionAlgorithms   plugin.TValue[[]any]
+	Phase2IntegrityAlgorithms    plugin.TValue[[]any]
+	Phase2PfsGroups              plugin.TValue[[]any]
 }
 
 // createGcpProjectComputeServiceVpnTunnel creates a new instance of this resource
@@ -81673,6 +84306,34 @@ func (c *mqlGcpProjectComputeServiceVpnTunnel) GetResourceManagerTags() *plugin.
 
 func (c *mqlGcpProjectComputeServiceVpnTunnel) GetSelfLink() *plugin.TValue[string] {
 	return &c.SelfLink
+}
+
+func (c *mqlGcpProjectComputeServiceVpnTunnel) GetPhase1EncryptionAlgorithms() *plugin.TValue[[]any] {
+	return &c.Phase1EncryptionAlgorithms
+}
+
+func (c *mqlGcpProjectComputeServiceVpnTunnel) GetPhase1IntegrityAlgorithms() *plugin.TValue[[]any] {
+	return &c.Phase1IntegrityAlgorithms
+}
+
+func (c *mqlGcpProjectComputeServiceVpnTunnel) GetPhase1PrfAlgorithms() *plugin.TValue[[]any] {
+	return &c.Phase1PrfAlgorithms
+}
+
+func (c *mqlGcpProjectComputeServiceVpnTunnel) GetPhase1DhGroups() *plugin.TValue[[]any] {
+	return &c.Phase1DhGroups
+}
+
+func (c *mqlGcpProjectComputeServiceVpnTunnel) GetPhase2EncryptionAlgorithms() *plugin.TValue[[]any] {
+	return &c.Phase2EncryptionAlgorithms
+}
+
+func (c *mqlGcpProjectComputeServiceVpnTunnel) GetPhase2IntegrityAlgorithms() *plugin.TValue[[]any] {
+	return &c.Phase2IntegrityAlgorithms
+}
+
+func (c *mqlGcpProjectComputeServiceVpnTunnel) GetPhase2PfsGroups() *plugin.TValue[[]any] {
+	return &c.Phase2PfsGroups
 }
 
 // mqlGcpProjectComputeServiceStoragePool for the gcp.project.computeService.storagePool resource
@@ -85804,12 +88465,13 @@ type mqlGcpProjectAppEngineServiceService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGcpProjectAppEngineServiceServiceInternal it will be used here
-	ProjectId plugin.TValue[string]
-	Id        plugin.TValue[string]
-	Name      plugin.TValue[string]
-	Labels    plugin.TValue[map[string]any]
-	Split     plugin.TValue[any]
-	Versions  plugin.TValue[[]any]
+	ProjectId             plugin.TValue[string]
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Labels                plugin.TValue[map[string]any]
+	Split                 plugin.TValue[any]
+	IngressTrafficAllowed plugin.TValue[string]
+	Versions              plugin.TValue[[]any]
 }
 
 // createGcpProjectAppEngineServiceService creates a new instance of this resource
@@ -85869,6 +88531,10 @@ func (c *mqlGcpProjectAppEngineServiceService) GetSplit() *plugin.TValue[any] {
 	return &c.Split
 }
 
+func (c *mqlGcpProjectAppEngineServiceService) GetIngressTrafficAllowed() *plugin.TValue[string] {
+	return &c.IngressTrafficAllowed
+}
+
 func (c *mqlGcpProjectAppEngineServiceService) GetVersions() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -85900,6 +88566,8 @@ type mqlGcpProjectAppEngineServiceVersion struct {
 	CreateTime               plugin.TValue[*time.Time]
 	RuntimeApiVersion        plugin.TValue[string]
 	VpcAccessConnector       plugin.TValue[any]
+	VpcEgress                plugin.TValue[string]
+	NetworkInterfaces        plugin.TValue[[]any]
 	Handlers                 plugin.TValue[[]any]
 	InboundServices          plugin.TValue[[]any]
 	AppEngineBundledServices plugin.TValue[[]any]
@@ -85982,6 +88650,14 @@ func (c *mqlGcpProjectAppEngineServiceVersion) GetVpcAccessConnector() *plugin.T
 	return &c.VpcAccessConnector
 }
 
+func (c *mqlGcpProjectAppEngineServiceVersion) GetVpcEgress() *plugin.TValue[string] {
+	return &c.VpcEgress
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersion) GetNetworkInterfaces() *plugin.TValue[[]any] {
+	return &c.NetworkInterfaces
+}
+
 func (c *mqlGcpProjectAppEngineServiceVersion) GetHandlers() *plugin.TValue[[]any] {
 	return &c.Handlers
 }
@@ -85992,6 +88668,84 @@ func (c *mqlGcpProjectAppEngineServiceVersion) GetInboundServices() *plugin.TVal
 
 func (c *mqlGcpProjectAppEngineServiceVersion) GetAppEngineBundledServices() *plugin.TValue[[]any] {
 	return &c.AppEngineBundledServices
+}
+
+// mqlGcpProjectAppEngineServiceVersionNetworkInterface for the gcp.project.appEngineService.version.networkInterface resource
+type mqlGcpProjectAppEngineServiceVersionNetworkInterface struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectAppEngineServiceVersionNetworkInterfaceInternal
+	Network    plugin.TValue[*mqlGcpProjectComputeServiceNetwork]
+	Subnetwork plugin.TValue[*mqlGcpProjectComputeServiceSubnetwork]
+	Tags       plugin.TValue[[]any]
+}
+
+// createGcpProjectAppEngineServiceVersionNetworkInterface creates a new instance of this resource
+func createGcpProjectAppEngineServiceVersionNetworkInterface(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectAppEngineServiceVersionNetworkInterface{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.appEngineService.version.networkInterface", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersionNetworkInterface) MqlName() string {
+	return "gcp.project.appEngineService.version.networkInterface"
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersionNetworkInterface) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersionNetworkInterface) GetNetwork() *plugin.TValue[*mqlGcpProjectComputeServiceNetwork] {
+	return plugin.GetOrCompute[*mqlGcpProjectComputeServiceNetwork](&c.Network, func() (*mqlGcpProjectComputeServiceNetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.appEngineService.version.networkInterface", c.__id, "network")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectComputeServiceNetwork), nil
+			}
+		}
+
+		return c.network()
+	})
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersionNetworkInterface) GetSubnetwork() *plugin.TValue[*mqlGcpProjectComputeServiceSubnetwork] {
+	return plugin.GetOrCompute[*mqlGcpProjectComputeServiceSubnetwork](&c.Subnetwork, func() (*mqlGcpProjectComputeServiceSubnetwork, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.appEngineService.version.networkInterface", c.__id, "subnetwork")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectComputeServiceSubnetwork), nil
+			}
+		}
+
+		return c.subnetwork()
+	})
+}
+
+func (c *mqlGcpProjectAppEngineServiceVersionNetworkInterface) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
 }
 
 // mqlGcpProjectApiGatewayService for the gcp.project.apiGatewayService resource
@@ -86639,6 +89393,8 @@ type mqlGcpProjectWorkbenchServiceInstance struct {
 	DisablePublicIp          plugin.TValue[bool]
 	CreateTime               plugin.TValue[*time.Time]
 	UpdateTime               plugin.TValue[*time.Time]
+	IamPolicy                plugin.TValue[[]any]
+	Public                   plugin.TValue[bool]
 }
 
 // createGcpProjectWorkbenchServiceInstance creates a new instance of this resource
@@ -86736,6 +89492,28 @@ func (c *mqlGcpProjectWorkbenchServiceInstance) GetCreateTime() *plugin.TValue[*
 
 func (c *mqlGcpProjectWorkbenchServiceInstance) GetUpdateTime() *plugin.TValue[*time.Time] {
 	return &c.UpdateTime
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetIamPolicy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IamPolicy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.workbenchService.instance", c.__id, "iamPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iamPolicy()
+	})
+}
+
+func (c *mqlGcpProjectWorkbenchServiceInstance) GetPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
+		return c.public()
+	})
 }
 
 // mqlGcpProjectNotebooksService for the gcp.project.notebooksService resource
@@ -90745,11 +93523,15 @@ func (c *mqlGcpProjectDataflowServiceJob) GetLocation() *plugin.TValue[string] {
 }
 
 func (c *mqlGcpProjectDataflowServiceJob) GetLabels() *plugin.TValue[map[string]any] {
-	return &c.Labels
+	return plugin.GetOrCompute[map[string]any](&c.Labels, func() (map[string]any, error) {
+		return c.labels()
+	})
 }
 
 func (c *mqlGcpProjectDataflowServiceJob) GetEnvironment() *plugin.TValue[any] {
-	return &c.Environment
+	return plugin.GetOrCompute[any](&c.Environment, func() (any, error) {
+		return c.environment()
+	})
 }
 
 func (c *mqlGcpProjectDataflowServiceJob) GetKmsKey() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey] {
@@ -90769,11 +93551,15 @@ func (c *mqlGcpProjectDataflowServiceJob) GetKmsKey() *plugin.TValue[*mqlGcpProj
 }
 
 func (c *mqlGcpProjectDataflowServiceJob) GetWorkerIpConfiguration() *plugin.TValue[string] {
-	return &c.WorkerIpConfiguration
+	return plugin.GetOrCompute[string](&c.WorkerIpConfiguration, func() (string, error) {
+		return c.workerIpConfiguration()
+	})
 }
 
 func (c *mqlGcpProjectDataflowServiceJob) GetPipelineDescription() *plugin.TValue[any] {
-	return &c.PipelineDescription
+	return plugin.GetOrCompute[any](&c.PipelineDescription, func() (any, error) {
+		return c.pipelineDescription()
+	})
 }
 
 func (c *mqlGcpProjectDataflowServiceJob) GetCurrentStateTime() *plugin.TValue[*time.Time] {
@@ -91703,10 +94489,12 @@ type mqlGcpProjectBackupdrService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlGcpProjectBackupdrServiceInternal it will be used here
-	ProjectId         plugin.TValue[string]
-	ManagementServers plugin.TValue[[]any]
-	BackupVaults      plugin.TValue[[]any]
-	BackupPlans       plugin.TValue[[]any]
+	ProjectId                plugin.TValue[string]
+	ManagementServers        plugin.TValue[[]any]
+	BackupVaults             plugin.TValue[[]any]
+	BackupPlans              plugin.TValue[[]any]
+	RestoreVerificationPlans plugin.TValue[[]any]
+	RestoreTemplates         plugin.TValue[[]any]
 }
 
 // createGcpProjectBackupdrService creates a new instance of this resource
@@ -91796,6 +94584,381 @@ func (c *mqlGcpProjectBackupdrService) GetBackupPlans() *plugin.TValue[[]any] {
 
 		return c.backupPlans()
 	})
+}
+
+func (c *mqlGcpProjectBackupdrService) GetRestoreVerificationPlans() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RestoreVerificationPlans, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.backupdrService", c.__id, "restoreVerificationPlans")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.restoreVerificationPlans()
+	})
+}
+
+func (c *mqlGcpProjectBackupdrService) GetRestoreTemplates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RestoreTemplates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.backupdrService", c.__id, "restoreTemplates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.restoreTemplates()
+	})
+}
+
+// mqlGcpProjectBackupdrServiceRestoreVerificationPlan for the gcp.project.backupdrService.restoreVerificationPlan resource
+type mqlGcpProjectBackupdrServiceRestoreVerificationPlan struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectBackupdrServiceRestoreVerificationPlanInternal it will be used here
+	Name                       plugin.TValue[string]
+	Description                plugin.TValue[string]
+	State                      plugin.TValue[string]
+	Schedule                   plugin.TValue[string]
+	TimeZone                   plugin.TValue[string]
+	SuccessCleanupDelaySeconds plugin.TValue[int64]
+	SuccessCleanupSkipped      plugin.TValue[bool]
+	FailureCleanupDelaySeconds plugin.TValue[int64]
+	FailureCleanupSkipped      plugin.TValue[bool]
+	Labels                     plugin.TValue[map[string]any]
+	Associations               plugin.TValue[[]any]
+	CreatedAt                  plugin.TValue[*time.Time]
+	UpdatedAt                  plugin.TValue[*time.Time]
+}
+
+// createGcpProjectBackupdrServiceRestoreVerificationPlan creates a new instance of this resource
+func createGcpProjectBackupdrServiceRestoreVerificationPlan(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectBackupdrServiceRestoreVerificationPlan{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.backupdrService.restoreVerificationPlan", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlan) MqlName() string {
+	return "gcp.project.backupdrService.restoreVerificationPlan"
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlan) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlan) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlan) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlan) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlan) GetSchedule() *plugin.TValue[string] {
+	return &c.Schedule
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlan) GetTimeZone() *plugin.TValue[string] {
+	return &c.TimeZone
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlan) GetSuccessCleanupDelaySeconds() *plugin.TValue[int64] {
+	return &c.SuccessCleanupDelaySeconds
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlan) GetSuccessCleanupSkipped() *plugin.TValue[bool] {
+	return &c.SuccessCleanupSkipped
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlan) GetFailureCleanupDelaySeconds() *plugin.TValue[int64] {
+	return &c.FailureCleanupDelaySeconds
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlan) GetFailureCleanupSkipped() *plugin.TValue[bool] {
+	return &c.FailureCleanupSkipped
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlan) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlan) GetAssociations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Associations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.backupdrService.restoreVerificationPlan", c.__id, "associations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.associations()
+	})
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlan) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlan) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation for the gcp.project.backupdrService.restoreVerificationPlan.association resource
+type mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociationInternal
+	Name                      plugin.TValue[string]
+	Description               plugin.TValue[string]
+	State                     plugin.TValue[string]
+	ResourceType              plugin.TValue[string]
+	RestoreTemplate           plugin.TValue[*mqlGcpProjectBackupdrServiceRestoreTemplate]
+	LastTriggerTime           plugin.TValue[*time.Time]
+	NextTriggerTime           plugin.TValue[*time.Time]
+	LastTriggerError          plugin.TValue[string]
+	LastVerificationExecution plugin.TValue[string]
+	Labels                    plugin.TValue[map[string]any]
+	CreatedAt                 plugin.TValue[*time.Time]
+	UpdatedAt                 plugin.TValue[*time.Time]
+}
+
+// createGcpProjectBackupdrServiceRestoreVerificationPlanAssociation creates a new instance of this resource
+func createGcpProjectBackupdrServiceRestoreVerificationPlanAssociation(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.backupdrService.restoreVerificationPlan.association", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation) MqlName() string {
+	return "gcp.project.backupdrService.restoreVerificationPlan.association"
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation) GetResourceType() *plugin.TValue[string] {
+	return &c.ResourceType
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation) GetRestoreTemplate() *plugin.TValue[*mqlGcpProjectBackupdrServiceRestoreTemplate] {
+	return plugin.GetOrCompute[*mqlGcpProjectBackupdrServiceRestoreTemplate](&c.RestoreTemplate, func() (*mqlGcpProjectBackupdrServiceRestoreTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.backupdrService.restoreVerificationPlan.association", c.__id, "restoreTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectBackupdrServiceRestoreTemplate), nil
+			}
+		}
+
+		return c.restoreTemplate()
+	})
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation) GetLastTriggerTime() *plugin.TValue[*time.Time] {
+	return &c.LastTriggerTime
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation) GetNextTriggerTime() *plugin.TValue[*time.Time] {
+	return &c.NextTriggerTime
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation) GetLastTriggerError() *plugin.TValue[string] {
+	return &c.LastTriggerError
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation) GetLastVerificationExecution() *plugin.TValue[string] {
+	return &c.LastVerificationExecution
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreVerificationPlanAssociation) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectBackupdrServiceRestoreTemplate for the gcp.project.backupdrService.restoreTemplate resource
+type mqlGcpProjectBackupdrServiceRestoreTemplate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectBackupdrServiceRestoreTemplateInternal
+	Name               plugin.TValue[string]
+	Description        plugin.TValue[string]
+	State              plugin.TValue[string]
+	ResourceType       plugin.TValue[string]
+	DataSource         plugin.TValue[*mqlGcpProjectBackupdrServiceDataSource]
+	LastExecution      plugin.TValue[string]
+	LastExecutionState plugin.TValue[string]
+	Labels             plugin.TValue[map[string]any]
+	CreatedAt          plugin.TValue[*time.Time]
+	UpdatedAt          plugin.TValue[*time.Time]
+}
+
+// createGcpProjectBackupdrServiceRestoreTemplate creates a new instance of this resource
+func createGcpProjectBackupdrServiceRestoreTemplate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectBackupdrServiceRestoreTemplate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.backupdrService.restoreTemplate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreTemplate) MqlName() string {
+	return "gcp.project.backupdrService.restoreTemplate"
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreTemplate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreTemplate) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreTemplate) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreTemplate) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreTemplate) GetResourceType() *plugin.TValue[string] {
+	return &c.ResourceType
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreTemplate) GetDataSource() *plugin.TValue[*mqlGcpProjectBackupdrServiceDataSource] {
+	return plugin.GetOrCompute[*mqlGcpProjectBackupdrServiceDataSource](&c.DataSource, func() (*mqlGcpProjectBackupdrServiceDataSource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.backupdrService.restoreTemplate", c.__id, "dataSource")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectBackupdrServiceDataSource), nil
+			}
+		}
+
+		return c.dataSource()
+	})
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreTemplate) GetLastExecution() *plugin.TValue[string] {
+	return &c.LastExecution
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreTemplate) GetLastExecutionState() *plugin.TValue[string] {
+	return &c.LastExecutionState
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreTemplate) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreTemplate) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectBackupdrServiceRestoreTemplate) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlGcpProjectBackupdrServiceManagementServer for the gcp.project.backupdrService.managementServer resource
@@ -93076,6 +96239,9 @@ type mqlGcpProjectVertexaiServiceEndpoint struct {
 	Etag                                 plugin.TValue[string]
 	CreatedAt                            plugin.TValue[*time.Time]
 	UpdatedAt                            plugin.TValue[*time.Time]
+	IamPolicy                            plugin.TValue[[]any]
+	Public                               plugin.TValue[bool]
+	ManagedBy                            plugin.TValue[string]
 }
 
 // createGcpProjectVertexaiServiceEndpoint creates a new instance of this resource
@@ -93233,6 +96399,34 @@ func (c *mqlGcpProjectVertexaiServiceEndpoint) GetCreatedAt() *plugin.TValue[*ti
 
 func (c *mqlGcpProjectVertexaiServiceEndpoint) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectVertexaiServiceEndpoint) GetIamPolicy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IamPolicy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.endpoint", c.__id, "iamPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iamPolicy()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceEndpoint) GetPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
+		return c.public()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceEndpoint) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
+	})
 }
 
 // mqlGcpProjectVertexaiServiceEndpointDeployment for the gcp.project.vertexaiService.endpoint.deployment resource
@@ -93686,6 +96880,8 @@ type mqlGcpProjectVertexaiServiceFeatureOnlineStore struct {
 	SatisfiesPzi             plugin.TValue[bool]
 	CreatedAt                plugin.TValue[*time.Time]
 	UpdatedAt                plugin.TValue[*time.Time]
+	IamPolicy                plugin.TValue[[]any]
+	Public                   plugin.TValue[bool]
 }
 
 // createGcpProjectVertexaiServiceFeatureOnlineStore creates a new instance of this resource
@@ -93787,6 +96983,28 @@ func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStore) GetCreatedAt() *plugin.
 
 func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStore) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStore) GetIamPolicy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IamPolicy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.featureOnlineStore", c.__id, "iamPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iamPolicy()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureOnlineStore) GetPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
+		return c.public()
+	})
 }
 
 // mqlGcpProjectVertexaiServiceTensorboard for the gcp.project.vertexaiService.tensorboard resource
@@ -94595,6 +97813,7 @@ type mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate struct {
 	Public               plugin.TValue[bool]
 	CreatedAt            plugin.TValue[*time.Time]
 	UpdatedAt            plugin.TValue[*time.Time]
+	ManagedBy            plugin.TValue[string]
 }
 
 // createGcpProjectVertexaiServiceNotebookRuntimeTemplate creates a new instance of this resource
@@ -94804,6 +98023,12 @@ func (c *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) GetUpdatedAt() *pl
 	return &c.UpdatedAt
 }
 
+func (c *mqlGcpProjectVertexaiServiceNotebookRuntimeTemplate) GetManagedBy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ManagedBy, func() (string, error) {
+		return c.managedBy()
+	})
+}
+
 // mqlGcpProjectVertexaiServiceNotebookExecutionJob for the gcp.project.vertexaiService.notebookExecutionJob resource
 type mqlGcpProjectVertexaiServiceNotebookExecutionJob struct {
 	MqlRuntime *plugin.Runtime
@@ -94991,6 +98216,17 @@ type mqlGcpProjectVertexaiServiceReasoningEngine struct {
 	Etag                plugin.TValue[string]
 	CreatedAt           plugin.TValue[*time.Time]
 	UpdatedAt           plugin.TValue[*time.Time]
+	IamPolicy           plugin.TValue[[]any]
+	Public              plugin.TValue[bool]
+	Secrets             plugin.TValue[[]any]
+	EnvVarNames         plugin.TValue[[]any]
+	NetworkAttachment   plugin.TValue[string]
+	MinInstances        plugin.TValue[int64]
+	MaxInstances        plugin.TValue[int64]
+	SourceRepository    plugin.TValue[string]
+	Revision            plugin.TValue[string]
+	ContainerImage      plugin.TValue[string]
+	PythonVersion       plugin.TValue[string]
 }
 
 // createGcpProjectVertexaiServiceReasoningEngine creates a new instance of this resource
@@ -95106,6 +98342,76 @@ func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetUpdatedAt() *plugin.TVa
 	return &c.UpdatedAt
 }
 
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetIamPolicy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IamPolicy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.reasoningEngine", c.__id, "iamPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iamPolicy()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
+		return c.public()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Secrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.reasoningEngine", c.__id, "secrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secrets()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetEnvVarNames() *plugin.TValue[[]any] {
+	return &c.EnvVarNames
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetNetworkAttachment() *plugin.TValue[string] {
+	return &c.NetworkAttachment
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetMinInstances() *plugin.TValue[int64] {
+	return &c.MinInstances
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetMaxInstances() *plugin.TValue[int64] {
+	return &c.MaxInstances
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetSourceRepository() *plugin.TValue[string] {
+	return &c.SourceRepository
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetRevision() *plugin.TValue[string] {
+	return &c.Revision
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetContainerImage() *plugin.TValue[string] {
+	return &c.ContainerImage
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetPythonVersion() *plugin.TValue[string] {
+	return &c.PythonVersion
+}
+
 // mqlGcpProjectVertexaiServiceRagCorpus for the gcp.project.vertexaiService.ragCorpus resource
 type mqlGcpProjectVertexaiServiceRagCorpus struct {
 	MqlRuntime *plugin.Runtime
@@ -95124,6 +98430,8 @@ type mqlGcpProjectVertexaiServiceRagCorpus struct {
 	KmsKey                      plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
 	CreatedAt                   plugin.TValue[*time.Time]
 	UpdatedAt                   plugin.TValue[*time.Time]
+	VectorSearchIndex           plugin.TValue[*mqlGcpProjectVertexaiServiceIndex]
+	VectorSearchIndexEndpoint   plugin.TValue[*mqlGcpProjectVertexaiServiceIndexEndpoint]
 }
 
 // createGcpProjectVertexaiServiceRagCorpus creates a new instance of this resource
@@ -95239,6 +98547,38 @@ func (c *mqlGcpProjectVertexaiServiceRagCorpus) GetUpdatedAt() *plugin.TValue[*t
 	return &c.UpdatedAt
 }
 
+func (c *mqlGcpProjectVertexaiServiceRagCorpus) GetVectorSearchIndex() *plugin.TValue[*mqlGcpProjectVertexaiServiceIndex] {
+	return plugin.GetOrCompute[*mqlGcpProjectVertexaiServiceIndex](&c.VectorSearchIndex, func() (*mqlGcpProjectVertexaiServiceIndex, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.ragCorpus", c.__id, "vectorSearchIndex")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectVertexaiServiceIndex), nil
+			}
+		}
+
+		return c.vectorSearchIndex()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceRagCorpus) GetVectorSearchIndexEndpoint() *plugin.TValue[*mqlGcpProjectVertexaiServiceIndexEndpoint] {
+	return plugin.GetOrCompute[*mqlGcpProjectVertexaiServiceIndexEndpoint](&c.VectorSearchIndexEndpoint, func() (*mqlGcpProjectVertexaiServiceIndexEndpoint, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.ragCorpus", c.__id, "vectorSearchIndexEndpoint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectVertexaiServiceIndexEndpoint), nil
+			}
+		}
+
+		return c.vectorSearchIndexEndpoint()
+	})
+}
+
 // mqlGcpProjectVertexaiServiceFeatureGroup for the gcp.project.vertexaiService.featureGroup resource
 type mqlGcpProjectVertexaiServiceFeatureGroup struct {
 	MqlRuntime *plugin.Runtime
@@ -95251,6 +98591,8 @@ type mqlGcpProjectVertexaiServiceFeatureGroup struct {
 	Labels      plugin.TValue[map[string]any]
 	CreatedAt   plugin.TValue[*time.Time]
 	UpdatedAt   plugin.TValue[*time.Time]
+	IamPolicy   plugin.TValue[[]any]
+	Public      plugin.TValue[bool]
 }
 
 // createGcpProjectVertexaiServiceFeatureGroup creates a new instance of this resource
@@ -95316,6 +98658,28 @@ func (c *mqlGcpProjectVertexaiServiceFeatureGroup) GetCreatedAt() *plugin.TValue
 
 func (c *mqlGcpProjectVertexaiServiceFeatureGroup) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureGroup) GetIamPolicy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IamPolicy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.vertexaiService.featureGroup", c.__id, "iamPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iamPolicy()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceFeatureGroup) GetPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
+		return c.public()
+	})
 }
 
 // mqlGcpProjectVertexaiServicePersistentResource for the gcp.project.vertexaiService.persistentResource resource
@@ -97764,6 +101128,695 @@ func (c *mqlGcpAccesscontextmanagerServicePerimeterConfig) GetEgressPolicies() *
 	return &c.EgressPolicies
 }
 
+// mqlGcpProjectAgentRegistryService for the gcp.project.agentRegistryService resource
+type mqlGcpProjectAgentRegistryService struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectAgentRegistryServiceInternal
+	ProjectId  plugin.TValue[string]
+	Agents     plugin.TValue[[]any]
+	McpServers plugin.TValue[[]any]
+	Endpoints  plugin.TValue[[]any]
+	Bindings   plugin.TValue[[]any]
+}
+
+// createGcpProjectAgentRegistryService creates a new instance of this resource
+func createGcpProjectAgentRegistryService(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectAgentRegistryService{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.agentRegistryService", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectAgentRegistryService) MqlName() string {
+	return "gcp.project.agentRegistryService"
+}
+
+func (c *mqlGcpProjectAgentRegistryService) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectAgentRegistryService) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectAgentRegistryService) GetAgents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Agents, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.agentRegistryService", c.__id, "agents")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.agents()
+	})
+}
+
+func (c *mqlGcpProjectAgentRegistryService) GetMcpServers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.McpServers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.agentRegistryService", c.__id, "mcpServers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.mcpServers()
+	})
+}
+
+func (c *mqlGcpProjectAgentRegistryService) GetEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Endpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.agentRegistryService", c.__id, "endpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.endpoints()
+	})
+}
+
+func (c *mqlGcpProjectAgentRegistryService) GetBindings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Bindings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.agentRegistryService", c.__id, "bindings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.bindings()
+	})
+}
+
+// mqlGcpProjectAgentRegistryServiceAgent for the gcp.project.agentRegistryService.agent resource
+type mqlGcpProjectAgentRegistryServiceAgent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectAgentRegistryServiceAgentInternal it will be used here
+	Name        plugin.TValue[string]
+	AgentId     plugin.TValue[string]
+	DisplayName plugin.TValue[string]
+	Description plugin.TValue[string]
+	Location    plugin.TValue[string]
+	Version     plugin.TValue[string]
+	Protocols   plugin.TValue[[]any]
+	Urls        plugin.TValue[[]any]
+	Skills      plugin.TValue[[]any]
+	Attributes  plugin.TValue[any]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+}
+
+// createGcpProjectAgentRegistryServiceAgent creates a new instance of this resource
+func createGcpProjectAgentRegistryServiceAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectAgentRegistryServiceAgent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.agentRegistryService.agent", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceAgent) MqlName() string {
+	return "gcp.project.agentRegistryService.agent"
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceAgent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceAgent) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceAgent) GetAgentId() *plugin.TValue[string] {
+	return &c.AgentId
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceAgent) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceAgent) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceAgent) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceAgent) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceAgent) GetProtocols() *plugin.TValue[[]any] {
+	return &c.Protocols
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceAgent) GetUrls() *plugin.TValue[[]any] {
+	return &c.Urls
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceAgent) GetSkills() *plugin.TValue[[]any] {
+	return &c.Skills
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceAgent) GetAttributes() *plugin.TValue[any] {
+	return &c.Attributes
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceAgent) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceAgent) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectAgentRegistryServiceMcpServer for the gcp.project.agentRegistryService.mcpServer resource
+type mqlGcpProjectAgentRegistryServiceMcpServer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectAgentRegistryServiceMcpServerInternal it will be used here
+	Name        plugin.TValue[string]
+	McpServerId plugin.TValue[string]
+	DisplayName plugin.TValue[string]
+	Description plugin.TValue[string]
+	Interfaces  plugin.TValue[map[string]any]
+	Tools       plugin.TValue[[]any]
+	Attributes  plugin.TValue[any]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+}
+
+// createGcpProjectAgentRegistryServiceMcpServer creates a new instance of this resource
+func createGcpProjectAgentRegistryServiceMcpServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectAgentRegistryServiceMcpServer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.agentRegistryService.mcpServer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceMcpServer) MqlName() string {
+	return "gcp.project.agentRegistryService.mcpServer"
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceMcpServer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceMcpServer) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceMcpServer) GetMcpServerId() *plugin.TValue[string] {
+	return &c.McpServerId
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceMcpServer) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceMcpServer) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceMcpServer) GetInterfaces() *plugin.TValue[map[string]any] {
+	return &c.Interfaces
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceMcpServer) GetTools() *plugin.TValue[[]any] {
+	return &c.Tools
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceMcpServer) GetAttributes() *plugin.TValue[any] {
+	return &c.Attributes
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceMcpServer) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceMcpServer) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectAgentRegistryServiceEndpoint for the gcp.project.agentRegistryService.endpoint resource
+type mqlGcpProjectAgentRegistryServiceEndpoint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectAgentRegistryServiceEndpointInternal it will be used here
+	Name        plugin.TValue[string]
+	EndpointId  plugin.TValue[string]
+	DisplayName plugin.TValue[string]
+	Description plugin.TValue[string]
+	Interfaces  plugin.TValue[map[string]any]
+	Attributes  plugin.TValue[any]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+}
+
+// createGcpProjectAgentRegistryServiceEndpoint creates a new instance of this resource
+func createGcpProjectAgentRegistryServiceEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectAgentRegistryServiceEndpoint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.agentRegistryService.endpoint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceEndpoint) MqlName() string {
+	return "gcp.project.agentRegistryService.endpoint"
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceEndpoint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceEndpoint) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceEndpoint) GetEndpointId() *plugin.TValue[string] {
+	return &c.EndpointId
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceEndpoint) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceEndpoint) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceEndpoint) GetInterfaces() *plugin.TValue[map[string]any] {
+	return &c.Interfaces
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceEndpoint) GetAttributes() *plugin.TValue[any] {
+	return &c.Attributes
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceEndpoint) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceEndpoint) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectAgentRegistryServiceBinding for the gcp.project.agentRegistryService.binding resource
+type mqlGcpProjectAgentRegistryServiceBinding struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectAgentRegistryServiceBindingInternal
+	Name         plugin.TValue[string]
+	DisplayName  plugin.TValue[string]
+	Description  plugin.TValue[string]
+	Source       plugin.TValue[string]
+	Target       plugin.TValue[string]
+	AuthProvider plugin.TValue[*mqlGcpProjectAgentIdentityServiceAuthProvider]
+	Scopes       plugin.TValue[[]any]
+	CreatedAt    plugin.TValue[*time.Time]
+	UpdatedAt    plugin.TValue[*time.Time]
+}
+
+// createGcpProjectAgentRegistryServiceBinding creates a new instance of this resource
+func createGcpProjectAgentRegistryServiceBinding(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectAgentRegistryServiceBinding{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.agentRegistryService.binding", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceBinding) MqlName() string {
+	return "gcp.project.agentRegistryService.binding"
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceBinding) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceBinding) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceBinding) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceBinding) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceBinding) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceBinding) GetTarget() *plugin.TValue[string] {
+	return &c.Target
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceBinding) GetAuthProvider() *plugin.TValue[*mqlGcpProjectAgentIdentityServiceAuthProvider] {
+	return plugin.GetOrCompute[*mqlGcpProjectAgentIdentityServiceAuthProvider](&c.AuthProvider, func() (*mqlGcpProjectAgentIdentityServiceAuthProvider, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.agentRegistryService.binding", c.__id, "authProvider")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectAgentIdentityServiceAuthProvider), nil
+			}
+		}
+
+		return c.authProvider()
+	})
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceBinding) GetScopes() *plugin.TValue[[]any] {
+	return &c.Scopes
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceBinding) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectAgentRegistryServiceBinding) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectAgentIdentityService for the gcp.project.agentIdentityService resource
+type mqlGcpProjectAgentIdentityService struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectAgentIdentityServiceInternal
+	ProjectId     plugin.TValue[string]
+	AuthProviders plugin.TValue[[]any]
+}
+
+// createGcpProjectAgentIdentityService creates a new instance of this resource
+func createGcpProjectAgentIdentityService(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectAgentIdentityService{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.agentIdentityService", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectAgentIdentityService) MqlName() string {
+	return "gcp.project.agentIdentityService"
+}
+
+func (c *mqlGcpProjectAgentIdentityService) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectAgentIdentityService) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectAgentIdentityService) GetAuthProviders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AuthProviders, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.agentIdentityService", c.__id, "authProviders")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.authProviders()
+	})
+}
+
+// mqlGcpProjectAgentIdentityServiceAuthProvider for the gcp.project.agentIdentityService.authProvider resource
+type mqlGcpProjectAgentIdentityServiceAuthProvider struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectAgentIdentityServiceAuthProviderInternal it will be used here
+	Name          plugin.TValue[string]
+	Description   plugin.TValue[string]
+	State         plugin.TValue[string]
+	Type          plugin.TValue[string]
+	AllowedScopes plugin.TValue[[]any]
+	BlockedScopes plugin.TValue[[]any]
+	WorkloadIds   plugin.TValue[[]any]
+	Deleted       plugin.TValue[bool]
+	ExpireTime    plugin.TValue[*time.Time]
+	Labels        plugin.TValue[map[string]any]
+	IamPolicy     plugin.TValue[[]any]
+	Public        plugin.TValue[bool]
+	CreatedAt     plugin.TValue[*time.Time]
+	UpdatedAt     plugin.TValue[*time.Time]
+}
+
+// createGcpProjectAgentIdentityServiceAuthProvider creates a new instance of this resource
+func createGcpProjectAgentIdentityServiceAuthProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectAgentIdentityServiceAuthProvider{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.agentIdentityService.authProvider", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) MqlName() string {
+	return "gcp.project.agentIdentityService.authProvider"
+}
+
+func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) GetAllowedScopes() *plugin.TValue[[]any] {
+	return &c.AllowedScopes
+}
+
+func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) GetBlockedScopes() *plugin.TValue[[]any] {
+	return &c.BlockedScopes
+}
+
+func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) GetWorkloadIds() *plugin.TValue[[]any] {
+	return &c.WorkloadIds
+}
+
+func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) GetDeleted() *plugin.TValue[bool] {
+	return &c.Deleted
+}
+
+func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) GetExpireTime() *plugin.TValue[*time.Time] {
+	return &c.ExpireTime
+}
+
+func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) GetIamPolicy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IamPolicy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.agentIdentityService.authProvider", c.__id, "iamPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iamPolicy()
+	})
+}
+
+func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) GetPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
+		return c.public()
+	})
+}
+
+func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
 // mqlGcpProjectModelArmorService for the gcp.project.modelArmorService resource
 type mqlGcpProjectModelArmorService struct {
 	MqlRuntime *plugin.Runtime
@@ -97851,14 +101904,26 @@ func (c *mqlGcpProjectModelArmorService) GetFloorSetting() *plugin.TValue[*mqlGc
 type mqlGcpProjectModelArmorServiceTemplate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectModelArmorServiceTemplateInternal it will be used here
-	Name             plugin.TValue[string]
-	ProjectId        plugin.TValue[string]
-	CreatedAt        plugin.TValue[*time.Time]
-	UpdatedAt        plugin.TValue[*time.Time]
-	Labels           plugin.TValue[map[string]any]
-	FilterConfig     plugin.TValue[any]
-	TemplateMetadata plugin.TValue[any]
+	mqlGcpProjectModelArmorServiceTemplateInternal
+	Name                          plugin.TValue[string]
+	ProjectId                     plugin.TValue[string]
+	CreatedAt                     plugin.TValue[*time.Time]
+	UpdatedAt                     plugin.TValue[*time.Time]
+	Labels                        plugin.TValue[map[string]any]
+	FilterConfig                  plugin.TValue[any]
+	TemplateMetadata              plugin.TValue[any]
+	Location                      plugin.TValue[string]
+	SdpBasicEnabled               plugin.TValue[bool]
+	InspectTemplate               plugin.TValue[*mqlGcpProjectDlpServiceInspectTemplate]
+	DeidentifyTemplate            plugin.TValue[*mqlGcpProjectDlpServiceDeidentifyTemplate]
+	PiAndJailbreakFilterEnabled   plugin.TValue[bool]
+	PiAndJailbreakConfidenceLevel plugin.TValue[string]
+	MaliciousUriFilterEnabled     plugin.TValue[bool]
+	CsamFilterEnabled             plugin.TValue[bool]
+	RaiFilters                    plugin.TValue[[]any]
+	EnforcementType               plugin.TValue[string]
+	LogSanitizeOperations         plugin.TValue[bool]
+	LogTemplateOperations         plugin.TValue[bool]
 }
 
 // createGcpProjectModelArmorServiceTemplate creates a new instance of this resource
@@ -97924,6 +101989,139 @@ func (c *mqlGcpProjectModelArmorServiceTemplate) GetFilterConfig() *plugin.TValu
 
 func (c *mqlGcpProjectModelArmorServiceTemplate) GetTemplateMetadata() *plugin.TValue[any] {
 	return &c.TemplateMetadata
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplate) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplate) GetSdpBasicEnabled() *plugin.TValue[bool] {
+	return &c.SdpBasicEnabled
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplate) GetInspectTemplate() *plugin.TValue[*mqlGcpProjectDlpServiceInspectTemplate] {
+	return plugin.GetOrCompute[*mqlGcpProjectDlpServiceInspectTemplate](&c.InspectTemplate, func() (*mqlGcpProjectDlpServiceInspectTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.modelArmorService.template", c.__id, "inspectTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDlpServiceInspectTemplate), nil
+			}
+		}
+
+		return c.inspectTemplate()
+	})
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplate) GetDeidentifyTemplate() *plugin.TValue[*mqlGcpProjectDlpServiceDeidentifyTemplate] {
+	return plugin.GetOrCompute[*mqlGcpProjectDlpServiceDeidentifyTemplate](&c.DeidentifyTemplate, func() (*mqlGcpProjectDlpServiceDeidentifyTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.modelArmorService.template", c.__id, "deidentifyTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDlpServiceDeidentifyTemplate), nil
+			}
+		}
+
+		return c.deidentifyTemplate()
+	})
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplate) GetPiAndJailbreakFilterEnabled() *plugin.TValue[bool] {
+	return &c.PiAndJailbreakFilterEnabled
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplate) GetPiAndJailbreakConfidenceLevel() *plugin.TValue[string] {
+	return &c.PiAndJailbreakConfidenceLevel
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplate) GetMaliciousUriFilterEnabled() *plugin.TValue[bool] {
+	return &c.MaliciousUriFilterEnabled
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplate) GetCsamFilterEnabled() *plugin.TValue[bool] {
+	return &c.CsamFilterEnabled
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplate) GetRaiFilters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RaiFilters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.modelArmorService.template", c.__id, "raiFilters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.raiFilters()
+	})
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplate) GetEnforcementType() *plugin.TValue[string] {
+	return &c.EnforcementType
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplate) GetLogSanitizeOperations() *plugin.TValue[bool] {
+	return &c.LogSanitizeOperations
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplate) GetLogTemplateOperations() *plugin.TValue[bool] {
+	return &c.LogTemplateOperations
+}
+
+// mqlGcpProjectModelArmorServiceTemplateRaiFilter for the gcp.project.modelArmorService.template.raiFilter resource
+type mqlGcpProjectModelArmorServiceTemplateRaiFilter struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectModelArmorServiceTemplateRaiFilterInternal it will be used here
+	FilterType      plugin.TValue[string]
+	ConfidenceLevel plugin.TValue[string]
+}
+
+// createGcpProjectModelArmorServiceTemplateRaiFilter creates a new instance of this resource
+func createGcpProjectModelArmorServiceTemplateRaiFilter(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectModelArmorServiceTemplateRaiFilter{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.modelArmorService.template.raiFilter", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplateRaiFilter) MqlName() string {
+	return "gcp.project.modelArmorService.template.raiFilter"
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplateRaiFilter) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplateRaiFilter) GetFilterType() *plugin.TValue[string] {
+	return &c.FilterType
+}
+
+func (c *mqlGcpProjectModelArmorServiceTemplateRaiFilter) GetConfidenceLevel() *plugin.TValue[string] {
+	return &c.ConfidenceLevel
 }
 
 // mqlGcpProjectModelArmorServiceFloorSetting for the gcp.project.modelArmorService.floorSetting resource
@@ -98390,7 +102588,7 @@ func (c *mqlGcpProjectIdentityPlatformServiceTenant) GetTestPhoneNumbers() *plug
 type mqlGcpProjectDiscoveryEngineService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectDiscoveryEngineServiceInternal it will be used here
+	mqlGcpProjectDiscoveryEngineServiceInternal
 	ProjectId  plugin.TValue[string]
 	DataStores plugin.TValue[[]any]
 	Engines    plugin.TValue[[]any]
@@ -98487,6 +102685,7 @@ type mqlGcpProjectDiscoveryEngineServiceDataStore struct {
 	WorkspaceType                     plugin.TValue[string]
 	WorkspaceSuperAdminServiceAccount plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
 	WorkspaceSuperAdminEmail          plugin.TValue[string]
+	SensitiveDataProtectionPolicy     plugin.TValue[*mqlGcpProjectDlpServiceContentPolicy]
 	CreatedAt                         plugin.TValue[*time.Time]
 }
 
@@ -98603,6 +102802,22 @@ func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetWorkspaceSuperAdminEma
 	return &c.WorkspaceSuperAdminEmail
 }
 
+func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetSensitiveDataProtectionPolicy() *plugin.TValue[*mqlGcpProjectDlpServiceContentPolicy] {
+	return plugin.GetOrCompute[*mqlGcpProjectDlpServiceContentPolicy](&c.SensitiveDataProtectionPolicy, func() (*mqlGcpProjectDlpServiceContentPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.dataStore", c.__id, "sensitiveDataProtectionPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDlpServiceContentPolicy), nil
+			}
+		}
+
+		return c.sensitiveDataProtectionPolicy()
+	})
+}
+
 func (c *mqlGcpProjectDiscoveryEngineServiceDataStore) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
 }
@@ -98612,14 +102827,25 @@ type mqlGcpProjectDiscoveryEngineServiceEngine struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectDiscoveryEngineServiceEngineInternal
-	Name             plugin.TValue[string]
-	DisplayName      plugin.TValue[string]
-	SolutionType     plugin.TValue[string]
-	IndustryVertical plugin.TValue[string]
-	DataStores       plugin.TValue[[]any]
-	DisableAnalytics plugin.TValue[bool]
-	CreatedAt        plugin.TValue[*time.Time]
-	UpdatedAt        plugin.TValue[*time.Time]
+	Name                       plugin.TValue[string]
+	DisplayName                plugin.TValue[string]
+	SolutionType               plugin.TValue[string]
+	IndustryVertical           plugin.TValue[string]
+	DataStores                 plugin.TValue[[]any]
+	DisableAnalytics           plugin.TValue[bool]
+	CreatedAt                  plugin.TValue[*time.Time]
+	UpdatedAt                  plugin.TValue[*time.Time]
+	AppType                    plugin.TValue[string]
+	Features                   plugin.TValue[map[string]any]
+	ModelConfigs               plugin.TValue[map[string]any]
+	ObservabilityEnabled       plugin.TValue[bool]
+	SensitiveLoggingEnabled    plugin.TValue[bool]
+	MarketplaceAgentVisibility plugin.TValue[string]
+	KmsKey                     plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
+	IamPolicy                  plugin.TValue[[]any]
+	Public                     plugin.TValue[bool]
+	WidgetConfig               plugin.TValue[*mqlGcpProjectDiscoveryEngineServiceWidgetConfig]
+	Assistants                 plugin.TValue[[]any]
 }
 
 // createGcpProjectDiscoveryEngineServiceEngine creates a new instance of this resource
@@ -98700,6 +102926,314 @@ func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetCreatedAt() *plugin.TValu
 }
 
 func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetAppType() *plugin.TValue[string] {
+	return &c.AppType
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetFeatures() *plugin.TValue[map[string]any] {
+	return &c.Features
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetModelConfigs() *plugin.TValue[map[string]any] {
+	return &c.ModelConfigs
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetObservabilityEnabled() *plugin.TValue[bool] {
+	return &c.ObservabilityEnabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetSensitiveLoggingEnabled() *plugin.TValue[bool] {
+	return &c.SensitiveLoggingEnabled
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetMarketplaceAgentVisibility() *plugin.TValue[string] {
+	return &c.MarketplaceAgentVisibility
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetKmsKey() *plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey] {
+	return plugin.GetOrCompute[*mqlGcpProjectKmsServiceKeyringCryptokey](&c.KmsKey, func() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.engine", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectKmsServiceKeyringCryptokey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetIamPolicy() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IamPolicy, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.engine", c.__id, "iamPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iamPolicy()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Public, func() (bool, error) {
+		return c.public()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetWidgetConfig() *plugin.TValue[*mqlGcpProjectDiscoveryEngineServiceWidgetConfig] {
+	return plugin.GetOrCompute[*mqlGcpProjectDiscoveryEngineServiceWidgetConfig](&c.WidgetConfig, func() (*mqlGcpProjectDiscoveryEngineServiceWidgetConfig, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.engine", c.__id, "widgetConfig")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDiscoveryEngineServiceWidgetConfig), nil
+			}
+		}
+
+		return c.widgetConfig()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceEngine) GetAssistants() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Assistants, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.engine", c.__id, "assistants")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.assistants()
+	})
+}
+
+// mqlGcpProjectDiscoveryEngineServiceWidgetConfig for the gcp.project.discoveryEngineService.widgetConfig resource
+type mqlGcpProjectDiscoveryEngineServiceWidgetConfig struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectDiscoveryEngineServiceWidgetConfigInternal it will be used here
+	Name                          plugin.TValue[string]
+	AllowPublicAccess             plugin.TValue[bool]
+	EnableWebApp                  plugin.TValue[bool]
+	AllowlistedDomains            plugin.TValue[[]any]
+	WorkforceIdentityPoolProvider plugin.TValue[string]
+	LlmEnabled                    plugin.TValue[bool]
+}
+
+// createGcpProjectDiscoveryEngineServiceWidgetConfig creates a new instance of this resource
+func createGcpProjectDiscoveryEngineServiceWidgetConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDiscoveryEngineServiceWidgetConfig{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.discoveryEngineService.widgetConfig", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceWidgetConfig) MqlName() string {
+	return "gcp.project.discoveryEngineService.widgetConfig"
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceWidgetConfig) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceWidgetConfig) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceWidgetConfig) GetAllowPublicAccess() *plugin.TValue[bool] {
+	return &c.AllowPublicAccess
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceWidgetConfig) GetEnableWebApp() *plugin.TValue[bool] {
+	return &c.EnableWebApp
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceWidgetConfig) GetAllowlistedDomains() *plugin.TValue[[]any] {
+	return &c.AllowlistedDomains
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceWidgetConfig) GetWorkforceIdentityPoolProvider() *plugin.TValue[string] {
+	return &c.WorkforceIdentityPoolProvider
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceWidgetConfig) GetLlmEnabled() *plugin.TValue[bool] {
+	return &c.LlmEnabled
+}
+
+// mqlGcpProjectDiscoveryEngineServiceAssistant for the gcp.project.discoveryEngineService.assistant resource
+type mqlGcpProjectDiscoveryEngineServiceAssistant struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectDiscoveryEngineServiceAssistantInternal
+	Name                          plugin.TValue[string]
+	DisplayName                   plugin.TValue[string]
+	Description                   plugin.TValue[string]
+	ModelArmorPromptTemplate      plugin.TValue[*mqlGcpProjectModelArmorServiceTemplate]
+	ModelArmorResponseTemplate    plugin.TValue[*mqlGcpProjectModelArmorServiceTemplate]
+	ModelArmorFailureMode         plugin.TValue[string]
+	BannedPhrases                 plugin.TValue[[]any]
+	SensitiveDataProtectionPolicy plugin.TValue[*mqlGcpProjectDlpServiceContentPolicy]
+	WebGroundingType              plugin.TValue[string]
+	EnabledTools                  plugin.TValue[[]any]
+	CreatedAt                     plugin.TValue[*time.Time]
+	UpdatedAt                     plugin.TValue[*time.Time]
+}
+
+// createGcpProjectDiscoveryEngineServiceAssistant creates a new instance of this resource
+func createGcpProjectDiscoveryEngineServiceAssistant(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectDiscoveryEngineServiceAssistant{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.discoveryEngineService.assistant", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAssistant) MqlName() string {
+	return "gcp.project.discoveryEngineService.assistant"
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAssistant) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAssistant) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAssistant) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAssistant) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAssistant) GetModelArmorPromptTemplate() *plugin.TValue[*mqlGcpProjectModelArmorServiceTemplate] {
+	return plugin.GetOrCompute[*mqlGcpProjectModelArmorServiceTemplate](&c.ModelArmorPromptTemplate, func() (*mqlGcpProjectModelArmorServiceTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.assistant", c.__id, "modelArmorPromptTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectModelArmorServiceTemplate), nil
+			}
+		}
+
+		return c.modelArmorPromptTemplate()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAssistant) GetModelArmorResponseTemplate() *plugin.TValue[*mqlGcpProjectModelArmorServiceTemplate] {
+	return plugin.GetOrCompute[*mqlGcpProjectModelArmorServiceTemplate](&c.ModelArmorResponseTemplate, func() (*mqlGcpProjectModelArmorServiceTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.assistant", c.__id, "modelArmorResponseTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectModelArmorServiceTemplate), nil
+			}
+		}
+
+		return c.modelArmorResponseTemplate()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAssistant) GetModelArmorFailureMode() *plugin.TValue[string] {
+	return &c.ModelArmorFailureMode
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAssistant) GetBannedPhrases() *plugin.TValue[[]any] {
+	return &c.BannedPhrases
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAssistant) GetSensitiveDataProtectionPolicy() *plugin.TValue[*mqlGcpProjectDlpServiceContentPolicy] {
+	return plugin.GetOrCompute[*mqlGcpProjectDlpServiceContentPolicy](&c.SensitiveDataProtectionPolicy, func() (*mqlGcpProjectDlpServiceContentPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.discoveryEngineService.assistant", c.__id, "sensitiveDataProtectionPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDlpServiceContentPolicy), nil
+			}
+		}
+
+		return c.sensitiveDataProtectionPolicy()
+	})
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAssistant) GetWebGroundingType() *plugin.TValue[string] {
+	return &c.WebGroundingType
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAssistant) GetEnabledTools() *plugin.TValue[[]any] {
+	return &c.EnabledTools
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAssistant) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectDiscoveryEngineServiceAssistant) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
 }
 
@@ -103655,7 +108189,7 @@ func (c *mqlGcpProjectContainerAnalysisServiceNote) GetUpdated() *plugin.TValue[
 type mqlGcpProjectCloudBuildService struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGcpProjectCloudBuildServiceInternal it will be used here
+	mqlGcpProjectCloudBuildServiceInternal
 	ProjectId   plugin.TValue[string]
 	Triggers    plugin.TValue[[]any]
 	WorkerPools plugin.TValue[[]any]
@@ -107517,6 +112051,7 @@ type mqlGcpProjectMemorystoreServiceInstance struct {
 	TokenAuthUsers                 plugin.TValue[[]any]
 	ServerCaMode                   plugin.TValue[string]
 	ServerCaPool                   plugin.TValue[string]
+	CaPool                         plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool]
 	TransitEncryptionMode          plugin.TValue[string]
 	KmsKey                         plugin.TValue[*mqlGcpProjectKmsServiceKeyringCryptokey]
 	EncryptionInfo                 plugin.TValue[any]
@@ -107655,6 +112190,22 @@ func (c *mqlGcpProjectMemorystoreServiceInstance) GetServerCaMode() *plugin.TVal
 
 func (c *mqlGcpProjectMemorystoreServiceInstance) GetServerCaPool() *plugin.TValue[string] {
 	return &c.ServerCaPool
+}
+
+func (c *mqlGcpProjectMemorystoreServiceInstance) GetCaPool() *plugin.TValue[*mqlGcpProjectCertificateAuthorityServiceCaPool] {
+	return plugin.GetOrCompute[*mqlGcpProjectCertificateAuthorityServiceCaPool](&c.CaPool, func() (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.memorystoreService.instance", c.__id, "caPool")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCertificateAuthorityServiceCaPool), nil
+			}
+		}
+
+		return c.caPool()
+	})
 }
 
 func (c *mqlGcpProjectMemorystoreServiceInstance) GetTransitEncryptionMode() *plugin.TValue[string] {

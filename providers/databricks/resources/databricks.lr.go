@@ -35,6 +35,10 @@ const (
 	ResourceDatabricksWarehouse                    string = "databricks.warehouse"
 	ResourceDatabricksCatalog                      string = "databricks.catalog"
 	ResourceDatabricksSchema                       string = "databricks.schema"
+	ResourceDatabricksTable                        string = "databricks.table"
+	ResourceDatabricksTableColumn                  string = "databricks.table.column"
+	ResourceDatabricksSoftwareArtifact             string = "databricks.softwareArtifact"
+	ResourceDatabricksSoftwareArtifactVersion      string = "databricks.softwareArtifact.version"
 	ResourceDatabricksFunction                     string = "databricks.function"
 	ResourceDatabricksGrant                        string = "databricks.grant"
 	ResourceDatabricksStorageCredential            string = "databricks.storageCredential"
@@ -68,12 +72,17 @@ const (
 	ResourceDatabricksCredentialConfiguration      string = "databricks.credentialConfiguration"
 	ResourceDatabricksFederationPolicy             string = "databricks.federationPolicy"
 	ResourceDatabricksAppIntegration               string = "databricks.appIntegration"
+	ResourceDatabricksApp                          string = "databricks.app"
+	ResourceDatabricksAppResource                  string = "databricks.app.resource"
+	ResourceDatabricksAppDeployment                string = "databricks.app.deployment"
+	ResourceDatabricksAppDeploymentScanFinding     string = "databricks.app.deployment.scanFinding"
 	ResourceDatabricksNetworkPolicy                string = "databricks.networkPolicy"
 	ResourceDatabricksWorkspaceAssignment          string = "databricks.workspaceAssignment"
 	ResourceDatabricksAccountConf                  string = "databricks.accountConf"
 	ResourceDatabricksRuleSet                      string = "databricks.ruleSet"
 	ResourceDatabricksRuleSetGrant                 string = "databricks.ruleSet.grant"
 	ResourceDatabricksDomain                       string = "databricks.domain"
+	ResourceDatabricksServerlessCompute            string = "databricks.serverlessCompute"
 	ResourceDatabricksSandbox                      string = "databricks.sandbox"
 )
 
@@ -156,6 +165,22 @@ func init() {
 		"databricks.schema": {
 			Init:   initDatabricksSchema,
 			Create: createDatabricksSchema,
+		},
+		"databricks.table": {
+			Init:   initDatabricksTable,
+			Create: createDatabricksTable,
+		},
+		"databricks.table.column": {
+			// to override args, implement: initDatabricksTableColumn(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatabricksTableColumn,
+		},
+		"databricks.softwareArtifact": {
+			// to override args, implement: initDatabricksSoftwareArtifact(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatabricksSoftwareArtifact,
+		},
+		"databricks.softwareArtifact.version": {
+			// to override args, implement: initDatabricksSoftwareArtifactVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatabricksSoftwareArtifactVersion,
 		},
 		"databricks.function": {
 			// to override args, implement: initDatabricksFunction(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -289,6 +314,22 @@ func init() {
 			// to override args, implement: initDatabricksAppIntegration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDatabricksAppIntegration,
 		},
+		"databricks.app": {
+			// to override args, implement: initDatabricksApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatabricksApp,
+		},
+		"databricks.app.resource": {
+			// to override args, implement: initDatabricksAppResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatabricksAppResource,
+		},
+		"databricks.app.deployment": {
+			// to override args, implement: initDatabricksAppDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatabricksAppDeployment,
+		},
+		"databricks.app.deployment.scanFinding": {
+			// to override args, implement: initDatabricksAppDeploymentScanFinding(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatabricksAppDeploymentScanFinding,
+		},
 		"databricks.networkPolicy": {
 			// to override args, implement: initDatabricksNetworkPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDatabricksNetworkPolicy,
@@ -312,6 +353,10 @@ func init() {
 		"databricks.domain": {
 			// to override args, implement: initDatabricksDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDatabricksDomain,
+		},
+		"databricks.serverlessCompute": {
+			// to override args, implement: initDatabricksServerlessCompute(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createDatabricksServerlessCompute,
 		},
 		"databricks.sandbox": {
 			// to override args, implement: initDatabricksSandbox(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -472,6 +517,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"databricks.sandboxes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricks).GetSandboxes()).ToDataRes(types.Array(types.Resource("databricks.sandbox")))
 	},
+	"databricks.serverlessComputes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricks).GetServerlessComputes()).ToDataRes(types.Array(types.Resource("databricks.serverlessCompute")))
+	},
 	"databricks.customerManagedKeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricks).GetCustomerManagedKeys()).ToDataRes(types.Array(types.Resource("databricks.customerManagedKey")))
 	},
@@ -507,6 +555,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"databricks.appIntegrations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricks).GetAppIntegrations()).ToDataRes(types.Array(types.Resource("databricks.appIntegration")))
+	},
+	"databricks.apps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricks).GetApps()).ToDataRes(types.Array(types.Resource("databricks.app")))
 	},
 	"databricks.networkPolicies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricks).GetNetworkPolicies()).ToDataRes(types.Array(types.Resource("databricks.networkPolicy")))
@@ -1024,6 +1075,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"databricks.catalog.workspaceBindings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksCatalog).GetWorkspaceBindings()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"databricks.catalog.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksCatalog).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"databricks.schema.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksSchema).GetId()).ToDataRes(types.String)
 	},
@@ -1053,6 +1107,126 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"databricks.schema.functions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksSchema).GetFunctions()).ToDataRes(types.Array(types.Resource("databricks.function")))
+	},
+	"databricks.schema.tables": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSchema).GetTables()).ToDataRes(types.Array(types.Resource("databricks.table")))
+	},
+	"databricks.schema.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSchema).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"databricks.schema.softwareArtifacts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSchema).GetSoftwareArtifacts()).ToDataRes(types.Array(types.Resource("databricks.softwareArtifact")))
+	},
+	"databricks.table.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTable).GetName()).ToDataRes(types.String)
+	},
+	"databricks.table.fullName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTable).GetFullName()).ToDataRes(types.String)
+	},
+	"databricks.table.catalogName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTable).GetCatalogName()).ToDataRes(types.String)
+	},
+	"databricks.table.schemaName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTable).GetSchemaName()).ToDataRes(types.String)
+	},
+	"databricks.table.catalog": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTable).GetCatalog()).ToDataRes(types.Resource("databricks.catalog"))
+	},
+	"databricks.table.schema": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTable).GetSchema()).ToDataRes(types.Resource("databricks.schema"))
+	},
+	"databricks.table.owner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTable).GetOwner()).ToDataRes(types.String)
+	},
+	"databricks.table.tableType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTable).GetTableType()).ToDataRes(types.String)
+	},
+	"databricks.table.dataSourceFormat": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTable).GetDataSourceFormat()).ToDataRes(types.String)
+	},
+	"databricks.table.storageLocation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTable).GetStorageLocation()).ToDataRes(types.String)
+	},
+	"databricks.table.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTable).GetComment()).ToDataRes(types.String)
+	},
+	"databricks.table.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTable).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"databricks.table.columns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTable).GetColumns()).ToDataRes(types.Array(types.Resource("databricks.table.column")))
+	},
+	"databricks.table.column.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTableColumn).GetName()).ToDataRes(types.String)
+	},
+	"databricks.table.column.typeName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTableColumn).GetTypeName()).ToDataRes(types.String)
+	},
+	"databricks.table.column.position": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTableColumn).GetPosition()).ToDataRes(types.Int)
+	},
+	"databricks.table.column.nullable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTableColumn).GetNullable()).ToDataRes(types.Bool)
+	},
+	"databricks.table.column.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTableColumn).GetComment()).ToDataRes(types.String)
+	},
+	"databricks.table.column.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTableColumn).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"databricks.table.column.mask": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksTableColumn).GetMask()).ToDataRes(types.Resource("databricks.function"))
+	},
+	"databricks.softwareArtifact.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifact).GetName()).ToDataRes(types.String)
+	},
+	"databricks.softwareArtifact.fullName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifact).GetFullName()).ToDataRes(types.String)
+	},
+	"databricks.softwareArtifact.owner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifact).GetOwner()).ToDataRes(types.String)
+	},
+	"databricks.softwareArtifact.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifact).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"databricks.softwareArtifact.createTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifact).GetCreateTime()).ToDataRes(types.Time)
+	},
+	"databricks.softwareArtifact.updatedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifact).GetUpdatedBy()).ToDataRes(types.String)
+	},
+	"databricks.softwareArtifact.updateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifact).GetUpdateTime()).ToDataRes(types.Time)
+	},
+	"databricks.softwareArtifact.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifact).GetVersions()).ToDataRes(types.Array(types.Resource("databricks.softwareArtifact.version")))
+	},
+	"databricks.softwareArtifact.version.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifactVersion).GetName()).ToDataRes(types.String)
+	},
+	"databricks.softwareArtifact.version.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifactVersion).GetVersion()).ToDataRes(types.String)
+	},
+	"databricks.softwareArtifact.version.digest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifactVersion).GetDigest()).ToDataRes(types.String)
+	},
+	"databricks.softwareArtifact.version.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifactVersion).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"databricks.softwareArtifact.version.imageAccelerationStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifactVersion).GetImageAccelerationStatus()).ToDataRes(types.String)
+	},
+	"databricks.softwareArtifact.version.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifactVersion).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"databricks.softwareArtifact.version.createTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifactVersion).GetCreateTime()).ToDataRes(types.Time)
+	},
+	"databricks.softwareArtifact.version.updatedBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifactVersion).GetUpdatedBy()).ToDataRes(types.String)
+	},
+	"databricks.softwareArtifact.version.updateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksSoftwareArtifactVersion).GetUpdateTime()).ToDataRes(types.Time)
 	},
 	"databricks.function.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksFunction).GetId()).ToDataRes(types.String)
@@ -2044,6 +2218,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"databricks.job.trigger.sqlConditionTriggerMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksJobTrigger).GetSqlConditionTriggerMode()).ToDataRes(types.String)
 	},
+	"databricks.job.trigger.jobCompletionIfStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJobTrigger).GetJobCompletionIfStatus()).ToDataRes(types.String)
+	},
+	"databricks.job.trigger.upstreamJobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJobTrigger).GetUpstreamJobs()).ToDataRes(types.Array(types.Resource("databricks.job")))
+	},
+	"databricks.job.trigger.upstreamWorkspaceIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksJobTrigger).GetUpstreamWorkspaceIds()).ToDataRes(types.Array(types.String))
+	},
 	"databricks.pipeline.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksPipeline).GetId()).ToDataRes(types.String)
 	},
@@ -2392,6 +2575,162 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"databricks.appIntegration.createTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksAppIntegration).GetCreateTime()).ToDataRes(types.String)
 	},
+	"databricks.app.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetId()).ToDataRes(types.String)
+	},
+	"databricks.app.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetName()).ToDataRes(types.String)
+	},
+	"databricks.app.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetDescription()).ToDataRes(types.String)
+	},
+	"databricks.app.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetUrl()).ToDataRes(types.String)
+	},
+	"databricks.app.creator": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetCreator()).ToDataRes(types.String)
+	},
+	"databricks.app.updater": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetUpdater()).ToDataRes(types.String)
+	},
+	"databricks.app.createTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetCreateTime()).ToDataRes(types.Time)
+	},
+	"databricks.app.updateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetUpdateTime()).ToDataRes(types.Time)
+	},
+	"databricks.app.computeSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetComputeSize()).ToDataRes(types.String)
+	},
+	"databricks.app.computeState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetComputeState()).ToDataRes(types.String)
+	},
+	"databricks.app.computeStatusMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetComputeStatusMessage()).ToDataRes(types.String)
+	},
+	"databricks.app.appState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetAppState()).ToDataRes(types.String)
+	},
+	"databricks.app.appStatusMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetAppStatusMessage()).ToDataRes(types.String)
+	},
+	"databricks.app.sourceCodePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetSourceCodePath()).ToDataRes(types.String)
+	},
+	"databricks.app.servicePrincipal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetServicePrincipal()).ToDataRes(types.Resource("databricks.servicePrincipal"))
+	},
+	"databricks.app.forwardUserAccessToken": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetForwardUserAccessToken()).ToDataRes(types.Bool)
+	},
+	"databricks.app.userApiScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetUserApiScopes()).ToDataRes(types.Array(types.String))
+	},
+	"databricks.app.effectiveUserApiScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetEffectiveUserApiScopes()).ToDataRes(types.Array(types.String))
+	},
+	"databricks.app.resources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetResources()).ToDataRes(types.Array(types.Resource("databricks.app.resource")))
+	},
+	"databricks.app.activeDeployment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetActiveDeployment()).ToDataRes(types.Resource("databricks.app.deployment"))
+	},
+	"databricks.app.pendingDeployment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetPendingDeployment()).ToDataRes(types.Resource("databricks.app.deployment"))
+	},
+	"databricks.app.deployments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksApp).GetDeployments()).ToDataRes(types.Array(types.Resource("databricks.app.deployment")))
+	},
+	"databricks.app.resource.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppResource).GetName()).ToDataRes(types.String)
+	},
+	"databricks.app.resource.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppResource).GetDescription()).ToDataRes(types.String)
+	},
+	"databricks.app.resource.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppResource).GetType()).ToDataRes(types.String)
+	},
+	"databricks.app.resource.permission": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppResource).GetPermission()).ToDataRes(types.String)
+	},
+	"databricks.app.resource.secretScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppResource).GetSecretScope()).ToDataRes(types.Resource("databricks.secretScope"))
+	},
+	"databricks.app.resource.secretKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppResource).GetSecretKey()).ToDataRes(types.String)
+	},
+	"databricks.app.resource.warehouse": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppResource).GetWarehouse()).ToDataRes(types.Resource("databricks.warehouse"))
+	},
+	"databricks.app.resource.servingEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppResource).GetServingEndpoint()).ToDataRes(types.Resource("databricks.servingEndpoint"))
+	},
+	"databricks.app.resource.job": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppResource).GetJob()).ToDataRes(types.Resource("databricks.job"))
+	},
+	"databricks.app.resource.app": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppResource).GetApp()).ToDataRes(types.Resource("databricks.app"))
+	},
+	"databricks.app.deployment.deploymentId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeployment).GetDeploymentId()).ToDataRes(types.String)
+	},
+	"databricks.app.deployment.mode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeployment).GetMode()).ToDataRes(types.String)
+	},
+	"databricks.app.deployment.sourceCodePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeployment).GetSourceCodePath()).ToDataRes(types.String)
+	},
+	"databricks.app.deployment.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeployment).GetState()).ToDataRes(types.String)
+	},
+	"databricks.app.deployment.statusMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeployment).GetStatusMessage()).ToDataRes(types.String)
+	},
+	"databricks.app.deployment.creator": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeployment).GetCreator()).ToDataRes(types.String)
+	},
+	"databricks.app.deployment.createTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeployment).GetCreateTime()).ToDataRes(types.Time)
+	},
+	"databricks.app.deployment.updateTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeployment).GetUpdateTime()).ToDataRes(types.Time)
+	},
+	"databricks.app.deployment.scanStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeployment).GetScanStatus()).ToDataRes(types.String)
+	},
+	"databricks.app.deployment.scanOmittedFindingsCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeployment).GetScanOmittedFindingsCount()).ToDataRes(types.Int)
+	},
+	"databricks.app.deployment.scanOmittedCountIsLowerBound": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeployment).GetScanOmittedCountIsLowerBound()).ToDataRes(types.Bool)
+	},
+	"databricks.app.deployment.scanFindings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeployment).GetScanFindings()).ToDataRes(types.Array(types.Resource("databricks.app.deployment.scanFinding")))
+	},
+	"databricks.app.deployment.scanFinding.findingId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeploymentScanFinding).GetFindingId()).ToDataRes(types.String)
+	},
+	"databricks.app.deployment.scanFinding.ruleId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeploymentScanFinding).GetRuleId()).ToDataRes(types.String)
+	},
+	"databricks.app.deployment.scanFinding.scannerType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeploymentScanFinding).GetScannerType()).ToDataRes(types.String)
+	},
+	"databricks.app.deployment.scanFinding.severity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeploymentScanFinding).GetSeverity()).ToDataRes(types.String)
+	},
+	"databricks.app.deployment.scanFinding.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeploymentScanFinding).GetStatus()).ToDataRes(types.String)
+	},
+	"databricks.app.deployment.scanFinding.filePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeploymentScanFinding).GetFilePath()).ToDataRes(types.String)
+	},
+	"databricks.app.deployment.scanFinding.line": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeploymentScanFinding).GetLine()).ToDataRes(types.Int)
+	},
+	"databricks.app.deployment.scanFinding.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksAppDeploymentScanFinding).GetMessage()).ToDataRes(types.String)
+	},
 	"databricks.networkPolicy.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksNetworkPolicy).GetId()).ToDataRes(types.String)
 	},
@@ -2511,6 +2850,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"databricks.domain.updateTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksDomain).GetUpdateTime()).ToDataRes(types.Time)
+	},
+	"databricks.serverlessCompute.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksServerlessCompute).GetId()).ToDataRes(types.String)
+	},
+	"databricks.serverlessCompute.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksServerlessCompute).GetName()).ToDataRes(types.String)
+	},
+	"databricks.serverlessCompute.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksServerlessCompute).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"databricks.serverlessCompute.canManage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksServerlessCompute).GetCanManage()).ToDataRes(types.Bool)
+	},
+	"databricks.serverlessCompute.canUse": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksServerlessCompute).GetCanUse()).ToDataRes(types.Bool)
+	},
+	"databricks.serverlessCompute.createTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksServerlessCompute).GetCreateTime()).ToDataRes(types.Time)
 	},
 	"databricks.sandbox.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksSandbox).GetName()).ToDataRes(types.String)
@@ -2658,6 +3015,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatabricks).Sandboxes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"databricks.serverlessComputes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricks).ServerlessComputes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"databricks.customerManagedKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricks).CustomerManagedKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2704,6 +3065,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"databricks.appIntegrations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricks).AppIntegrations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"databricks.apps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricks).Apps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"databricks.networkPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3462,6 +3827,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatabricksCatalog).WorkspaceBindings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"databricks.catalog.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksCatalog).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"databricks.schema.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksSchema).__id, ok = v.Value.(string)
 		return
@@ -3504,6 +3873,182 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"databricks.schema.functions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksSchema).Functions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"databricks.schema.tables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSchema).Tables, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"databricks.schema.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSchema).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"databricks.schema.softwareArtifacts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSchema).SoftwareArtifacts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"databricks.table.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTable).__id, ok = v.Value.(string)
+		return
+	},
+	"databricks.table.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTable).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.table.fullName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTable).FullName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.table.catalogName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTable).CatalogName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.table.schemaName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTable).SchemaName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.table.catalog": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTable).Catalog, ok = plugin.RawToTValue[*mqlDatabricksCatalog](v.Value, v.Error)
+		return
+	},
+	"databricks.table.schema": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTable).Schema, ok = plugin.RawToTValue[*mqlDatabricksSchema](v.Value, v.Error)
+		return
+	},
+	"databricks.table.owner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTable).Owner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.table.tableType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTable).TableType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.table.dataSourceFormat": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTable).DataSourceFormat, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.table.storageLocation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTable).StorageLocation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.table.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTable).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.table.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTable).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"databricks.table.columns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTable).Columns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"databricks.table.column.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTableColumn).__id, ok = v.Value.(string)
+		return
+	},
+	"databricks.table.column.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTableColumn).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.table.column.typeName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTableColumn).TypeName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.table.column.position": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTableColumn).Position, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"databricks.table.column.nullable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTableColumn).Nullable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"databricks.table.column.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTableColumn).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.table.column.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTableColumn).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"databricks.table.column.mask": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksTableColumn).Mask, ok = plugin.RawToTValue[*mqlDatabricksFunction](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifact).__id, ok = v.Value.(string)
+		return
+	},
+	"databricks.softwareArtifact.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifact).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.fullName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifact).FullName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.owner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifact).Owner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifact).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifact).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.updatedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifact).UpdatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.updateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifact).UpdateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifact).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.version.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifactVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"databricks.softwareArtifact.version.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifactVersion).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.version.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifactVersion).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.version.digest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifactVersion).Digest, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.version.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifactVersion).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.version.imageAccelerationStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifactVersion).ImageAccelerationStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.version.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifactVersion).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.version.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifactVersion).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.version.updatedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifactVersion).UpdatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.softwareArtifact.version.updateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksSoftwareArtifactVersion).UpdateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"databricks.function.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4918,6 +5463,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatabricksJobTrigger).SqlConditionTriggerMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"databricks.job.trigger.jobCompletionIfStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJobTrigger).JobCompletionIfStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.job.trigger.upstreamJobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJobTrigger).UpstreamJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"databricks.job.trigger.upstreamWorkspaceIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksJobTrigger).UpstreamWorkspaceIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"databricks.pipeline.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksPipeline).__id, ok = v.Value.(string)
 		return
@@ -5422,6 +5979,230 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatabricksAppIntegration).CreateTime, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"databricks.app.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).__id, ok = v.Value.(string)
+		return
+	},
+	"databricks.app.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.creator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).Creator, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.updater": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).Updater, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"databricks.app.updateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).UpdateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"databricks.app.computeSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).ComputeSize, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.computeState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).ComputeState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.computeStatusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).ComputeStatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.appState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).AppState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.appStatusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).AppStatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.sourceCodePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).SourceCodePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.servicePrincipal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).ServicePrincipal, ok = plugin.RawToTValue[*mqlDatabricksServicePrincipal](v.Value, v.Error)
+		return
+	},
+	"databricks.app.forwardUserAccessToken": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).ForwardUserAccessToken, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"databricks.app.userApiScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).UserApiScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"databricks.app.effectiveUserApiScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).EffectiveUserApiScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"databricks.app.resources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).Resources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"databricks.app.activeDeployment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).ActiveDeployment, ok = plugin.RawToTValue[*mqlDatabricksAppDeployment](v.Value, v.Error)
+		return
+	},
+	"databricks.app.pendingDeployment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).PendingDeployment, ok = plugin.RawToTValue[*mqlDatabricksAppDeployment](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksApp).Deployments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"databricks.app.resource.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppResource).__id, ok = v.Value.(string)
+		return
+	},
+	"databricks.app.resource.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppResource).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.resource.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppResource).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.resource.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppResource).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.resource.permission": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppResource).Permission, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.resource.secretScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppResource).SecretScope, ok = plugin.RawToTValue[*mqlDatabricksSecretScope](v.Value, v.Error)
+		return
+	},
+	"databricks.app.resource.secretKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppResource).SecretKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.resource.warehouse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppResource).Warehouse, ok = plugin.RawToTValue[*mqlDatabricksWarehouse](v.Value, v.Error)
+		return
+	},
+	"databricks.app.resource.servingEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppResource).ServingEndpoint, ok = plugin.RawToTValue[*mqlDatabricksServingEndpoint](v.Value, v.Error)
+		return
+	},
+	"databricks.app.resource.job": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppResource).Job, ok = plugin.RawToTValue[*mqlDatabricksJob](v.Value, v.Error)
+		return
+	},
+	"databricks.app.resource.app": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppResource).App, ok = plugin.RawToTValue[*mqlDatabricksApp](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeployment).__id, ok = v.Value.(string)
+		return
+	},
+	"databricks.app.deployment.deploymentId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeployment).DeploymentId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.mode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeployment).Mode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.sourceCodePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeployment).SourceCodePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeployment).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.statusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeployment).StatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.creator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeployment).Creator, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeployment).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.updateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeployment).UpdateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.scanStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeployment).ScanStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.scanOmittedFindingsCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeployment).ScanOmittedFindingsCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.scanOmittedCountIsLowerBound": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeployment).ScanOmittedCountIsLowerBound, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.scanFindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeployment).ScanFindings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.scanFinding.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeploymentScanFinding).__id, ok = v.Value.(string)
+		return
+	},
+	"databricks.app.deployment.scanFinding.findingId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeploymentScanFinding).FindingId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.scanFinding.ruleId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeploymentScanFinding).RuleId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.scanFinding.scannerType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeploymentScanFinding).ScannerType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.scanFinding.severity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeploymentScanFinding).Severity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.scanFinding.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeploymentScanFinding).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.scanFinding.filePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeploymentScanFinding).FilePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.scanFinding.line": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeploymentScanFinding).Line, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"databricks.app.deployment.scanFinding.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksAppDeploymentScanFinding).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"databricks.networkPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksNetworkPolicy).__id, ok = v.Value.(string)
 		return
@@ -5606,6 +6387,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlDatabricksDomain).UpdateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"databricks.serverlessCompute.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksServerlessCompute).__id, ok = v.Value.(string)
+		return
+	},
+	"databricks.serverlessCompute.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksServerlessCompute).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.serverlessCompute.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksServerlessCompute).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"databricks.serverlessCompute.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksServerlessCompute).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"databricks.serverlessCompute.canManage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksServerlessCompute).CanManage, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"databricks.serverlessCompute.canUse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksServerlessCompute).CanUse, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"databricks.serverlessCompute.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksServerlessCompute).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"databricks.sandbox.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksSandbox).__id, ok = v.Value.(string)
 		return
@@ -5691,6 +6500,7 @@ type mqlDatabricks struct {
 	RegisteredModels          plugin.TValue[[]any]
 	Domains                   plugin.TValue[[]any]
 	Sandboxes                 plugin.TValue[[]any]
+	ServerlessComputes        plugin.TValue[[]any]
 	CustomerManagedKeys       plugin.TValue[[]any]
 	Jobs                      plugin.TValue[[]any]
 	Pipelines                 plugin.TValue[[]any]
@@ -5703,6 +6513,7 @@ type mqlDatabricks struct {
 	CredentialConfigurations  plugin.TValue[[]any]
 	FederationPolicies        plugin.TValue[[]any]
 	AppIntegrations           plugin.TValue[[]any]
+	Apps                      plugin.TValue[[]any]
 	NetworkPolicies           plugin.TValue[[]any]
 	TokenPermissions          plugin.TValue[[]any]
 	AccountSettings           plugin.TValue[*mqlDatabricksAccountConf]
@@ -6194,6 +7005,22 @@ func (c *mqlDatabricks) GetSandboxes() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlDatabricks) GetServerlessComputes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServerlessComputes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks", c.__id, "serverlessComputes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serverlessComputes()
+	})
+}
+
 func (c *mqlDatabricks) GetCustomerManagedKeys() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.CustomerManagedKeys, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -6383,6 +7210,22 @@ func (c *mqlDatabricks) GetAppIntegrations() *plugin.TValue[[]any] {
 		}
 
 		return c.appIntegrations()
+	})
+}
+
+func (c *mqlDatabricks) GetApps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Apps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks", c.__id, "apps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.apps()
 	})
 }
 
@@ -8127,6 +8970,7 @@ type mqlDatabricksCatalog struct {
 	Schemas           plugin.TValue[[]any]
 	Grants            plugin.TValue[[]any]
 	WorkspaceBindings plugin.TValue[map[string]any]
+	Tags              plugin.TValue[map[string]any]
 }
 
 // createDatabricksCatalog creates a new instance of this resource
@@ -8227,21 +9071,30 @@ func (c *mqlDatabricksCatalog) GetWorkspaceBindings() *plugin.TValue[map[string]
 	})
 }
 
+func (c *mqlDatabricksCatalog) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
 // mqlDatabricksSchema for the databricks.schema resource
 type mqlDatabricksSchema struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlDatabricksSchemaInternal it will be used here
-	Id          plugin.TValue[string]
-	Name        plugin.TValue[string]
-	FullName    plugin.TValue[string]
-	CatalogName plugin.TValue[string]
-	Catalog     plugin.TValue[*mqlDatabricksCatalog]
-	Owner       plugin.TValue[string]
-	Comment     plugin.TValue[string]
-	Grants      plugin.TValue[[]any]
-	Volumes     plugin.TValue[[]any]
-	Functions   plugin.TValue[[]any]
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	FullName          plugin.TValue[string]
+	CatalogName       plugin.TValue[string]
+	Catalog           plugin.TValue[*mqlDatabricksCatalog]
+	Owner             plugin.TValue[string]
+	Comment           plugin.TValue[string]
+	Grants            plugin.TValue[[]any]
+	Volumes           plugin.TValue[[]any]
+	Functions         plugin.TValue[[]any]
+	Tables            plugin.TValue[[]any]
+	Tags              plugin.TValue[map[string]any]
+	SoftwareArtifacts plugin.TValue[[]any]
 }
 
 // createDatabricksSchema creates a new instance of this resource
@@ -8362,6 +9215,449 @@ func (c *mqlDatabricksSchema) GetFunctions() *plugin.TValue[[]any] {
 
 		return c.functions()
 	})
+}
+
+func (c *mqlDatabricksSchema) GetTables() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tables, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.schema", c.__id, "tables")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tables()
+	})
+}
+
+func (c *mqlDatabricksSchema) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+func (c *mqlDatabricksSchema) GetSoftwareArtifacts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SoftwareArtifacts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.schema", c.__id, "softwareArtifacts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.softwareArtifacts()
+	})
+}
+
+// mqlDatabricksTable for the databricks.table resource
+type mqlDatabricksTable struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDatabricksTableInternal
+	Name             plugin.TValue[string]
+	FullName         plugin.TValue[string]
+	CatalogName      plugin.TValue[string]
+	SchemaName       plugin.TValue[string]
+	Catalog          plugin.TValue[*mqlDatabricksCatalog]
+	Schema           plugin.TValue[*mqlDatabricksSchema]
+	Owner            plugin.TValue[string]
+	TableType        plugin.TValue[string]
+	DataSourceFormat plugin.TValue[string]
+	StorageLocation  plugin.TValue[string]
+	Comment          plugin.TValue[string]
+	Tags             plugin.TValue[map[string]any]
+	Columns          plugin.TValue[[]any]
+}
+
+// createDatabricksTable creates a new instance of this resource
+func createDatabricksTable(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatabricksTable{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("databricks.table", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatabricksTable) MqlName() string {
+	return "databricks.table"
+}
+
+func (c *mqlDatabricksTable) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatabricksTable) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDatabricksTable) GetFullName() *plugin.TValue[string] {
+	return &c.FullName
+}
+
+func (c *mqlDatabricksTable) GetCatalogName() *plugin.TValue[string] {
+	return &c.CatalogName
+}
+
+func (c *mqlDatabricksTable) GetSchemaName() *plugin.TValue[string] {
+	return &c.SchemaName
+}
+
+func (c *mqlDatabricksTable) GetCatalog() *plugin.TValue[*mqlDatabricksCatalog] {
+	return plugin.GetOrCompute[*mqlDatabricksCatalog](&c.Catalog, func() (*mqlDatabricksCatalog, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.table", c.__id, "catalog")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksCatalog), nil
+			}
+		}
+
+		return c.catalog()
+	})
+}
+
+func (c *mqlDatabricksTable) GetSchema() *plugin.TValue[*mqlDatabricksSchema] {
+	return plugin.GetOrCompute[*mqlDatabricksSchema](&c.Schema, func() (*mqlDatabricksSchema, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.table", c.__id, "schema")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksSchema), nil
+			}
+		}
+
+		return c.schema()
+	})
+}
+
+func (c *mqlDatabricksTable) GetOwner() *plugin.TValue[string] {
+	return &c.Owner
+}
+
+func (c *mqlDatabricksTable) GetTableType() *plugin.TValue[string] {
+	return &c.TableType
+}
+
+func (c *mqlDatabricksTable) GetDataSourceFormat() *plugin.TValue[string] {
+	return &c.DataSourceFormat
+}
+
+func (c *mqlDatabricksTable) GetStorageLocation() *plugin.TValue[string] {
+	return &c.StorageLocation
+}
+
+func (c *mqlDatabricksTable) GetComment() *plugin.TValue[string] {
+	return &c.Comment
+}
+
+func (c *mqlDatabricksTable) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+func (c *mqlDatabricksTable) GetColumns() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Columns, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.table", c.__id, "columns")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.columns()
+	})
+}
+
+// mqlDatabricksTableColumn for the databricks.table.column resource
+type mqlDatabricksTableColumn struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDatabricksTableColumnInternal
+	Name     plugin.TValue[string]
+	TypeName plugin.TValue[string]
+	Position plugin.TValue[int64]
+	Nullable plugin.TValue[bool]
+	Comment  plugin.TValue[string]
+	Tags     plugin.TValue[map[string]any]
+	Mask     plugin.TValue[*mqlDatabricksFunction]
+}
+
+// createDatabricksTableColumn creates a new instance of this resource
+func createDatabricksTableColumn(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatabricksTableColumn{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("databricks.table.column", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatabricksTableColumn) MqlName() string {
+	return "databricks.table.column"
+}
+
+func (c *mqlDatabricksTableColumn) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatabricksTableColumn) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDatabricksTableColumn) GetTypeName() *plugin.TValue[string] {
+	return &c.TypeName
+}
+
+func (c *mqlDatabricksTableColumn) GetPosition() *plugin.TValue[int64] {
+	return &c.Position
+}
+
+func (c *mqlDatabricksTableColumn) GetNullable() *plugin.TValue[bool] {
+	return &c.Nullable
+}
+
+func (c *mqlDatabricksTableColumn) GetComment() *plugin.TValue[string] {
+	return &c.Comment
+}
+
+func (c *mqlDatabricksTableColumn) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+func (c *mqlDatabricksTableColumn) GetMask() *plugin.TValue[*mqlDatabricksFunction] {
+	return plugin.GetOrCompute[*mqlDatabricksFunction](&c.Mask, func() (*mqlDatabricksFunction, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.table.column", c.__id, "mask")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksFunction), nil
+			}
+		}
+
+		return c.mask()
+	})
+}
+
+// mqlDatabricksSoftwareArtifact for the databricks.softwareArtifact resource
+type mqlDatabricksSoftwareArtifact struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDatabricksSoftwareArtifactInternal it will be used here
+	Name       plugin.TValue[string]
+	FullName   plugin.TValue[string]
+	Owner      plugin.TValue[string]
+	CreatedBy  plugin.TValue[string]
+	CreateTime plugin.TValue[*time.Time]
+	UpdatedBy  plugin.TValue[string]
+	UpdateTime plugin.TValue[*time.Time]
+	Versions   plugin.TValue[[]any]
+}
+
+// createDatabricksSoftwareArtifact creates a new instance of this resource
+func createDatabricksSoftwareArtifact(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatabricksSoftwareArtifact{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("databricks.softwareArtifact", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatabricksSoftwareArtifact) MqlName() string {
+	return "databricks.softwareArtifact"
+}
+
+func (c *mqlDatabricksSoftwareArtifact) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatabricksSoftwareArtifact) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDatabricksSoftwareArtifact) GetFullName() *plugin.TValue[string] {
+	return &c.FullName
+}
+
+func (c *mqlDatabricksSoftwareArtifact) GetOwner() *plugin.TValue[string] {
+	return &c.Owner
+}
+
+func (c *mqlDatabricksSoftwareArtifact) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlDatabricksSoftwareArtifact) GetCreateTime() *plugin.TValue[*time.Time] {
+	return &c.CreateTime
+}
+
+func (c *mqlDatabricksSoftwareArtifact) GetUpdatedBy() *plugin.TValue[string] {
+	return &c.UpdatedBy
+}
+
+func (c *mqlDatabricksSoftwareArtifact) GetUpdateTime() *plugin.TValue[*time.Time] {
+	return &c.UpdateTime
+}
+
+func (c *mqlDatabricksSoftwareArtifact) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.softwareArtifact", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
+// mqlDatabricksSoftwareArtifactVersion for the databricks.softwareArtifact.version resource
+type mqlDatabricksSoftwareArtifactVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDatabricksSoftwareArtifactVersionInternal it will be used here
+	Name                    plugin.TValue[string]
+	Version                 plugin.TValue[string]
+	Digest                  plugin.TValue[string]
+	Tags                    plugin.TValue[[]any]
+	ImageAccelerationStatus plugin.TValue[string]
+	CreatedBy               plugin.TValue[string]
+	CreateTime              plugin.TValue[*time.Time]
+	UpdatedBy               plugin.TValue[string]
+	UpdateTime              plugin.TValue[*time.Time]
+}
+
+// createDatabricksSoftwareArtifactVersion creates a new instance of this resource
+func createDatabricksSoftwareArtifactVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatabricksSoftwareArtifactVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("databricks.softwareArtifact.version", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatabricksSoftwareArtifactVersion) MqlName() string {
+	return "databricks.softwareArtifact.version"
+}
+
+func (c *mqlDatabricksSoftwareArtifactVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatabricksSoftwareArtifactVersion) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDatabricksSoftwareArtifactVersion) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlDatabricksSoftwareArtifactVersion) GetDigest() *plugin.TValue[string] {
+	return &c.Digest
+}
+
+func (c *mqlDatabricksSoftwareArtifactVersion) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlDatabricksSoftwareArtifactVersion) GetImageAccelerationStatus() *plugin.TValue[string] {
+	return &c.ImageAccelerationStatus
+}
+
+func (c *mqlDatabricksSoftwareArtifactVersion) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlDatabricksSoftwareArtifactVersion) GetCreateTime() *plugin.TValue[*time.Time] {
+	return &c.CreateTime
+}
+
+func (c *mqlDatabricksSoftwareArtifactVersion) GetUpdatedBy() *plugin.TValue[string] {
+	return &c.UpdatedBy
+}
+
+func (c *mqlDatabricksSoftwareArtifactVersion) GetUpdateTime() *plugin.TValue[*time.Time] {
+	return &c.UpdateTime
 }
 
 // mqlDatabricksFunction for the databricks.function resource
@@ -11128,7 +12424,7 @@ func (c *mqlDatabricksJobTask) GetPipeline() *plugin.TValue[*mqlDatabricksPipeli
 type mqlDatabricksJobTrigger struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlDatabricksJobTriggerInternal it will be used here
+	mqlDatabricksJobTriggerInternal
 	TriggerType                   plugin.TValue[string]
 	PauseStatus                   plugin.TValue[string]
 	CronExpression                plugin.TValue[string]
@@ -11147,6 +12443,9 @@ type mqlDatabricksJobTrigger struct {
 	SqlConditionQueryId           plugin.TValue[string]
 	SqlConditionWarehouseId       plugin.TValue[string]
 	SqlConditionTriggerMode       plugin.TValue[string]
+	JobCompletionIfStatus         plugin.TValue[string]
+	UpstreamJobs                  plugin.TValue[[]any]
+	UpstreamWorkspaceIds          plugin.TValue[[]any]
 }
 
 // createDatabricksJobTrigger creates a new instance of this resource
@@ -11251,6 +12550,30 @@ func (c *mqlDatabricksJobTrigger) GetSqlConditionWarehouseId() *plugin.TValue[st
 
 func (c *mqlDatabricksJobTrigger) GetSqlConditionTriggerMode() *plugin.TValue[string] {
 	return &c.SqlConditionTriggerMode
+}
+
+func (c *mqlDatabricksJobTrigger) GetJobCompletionIfStatus() *plugin.TValue[string] {
+	return &c.JobCompletionIfStatus
+}
+
+func (c *mqlDatabricksJobTrigger) GetUpstreamJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UpstreamJobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.job.trigger", c.__id, "upstreamJobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.upstreamJobs()
+	})
+}
+
+func (c *mqlDatabricksJobTrigger) GetUpstreamWorkspaceIds() *plugin.TValue[[]any] {
+	return &c.UpstreamWorkspaceIds
 }
 
 // mqlDatabricksPipeline for the databricks.pipeline resource
@@ -12335,6 +13658,554 @@ func (c *mqlDatabricksAppIntegration) GetCreateTime() *plugin.TValue[string] {
 	return &c.CreateTime
 }
 
+// mqlDatabricksApp for the databricks.app resource
+type mqlDatabricksApp struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDatabricksAppInternal
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Description            plugin.TValue[string]
+	Url                    plugin.TValue[string]
+	Creator                plugin.TValue[string]
+	Updater                plugin.TValue[string]
+	CreateTime             plugin.TValue[*time.Time]
+	UpdateTime             plugin.TValue[*time.Time]
+	ComputeSize            plugin.TValue[string]
+	ComputeState           plugin.TValue[string]
+	ComputeStatusMessage   plugin.TValue[string]
+	AppState               plugin.TValue[string]
+	AppStatusMessage       plugin.TValue[string]
+	SourceCodePath         plugin.TValue[string]
+	ServicePrincipal       plugin.TValue[*mqlDatabricksServicePrincipal]
+	ForwardUserAccessToken plugin.TValue[bool]
+	UserApiScopes          plugin.TValue[[]any]
+	EffectiveUserApiScopes plugin.TValue[[]any]
+	Resources              plugin.TValue[[]any]
+	ActiveDeployment       plugin.TValue[*mqlDatabricksAppDeployment]
+	PendingDeployment      plugin.TValue[*mqlDatabricksAppDeployment]
+	Deployments            plugin.TValue[[]any]
+}
+
+// createDatabricksApp creates a new instance of this resource
+func createDatabricksApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatabricksApp{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("databricks.app", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatabricksApp) MqlName() string {
+	return "databricks.app"
+}
+
+func (c *mqlDatabricksApp) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatabricksApp) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDatabricksApp) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDatabricksApp) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlDatabricksApp) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlDatabricksApp) GetCreator() *plugin.TValue[string] {
+	return &c.Creator
+}
+
+func (c *mqlDatabricksApp) GetUpdater() *plugin.TValue[string] {
+	return &c.Updater
+}
+
+func (c *mqlDatabricksApp) GetCreateTime() *plugin.TValue[*time.Time] {
+	return &c.CreateTime
+}
+
+func (c *mqlDatabricksApp) GetUpdateTime() *plugin.TValue[*time.Time] {
+	return &c.UpdateTime
+}
+
+func (c *mqlDatabricksApp) GetComputeSize() *plugin.TValue[string] {
+	return &c.ComputeSize
+}
+
+func (c *mqlDatabricksApp) GetComputeState() *plugin.TValue[string] {
+	return &c.ComputeState
+}
+
+func (c *mqlDatabricksApp) GetComputeStatusMessage() *plugin.TValue[string] {
+	return &c.ComputeStatusMessage
+}
+
+func (c *mqlDatabricksApp) GetAppState() *plugin.TValue[string] {
+	return &c.AppState
+}
+
+func (c *mqlDatabricksApp) GetAppStatusMessage() *plugin.TValue[string] {
+	return &c.AppStatusMessage
+}
+
+func (c *mqlDatabricksApp) GetSourceCodePath() *plugin.TValue[string] {
+	return &c.SourceCodePath
+}
+
+func (c *mqlDatabricksApp) GetServicePrincipal() *plugin.TValue[*mqlDatabricksServicePrincipal] {
+	return plugin.GetOrCompute[*mqlDatabricksServicePrincipal](&c.ServicePrincipal, func() (*mqlDatabricksServicePrincipal, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.app", c.__id, "servicePrincipal")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksServicePrincipal), nil
+			}
+		}
+
+		return c.servicePrincipal()
+	})
+}
+
+func (c *mqlDatabricksApp) GetForwardUserAccessToken() *plugin.TValue[bool] {
+	return &c.ForwardUserAccessToken
+}
+
+func (c *mqlDatabricksApp) GetUserApiScopes() *plugin.TValue[[]any] {
+	return &c.UserApiScopes
+}
+
+func (c *mqlDatabricksApp) GetEffectiveUserApiScopes() *plugin.TValue[[]any] {
+	return &c.EffectiveUserApiScopes
+}
+
+func (c *mqlDatabricksApp) GetResources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Resources, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.app", c.__id, "resources")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.resources()
+	})
+}
+
+func (c *mqlDatabricksApp) GetActiveDeployment() *plugin.TValue[*mqlDatabricksAppDeployment] {
+	return plugin.GetOrCompute[*mqlDatabricksAppDeployment](&c.ActiveDeployment, func() (*mqlDatabricksAppDeployment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.app", c.__id, "activeDeployment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksAppDeployment), nil
+			}
+		}
+
+		return c.activeDeployment()
+	})
+}
+
+func (c *mqlDatabricksApp) GetPendingDeployment() *plugin.TValue[*mqlDatabricksAppDeployment] {
+	return plugin.GetOrCompute[*mqlDatabricksAppDeployment](&c.PendingDeployment, func() (*mqlDatabricksAppDeployment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.app", c.__id, "pendingDeployment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksAppDeployment), nil
+			}
+		}
+
+		return c.pendingDeployment()
+	})
+}
+
+func (c *mqlDatabricksApp) GetDeployments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Deployments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.app", c.__id, "deployments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.deployments()
+	})
+}
+
+// mqlDatabricksAppResource for the databricks.app.resource resource
+type mqlDatabricksAppResource struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDatabricksAppResourceInternal
+	Name            plugin.TValue[string]
+	Description     plugin.TValue[string]
+	Type            plugin.TValue[string]
+	Permission      plugin.TValue[string]
+	SecretScope     plugin.TValue[*mqlDatabricksSecretScope]
+	SecretKey       plugin.TValue[string]
+	Warehouse       plugin.TValue[*mqlDatabricksWarehouse]
+	ServingEndpoint plugin.TValue[*mqlDatabricksServingEndpoint]
+	Job             plugin.TValue[*mqlDatabricksJob]
+	App             plugin.TValue[*mqlDatabricksApp]
+}
+
+// createDatabricksAppResource creates a new instance of this resource
+func createDatabricksAppResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatabricksAppResource{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("databricks.app.resource", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatabricksAppResource) MqlName() string {
+	return "databricks.app.resource"
+}
+
+func (c *mqlDatabricksAppResource) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatabricksAppResource) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDatabricksAppResource) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlDatabricksAppResource) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlDatabricksAppResource) GetPermission() *plugin.TValue[string] {
+	return &c.Permission
+}
+
+func (c *mqlDatabricksAppResource) GetSecretScope() *plugin.TValue[*mqlDatabricksSecretScope] {
+	return plugin.GetOrCompute[*mqlDatabricksSecretScope](&c.SecretScope, func() (*mqlDatabricksSecretScope, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.app.resource", c.__id, "secretScope")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksSecretScope), nil
+			}
+		}
+
+		return c.secretScope()
+	})
+}
+
+func (c *mqlDatabricksAppResource) GetSecretKey() *plugin.TValue[string] {
+	return &c.SecretKey
+}
+
+func (c *mqlDatabricksAppResource) GetWarehouse() *plugin.TValue[*mqlDatabricksWarehouse] {
+	return plugin.GetOrCompute[*mqlDatabricksWarehouse](&c.Warehouse, func() (*mqlDatabricksWarehouse, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.app.resource", c.__id, "warehouse")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksWarehouse), nil
+			}
+		}
+
+		return c.warehouse()
+	})
+}
+
+func (c *mqlDatabricksAppResource) GetServingEndpoint() *plugin.TValue[*mqlDatabricksServingEndpoint] {
+	return plugin.GetOrCompute[*mqlDatabricksServingEndpoint](&c.ServingEndpoint, func() (*mqlDatabricksServingEndpoint, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.app.resource", c.__id, "servingEndpoint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksServingEndpoint), nil
+			}
+		}
+
+		return c.servingEndpoint()
+	})
+}
+
+func (c *mqlDatabricksAppResource) GetJob() *plugin.TValue[*mqlDatabricksJob] {
+	return plugin.GetOrCompute[*mqlDatabricksJob](&c.Job, func() (*mqlDatabricksJob, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.app.resource", c.__id, "job")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksJob), nil
+			}
+		}
+
+		return c.job()
+	})
+}
+
+func (c *mqlDatabricksAppResource) GetApp() *plugin.TValue[*mqlDatabricksApp] {
+	return plugin.GetOrCompute[*mqlDatabricksApp](&c.App, func() (*mqlDatabricksApp, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.app.resource", c.__id, "app")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlDatabricksApp), nil
+			}
+		}
+
+		return c.app()
+	})
+}
+
+// mqlDatabricksAppDeployment for the databricks.app.deployment resource
+type mqlDatabricksAppDeployment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlDatabricksAppDeploymentInternal
+	DeploymentId                 plugin.TValue[string]
+	Mode                         plugin.TValue[string]
+	SourceCodePath               plugin.TValue[string]
+	State                        plugin.TValue[string]
+	StatusMessage                plugin.TValue[string]
+	Creator                      plugin.TValue[string]
+	CreateTime                   plugin.TValue[*time.Time]
+	UpdateTime                   plugin.TValue[*time.Time]
+	ScanStatus                   plugin.TValue[string]
+	ScanOmittedFindingsCount     plugin.TValue[int64]
+	ScanOmittedCountIsLowerBound plugin.TValue[bool]
+	ScanFindings                 plugin.TValue[[]any]
+}
+
+// createDatabricksAppDeployment creates a new instance of this resource
+func createDatabricksAppDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatabricksAppDeployment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("databricks.app.deployment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatabricksAppDeployment) MqlName() string {
+	return "databricks.app.deployment"
+}
+
+func (c *mqlDatabricksAppDeployment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatabricksAppDeployment) GetDeploymentId() *plugin.TValue[string] {
+	return &c.DeploymentId
+}
+
+func (c *mqlDatabricksAppDeployment) GetMode() *plugin.TValue[string] {
+	return &c.Mode
+}
+
+func (c *mqlDatabricksAppDeployment) GetSourceCodePath() *plugin.TValue[string] {
+	return &c.SourceCodePath
+}
+
+func (c *mqlDatabricksAppDeployment) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlDatabricksAppDeployment) GetStatusMessage() *plugin.TValue[string] {
+	return &c.StatusMessage
+}
+
+func (c *mqlDatabricksAppDeployment) GetCreator() *plugin.TValue[string] {
+	return &c.Creator
+}
+
+func (c *mqlDatabricksAppDeployment) GetCreateTime() *plugin.TValue[*time.Time] {
+	return &c.CreateTime
+}
+
+func (c *mqlDatabricksAppDeployment) GetUpdateTime() *plugin.TValue[*time.Time] {
+	return &c.UpdateTime
+}
+
+func (c *mqlDatabricksAppDeployment) GetScanStatus() *plugin.TValue[string] {
+	return &c.ScanStatus
+}
+
+func (c *mqlDatabricksAppDeployment) GetScanOmittedFindingsCount() *plugin.TValue[int64] {
+	return &c.ScanOmittedFindingsCount
+}
+
+func (c *mqlDatabricksAppDeployment) GetScanOmittedCountIsLowerBound() *plugin.TValue[bool] {
+	return &c.ScanOmittedCountIsLowerBound
+}
+
+func (c *mqlDatabricksAppDeployment) GetScanFindings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ScanFindings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("databricks.app.deployment", c.__id, "scanFindings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.scanFindings()
+	})
+}
+
+// mqlDatabricksAppDeploymentScanFinding for the databricks.app.deployment.scanFinding resource
+type mqlDatabricksAppDeploymentScanFinding struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDatabricksAppDeploymentScanFindingInternal it will be used here
+	FindingId   plugin.TValue[string]
+	RuleId      plugin.TValue[string]
+	ScannerType plugin.TValue[string]
+	Severity    plugin.TValue[string]
+	Status      plugin.TValue[string]
+	FilePath    plugin.TValue[string]
+	Line        plugin.TValue[int64]
+	Message     plugin.TValue[string]
+}
+
+// createDatabricksAppDeploymentScanFinding creates a new instance of this resource
+func createDatabricksAppDeploymentScanFinding(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatabricksAppDeploymentScanFinding{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("databricks.app.deployment.scanFinding", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatabricksAppDeploymentScanFinding) MqlName() string {
+	return "databricks.app.deployment.scanFinding"
+}
+
+func (c *mqlDatabricksAppDeploymentScanFinding) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatabricksAppDeploymentScanFinding) GetFindingId() *plugin.TValue[string] {
+	return &c.FindingId
+}
+
+func (c *mqlDatabricksAppDeploymentScanFinding) GetRuleId() *plugin.TValue[string] {
+	return &c.RuleId
+}
+
+func (c *mqlDatabricksAppDeploymentScanFinding) GetScannerType() *plugin.TValue[string] {
+	return &c.ScannerType
+}
+
+func (c *mqlDatabricksAppDeploymentScanFinding) GetSeverity() *plugin.TValue[string] {
+	return &c.Severity
+}
+
+func (c *mqlDatabricksAppDeploymentScanFinding) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlDatabricksAppDeploymentScanFinding) GetFilePath() *plugin.TValue[string] {
+	return &c.FilePath
+}
+
+func (c *mqlDatabricksAppDeploymentScanFinding) GetLine() *plugin.TValue[int64] {
+	return &c.Line
+}
+
+func (c *mqlDatabricksAppDeploymentScanFinding) GetMessage() *plugin.TValue[string] {
+	return &c.Message
+}
+
 // mqlDatabricksNetworkPolicy for the databricks.networkPolicy resource
 type mqlDatabricksNetworkPolicy struct {
 	MqlRuntime *plugin.Runtime
@@ -12815,6 +14686,75 @@ func (c *mqlDatabricksDomain) GetCreateTime() *plugin.TValue[*time.Time] {
 
 func (c *mqlDatabricksDomain) GetUpdateTime() *plugin.TValue[*time.Time] {
 	return &c.UpdateTime
+}
+
+// mqlDatabricksServerlessCompute for the databricks.serverlessCompute resource
+type mqlDatabricksServerlessCompute struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlDatabricksServerlessComputeInternal it will be used here
+	Id         plugin.TValue[string]
+	Name       plugin.TValue[string]
+	IsDefault  plugin.TValue[bool]
+	CanManage  plugin.TValue[bool]
+	CanUse     plugin.TValue[bool]
+	CreateTime plugin.TValue[*time.Time]
+}
+
+// createDatabricksServerlessCompute creates a new instance of this resource
+func createDatabricksServerlessCompute(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlDatabricksServerlessCompute{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("databricks.serverlessCompute", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlDatabricksServerlessCompute) MqlName() string {
+	return "databricks.serverlessCompute"
+}
+
+func (c *mqlDatabricksServerlessCompute) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlDatabricksServerlessCompute) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlDatabricksServerlessCompute) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlDatabricksServerlessCompute) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlDatabricksServerlessCompute) GetCanManage() *plugin.TValue[bool] {
+	return &c.CanManage
+}
+
+func (c *mqlDatabricksServerlessCompute) GetCanUse() *plugin.TValue[bool] {
+	return &c.CanUse
+}
+
+func (c *mqlDatabricksServerlessCompute) GetCreateTime() *plugin.TValue[*time.Time] {
+	return &c.CreateTime
 }
 
 // mqlDatabricksSandbox for the databricks.sandbox resource

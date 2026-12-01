@@ -122,6 +122,12 @@ gcp.organization @defaults("name") {
   sccEventThreatDetectionCustomModules() []gcp.scc.eventThreatDetectionCustomModule
   // Resource Manager tag keys defined on the organization
   tagKeys() []gcp.organization.tagKey
+  // Resource Manager boundaries defined directly on the organization
+  //
+  // Each boundary groups the organization's descendant projects that match its
+  // tag filter into one administrative perimeter for App Hub and Agent
+  // Registry. Boundaries defined on folders are listed on each folder.
+  boundaries() []gcp.resourcemanager.boundary
   // Assured Workloads environments defined in the organization
   assuredWorkloads() []gcp.organization.assuredWorkload
   // Model Armor floor setting defined on the organization
@@ -803,6 +809,24 @@ private gcp.project.redisService.cluster @defaults("name") {
   serverCaMode string
   // The CA pool resource for customer-managed CAS
   serverCaPool string
+  // Certificate Authority Service CA pool that issues the cluster's server certificates
+  //
+  // Set when `serverCaMode` is CUSTOMER_MANAGED_CAS_CA. Null when the cluster
+  // uses a Google-managed CA, or the pool cannot be listed.
+  caPool() gcp.project.certificateAuthorityService.caPool
+  // Resource name of the ACL policy attached to the cluster
+  //
+  // An ACL policy defines the Valkey or Redis users and the commands and
+  // keys each may access. Empty when no ACL policy is attached.
+  aclPolicy string
+  // ACL policy revision currently applied on the cluster
+  //
+  // Resource name of the revision the cluster runs, which can lag behind the
+  // latest revision of `aclPolicy` while an update rolls out. Empty when no
+  // ACL policy is attached.
+  aclPolicyAppliedRevision string
+  // Revision number of the ACL policy currently applied on the cluster
+  aclPolicyAppliedRevisionNumber int
   // Private Service Connect service attachments the cluster exposes
   //
   // Each entry has `serviceAttachment` (the service attachment resource)
@@ -1020,6 +1044,11 @@ private gcp.folder @defaults("name") {
   logging() gcp.folder.loggingService
   // Essential Contacts configured at the folder level for security, technical, and other notification categories
   essentialContacts() []gcp.essentialContact
+  // Resource Manager boundaries defined directly on the folder
+  //
+  // Each boundary groups the folder's descendant projects that match its tag
+  // filter into one administrative perimeter for App Hub and Agent Registry.
+  boundaries() []gcp.resourcemanager.boundary
   // Hierarchical firewall policies defined on the folder, which override project rules below it
   firewallPolicies() []gcp.hierarchicalFirewallPolicy
   // IAM deny policies attached to the folder, which block permissions for every project beneath it
@@ -1084,10 +1113,27 @@ gcp.project @defaults("name number") {
   deleteTime() time
   // Project number
   number() string
+  // Kind of management project
+  //
+  // One of SELF_MANAGED (a management project that is its own boundary) or
+  // HUB (a hub project that manages resources across a boundary), or
+  // MANAGEMENT_TYPE_UNSPECIFIED. Null when the project is not a management
+  // project.
+  managementType() string
   // IAM policy
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the project's IAM policy grants any role to allUsers or allAuthenticatedUsers
   hasPublicIamBinding() bool
+  // Whether billing is enabled for the project
+  //
+  // False when the project has no billing account, or its billing account is
+  // closed. Paid APIs stop serving a project without billing.
+  billingEnabled() bool
+  // Resource name of the billing account the project is linked to
+  //
+  // For example billingAccounts/012345-567890-ABCDEF. Empty when the project
+  // has no billing account.
+  billingAccount() string
   // IAM bindings using primitive roles (roles/owner, roles/editor, roles/viewer); prefer predefined or custom roles instead
   primitiveRoleBindings() []gcp.resourcemanager.binding
   // Audit logging configuration
@@ -1199,6 +1245,10 @@ gcp.project @defaults("name number") {
   vertexai() gcp.project.vertexaiService
   // GCP Model Armor resources
   modelArmor() gcp.project.modelArmorService
+  // GCP Agent Registry resources (agents, MCP servers, endpoints and bindings)
+  agentRegistry() gcp.project.agentRegistryService
+  // GCP Agent Identity resources (auth providers agents use to reach other services)
+  agentIdentity() gcp.project.agentIdentityService
   // GCP Identity Platform resources
   identityPlatform() gcp.project.identityPlatformService
   // GCP Discovery Engine (AI Applications / Agentspace) resources
@@ -1392,6 +1442,52 @@ private gcp.organization.tagValue @defaults("namespacedName") {
   tagKey() gcp.organization.tagKey
   // IAM policy bindings on the tag value
   iamPolicy() []gcp.resourcemanager.binding
+}
+
+// Google Cloud (GCP) Resource Manager boundary
+//
+// Collection of projects under an organization or folder that App Hub and
+// Agent Registry manage as one administrative perimeter. A project beneath the
+// boundary's parent belongs to it when its effective value for the tag key
+// `tagFilterKey` is `tagFilterValue`, so membership follows project tags.
+// Surfaces the `displayName`, lifecycle `state`, the tag filter with the
+// `tagKey` and `tagValue` it names, and the `managementProject` of the
+// capability config the boundary is associated with. The `name` (e.g.
+// `organizations/123/boundaries/production`) selects the boundary.
+private gcp.resourcemanager.boundary @defaults("name displayName") {
+  // Resource name of the boundary (e.g. organizations/123/boundaries/production or folders/456/boundaries/production)
+  name string
+  // Human-readable display name of the boundary
+  displayName string
+  // Lifecycle state
+  //
+  // One of STATE_UNSPECIFIED, CREATING, or ACTIVE (the boundary is operational
+  // and its management project is fully active).
+  state string
+  // Namespaced name of the tag key the boundary filters projects on (e.g. 123/env)
+  //
+  // Empty when the boundary has no tag filter.
+  tagFilterKey string
+  // Short name of the tag value a project must carry to belong to the boundary (e.g. production)
+  //
+  // Empty when the boundary has no tag filter.
+  tagFilterValue string
+  // Tag key the boundary filters projects on
+  //
+  // Null when the boundary has no tag filter.
+  tagKey() gcp.organization.tagKey
+  // Tag value a project must carry to belong to the boundary
+  //
+  // Null when the boundary has no tag filter.
+  tagValue() gcp.organization.tagValue
+  // Management project of the capability config the boundary is associated with
+  //
+  // Null when the boundary is not associated with a capability config.
+  managementProject() gcp.project
+  // Time the boundary was created
+  createTime time
+  // Time the boundary was last modified
+  updateTime time
 }
 
 // Google Cloud (GCP) Assured Workloads environment
@@ -1825,6 +1921,8 @@ private gcp.project.computeService.address @defaults("name address addressType")
   address string
   // Address type
   addressType string
+  // Whether the address is internet-facing (addressType is EXTERNAL)
+  isExternal() bool
   // Creation timestamp
   created time
   // Address description
@@ -2227,6 +2325,74 @@ gcp.project.computeService.instance @defaults("name id") {
   // discarded when the instance stops, so the local SSD contents cannot be
   // recovered afterwards.
   localSsdEncryptionMode string
+  // Whether OS Login is in effect for the instance, as Compute Engine resolves it
+  //
+  // The value Compute Engine computes from the instance metadata
+  // `enable-oslogin` and the project metadata together, so it also reflects
+  // an organization policy or project default the instance does not set.
+  // Null when the API returns no effective metadata for the instance.
+  effectiveOsLoginEnabled bool
+  // Whether the interactive serial console is in effect for the instance, as Compute Engine resolves it
+  //
+  // Computed by Compute Engine from the instance and project
+  // `serial-port-enable` metadata. Null when the API returns no effective
+  // metadata for the instance.
+  effectiveSerialPortEnabled bool
+  // Whether serial port output logging to Cloud Logging is in effect for the instance
+  //
+  // Computed by Compute Engine from the instance and project
+  // `serial-port-logging-enable` metadata. Null when the API returns no
+  // effective metadata for the instance.
+  effectiveSerialPortLoggingEnabled bool
+  // Whether project-wide SSH keys are blocked for the instance, as Compute Engine resolves it
+  //
+  // Computed by Compute Engine from the instance and project
+  // `block-project-ssh-keys` metadata. Null when the API returns no
+  // effective metadata for the instance.
+  effectiveBlockProjectSshKeys bool
+  // Whether the VM Manager OS Config agent is enabled for the instance, as Compute Engine resolves it
+  //
+  // Computed from the instance and project `enable-osconfig` metadata. Null
+  // when the API returns no effective metadata for the instance.
+  effectiveOsConfigEnabled bool
+  // Whether VM Manager OS inventory collection is enabled for the instance, as Compute Engine resolves it
+  //
+  // Computed from the instance and project `enable-os-inventory` metadata.
+  // Null when the API returns no effective metadata for the instance.
+  effectiveOsInventoryEnabled bool
+  // Whether guest attributes are enabled for the instance, as Compute Engine resolves it
+  //
+  // Computed from the instance and project `enable-guest-attributes`
+  // metadata. Guest attributes let workloads on the VM publish values that
+  // anyone with read access to the instance can query. Null when the API
+  // returns no effective metadata for the instance.
+  effectiveGuestAttributesEnabled bool
+  // Internal DNS setting in effect for the instance, as Compute Engine resolves it
+  //
+  // Computed from the instance and project `VmDnsSetting` metadata, for
+  // example ZonalOnly or GlobalDefault. Empty when neither sets it. Null when
+  // the API returns no effective metadata for the instance.
+  effectiveVmDnsSetting string
+  // Host maintenance event scheduled for the instance
+  //
+  // Keys: `type` (SCHEDULED, UNSCHEDULED, MULTIPLE, or
+  // UNKNOWN_TYPE), `maintenanceStatus` (PENDING, ONGOING, or
+  // UNKNOWN), `canReschedule`, `windowStartTime`, `windowEndTime`,
+  // `latestWindowStartTime`, `maintenanceOnShutdown`, and
+  // `maintenanceReasons`. Null when no maintenance is scheduled.
+  upcomingMaintenance dict
+  // Machine image the instance was created from
+  //
+  // Null when the instance was not created from a machine image, or the
+  // machine image no longer exists.
+  machineImage() gcp.project.computeService.machineImage
+  // IAM policy bindings set on the instance itself
+  //
+  // Roles granted here apply to this VM only, on top of the project and
+  // folder policies. A grant such as roles/compute.instanceAdmin.v1 or
+  // roles/iam.serviceAccountUser on the instance lets the member control the
+  // VM, or act as its service account, without any project-level role.
+  iamPolicy() []gcp.resourcemanager.binding
 }
 
 // Compute instance internet-exposure breakdown
@@ -2244,7 +2410,9 @@ private gcp.project.computeService.instance.exposure @defaults("internetReachabl
   internetReachable bool
   // Whether the instance has an external IP
   hasPublicIp bool
-  // Whether a firewall rule or network firewall policy rule that applies to the instance admits inbound traffic from any address (0.0.0.0/0 or ::/0)
+  // Whether a firewall rule or network firewall policy rule that applies to the instance admits inbound traffic from the internet
+  //
+  // A rule counts when its source ranges are 0.0.0.0/0 or ::/0, or together cover most of the internet.
   firewallAllowsIngress bool
   // Legacy VPC firewall rules that apply to the instance and admit ingress from any address
   openIngressFirewalls []gcp.project.computeService.firewall
@@ -2848,6 +3016,32 @@ private gcp.project.computeService.image @defaults("id name") {
   iamPolicy() []gcp.resourcemanager.binding
   // Whether the image's IAM policy grants any role to allUsers or allAuthenticatedUsers
   public() bool
+  // Deprecation state of the image
+  //
+  // One of ACTIVE, DEPRECATED, OBSOLETE, or DELETED. Empty when the image
+  // was never deprecated, which Compute Engine treats as ACTIVE. New VMs
+  // cannot boot from an OBSOLETE or DELETED image.
+  deprecationState string
+  // Time the image is or was marked DEPRECATED
+  deprecatedAt time
+  // Time the image is or was marked OBSOLETE
+  obsoleteAt time
+  // Time the image is or was marked DELETED
+  deletedAt time
+  // Image suggested as the replacement for this deprecated image
+  //
+  // Null when the image is not deprecated, names no replacement, or the
+  // replacement no longer exists.
+  replacement() gcp.project.computeService.image
+  // Guest OS features the image declares
+  //
+  // Feature types such as UEFI_COMPATIBLE, SEV_CAPABLE, SEV_SNP_CAPABLE,
+  // TDX_CAPABLE, GVNIC, IDPF, VIRTIO_SCSI_MULTIQUEUE, MULTI_IP_SUBNET,
+  // WINDOWS, and SECURE_BOOT. UEFI_COMPATIBLE is required for Shielded VM
+  // Secure Boot, and the SEV, SEV_SNP, and TDX entries for Confidential VMs.
+  guestOsFeatures []string
+  // Integer license codes attached to the image
+  licenseCodes []int
   // Infrastructure-management system that provisioned the resource
   //
   // Value derived from the provenance labels and annotations Google and IaC
@@ -2943,7 +3137,9 @@ private gcp.project.computeService.firewall @defaults("name") {
   disabled bool
   // Source ranges
   sourceRanges []string
-  // Whether this rule allows ingress traffic from the public internet (INGRESS, enabled, has allow rules, sourceRanges contains 0.0.0.0/0 or ::/0)
+  // Whether this rule allows ingress traffic from the public internet
+  //
+  // True for an enabled INGRESS rule with allow entries whose sourceRanges are 0.0.0.0/0 or ::/0, or together cover most of the internet.
   openToInternet() bool
   // Whether this rule permits SSH (tcp/22) from the public internet (narrower form of openToInternet for the SSH-specific port check)
   allowsSshFromInternet() bool
@@ -3042,7 +3238,10 @@ gcp.project.computeService.network @defaults("name") {
   // Network mode: legacy, custom or auto
   mode string
   // List of URLs for the subnetwork in the network
-  subnetworkUrls []string
+  //
+  // Deprecated in favor of subnetworks, which resolves each URL to the
+  // subnetwork it names.
+  subnetworkUrls @maturity("deprecated") @replaced_by("gcp.project.computeService.network.subnetworks") []string
   // Subnetworks in the network
   subnetworks() []gcp.project.computeService.subnetwork
   // VPC firewall rules attached to the network
@@ -3068,6 +3267,11 @@ gcp.project.computeService.network @defaults("name") {
   firewallPolicyRef() gcp.project.computeService.firewallPolicy
   // URL of the network profile applied to this network
   networkProfile string
+  // Compute Engine instances with a network interface on this network
+  //
+  // Only instances in the network's own project are listed; instances in
+  // Shared VPC service projects attached to it are not.
+  instances() []gcp.project.computeService.instance
 }
 
 // Google Cloud VPC subnetwork
@@ -3157,6 +3361,17 @@ gcp.project.computeService.subnetwork @defaults("name") {
   // Keys: `internalIpv6Utilization` and `externalIpv6Utilization`, each with
   // the assigned and free address counts for that family.
   utilizationDetails dict
+  // Compute Engine instances with a network interface on this subnetwork
+  //
+  // Only instances in the subnetwork's own project are listed; instances in
+  // Shared VPC service projects attached to it are not.
+  instances() []gcp.project.computeService.instance
+  // IAM policy bindings set on the subnetwork
+  //
+  // A grant of roles/compute.networkUser here lets the member attach
+  // workloads to this subnetwork, which is how a Shared VPC host project
+  // shares individual subnetworks with service projects.
+  iamPolicy() []gcp.resourcemanager.binding
 }
 
 // Google Cloud (GCP) Compute VPC network partitioning log configuration
@@ -3892,7 +4107,7 @@ private gcp.project.sqlService.instance @defaults("name") {
   settings gcp.project.sqlService.instance.settings
   // Whether the instance is reachable on a public IP (flat hoist of settings.ipConfiguration.ipv4Enabled)
   publicIpEnabled() bool
-  // Whether the instance is reachable from the internet (a public IP and an authorized network open to 0.0.0.0/0)
+  // Whether the instance is reachable from the internet (a public IP and authorized networks that admit the internet)
   internetReachable() bool
   // Whether IAM database authentication is enabled
   //
@@ -4408,10 +4623,16 @@ private gcp.project.sqlService.instance.settings.ipConfiguration {
   //
   // Each entry is a CIDR allow-list rule: value is the authorized CIDR range,
   // name is an optional label, and expirationTime, when set, is when the rule
-  // stops applying. An entry with value 0.0.0.0/0 exposes the instance to the
-  // entire internet. See hasOpenAuthorizedNetworks for that check.
+  // stops applying. An entry with value 0.0.0.0/0, or entries that together
+  // cover most of the internet, expose the instance to it. See
+  // hasOpenAuthorizedNetworks for that check.
   authorizedNetworks []dict
-  // Whether any authorized network entry uses 0.0.0.0/0 or ::/0 (public internet)
+  // Whether the authorized networks admit the public internet
+  //
+  // True when the entries are 0.0.0.0/0 or ::/0, or together cover most of the
+  // internet: their union, limited to IPv4 outside 224.0.0.0/3 and IPv6 inside
+  // 2000::/3, contains an aligned IPv4 /7 or IPv6 /11 or covers at least half
+  // of that space.
   hasOpenAuthorizedNetworks() bool
   // Whether the instance is assigned a public IP address
   ipv4Enabled bool
@@ -4431,6 +4652,11 @@ private gcp.project.sqlService.instance.settings.ipConfiguration {
   //
   // Format: `projects/{PROJECT}/locations/{REGION}/caPools/{CA_POOL_ID}`.
   serverCaPool string
+  // Certificate Authority Service CA pool that issues the instance's server certificates
+  //
+  // Set when `serverCaMode` is CUSTOMER_MANAGED_CAS_CA. Null when the instance uses
+  // a Google-managed CA, or the pool cannot be listed.
+  caPool() gcp.project.certificateAuthorityService.caPool
   // Custom Subject Alternative Names (SANs) presented on the instance server certificate
   customSubjectAlternativeNames []string
   // Server certificate auto-rotation mode
@@ -5285,11 +5511,16 @@ private gcp.project.gkeService.cluster @defaults("name description location stat
   // Whether cluster monitoring is enabled (monitoringService is set and not "none")
   monitoringEnabled() bool
   // The name of the Google Compute Engine network to which the cluster is connected
-  network string
+  //
+  // Deprecated in favor of networkConfig.network, which resolves the network.
+  network @maturity("deprecated") @replaced_by("gcp.project.gkeService.cluster.networkConfig.network") string
   // The IP address range of the container pods in this cluster
   clusterIpv4Cidr string
   // The name of the Google Compute Engine subnetwork to which the cluster is connected
-  subnetwork string
+  //
+  // Deprecated in favor of networkConfig.subnetwork, which resolves the
+  // subnetwork.
+  subnetwork @maturity("deprecated") @replaced_by("gcp.project.gkeService.cluster.networkConfig.subnetwork") string
   // The list of node pools for the cluster
   nodePools []gcp.project.gkeService.cluster.nodepool
   // The list of Google Compute Engine zones in which the cluster's nodes should be located
@@ -5414,8 +5645,8 @@ private gcp.project.gkeService.cluster @defaults("name description location stat
   //
   // True when the control plane has a public IP endpoint enabled AND either
   // master authorized networks is not enforced (any source may reach it) or
-  // the authorized-networks allowlist contains an open CIDR (0.0.0.0/0 or
-  // ::/0). False means the API server is private or restricted to specific
+  // the authorized-networks allowlist admits the internet: 0.0.0.0/0, ::/0, or
+  // ranges that together cover most of it. False means the API server is private or restricted to specific
   // source ranges. Derived from cached cluster fields; no extra API calls.
   controlPlaneInternetReachable() bool
   // Logging components enabled on the control plane
@@ -5626,6 +5857,38 @@ private gcp.project.gkeService.cluster @defaults("name description location stat
   nodePoolAutoConfig dict
   // Node auto-provisioning settings, and the defaults applied to the nodes it creates
   nodeAutoprovisioning gcp.project.gkeService.cluster.nodeAutoprovisioningConfig
+  // End of standard support for the cluster's minor version
+  //
+  // After this date the cluster is automatically upgraded, or moves to
+  // extended support when it is enrolled in the Extended release channel.
+  // Null when GKE does not report the date.
+  endOfStandardSupport() time
+  // End of extended support for the cluster's minor version
+  //
+  // Null when GKE does not report the date, for example on a cluster that is
+  // not on the Extended release channel.
+  endOfExtendedSupport() time
+  // Auto-upgrade status of the cluster
+  //
+  // Entries are ACTIVE, MINOR_UPGRADE_PAUSED, UPGRADE_PAUSED, or UNKNOWN. A
+  // paused status means the cluster is not receiving the upgrades its
+  // release channel would otherwise apply; `autoUpgradePausedReasons` says why.
+  autoUpgradeStatus() []string
+  // Reasons auto-upgrades are paused on the cluster
+  //
+  // Entries such as MAINTENANCE_WINDOW, MAINTENANCE_EXCLUSION_NO_UPGRADES,
+  // MAINTENANCE_EXCLUSION_NO_MINOR_UPGRADES, CLUSTER_DISRUPTION_BUDGET,
+  // CLUSTER_DISRUPTION_BUDGET_MINOR_UPGRADE, or SYSTEM_CONFIG. Empty when
+  // upgrades are not paused.
+  autoUpgradePausedReasons() []string
+  // Version the cluster's next automatic minor upgrade targets
+  //
+  // Empty when GKE has no minor upgrade target for the cluster.
+  minorTargetVersion() string
+  // Version the cluster's next automatic patch upgrade targets
+  //
+  // Empty when GKE has no patch upgrade target for the cluster.
+  patchTargetVersion() string
 }
 
 // Node auto-provisioning settings of a GKE cluster
@@ -6622,7 +6885,7 @@ private gcp.project.pubsubService.subscription.config @defaults("topic.name ackD
   retainAckedMessages bool
   // How long to retain messages in the backlog after they're published
   retentionDuration time
-  // Conditions for a subscription's expiration
+  // Time to live of an inactive subscription; null when the subscription never expires
   expirationPolicy time
   // The labels associated with this subscription
   labels map[string]string
@@ -7757,6 +8020,29 @@ private gcp.project.iamService.serviceAccount @defaults("displayName name") {
   // matched by name only, not by the permissions they carry. Roles granted
   // on folders or the organization are not considered.
   hasAdminRole() bool
+  // Compute Engine instances that run as this service account
+  //
+  // Only instances in the service account's own project are listed. Anyone
+  // who can run code on one of these instances can act as the account.
+  instances() []gcp.project.computeService.instance
+  // Cloud Run services whose revisions run as this service account
+  //
+  // Only services in the service account's own project are listed.
+  cloudRunServices() []gcp.project.cloudRunService.service
+  // Cloud Functions (1st gen) that run as this service account
+  //
+  // Only functions in the service account's own project are listed.
+  cloudFunctions() []gcp.project.cloudFunction
+  // Cloud Run functions (2nd gen) that run as this service account
+  //
+  // Only functions in the service account's own project are listed.
+  cloudFunctionsV2() []gcp.project.cloudFunctionV2
+  // GKE node pools whose nodes run as this service account
+  //
+  // Only node pools in the service account's own project are listed. A node
+  // pool that sets no service account, or sets "default", runs as the Compute
+  // Engine default service account and is listed under that account.
+  gkeNodePools() []gcp.project.gkeService.cluster.nodepool
 }
 
 // Google Cloud (GCP) IAM service account key
@@ -8244,11 +8530,18 @@ private gcp.project.cloudFunction @defaults("name") {
   // balancer).
   ingressSettings string
   // Resource name of a KMS crypto key used to encrypt/decrypt function resources
-  kmsKeyName string
+  //
+  // Deprecated in favor of kmsKey, which resolves the key this name points to.
+  kmsKeyName @maturity("deprecated") @replaced_by("gcp.project.cloudFunction.kmsKey") string
   // Cloud KMS key used to encrypt/decrypt function resources
   kmsKey() gcp.project.kmsService.keyring.cryptokey
   // Name of the Cloud Build custom WorkerPool that should be used to build the function
   buildWorkerPool string
+  // Cloud Build private worker pool that builds the function
+  //
+  // Null when the function builds on the default Cloud Build pool, or the
+  // worker pool cannot be listed.
+  workerPool() gcp.project.cloudBuildService.workerPool
   // Cloud Build ID of the latest successful deployment of the function
   buildId string
   // Cloud Build name of the function deployment
@@ -8350,6 +8643,11 @@ private gcp.project.cloudFunctionV2.buildConfig @defaults("runtime entryPoint") 
   source dict
   // Name of the Cloud Build custom worker pool to use
   buildWorkerPool string
+  // Cloud Build private worker pool that builds the function
+  //
+  // Null when the function builds on the default Cloud Build pool, or the
+  // worker pool cannot be listed.
+  workerPool() gcp.project.cloudBuildService.workerPool
   // Build environment variables
   environmentVariables map[string]string
   // Artifact Registry repository that stores the function's built images
@@ -8864,9 +9162,9 @@ private gcp.project.dataprocService.cluster.config {
   // nodes, which is interactive access to the data plane rather than access
   // mediated by the Dataproc jobs API. The platform default depends on the
   // image: enabled for image versions before 3.1, disabled from 3.1 onward,
-  // and settable at creation time from image version 2.3.30. Hoisted from the
-  // `security` dict's identityConfig.enableSsh key, which omits the value when
-  // SSH is disabled.
+  // and settable at creation time from image version 2.3.30. Reports the
+  // explicit identityConfig.enableSsh setting when the API returns one, and
+  // the image default otherwise. Null when the image version cannot be parsed.
   sshEnabled bool
   // Shared Compute Engine configuration
   gceCluster gcp.project.dataprocService.cluster.config.gceCluster
@@ -8955,6 +9253,11 @@ private gcp.project.dataprocService.cluster.config.gceCluster {
   tags []string
   // Zone where the Compute Engine cluster is located
   zoneUri string
+  // Compute Engine zone the cluster runs in
+  //
+  // Null when the cluster uses Auto Zone Placement and Dataproc has not
+  // reported a zone.
+  zone() gcp.project.computeService.zone
 }
 
 // Google Cloud (GCP) Dataproc cluster GCE cluster reservation affinity config
@@ -9271,6 +9574,12 @@ private gcp.project.cloudRunService.service @defaults("name") {
   iapEnabled bool
   // Whether Cloud Run threat detection is enabled for the service
   threatDetectionEnabled bool
+  // Whether SSH access into the service's running instances is enabled
+  //
+  // When true, users with permission can open an interactive SSH session into
+  // a running instance of the service. Null when the service does not report
+  // the setting.
+  sshEnabled bool
   // Launch stage
   launchStage string
   // Template used to create revisions for the service
@@ -10339,6 +10648,33 @@ private gcp.project.firestoreService.database @defaults("name") {
   createdAt time
   // Last update time
   updatedAt time
+  // Time the database was deleted, null for a live database
+  deletedAt time
+  // System-generated ID of the database that previously used this database ID, empty when none
+  previousId string
+  // Database edition
+  //
+  // One of STANDARD, ENTERPRISE, or DATABASE_EDITION_UNSPECIFIED.
+  databaseEdition string
+  // Whether the database is on the free tier
+  //
+  // Null when the API does not report the free-tier status.
+  freeTier bool
+  // Whether the Firestore API can be used to access the database
+  //
+  // One of DATA_ACCESS_MODE_ENABLED, DATA_ACCESS_MODE_DISABLED, or
+  // DATA_ACCESS_MODE_UNSPECIFIED.
+  firestoreDataAccessMode string
+  // Whether the MongoDB-compatible API can be used to access the database
+  //
+  // One of DATA_ACCESS_MODE_ENABLED, DATA_ACCESS_MODE_DISABLED, or
+  // DATA_ACCESS_MODE_UNSPECIFIED.
+  mongodbCompatibleDataAccessMode string
+  // Whether real-time listeners receive updates from the database
+  //
+  // One of REALTIME_UPDATES_MODE_ENABLED, REALTIME_UPDATES_MODE_DISABLED,
+  // or REALTIME_UPDATES_MODE_UNSPECIFIED.
+  realtimeUpdatesMode string
   // Database indexes
   indexes() []gcp.project.firestoreService.database.index
   // Backup schedules
@@ -10832,6 +11168,11 @@ private gcp.project.bigtableService.instance @defaults("name") {
   state string
   // Instance type (PRODUCTION or DEVELOPMENT)
   instanceType string
+  // Edition of the instance
+  //
+  // One of ENTERPRISE, ENTERPRISE_PLUS, or EDITION_UNSPECIFIED, which Bigtable
+  // treats as ENTERPRISE.
+  edition string
   // Labels for the instance
   labels map[string]string
   // Creation time
@@ -11170,6 +11511,29 @@ private gcp.project.alloydbService.cluster @defaults("name") {
   createdAt time
   // Last update time
   updatedAt time
+  // Time the cluster was deleted, null for a live cluster
+  deletedAt time
+  // Subscription type of the cluster
+  //
+  // One of STANDARD, TRIAL, or SUBSCRIPTION_TYPE_UNSPECIFIED. A TRIAL cluster
+  // is upgraded to STANDARD, and starts billing, when the trial ends.
+  subscriptionType string
+  // Time the free trial started, null for a cluster that is not on a trial
+  trialStartTime time
+  // Time the free trial ends, null for a cluster that is not on a trial
+  trialEndTime time
+  // Time the trial cluster was upgraded to a standard cluster
+  trialUpgradeTime time
+  // Time the grace period after the free trial ends
+  trialGraceEndTime time
+  // Whether the cluster satisfies Google's Protected Zone Separation requirements
+  satisfiesPzs bool
+  // Google-managed project number to allowlist on a network attachment for outbound Private Service Connect connectivity
+  //
+  // Zero when Private Service Connect is not enabled on the cluster.
+  pscServiceOwnedProjectNumber int
+  // Whether the cluster's metadata is synced to Dataplex Universal Catalog
+  dataplexEnabled bool
   // List of instances in this cluster
   instances() []gcp.project.alloydbService.instance
   // List of backups for this cluster
@@ -11778,7 +12142,12 @@ private gcp.project.computeService.vpnGateway @defaults("name") {
 // `localTrafficSelector` and `remoteTrafficSelector` CIDRs, and the
 // `sharedSecretHash`. Resolve the peer via `peerExternalVpnGateway` or
 // `peerGcpVpnGateway`, the owning HA VPN gateway via `vpnGateway`, and
-// the dynamic routing Cloud Router via `router`.
+// the dynamic routing Cloud Router via `router`. The IKE cipher suite is
+// flattened into per-role algorithm lists (`phase1EncryptionAlgorithms`,
+// `phase1IntegrityAlgorithms`, `phase1PrfAlgorithms`, `phase1DhGroups`,
+// `phase2EncryptionAlgorithms`, `phase2IntegrityAlgorithms`, `phase2PfsGroups`),
+// each null when the tunnel leaves that role at the Cloud VPN default, which
+// includes weak options such as `3DES-CBC`, `HMAC-MD5-96`, and `Group-2`.
 private gcp.project.computeService.vpnTunnel @defaults("name status") {
   // Unique identifier
   id string
@@ -11824,6 +12193,56 @@ private gcp.project.computeService.vpnTunnel @defaults("name status") {
   resourceManagerTags map[string]string
   // Server-defined self-link URL for the VPN tunnel
   selfLink string
+  // IKE phase 1 encryption algorithms
+  //
+  // Encryption algorithms the tunnel proposes and accepts for IKE phase 1, in
+  // order, for example `AES-GCM-16-256`, `AES-CBC-256`, or `3DES-CBC`. Null when
+  // the tunnel configures none, in which case Cloud VPN proposes its default
+  // list, which includes `3DES-CBC`.
+  phase1EncryptionAlgorithms []string
+  // IKE phase 1 integrity algorithms
+  //
+  // Integrity algorithms the tunnel proposes and accepts for IKE phase 1, for
+  // example `HMAC-SHA2-256-128`, `HMAC-SHA1-96`, or `HMAC-MD5-96`. Null when the
+  // tunnel configures none, in which case Cloud VPN proposes its default list,
+  // which includes `HMAC-SHA1-96` and `HMAC-MD5-96`.
+  phase1IntegrityAlgorithms []string
+  // IKE phase 1 pseudo-random functions
+  //
+  // Pseudo-random functions (PRF) the tunnel proposes and accepts for IKE phase 1,
+  // for example `PRF-HMAC-SHA2-256`, `PRF-HMAC-SHA1`, or `PRF-HMAC-MD5`. Null when
+  // the tunnel configures none, in which case Cloud VPN proposes its default
+  // list, which includes `PRF-HMAC-SHA1` and `PRF-HMAC-MD5`.
+  phase1PrfAlgorithms []string
+  // IKE phase 1 Diffie-Hellman groups
+  //
+  // Diffie-Hellman groups the tunnel proposes and accepts for IKE phase 1, for
+  // example `Group-14`, `Group-20`, `Group-5`, or `Group-2`. Null when the tunnel
+  // configures none, in which case Cloud VPN proposes its default list, which
+  // includes the 1024-bit and 1536-bit groups `Group-2`, `modp-1024-160`, and
+  // `Group-5`.
+  phase1DhGroups []string
+  // IKE phase 2 encryption algorithms
+  //
+  // Encryption algorithms the tunnel proposes and accepts for the IPsec security
+  // associations negotiated in IKE phase 2, for example `AES-GCM-16-256` or
+  // `AES-CBC-128`. Null when the tunnel configures none, in which case Cloud VPN
+  // proposes its default list.
+  phase2EncryptionAlgorithms []string
+  // IKE phase 2 integrity algorithms
+  //
+  // Integrity algorithms the tunnel proposes and accepts for IKE phase 2, for
+  // example `HMAC-SHA2-256-128` or `HMAC-SHA1-96`. Null when the tunnel
+  // configures none, in which case Cloud VPN proposes its default list, which
+  // includes `HMAC-SHA1-96`.
+  phase2IntegrityAlgorithms []string
+  // IKE phase 2 perfect forward secrecy groups
+  //
+  // Diffie-Hellman groups the tunnel proposes and accepts for perfect forward
+  // secrecy (PFS) in IKE phase 2, for example `Group-14` or `Group-2`. Null when
+  // the tunnel configures none, in which case Cloud VPN proposes its default
+  // list, which includes `Group-2` and `Group-5`.
+  phase2PfsGroups []string
 }
 
 // Google Cloud (GCP) Compute storage pool
@@ -13272,6 +13691,12 @@ private gcp.project.appEngineService.service @defaults("id") {
   // COOKIE, IP, or RANDOM) and `allocations` (map of version ID to the
   // fraction of traffic it receives).
   split dict
+  // Which traffic may reach the service
+  //
+  // One of INGRESS_TRAFFIC_ALLOWED_ALL, INGRESS_TRAFFIC_ALLOWED_INTERNAL_ONLY or
+  // INGRESS_TRAFFIC_ALLOWED_INTERNAL_AND_LB. A service that never set it allows
+  // all traffic and reports INGRESS_TRAFFIC_ALLOWED_ALL.
+  ingressTrafficAllowed string
   // Versions of this service
   versions() []gcp.project.appEngineService.version
 }
@@ -13281,7 +13706,7 @@ private gcp.project.appEngineService.service @defaults("id") {
 // Deployed App Engine version, covering its serving status (SERVING,
 // STOPPED), runtime (e.g., "python39", "go121", "nodejs20"), execution
 // environment (standard or flex), runtime API version, VPC access connector
-// configuration, URL handlers with their HTTPS enforcement and login
+// configuration, direct VPC egress through `networkInterfaces`, URL handlers with their HTTPS enforcement and login
 // requirements, and creation timestamp.
 private gcp.project.appEngineService.version @defaults("id servingStatus") {
   // Project ID
@@ -13308,6 +13733,18 @@ private gcp.project.appEngineService.version @defaults("id servingStatus") {
   // the version routes egress through) and `egressSetting` (which traffic
   // uses the connector: ALL_TRAFFIC or PRIVATE_IP_RANGES).
   vpcAccessConnector dict
+  // Traffic sent through the direct VPC network interfaces
+  //
+  // One of ALL_TRAFFIC (every outbound request leaves through the VPC),
+  // PRIVATE_IP_RANGES (only private IP destinations do), or
+  // VPC_EGRESS_UNSPECIFIED. Null when the version does not use direct VPC
+  // egress.
+  vpcEgress string
+  // Direct VPC network interfaces the version sends traffic through
+  //
+  // Empty when the version uses a Serverless VPC Access connector
+  // (`vpcAccessConnector`) or no VPC access at all.
+  networkInterfaces []gcp.project.appEngineService.version.networkInterface
   // URL handlers
   //
   // Ordered URL routing rules for the version. Keys per handler include
@@ -13333,6 +13770,22 @@ private gcp.project.appEngineService.version @defaults("id servingStatus") {
   // BUNDLED_SERVICE_TYPE_TASKQUEUES, BUNDLED_SERVICE_TYPE_URLFETCH,
   // BUNDLED_SERVICE_TYPE_USERS, or BUNDLED_SERVICE_TYPE_UNSPECIFIED.
   appEngineBundledServices []string
+}
+
+// Google Cloud (GCP) App Engine version direct VPC network interface
+//
+// VPC network and subnetwork an App Engine version sends egress traffic
+// through, with the network tags it presents to firewall rules. When the
+// version names only a network, the subnetwork with the same name is used;
+// when it names only a subnetwork, the network is the one that subnetwork
+// belongs to.
+private gcp.project.appEngineService.version.networkInterface @defaults("tags") {
+  // VPC network the version sends traffic to
+  network() gcp.project.computeService.network
+  // VPC subnetwork the version takes its IP addresses from
+  subnetwork() gcp.project.computeService.subnetwork
+  // Network tags applied to the version's traffic
+  tags []string
 }
 
 // Google Cloud (GCP) API Gateway
@@ -13563,6 +14016,10 @@ private gcp.project.workbenchService.instance @defaults("name state healthState"
   createTime time
   // Instance last update time
   updateTime time
+  // Resource-level IAM policy bindings governing who can access this instance
+  iamPolicy() []gcp.resourcemanager.binding
+  // Whether the IAM policy grants access to allUsers or allAuthenticatedUsers
+  public() bool
 }
 
 // Google Cloud (GCP) Notebooks
@@ -14793,29 +15250,30 @@ private gcp.project.dataflowService.job @defaults("name currentState") {
   // Region/location of the job
   location string
   // Resource labels
-  labels map[string]string
+  labels() map[string]string
   // Execution environment the job runs in
   //
-  // Raw environment configuration, with keys including
-  // `serviceAccountEmail`, `serviceKmsKeyName`, `workerPools`,
-  // `workerRegion`, `workerZone`, `tempStoragePrefix`, `experiments`,
-  // `serviceOptions`, `shuffleMode`, `streamingMode`, `usePublicIps`,
-  // `sdkPipelineOptions`, and `flexResourceSchedulingGoal`. See `kmsKey`
-  // for the resolved encryption key and `workerIpConfiguration` for the
-  // resolved worker IP setting.
-  environment dict
+  // Keys `serviceAccountEmail`, `serviceKmsKeyName`, `workerRegion`,
+  // `workerZone`, `tempStoragePrefix`, `shuffleMode`, `streamingMode`,
+  // `flexResourceSchedulingGoal`, and `workerPools` (each with `kind`,
+  // `machineType`, `numWorkers`, `ipConfiguration`, `network`, `subnetwork`,
+  // `zone`, `diskSizeGb`, `diskType`). Pipeline options, user agent,
+  // experiments and worker metadata are left out because they carry the
+  // arguments the pipeline was launched with. See `kmsKey` for the resolved
+  // encryption key and `workerIpConfiguration` for the resolved worker IP
+  // setting.
+  environment() dict
   // Customer-managed Cloud KMS key protecting pipeline state and shuffle data at rest
   kmsKey() gcp.project.kmsService.keyring.cryptokey
   // VM IP configuration of the job's worker pools (WORKER_IP_PUBLIC, WORKER_IP_PRIVATE, or WORKER_IP_UNSPECIFIED)
-  workerIpConfiguration string
+  workerIpConfiguration() string
   // SDK pipeline description
   //
-  // Description of the compiled pipeline, with keys `displayData`
-  // (pipeline-level display data), `executionPipelineStage` (per-stage
-  // execution descriptions), `originalPipelineTransform` (per-transform
-  // descriptions and the collections between them), and `stepNamesHash`
-  // (hash of the submitted pipeline step names).
-  pipelineDescription dict
+  // Keys `executionPipelineStage` and `originalPipelineTransform` (each entry
+  // with `id`, `name` and `kind`) and `stepNamesHash` (hash of the submitted
+  // pipeline step names). Display data is left out because it carries the
+  // pipeline's launch arguments.
+  pipelineDescription() dict
   // Timestamp of the current state
   currentStateTime time
 }
@@ -15056,8 +15514,9 @@ private gcp.project.artifactRegistryService.repository.upstreamPolicy @defaults(
 //
 // Backup and DR Service configuration for the project, the entry point to
 // the `managementServers`, the `backupVaults` that store immutable backups,
-// and the `backupPlans` that schedule them. Retention and enforcement
-// settings surface here for data-protection audits.
+// the `backupPlans` that schedule them, and the `restoreVerificationPlans`
+// and `restoreTemplates` that test-restore those backups. Retention and
+// enforcement settings surface here for data-protection audits.
 private gcp.project.backupdrService {
   // Project ID
   projectId string
@@ -15067,6 +15526,131 @@ private gcp.project.backupdrService {
   backupVaults() []gcp.project.backupdrService.backupVault
   // List of backup plans
   backupPlans() []gcp.project.backupdrService.backupPlan
+  // Restore verification plans that schedule automated test restores
+  restoreVerificationPlans() []gcp.project.backupdrService.restoreVerificationPlan
+  // Restore templates that define how a backup is restored and checked
+  restoreTemplates() []gcp.project.backupdrService.restoreTemplate
+}
+
+// Google Cloud (GCP) Backup and DR restore verification plan
+//
+// Schedule on which Backup and DR restores protected workloads from their
+// backups to prove the backups can be recovered. `schedule` is a cron
+// expression read in `timeZone`, `state` reports whether the plan is usable,
+// and the cleanup fields report whether resources restored by a passing or a
+// failing verification are removed afterwards. `associations` lists the
+// workloads the plan verifies, each with the time and outcome of its most
+// recent run.
+private gcp.project.backupdrService.restoreVerificationPlan @defaults("name state schedule") {
+  // Full resource name (projects/P/locations/L/restoreVerificationPlans/N)
+  name string
+  // Human-readable description of the plan
+  description string
+  // Lifecycle state
+  //
+  // One of CREATING, ACTIVE, DELETING, INACTIVE, UPDATING, ERROR, or
+  // STATE_UNSPECIFIED. ERROR means a configuration issue stops the plan from
+  // running.
+  state string
+  // Cron schedule on which restore verifications run
+  schedule string
+  // Time zone the schedule is read in, e.g. "UTC" or "America/New_York"
+  timeZone string
+  // Seconds restored resources are kept after a successful verification
+  successCleanupDelaySeconds int
+  // Whether resources restored by a successful verification are left in place
+  //
+  // Null when the plan does not set it.
+  successCleanupSkipped bool
+  // Seconds restored resources are kept after a failed verification
+  failureCleanupDelaySeconds int
+  // Whether resources restored by a failed verification are left in place
+  //
+  // Null when the plan does not set it.
+  failureCleanupSkipped bool
+  // User-defined key/value labels for organizing the resource
+  labels map[string]string
+  // Workloads this plan verifies
+  associations() []gcp.project.backupdrService.restoreVerificationPlan.association
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Backup and DR restore verification plan association
+//
+// Workload bound to a restore verification plan through a restore template.
+// `lastTriggerTime` reports when a verification last started,
+// `lastTriggerError` why the last one failed to start, and
+// `nextTriggerTime` when the next one is due, so a policy can check that
+// backups of a workload are test-restored on schedule.
+private gcp.project.backupdrService.restoreVerificationPlan.association @defaults("name state resourceType") {
+  // Full resource name (projects/P/locations/L/restoreVerificationPlans/N/associations/A)
+  name string
+  // Human-readable description of the association
+  description string
+  // Lifecycle state
+  //
+  // One of CREATING, ACTIVE, DELETING, INACTIVE, UPDATING, ERROR, or
+  // STATE_UNSPECIFIED.
+  state string
+  // Type of the workload verified, e.g. compute.googleapis.com/Instance
+  resourceType string
+  // Restore template used to restore and check the workload
+  restoreTemplate() gcp.project.backupdrService.restoreTemplate
+  // Time the most recent verification started
+  lastTriggerTime time
+  // Time the next verification is scheduled to start
+  nextTriggerTime time
+  // Error message from the most recent verification that failed to start
+  //
+  // Null when the last start succeeded or no verification has run yet.
+  lastTriggerError string
+  // Resource name of the most recent restore template execution
+  lastVerificationExecution string
+  // User-defined key/value labels for organizing the resource
+  labels map[string]string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Backup and DR restore template
+//
+// Recipe for restoring one protected workload from its backups: the
+// `dataSource` whose backups are restored, the `resourceType` restored, and
+// the outcome of its most recent run in `lastExecutionState`. A template
+// whose last execution FAILED is a backup that could not be recovered.
+private gcp.project.backupdrService.restoreTemplate @defaults("name state lastExecutionState") {
+  // Full resource name (projects/P/locations/L/restoreTemplates/N)
+  name string
+  // Human-readable description of the template
+  description string
+  // Lifecycle state
+  //
+  // One of CREATING, ACTIVE, UPDATING, DELETING, or STATE_UNSPECIFIED.
+  state string
+  // Type of the workload restored, e.g. compute.googleapis.com/Instance
+  resourceType string
+  // Backup and DR data source whose backups the template restores
+  dataSource() gcp.project.backupdrService.dataSource
+  // Resource name of the most recent execution
+  //
+  // Null when the template has never run.
+  lastExecution string
+  // State of the most recent execution
+  //
+  // One of RUNNING, SUCCEEDED, FAILED, DELETING, or
+  // EXECUTION_STATE_UNSPECIFIED. Null when the template has never run.
+  lastExecutionState string
+  // User-defined key/value labels for organizing the resource
+  labels map[string]string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
 }
 
 // Google Cloud (GCP) Backup and DR management server
@@ -15459,6 +16043,16 @@ private gcp.project.vertexaiService.endpoint @defaults("name displayName") {
   createdAt time
   // Last update time
   updatedAt time
+  // Resource-level IAM policy bindings governing who can access this endpoint
+  iamPolicy() []gcp.resourcemanager.binding
+  // Whether the IAM policy grants access to allUsers or allAuthenticatedUsers
+  public() bool
+  // Infrastructure-management system that provisioned the resource
+  //
+  // Value derived from the provenance labels and annotations Google and IaC
+  // tools apply: "terraform", "config-connector", or "cloud-composer". Empty
+  // when the resource carries no management signal.
+  managedBy() string
 }
 
 // Google Cloud (GCP) Vertex AI model deployment
@@ -15627,6 +16221,10 @@ private gcp.project.vertexaiService.featureOnlineStore @defaults("name state") {
   createdAt time
   // Last update time
   updatedAt time
+  // Resource-level IAM policy bindings governing who can access this online store
+  iamPolicy() []gcp.resourcemanager.binding
+  // Whether the IAM policy grants access to allUsers or allAuthenticatedUsers
+  public() bool
 }
 
 // Google Cloud (GCP) Vertex AI Tensorboard instance
@@ -15941,6 +16539,12 @@ private gcp.project.vertexaiService.notebookRuntimeTemplate @defaults("displayNa
   createdAt time
   // Last update time
   updatedAt time
+  // Infrastructure-management system that provisioned the resource
+  //
+  // Value derived from the provenance labels and annotations Google and IaC
+  // tools apply: "terraform", "config-connector", or "cloud-composer". Empty
+  // when the resource carries no management signal.
+  managedBy() string
 }
 
 // Google Cloud (GCP) Colab Enterprise notebook execution job
@@ -15998,11 +16602,14 @@ private gcp.project.vertexaiService.notebookExecutionJob @defaults("displayName 
 // identity that runs the agent's tool calls and API access, `agentFramework`
 // reports the agent framework it was built with (for example `google-adk` or
 // `langchain`), and `spec` holds the full deployment specification including
-// the Python package, dependency URIs, deployment scaling, and any
-// environment variables. Encryption at rest is reported through
-// `encryptionSpec` and the resolved `kmsKey`. Audit these to review which
-// agents are deployed, the identity they run as, and their encryption
-// posture.
+// the Python package, dependency URIs, deployment scaling, and the names of
+// its environment variables. `secrets`, `envVarNames`, `networkAttachment`,
+// `sourceRepository`, `revision`, `containerImage` and `pythonVersion` read
+// the deployment directly, and `iamPolicy` with `public` reports who may
+// query the agent. Encryption at rest is reported through `encryptionSpec`
+// and the resolved `kmsKey`. Audit these to review which agents are
+// deployed, the identity they run as, the secrets they read, and their
+// encryption posture.
 private gcp.project.vertexaiService.reasoningEngine @defaults("displayName agentFramework") {
   // Full resource name
   name string
@@ -16017,6 +16624,10 @@ private gcp.project.vertexaiService.reasoningEngine @defaults("displayName agent
   // Agent framework the agent was built with (e.g., google-adk, langchain)
   agentFramework string
   // Full deployment specification (package spec, deployment spec, class methods)
+  //
+  // Environment variable values, image build argument values and the inline
+  // source archive are left out; environment variable names and secret
+  // references stay.
   spec dict
   // Encryption spec dict
   //
@@ -16033,6 +16644,42 @@ private gcp.project.vertexaiService.reasoningEngine @defaults("displayName agent
   createdAt time
   // Last update time
   updatedAt time
+  // Resource-level IAM policy bindings governing who can access this agent
+  iamPolicy() []gcp.resourcemanager.binding
+  // Whether the IAM policy grants access to allUsers or allAuthenticatedUsers
+  public() bool
+  // Secret Manager secrets exposed to the agent as environment variables
+  //
+  // Read from the deployment's secret environment variables. Only the secrets
+  // are referenced, never their values.
+  secrets() []gcp.project.secretmanagerService.secret
+  // Names of the plain environment variables set on the deployment
+  //
+  // Values are not reported. Variables backed by Secret Manager are listed in
+  // secrets instead.
+  envVarNames []string
+  // Network attachment the agent uses for Private Service Connect interface egress
+  //
+  // Full resource name of a Compute Engine network attachment, for example
+  // `projects/my-project/regions/us-central1/networkAttachments/agents`.
+  // Empty when the agent has no Private Service Connect interface.
+  networkAttachment string
+  // Minimum number of serving instances; null when not set
+  minInstances int
+  // Maximum number of serving instances; null when not set
+  maxInstances int
+  // Git repository the agent source is deployed from
+  //
+  // Developer Connect Git repository link, for example
+  // `projects/my-project/locations/us-central1/connections/github/gitRepositoryLinks/agent`.
+  // Empty unless the agent is deployed from Developer Connect.
+  sourceRepository string
+  // Git revision deployed from sourceRepository (commit SHA, branch or tag)
+  revision string
+  // Container image URI the agent is deployed from, when deployed as a container
+  containerImage string
+  // Python version of the agent runtime, for example `3.12`
+  pythonVersion string
 }
 
 // Google Cloud (GCP) Vertex AI RAG Engine corpus
@@ -16079,6 +16726,10 @@ private gcp.project.vertexaiService.ragCorpus @defaults("displayName") {
   createdAt time
   // Last update time
   updatedAt time
+  // Vector Search index storing the corpus embeddings, when backendType is vertexVectorSearch
+  vectorSearchIndex() gcp.project.vertexaiService.index
+  // Vector Search index endpoint serving vectorSearchIndex, when backendType is vertexVectorSearch
+  vectorSearchIndexEndpoint() gcp.project.vertexaiService.indexEndpoint
 }
 
 // Google Cloud (GCP) Vertex AI feature group
@@ -16102,6 +16753,10 @@ private gcp.project.vertexaiService.featureGroup @defaults("name") {
   createdAt time
   // Last update time
   updatedAt time
+  // Resource-level IAM policy bindings governing who can access this feature group
+  iamPolicy() []gcp.resourcemanager.binding
+  // Whether the IAM policy grants access to allUsers or allAuthenticatedUsers
+  public() bool
 }
 
 // Google Cloud (GCP) Vertex AI persistent resource
@@ -16948,6 +17603,194 @@ private gcp.accesscontextmanager.servicePerimeter.config {
   egressPolicies []dict
 }
 
+// Google Cloud (GCP) Agent Registry
+//
+// Registry of the AI agents, MCP servers and endpoints known to the project,
+// and the bindings that connect an agent to what it calls through an Agent
+// Identity auth provider. Listed across every location the API reports.
+private gcp.project.agentRegistryService {
+  // Project ID
+  projectId string
+  // Registered agents
+  agents() []gcp.project.agentRegistryService.agent
+  // Registered MCP servers
+  mcpServers() []gcp.project.agentRegistryService.mcpServer
+  // Registered endpoints
+  endpoints() []gcp.project.agentRegistryService.endpoint
+  // Bindings between agents and the resources they call
+  bindings() []gcp.project.agentRegistryService.binding
+}
+
+// Google Cloud (GCP) Agent Registry agent
+//
+// An agent in the registry, typically discovered from an A2A agent card or a
+// Vertex AI Agent Engine deployment. `protocols` lists the protocols it
+// speaks, `urls` the addresses it answers on, `skills` what it advertises,
+// and `attributes` the registry's system attributes, such as the framework,
+// the runtime identity and the hosting resource.
+private gcp.project.agentRegistryService.agent @defaults("displayName version") {
+  // Full resource name
+  name string
+  // Agent ID
+  agentId string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Location of the agent
+  location string
+  // Agent version
+  version string
+  // Protocol types the agent speaks (A2A_AGENT or CUSTOM)
+  protocols []string
+  // URLs of the agent's interfaces across all protocols
+  urls []string
+  // Names of the skills the agent advertises
+  skills []string
+  // Registry attributes keyed by attribute name
+  //
+  // For example `agentregistry.googleapis.com/system/Framework` holds the
+  // framework (`{"framework": "google-adk"}`) and
+  // `agentregistry.googleapis.com/system/RuntimeIdentity` the principal the
+  // agent runs as.
+  attributes dict
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Agent Registry MCP server
+//
+// A Model Context Protocol server in the registry. `interfaces` maps each URL
+// to its protocol binding and `tools` lists the tools it exposes to agents.
+private gcp.project.agentRegistryService.mcpServer @defaults("displayName") {
+  // Full resource name
+  name string
+  // MCP server ID
+  mcpServerId string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Interface URLs mapped to their protocol binding (for example JSONRPC or HTTP_JSON)
+  interfaces map[string]string
+  // Names of the tools the server exposes
+  tools []string
+  // Registry attributes keyed by attribute name
+  attributes dict
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Agent Registry endpoint
+//
+// A registered endpoint agents can call. `interfaces` maps each URL to its
+// protocol binding.
+private gcp.project.agentRegistryService.endpoint @defaults("displayName") {
+  // Full resource name
+  name string
+  // Endpoint ID
+  endpointId string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Interface URLs mapped to their protocol binding
+  interfaces map[string]string
+  // Registry attributes keyed by attribute name
+  attributes dict
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Agent Registry binding
+//
+// Link from a source (usually an agent) to a target it may call, optionally
+// through an Agent Identity auth provider with the OAuth scopes it may
+// request. `source` and `target` are the registry identifiers of the two
+// ends.
+private gcp.project.agentRegistryService.binding @defaults("displayName source target") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Identifier of the calling side
+  source string
+  // Identifier of the called side
+  target string
+  // Auth provider the source authenticates to the target with; null when none
+  authProvider() gcp.project.agentIdentityService.authProvider
+  // OAuth scopes the binding requests from the auth provider
+  scopes []string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Google Cloud (GCP) Agent Identity
+//
+// Agent Identity auth providers of the project: how agents obtain
+// credentials for the third-party and Google services they call. Listed
+// across every location the API reports.
+private gcp.project.agentIdentityService {
+  // Project ID
+  projectId string
+  // Auth providers
+  authProviders() []gcp.project.agentIdentityService.authProvider
+}
+
+// Google Cloud (GCP) Agent Identity auth provider
+//
+// A credential source agents use to call another service. `type` says how it
+// authenticates (API key, two- or three-legged OAuth, a connector reference,
+// Gemini Enterprise or cross-app access), `allowedScopes` and
+// `blockedScopes` bound what agents may request, and `workloadIds` names the
+// workloads allowed to use it. Only the kind of credential is reported, never
+// an API key or client secret. `iamPolicy` and `public` report who may use the
+// provider.
+private gcp.project.agentIdentityService.authProvider @defaults("name type state") {
+  // Full resource name
+  name string
+  // Description
+  description string
+  // State (ENABLED or DISABLED)
+  state string
+  // How the provider authenticates
+  //
+  // One of apiKey, twoLeggedOauth, threeLeggedOauth,
+  // connectorReferenceAuthProvider, geAuthProvider or xaaAuthProvider. Empty
+  // when the API reports none.
+  type string
+  // OAuth scopes agents may request
+  allowedScopes []string
+  // OAuth scopes agents may never request
+  blockedScopes []string
+  // Workloads allowed to use the provider
+  workloadIds []string
+  // Whether the provider is soft-deleted
+  deleted bool
+  // Time the provider expires; null when it does not
+  expireTime time
+  // User-defined labels
+  labels map[string]string
+  // Resource-level IAM policy bindings governing who can use or manage the provider
+  iamPolicy() []gcp.resourcemanager.binding
+  // Whether the IAM policy grants access to allUsers or allAuthenticatedUsers
+  public() bool
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
 // Google Cloud (GCP) Model Armor
 //
 // AI safety and security screening for the project. Model Armor inspects
@@ -16971,8 +17814,11 @@ private gcp.project.modelArmorService {
 // safety policies. A template combines a filter configuration (responsible-AI
 // settings, Sensitive Data Protection settings, prompt-injection and jailbreak
 // filter, malicious-URI filter) with template metadata (enforcement type,
-// error handling, multi-language detection). The `name` field is the full
-// resource path of the template.
+// error handling, multi-language detection). The typed fields read the same
+// configuration: which filters are enabled and at what confidence, the
+// Sensitive Data Protection templates used, the enforcement type and whether
+// operations are logged. The `name` field is the full resource path of the
+// template.
 private gcp.project.modelArmorService.template @defaults("name") {
   // Full resource name
   name string
@@ -16996,6 +17842,40 @@ private gcp.project.modelArmorService.template @defaults("name") {
   // and dataResidencyCompliant (false when the template bypasses data
   // residency compliance checks).
   templateMetadata dict
+  // Location of the template, for example `us` or `us-central1`
+  location string
+  // Whether basic Sensitive Data Protection screening is enabled
+  sdpBasicEnabled bool
+  // Sensitive Data Protection inspect template used for advanced screening; null when not set
+  inspectTemplate() gcp.project.dlpService.inspectTemplate
+  // Sensitive Data Protection de-identify template used for advanced screening; null when not set
+  deidentifyTemplate() gcp.project.dlpService.deidentifyTemplate
+  // Whether the prompt injection and jailbreak filter is enabled
+  piAndJailbreakFilterEnabled bool
+  // Confidence level at which the prompt injection and jailbreak filter triggers
+  //
+  // One of LOW_AND_ABOVE, MEDIUM_AND_ABOVE or HIGH. Empty when not set.
+  piAndJailbreakConfidenceLevel string
+  // Whether the malicious URI filter is enabled
+  maliciousUriFilterEnabled bool
+  // Whether the child sexual abuse material (CSAM) filter is enabled
+  csamFilterEnabled bool
+  // Responsible AI filters configured on the template
+  raiFilters() []gcp.project.modelArmorService.template.raiFilter
+  // Enforcement type (INSPECT_ONLY or INSPECT_AND_BLOCK); empty when not set
+  enforcementType string
+  // Whether sanitize operations are written to Cloud Logging
+  logSanitizeOperations bool
+  // Whether template create, update and delete operations are written to Cloud Logging
+  logTemplateOperations bool
+}
+
+// Google Cloud (GCP) Model Armor responsible AI filter
+private gcp.project.modelArmorService.template.raiFilter @defaults("filterType confidenceLevel") {
+  // Category the filter screens for (SEXUALLY_EXPLICIT, HATE_SPEECH, HARASSMENT or DANGEROUS)
+  filterType string
+  // Confidence level at which the filter triggers (LOW_AND_ABOVE, MEDIUM_AND_ABOVE or HIGH)
+  confidenceLevel string
 }
 
 // Google Cloud (GCP) Model Armor floor setting
@@ -17257,6 +18137,12 @@ private gcp.project.discoveryEngineService.dataStore @defaults("displayName indu
   workspaceSuperAdminServiceAccount() gcp.project.iamService.serviceAccount
   // Email address of the Google Workspace super admin used to generate access tokens for the Workspace source
   workspaceSuperAdminEmail string
+  // Sensitive Data Protection content policy applied to the data store
+  //
+  // The content policy that decides whether content from the data store's
+  // source is allowed or blocked. Null when the data store sets no data
+  // protection policy.
+  sensitiveDataProtectionPolicy() gcp.project.dlpService.contentPolicy
   // Creation time
   createdAt time
 }
@@ -17268,8 +18154,11 @@ private gcp.project.discoveryEngineService.dataStore @defaults("displayName indu
 // reports what kind of app it is, `industryVertical` its domain,
 // `dataStores` resolves the data stores it grounds on, and
 // `disableAnalytics` reports whether analytics collection is turned off.
-// These fields reveal which AI apps are deployed and what data they draw
-// on.
+// `features`, `modelConfigs`, `sensitiveLoggingEnabled`, `kmsKey`,
+// `iamPolicy`, `widgetConfig` and `assistants` report the app's security
+// posture: who can reach it, whether prompts are logged, and which safety
+// filters apply. These fields reveal which AI apps are deployed and what
+// data they draw on.
 private gcp.project.discoveryEngineService.engine @defaults("displayName solutionType") {
   // Full resource name
   name string
@@ -17283,6 +18172,98 @@ private gcp.project.discoveryEngineService.engine @defaults("displayName solutio
   dataStores() []gcp.project.discoveryEngineService.dataStore
   // Whether analytics collection is disabled
   disableAnalytics bool
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // App type (APP_TYPE_INTRANET for a Gemini Enterprise app, empty when unspecified)
+  appType string
+  // Feature states keyed by feature name
+  //
+  // Values are FEATURE_STATE_ON or FEATURE_STATE_OFF and say which app
+  // features an administrator turned on or off.
+  features map[string]string
+  // Model states keyed by model name
+  //
+  // Values are MODEL_ENABLED or MODEL_DISABLED and decide which models users
+  // of the app may pick.
+  modelConfigs map[string]string
+  // Whether observability (tracing and logging of agent runs) is enabled; null when not configured
+  observabilityEnabled bool
+  // Whether sensitive logging is enabled; null when not configured
+  //
+  // When true, prompts and responses are written to logs, which can carry
+  // user data into Cloud Logging.
+  sensitiveLoggingEnabled bool
+  // Which marketplace agents users see, for example SHOW_AVAILABLE_AGENTS_ONLY or SHOW_ALL_AGENTS
+  marketplaceAgentVisibility string
+  // Customer-managed Cloud KMS key that encrypts the app's data
+  kmsKey() gcp.project.kmsService.keyring.cryptokey
+  // Resource-level IAM policy bindings governing who can use or manage this app
+  iamPolicy() []gcp.resourcemanager.binding
+  // Whether the IAM policy grants access to allUsers or allAuthenticatedUsers
+  public() bool
+  // Default search widget configuration of the app; null when the app has none
+  widgetConfig() gcp.project.discoveryEngineService.widgetConfig
+  // Assistants of the app with their safety and grounding policies
+  assistants() []gcp.project.discoveryEngineService.assistant
+}
+
+// Google Cloud (GCP) Discovery Engine widget configuration
+//
+// Access settings of an app's default search widget, the web front end
+// users reach the app through. `allowPublicAccess` reports whether
+// unauthenticated users may use the widget, `enableWebApp` whether the
+// standalone web app is on, `allowlistedDomains` which sites may embed it,
+// `workforceIdentityPoolProvider` the workforce identity federation provider
+// that signs users in, and `llmEnabled` whether generated answers are shown.
+private gcp.project.discoveryEngineService.widgetConfig @defaults("name allowPublicAccess") {
+  // Full resource name
+  name string
+  // Whether unauthenticated public access is allowed
+  allowPublicAccess bool
+  // Whether the standalone web app is enabled
+  enableWebApp bool
+  // Domains allowed to embed the widget
+  allowlistedDomains []string
+  // Workforce identity pool provider users sign in through, as a full resource name; empty when not set
+  workforceIdentityPoolProvider string
+  // Whether LLM-generated answers are enabled
+  llmEnabled bool
+}
+
+// Google Cloud (GCP) Discovery Engine assistant
+//
+// Assistant of a Gemini Enterprise app with its customer policy: the Model
+// Armor templates that screen user prompts and model responses
+// (`modelArmorPromptTemplate`, `modelArmorResponseTemplate`) and what happens
+// when Model Armor fails (`modelArmorFailureMode`), the banned phrases, the
+// Sensitive Data Protection content policy, the web grounding source and the
+// enabled tools.
+private gcp.project.discoveryEngineService.assistant @defaults("displayName webGroundingType") {
+  // Full resource name
+  name string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Model Armor template that screens user prompts; null when not set
+  modelArmorPromptTemplate() gcp.project.modelArmorService.template
+  // Model Armor template that screens model responses; null when not set
+  modelArmorResponseTemplate() gcp.project.modelArmorService.template
+  // Behavior when Model Armor cannot screen a request
+  //
+  // FAIL_OPEN lets the request through, FAIL_CLOSED blocks it. Empty when
+  // no Model Armor configuration is set.
+  modelArmorFailureMode string
+  // Phrases the assistant refuses to produce
+  bannedPhrases []string
+  // Sensitive Data Protection content policy applied to the assistant; null when not set
+  sensitiveDataProtectionPolicy() gcp.project.dlpService.contentPolicy
+  // Web grounding source (WEB_GROUNDING_TYPE_DISABLED, WEB_GROUNDING_TYPE_GOOGLE_SEARCH or WEB_GROUNDING_TYPE_ENTERPRISE_WEB_SEARCH)
+  webGroundingType string
+  // Names of the tools enabled on the assistant, across all connectors
+  enabledTools []string
   // Creation time
   createdAt time
   // Last update time
@@ -20301,6 +21282,11 @@ private gcp.project.memorystoreService.instance @defaults("name state mode") {
   serverCaMode string
   // Server CA pool resource name
   serverCaPool string
+  // Certificate Authority Service CA pool that issues the instance's server certificates
+  //
+  // Set when `serverCaMode` is CUSTOMER_MANAGED_CAS_CA. Null when the instance uses
+  // a Google-managed CA, or the pool cannot be listed.
+  caPool() gcp.project.certificateAuthorityService.caPool
   // In-transit encryption mode: TRANSIT_ENCRYPTION_DISABLED | SERVER_AUTHENTICATION
   transitEncryptionMode string
   // Customer-managed KMS key (CMEK)

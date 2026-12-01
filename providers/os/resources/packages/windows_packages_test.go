@@ -4,6 +4,7 @@
 package packages
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -484,7 +485,7 @@ func TestFindAndUpdateMsSqlHotfixes(t *testing.T) {
 	require.Equal(t, expectedLatestVersion, latestHotfix.Version, "expected latest hotfix version")
 
 	// Step 3: Update SQL Server packages with the latest hotfix version
-	updated := updateMsSqlPackages(packages, latestHotfix)
+	updated := stampMsSqlPackages(packages, []Package{latestHotfix})
 
 	// Step 4: Check that all SQL Server packages have the updated version
 	pkg := findPkgByName(updated, "SQL Server 2019 Database Engine Services")
@@ -541,7 +542,7 @@ func TestFindAndUpdateMsSqlGDR_en(t *testing.T) {
 	require.Equal(t, expectedLatestVersion, latestUpdate.Version, "expected latest update version")
 
 	// Step 3: Update SQL Server packages with the latest hotfix version
-	packages = updateMsSqlPackages(packages, latestUpdate)
+	packages = stampMsSqlPackages(packages, []Package{latestUpdate})
 
 	// Step 4: Check that all SQL Server packages have the updated version
 	pkg := findPkgByName(packages, "SQL Server 2022 Database Engine Services")
@@ -586,7 +587,7 @@ func TestFindAndUpdateMsSqlGDR_de(t *testing.T) {
 	require.Equal(t, expectedLatestVersion, latestUpdate.Version, "expected latest update version")
 
 	// Step 3: Update SQL Server packages with the latest hotfix version
-	updated := updateMsSqlPackages(packages, latestUpdate)
+	updated := stampMsSqlPackages(packages, []Package{latestUpdate})
 
 	// Step 4: Check that all SQL Server packages have the updated version
 	pkg := findPkgByName(updated, "SQL Server 2022 Database Engine Services")
@@ -633,7 +634,7 @@ func TestFindAndUpdateMsSqlGDR_de_special_characters(t *testing.T) {
 	require.Equal(t, expectedLatestVersion, latestUpdate.Version, "expected latest update version")
 
 	// Step 3: Update SQL Server packages with the latest hotfix version
-	updated := updateMsSqlPackages(packages, latestUpdate)
+	updated := stampMsSqlPackages(packages, []Package{latestUpdate})
 
 	// Step 4: Check that all SQL Server packages have the updated version
 	pkg := findPkgByName(updated, "SQL Server 2017 Database Engine Services")
@@ -664,7 +665,7 @@ func TestUpdateMsSqlPackages_NoEngineServicesPackage(t *testing.T) {
 	gdrUpdates := findMsSqlGdrUpdates(packages)
 	require.Len(t, gdrUpdates, 1, "expected 1 update")
 
-	updated := updateMsSqlPackages(packages, gdrUpdates[len(gdrUpdates)-1])
+	updated := stampMsSqlPackages(packages, []Package{gdrUpdates[len(gdrUpdates)-1]})
 
 	// Without a Database Engine Services anchor package, the bundle entry must be
 	// left untouched: its PURL must stay valid and not gain a prepended version.
@@ -739,7 +740,7 @@ func TestNormalizeMsSqlVersion(t *testing.T) {
 func TestFindAndUpdateMsSqlHotfixes_NormalizesSqlServer2016SP3(t *testing.T) {
 	// Reproduces the SQL 2016 SP3 case from the field: MSI registers each
 	// hotfix's DisplayVersion as 13.3.<build>.<rev>, but advisory data uses
-	// the canonical 13.0.<build>.<rev>. updateMsSqlPackages must stamp the
+	// the canonical 13.0.<build>.<rev>. stampMsSqlPackages must stamp the
 	// canonical form so KB advisories compare correctly.
 	packages := []Package{
 		{Name: "SQL Server 2016 Database Engine Services", Version: "13.0.1601.5", PUrl: "pkg:windows/windows/SQL%20Server%202016%20Database%20Engine%20Services@13.0.1601.5?arch=x64"},
@@ -753,7 +754,7 @@ func TestFindAndUpdateMsSqlHotfixes_NormalizesSqlServer2016SP3(t *testing.T) {
 	latest := hotfixes[len(hotfixes)-1]
 	require.Equal(t, "13.3.6485.1", latest.Version, "hotfix's own DisplayVersion is left untouched")
 
-	updated := updateMsSqlPackages(packages, latest)
+	updated := stampMsSqlPackages(packages, []Package{latest})
 
 	// Engine package is stamped with the normalized canonical version
 	// (13.0.6485.1, matching Microsoft's build-versions table for KB5084821).
@@ -768,7 +769,7 @@ func TestFindAndUpdateMsSqlHotfixes_NormalizesSqlServer2016SP3(t *testing.T) {
 	assert.Equal(t, "13.0.6485.1", pkg.Version)
 
 	// The hotfix package itself keeps its MSI DisplayVersion — it isn't
-	// engine-bound (different currentVersion) so updateMsSqlPackages doesn't
+	// engine-bound (different currentVersion) so stampMsSqlPackages doesn't
 	// rewrite it, and consumers identify the patch via the KB-encoded name.
 	pkg = findPkgByName(updated, "Hotfix 6485 for Microsoft SQL Server 2016 (KB5084821) (64-bit)")
 	require.NotNil(t, pkg)
@@ -2114,5 +2115,306 @@ func TestGetFsDotNetFramework(t *testing.T) {
 				assert.Equal(t, tc.want, got)
 			}
 		})
+	}
+}
+
+// The rows below are the uninstall entries SQL Server registered on Windows
+// Server test VMs with side-by-side instances; the expected versions are each
+// instance's sqlservr.exe ProductVersion after the step. One instance
+// registers two "Database Engine Services" rows (engine and resource MSI),
+// both at the release's base build.
+func sqlPkg(name, version string) Package {
+	return Package{Name: name, Version: version, PUrl: "pkg:windows/windows/" + url.PathEscape(name) + "@" + version + "?arch=AMD64"}
+}
+
+func sqlVersions(pkgs []Package) map[string]string {
+	out := map[string]string{}
+	for _, p := range pkgs {
+		out[p.Name] = p.Version
+	}
+	return out
+}
+
+func stampSql(pkgs []Package) []Package {
+	return stampMsSqlPackages(pkgs, append(findMsSqlHotfixes(pkgs), findMsSqlGdrUpdates(pkgs)...))
+}
+
+func TestStampMsSqlPackages_SideBySideReleases(t *testing.T) {
+	t.Run("2022 on the CU track beside 2025 on the GDR track", func(t *testing.T) {
+		got := sqlVersions(stampSql([]Package{
+			sqlPkg("SQL Server 2022 Database Engine Services", "16.0.1000.6"),
+			sqlPkg("SQL Server 2022 Database Engine Services", "16.0.1000.6"),
+			sqlPkg("Microsoft VSS Writer for SQL Server 2022", "16.0.1000.6"),
+			sqlPkg("Hotfix 4295 for SQL Server 2022 (KB5104824) (64-bit)", "16.0.4295.3"),
+			sqlPkg("Hotfix 4305 for SQL Server 2022 (KB5126934) (64-bit)", "16.0.4305.5"),
+			sqlPkg("SQL Server 2025 Database Engine Services", "17.0.1000.7"),
+			sqlPkg("SQL Server 2025 Database Engine Services", "17.0.1000.7"),
+			sqlPkg("SQL Server 2025 Common Files", "17.0.1000.7"),
+			sqlPkg("GDR 1145 for SQL Server 2025 (KB5128492) (64-bit)", "17.0.1145.4"),
+		}))
+		assert.Equal(t, "16.0.4305.5", got["SQL Server 2022 Database Engine Services"])
+		assert.Equal(t, "16.0.4305.5", got["Microsoft VSS Writer for SQL Server 2022"])
+		assert.Equal(t, "17.0.1145.4", got["SQL Server 2025 Database Engine Services"], "the 2025 GDR is that release's patch level")
+		assert.Equal(t, "17.0.1145.4", got["SQL Server 2025 Common Files"])
+		assert.Equal(t, "17.0.1145.4", got["GDR 1145 for SQL Server 2025 (KB5128492) (64-bit)"], "an update row keeps its own version")
+	})
+
+	t.Run("patched 2019 beside an unpatched 2022", func(t *testing.T) {
+		got := sqlVersions(stampSql([]Package{
+			sqlPkg("SQL Server 2022 Database Engine Services", "16.0.1000.6"),
+			sqlPkg("SQL Server 2022 Database Engine Services", "16.0.1000.6"),
+			sqlPkg("SQL Server 2022 Common Files", "16.0.1000.6"),
+			sqlPkg("SQL Server 2019 Database Engine Services", "15.0.2000.5"),
+			sqlPkg("SQL Server 2019 Database Engine Services", "15.0.2000.5"),
+			sqlPkg("SQL Server 2019 Common Files", "15.0.2000.5"),
+			sqlPkg("Hotfix 4430 for SQL Server 2019 (KB5054833) (64-bit)", "15.0.4430.1"),
+			sqlPkg("Hotfix 4500 for SQL Server 2019 (KB5128494) (64-bit)", "15.0.4500.2"),
+		}))
+		assert.Equal(t, "15.0.4500.2", got["SQL Server 2019 Database Engine Services"])
+		assert.Equal(t, "15.0.4500.2", got["SQL Server 2019 Common Files"])
+		assert.Equal(t, "16.0.1000.6", got["SQL Server 2022 Database Engine Services"], "no 2022 update is installed")
+		assert.Equal(t, "16.0.1000.6", got["SQL Server 2022 Common Files"])
+	})
+
+	t.Run("two instances of one release are not stamped", func(t *testing.T) {
+		// A default instance at CU32+GDR (15.0.4500.2) and a named instance
+		// installed afterwards at RTM (15.0.2000.5): one Hotfix row serves both.
+		got := sqlVersions(stampSql([]Package{
+			sqlPkg("SQL Server 2019 Database Engine Services", "15.0.2000.5"),
+			sqlPkg("SQL Server 2019 Database Engine Services", "15.0.2000.5"),
+			sqlPkg("SQL Server 2019 Database Engine Services", "15.0.2000.5"),
+			sqlPkg("SQL Server 2019 Database Engine Services", "15.0.2000.5"),
+			sqlPkg("Hotfix 4500 for SQL Server 2019 (KB5128494) (64-bit)", "15.0.4500.2"),
+		}))
+		assert.Equal(t, "15.0.2000.5", got["SQL Server 2019 Database Engine Services"], "the RTM instance must not be reported as patched")
+	})
+
+	t.Run("an update without a release in its name stamps the host's only release", func(t *testing.T) {
+		got := sqlVersions(stampSql([]Package{
+			sqlPkg("SQL Server 2019 Database Engine Services", "15.0.2000.5"),
+			sqlPkg("Hotfix KB5001091 SQL Server", "15.0.4123.1"),
+		}))
+		assert.Equal(t, "15.0.4123.1", got["SQL Server 2019 Database Engine Services"])
+	})
+
+	t.Run("an update without a release in its name is ignored with several releases", func(t *testing.T) {
+		got := sqlVersions(stampSql([]Package{
+			sqlPkg("SQL Server 2019 Database Engine Services", "15.0.2000.5"),
+			sqlPkg("SQL Server 2022 Database Engine Services", "16.0.1000.6"),
+			sqlPkg("Hotfix KB5001091 SQL Server", "15.0.4123.1"),
+		}))
+		assert.Equal(t, "15.0.2000.5", got["SQL Server 2019 Database Engine Services"])
+		assert.Equal(t, "16.0.1000.6", got["SQL Server 2022 Database Engine Services"])
+	})
+}
+
+func TestCompareMsSqlVersions(t *testing.T) {
+	assert.Equal(t, 1, compareMsSqlVersions("16.0.4305.5", "9.0.5000.0"))
+	assert.Equal(t, -1, compareMsSqlVersions("15.0.4430.1", "15.0.4500.2"))
+	assert.Equal(t, 0, compareMsSqlVersions("17.0.1145.4", "17.0.1145.4"))
+}
+
+// appxStubConnection answers every RunCommand with a fixed result.
+type appxStubConnection struct {
+	shared.Connection
+	cmd *shared.Command
+	err error
+}
+
+func (c *appxStubConnection) RunCommand(command string) (*shared.Command, error) {
+	return c.cmd, c.err
+}
+
+func appxCommand(stdout, stderr string, exit int) *shared.Command {
+	return &shared.Command{
+		Stdout:     bytes.NewBufferString(stdout),
+		Stderr:     bytes.NewBufferString(stderr),
+		ExitStatus: exit,
+	}
+}
+
+const appxValidJSON = `[{"Name":"Microsoft.Windows.Cortana","PackageFullName":"Microsoft.Windows.Cortana_1.11.5.17763_neutral_neutral_cw5n1h2txyewy","Architecture":11,"Version":"1.11.5.17763","Publisher":"CN=Microsoft Windows","InstallLocation":"C:\\Windows\\SystemApps\\Cortana"}]`
+
+func TestGetPwshAppxPackages_RunCommandErrorIsWrapped(t *testing.T) {
+	cause := errors.New("ssh session closed")
+	w := &WinPkgManager{conn: &appxStubConnection{err: cause}, platform: injectionTestPlatform()}
+
+	_, err := w.getPwshAppxPackages()
+	require.Error(t, err)
+	assert.ErrorIs(t, err, cause)
+	assert.Contains(t, err.Error(), "ssh session closed")
+}
+
+func TestGetPwshAppxPackages_FailureNamesExitStatusAndStderr(t *testing.T) {
+	// Synthetic: shaped like a PowerShell error record, not copied from a host.
+	stderr := "Get-AppxPackage : Access is denied.\r\nAt line:1 char:1"
+	conn := &appxStubConnection{cmd: appxCommand("Get-AppxPackage failed", stderr, 1)}
+	w := &WinPkgManager{conn: conn, platform: injectionTestPlatform()}
+
+	_, err := w.getPwshAppxPackages()
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "exit status 1")
+	assert.Contains(t, err.Error(), "Get-AppxPackage : Access is denied. At line:1 char:1")
+	assert.NotContains(t, err.Error(), "\n")
+}
+
+func TestGetPwshAppxPackages_StderrIsBounded(t *testing.T) {
+	conn := &appxStubConnection{cmd: appxCommand("not json", strings.Repeat("x", 5000), 1)}
+	w := &WinPkgManager{conn: conn, platform: injectionTestPlatform()}
+
+	_, err := w.getPwshAppxPackages()
+	require.Error(t, err)
+	assert.Less(t, len(err.Error()), 1024)
+}
+
+func TestGetPwshAppxPackages_NonZeroExitWithValidJSONSucceeds(t *testing.T) {
+	conn := &appxStubConnection{cmd: appxCommand(appxValidJSON, "some warning", 1)}
+	w := &WinPkgManager{conn: conn, platform: injectionTestPlatform()}
+
+	pkgs, err := w.getPwshAppxPackages()
+	require.NoError(t, err)
+	require.Len(t, pkgs, 1)
+	assert.Equal(t, "Microsoft.Windows.Cortana", pkgs[0].Name)
+}
+
+func TestGetPwshAppxPackages_EmptyOutputStillSucceeds(t *testing.T) {
+	// unchanged behavior: no output parses as an empty list
+	conn := &appxStubConnection{cmd: appxCommand("", "", 0)}
+	w := &WinPkgManager{conn: conn, platform: injectionTestPlatform()}
+
+	pkgs, err := w.getPwshAppxPackages()
+	require.NoError(t, err)
+	assert.Empty(t, pkgs)
+}
+
+// fallbackTestConnection answers Get-HotFix with an error (or output) and the
+// SID-free fallback query with its own error (or output), and counts both.
+type fallbackTestConnection struct {
+	*injectionTestConnection
+
+	getHotFixErr    error
+	fallbackStdout  string
+	fallbackErr     error
+	fallbackCmdRuns int
+}
+
+func (c *fallbackTestConnection) RunCommand(command string) (*shared.Command, error) {
+	switch command {
+	case powershell.Wrap(WINDOWS_QUERY_HOTFIXES):
+		if c.getHotFixErr != nil {
+			c.mu.Lock()
+			c.calls++
+			c.mu.Unlock()
+			return nil, c.getHotFixErr
+		}
+	case powershell.Wrap(windowsQueryHotfixesNoSID):
+		c.mu.Lock()
+		c.fallbackCmdRuns++
+		c.mu.Unlock()
+		if c.fallbackErr != nil {
+			return nil, c.fallbackErr
+		}
+		return &shared.Command{
+			Command: command,
+			Stdout:  bytes.NewBufferString(c.fallbackStdout),
+			Stderr:  bytes.NewBufferString(""),
+		}, nil
+	}
+	return c.injectionTestConnection.RunCommand(command)
+}
+
+// The fallback script emits the same shape as Get-HotFix (InstalledOn goes
+// through the same ScriptProperty); only InstalledBy is the raw SID.
+const fallbackTestHotfixJSON = `[{"Status":"Installed","Description":"Update","HotFixId":"KB5034441","Caption":"http://support.microsoft.com/?kbid=5034441","InstalledOn":{"value":"/Date(1705334400000)/","DateTime":"Wednesday, January 17, 2024 12:00:00 AM"},"InstalledBy":"S-1-5-18"}]`
+
+func newFallbackConn(id uint32) *fallbackTestConnection {
+	return &fallbackTestConnection{injectionTestConnection: newInjectionTestConnection(id, injectionTestHotfixJSON)}
+}
+
+func hotfixPkg(pkgs []Package, name string) *Package {
+	for i := range pkgs {
+		if pkgs[i].Format == "windows/hotfix" && pkgs[i].Name == name {
+			return &pkgs[i]
+		}
+	}
+	return nil
+}
+
+func TestWinPkgManagerList_GetHotfixSucceedsNoFallback(t *testing.T) {
+	conn := newFallbackConn(10)
+	conn.fallbackStdout = fallbackTestHotfixJSON
+	mgr := &WinPkgManager{conn: conn, platform: injectionTestPlatform()}
+
+	pkgs, err := mgr.List()
+	require.NoError(t, err)
+	assert.NotNil(t, hotfixPkg(pkgs, "KB5034441"))
+	assert.Equal(t, 0, conn.fallbackCmdRuns, "fallback must not run when Get-HotFix succeeds")
+}
+
+func TestWinPkgManagerList_GetHotfixTimeoutUsesFallback(t *testing.T) {
+	conn := newFallbackConn(11)
+	conn.getHotFixErr = context.DeadlineExceeded
+	conn.fallbackStdout = fallbackTestHotfixJSON
+	mgr := &WinPkgManager{conn: conn, platform: injectionTestPlatform()}
+
+	pkgs, err := mgr.List()
+	require.NoError(t, err)
+	p := hotfixPkg(pkgs, "KB5034441")
+	require.NotNil(t, p)
+	assert.Equal(t, 1, conn.fallbackCmdRuns)
+
+	// the fallback entry yields the same Package as the equivalent Get-HotFix entry
+	viaGetHotFix, err := ParseWindowsHotfixes(bytes.NewBufferString(injectionTestHotfixJSON))
+	require.NoError(t, err)
+	want := HotFixesToPackages(viaGetHotFix)[0]
+	assert.Equal(t, want.Name, p.Name)
+	assert.Equal(t, want.Description, p.Description)
+	assert.True(t, want.InstallDate.Equal(p.InstallDate), "install date must match Get-HotFix's: %v vs %v", want.InstallDate, p.InstallDate)
+	assert.False(t, p.InstallDate.IsZero())
+}
+
+func TestWinPkgManagerList_GetHotfixAndFallbackFailIsError(t *testing.T) {
+	conn := newFallbackConn(12)
+	conn.getHotFixErr = context.DeadlineExceeded
+	conn.fallbackErr = errors.New("WMI provider failure")
+	mgr := &WinPkgManager{conn: conn, platform: injectionTestPlatform()}
+
+	_, err := mgr.List()
+	require.Error(t, err)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Contains(t, err.Error(), "could not fetch hotfixes")
+	assert.Contains(t, err.Error(), "WMI provider failure", "the fallback's own failure must be visible too")
+	assert.Equal(t, 1, conn.fallbackCmdRuns)
+}
+
+// appxFailingConnection fails the appx query and answers everything else like
+// injectionTestConnection.
+type appxFailingConnection struct {
+	*injectionTestConnection
+	appxRuns int
+}
+
+func (c *appxFailingConnection) RunCommand(command string) (*shared.Command, error) {
+	if command == powershell.Wrap(WINDOWS_QUERY_APPX_PACKAGES) {
+		c.mu.Lock()
+		c.appxRuns++
+		c.mu.Unlock()
+		return nil, errors.New("appx query failed")
+	}
+	return c.injectionTestConnection.RunCommand(command)
+}
+
+func TestWinPkgManagerList_AppxFailureKeepsOtherPackages(t *testing.T) {
+	conn := &appxFailingConnection{injectionTestConnection: newInjectionTestConnection(13, injectionTestHotfixJSON)}
+	platform := injectionTestPlatform()
+	platform.Version = "26200" // appx is queried on build > 10240 only
+	mgr := &WinPkgManager{conn: conn, platform: platform}
+
+	pkgs, err := mgr.List()
+	require.NoError(t, err)
+	assert.Equal(t, 1, conn.appxRuns, "the appx query must have run and failed")
+	assert.NotNil(t, hotfixPkg(pkgs, "KB5034441"), "hotfixes must survive a failed appx query")
+	for _, p := range pkgs {
+		assert.NotEqual(t, "windows/appx", p.Format)
 	}
 }

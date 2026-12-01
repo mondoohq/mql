@@ -434,10 +434,11 @@ var awsPermissionOverrides = map[string]string{
 	"bedrock:ListAdvancedPromptOptimizationJobs": "",
 
 	// AWS's Service Reference lists these operations but maps them to no
-	// action, and has no action of the obvious name (checked 2026-10-07):
+	// action, and has no action of the obvious name (checked 2026-10-07, and
+	// 2026-10-30 for GetImageFindings):
 	// knowledge-base VPC configurations (bedrockagent SDK, 2026-09-25),
-	// Client VPN Cedar authorization policies (ec2 SDK, 2026-09-28) and the
-	// Glue Data Catalog export configuration, which the Glue guide names but
+	// Client VPN Cedar authorization policies (ec2 SDK, 2026-09-28), Amazon
+	// Inspector findings of an AMI (ec2 SDK v1.343.0) and the Glue Data Catalog export configuration, which the Glue guide names but
 	// IAM Access Analyzer rejects as INVALID_ACTION ("does not exist"). A
 	// policy carrying one of these authorizes nothing, so nothing is emitted
 	// until AWS publishes the action; the permission check (make
@@ -446,7 +447,15 @@ var awsPermissionOverrides = map[string]string{
 	"bedrock:GetVpcConfiguration":                 "",
 	"bedrock:ListVpcConfigurations":               "",
 	"ec2:GetClientVpnEndpointAuthorizationPolicy": "",
+	"ec2:GetImageFindings":                        "",
 	"glue:GetDataCatalogExportConfiguration":      "",
+
+	// EC2 secondary network ACLs (ec2 SDK v1.351.0, 2026-11-30): the API ships
+	// before its IAM actions; AWS's Service Reference has no
+	// DescribeSecondaryNetworkAcl* action yet (checked 2026-12-01).
+	"ec2:DescribeSecondaryNetworkAclAssociations": "",
+	"ec2:DescribeSecondaryNetworkAclEntries":      "",
+	"ec2:DescribeSecondaryNetworkAcls":            "",
 }
 
 // awsApplyOverride resolves a generated "service:Action" permission against
@@ -778,11 +787,14 @@ func awsConnectionMethodToService(method string) string {
 		"bedrock":                  "bedrock",
 		"bedrockagent":             "bedrockagent",
 		"qbusiness":                "qbusiness",
+		"s3vectors":                "s3vectors",
 		"bedrockagentcorecontrol":  "bedrockagentcorecontrol",
 		"personalize":              "personalize",
 		"opensearchserverless":     "opensearchserverless",
 		"redshiftserverless":       "redshiftserverless",
+		"imagebuilder":             "imagebuilder",
 		"mwaa":                     "mwaa",
+		"ram":                      "ram",
 	}
 	if svc, ok := knownMethods[lower]; ok {
 		return svc
@@ -1253,6 +1265,16 @@ var gcpPermissionOverrides = map[string]map[string]string{
 	"binaryauthorization": {
 		"GetSystemPolicy": "binaryauthorization.policy.get",
 	},
+	"cloudbilling": {
+		// Reading a project's billing link is gated on the project itself;
+		// no cloudbilling.projects.* permission exists.
+		"Projects.GetBillingInfo": "resourcemanager.projects.get",
+	},
+	"container": {
+		// FetchClusterUpgradeInfo starts with none of the derivable verbs, so
+		// without an entry it is dropped. It reads the cluster.
+		"FetchClusterUpgradeInfo": "container.clusters.get",
+	},
 	"cloudkms": {
 		"GetCryptoKey": "cloudkms.cryptoKeys.get",
 		"GetIamPolicy": "cloudkms.cryptoKeys.getIamPolicy",
@@ -1426,6 +1448,11 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// GetDataStore → singular "dataStore" by default; the real IAM permission
 		// is the plural form.
 		"GetDataStore": "discoveryengine.dataStores.get",
+		// Same singular-vs-plural derivation for widget configs.
+		"GetWidgetConfig": "discoveryengine.widgetConfigs.get",
+		// GetIamPolicy is the google.iam.v1 mixin on EngineClient; it reads
+		// the app's own policy.
+		"Engine.GetIamPolicy": "discoveryengine.engines.getIamPolicy",
 	},
 	"cloudidentity": {
 		// The Cloud Identity Groups API is not governed by project/org IAM
@@ -1444,6 +1471,11 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// Discovery configs are governed by the jobTriggers permission; there is
 		// no dlp.discoveryConfigs.* permission.
 		"ListDiscoveryConfigs": "dlp.jobTriggers.list",
+		// The singular Get derives "contentPolicy"; the permission is plural.
+		"GetContentPolicy": "dlp.contentPolicies.get",
+		// Same singular derivation for the inspect and de-identify templates.
+		"GetInspectTemplate":    "dlp.inspectTemplates.get",
+		"GetDeidentifyTemplate": "dlp.deidentifyTemplates.get",
 	},
 	"memorystore": {
 		"GetInstance":         "memorystore.instances.get",
@@ -1495,6 +1527,13 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// never grant.
 		"Model.GetIamPolicy":    "",
 		"Notebook.GetIamPolicy": "aiplatform.notebookRuntimeTemplates.getIamPolicy",
+		// The same mixin on the endpoint, reasoning engine, feature online
+		// store and feature registry clients reads the policy of the
+		// resource each client manages.
+		"Endpoint.GetIamPolicy":                "aiplatform.endpoints.getIamPolicy",
+		"ReasoningEngine.GetIamPolicy":         "aiplatform.reasoningEngines.getIamPolicy",
+		"FeatureOnlineStoreAdmin.GetIamPolicy": "aiplatform.featureOnlineStores.getIamPolicy",
+		"FeatureRegistry.GetIamPolicy":         "aiplatform.featureGroups.getIamPolicy",
 	},
 	"documentai": {
 		// DocumentProcessorClient.GetProcessorVersion → singular "processorVersion"
@@ -1595,6 +1634,11 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// "resourcemanager.effectiveTagBindingCollections.get" (not a real
 		// permission).
 		"EffectiveTagBindingCollections.Get": "storage.buckets.listEffectiveTags",
+		// Looking a tag key or value up by its namespaced name is governed by
+		// the same get permission as looking it up by its resource name; there
+		// is no "getnamespaced" permission.
+		"TagKeys.GetNamespaced":   "resourcemanager.tagKeys.get",
+		"TagValues.GetNamespaced": "resourcemanager.tagValues.get",
 	},
 }
 
@@ -1615,14 +1659,18 @@ var gcpOrgLevelPermissions = map[string]bool{
 	// organization scope (GA, custom-role supported).
 	"iam.googleapis.com/workforcePools.list":         true,
 	"iam.googleapis.com/workforcePoolProviders.list": true,
-	"resourcemanager.folders.get":                    true,
-	"resourcemanager.folders.getIamPolicy":           true,
-	"resourcemanager.folders.list":                   true,
-	"resourcemanager.folders.search":                 true,
-	"resourcemanager.organizations.get":              true,
-	"resourcemanager.organizations.getIamPolicy":     true,
-	"resourcemanager.projects.list":                  true,
-	"resourcemanager.projects.search":                true,
+	// Boundaries are defined on organizations and folders only: the
+	// permission is GA at organization scope and absent from
+	// queryTestablePermissions at project scope (2026-10-30).
+	"resourcemanager.boundaries.list":            true,
+	"resourcemanager.folders.get":                true,
+	"resourcemanager.folders.getIamPolicy":       true,
+	"resourcemanager.folders.list":               true,
+	"resourcemanager.folders.search":             true,
+	"resourcemanager.organizations.get":          true,
+	"resourcemanager.organizations.getIamPolicy": true,
+	"resourcemanager.projects.list":              true,
+	"resourcemanager.projects.search":            true,
 }
 
 // gcpSkipMethods lists method names that match isGCPAPIMethod patterns but are
@@ -1807,6 +1855,13 @@ var azurePathOperationOverrides = map[string]string{
 	// config at backupconfig/vaultconfig.
 	"microsoft.insights/eventtypes/management/values/read":            "Microsoft.Insights/eventtypes/values/Read",
 	"microsoft.recoveryservices/vaults/backupconfig/vaultconfig/read": "Microsoft.RecoveryServices/Vaults/backupconfig/read",
+	// The workspace Entra admin is read at administrators/activeDirectory;
+	// Synapse registers the operation without the activeDirectory segment.
+	"microsoft.synapse/workspaces/administrators/activedirectory/read": "Microsoft.Synapse/workspaces/administrators/read",
+	// The tenant's subscription policy is read at policies/default; the
+	// path convention drops the "default" singleton segment, the registered
+	// name keeps it.
+	"microsoft.subscription/policies/read": "Microsoft.Subscription/Policies/default/read",
 }
 
 // azureUnregisteredOperations lists, lower-cased, the operations the provider
@@ -2098,6 +2153,8 @@ func isAzureReadMethod(name string) bool {
 		"NewGetInSubscriptionPager",
 		// Non-paged list variants (some SDKs return the full list in one call)
 		"ListByServer", "ListBySubscription",
+		// The tenant's subscription policy, a singleton read.
+		"GetPolicyForTenant",
 	}
 	if slices.Contains(readMethods, name) {
 		return true

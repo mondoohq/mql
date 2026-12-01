@@ -4,10 +4,14 @@
 package resources
 
 import (
+	"bufio"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,7 +20,9 @@ import (
 	"testing"
 	"time"
 
+	abstractions "github.com/microsoft/kiota-abstractions-go"
 	"github.com/microsoft/kiota-abstractions-go/authentication"
+	"github.com/microsoft/kiota-abstractions-go/serialization"
 	msgraphsdkgo "github.com/microsoftgraph/msgraph-sdk-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -34,6 +40,8 @@ type fakeGraph struct {
 
 	mu    sync.Mutex
 	steps []string
+	// stepTimes holds when each entry of steps was received
+	stepTimes []time.Time
 	// delay holds every $batch call, so concurrent calls overlap; inflight
 	// and maxInflight count them
 	delay       time.Duration
@@ -42,11 +50,39 @@ type fakeGraph struct {
 	// throttle answers a $batch step for a path with 429 this many times
 	// before serving its route
 	throttle map[string]int
+	// rateLimit, when set, answers every step of a $batch call with 429
+	// while more than this many calls are in flight
+	rateLimit int
+	// retryAfter, when set, is the Retry-After header of throttled steps
+	retryAfter string
+	// failBatches answers this many $batch calls with a 500 for the whole
+	// call, which the SDK's retry handler does not retry
+	failBatches int
+	batchCalls  int
 }
 
 type fakeRoute struct {
 	status int
 	body   string
+}
+
+// panickingAdapter wraps a request adapter and panics in Send for the first
+// panics calls, the way the SDK panics on a response it cannot handle.
+type panickingAdapter struct {
+	abstractions.RequestAdapter
+	mu     sync.Mutex
+	panics int
+}
+
+func (a *panickingAdapter) Send(ctx context.Context, requestInfo *abstractions.RequestInformation, constructor serialization.ParsableFactory, errorMappings abstractions.ErrorMappings) (serialization.Parsable, error) {
+	a.mu.Lock()
+	panicNow := a.panics > 0
+	a.panics--
+	a.mu.Unlock()
+	if panicNow {
+		panic("send blew up")
+	}
+	return a.RequestAdapter.Send(ctx, requestInfo, constructor, errorMappings)
 }
 
 func newFakeGraph(t *testing.T, routes map[string]fakeRoute) *fakeGraph {
@@ -85,8 +121,14 @@ func (f *fakeGraph) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if strings.HasSuffix(r.URL.Path, "/$batch") {
 		f.mu.Lock()
+		f.batchCalls++
+		fail := f.failBatches > 0
+		if fail {
+			f.failBatches--
+		}
 		f.inflight++
 		f.maxInflight = max(f.maxInflight, f.inflight)
+		overLimit := f.rateLimit > 0 && f.inflight > f.rateLimit
 		f.mu.Unlock()
 		defer func() {
 			f.mu.Lock()
@@ -94,15 +136,32 @@ func (f *fakeGraph) serve(w http.ResponseWriter, r *http.Request) {
 			f.mu.Unlock()
 		}()
 		time.Sleep(f.delay)
+		if fail {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"error":{"code":"InternalServerError","message":"batch failed"}}`))
+			return
+		}
 		var req struct {
 			Requests []struct {
 				ID  string `json:"id"`
 				URL string `json:"url"`
 			} `json:"requests"`
 		}
-		var reqBody io.Reader = r.Body
+		// A call can end before its body has arrived: batchEach cancels the
+		// calls still in flight once a fetch has failed, and the server
+		// closing as the test ends cuts off a call that had just connected.
+		// Reading the body then fails. Such a call never arrived, so it is
+		// refused here and not held against the test. Only a body that
+		// arrived in full has to be a $batch request.
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":{"code":"BadRequest","message":"request body ended early"}}`))
+			return
+		}
+		var reqBody io.Reader = bytes.NewReader(raw)
 		if r.Header.Get("Content-Encoding") == "gzip" {
-			gz, err := gzip.NewReader(r.Body)
+			gz, err := gzip.NewReader(reqBody)
 			require.NoError(f.t, err)
 			reqBody = gz
 		}
@@ -119,19 +178,24 @@ func (f *fakeGraph) serve(w http.ResponseWriter, r *http.Request) {
 		for _, step := range req.Requests {
 			f.mu.Lock()
 			f.steps = append(f.steps, step.URL)
+			f.stepTimes = append(f.stepTimes, time.Now())
 			u, err := url.Parse(step.URL)
 			require.NoError(f.t, err)
 			path := strings.TrimPrefix(u.Path, "/v1.0")
-			throttled := f.throttle[path] > 0
-			if throttled {
+			throttled := overLimit || f.throttle[path] > 0
+			if throttled && !overLimit {
 				f.throttle[path]--
 			}
 			f.mu.Unlock()
 			if throttled {
+				headers := map[string]string{"Content-Type": "application/json"}
+				if f.retryAfter != "" {
+					headers["Retry-After"] = f.retryAfter
+				}
 				out.Responses = append(out.Responses, sub{
 					ID:      step.ID,
 					Status:  http.StatusTooManyRequests,
-					Headers: map[string]string{"Content-Type": "application/json"},
+					Headers: headers,
 					Body:    json.RawMessage(`{"error":{"code":"TooManyRequests","message":"throttled"}}`),
 				})
 				continue
@@ -144,12 +208,74 @@ func (f *fakeGraph) serve(w http.ResponseWriter, r *http.Request) {
 				Body:    body,
 			})
 		}
-		require.NoError(f.t, json.NewEncoder(w).Encode(out))
+		// A canned body that is not JSON fails here. The write may fail too,
+		// when the client has gone away in the meantime, and that is not an
+		// error of the test.
+		payload, err := json.Marshal(out)
+		require.NoError(f.t, err)
+		_, _ = w.Write(payload)
 		return
 	}
 	status, body := f.render(f.lookup(r.URL.String()))
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
+}
+
+// batchEach cancels the calls still in flight once a fetch has failed, so a
+// $batch call can end before its body has arrived. The fake refuses such a
+// call without running a step of it, and without failing the test that made
+// the call.
+func TestFakeGraphRefusesAnAbortedBatchCall(t *testing.T) {
+	var whole bytes.Buffer
+	gz := gzip.NewWriter(&whole)
+	_, err := gz.Write([]byte(`{"requests":[{"id":"1","method":"GET","url":"/users/u001"}]}`))
+	require.NoError(t, err)
+	require.NoError(t, gz.Close())
+
+	cases := []struct {
+		name string
+		// sent is how many bytes of the body arrive before the client stops
+		sent       int
+		wantStatus int
+		wantSteps  []string
+	}{
+		// Measured: CI on main, Go 1.27.3 on linux/amd64, 2026-11-19. A call
+		// that TestBatchEachStopsOnBuildError had cancelled reached the fake
+		// with its body cut before the gzip header, gzip.NewReader returned
+		// "unexpected EOF", and the fake failed the test with it. The request
+		// below is synthesized to end at that point.
+		{name: "body ends before the gzip header", sent: 0, wantStatus: http.StatusBadRequest},
+		// Synthetic: the body ends inside the gzip stream, which the JSON
+		// decoder reports; no run showed this.
+		{name: "body ends inside the gzip stream", sent: 12, wantStatus: http.StatusBadRequest},
+		// Synthetic: the same call arriving in full, to show that the two
+		// refusals above come from the cut and not from the request.
+		{name: "whole body", sent: whole.Len(), wantStatus: http.StatusOK, wantSteps: []string{"/users/u001"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFakeGraph(t, map[string]fakeRoute{
+				"/users/u001": {status: http.StatusOK, body: `{"id":"u001"}`},
+			})
+			conn, err := net.Dial("tcp", f.srv.Listener.Addr().String())
+			require.NoError(t, err)
+			defer conn.Close()
+			_, err = fmt.Fprintf(conn, "POST /v1.0/$batch HTTP/1.1\r\nHost: graph\r\nContent-Encoding: gzip\r\nContent-Length: %d\r\n\r\n%s",
+				whole.Len(), whole.Bytes()[:tc.sent])
+			require.NoError(t, err)
+			// the client stops sending, and still reads the answer
+			require.NoError(t, conn.(*net.TCPConn).CloseWrite())
+
+			resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+			require.NoError(t, err)
+			defer resp.Body.Close()
+			assert.Equal(t, tc.wantStatus, resp.StatusCode)
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			assert.Equal(t, 1, f.batchCalls)
+			assert.Equal(t, tc.wantSteps, f.steps)
+		})
+	}
 }
 
 // The assignments of a service principal come from its own

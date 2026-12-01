@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
 func TestScopedObject(t *testing.T) {
@@ -96,6 +97,12 @@ func TestEndpoint(t *testing.T) {
 		assert.Equal(t, "privatelink.eu-central-1.aliyuncs.com", endpoint("privatelink", "eu-central-1"))
 	})
 
+	t.Run("PAI EAS answers on the pai-eas host", func(t *testing.T) {
+		assert.Equal(t, "pai-eas.cn-hangzhou.aliyuncs.com", endpoint("eas", "cn-hangzhou"))
+		assert.Equal(t, "pai-eas.ap-southeast-1.aliyuncs.com", endpoint("eas", "ap-southeast-1"))
+		assert.Equal(t, "aiworkspace.cn-shanghai.aliyuncs.com", endpoint("aiworkspace", "cn-shanghai"))
+	})
+
 	t.Run("Cloud Enterprise Network is global", func(t *testing.T) {
 		// CEN spans regions by design, so its endpoint carries none. Falling
 		// back to the usual layout would address a host that does not serve it.
@@ -166,5 +173,56 @@ func TestResolveCredential(t *testing.T) {
 		if err == nil && cred != nil && cred.GetType() != nil {
 			assert.NotEqual(t, "ram_role_arn", *cred.GetType())
 		}
+	})
+}
+
+func TestRegionsWithEndpoint(t *testing.T) {
+	ep := "pai-eas.cn-hangzhou.aliyuncs.com"
+	empty := ""
+	endpoints := map[string]*string{
+		"cn-hangzhou":    &ep,
+		"ap-southeast-1": &ep,
+		"cn-nil":         nil,
+		"cn-empty":       &empty,
+	}
+
+	t.Run("keeps only regions with an endpoint, in order", func(t *testing.T) {
+		got := regionsWithEndpoint([]string{"ap-southeast-1", "eu-west-1", "cn-hangzhou"}, endpoints)
+		assert.Equal(t, []string{"ap-southeast-1", "cn-hangzhou"}, got)
+	})
+
+	t.Run("nil and empty endpoints do not count", func(t *testing.T) {
+		assert.Empty(t, regionsWithEndpoint([]string{"cn-nil", "cn-empty"}, endpoints))
+	})
+
+	t.Run("no regions yields an empty list, not nil", func(t *testing.T) {
+		got := regionsWithEndpoint(nil, endpoints)
+		assert.NotNil(t, got)
+		assert.Empty(t, got)
+	})
+}
+
+func TestVaultSecrets(t *testing.T) {
+	t.Run("no vault credentials keeps the environment values", func(t *testing.T) {
+		secret, token := vaultSecrets(nil, "env-secret", "env-token")
+		assert.Equal(t, "env-secret", secret)
+		assert.Equal(t, "env-token", token)
+	})
+
+	t.Run("vault credentials override the environment", func(t *testing.T) {
+		creds := []*vault.Credential{
+			vault.NewPasswordCredential("", "flag-secret"),
+			{Type: vault.CredentialType_bearer, Secret: []byte("flag-token")},
+		}
+		secret, token := vaultSecrets(creds, "env-secret", "env-token")
+		assert.Equal(t, "flag-secret", secret)
+		assert.Equal(t, "flag-token", token)
+	})
+
+	t.Run("empty and nil credentials are ignored", func(t *testing.T) {
+		creds := []*vault.Credential{nil, {Type: vault.CredentialType_bearer}}
+		secret, token := vaultSecrets(creds, "env-secret", "env-token")
+		assert.Equal(t, "env-secret", secret)
+		assert.Equal(t, "env-token", token)
 	})
 }

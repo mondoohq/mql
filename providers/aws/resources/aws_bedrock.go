@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws/arn"
@@ -1183,6 +1184,9 @@ func (a *mqlAwsBedrock) getAgents(conn *connection.AwsConnection) []*jobpool.Job
 					res = append(res, mqlAg)
 				}
 			}
+			res = filterByTags(ctx, conn.Filters.General, res, func(item any) (map[string]any, error) {
+				return item.(*mqlAwsBedrockAgent).tags()
+			})
 			return jobpool.JobResult(res), nil
 		}
 		tasks = append(tasks, jobpool.NewJob(f))
@@ -1200,6 +1204,66 @@ type mqlAwsBedrockAgentInternal struct {
 
 func (a *mqlAwsBedrockAgent) id() (string, error) {
 	return "aws.bedrock.agent/" + a.Region.Data + "/" + a.Id.Data, nil
+}
+
+// initAwsBedrockAgent resolves a single agent from its ARN, which is how a
+// discovered aws-bedrock-agent asset is scanned. It reads the agent with one
+// GetAgent call and keeps that response as the agent's detail, so the fields
+// it backs need no second call.
+func initAwsBedrockAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) > 2 {
+		return args, nil, nil
+	}
+	if len(args) == 0 {
+		if assetArn := getAssetIdentifier(runtime, connection.PlatformBedrockAgent); assetArn != "" {
+			args["arn"] = llx.StringData(assetArn)
+		}
+	}
+	if args["arn"] == nil {
+		return nil, nil, errors.New("arn required to fetch aws.bedrock.agent")
+	}
+	arnVal, ok := args["arn"].Value.(string)
+	if !ok {
+		return nil, nil, errors.New("wrong type for 'arn' in aws.bedrock.agent initialization, it must be a string")
+	}
+	region, agentId, err := regionAndIdFromArn(arnVal, "bedrock", "agent")
+	if err != nil {
+		return nil, nil, err
+	}
+
+	conn := runtime.Connection.(*connection.AwsConnection)
+	svc := conn.BedrockAgent(region)
+	detail, err := svc.GetAgent(context.Background(), &bedrockagent.GetAgentInput{AgentId: &agentId})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, nil, llx.Forbidden(err, llx.WithPermissions("bedrock:GetAgent"))
+		}
+		return nil, nil, err
+	}
+	if detail.Agent == nil {
+		return nil, nil, fmt.Errorf("aws.bedrock.agent with arn %q not found", arnVal)
+	}
+
+	resource, err := CreateResource(runtime, ResourceAwsBedrockAgent, map[string]*llx.RawData{
+		"__id":   llx.StringData("aws.bedrock.agent/" + region + "/" + agentId),
+		"id":     llx.StringData(agentId),
+		"name":   llx.StringDataPtr(detail.Agent.AgentName),
+		"region": llx.StringData(region),
+		"status": llx.StringData(string(detail.Agent.AgentStatus)),
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	mqlAg := resource.(*mqlAwsBedrockAgent)
+	// CreateResource hands back the cached agent when a list already built it.
+	// The Once keeps whatever detail that one fetched; on a fresh agent it
+	// records this response so the detail fields need no second call.
+	mqlAg.detailOnce.Do(func() {
+		mqlAg.cacheRegion = region
+		mqlAg.detail = detail
+	})
+	return nil, mqlAg, nil
 }
 
 func (a *mqlAwsBedrockAgent) fetchDetail() (*bedrockagent.GetAgentOutput, error) {
@@ -1640,6 +1704,32 @@ func (a *mqlAwsBedrockKnowledgeBase) updatedAt() (*time.Time, error) {
 		return nil, nil
 	}
 	return detail.KnowledgeBase.UpdatedAt, nil
+}
+
+func (a *mqlAwsBedrockKnowledgeBase) metadataConfigurations() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if detail == nil || detail.KnowledgeBase == nil {
+		return []any{}, nil
+	}
+	return bedrockKnowledgeBaseMetadataConfigurations(detail.KnowledgeBase.MetadataConfigurations), nil
+}
+
+// bedrockKnowledgeBaseMetadataConfigurations turns the knowledge base's custom
+// metadata field declarations into dicts, mapping the two-state searchability
+// enum to a bool.
+func bedrockKnowledgeBaseMetadataConfigurations(cfgs []bedrockagenttypes.MetadataConfiguration) []any {
+	res := make([]any, 0, len(cfgs))
+	for _, c := range cfgs {
+		res = append(res, map[string]any{
+			"name":       convert.ToValue(c.Name),
+			"type":       string(c.Type),
+			"searchable": c.Searchability == bedrockagenttypes.SearchableStatusEnabled,
+		})
+	}
+	return res
 }
 
 func (a *mqlAwsBedrockKnowledgeBase) dataSources() ([]any, error) {
@@ -2238,7 +2328,6 @@ func (a *mqlAwsBedrock) getBatchInferenceJobs(conn *connection.AwsConnection) []
 							"submitTime":             llx.TimeDataPtr(j.SubmitTime),
 							"lastModifiedTime":       llx.TimeDataPtr(j.LastModifiedTime),
 							"endTime":                llx.TimeDataPtr(j.EndTime),
-							"message":                llx.StringDataPtr(j.Message),
 							"timeoutDurationInHours": llx.IntData(int64(convert.ToValue(j.TimeoutDurationInHours))),
 						})
 					if err != nil {
@@ -2375,6 +2464,54 @@ type mqlAwsBedrockBatchInferenceJobInternal struct {
 	cacheLocations        batchInferenceJobLocations
 	cacheSubnetIds        []string
 	cacheSecurityGroupIds []string
+	detailFetched         atomic.Bool
+	detailLock            sync.Mutex
+	detail                *bedrock.GetModelInvocationJobOutput
+}
+
+// fetchDetail reads the job with GetModelInvocationJob. The list summaries do
+// not carry the failure message, so it is read from the job itself.
+func (a *mqlAwsBedrockBatchInferenceJob) fetchDetail() (*bedrock.GetModelInvocationJobOutput, error) {
+	if a.detailFetched.Load() {
+		return a.detail, nil
+	}
+	a.detailLock.Lock()
+	defer a.detailLock.Unlock()
+	if a.detailFetched.Load() {
+		return a.detail, nil
+	}
+
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Bedrock(a.Region.Data)
+	jobArn := a.JobArn.Data
+	resp, err := svc.GetModelInvocationJob(context.Background(), &bedrock.GetModelInvocationJobInput{
+		JobIdentifier: &jobArn,
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.detail = resp
+	a.detailFetched.Store(true)
+	return resp, nil
+}
+
+func (a *mqlAwsBedrockBatchInferenceJob) message() (string, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			if plugin.StructuredErrors() {
+				return "", llx.Forbidden(err, llx.WithPermissions("bedrock:GetModelInvocationJob"))
+			}
+			a.Message.State = plugin.StateIsSet | plugin.StateIsNull
+			return "", nil
+		}
+		return "", err
+	}
+	if detail == nil || detail.Message == nil {
+		a.Message.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *detail.Message, nil
 }
 
 // batchInferenceJobLocations holds the S3 locations and output encryption key
