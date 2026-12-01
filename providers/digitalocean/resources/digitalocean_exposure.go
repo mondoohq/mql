@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"net/netip"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
@@ -103,10 +104,37 @@ func loadBalancerFirewallAllowsAny(allow, deny []any) bool {
 	if len(allow) > 0 {
 		allowed = parseSourceAddresses(stringEntries(allow))
 	}
-	// A deny entry that does not parse is ignored rather than read as "deny
-	// everything", so it never makes the load balancer look closed.
-	denied, _ := netx.ParseAddressSet(stringEntries(deny), doAddressOptions)
+	denied, _ := netx.ParseAddressSet(strictDenyEntries(deny), netx.ParseOptions{})
 	return allowed.Subtract(denied).AdmitsInternet()
+}
+
+// strictDenyEntries keeps the deny entries whose meaning is unambiguous: an
+// "ip:" single address, or a "cidr:" prefix with no host bits set. Anything
+// else is dropped, never read wider than written. Reading an allow entry wide
+// errs toward reporting the load balancer exposed, but reading a deny entry
+// wide errs toward reporting it closed: a bare "0.0.0.0" read as a wildcard,
+// "cidr:10.1.2.3/0" masked to a /0, or an IPv4-mapped prefix unmapped to IPv4
+// would each subtract more than DigitalOcean denies.
+func strictDenyEntries(deny []any) []string {
+	out := []string{}
+	for _, entry := range stringEntries(deny) {
+		label, value, ok := strings.Cut(strings.TrimSpace(entry), ":")
+		if !ok {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		switch strings.ToLower(label) {
+		case "ip":
+			if a, err := netip.ParseAddr(value); err == nil && a.Zone() == "" && !a.Is4In6() {
+				out = append(out, a.String())
+			}
+		case "cidr":
+			if p, err := netip.ParsePrefix(value); err == nil && p == p.Masked() && !p.Addr().Is4In6() {
+				out = append(out, p.String())
+			}
+		}
+	}
+	return out
 }
 
 // exposure breaks down whether the droplet is reachable from the internet: a

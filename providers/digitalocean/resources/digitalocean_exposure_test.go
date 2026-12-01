@@ -217,6 +217,14 @@ func TestLoadBalancerFirewallAllowsAny(t *testing.T) {
 		{"allow any, deny one host", []any{"cidr:0.0.0.0/0"}, []any{"ip:203.0.113.7"}, true},
 		{"allow any, deny a private range", []any{"cidr:0.0.0.0/0"}, []any{"cidr:10.0.0.0/8"}, true},
 		{"unparseable deny entry is ignored", []any{"cidr:0.0.0.0/0"}, []any{"cidr:bogus"}, true},
+		// Synthetic: deny entries are read no wider than written, so none of
+		// these can make the load balancer look closed.
+		{"deny ip:0.0.0.0 is one host, not a wildcard", []any{"cidr:0.0.0.0/0"}, []any{"ip:0.0.0.0"}, true},
+		{"unlabeled deny entry is ignored", []any{"cidr:0.0.0.0/0"}, []any{"0.0.0.0/0"}, true},
+		{"deny prefix with host bits is ignored, not masked", []any{"cidr:0.0.0.0/0"}, []any{"cidr:10.1.2.3/0"}, true},
+		{"deny ipv4-mapped prefix is ignored", []any{"cidr:0.0.0.0/0"}, []any{"cidr:::ffff:0.0.0.0/96"}, true},
+		{"deny range is ignored", []any{"cidr:0.0.0.0/0"}, []any{"cidr:0.0.0.0-255.255.255.255"}, true},
+		{"deny label is case-insensitive", []any{"cidr:0.0.0.0/0"}, []any{"CIDR:0.0.0.0/0"}, false},
 		{"unparseable allow entry still honors the deny list", []any{"cidr:bogus"}, []any{"cidr:0.0.0.0/0", "cidr:::/0"}, false},
 	}
 	for _, c := range cases {
