@@ -28,10 +28,13 @@ type AddressSet struct {
 type ParseOptions struct {
 	// UnspecifiedIsAny reads a bare unspecified address (without a prefix
 	// length), in any spelling ("0.0.0.0", "::", "::0", "0:0:0:0:0:0:0:0"),
-	// as every address of its family. The IPv4-mapped "::ffff:0.0.0.0" is
-	// the IPv4 unspecified address and reads as all of IPv4. Some APIs accept the unspecified
-	// address as a wildcard source. Without this option it is a single host,
-	// which is what it is on most APIs.
+	// as every address of its family.
+	//
+	// The IPv4-mapped "::ffff:0.0.0.0" is the IPv4 unspecified address and
+	// reads as all of IPv4.
+	//
+	// Some APIs accept the unspecified address as a wildcard source. Without
+	// this option it is a single host, which is what it is on most APIs.
 	UnspecifiedIsAny bool
 }
 
