@@ -443,6 +443,23 @@ mongodbatlas.cluster @defaults("name mongoDBMajorVersion encryptionAtRestProvide
   // their endpointId, providerName, and region. An empty list means no private
   // endpoint reaches this cluster.
   privateEndpointConnectionStrings []dict
+  // Whether the cluster has a public endpoint
+  //
+  // True when Atlas reports a standardSrvConnectionString, which is the
+  // address of the cluster's public endpoint. Null while the cluster is being
+  // created.
+  publicNetworkAccess() bool
+  // Whether the cluster accepts connections from the internet
+  //
+  // True when publicNetworkAccess is true and the project IP access list admits
+  // the internet. Atlas admits a client only when an access list entry matches
+  // it, so an empty list admits no one
+  // (https://www.mongodb.com/docs/atlas/security/ip-access-list/). The list
+  // admits the internet when its CIDR blocks and addresses together cover a
+  // large part of the address space, such as 0.0.0.0/0, ::/0, 0.0.0.0/1 with
+  // 128.0.0.0/1, or 2000::/3. AWS security group entries match only peered VPC
+  // traffic and are not counted. Null while the cluster is being created.
+  internetReachable() bool
   // Level of MongoDB employee access granted to the cluster, null when no grant is active
   //
   // One of CLUSTER_DATABASE_LOGS, CLUSTER_INFRASTRUCTURE, or
@@ -599,6 +616,22 @@ mongodbatlas.flexCluster @defaults("name backingProviderName regionName stateNam
   terminationProtectionEnabled bool
   // Standard SRV connection string clients use to reach the deployment, null while it is still being created
   standardSrvConnectionString string
+  // Whether the deployment has a public endpoint
+  //
+  // True when Atlas reports a standardSrvConnectionString, which is the
+  // address of the deployment's public endpoint. Null while the deployment is
+  // being created.
+  publicNetworkAccess() bool
+  // Whether the deployment accepts connections from the internet
+  //
+  // True when publicNetworkAccess is true and the project IP access list admits
+  // the internet. Atlas admits a client only when an access list entry matches
+  // it, so an empty list admits no one
+  // (https://www.mongodb.com/docs/atlas/security/ip-access-list/). The list
+  // admits the internet when its CIDR blocks and addresses together cover a
+  // large part of the address space, such as 0.0.0.0/0, ::/0, 0.0.0.0/1 with
+  // 128.0.0.0/1, or 2000::/3. Null while the deployment is being created.
+  internetReachable() bool
   // Resource tags applied to the deployment
   tags map[string]string
   // Time the deployment was created
