@@ -216,8 +216,6 @@ func (c *coordinator) unsafeGetAssetRuntime(asset *inventory.Asset) *Runtime {
 	return nil
 }
 
-// Returns true if we were able to set the runtime index for this asset,
-// i.e. if either the MRN and/or its platform IDs were identified.
 // unsafeSetAssetRuntime registers a runtime under its asset's MRN and
 // platform ids. An id another open runtime is registered under stays that
 // runtime's: a second runtime for the same asset does not take the first
@@ -252,10 +250,16 @@ func (c *coordinator) RemoveRuntime(runtime *Runtime) {
 	// Only what is registered as this runtime is removed: another runtime
 	// for the same asset keeps its place.
 	if asset := runtime.asset(); asset != nil {
-		for _, key := range append([]string{asset.Mrn}, asset.PlatformIds...) {
+		unset := func(key string) {
 			if c.runtimes[key] == runtime {
 				delete(c.runtimes, key)
 			}
+		}
+		if asset.Mrn != "" {
+			unset(asset.Mrn)
+		}
+		for _, id := range asset.PlatformIds {
+			unset(id)
 		}
 	}
 
