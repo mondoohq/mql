@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
   "version": "14.13.2",
-  "generated_at": "2026-12-01T13:01:27+01:00",
+  "generated_at": "2026-12-01T13:37:39Z",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -1119,7 +1119,7 @@
       "permission": "compute.instances.getEffectiveFirewalls",
       "service": "compute",
       "action": "Instances.GetEffectiveFirewalls",
-      "source_file": "gcp_exposure.go"
+      "source_file": "compute.go"
     },
     {
       "permission": "compute.instances.getIamPolicy",

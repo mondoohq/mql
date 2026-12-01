@@ -593,6 +593,37 @@ type mqlGcpProjectComputeServiceInternal struct {
 	// policies it was refused or could not reach, so a reader that needs every
 	// policy (instance exposure) knows the list is partial.
 	firewallPoliciesIncomplete bool
+	// computeRest is the Compute REST client built once for the project and
+	// reused by every instance's effective-firewall read; see
+	// effectiveFirewalls.
+	computeRestOnce sync.Once
+	computeRest     *compute.Service
+	computeRestErr  error
+}
+
+// effectiveFirewalls calls Compute's getEffectiveFirewalls for one network
+// interface of an instance in this project. The REST client is built on first
+// use and reused for every later call. It uses the same read-only scope set as
+// the instance listing, so the connection's cached HTTP client is shared too.
+//
+// The client is created and called in this one function so the permission
+// extractor ties the call to the compute service.
+func (g *mqlGcpProjectComputeService) effectiveFirewalls(zone, instance, nic string) (*compute.InstancesGetEffectiveFirewallsResponse, error) {
+	g.computeRestOnce.Do(func() {
+		conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
+		client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope, compute.ComputeReadonlyScope)
+		if err != nil {
+			g.computeRestErr = err
+			return
+		}
+		computeSvc, err := compute.NewService(context.Background(), option.WithHTTPClient(client))
+		g.computeRest, g.computeRestErr = computeSvc, err
+	})
+	if g.computeRestErr != nil {
+		return nil, g.computeRestErr
+	}
+	computeSvc := g.computeRest
+	return computeSvc.Instances.GetEffectiveFirewalls(g.ProjectId.Data, zone, instance, nic).Context(context.Background()).Do()
 }
 
 // machineTypeByZoneAndName resolves a machine type from the project's

@@ -4,17 +4,14 @@
 package resources
 
 import (
-	"context"
 	"strconv"
 	"strings"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
-	"go.mondoo.com/mql/providers/gcp/connection"
 	"go.mondoo.com/mql/types"
 	"google.golang.org/api/compute/v1"
-	"google.golang.org/api/option"
 )
 
 // gkeControlPlaneInternetReachable derives whether a GKE cluster's control
@@ -199,17 +196,13 @@ func anyStringSet(items []any) map[string]bool {
 // instanceEffectiveFirewalls calls Compute's getEffectiveFirewalls for one
 // network interface of an instance.
 func instanceEffectiveFirewalls(runtime *plugin.Runtime, projectId, zone, instance, nic string) (*compute.InstancesGetEffectiveFirewallsResponse, error) {
-	conn := runtime.Connection.(*connection.GcpConnection)
-	client, err := conn.Client(compute.CloudPlatformScope)
+	obj, err := NewResource(runtime, "gcp.project.computeService", map[string]*llx.RawData{
+		"projectId": llx.StringData(projectId),
+	})
 	if err != nil {
 		return nil, err
 	}
-	ctx := context.Background()
-	computeSvc, err := compute.NewService(ctx, option.WithHTTPClient(client))
-	if err != nil {
-		return nil, err
-	}
-	return computeSvc.Instances.GetEffectiveFirewalls(projectId, zone, instance, nic).Context(ctx).Do()
+	return obj.(*mqlGcpProjectComputeService).effectiveFirewalls(zone, instance, nic)
 }
 
 // isReadRefusal reports whether a failed read means the data is out of reach
