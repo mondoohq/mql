@@ -1086,13 +1086,25 @@ func storageAccountIsPublic(publicNetworkAccess, networkRuleDefaultAction string
 	return allowBlobPublicAccess
 }
 
+func (a *mqlAzureSubscriptionStorageServiceAccount) allowsAnonymousBlobAccess() (bool, error) {
+	return a.anonymousBlobAccess(&a.AllowsAnonymousBlobAccess)
+}
+
+// isPublic is the deprecated name of allowsAnonymousBlobAccess.
 func (a *mqlAzureSubscriptionStorageServiceAccount) isPublic() (bool, error) {
+	return a.anonymousBlobAccess(&a.IsPublic)
+}
+
+// anonymousBlobAccess answers allowsAnonymousBlobAccess and isPublic. field is
+// the one being computed, marked null when a network security perimeter
+// decides access.
+func (a *mqlAzureSubscriptionStorageServiceAccount) anonymousBlobAccess(field *plugin.TValue[bool]) (bool, error) {
 	pna := a.GetPublicNetworkAccess()
 	if pna.Error != nil {
 		return false, pna.Error
 	}
 	if securedByPerimeter(pna.Data) {
-		a.IsPublic.State = plugin.StateIsSet | plugin.StateIsNull
+		field.State = plugin.StateIsSet | plugin.StateIsNull
 		return false, nil
 	}
 	defaultAction := a.GetNetworkRuleDefaultAction()

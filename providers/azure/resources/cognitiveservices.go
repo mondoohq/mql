@@ -104,7 +104,8 @@ func cognitiveServicesAccountToMql(runtime *plugin.Runtime, account *armcognitiv
 		return nil, err
 	}
 
-	var publicNetworkAccess, customSubDomainName string
+	var publicNetworkAccess *string
+	var customSubDomainName string
 	var cmkKeySource, cmkKeyName, cmkKeyVaultUri, cmkKeyVersion, cmkIdentityClientId string
 	var endpoint, provisioningState string
 	var disableLocalAuth, restrictOutboundNetworkAccess, storedCompletionsDisabled bool
@@ -134,7 +135,7 @@ func cognitiveServicesAccountToMql(runtime *plugin.Runtime, account *armcognitiv
 		// DateCreated arrives as an ISO 8601 string; parse it to a timestamp.
 		creationTime = parseAzureTimestamp(p.DateCreated)
 		if p.PublicNetworkAccess != nil {
-			publicNetworkAccess = string(*p.PublicNetworkAccess)
+			publicNetworkAccess = enumStringPtr(p.PublicNetworkAccess)
 		}
 		if p.DisableLocalAuth != nil {
 			disableLocalAuth = *p.DisableLocalAuth
@@ -318,7 +319,7 @@ func cognitiveServicesAccountToMql(runtime *plugin.Runtime, account *armcognitiv
 		"tags":                            llx.MapData(convert.PtrMapStrToInterface(account.Tags), types.String),
 		"sku":                             llx.DictData(sku),
 		"identity":                        llx.DictData(identity),
-		"publicNetworkAccess":             llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":             llx.StringDataPtr(publicNetworkAccess),
 		"disableLocalAuth":                llx.BoolData(disableLocalAuth),
 		"restrictOutboundNetworkAccess":   llx.BoolData(restrictOutboundNetworkAccess),
 		"customSubDomainName":             llx.StringData(customSubDomainName),

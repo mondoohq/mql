@@ -90,13 +90,14 @@ func signalRToMql(runtime *plugin.Runtime, sr *armsignalr.ResourceInfo) (*mqlAzu
 		return nil, err
 	}
 
-	var hostName, externalIP, version, publicNetworkAccess, networkAclsDefaultAction, provisioningState string
+	var publicNetworkAccess *string
+	var hostName, externalIP, version, networkAclsDefaultAction, provisioningState string
 	var disableLocalAuth, disableAadAuth, clientCertEnabled bool
 	if p := sr.Properties; p != nil {
 		hostName = convert.ToValue(p.HostName)
 		externalIP = convert.ToValue(p.ExternalIP)
 		version = convert.ToValue(p.Version)
-		publicNetworkAccess = convert.ToValue(p.PublicNetworkAccess)
+		publicNetworkAccess = p.PublicNetworkAccess
 		disableLocalAuth = convert.ToValue(p.DisableLocalAuth)
 		disableAadAuth = convert.ToValue(p.DisableAADAuth)
 		provisioningState = string(convert.ToValue(p.ProvisioningState))
@@ -119,7 +120,7 @@ func signalRToMql(runtime *plugin.Runtime, sr *armsignalr.ResourceInfo) (*mqlAzu
 		"hostName":                 llx.StringData(hostName),
 		"externalIp":               llx.StringData(externalIP),
 		"version":                  llx.StringData(version),
-		"publicNetworkAccess":      llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":      llx.StringDataPtr(publicNetworkAccess),
 		"disableLocalAuth":         llx.BoolData(disableLocalAuth),
 		"disableAadAuth":           llx.BoolData(disableAadAuth),
 		"clientCertEnabled":        llx.BoolData(clientCertEnabled),
@@ -235,13 +236,14 @@ func webPubSubToMql(runtime *plugin.Runtime, wps *armwebpubsub.ResourceInfo) (*m
 		return nil, err
 	}
 
-	var hostName, externalIP, version, publicNetworkAccess, networkAclsDefaultAction, provisioningState string
+	var publicNetworkAccess *string
+	var hostName, externalIP, version, networkAclsDefaultAction, provisioningState string
 	var disableLocalAuth, disableAadAuth, clientCertEnabled bool
 	if p := wps.Properties; p != nil {
 		hostName = convert.ToValue(p.HostName)
 		externalIP = convert.ToValue(p.ExternalIP)
 		version = convert.ToValue(p.Version)
-		publicNetworkAccess = convert.ToValue(p.PublicNetworkAccess)
+		publicNetworkAccess = p.PublicNetworkAccess
 		disableLocalAuth = convert.ToValue(p.DisableLocalAuth)
 		disableAadAuth = convert.ToValue(p.DisableAADAuth)
 		provisioningState = string(convert.ToValue(p.ProvisioningState))
@@ -264,7 +266,7 @@ func webPubSubToMql(runtime *plugin.Runtime, wps *armwebpubsub.ResourceInfo) (*m
 		"hostName":                 llx.StringData(hostName),
 		"externalIp":               llx.StringData(externalIP),
 		"version":                  llx.StringData(version),
-		"publicNetworkAccess":      llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":      llx.StringDataPtr(publicNetworkAccess),
 		"disableLocalAuth":         llx.BoolData(disableLocalAuth),
 		"disableAadAuth":           llx.BoolData(disableAadAuth),
 		"clientCertEnabled":        llx.BoolData(clientCertEnabled),

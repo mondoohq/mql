@@ -7549,11 +7549,20 @@ private azure.subscription.storageService.account @defaults("id name location") 
   systemMetadata() azure.subscription.systemData
   // Whether the storage account is exposed to anonymous public access
   //
+  // Deprecated in favor of allowsAnonymousBlobAccess, which returns the same
+  // value. isPublic means reachable from the internet, while this field
+  // reports whether anonymous blob reads are possible; internetReachable
+  // reports network reachability.
+  isPublic() @maturity("deprecated") @replaced_by("azure.subscription.storageService.account.allowsAnonymousBlobAccess") bool
+  // Whether anonymous clients can read blobs in the storage account
+  //
   // True when public network access is not disabled, the network rule set
-  // defaults to Allow (no deny-by-default firewall), AND blob containers may be
+  // defaults to Allow (no deny-by-default firewall), and blob containers may be
   // configured for anonymous public access (`allowBlobPublicAccess`). All three
-  // gates must be open for anonymous internet reads to be possible.
-  isPublic() bool
+  // gates must be open for anonymous internet reads to be possible. Whether
+  // any internet address can reach the account at all is internetReachable.
+  // Null when `publicNetworkAccess` is SecuredByPerimeter.
+  allowsAnonymousBlobAccess() bool
   // Whether any internet address can reach the storage account's public endpoints
   //
   // False when `publicNetworkAccess` is Disabled. True when public network
@@ -9127,7 +9136,9 @@ private azure.subscription.webService.staticSite @defaults("name defaultHostname
   branch string
   // Provider that submitted the last deployment ("GitHub", "DevOps", "VisualStudio", "Custom", "None")
   provider string
-  // Public network access setting ("Enabled", "Disabled", or empty)
+  // Public network access setting ("Enabled" or "Disabled")
+  //
+  // Null when not set.
   publicNetworkAccess string
   // Whether the staticwebapp.config.json file in the repo can update the runtime config
   allowConfigFileUpdates bool
@@ -17256,6 +17267,8 @@ private azure.subscription.serviceBusService.namespace.networkRules @defaults("d
   // Default action for traffic that does not match any rule ("Allow" or "Deny")
   defaultAction string
   // Whether traffic is allowed over the public network ("Enabled" or "Disabled")
+  //
+  // Null when not set.
   publicNetworkAccess string
   // Whether Microsoft-owned trusted services can bypass the rule set
   trustedServiceAccessEnabled bool
@@ -17461,6 +17474,10 @@ azure.subscription.eventHubService.namespace @defaults("id name location") {
   // Minimum TLS version (e.g., "1.0", "1.1", "1.2")
   minimumTlsVersion string
   // Whether public network access is enabled ("Enabled", "Disabled", or "SecuredByPerimeter")
+  //
+  // Read from the namespace's own properties. `networkRules.publicNetworkAccess`
+  // is the value the namespace's network rule set reports, read by a separate
+  // API call. Null when not set.
   publicNetworkAccess string
   // Whether the namespace is zone-redundant
   zoneRedundant bool
@@ -17517,6 +17534,10 @@ private azure.subscription.eventHubService.namespace.networkRules @defaults("def
   // Default action for traffic that does not match any rule ("Allow" or "Deny")
   defaultAction string
   // Whether traffic is allowed over the public network ("Enabled", "Disabled", or "SecuredByPerimeter")
+  //
+  // Read from the namespace's network rule set. The namespace's own
+  // `publicNetworkAccess` is read from the namespace properties by a separate
+  // API call. Null when not set.
   publicNetworkAccess string
   // Whether Microsoft-owned trusted services can bypass the rule set
   trustedServiceAccessEnabled bool
@@ -18645,7 +18666,9 @@ azure.subscription.containerAppService.managedEnvironment @defaults("name locati
   logAnalyticsDestination string
   // Log Analytics workspace customer ID, when destination is "log-analytics"
   logAnalyticsCustomerId string
-  // Whether public network access is enabled ("Enabled", "Disabled", or empty when not set)
+  // Whether public network access is enabled ("Enabled" or "Disabled")
+  //
+  // Null when not set.
   publicNetworkAccess string
   // Free-form error string set by ARM when deployment or validation failed
   deploymentErrors string
@@ -19926,7 +19949,11 @@ azure.subscription.searchService.service @defaults("id name location publicNetwo
   identity @maturity("deprecated") @replaced_by("azure.subscription.searchService.service.resourceIdentity") dict
   // Managed identity attached to the resource
   resourceIdentity azure.subscription.resourceIdentity
-  // Whether the service is reachable from the public internet ("enabled" or "disabled")
+  // Whether public network access is enabled on the service ("enabled" or "disabled")
+  //
+  // The search API reports these values in lowercase, unlike the "Enabled"
+  // and "Disabled" of most Azure resources, and they are kept as reported.
+  // Null when not set.
   publicNetworkAccess string
   // Whether API-key (local) authentication is disabled, leaving Microsoft Entra ID as the only method
   disableLocalAuth bool
@@ -20210,7 +20237,7 @@ azure.subscription.botService.bot @defaults("id name kind publicNetworkAccess") 
   endpointVersion string
   // Provisioning state of the bot
   provisioningState string
-  // Whether the bot is reachable from the public internet ("Enabled" or "Disabled")
+  // Whether public network access is enabled on the bot ("Enabled" or "Disabled")
   publicNetworkAccess string
   // Whether local authentication is disabled, so only managed identities and Entra ID tokens are accepted
   disableLocalAuth bool
@@ -20332,8 +20359,7 @@ private azure.subscription.videoIndexerService {
 //
 // Single Video Indexer account, selected by `name` (for example
 // `azure.subscription.videoIndexer.accounts.where(name == "media-insights")`).
-// `publicNetworkAccess` reports whether the account is reachable from the
-// public internet and `privateEndpointConnections` the private endpoints into
+// `publicNetworkAccess` reports whether public network access is enabled and `privateEndpointConnections` the private endpoints into
 // it. `storageAccount` resolves the storage account holding the account's media
 // and insights, whose own network rules (such as the trusted-service bypass)
 // decide who else can reach that data; `storageAccessIdentity` is the identity
@@ -20354,10 +20380,10 @@ azure.subscription.videoIndexerService.account @defaults("id name location publi
   accountId string
   // Microsoft Entra tenant of the account
   tenantId string
-  // Whether the account is reachable from the public internet ("Enabled" or "Disabled")
+  // Whether public network access is enabled on the account ("Enabled" or "Disabled")
   //
-  // An account that never set it reads "Enabled", which is what Azure uses
-  // then.
+  // Null when the account carries no explicit setting, which Azure treats as
+  // enabled.
   publicNetworkAccess string
   // Private endpoint connections to the account
   privateEndpointConnections() []azure.subscription.privateEndpointConnection
@@ -20572,7 +20598,7 @@ azure.subscription.machineLearningService.registry @defaults("id name location p
   skuData azure.subscription.resourceSku
   // Managed identity attached to the registry
   resourceIdentity azure.subscription.resourceIdentity
-  // Whether the registry is reachable from the public internet ("Enabled" or "Disabled")
+  // Whether public network access is enabled on the registry ("Enabled" or "Disabled")
   publicNetworkAccess string
   // Publisher name for intellectual-property-protected assets
   //
@@ -20655,7 +20681,7 @@ azure.subscription.machineLearningService.workspace @defaults("id name location 
   description string
   // Provisioning state of the workspace
   provisioningState string
-  // Whether the workspace is reachable from the public internet ("Enabled" or "Disabled")
+  // Whether public network access is enabled on the workspace ("Enabled" or "Disabled")
   publicNetworkAccess string
   // Outbound isolation mode of the managed virtual network
   //
@@ -21382,7 +21408,7 @@ azure.subscription.appConfigurationService.configurationStore @defaults("id name
   identity @maturity("deprecated") @replaced_by("azure.subscription.appConfigurationService.configurationStore.resourceIdentity") dict
   // Managed identity attached to the resource
   resourceIdentity azure.subscription.resourceIdentity
-  // Whether the store is reachable from the public internet ("Enabled" or "Disabled")
+  // Whether public network access is enabled on the store ("Enabled" or "Disabled")
   publicNetworkAccess string
   // Whether access-key (local) authentication is disabled, leaving Microsoft Entra ID as the only method
   disableLocalAuth bool
@@ -21479,7 +21505,7 @@ azure.subscription.cognitiveServicesService.account @defaults("id name location 
   identity @maturity("deprecated") @replaced_by("azure.subscription.cognitiveServicesService.account.resourceIdentity") dict
   // Managed identity attached to the resource
   resourceIdentity azure.subscription.resourceIdentity
-  // Whether the account is reachable from the public internet ("Enabled" or "Disabled")
+  // Whether public network access is enabled on the account ("Enabled" or "Disabled")
   publicNetworkAccess string
   // Whether API-key (local) authentication is disabled, leaving Microsoft Entra ID as the only method
   disableLocalAuth bool
@@ -22497,7 +22523,7 @@ azure.subscription.signalRService.signalR @defaults("id name location publicNetw
   externalIp string
   // Service software version
   version string
-  // Whether the instance is reachable from the public internet ("Enabled" or "Disabled")
+  // Whether public network access is enabled on the instance ("Enabled" or "Disabled")
   publicNetworkAccess string
   // Whether access-key (local) authentication is disabled
   disableLocalAuth bool
@@ -22570,7 +22596,7 @@ azure.subscription.webPubSubService.webPubSub @defaults("id name location public
   externalIp string
   // Service software version
   version string
-  // Whether the instance is reachable from the public internet ("Enabled" or "Disabled")
+  // Whether public network access is enabled on the instance ("Enabled" or "Disabled")
   publicNetworkAccess string
   // Whether access-key (local) authentication is disabled
   disableLocalAuth bool
@@ -22644,7 +22670,7 @@ azure.subscription.kustoService.cluster @defaults("id name location publicNetwor
   state string
   // Provisioning state
   provisioningState string
-  // Whether the cluster is reachable from the public internet, one of "Enabled", "Disabled", or "SecuredByPerimeter"
+  // Whether public network access is enabled on the cluster, one of "Enabled", "Disabled", or "SecuredByPerimeter"
   publicNetworkAccess string
   // Public IP exposure type ("IPv4" or "DualStack")
   publicIpType string
@@ -22954,7 +22980,9 @@ azure.subscription.automationService.account @defaults("id name location publicN
   resourceIdentity azure.subscription.resourceIdentity
   // Account lifecycle state ("Ok", "Unavailable", "Suspended")
   state string
-  // Whether the account is reachable from the public internet
+  // Whether public network access is enabled on the account
+  //
+  // Null when the account carries no explicit setting.
   publicNetworkAccess bool
   // Whether key-based (local) authentication is disabled
   disableLocalAuth bool
@@ -23206,7 +23234,7 @@ azure.subscription.desktopVirtualizationService.hostPool @defaults("id name loca
   ring int
   // Public network access setting
   //
-  // Controls whether the host pool is reachable from the public internet.
+  // Controls whether the host pool accepts connections over public networks.
   // One of "Enabled", "Disabled", "EnabledForSessionHostsOnly", or
   // "EnabledForClientsOnly".
   publicNetworkAccess string
@@ -23607,7 +23635,7 @@ azure.subscription.fileSharesService.fileShare @defaults("id name location publi
   // Public network access to the share ("Enabled" or "Disabled")
   //
   // Disabled means the share is reachable only through a private endpoint.
-  // Empty when the share carries no explicit setting.
+  // Null when the share carries no explicit setting.
   publicNetworkAccess string
   // Subnets admitted when public access is restricted
   //
@@ -23687,7 +23715,7 @@ azure.subscription.elasticSanService.elasticSan @defaults("id name location publ
   // Public network access to the SAN ("Enabled" or "Disabled")
   //
   // Disabled means the SAN answers only through private endpoints on its
-  // volume groups. Empty when the SAN carries no explicit setting, which
+  // volume groups. Null when the SAN carries no explicit setting, which
   // Azure treats as enabled.
   publicNetworkAccess string
   // SKU name of the SAN ("Premium_LRS" or "Premium_ZRS")

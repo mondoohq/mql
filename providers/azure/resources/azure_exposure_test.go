@@ -249,6 +249,37 @@ func TestStorageAccountIsPublic(t *testing.T) {
 	})
 }
 
+// TestStorageAccountAllowsAnonymousBlobAccess checks that the deprecated
+// isPublic answers the same as allowsAnonymousBlobAccess, null included.
+func TestStorageAccountAllowsAnonymousBlobAccess(t *testing.T) {
+	// Synthetic: setting combinations; no target showed these.
+	cases := []struct {
+		pna, defaultAction string
+		allowBlob          bool
+		want, null         bool
+	}{
+		{"Enabled", "Allow", true, true, false},
+		{"Enabled", "Allow", false, false, false},
+		{"Disabled", "Allow", true, false, false},
+		{"SecuredByPerimeter", "Allow", true, false, true},
+	}
+	for _, c := range cases {
+		acct := &mqlAzureSubscriptionStorageServiceAccount{
+			PublicNetworkAccess:      plugin.TValue[string]{Data: c.pna, State: plugin.StateIsSet},
+			NetworkRuleDefaultAction: plugin.TValue[string]{Data: c.defaultAction, State: plugin.StateIsSet},
+			AllowBlobPublicAccess:    plugin.TValue[bool]{Data: c.allowBlob, State: plugin.StateIsSet},
+		}
+		got, err := acct.allowsAnonymousBlobAccess()
+		require.NoError(t, err)
+		assert.Equal(t, c.want, got, c.pna)
+		assert.Equal(t, c.null, acct.AllowsAnonymousBlobAccess.IsNull(), c.pna)
+		old, err := acct.isPublic()
+		require.NoError(t, err)
+		assert.Equal(t, got, old, c.pna)
+		assert.Equal(t, c.null, acct.IsPublic.IsNull(), c.pna)
+	}
+}
+
 func TestRuleSourceIsInternet(t *testing.T) {
 	assert.True(t, ruleSourceIsInternet(map[string]any{"sourceAddressPrefix": "*"}))
 	assert.True(t, ruleSourceIsInternet(map[string]any{"sourceAddressPrefix": "Internet"}))

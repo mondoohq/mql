@@ -237,7 +237,8 @@ func createEventHubNamespaceRawData(runtime *plugin.Runtime, ns *armeventhub.EHN
 	var isAutoInflateEnabled, kafkaEnabled, disableLocalAuth, zoneRedundant bool
 	var requireInfraEnc *bool
 	var maximumThroughputUnits int64
-	var minimumTlsVersion, publicNetworkAccess string
+	var publicNetworkAccess *string
+	var minimumTlsVersion string
 	var cmkKeys []any
 	var creationTime, updatedAt *time.Time
 	var alternateName, metricId, clusterArmId, serviceBusEndpoint *string
@@ -267,7 +268,7 @@ func createEventHubNamespaceRawData(runtime *plugin.Runtime, ns *armeventhub.EHN
 			minimumTlsVersion = string(*ns.Properties.MinimumTLSVersion)
 		}
 		if ns.Properties.PublicNetworkAccess != nil {
-			publicNetworkAccess = string(*ns.Properties.PublicNetworkAccess)
+			publicNetworkAccess = enumStringPtr(ns.Properties.PublicNetworkAccess)
 		}
 		if ns.Properties.ZoneRedundant != nil {
 			zoneRedundant = *ns.Properties.ZoneRedundant
@@ -300,7 +301,7 @@ func createEventHubNamespaceRawData(runtime *plugin.Runtime, ns *armeventhub.EHN
 		"kafkaEnabled":                    llx.BoolData(kafkaEnabled),
 		"disableLocalAuth":                llx.BoolData(disableLocalAuth),
 		"minimumTlsVersion":               llx.StringData(minimumTlsVersion),
-		"publicNetworkAccess":             llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":             llx.StringDataPtr(publicNetworkAccess),
 		"zoneRedundant":                   llx.BoolData(zoneRedundant),
 		"cmkKeySource":                    llx.StringData(cmkKeySource),
 		"requireInfrastructureEncryption": llx.BoolDataPtr(requireInfraEnc),
@@ -485,9 +486,9 @@ func (a *mqlAzureSubscriptionEventHubServiceNamespace) networkRules() (*mqlAzure
 	if props.DefaultAction != nil {
 		defaultAction = string(*props.DefaultAction)
 	}
-	publicNetworkAccess := ""
+	var publicNetworkAccess *string
 	if props.PublicNetworkAccess != nil {
-		publicNetworkAccess = string(*props.PublicNetworkAccess)
+		publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
 	}
 	trustedServiceAccess := false
 	if props.TrustedServiceAccessEnabled != nil {
@@ -556,7 +557,7 @@ func (a *mqlAzureSubscriptionEventHubServiceNamespace) networkRules() (*mqlAzure
 	res, err := CreateResource(a.MqlRuntime, ResourceAzureSubscriptionEventHubServiceNamespaceNetworkRules, map[string]*llx.RawData{
 		"__id":                        llx.StringData(a.Id.Data + "/networkRules"),
 		"defaultAction":               llx.StringData(defaultAction),
-		"publicNetworkAccess":         llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":         llx.StringDataPtr(publicNetworkAccess),
 		"trustedServiceAccessEnabled": llx.BoolData(trustedServiceAccess),
 		"ipRules":                     llx.ArrayData(ipRules, types.Dict),
 		"ipAllowRules":                llx.ArrayData(ipAllowRules, types.Resource(ipRuleResource)),
