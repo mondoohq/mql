@@ -721,6 +721,9 @@ func (a *mqlAwsEcsService) exposure() (*mqlAwsNetworkExposure, error) {
 	// A public IP only matters in a subnet that routes to an internet
 	// gateway, so the task subnets decide it.
 	path := exposurePath{subnets: func() ([]any, bool, error) {
+		// resolveSubnetsByIdInArnScope returns an error rather than skipping
+		// a subnet it cannot resolve, so whenever it returns the list is
+		// complete, unlike the subnetsOf callers, which can drop entries.
 		subnets, err := resolveSubnetsByIdInArnScope(a.MqlRuntime, arn.Data, subnetIds.Data)
 		return subnets, true, err
 	}}

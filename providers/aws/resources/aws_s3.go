@@ -1007,6 +1007,9 @@ func (a *mqlAwsS3Bucket) public() (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	// The account read is cached once per scan (sync.Once), so a transient
+	// failure leaves every bucket on its bucket-level settings for the rest of
+	// the scan. That errs toward reporting a bucket public.
 	accountBlock, err = s3control.(*mqlAwsS3control).fetchAccountPublicAccessBlock()
 	if err != nil {
 		log.Debug().Err(err).Msg("could not read the account Block Public Access; judging the bucket by its own")
