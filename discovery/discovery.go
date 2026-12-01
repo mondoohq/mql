@@ -8,6 +8,7 @@ import (
 	"maps"
 
 	"go.mondoo.com/mql/cli/config"
+	"go.mondoo.com/mql/cli/execruntime"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers"
 	inventory "go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -98,11 +99,37 @@ func createRuntimeForAsset(asset *inventory.Asset, upstream *upstream.UpstreamCo
 	return &AssetWithRuntime{Asset: clonedAsset, Runtime: runtime}, nil
 }
 
-// prepareAsset prepares the asset for further processing by adding mondoo-specific labels and annotations
-func prepareAsset(a *inventory.Asset, rootAsset *inventory.Asset, runtimeLabels map[string]string) {
+// discoveredAssetCategory returns the category of the assets a scan discovers
+// under a root asset of rootCategory.
+//
+// What a CI/CD run of a feature branch, tag or pull request discovers belongs
+// to that run, like its root asset. In the inventory category it is one asset
+// that the runs of every branch overwrite in turn, so the asset shows whichever
+// branch ran last. A run of the default branch scans the state the repository
+// is in, and its discovered assets stay in the inventory.
+//
+// Only source-control CI has branches: the Kubernetes operator is left alone.
+// Where the default branch cannot be told (see OnDefaultBranch), a run counts
+// as a feature-branch run.
+func discoveredAssetCategory(env *execruntime.RuntimeEnv, rootCategory inventory.AssetCategory) inventory.AssetCategory {
+	if rootCategory != inventory.AssetCategory_CATEGORY_CICD ||
+		env == nil || !env.IsAutomatedEnv() || env.Id == execruntime.K8S_OPERATOR ||
+		env.OnDefaultBranch() {
+		return inventory.AssetCategory_CATEGORY_INVENTORY
+	}
+	return inventory.AssetCategory_CATEGORY_CICD
+}
+
+// prepareAsset prepares the asset for further processing by adding
+// mondoo-specific labels and annotations. A discovered asset that is still in
+// the default category gets category.
+func prepareAsset(a *inventory.Asset, rootAsset *inventory.Asset, runtimeLabels map[string]string, category inventory.AssetCategory) {
 	a.AddMondooLabels(rootAsset)
 	a.AddAnnotations(rootAsset.GetAnnotations())
 	a.ManagedBy = rootAsset.ManagedBy
+	if a.Category == inventory.AssetCategory_CATEGORY_INVENTORY {
+		a.Category = category
+	}
 	a.TraceId = rootAsset.TraceId
 	if platform := a.GetPlatform(); platform != nil {
 		a.KindString = platform.GetKind()
