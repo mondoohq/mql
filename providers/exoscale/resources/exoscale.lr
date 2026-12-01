@@ -155,6 +155,18 @@ private exoscale.compute.instance @defaults("name zone state") {
   snapshots() []exoscale.compute.snapshot
   // Block storage volumes attached to the instance
   blockStorageVolumes() []exoscale.blockStorage.volume
+  // Whether the instance has a public address
+  //
+  // True when the instance has a public IPv4 address, a public IPv6 address,
+  // or an elastic IP attached.
+  publicNetworkAccess() bool
+  // Whether the instance is reachable from the internet
+  //
+  // True when publicNetworkAccess holds and an attached security group has an
+  // ingress rule open to the internet (see exoscale.securityGroup.rule
+  // openToInternet). Every instance belongs to at least one security group,
+  // and a group without ingress rules denies all inbound traffic.
+  internetReachable() bool
 }
 
 // Exoscale compute instance type
@@ -339,6 +351,14 @@ private exoscale.securityGroup.rule @defaults("direction protocol network startP
   network string
   // Source (ingress) or destination (egress) security group; null when the peer is a CIDR network
   securityGroup() exoscale.securityGroup
+  // Whether the rule admits inbound traffic from the internet
+  //
+  // True for an ingress rule whose network admits the internet: 0.0.0.0/0, ::/0,
+  // or ranges that together cover most of the public address space (any IPv4
+  // range of /7 or wider outside 224.0.0.0/3, any IPv6 range of /11 or wider
+  // inside 2000::/3, or a union covering half of either). An ingress rule whose
+  // peer is a security group counts when that group's externalSources do.
+  openToInternet() bool
 }
 
 // Exoscale anti-affinity group
@@ -466,6 +486,16 @@ private exoscale.nlb @defaults("name zone ip") {
   labels map[string]string
   // Services (listeners) of the load balancer
   services() []exoscale.nlb.service
+  // Whether the load balancer has a public IP address
+  publicNetworkAccess() bool
+  // Whether the load balancer is reachable from the internet
+  //
+  // True when publicNetworkAccess holds and at least one service forwards to
+  // an instance pool whose security groups have an ingress rule open to the
+  // internet that covers the service's protocol and target port. The load
+  // balancer forwards client traffic to the pool members, so their security
+  // groups decide who gets through.
+  internetReachable() bool
 }
 
 // Exoscale network load balancer service
@@ -569,6 +599,16 @@ private exoscale.sks.cluster @defaults("name zone version state") {
   defaultSecurityGroup() exoscale.securityGroup
   // Node pools of the cluster
   nodepools() []exoscale.sks.nodepool
+  // Whether the Kubernetes API server has a public endpoint
+  publicNetworkAccess() bool
+  // Whether the Kubernetes API server is reachable from the internet
+  //
+  // True when publicNetworkAccess holds and allowedNetworks admits the
+  // internet (0.0.0.0/0, the default for a cluster created without an
+  // allow-list, or ranges that together cover most of the public address
+  // space). An empty allowedNetworks blocks every client. Null when the API
+  // reports no allow-list.
+  internetReachable() bool
 }
 
 // Exoscale SKS node pool
@@ -716,6 +756,21 @@ private exoscale.dbaas.service @defaults("name type zone state") {
   maintenanceDow() string
   // Start time (UTC) of the maintenance window
   maintenanceTime() string
+  // Whether the service has a public endpoint
+  //
+  // True when a component of the service (the database, its connection pooler,
+  // or another endpoint) is published on a public or dynamic route. False when
+  // every component is on a private or privatelink route. Null when the API
+  // reports no components.
+  publicNetworkAccess() bool
+  // Whether the service is reachable from the internet
+  //
+  // True when publicNetworkAccess holds and ipFilter admits the internet
+  // (0.0.0.0/0, ::/0, or ranges that together cover most of the public address
+  // space). An empty ipFilter allows no client, so the service is not
+  // reachable. Null when ipFilter admits the internet but the API reports no
+  // components.
+  internetReachable() bool
 }
 
 // Exoscale KMS key

@@ -408,6 +408,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"exoscale.compute.instance.blockStorageVolumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleComputeInstance).GetBlockStorageVolumes()).ToDataRes(types.Array(types.Resource("exoscale.blockStorage.volume")))
 	},
+	"exoscale.compute.instance.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleComputeInstance).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"exoscale.compute.instance.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleComputeInstance).GetInternetReachable()).ToDataRes(types.Bool)
+	},
 	"exoscale.compute.instanceType.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleComputeInstanceType).GetId()).ToDataRes(types.String)
 	},
@@ -618,6 +624,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"exoscale.securityGroup.rule.securityGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleSecurityGroupRule).GetSecurityGroup()).ToDataRes(types.Resource("exoscale.securityGroup"))
 	},
+	"exoscale.securityGroup.rule.openToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSecurityGroupRule).GetOpenToInternet()).ToDataRes(types.Bool)
+	},
 	"exoscale.antiAffinityGroup.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleAntiAffinityGroup).GetId()).ToDataRes(types.String)
 	},
@@ -756,6 +765,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"exoscale.nlb.services": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleNlb).GetServices()).ToDataRes(types.Array(types.Resource("exoscale.nlb.service")))
 	},
+	"exoscale.nlb.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleNlb).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"exoscale.nlb.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleNlb).GetInternetReachable()).ToDataRes(types.Bool)
+	},
 	"exoscale.nlb.service.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleNlbService).GetId()).ToDataRes(types.String)
 	},
@@ -884,6 +899,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"exoscale.sks.cluster.nodepools": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleSksCluster).GetNodepools()).ToDataRes(types.Array(types.Resource("exoscale.sks.nodepool")))
+	},
+	"exoscale.sks.cluster.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSksCluster).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"exoscale.sks.cluster.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleSksCluster).GetInternetReachable()).ToDataRes(types.Bool)
 	},
 	"exoscale.sks.nodepool.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleSksNodepool).GetId()).ToDataRes(types.String)
@@ -1058,6 +1079,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"exoscale.dbaas.service.maintenanceTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleDbaasService).GetMaintenanceTime()).ToDataRes(types.String)
+	},
+	"exoscale.dbaas.service.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"exoscale.dbaas.service.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlExoscaleDbaasService).GetInternetReachable()).ToDataRes(types.Bool)
 	},
 	"exoscale.kms.key.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlExoscaleKmsKey).GetId()).ToDataRes(types.String)
@@ -1472,6 +1499,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlExoscaleComputeInstance).BlockStorageVolumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"exoscale.compute.instance.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleComputeInstance).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.compute.instance.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleComputeInstance).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"exoscale.compute.instanceType.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleComputeInstanceType).__id, ok = v.Value.(string)
 		return
@@ -1776,6 +1811,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlExoscaleSecurityGroupRule).SecurityGroup, ok = plugin.RawToTValue[*mqlExoscaleSecurityGroup](v.Value, v.Error)
 		return
 	},
+	"exoscale.securityGroup.rule.openToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSecurityGroupRule).OpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"exoscale.antiAffinityGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleAntiAffinityGroup).__id, ok = v.Value.(string)
 		return
@@ -1980,6 +2019,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlExoscaleNlb).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"exoscale.nlb.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleNlb).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.nlb.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleNlb).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"exoscale.nlb.service.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleNlbService).__id, ok = v.Value.(string)
 		return
@@ -2158,6 +2205,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.sks.cluster.nodepools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleSksCluster).Nodepools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"exoscale.sks.cluster.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSksCluster).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.sks.cluster.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleSksCluster).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"exoscale.sks.nodepool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2406,6 +2461,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"exoscale.dbaas.service.maintenanceTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlExoscaleDbaasService).MaintenanceTime, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"exoscale.dbaas.service.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlExoscaleDbaasService).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"exoscale.kms.key.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3255,6 +3318,8 @@ type mqlExoscaleComputeInstance struct {
 	AntiAffinityGroups                   plugin.TValue[[]any]
 	Snapshots                            plugin.TValue[[]any]
 	BlockStorageVolumes                  plugin.TValue[[]any]
+	PublicNetworkAccess                  plugin.TValue[bool]
+	InternetReachable                    plugin.TValue[bool]
 }
 
 // createExoscaleComputeInstance creates a new instance of this resource
@@ -3529,6 +3594,18 @@ func (c *mqlExoscaleComputeInstance) GetBlockStorageVolumes() *plugin.TValue[[]a
 		}
 
 		return c.blockStorageVolumes()
+	})
+}
+
+func (c *mqlExoscaleComputeInstance) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
+	})
+}
+
+func (c *mqlExoscaleComputeInstance) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 
@@ -4162,16 +4239,17 @@ type mqlExoscaleSecurityGroupRule struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlExoscaleSecurityGroupRuleInternal
-	Id            plugin.TValue[string]
-	Description   plugin.TValue[string]
-	Direction     plugin.TValue[string]
-	Protocol      plugin.TValue[string]
-	StartPort     plugin.TValue[int64]
-	EndPort       plugin.TValue[int64]
-	IcmpType      plugin.TValue[int64]
-	IcmpCode      plugin.TValue[int64]
-	Network       plugin.TValue[string]
-	SecurityGroup plugin.TValue[*mqlExoscaleSecurityGroup]
+	Id             plugin.TValue[string]
+	Description    plugin.TValue[string]
+	Direction      plugin.TValue[string]
+	Protocol       plugin.TValue[string]
+	StartPort      plugin.TValue[int64]
+	EndPort        plugin.TValue[int64]
+	IcmpType       plugin.TValue[int64]
+	IcmpCode       plugin.TValue[int64]
+	Network        plugin.TValue[string]
+	SecurityGroup  plugin.TValue[*mqlExoscaleSecurityGroup]
+	OpenToInternet plugin.TValue[bool]
 }
 
 // createExoscaleSecurityGroupRule creates a new instance of this resource
@@ -4255,6 +4333,12 @@ func (c *mqlExoscaleSecurityGroupRule) GetSecurityGroup() *plugin.TValue[*mqlExo
 		}
 
 		return c.securityGroup()
+	})
+}
+
+func (c *mqlExoscaleSecurityGroupRule) GetOpenToInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OpenToInternet, func() (bool, error) {
+		return c.openToInternet()
 	})
 }
 
@@ -4623,16 +4707,18 @@ type mqlExoscaleNlb struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlExoscaleNlbInternal
-	Id            plugin.TValue[string]
-	Zone          plugin.TValue[string]
-	Name          plugin.TValue[string]
-	Description   plugin.TValue[string]
-	Ip            plugin.TValue[string]
-	AddressFamily plugin.TValue[string]
-	State         plugin.TValue[string]
-	Created       plugin.TValue[*time.Time]
-	Labels        plugin.TValue[map[string]any]
-	Services      plugin.TValue[[]any]
+	Id                  plugin.TValue[string]
+	Zone                plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Description         plugin.TValue[string]
+	Ip                  plugin.TValue[string]
+	AddressFamily       plugin.TValue[string]
+	State               plugin.TValue[string]
+	Created             plugin.TValue[*time.Time]
+	Labels              plugin.TValue[map[string]any]
+	Services            plugin.TValue[[]any]
+	PublicNetworkAccess plugin.TValue[bool]
+	InternetReachable   plugin.TValue[bool]
 }
 
 // createExoscaleNlb creates a new instance of this resource
@@ -4721,6 +4807,18 @@ func (c *mqlExoscaleNlb) GetServices() *plugin.TValue[[]any] {
 		}
 
 		return c.services()
+	})
+}
+
+func (c *mqlExoscaleNlb) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
+	})
+}
+
+func (c *mqlExoscaleNlb) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 
@@ -4887,6 +4985,8 @@ type mqlExoscaleSksCluster struct {
 	OidcRequiredClaim    plugin.TValue[map[string]any]
 	DefaultSecurityGroup plugin.TValue[*mqlExoscaleSecurityGroup]
 	Nodepools            plugin.TValue[[]any]
+	PublicNetworkAccess  plugin.TValue[bool]
+	InternetReachable    plugin.TValue[bool]
 }
 
 // createExoscaleSksCluster creates a new instance of this resource
@@ -5055,6 +5155,18 @@ func (c *mqlExoscaleSksCluster) GetNodepools() *plugin.TValue[[]any] {
 		}
 
 		return c.nodepools()
+	})
+}
+
+func (c *mqlExoscaleSksCluster) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
+	})
+}
+
+func (c *mqlExoscaleSksCluster) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 
@@ -5526,6 +5638,8 @@ type mqlExoscaleDbaasService struct {
 	IpFilter              plugin.TValue[[]any]
 	MaintenanceDow        plugin.TValue[string]
 	MaintenanceTime       plugin.TValue[string]
+	PublicNetworkAccess   plugin.TValue[bool]
+	InternetReachable     plugin.TValue[bool]
 }
 
 // createExoscaleDbaasService creates a new instance of this resource
@@ -5634,6 +5748,18 @@ func (c *mqlExoscaleDbaasService) GetMaintenanceDow() *plugin.TValue[string] {
 func (c *mqlExoscaleDbaasService) GetMaintenanceTime() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.MaintenanceTime, func() (string, error) {
 		return c.maintenanceTime()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
+	})
+}
+
+func (c *mqlExoscaleDbaasService) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 
