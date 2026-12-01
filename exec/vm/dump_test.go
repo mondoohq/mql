@@ -1,6 +1,8 @@
 // Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
+//go:build debugtest
+
 package vm_test
 
 import (
@@ -82,7 +84,7 @@ func refs(rs []uint64) []string {
 
 func TestDumpCode(t *testing.T) {
 	if os.Getenv("MQL_DUMP") == "" {
-		t.Skip("set MQL_DUMP to a query to see its compiled code")
+		t.Fatal("set MQL_DUMP to a query to see its compiled code")
 	}
 	// MQL_DUMP_SCHEMAS=all compiles against every provider in the repository
 	// instead of the recorded Linux system.

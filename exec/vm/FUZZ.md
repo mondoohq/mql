@@ -12,7 +12,7 @@ the compiler refuses. Each of the rest is run by both executors on the
 recorded Linux system, and what they report has to be the same: results,
 datapoints, errors, and what a scan would make of them.
 
-    MQL_FUZZ=300000 go test ./exec/vm -run TestFuzzDifferential -v
+    MQL_FUZZ=300000 go test -tags debugtest ./exec/vm -run TestFuzzDifferential -v
     #   MQL_FUZZ_SEED=2      another 300,000; a seed gives the same queries again
     #   MQL_FUZZ_SHOW=100    how many differences to list
     #   MQL_FUZZ_SYSTEM=kubelet      the recorded system: linux (the default),
