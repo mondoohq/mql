@@ -152,7 +152,10 @@ func TestWhitelistAdmitsInternet(t *testing.T) {
 		{"empty", []string{}, false},
 		{"unaligned /7 split over two /8s", []string{"5.0.0.0/8", "6.0.0.0/8"}, false},
 		{"ipv6 unique local", []string{"fc00::/7"}, false},
-		{"malformed", []string{"0.0.0.0/33", "garbage", "10.0.0.5-10.0.0.1", "::ffff:0.0.0.0/96"}, false},
+		{"malformed", []string{"0.0.0.0/33", "garbage", "10.0.0.5-10.0.0.1"}, false},
+		// Synthetic: 0.0.0.0/0 written as IPv4-mapped IPv6 is read as the
+		// IPv4 block it maps.
+		{"ipv4-mapped any", []string{"::ffff:0.0.0.0/96"}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

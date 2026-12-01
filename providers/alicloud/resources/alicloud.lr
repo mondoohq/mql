@@ -2986,9 +2986,10 @@ alicloud.slb.acl @defaults("aclName aclId addressIPVersion entryCount") {
   entryCount() int
   // Whether the list covers every address
   //
-  // True when an entry is 0.0.0.0/0 or ::/0. On a listener whose aclType is
-  // white this makes the allowlist a no-op, so access control reads as enabled
-  // while admitting the whole internet.
+  // True when the entries together hold every address of a family: 0.0.0.0/0,
+  // ::/0, or blocks that add up to it, such as 0.0.0.0/1 plus 128.0.0.0/1. On a
+  // listener whose aclType is white this makes the allowlist a no-op, so access
+  // control reads as enabled while admitting the whole internet.
   allowsAllAddresses() bool
   // ID of the resource group the list belongs to
   resourceGroupId string
