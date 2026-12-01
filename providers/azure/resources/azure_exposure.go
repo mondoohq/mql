@@ -63,31 +63,76 @@ func prefixesCoverInternet(prefixes []string) bool {
 	return netx.CoversInternet(sourceEntries(prefixes)...)
 }
 
-// strictPrefixesCoverAll reports whether a set of source prefixes, read
-// strictly, holds every address of a family. It is the deny-side test: a deny
-// rule shadows an allow only when its source certainly covers every source the
-// allow admits, so its entries are never read wider than written. An
-// any-source tag counts; a CIDR with host bits set, an IPv4-mapped IPv6
-// prefix, or anything that is not a CIDR or a single address is dropped.
-func strictPrefixesCoverAll(prefixes []string) bool {
-	entries := []string{}
+// strictCoverage reports, per address family, whether a set of source
+// prefixes read strictly holds every address of that family. It is the
+// deny-side test: a deny rule shadows an allow only when its source certainly
+// covers every address the allow admits, so its entries are never read wider
+// than written. An any-source tag covers both families; a CIDR with host bits
+// set, an IPv4-mapped IPv6 prefix, or anything that is not a CIDR or a single
+// address is dropped. The families are judged apart, so a deny of 0.0.0.0/0
+// says nothing about IPv6 sources.
+func strictCoverage(prefixes []string) (all4, all6 bool) {
+	var entries4, entries6 []string
 	for _, p := range prefixes {
 		s := strings.TrimSpace(p)
 		if isAnySourceTag(s) {
-			return true
+			return true, true
 		}
+		var addr netip.Addr
+		entry := ""
 		if strings.Contains(s, "/") {
 			if pfx, err := netip.ParsePrefix(s); err == nil && pfx == pfx.Masked() && !pfx.Addr().Is4In6() {
-				entries = append(entries, pfx.String())
+				addr, entry = pfx.Addr(), pfx.String()
 			}
-			continue
+		} else if a, err := netip.ParseAddr(s); err == nil && a.Zone() == "" && !a.Is4In6() {
+			addr, entry = a, a.String()
 		}
-		if a, err := netip.ParseAddr(s); err == nil && a.Zone() == "" && !a.Is4In6() {
-			entries = append(entries, a.String())
+		switch {
+		case entry == "":
+		case addr.Is4():
+			entries4 = append(entries4, entry)
+		default:
+			entries6 = append(entries6, entry)
 		}
 	}
-	set, _ := netx.ParseAddressSet(entries, netx.ParseOptions{})
-	return set.ContainsAllAddresses()
+	set4, _ := netx.ParseAddressSet(entries4, netx.ParseOptions{})
+	set6, _ := netx.ParseAddressSet(entries6, netx.ParseOptions{})
+	return set4.ContainsAllAddresses(), set6.ContainsAllAddresses()
+}
+
+// sourceFamilies reports which address families a rule's sources admit
+// anything from, reading them as the allow side does (sourceEntries): an
+// any-source tag admits both, a CIDR or address its own family, and anything
+// else neither.
+func sourceFamilies(prefixes []string) (v4, v6 bool) {
+	for _, e := range sourceEntries(prefixes) {
+		s := strings.TrimSpace(e)
+		var addr netip.Addr
+		if pfx, err := netip.ParsePrefix(s); err == nil {
+			addr = pfx.Addr()
+		} else if a, err := netip.ParseAddr(s); err == nil {
+			addr = a
+		} else {
+			continue
+		}
+		if addr.Unmap().Is4() {
+			v4 = true
+		} else {
+			v6 = true
+		}
+	}
+	return v4, v6
+}
+
+// denyCoversAllowSources reports whether a deny rule's source, read strictly,
+// holds every address of each family the allow rule's sources admit.
+func denyCoversAllowSources(deny, allow map[string]any) bool {
+	v4, v6 := sourceFamilies(ruleSourcePrefixes(allow))
+	if !v4 && !v6 {
+		return false
+	}
+	all4, all6 := strictCoverage(ruleSourcePrefixes(deny))
+	return (!v4 || all4) && (!v6 || all6)
 }
 
 // securityRuleAllowsInternetIngress reports whether a single NSG security rule
@@ -244,13 +289,6 @@ func ruleSourcePrefixes(rule map[string]any) []string {
 // A source list can admit the internet without any single entry doing so.
 func ruleSourceIsInternet(rule map[string]any) bool {
 	return prefixesCoverInternet(ruleSourcePrefixes(rule))
-}
-
-// ruleSourceCoversAll reports whether a rule's sources, read strictly, hold
-// every address (strictPrefixesCoverAll). It decides whether a deny rule
-// shadows internet traffic, so it never reads a source wider than written.
-func ruleSourceCoversAll(rule map[string]any) bool {
-	return strictPrefixesCoverAll(ruleSourcePrefixes(rule))
 }
 
 // effectiveRuleAllowsInternetIngress reports whether a single Azure
@@ -436,9 +474,11 @@ func denyDominatesAllow(deny, allow map[string]any) bool {
 // Allow rules through which they do.
 //
 // An inbound Allow rule survives when no higher-priority (lower-numbered)
-// inbound Deny rule whose source holds every address dominates it (same
-// protocol, destination ports, and destination). A Deny is read strictly
-// (ruleSourceCoversAll): one whose source is a non-internet tag
+// inbound Deny rule dominates it (same protocol, destination ports, and
+// destination) while holding every address of each family the Allow's sources
+// admit (denyCoversAllowSources), so a Deny of 0.0.0.0/0 never hides an Allow
+// from ::/0. A Deny is read strictly (strictCoverage): one whose source is a
+// non-internet tag
 // (VirtualNetwork, AzureLoadBalancer), a private CIDR, or only part of the
 // address space does not block internet-sourced traffic for certain, so it
 // never shadows an Allow here.
@@ -462,8 +502,10 @@ func nsgAllowsInternetIngress(rules []map[string]any) (bool, []map[string]any) {
 		}
 		access, _ := r["access"].(string)
 		allow := strings.EqualFold(strings.TrimSpace(access), "Allow")
-		if !allow && !ruleSourceCoversAll(r) {
-			continue
+		if !allow {
+			if all4, all6 := strictCoverage(ruleSourcePrefixes(r)); !all4 && !all6 {
+				continue
+			}
 		}
 		prio, ok := ruleInt(r, "priority")
 		if !ok {
@@ -486,7 +528,7 @@ func nsgAllowsInternetIngress(rules []map[string]any) (bool, []map[string]any) {
 			if d.allow {
 				continue
 			}
-			if denyDominatesAllow(d.rule, a.rule) {
+			if denyDominatesAllow(d.rule, a.rule) && denyCoversAllowSources(d.rule, a.rule) {
 				shadowed = true
 				break
 			}

@@ -398,6 +398,21 @@ func TestNsgAllowsInternetIngressPerPortUnion(t *testing.T) {
 
 	open, _ = nsgAllowsInternetIngress([]map[string]any{allow(300, "22", "0.0.0.0/0"), deny(100, "10.1.2.3/0")})
 	assert.True(t, open, "a deny with host bits set is not read wider than written")
+
+	open, _ = nsgAllowsInternetIngress([]map[string]any{allow(300, "22", "::/0"), deny(100, "0.0.0.0/0")})
+	assert.True(t, open, "an IPv4 deny does not hide an IPv6 allow")
+
+	open, _ = nsgAllowsInternetIngress([]map[string]any{allow(300, "22", "0.0.0.0/0", "::/0"), deny(100, "0.0.0.0/0")})
+	assert.True(t, open, "an allow of both families survives a deny of one")
+
+	open, _ = nsgAllowsInternetIngress([]map[string]any{allow(300, "22", "0.0.0.0/0", "::/0"), deny(100, "0.0.0.0/0", "::/0")})
+	assert.False(t, open, "a deny of both families shadows an allow of both")
+
+	open, _ = nsgAllowsInternetIngress([]map[string]any{allow(300, "22", "Internet"), deny(100, "0.0.0.0/0")})
+	assert.True(t, open, "an Internet-tag allow admits IPv6 too, which an IPv4 deny leaves open")
+
+	open, _ = nsgAllowsInternetIngress([]map[string]any{allow(300, "22", "::/0"), deny(100, "*")})
+	assert.False(t, open, "an any-source deny covers both families")
 }
 
 func TestNsgAllowsInternetIngress(t *testing.T) {

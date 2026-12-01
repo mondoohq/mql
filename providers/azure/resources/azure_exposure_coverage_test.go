@@ -73,22 +73,35 @@ func TestPrefixesCoverInternet(t *testing.T) {
 	}
 }
 
-// TestStrictPrefixesCoverAll pins the deny-side reading: a deny source counts
-// as every address only when it certainly is.
-func TestStrictPrefixesCoverAll(t *testing.T) {
+// TestStrictCoverage pins the deny-side reading: a deny source counts as every
+// address of a family only when it certainly is, and each family on its own.
+func TestStrictCoverage(t *testing.T) {
 	// Synthetic: deny rule sources built for the strict reading.
-	assert.True(t, strictPrefixesCoverAll([]string{"*"}))
-	assert.True(t, strictPrefixesCoverAll([]string{"Internet"}))
-	assert.True(t, strictPrefixesCoverAll([]string{"0.0.0.0/0"}))
-	assert.True(t, strictPrefixesCoverAll([]string{"0.0.0.0/1", "128.0.0.0/1"}))
-	assert.True(t, strictPrefixesCoverAll([]string{"::/0"}))
-
-	assert.False(t, strictPrefixesCoverAll([]string{"0.0.0.0/1"}), "half is not every address")
-	assert.False(t, strictPrefixesCoverAll([]string{"10.1.2.3/0"}), "host bits set: not read wider than written")
-	assert.False(t, strictPrefixesCoverAll([]string{"::ffff:0.0.0.0/96"}), "IPv4-mapped is not read as IPv4")
-	assert.False(t, strictPrefixesCoverAll([]string{"0.0.0.0"}), "a bare 0.0.0.0 is one host")
-	assert.False(t, strictPrefixesCoverAll([]string{"VirtualNetwork"}))
-	assert.False(t, strictPrefixesCoverAll(nil))
+	tests := []struct {
+		name       string
+		prefixes   []string
+		all4, all6 bool
+	}{
+		{"any-source tag", []string{"*"}, true, true},
+		{"Internet tag", []string{"Internet"}, true, true},
+		{"IPv4 any", []string{"0.0.0.0/0"}, true, false},
+		{"IPv4 halves", []string{"0.0.0.0/1", "128.0.0.0/1"}, true, false},
+		{"IPv6 any", []string{"::/0"}, false, true},
+		{"both families", []string{"0.0.0.0/0", "::/0"}, true, true},
+		{"half is not every address", []string{"0.0.0.0/1"}, false, false},
+		{"host bits set: not read wider than written", []string{"10.1.2.3/0"}, false, false},
+		{"IPv4-mapped is not read as IPv4", []string{"::ffff:0.0.0.0/96"}, false, false},
+		{"a bare 0.0.0.0 is one host", []string{"0.0.0.0"}, false, false},
+		{"non-internet tag", []string{"VirtualNetwork"}, false, false},
+		{"empty", nil, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			all4, all6 := strictCoverage(tt.prefixes)
+			assert.Equal(t, tt.all4, all4, "IPv4")
+			assert.Equal(t, tt.all6, all6, "IPv6")
+		})
+	}
 }
 
 // TestFirewallRuleAllowsAnyInternetSpans covers the database firewall rule
