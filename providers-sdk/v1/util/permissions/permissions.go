@@ -449,6 +449,13 @@ var awsPermissionOverrides = map[string]string{
 	"ec2:GetClientVpnEndpointAuthorizationPolicy": "",
 	"ec2:GetImageFindings":                        "",
 	"glue:GetDataCatalogExportConfiguration":      "",
+
+	// EC2 secondary network ACLs (ec2 SDK v1.351.0, 2026-11-30): the API ships
+	// before its IAM actions; AWS's Service Reference has no
+	// DescribeSecondaryNetworkAcl* action yet (checked 2026-12-01).
+	"ec2:DescribeSecondaryNetworkAclAssociations": "",
+	"ec2:DescribeSecondaryNetworkAclEntries":      "",
+	"ec2:DescribeSecondaryNetworkAcls":            "",
 }
 
 // awsApplyOverride resolves a generated "service:Action" permission against

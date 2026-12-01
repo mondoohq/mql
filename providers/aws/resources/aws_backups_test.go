@@ -106,3 +106,21 @@ func TestBackupRecoveryPointArgsAreSettableFields(t *testing.T) {
 	assert.NotContains(t, args, "encryptionKeyArn")
 	assert.NotContains(t, args, "iamRoleArn")
 }
+
+func TestBackupLocalBackupArgs(t *testing.T) {
+	// Synthetic: an appliance rule that keeps backups only in the local vault for 14 days.
+	args := backupLocalBackupArgs(&backuptypes.LocalBackupConfiguration{
+		DeleteAfterDays:        aws.Int64(14),
+		BackupToLocalVaultOnly: aws.Bool(true),
+	})
+	assert.Equal(t, int64(14), args["localBackupDeleteAfterDays"].Value)
+	assert.Equal(t, true, args["localBackupToLocalVaultOnly"].Value)
+	assert.Nil(t, args["localBackupDeleteAfterNextBackup"].Value, "an unset flag stays null")
+
+	// Synthetic: a rule without a local backup configuration.
+	none := backupLocalBackupArgs(nil)
+	assert.Len(t, none, 3)
+	for k, v := range none {
+		assert.Nil(t, v.Value, k)
+	}
+}

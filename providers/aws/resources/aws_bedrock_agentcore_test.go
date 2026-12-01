@@ -234,3 +234,18 @@ func TestAgentCoreListError(t *testing.T) {
 	assert.ErrorIs(t, agentCoreListError(boom, "bedrock-agentcore:ListGatewayTargets"), boom)
 	assert.False(t, errors.Is(agentCoreListError(boom, "bedrock-agentcore:ListGatewayTargets"), llx.ErrForbidden))
 }
+
+func TestAgentRuntimeCpuArchitectures(t *testing.T) {
+	// Synthetic: a runtime declaring both architectures.
+	got := agentRuntimeCpuArchitectures(&bedrockagentcorecontrol.GetAgentRuntimeOutput{
+		CpuConfigurations: []bacctypes.CpuConfiguration{
+			{Architecture: bacctypes.AgentRuntimeArchitectureArm64},
+			{Architecture: bacctypes.AgentRuntimeArchitectureX8664},
+		},
+	})
+	assert.Equal(t, []any{"ARM64", "X86_64"}, got)
+
+	// Synthetic: no CPU configuration and no response read as empty.
+	assert.Equal(t, []any{}, agentRuntimeCpuArchitectures(&bedrockagentcorecontrol.GetAgentRuntimeOutput{}))
+	assert.Equal(t, []any{}, agentRuntimeCpuArchitectures(nil))
+}

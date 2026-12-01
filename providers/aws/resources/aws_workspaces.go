@@ -331,6 +331,7 @@ func newMqlAwsWorkspacesWorkspace(runtime *plugin.Runtime, region string, ws wor
 			"volumeEncryptionKey":         llx.StringDataPtr(ws.VolumeEncryptionKey),
 			"errorCode":                   llx.StringDataPtr(ws.ErrorCode),
 			"errorMessage":                llx.StringDataPtr(ws.ErrorMessage),
+			"workspaceCategory":           llx.StringDataPtr(nonEmptyEnum(ws.WorkspaceCategory)),
 			"region":                      llx.StringData(region),
 		})
 	if err != nil {

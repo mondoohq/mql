@@ -4705,3 +4705,61 @@ func (a *mqlAwsSagemakerEndpointConfig) crossRegionMaxInvocationsPerSecondPerIns
 	}
 	return *v, nil
 }
+
+// sagemakerTracingEnabled reports whether request tracing is on. An absent
+// tracing configuration means tracing is disabled.
+func sagemakerTracingEnabled(cfg *sagemakerTypes.TracingConfig) bool {
+	return cfg != nil && cfg.EnableTracing != nil && *cfg.EnableTracing
+}
+
+// sagemakerTracingSampling returns the share of requests traced, or nil when
+// the resource has no tracing configuration.
+func sagemakerTracingSampling(cfg *sagemakerTypes.TracingConfig) *int64 {
+	if cfg == nil || cfg.InitialSamplingPercentage == nil {
+		return nil
+	}
+	v := int64(*cfg.InitialSamplingPercentage)
+	return &v
+}
+
+func (a *mqlAwsSagemakerEndpoint) tracingEnabled() (bool, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return false, err
+	}
+	return sagemakerTracingEnabled(resp.TracingConfig), nil
+}
+
+func (a *mqlAwsSagemakerEndpoint) tracingSamplingPercentage() (int64, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return 0, err
+	}
+	v := sagemakerTracingSampling(resp.TracingConfig)
+	if v == nil {
+		a.TracingSamplingPercentage.State = plugin.StateIsNull | plugin.StateIsSet
+		return 0, nil
+	}
+	return *v, nil
+}
+
+func (a *mqlAwsSagemakerEndpointConfig) tracingEnabled() (bool, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return false, err
+	}
+	return sagemakerTracingEnabled(resp.TracingConfig), nil
+}
+
+func (a *mqlAwsSagemakerEndpointConfig) tracingSamplingPercentage() (int64, error) {
+	resp, err := a.fetchDetails()
+	if err != nil {
+		return 0, err
+	}
+	v := sagemakerTracingSampling(resp.TracingConfig)
+	if v == nil {
+		a.TracingSamplingPercentage.State = plugin.StateIsNull | plugin.StateIsSet
+		return 0, nil
+	}
+	return *v, nil
+}

@@ -806,20 +806,24 @@ func newMqlBackupPlanRule(runtime *plugin.Runtime, planArn string, rule backupty
 		})
 	}
 
+	localBackup := backupLocalBackupArgs(rule.LocalBackupConfiguration)
 	resource, err := CreateResource(runtime, ResourceAwsBackupPlanRule,
 		map[string]*llx.RawData{
-			"__id":                       llx.StringData(uniqueId),
-			"id":                         llx.StringData(ruleId),
-			"ruleName":                   llx.StringDataPtr(rule.RuleName),
-			"targetBackupVaultName":      llx.StringDataPtr(rule.TargetBackupVaultName),
-			"scheduleExpression":         llx.StringDataPtr(rule.ScheduleExpression),
-			"scheduleExpressionTimezone": llx.StringDataPtr(rule.ScheduleExpressionTimezone),
-			"startWindowMinutes":         llx.IntDataDefault(rule.StartWindowMinutes, 0),
-			"completionWindowMinutes":    llx.IntDataDefault(rule.CompletionWindowMinutes, 0),
-			"enableContinuousBackup":     llx.BoolDataPtr(rule.EnableContinuousBackup),
-			"copyActions":                llx.ArrayData(copyActions, types.Resource(ResourceAwsBackupPlanRuleCopyAction)),
-			"recoveryPointTags":          llx.MapData(rpTags, types.String),
-			"scanActions":                llx.ArrayData(scanActions, types.Dict),
+			"localBackupDeleteAfterDays":       localBackup["localBackupDeleteAfterDays"],
+			"localBackupToLocalVaultOnly":      localBackup["localBackupToLocalVaultOnly"],
+			"localBackupDeleteAfterNextBackup": localBackup["localBackupDeleteAfterNextBackup"],
+			"__id":                             llx.StringData(uniqueId),
+			"id":                               llx.StringData(ruleId),
+			"ruleName":                         llx.StringDataPtr(rule.RuleName),
+			"targetBackupVaultName":            llx.StringDataPtr(rule.TargetBackupVaultName),
+			"scheduleExpression":               llx.StringDataPtr(rule.ScheduleExpression),
+			"scheduleExpressionTimezone":       llx.StringDataPtr(rule.ScheduleExpressionTimezone),
+			"startWindowMinutes":               llx.IntDataDefault(rule.StartWindowMinutes, 0),
+			"completionWindowMinutes":          llx.IntDataDefault(rule.CompletionWindowMinutes, 0),
+			"enableContinuousBackup":           llx.BoolDataPtr(rule.EnableContinuousBackup),
+			"copyActions":                      llx.ArrayData(copyActions, types.Resource(ResourceAwsBackupPlanRuleCopyAction)),
+			"recoveryPointTags":                llx.MapData(rpTags, types.String),
+			"scanActions":                      llx.ArrayData(scanActions, types.Dict),
 		})
 	if err != nil {
 		return nil, err
@@ -833,6 +837,24 @@ func newMqlBackupPlanRule(runtime *plugin.Runtime, planArn string, rule backupty
 	}
 
 	return mqlRule, nil
+}
+
+// backupLocalBackupArgs maps a rule's local backup configuration, which
+// applies to backups an appliance keeps in its local backup vault. Every field
+// is null when the rule has no such configuration.
+func backupLocalBackupArgs(cfg *backuptypes.LocalBackupConfiguration) map[string]*llx.RawData {
+	if cfg == nil {
+		return map[string]*llx.RawData{
+			"localBackupDeleteAfterDays":       llx.NilData,
+			"localBackupToLocalVaultOnly":      llx.NilData,
+			"localBackupDeleteAfterNextBackup": llx.NilData,
+		}
+	}
+	return map[string]*llx.RawData{
+		"localBackupDeleteAfterDays":       llx.IntDataPtr(cfg.DeleteAfterDays),
+		"localBackupToLocalVaultOnly":      llx.BoolDataPtr(cfg.BackupToLocalVaultOnly),
+		"localBackupDeleteAfterNextBackup": llx.BoolDataPtr(cfg.DeleteAfterNextBackup),
+	}
 }
 
 func newMqlBackupLifecycle(runtime *plugin.Runtime, id string, lc *backuptypes.Lifecycle) (*mqlAwsBackupLifecycle, error) {
