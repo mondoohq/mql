@@ -79,6 +79,63 @@ func TestNewIngressPortRule(t *testing.T) {
 	}
 }
 
+func TestSecurityRuleOpenness(t *testing.T) {
+	// Synthetic: the remote shapes a STACKIT security group rule can carry.
+	const sg = "3f2b1a8e-0c6d-4e5f-9a7b-1c2d3e4f5a6b"
+	cases := []struct {
+		name                    string
+		direction, ipRange, rsg string
+		open, known             bool
+	}{
+		{"ingress any v4", "ingress", "0.0.0.0/0", "", true, true},
+		{"ingress any v6", "ingress", "::/0", "", true, true},
+		{"ingress half of v4", "ingress", "0.0.0.0/1", "", true, true},
+		{"ingress private range", "ingress", "10.0.0.0/8", "", false, true},
+		{"egress any", "egress", "0.0.0.0/0", "", false, true},
+		{"ingress from a security group", "ingress", "", sg, false, true},
+		{"ingress with no remote is undefined", "ingress", "", "", false, false},
+		{"egress with no remote", "egress", "", "", false, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			open, known := securityRuleOpenness(c.direction, c.ipRange, c.rsg)
+			if known != c.known || (known && open != c.open) {
+				t.Errorf("securityRuleOpenness(%q, %q, %q) = (%v, %v), want (%v, %v)", c.direction, c.ipRange, c.rsg, open, known, c.open, c.known)
+			}
+		})
+	}
+}
+
+func TestSkeControlPlaneInternetReachable(t *testing.T) {
+	// Synthetic: control-plane settings an SKE cluster can report.
+	cases := []struct {
+		name        string
+		scope       string
+		aclEnabled  bool
+		cidrs       []string
+		want, known bool
+	}{
+		{"public, no acl", "PUBLIC", false, nil, true, true},
+		{"scope not reported is public", "", false, nil, true, true},
+		{"sna", "SNA", false, nil, false, true},
+		{"sna ignores an open acl", "SNA", true, []string{"0.0.0.0/0"}, false, true},
+		{"acl with an office range", "PUBLIC", true, []string{"203.0.113.0/24"}, false, true},
+		{"acl with any", "PUBLIC", true, []string{"0.0.0.0/0"}, true, true},
+		{"acl with halves", "", true, []string{"0.0.0.0/1", "128.0.0.0/1"}, true, true},
+		{"enabled acl with no cidrs admits no client", "PUBLIC", true, nil, false, true},
+		{"acl cidrs ignored when the acl is off", "PUBLIC", false, []string{"10.0.0.0/8"}, true, true},
+		{"unknown scope", "unknown_default_open_api", false, nil, false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, known := skeControlPlaneInternetReachable(c.scope, c.aclEnabled, c.cidrs)
+			if known != c.known || (known && got != c.want) {
+				t.Errorf("skeControlPlaneInternetReachable(%q, %v, %v) = (%v, %v), want (%v, %v)", c.scope, c.aclEnabled, c.cidrs, got, known, c.want, c.known)
+			}
+		})
+	}
+}
+
 func TestAclAllowsAnyAddress(t *testing.T) {
 	cases := []struct {
 		name   string

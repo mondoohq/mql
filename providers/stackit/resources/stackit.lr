@@ -1072,6 +1072,15 @@ private stackit.securityGroup.rule @defaults("id direction protocol") {
   // Null when the rule's remote endpoint is an IP range, or when the named
   // group no longer exists in the project.
   remoteSecurityGroup() stackit.securityGroup
+  // Whether the rule admits inbound traffic from the internet
+  //
+  // True for an ingress rule whose `ipRange` admits the internet: 0.0.0.0/0,
+  // ::/0, or a range as wide, such as 0.0.0.0/1. Judged on this rule alone;
+  // the server's exposure judges the rules on the same protocol and port
+  // together. False for egress rules, for a narrower range, and for a rule
+  // whose remote is a security group. Null for an ingress rule with neither
+  // an `ipRange` nor a remote security group, which the API does not define.
+  openToInternet() bool
   // Creation timestamp
   createdAt time
   // Last update timestamp
@@ -1642,6 +1651,14 @@ private stackit.ske.cluster @defaults("name kubernetesVersion status") {
   // when the cluster predates the setting. A PUBLIC control plane is only as
   // restricted as apiServerAclEnabled and apiServerAclAllowedCidrs make it.
   controlPlaneAccessScope string
+  // Whether the kube-apiserver accepts connections from the internet
+  //
+  // True when `controlPlaneAccessScope` is PUBLIC or empty (a control plane
+  // is public by default) and either `apiServerAclEnabled` is false or the
+  // `apiServerAclAllowedCidrs` together admit the internet. An enabled ACL
+  // with no CIDRs admits no client. False when the scope is SNA. Null when
+  // the scope is a value this provider does not know.
+  internetReachable() bool
   // End of support for the control-plane Kubernetes version
   //
   // Date after which STACKIT stops supporting the Kubernetes minor version

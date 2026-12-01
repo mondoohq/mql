@@ -1064,6 +1064,7 @@ stackit.securityGroup.rule.icmpCode 13.0.0
 stackit.securityGroup.rule.icmpType 13.0.0
 stackit.securityGroup.rule.id 13.0.0
 stackit.securityGroup.rule.ipRange 13.0.0
+stackit.securityGroup.rule.openToInternet 14.6.1
 stackit.securityGroup.rule.portRangeMax 13.0.0
 stackit.securityGroup.rule.portRangeMin 13.0.0
 stackit.securityGroup.rule.protocol 13.0.0
@@ -1324,6 +1325,7 @@ stackit.ske.cluster.hibernated 14.3.5
 stackit.ske.cluster.hibernations 13.0.0
 stackit.ske.cluster.idpEnabled 13.1.1
 stackit.ske.cluster.idpType 13.1.1
+stackit.ske.cluster.internetReachable 14.6.1
 stackit.ske.cluster.kubernetesExpirationDate 13.5.2
 stackit.ske.cluster.kubernetesVersion 13.0.0
 stackit.ske.cluster.labels 13.4.4
