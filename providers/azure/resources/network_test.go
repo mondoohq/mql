@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v12"
@@ -292,4 +293,76 @@ func TestNicIDFromIPConfigID(t *testing.T) {
 		nicIDFromIPConfigID("/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/networkInterfaces/nic1/IPCONFIGURATIONS/ipconfig1"))
 	assert.Empty(t, nicIDFromIPConfigID("/subscriptions/s/resourceGroups/rg/providers/Microsoft.Network/networkInterfaces/nic1"))
 	assert.Empty(t, nicIDFromIPConfigID(""))
+}
+
+// TestAppGatewayExposure covers how frontends and listeners decide an
+// application gateway's publicNetworkAccess and internetReachable.
+func TestAppGatewayExposure(t *testing.T) {
+	const gw = "/subscriptions/0000/resourceGroups/rg/providers/Microsoft.Network/applicationGateways/agw"
+	publicFe := &network.ApplicationGatewayFrontendIPConfiguration{
+		ID: ptr(gw + "/frontendIPConfigurations/appGwPublicFrontendIp"),
+		Properties: &network.ApplicationGatewayFrontendIPConfigurationPropertiesFormat{
+			PublicIPAddress: &network.SubResource{ID: ptr("/subscriptions/0000/resourceGroups/rg/providers/Microsoft.Network/publicIPAddresses/agw-pip")},
+		},
+	}
+	privateFe := &network.ApplicationGatewayFrontendIPConfiguration{
+		ID: ptr(gw + "/frontendIPConfigurations/appGwPrivateFrontendIp"),
+		Properties: &network.ApplicationGatewayFrontendIPConfigurationPropertiesFormat{
+			Subnet:           &network.SubResource{ID: ptr("/subscriptions/0000/resourceGroups/rg/providers/Microsoft.Network/virtualNetworks/vnet/subnets/agw")},
+			PrivateIPAddress: ptr("10.0.1.10"),
+		},
+	}
+	httpOn := func(frontendID string) *network.ApplicationGatewayHTTPListener {
+		return &network.ApplicationGatewayHTTPListener{Properties: &network.ApplicationGatewayHTTPListenerPropertiesFormat{
+			FrontendIPConfiguration: &network.SubResource{ID: ptr(frontendID)},
+		}}
+	}
+	tlsOn := func(frontendID string) *network.ApplicationGatewayListener {
+		return &network.ApplicationGatewayListener{Properties: &network.ApplicationGatewayListenerPropertiesFormat{
+			FrontendIPConfiguration: &network.SubResource{ID: ptr(frontendID)},
+		}}
+	}
+
+	cases := []struct {
+		name          string
+		props         *network.ApplicationGatewayPropertiesFormat
+		public, reach bool
+	}{
+		// Synthetic: frontend and listener shapes from the ARM ApplicationGateway schema.
+		{"no frontends", &network.ApplicationGatewayPropertiesFormat{}, false, false},
+		{"private frontend with listener", &network.ApplicationGatewayPropertiesFormat{
+			FrontendIPConfigurations: []*network.ApplicationGatewayFrontendIPConfiguration{privateFe},
+			HTTPListeners:            []*network.ApplicationGatewayHTTPListener{httpOn(*privateFe.ID)},
+		}, false, false},
+		{"public frontend without listener", &network.ApplicationGatewayPropertiesFormat{
+			FrontendIPConfigurations: []*network.ApplicationGatewayFrontendIPConfiguration{publicFe, privateFe},
+			HTTPListeners:            []*network.ApplicationGatewayHTTPListener{httpOn(*privateFe.ID)},
+		}, true, false},
+		{"http listener on public frontend", &network.ApplicationGatewayPropertiesFormat{
+			FrontendIPConfigurations: []*network.ApplicationGatewayFrontendIPConfiguration{publicFe, privateFe},
+			HTTPListeners:            []*network.ApplicationGatewayHTTPListener{nil, {}, httpOn(*privateFe.ID), httpOn(*publicFe.ID)},
+		}, true, true},
+		{"listener id differs in case", &network.ApplicationGatewayPropertiesFormat{
+			FrontendIPConfigurations: []*network.ApplicationGatewayFrontendIPConfiguration{publicFe},
+			HTTPListeners:            []*network.ApplicationGatewayHTTPListener{httpOn(strings.ToUpper(*publicFe.ID))},
+		}, true, true},
+		{"tls listener on public frontend", &network.ApplicationGatewayPropertiesFormat{
+			FrontendIPConfigurations: []*network.ApplicationGatewayFrontendIPConfiguration{publicFe},
+			Listeners:                []*network.ApplicationGatewayListener{tlsOn(*publicFe.ID)},
+		}, true, true},
+		{"public ip reference without id", &network.ApplicationGatewayPropertiesFormat{
+			FrontendIPConfigurations: []*network.ApplicationGatewayFrontendIPConfiguration{{
+				ID:         publicFe.ID,
+				Properties: &network.ApplicationGatewayFrontendIPConfigurationPropertiesFormat{PublicIPAddress: &network.SubResource{}},
+			}},
+			HTTPListeners: []*network.ApplicationGatewayHTTPListener{httpOn(*publicFe.ID)},
+		}, false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			public, reach := appGatewayExposure(tc.props)
+			assert.Equal(t, tc.public, public)
+			assert.Equal(t, tc.reach, reach)
+		})
+	}
 }

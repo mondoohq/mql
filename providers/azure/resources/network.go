@@ -3984,10 +3984,12 @@ func azureAppGatewayToMql(runtime *plugin.Runtime, ag network.ApplicationGateway
 		res.cacheBackendAddressPools = ag.Properties.BackendAddressPools
 		res.cacheRequestRoutingRules = ag.Properties.RequestRoutingRules
 	}
+	res.cacheProperties = ag.Properties
 	return res, nil
 }
 
 type mqlAzureSubscriptionNetworkServiceApplicationGatewayInternal struct {
+	cacheProperties                 *network.ApplicationGatewayPropertiesFormat
 	cacheUserAssignedIdentityIds    []string
 	cacheGatewayIPConfigs           []*network.ApplicationGatewayIPConfiguration
 	cacheWafConfiguration           *network.ApplicationGatewayWebApplicationFirewallConfiguration
@@ -5086,6 +5088,54 @@ func (a *mqlAzureSubscriptionNetworkServiceApplicationGateway) publicIpAddresses
 	return collectFrontendPublicIps(frontends.Data, func(fe any) (*mqlAzureSubscriptionNetworkServiceIpAddress, error) {
 		return fe.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayFrontendIpConfig).publicIpAddress()
 	})
+}
+
+// appGatewayExposure reports whether an application gateway has a frontend IP
+// configuration with a public IP address, and whether a listener (HTTP or the
+// TCP/TLS kind) is bound to one of those public frontends. Frontends are
+// matched by ARM resource ID, which Azure compares case-insensitively.
+func appGatewayExposure(props *network.ApplicationGatewayPropertiesFormat) (public, reachable bool) {
+	publicFrontends := map[string]bool{}
+	for _, fc := range props.FrontendIPConfigurations {
+		if fc == nil || fc.ID == nil || fc.Properties == nil || fc.Properties.PublicIPAddress == nil {
+			continue
+		}
+		if pip := fc.Properties.PublicIPAddress.ID; pip != nil && *pip != "" {
+			publicFrontends[strings.ToLower(*fc.ID)] = true
+		}
+	}
+	boundToPublic := func(frontend *network.SubResource) bool {
+		return frontend != nil && frontend.ID != nil && publicFrontends[strings.ToLower(*frontend.ID)]
+	}
+	for _, l := range props.HTTPListeners {
+		if l != nil && l.Properties != nil && boundToPublic(l.Properties.FrontendIPConfiguration) {
+			reachable = true
+		}
+	}
+	for _, l := range props.Listeners {
+		if l != nil && l.Properties != nil && boundToPublic(l.Properties.FrontendIPConfiguration) {
+			reachable = true
+		}
+	}
+	return len(publicFrontends) > 0, reachable
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGateway) publicNetworkAccess() (bool, error) {
+	if a.cacheProperties == nil {
+		a.PublicNetworkAccess.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	public, _ := appGatewayExposure(a.cacheProperties)
+	return public, nil
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGateway) internetReachable() (bool, error) {
+	if a.cacheProperties == nil {
+		a.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	_, reachable := appGatewayExposure(a.cacheProperties)
+	return reachable, nil
 }
 
 type mqlAzureSubscriptionNetworkServiceIpAddressInternal struct {

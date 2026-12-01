@@ -8193,6 +8193,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.networkService.applicationGateway.confidentialComputeEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGateway).GetConfidentialComputeEnabled()).ToDataRes(types.Bool)
 	},
+	"azure.subscription.networkService.applicationGateway.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGateway).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.networkService.applicationGateway.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGateway).GetInternetReachable()).ToDataRes(types.Bool)
+	},
 	"azure.subscription.networkService.applicationGateway.backendAddressPool.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendAddressPool).GetId()).ToDataRes(types.String)
 	},
@@ -33444,6 +33450,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.networkService.applicationGateway.confidentialComputeEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionNetworkServiceApplicationGateway).ConfidentialComputeEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.applicationGateway.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceApplicationGateway).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.applicationGateway.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceApplicationGateway).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.networkService.applicationGateway.backendAddressPool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -76264,6 +76278,8 @@ type mqlAzureSubscriptionNetworkServiceApplicationGateway struct {
 	RequestRoutingRules                  plugin.TValue[[]any]
 	DeploymentTier                       plugin.TValue[string]
 	ConfidentialComputeEnabled           plugin.TValue[bool]
+	PublicNetworkAccess                  plugin.TValue[bool]
+	InternetReachable                    plugin.TValue[bool]
 }
 
 // createAzureSubscriptionNetworkServiceApplicationGateway creates a new instance of this resource
@@ -76589,6 +76605,18 @@ func (c *mqlAzureSubscriptionNetworkServiceApplicationGateway) GetDeploymentTier
 
 func (c *mqlAzureSubscriptionNetworkServiceApplicationGateway) GetConfidentialComputeEnabled() *plugin.TValue[bool] {
 	return &c.ConfidentialComputeEnabled
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceApplicationGateway) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
+	})
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceApplicationGateway) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
+	})
 }
 
 // mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendAddressPool for the azure.subscription.networkService.applicationGateway.backendAddressPool resource
