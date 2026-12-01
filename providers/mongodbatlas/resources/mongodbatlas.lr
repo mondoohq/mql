@@ -1475,8 +1475,8 @@ mongodbatlas.projectInvitation @defaults("username roles expiresAt") {
 // domains, which domains those are, the roles every federated user receives on
 // sign-in regardless of any mapping, the identity provider that authenticates
 // sign-in, the providers authorized for database access, and the mappings from
-// provider group to Atlas role. postAuthRoleGrants is a blanket grant, so a privileged role listed
-// there reaches every user the provider authenticates.
+// provider group to Atlas role. postAuthRoleGrants is a blanket grant, so a
+// privileged role listed there reaches every user the provider authenticates.
 mongodbatlas.connectedOrgConfig @defaults("orgId domainRestrictionEnabled") {
   // Organization id
   orgId string
