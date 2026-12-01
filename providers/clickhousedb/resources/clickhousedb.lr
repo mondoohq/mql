@@ -89,8 +89,9 @@ clickhousedb.user @defaults("name") {
   //
   // ClickHouse restricts where an account may connect from through three
   // independent lists, and admits a connection when any one of them matches.
-  // This is true when any of them admits every origin: an IP range covering all
-  // addresses (for example "::/0" or "0.0.0.0/0"), a host name regular
+  // This is true when any of them admits every origin: IP ranges that together
+  // cover every IPv4 or every IPv6 address (for example "::/0", "0.0.0.0/0", or
+  // "0.0.0.0/1" plus "128.0.0.0/1"), a host name regular
   // expression that matches any name (for example ".*" or "^.*$"), or a LIKE
   // pattern built only from "%". An account pinned to a single IP range but
   // also carrying an open regular expression is reachable from anywhere, and is
