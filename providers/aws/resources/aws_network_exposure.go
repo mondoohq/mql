@@ -345,10 +345,17 @@ func serviceIngressRules(sgsApply bool, rules []portRule, ports []servicePort) [
 
 // portSources returns the sources of every rule that covers a service port:
 // a rule on all protocols, or on the port's protocol with the port in range.
+// Protocol names and numbers compare equal ("tcp" and "6"). A rule whose
+// protocol cannot be read as either counts as covering the port, so a value
+// this code does not know never reads as closed.
 func portSources(rules []portRule, sp servicePort) []string {
 	proto := normalizeProtocol(sp.protocol)
 	var res []string
 	for _, r := range rules {
+		if !isKnownProtocol(r.protocol) {
+			res = append(res, r.sources...)
+			continue
+		}
 		if r.protocol != protocolAll && r.protocol != proto {
 			continue
 		}
@@ -786,12 +793,14 @@ func (a *mqlAwsApprunnerService) exposure() (*mqlAwsNetworkExposure, error) {
 // security groups live on the details sub-resource, which is a separate API
 // call, so this is the one exposure accessor that can cost a fetch.
 //
-// A notebook instance has no inbound path from the internet: users reach
-// Jupyter through SageMaker's presigned URLs, and its interface in the VPC
-// carries no public address. directInternetAccess is an outbound setting (the
-// notebook reaching the internet through SageMaker's network), so it does not
-// make the notebook reachable; publiclyAccessible and internetReachable are
-// false.
+// directInternetAccess is an outbound setting (the notebook reaching the
+// internet through a SageMaker-managed network), not a statement about inbound
+// reachability. With it enabled, the notebook sits on SageMaker's network and
+// the API says nothing about what can reach it, so publiclyAccessible and
+// internetReachable are null. With it disabled, the notebook's interface is
+// in the customer's subnet, and that subnet's route to an internet gateway,
+// its network ACL and the notebook's security groups (on any port) decide
+// internetReachable, null when one of them could not be read.
 func (a *mqlAwsSagemakerNotebookinstance) exposure() (*mqlAwsNetworkExposure, error) {
 	arn := a.GetArn()
 	if arn.Error != nil {
@@ -805,8 +814,37 @@ func (a *mqlAwsSagemakerNotebookinstance) exposure() (*mqlAwsNetworkExposure, er
 		a.Exposure.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
-	return buildNetworkExposure(a.MqlRuntime, arn.Data+"/exposure",
-		knownPublicAccess(false), details.Data.GetSecurityGroups())
+	sgs := details.Data.GetSecurityGroups()
+	openRules, err := openIngressRulesFromSecurityGroups(sgs)
+	if err != nil {
+		return nil, err
+	}
+	id := arn.Data + "/exposure"
+
+	direct := details.Data.GetDirectInternetAccess()
+	if direct.Error != nil {
+		return nil, direct.Error
+	}
+	if direct.IsNull() || direct.Data {
+		return newNetworkExposure(a.MqlRuntime, id, llx.NilData, llx.NilData, openRules)
+	}
+
+	subnet := func() ([]any, bool, error) {
+		s := details.Data.GetSubnet()
+		if s.Error != nil {
+			return nil, false, s.Error
+		}
+		if s.Data == nil {
+			return []any{}, false, nil
+		}
+		return []any{s.Data}, true, nil
+	}
+	reachable, err := serviceInternetReachable(sgs, exposurePath{subnets: subnet})
+	if err != nil {
+		return nil, err
+	}
+	// A notebook has no public-access toggle to report.
+	return newNetworkExposure(a.MqlRuntime, id, llx.NilData, reachable.rawData(), openRules)
 }
 
 func (a *mqlAwsElasticacheCluster) exposure() (*mqlAwsNetworkExposure, error) {

@@ -376,6 +376,52 @@ func TestEksClusterExposureNullPublicAccess(t *testing.T) {
 	assert.True(t, exposure.InternetReachable.IsNull())
 }
 
+func TestSagemakerNotebookExposure(t *testing.T) {
+	// Synthetic: the two directInternetAccess settings.
+	notebook := func(runtime *plugin.Runtime, name string, direct bool, sgs *plugin.TValue[[]any]) *mqlAwsSagemakerNotebookinstance {
+		details := &mqlAwsSagemakerNotebookinstancedetails{
+			MqlRuntime:           runtime,
+			DirectInternetAccess: plugin.TValue[bool]{Data: direct, State: plugin.StateIsSet},
+			Subnet:               plugin.TValue[*mqlAwsVpcSubnet]{State: plugin.StateIsSet | plugin.StateIsNull},
+			SecurityGroups:       *sgs,
+		}
+		return &mqlAwsSagemakerNotebookinstance{
+			MqlRuntime: runtime,
+			Arn:        plugin.TValue[string]{Data: "arn:aws:sagemaker:us-east-1:123456789012:notebook-instance/" + name, State: plugin.StateIsSet},
+			Details:    plugin.TValue[*mqlAwsSagemakerNotebookinstancedetails]{Data: details, State: plugin.StateIsSet},
+		}
+	}
+
+	runtime := testRuntime()
+	exposure, err := notebook(runtime, "direct", true, securityGroupsTValue(runtime, false)).exposure()
+	require.NoError(t, err)
+	assert.True(t, exposure.InternetReachable.IsNull(), "direct internet access says nothing about inbound reachability")
+	assert.True(t, exposure.PubliclyAccessible.IsNull())
+
+	exposure, err = notebook(runtime, "vpc-closed", false, securityGroupsTValue(runtime, false)).exposure()
+	require.NoError(t, err)
+	assert.False(t, exposure.InternetReachable.IsNull())
+	assert.False(t, exposure.InternetReachable.Data, "no security group rule admits the internet")
+
+	exposure, err = notebook(runtime, "vpc-open", false, securityGroupsTValue(runtime, true)).exposure()
+	require.NoError(t, err)
+	assert.True(t, exposure.InternetReachable.IsNull(), "an open security group in a subnet that could not be read")
+}
+
+func TestPortSourcesProtocolNumbers(t *testing.T) {
+	// Synthetic: security group rules written with IANA numbers.
+	assert.NotEmpty(t, portSources([]portRule{newPortRule("6", 443, 443, []string{"0.0.0.0/0"})}, tcpPorts(443)[0]))
+	udp := servicePort{protocol: "udp", port: 53}
+	assert.NotEmpty(t, portSources([]portRule{newPortRule("17", 53, 53, []string{"0.0.0.0/0"})}, udp))
+	assert.Empty(t, portSources([]portRule{newPortRule("17", 443, 443, []string{"0.0.0.0/0"})}, tcpPorts(443)[0]),
+		"a UDP rule does not cover a TCP port")
+	assert.Empty(t, portSources([]portRule{newPortRule("47", -1, -1, []string{"0.0.0.0/0"})}, tcpPorts(443)[0]),
+		"GRE is a known protocol other than TCP")
+	assert.NotEmpty(t, portSources([]portRule{newPortRule("300", -1, -1, []string{"0.0.0.0/0"})}, tcpPorts(443)[0]),
+		"a protocol that cannot be read counts as covering the port")
+	assert.NotEmpty(t, portSources([]portRule{newPortRule("sctp-ish", -1, -1, []string{"0.0.0.0/0"})}, tcpPorts(443)[0]))
+}
+
 // Every case below is Synthetic: rule sets and subnets built to cover one
 // step of the service-port, route and network ACL checks; no target showed
 // them.

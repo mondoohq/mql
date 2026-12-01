@@ -4206,11 +4206,15 @@ private aws.sagemaker.notebookinstance @defaults("arn name") {
   details() aws.sagemaker.notebookinstancedetails
   // Internet exposure of the notebook instance
   //
-  // A notebook instance has no inbound path from the internet: users reach it
-  // through SageMaker's presigned URLs, and its interface in the VPC carries
-  // no public address. `publiclyAccessible` and `internetReachable` are
-  // false; the security groups the instance runs behind are still reported.
-  // Outbound access is `details.directInternetAccess`.
+  // With direct internet access enabled, the notebook runs on a
+  // SageMaker-managed network and the API does not say what can reach it, so
+  // `internetReachable` is null. With it disabled, the notebook's interface is
+  // in its VPC subnet: `internetReachable` is true when that subnet routes to
+  // an internet gateway, its network ACL admits the traffic and the security
+  // groups open some port to the internet, and null when one of those could
+  // not be read. A notebook has no public-access toggle, so
+  // `publiclyAccessible` is null. Outbound access is
+  // `details.directInternetAccess`.
   exposure() aws.network.exposure
   // Region where the notebook instance exists
   region string
