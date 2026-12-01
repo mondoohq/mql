@@ -6,13 +6,37 @@ package provider
 import (
 	"testing"
 
-	"github.com/muesli/reflow/ansi"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers/os/connection/fs"
 )
 
-func TestAssetName(t *testing.T) {
-	data := []byte{77, 97, 110, 97, 103, 101, 100, 226, 128, 153, 115, 32, 86, 105, 114, 116, 117, 97, 108, 32, 77, 97, 99, 104, 105, 110, 101}
-	str := string(data)
-	assert.Equal(t, "Managed’s Virtual Machine", str)
-	assert.True(t, len(RemoveNonASCII(str)) <= ansi.PrintableRuneWidth(str))
+// The macOS computer name becomes the asset name as written, accents and
+// typographic apostrophes included.
+func TestAssetNameKeepsNonASCII(t *testing.T) {
+	const plist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>System</key>
+	<dict>
+		<key>System</key>
+		<dict>
+			<key>ComputerName</key>
+			<string>André’s MacBook Pro</string>
+		</dict>
+	</dict>
+</dict>
+</plist>`
+	mfs := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(mfs, "/Library/Preferences/SystemConfiguration/preferences.plist", []byte(plist), 0o644))
+
+	asset := &inventory.Asset{Name: "host", Platform: &inventory.Platform{Name: "macos"}}
+	conn, err := fs.NewFileSystemConnectionWithFs(1, &inventory.Config{}, asset, "/", nil, mfs)
+	require.NoError(t, err)
+
+	(&Service{}).assetName(asset, conn)
+	assert.Equal(t, "André’s MacBook Pro", asset.Name)
 }
