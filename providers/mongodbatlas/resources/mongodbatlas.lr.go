@@ -679,6 +679,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mongodbatlas.cluster.privateEndpointConnectionStrings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasCluster).GetPrivateEndpointConnectionStrings()).ToDataRes(types.Array(types.Dict))
 	},
+	"mongodbatlas.cluster.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasCluster).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"mongodbatlas.cluster.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasCluster).GetInternetReachable()).ToDataRes(types.Bool)
+	},
 	"mongodbatlas.cluster.employeeAccessGrantType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasCluster).GetEmployeeAccessGrantType()).ToDataRes(types.String)
 	},
@@ -804,6 +810,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mongodbatlas.flexCluster.standardSrvConnectionString": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasFlexCluster).GetStandardSrvConnectionString()).ToDataRes(types.String)
+	},
+	"mongodbatlas.flexCluster.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasFlexCluster).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"mongodbatlas.flexCluster.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMongodbatlasFlexCluster).GetInternetReachable()).ToDataRes(types.Bool)
 	},
 	"mongodbatlas.flexCluster.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMongodbatlasFlexCluster).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -2241,6 +2253,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMongodbatlasCluster).PrivateEndpointConnectionStrings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"mongodbatlas.cluster.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasCluster).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.cluster.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasCluster).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"mongodbatlas.cluster.employeeAccessGrantType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMongodbatlasCluster).EmployeeAccessGrantType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -2415,6 +2435,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mongodbatlas.flexCluster.standardSrvConnectionString": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMongodbatlasFlexCluster).StandardSrvConnectionString, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.flexCluster.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasFlexCluster).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mongodbatlas.flexCluster.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMongodbatlasFlexCluster).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"mongodbatlas.flexCluster.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5220,6 +5248,8 @@ type mqlMongodbatlasCluster struct {
 	StandardSrvConnectionString               plugin.TValue[string]
 	PrivateSrvConnectionString                plugin.TValue[string]
 	PrivateEndpointConnectionStrings          plugin.TValue[[]any]
+	PublicNetworkAccess                       plugin.TValue[bool]
+	InternetReachable                         plugin.TValue[bool]
 	EmployeeAccessGrantType                   plugin.TValue[string]
 	EmployeeAccessGrantExpiration             plugin.TValue[*time.Time]
 	FeatureCompatibilityVersion               plugin.TValue[string]
@@ -5362,6 +5392,18 @@ func (c *mqlMongodbatlasCluster) GetPrivateSrvConnectionString() *plugin.TValue[
 
 func (c *mqlMongodbatlasCluster) GetPrivateEndpointConnectionStrings() *plugin.TValue[[]any] {
 	return &c.PrivateEndpointConnectionStrings
+}
+
+func (c *mqlMongodbatlasCluster) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
+	})
+}
+
+func (c *mqlMongodbatlasCluster) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
+	})
 }
 
 func (c *mqlMongodbatlasCluster) GetEmployeeAccessGrantType() *plugin.TValue[string] {
@@ -5608,6 +5650,8 @@ type mqlMongodbatlasFlexCluster struct {
 	BackupEnabled                plugin.TValue[bool]
 	TerminationProtectionEnabled plugin.TValue[bool]
 	StandardSrvConnectionString  plugin.TValue[string]
+	PublicNetworkAccess          plugin.TValue[bool]
+	InternetReachable            plugin.TValue[bool]
 	Tags                         plugin.TValue[map[string]any]
 	CreateDate                   plugin.TValue[*time.Time]
 }
@@ -5694,6 +5738,18 @@ func (c *mqlMongodbatlasFlexCluster) GetTerminationProtectionEnabled() *plugin.T
 
 func (c *mqlMongodbatlasFlexCluster) GetStandardSrvConnectionString() *plugin.TValue[string] {
 	return &c.StandardSrvConnectionString
+}
+
+func (c *mqlMongodbatlasFlexCluster) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
+	})
+}
+
+func (c *mqlMongodbatlasFlexCluster) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
+	})
 }
 
 func (c *mqlMongodbatlasFlexCluster) GetTags() *plugin.TValue[map[string]any] {

@@ -120,6 +120,7 @@ mongodbatlas.cluster.featureCompatibilityVersion 13.1.4
 mongodbatlas.cluster.featureCompatibilityVersionExpirationDate 13.1.4
 mongodbatlas.cluster.globalClusterSelfManagedSharding 13.1.4
 mongodbatlas.cluster.id 13.0.0
+mongodbatlas.cluster.internetReachable 14.0.16
 mongodbatlas.cluster.minimumEnabledTlsProtocol 13.0.0
 mongodbatlas.cluster.mongoDBMajorVersion 13.0.0
 mongodbatlas.cluster.mongoDBVersion 13.0.0
@@ -129,6 +130,7 @@ mongodbatlas.cluster.paused 13.0.0
 mongodbatlas.cluster.pitEnabled 13.0.0
 mongodbatlas.cluster.privateEndpointConnectionStrings 13.1.4
 mongodbatlas.cluster.privateSrvConnectionString 13.1.4
+mongodbatlas.cluster.publicNetworkAccess 14.0.16
 mongodbatlas.cluster.redactClientLogData 13.0.0
 mongodbatlas.cluster.regionConfigs 13.0.0
 mongodbatlas.cluster.replicaSetScalingStrategy 13.1.4
@@ -248,9 +250,11 @@ mongodbatlas.flexCluster.clusterType 13.1.4
 mongodbatlas.flexCluster.createDate 13.1.4
 mongodbatlas.flexCluster.diskSizeGB 13.1.4
 mongodbatlas.flexCluster.id 13.1.4
+mongodbatlas.flexCluster.internetReachable 14.0.16
 mongodbatlas.flexCluster.mongoDBVersion 13.1.4
 mongodbatlas.flexCluster.name 13.1.4
 mongodbatlas.flexCluster.providerName 13.1.4
+mongodbatlas.flexCluster.publicNetworkAccess 14.0.16
 mongodbatlas.flexCluster.regionName 13.1.4
 mongodbatlas.flexCluster.standardSrvConnectionString 13.1.4
 mongodbatlas.flexCluster.stateName 13.1.4
