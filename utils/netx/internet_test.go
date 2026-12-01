@@ -116,6 +116,36 @@ func TestParseAddressSet_Unparsed(t *testing.T) {
 	assert.False(t, set.AdmitsInternet())
 }
 
+func TestAddressSet_ContainsAllAddresses(t *testing.T) {
+	tests := []struct {
+		name    string
+		entries []string
+		want    bool
+	}{
+		{"IPv4 any", []string{"0.0.0.0/0"}, true},
+		{"IPv6 any", []string{"::/0"}, true},
+		{"IPv4 halves", []string{"0.0.0.0/1", "128.0.0.0/1"}, true},
+		{"IPv6 halves", []string{"::/1", "8000::/1"}, true},
+		{"full IPv4 range", []string{"0.0.0.0-255.255.255.255"}, true},
+		{"one IPv4 half admits the internet but is not every address", []string{"0.0.0.0/1"}, false},
+		{"everything below multicast is not every address", []string{"0.0.0.0-223.255.255.255"}, false},
+		{"IPv6 global unicast is not every address", []string{"2000::/3"}, false},
+		{"a gap of one address", []string{"0.0.0.0-10.0.0.0", "10.0.0.2-255.255.255.255"}, false},
+		{"empty", nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			set, unparsed := ParseAddressSet(tt.entries, ParseOptions{})
+			assert.Empty(t, unparsed)
+			assert.Equal(t, tt.want, set.ContainsAllAddresses())
+		})
+	}
+
+	all, _ := ParseAddressSet([]string{"0.0.0.0/0"}, ParseOptions{})
+	hole, _ := ParseAddressSet([]string{"203.0.113.7"}, ParseOptions{})
+	assert.False(t, all.Subtract(hole).ContainsAllAddresses(), "a deny of one host leaves less than every address")
+}
+
 func TestAddressSet_Subtract(t *testing.T) {
 	parse := func(entries ...string) AddressSet {
 		s, unparsed := ParseAddressSet(entries, ParseOptions{})

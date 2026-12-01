@@ -116,6 +116,17 @@ func (s AddressSet) AdmitsInternetIPv6() bool {
 	return ipv6InternetSpace.admittedBy(s.v6)
 }
 
+// ContainsAllAddresses reports whether the set holds every address of either
+// family: all of IPv4, or all of IPv6 down to /64 precision. It is stricter
+// than AdmitsInternet, which also counts a set that only covers most of the
+// routable space. Use it for a field that promises "every address".
+func (s AddressSet) ContainsAllAddresses() bool {
+	full := func(spans []span, hi uint64) bool {
+		return len(spans) == 1 && spans[0].lo == 0 && spans[0].hi == hi
+	}
+	return full(s.v4, 1<<32-1) || full(s.v6, ^uint64(0))
+}
+
 // CoversInternet reports whether the entries, taken together, admit the
 // internet in either address family. Entries that cannot be read are ignored;
 // use ParseAddressSet to see them, to apply ParseOptions, or to subtract a
