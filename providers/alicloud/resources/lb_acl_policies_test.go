@@ -71,6 +71,12 @@ func TestAclCoversAllAddresses(t *testing.T) {
 		{"host address", []any{"0.0.0.0/32"}, false},
 		{"empty list", []any{}, false},
 		{"non-string entries ignored", []any{42, nil}, false},
+		// Synthetic: halves that together hold every IPv4 address; the old
+		// check matched only the literal default routes.
+		{"ipv4 halves", []any{"0.0.0.0/1", "128.0.0.0/1"}, true},
+		{"non-canonical default route", []any{"10.1.2.3/0"}, true},
+		// one half admits much of the internet but not every address
+		{"one ipv4 half", []any{"0.0.0.0/1"}, false},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
