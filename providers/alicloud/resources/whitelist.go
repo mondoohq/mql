@@ -4,7 +4,6 @@
 package resources
 
 import (
-	"net/netip"
 	"slices"
 	"strings"
 
@@ -44,61 +43,18 @@ func whitelistEntryAllowsAllAddresses(entry string) bool {
 	if entry == "%" {
 		return true
 	}
-
-	// start-end range, for example 0.0.0.0-255.255.255.255
-	if start, end, ok := strings.Cut(entry, "-"); ok {
-		return addressRangeCoversEverything(start, end)
-	}
-
-	// CIDR block: a zero-length prefix admits every address regardless of the
-	// address it is written against, so 10.0.0.0/0 is as open as 0.0.0.0/0.
-	if strings.Contains(entry, "/") {
-		prefix, err := netip.ParsePrefix(entry)
-		if err != nil {
-			return false
-		}
-		return prefix.Bits() == 0
-	}
-
-	// bare address: the console writes 0.0.0.0 for "any source"
-	addr, err := netip.ParseAddr(entry)
-	if err != nil {
-		return false
-	}
-	return addr.IsUnspecified()
+	return whitelistAddressSet([]string{entry}).ContainsAllAddresses()
 }
 
-// addressRangeCoversEverything reports whether a start-end whitelist range
-// spans the whole address space of its family.
-func addressRangeCoversEverything(startRaw, endRaw string) bool {
-	start, err := netip.ParseAddr(strings.TrimSpace(startRaw))
-	if err != nil {
-		return false
-	}
-	end, err := netip.ParseAddr(strings.TrimSpace(endRaw))
-	if err != nil {
-		return false
-	}
-	if start.Is4() != end.Is4() {
-		return false
-	}
-	if !start.IsUnspecified() {
-		return false
-	}
-	return end == lastAddressOfFamily(start)
-}
-
-// lastAddressOfFamily returns the highest address in the family of the given
-// address: 255.255.255.255 for IPv4, and the all-ones address for IPv6.
-func lastAddressOfFamily(addr netip.Addr) netip.Addr {
-	if addr.Is4() {
-		return netip.AddrFrom4([4]byte{0xff, 0xff, 0xff, 0xff})
-	}
-	var full [16]byte
-	for i := range full {
-		full[i] = 0xff
-	}
-	return netip.AddrFrom16(full)
+// whitelistAddressSet reads whitelist entries as netx does: CIDR blocks (a
+// zero-length prefix admits every address whatever it is written against, so
+// 10.0.0.0/0 is as open as 0.0.0.0/0), start-end ranges such as
+// 0.0.0.0-255.255.255.255, and single addresses, with the bare 0.0.0.0 (and
+// ::) the console writes for "any source" read as every address of its
+// family. Entries that do not parse are left out.
+func whitelistAddressSet(entries []string) netx.AddressSet {
+	set, _ := netx.ParseAddressSet(entries, netx.ParseOptions{UnspecifiedIsAny: true})
+	return set
 }
 
 // resolveWhitelistAllowsAllAddresses classifies a whitelist that is itself a

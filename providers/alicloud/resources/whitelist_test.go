@@ -25,6 +25,12 @@ func TestWhitelistEntryAllowsAllAddresses(t *testing.T) {
 		"::/0",                    // the IPv6 any-address block
 		"::",                      // the bare IPv6 unspecified address
 		" 0.0.0.0/0 ",             // padded by the comma-separated API response
+		// Synthetic: an IPv6 range over the whole space, which the old range
+		// test compared against the last address exactly.
+		"::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff",
+		// Synthetic: all of IPv4 written as IPv4-mapped IPv6, which the old
+		// zero-length-prefix test read as closed.
+		"::ffff:0.0.0.0/96",
 	}
 	for _, entry := range open {
 		t.Run("open: "+entry, func(t *testing.T) {
