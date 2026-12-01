@@ -21,6 +21,12 @@ const (
 	OptionNamespace = "namespace"
 	OptionCACert    = "ca-cert"
 	OptionInsecure  = "insecure"
+	// Logging in with an auth method instead of a token. The secrets (AppRole
+	// secret ID, JWT) travel as the password credential, never as options.
+	OptionAuthMethod = "auth-method"
+	OptionAuthMount  = "auth-mount"
+	OptionRole       = "role"
+	OptionJWTFile    = "jwt-file"
 )
 
 // Environment variables, the ones the Vault CLI reads.

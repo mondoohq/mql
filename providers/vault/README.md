@@ -6,7 +6,7 @@ The provider sends GET requests only and returns no secret values. It reads the 
 
 ## Prerequisites
 
-A Vault token. What the provider can read is decided by the token's policy. This policy covers every field and nothing else:
+A Vault token, or a role of an AppRole, Kubernetes or JWT auth method that the provider logs in with (see [Logging in with an auth method](#logging-in-with-an-auth-method)). What the provider can read is decided by the token's policy. This policy covers every field and nothing else:
 
 ```hcl
 path "sys/mounts"          { capabilities = ["read"] }
@@ -88,6 +88,47 @@ mql shell vault
 ```
 
 `VAULT_NAMESPACE` replaces `--namespace`, and `VAULT_SKIP_VERIFY=true` replaces `--insecure`. A flag wins over its variable.
+
+### Logging in with an auth method
+
+Instead of a token, the provider can log in with an auth method and use the token that the login returns. It revokes that token when the scan ends, so no token outlives the scan. Give the role the read-only policy above as its token policy.
+
+- `--auth-method` - `approle`, `kubernetes` or `jwt`. Without it the provider uses `--token`, which cannot be combined with a login.
+- `--auth-mount` - the path the auth method is mounted at, if it is not the method's name (`auth/ci-approle` is `--auth-mount ci-approle`).
+- `--role-id`, `--secret-id` - the AppRole credentials. A role with `bind_secret_id=false` needs no secret ID.
+- `--role` - the role of a Kubernetes or JWT method. A JWT method with a `default_role` needs none.
+- `--jwt-file` - a file with the JWT. The Kubernetes method reads the pod's service account token from `/var/run/secrets/kubernetes.io/serviceaccount/token` when it is not given.
+
+```shell
+vault write auth/approle/role/mql token_policies=mql-read token_ttl=10m
+cnspec scan vault https://vault.example.com:8200 --auth-method approle \
+  --role-id "$(vault read -field=role_id auth/approle/role/mql/role-id)" \
+  --secret-id "$(vault write -f -field=secret_id auth/approle/role/mql/secret-id)"
+
+# inside a pod whose service account the role binds
+cnspec scan vault https://vault.example.com:8200 --auth-method kubernetes --role mql
+
+# a CI job's OIDC token
+cnspec scan vault https://vault.example.com:8200 --auth-method jwt --role ci --jwt-file "$JWT_FILE"
+```
+
+A refused login fails the connection with the message Vault gave (`invalid role or secret ID`, `service account name not authorized`). The revocation uses `auth/token/revoke-self`, which the `default` policy grants; a token without it, or a batch token, is left to expire at the end of its TTL.
+
+In an inventory file, the AppRole role ID and secret ID are the `user` and `password` of a password credential, and a JWT can be the `password` instead of a file:
+
+```yaml
+spec:
+  assets:
+    - connections:
+        - type: vault
+          options:
+            address: https://vault.example.com:8200
+            auth-method: approle
+          credentials:
+            - type: password
+              user: ROLE_ID
+              password: SECRET_ID
+```
 
 Connect to the active node or to an address that reaches it. A standby node answers with a redirect to the active node. The provider reports that redirect and does not follow it, so the token is never sent to an address you did not configure.
 

@@ -28,7 +28,9 @@ import (
 // certificate serial numbers: 100,000 serials are about 6 MiB.
 const maxResponseBytes = 64 << 20
 
-// Client reads the Vault HTTP API. It only sends GET requests.
+// Client reads the Vault HTTP API. It reads with GET requests; the only
+// writes are the login of an auth method and the revocation of the token that
+// login created (see Login and RevokeSelf).
 type Client struct {
 	base      *url.URL // address including a path prefix, without /v1
 	token     string
@@ -43,6 +45,8 @@ type ClientOptions struct {
 	Namespace string
 	CACert    string // path of a PEM file with the CA that signed the server certificate
 	Insecure  bool
+	// Login, when set, logs in with an auth method instead of using Token.
+	Login *Login
 }
 
 // NewClient builds a client for the Vault server at opts.Address.
@@ -130,7 +134,7 @@ type envelope struct {
 
 // Read fetches v1/<path> and decodes the "data" object of the answer into out.
 func (c *Client) Read(ctx context.Context, path string, out any) error {
-	body, err := c.do(ctx, path, nil)
+	body, err := c.do(ctx, http.MethodGet, path, nil, nil)
 	if err != nil {
 		return err
 	}
@@ -141,7 +145,7 @@ func (c *Client) Read(ctx context.Context, path string, out any) error {
 // endpoints under sys/health and sys/seal-status answer without a "data"
 // wrapper.
 func (c *Client) ReadRaw(ctx context.Context, path string, query url.Values, out any) error {
-	body, err := c.do(ctx, path, query)
+	body, err := c.do(ctx, http.MethodGet, path, query, nil)
 	if err != nil {
 		return err
 	}
@@ -166,7 +170,7 @@ func (c *Client) List(ctx context.Context, path string) ([]string, error) {
 // listInto fetches a list endpoint and decodes its data into out, which stays
 // untouched when the list is empty.
 func (c *Client) listInto(ctx context.Context, path string, out any) error {
-	body, err := c.do(ctx, path, url.Values{"list": []string{"true"}})
+	body, err := c.do(ctx, http.MethodGet, path, url.Values{"list": []string{"true"}}, nil)
 	if err != nil {
 		if IsNotFound(err) {
 			return nil
@@ -192,6 +196,7 @@ func decodeData(body []byte, path string, out any) error {
 
 // APIError is a non-2xx answer of the Vault API.
 type APIError struct {
+	Method     string
 	StatusCode int
 	Path       string
 	Messages   []string
@@ -206,7 +211,11 @@ func (e *APIError) Error() string {
 	if e.Location != "" {
 		msg = "redirected to " + e.Location + ", connect to the active node or to the address of the cluster"
 	}
-	return fmt.Sprintf("Vault GET %s: %d %s", e.Path, e.StatusCode, msg)
+	method := e.Method
+	if method == "" {
+		method = http.MethodGet
+	}
+	return fmt.Sprintf("Vault %s %s: %d %s", method, e.Path, e.StatusCode, msg)
 }
 
 // IsNotFound reports whether err is a 404 answer of the Vault API.
@@ -221,14 +230,26 @@ func IsForbidden(err error) bool {
 	return errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusForbidden
 }
 
-func (c *Client) do(ctx context.Context, path string, query url.Values) ([]byte, error) {
+// do sends one request. payload, when not nil, is sent as the JSON body.
+func (c *Client) do(ctx context.Context, method, path string, query url.Values, payload any) ([]byte, error) {
 	u := *c.base
 	u.Path = strings.TrimRight(u.Path, "/") + "/v1/" + strings.TrimLeft(path, "/")
 	u.RawQuery = query.Encode()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	var reqBody io.Reader
+	if payload != nil {
+		data, err := json.Marshal(payload)
+		if err != nil {
+			return nil, err
+		}
+		reqBody = bytes.NewReader(data)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), reqBody)
 	if err != nil {
 		return nil, err
+	}
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	if c.token != "" {
 		req.Header.Set("X-Vault-Token", c.token)
@@ -260,6 +281,9 @@ func (c *Client) do(ctx context.Context, path string, query url.Values) ([]byte,
 // responseError classifies a non-2xx answer by what Vault said.
 func responseError(resp *http.Response, body []byte, path string) error {
 	apiErr := &APIError{StatusCode: resp.StatusCode, Path: path}
+	if resp.Request != nil {
+		apiErr.Method = resp.Request.Method
+	}
 	var parsed struct {
 		Errors []string `json:"errors"`
 	}

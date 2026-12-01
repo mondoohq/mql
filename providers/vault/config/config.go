@@ -47,6 +47,13 @@ Examples:
   cnspec scan vault vault.example.com:8200 --token <token> --ca-cert ca.pem
   cnspec scan vault https://vault.example.com --token <token> --namespace team-a
 
+Instead of a token, the provider can log in with an auth method. It revokes the
+token of that login when the scan ends:
+
+  cnspec scan vault vault.example.com --auth-method approle --role-id <id> --secret-id <id>
+  cnspec scan vault vault.example.com --auth-method kubernetes --role mql
+  cnspec scan vault vault.example.com --auth-method jwt --role ci --jwt-file token.jwt
+
 The address, token, namespace and CA certificate can also come from the
 environment variables of the Vault CLI:
 
@@ -70,6 +77,36 @@ environment variables of the Vault CLI:
 					Long: "ca-cert",
 					Type: plugin.FlagType_String,
 					Desc: "Path of a PEM file with the CA that signed the server certificate (env: VAULT_CACERT)",
+				},
+				{
+					Long: "auth-method",
+					Type: plugin.FlagType_String,
+					Desc: "Log in with an auth method instead of a token: approle, kubernetes or jwt",
+				},
+				{
+					Long: "auth-mount",
+					Type: plugin.FlagType_String,
+					Desc: "Path the auth method is mounted at, if not its name (auth/<path>)",
+				},
+				{
+					Long: "role-id",
+					Type: plugin.FlagType_String,
+					Desc: "AppRole role ID",
+				},
+				{
+					Long: "secret-id",
+					Type: plugin.FlagType_String,
+					Desc: "AppRole secret ID",
+				},
+				{
+					Long: "role",
+					Type: plugin.FlagType_String,
+					Desc: "Role to log in with, for the kubernetes and jwt auth methods",
+				},
+				{
+					Long: "jwt-file",
+					Type: plugin.FlagType_String,
+					Desc: "File with the JWT to log in with (kubernetes default: the service account token of the pod)",
 				},
 				{
 					Long:        "insecure",

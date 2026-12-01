@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -25,6 +26,9 @@ type VaultConnection struct {
 
 	client *Client
 	health *Health
+	// loggedIn is true when the token was created by logging in with an auth
+	// method, so Close revokes it.
+	loggedIn bool
 
 	// The mount table is read by vault.secretsEngines and by the engines of
 	// each type, so it is fetched once per connection. The auth table is read
@@ -86,14 +90,38 @@ func NewVaultConnection(id uint32, asset *inventory.Asset, conf *inventory.Confi
 	conn.health = health
 
 	// A sealed or uninitialized server refuses every authenticated call. It
-	// is still an asset: its seal state is the finding. Only check the token
-	// when the server can answer.
+	// is still an asset: its seal state is the finding. Only log in and check
+	// the token when the server can answer.
 	if health.Initialized && !health.Sealed {
+		if opts.Login != nil {
+			if err := client.Login(ctx, opts.Login); err != nil {
+				return nil, fmt.Errorf("failed to log in to Vault with the %s auth method at %s: %w",
+					opts.Login.Method, opts.Login.path(), err)
+			}
+			conn.loggedIn = true
+		}
 		if _, err := client.LookupSelf(ctx); err != nil {
+			conn.Close()
 			return nil, fmt.Errorf("failed to authenticate against Vault, check the token: %w", err)
 		}
 	}
 	return conn, nil
+}
+
+// Close revokes the token the connection created by logging in, so no token
+// outlives the scan. A token passed by the user is left alone.
+func (c *VaultConnection) Close() {
+	if !c.loggedIn {
+		return
+	}
+	c.loggedIn = false
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	// A batch token cannot be revoked and expires on its own, so a failure
+	// is logged, not returned.
+	if err := c.client.RevokeSelf(ctx); err != nil {
+		log.Debug().Err(err).Msg("could not revoke the Vault token of the login")
+	}
 }
 
 // clientOptions collects address, token and TLS settings. Flags and inventory
@@ -122,19 +150,62 @@ func clientOptions(conf *inventory.Config) (ClientOptions, error) {
 		return opts, errors.New("a Vault address is required, pass it as argument or set " + EnvAddress)
 	}
 
-	for _, cred := range conf.Credentials {
-		if cred.Type == vault.CredentialType_password {
-			// Secrets read from a file or a credential store often carry a
-			// trailing newline, which would corrupt the token header. The
-			// first password credential wins.
-			opts.Token = strings.TrimSpace(string(cred.Secret))
+	// The first password credential carries the secret of the auth method:
+	// the token, the AppRole role ID (user) and secret ID, or a JWT.
+	var cred *vault.Credential
+	for _, c := range conf.Credentials {
+		if c.Type == vault.CredentialType_password {
+			cred = c
 			break
 		}
-		log.Warn().Str("credential-type", cred.Type.String()).Msg("unsupported credential type for the vault provider")
+		log.Warn().Str("credential-type", c.Type.String()).Msg("unsupported credential type for the vault provider")
 	}
-	if opts.Token == "" {
-		return opts, errors.New("a Vault token is required, pass --token or set " + EnvToken)
+	// Secrets read from a file or a credential store often carry a trailing
+	// newline, which would corrupt a header or a login.
+	secret, user := "", ""
+	if cred != nil {
+		secret, user = strings.TrimSpace(string(cred.Secret)), strings.TrimSpace(cred.User)
 	}
+
+	method := strings.ToLower(strings.TrimSpace(conf.Options[OptionAuthMethod]))
+	if method == "" || method == AuthMethodToken {
+		if secret != "" {
+			opts.Token = secret
+		}
+		if opts.Token == "" {
+			return opts, errors.New("a Vault token is required, pass --token or set " + EnvToken)
+		}
+		return opts, nil
+	}
+
+	// Logging in replaces the token, including one in VAULT_TOKEN.
+	opts.Token = ""
+	login := &Login{
+		Method: method,
+		Mount:  conf.Options[OptionAuthMount],
+		Role:   strings.TrimSpace(conf.Options[OptionRole]),
+	}
+	switch method {
+	case AuthMethodAppRole:
+		login.RoleID, login.SecretID = user, secret
+	case AuthMethodKubernetes, AuthMethodJWT:
+		login.JWT = secret
+		file := strings.TrimSpace(conf.Options[OptionJWTFile])
+		if file == "" && method == AuthMethodKubernetes {
+			file = DefaultKubernetesJWTFile
+		}
+		if login.JWT == "" && file != "" {
+			jwt, err := readJWTFile(file)
+			if err != nil {
+				return opts, err
+			}
+			login.JWT = jwt
+		}
+	}
+	if err := login.Validate(); err != nil {
+		return opts, err
+	}
+	opts.Login = login
 	return opts, nil
 }
 
