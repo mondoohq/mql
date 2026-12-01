@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
@@ -321,7 +320,7 @@ func (a *mqlAzureSubscriptionSearchServiceService) networkSecurityPerimeterConfi
 // between them count as open. When access is securedByPerimeter a network
 // security perimeter decides instead, and its rules are not on the service.
 func searchServiceInternetReachable(publicNetworkAccess string, ipRules []string) (bool, bool) {
-	if strings.EqualFold(strings.TrimSpace(publicNetworkAccess), string(armsearch.PublicNetworkAccessSecuredByPerimeter)) {
+	if securedByPerimeter(publicNetworkAccess) {
 		return false, false
 	}
 	if !publicNetworkAccessEnabled(publicNetworkAccess) {

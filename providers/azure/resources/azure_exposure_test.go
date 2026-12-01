@@ -14,6 +14,80 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
+func TestNoNsgAdmitsInternet(t *testing.T) {
+	// Synthetic: SKU names as the public IP and load balancer APIs spell them,
+	// one case per combination the decision depends on.
+	tests := []struct {
+		name       string
+		skus       []string
+		wantAdmits bool
+		wantKnown  bool
+	}{
+		{"standard public ip blocks unsolicited inbound", []string{"Standard"}, false, true},
+		{"standard v2 public ip blocks it too", []string{"StandardV2"}, false, true},
+		{"standard ip and standard load balancer", []string{"Standard", "Standard"}, false, true},
+		{"basic public ip passes everything", []string{"Basic"}, true, true},
+		{"basic sku in any case", []string{"basic"}, true, true},
+		{"basic load balancer beside a standard ip still passes", []string{"Standard", "Basic"}, true, true},
+		{"unreadable sku leaves it unknown", []string{""}, false, false},
+		{"unreadable sku beside a standard one is still unknown", []string{"Standard", " "}, false, false},
+		{"basic decides even when another sku is unreadable", []string{"", "Basic"}, true, true},
+		{"no public path at all", nil, false, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			admits, known := noNsgAdmitsInternet(tt.skus)
+			assert.Equal(t, tt.wantAdmits, admits)
+			assert.Equal(t, tt.wantKnown, known)
+		})
+	}
+}
+
+func TestSecuredByPerimeter(t *testing.T) {
+	assert.True(t, securedByPerimeter("SecuredByPerimeter"))
+	assert.True(t, securedByPerimeter(" securedByPerimeter "), "search spells it in camel case")
+	assert.False(t, securedByPerimeter("Enabled"))
+	assert.False(t, securedByPerimeter("Disabled"))
+	assert.False(t, securedByPerimeter(""))
+}
+
+func TestDatabaseInternetReachableSecuredByPerimeterIsNull(t *testing.T) {
+	// Synthetic: the perimeter overrides the server's own firewall, so the
+	// verdict cannot come from those rules.
+	srv := &mqlAzureSubscriptionPostgreSqlServiceFlexibleServer{}
+	srv.PublicNetworkAccess = plugin.TValue[string]{Data: "SecuredByPerimeter", State: plugin.StateIsSet}
+	srv.FirewallRules = plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}
+	got, err := srv.internetReachable()
+	require.NoError(t, err)
+	assert.False(t, got)
+	assert.True(t, srv.InternetReachable.IsNull(), "a perimeter decides, so the verdict is null")
+
+	srv = &mqlAzureSubscriptionPostgreSqlServiceFlexibleServer{}
+	srv.PublicNetworkAccess = plugin.TValue[string]{Data: "Disabled", State: plugin.StateIsSet}
+	srv.FirewallRules = plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}
+	got, err = srv.internetReachable()
+	require.NoError(t, err)
+	assert.False(t, got)
+	assert.False(t, srv.InternetReachable.IsNull(), "disabled is a known false")
+}
+
+func TestCognitiveAccountSecuredByPerimeterIsNull(t *testing.T) {
+	// Synthetic: no network ACLs at all, which would otherwise read as open.
+	acct := &mqlAzureSubscriptionCognitiveServicesServiceAccount{}
+	acct.PublicNetworkAccess = plugin.TValue[string]{Data: "SecuredByPerimeter", State: plugin.StateIsSet}
+	got, err := acct.internetReachable()
+	require.NoError(t, err)
+	assert.False(t, got)
+	assert.True(t, acct.InternetReachable.IsNull())
+
+	acct = &mqlAzureSubscriptionCognitiveServicesServiceAccount{}
+	acct.PublicNetworkAccess = plugin.TValue[string]{Data: "Enabled", State: plugin.StateIsSet}
+	got, err = acct.internetReachable()
+	require.NoError(t, err)
+	assert.True(t, got, "enabled with no network ACLs is open")
+	assert.False(t, acct.InternetReachable.IsNull())
+}
+
 func TestIsInternetOpenSourcePrefix(t *testing.T) {
 	cases := []struct {
 		prefix string

@@ -479,6 +479,10 @@ func cognitiveAccountInternetReachable(publicNetworkAccess, defaultAction string
 }
 
 func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) internetReachable() (bool, error) {
+	if securedByPerimeter(a.PublicNetworkAccess.Data) {
+		a.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	ipRules := make([]string, 0, len(a.IpRules.Data))
 	for _, r := range a.IpRules.Data {
 		if s, ok := r.(string); ok {
