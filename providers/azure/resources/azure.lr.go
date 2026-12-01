@@ -10482,6 +10482,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.storageService.account.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionStorageServiceAccount).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"azure.subscription.storageService.account.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionStorageServiceAccount).GetInternetReachable()).ToDataRes(types.Bool)
+	},
 	"azure.subscription.storageService.account.diagnosticSettings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionStorageServiceAccount).GetDiagnosticSettings()).ToDataRes(types.Array(types.Resource("azure.subscription.monitorService.diagnosticsetting")))
 	},
@@ -13695,6 +13698,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.cosmosDbService.account.ipRangeFilter": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCosmosDbServiceAccount).GetIpRangeFilter()).ToDataRes(types.Array(types.String))
 	},
+	"azure.subscription.cosmosDbService.account.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCosmosDbServiceAccount).GetInternetReachable()).ToDataRes(types.Bool)
+	},
 	"azure.subscription.cosmosDbService.account.minimalTlsVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCosmosDbServiceAccount).GetMinimalTlsVersion()).ToDataRes(types.String)
 	},
@@ -14394,6 +14400,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.keyVaultService.managedHsm.networkRuleSet": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceManagedHsm).GetNetworkRuleSet()).ToDataRes(types.Resource("azure.subscription.keyVaultService.managedHsm.networkRuleSet"))
 	},
+	"azure.subscription.keyVaultService.managedHsm.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceManagedHsm).GetInternetReachable()).ToDataRes(types.Bool)
+	},
 	"azure.subscription.keyVaultService.managedHsm.provisioningState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceManagedHsm).GetProvisioningState()).ToDataRes(types.String)
 	},
@@ -14510,6 +14519,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.keyVaultService.vault.networkAcls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceVault).GetNetworkAcls()).ToDataRes(types.Resource("azure.subscription.keyVaultService.vault.networkAcls"))
+	},
+	"azure.subscription.keyVaultService.vault.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceVault).GetInternetReachable()).ToDataRes(types.Bool)
 	},
 	"azure.subscription.keyVaultService.vault.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceVault).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
@@ -18087,6 +18099,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.cacheService.redisInstance.firewallRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCacheServiceRedisInstance).GetFirewallRules()).ToDataRes(types.Array(types.Resource("azure.subscription.cacheService.redisInstance.firewallRule")))
 	},
+	"azure.subscription.cacheService.redisInstance.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionCacheServiceRedisInstance).GetInternetReachable()).ToDataRes(types.Bool)
+	},
 	"azure.subscription.cacheService.redisInstance.patchSchedules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionCacheServiceRedisInstance).GetPatchSchedules()).ToDataRes(types.Array(types.Resource("azure.subscription.cacheService.redisInstance.patchSchedule")))
 	},
@@ -18488,6 +18503,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.synapseService.workspace.firewallRules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionSynapseServiceWorkspace).GetFirewallRules()).ToDataRes(types.Array(types.Resource("azure.subscription.synapseService.workspace.firewallRule")))
+	},
+	"azure.subscription.synapseService.workspace.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionSynapseServiceWorkspace).GetInternetReachable()).ToDataRes(types.Bool)
 	},
 	"azure.subscription.synapseService.workspace.sqlPools": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionSynapseServiceWorkspace).GetSqlPools()).ToDataRes(types.Array(types.Resource("azure.subscription.synapseService.workspace.sqlPool")))
@@ -36748,6 +36766,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionStorageServiceAccount).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.storageService.account.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionStorageServiceAccount).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.storageService.account.diagnosticSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionStorageServiceAccount).DiagnosticSettings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -41416,6 +41438,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionCosmosDbServiceAccount).IpRangeFilter, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.cosmosDbService.account.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCosmosDbServiceAccount).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.cosmosDbService.account.minimalTlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionCosmosDbServiceAccount).MinimalTlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -42420,6 +42446,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionKeyVaultServiceManagedHsm).NetworkRuleSet, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceManagedHsmNetworkRuleSet](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.keyVaultService.managedHsm.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceManagedHsm).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.keyVaultService.managedHsm.provisioningState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionKeyVaultServiceManagedHsm).ProvisioningState, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -42578,6 +42608,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.keyVaultService.vault.networkAcls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionKeyVaultServiceVault).NetworkAcls, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceVaultNetworkAcls](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.vault.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceVault).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.keyVaultService.vault.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -47820,6 +47854,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionCacheServiceRedisInstance).FirewallRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.cacheService.redisInstance.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionCacheServiceRedisInstance).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.cacheService.redisInstance.patchSchedules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionCacheServiceRedisInstance).PatchSchedules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -48406,6 +48444,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.synapseService.workspace.firewallRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionSynapseServiceWorkspace).FirewallRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.synapseService.workspace.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionSynapseServiceWorkspace).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.synapseService.workspace.sqlPools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -83428,6 +83470,7 @@ type mqlAzureSubscriptionStorageServiceAccount struct {
 	DefenderForStorage                               plugin.TValue[*mqlAzureSubscriptionStorageServiceAccountDefenderForStorageSetting]
 	SystemMetadata                                   plugin.TValue[*mqlAzureSubscriptionSystemData]
 	IsPublic                                         plugin.TValue[bool]
+	InternetReachable                                plugin.TValue[bool]
 	DiagnosticSettings                               plugin.TValue[[]any]
 	DiagnosticSettingsCategories                     plugin.TValue[[]any]
 }
@@ -84102,6 +84145,12 @@ func (c *mqlAzureSubscriptionStorageServiceAccount) GetSystemMetadata() *plugin.
 func (c *mqlAzureSubscriptionStorageServiceAccount) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAzureSubscriptionStorageServiceAccount) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 
@@ -95376,6 +95425,7 @@ type mqlAzureSubscriptionCosmosDbServiceAccount struct {
 	EnableAutomaticFailover            plugin.TValue[bool]
 	EnableMultipleWriteLocations       plugin.TValue[bool]
 	IpRangeFilter                      plugin.TValue[[]any]
+	InternetReachable                  plugin.TValue[bool]
 	MinimalTlsVersion                  plugin.TValue[string]
 	EncryptionKey                      plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
 	DefaultIdentity                    plugin.TValue[string]
@@ -95507,6 +95557,12 @@ func (c *mqlAzureSubscriptionCosmosDbServiceAccount) GetEnableMultipleWriteLocat
 
 func (c *mqlAzureSubscriptionCosmosDbServiceAccount) GetIpRangeFilter() *plugin.TValue[[]any] {
 	return &c.IpRangeFilter
+}
+
+func (c *mqlAzureSubscriptionCosmosDbServiceAccount) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
+	})
 }
 
 func (c *mqlAzureSubscriptionCosmosDbServiceAccount) GetMinimalTlsVersion() *plugin.TValue[string] {
@@ -97702,6 +97758,7 @@ type mqlAzureSubscriptionKeyVaultServiceManagedHsm struct {
 	PublicNetworkAccess                   plugin.TValue[string]
 	NetworkAcls                           plugin.TValue[any]
 	NetworkRuleSet                        plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceManagedHsmNetworkRuleSet]
+	InternetReachable                     plugin.TValue[bool]
 	ProvisioningState                     plugin.TValue[string]
 	ScheduledPurgeDate                    plugin.TValue[*time.Time]
 	SecurityDomainActivationStatus        plugin.TValue[string]
@@ -97821,6 +97878,12 @@ func (c *mqlAzureSubscriptionKeyVaultServiceManagedHsm) GetNetworkRuleSet() *plu
 		}
 
 		return c.networkRuleSet()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceManagedHsm) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 
@@ -97961,6 +98024,7 @@ type mqlAzureSubscriptionKeyVaultServiceVault struct {
 	AccessPolicies               plugin.TValue[[]any]
 	RoleAssignments              plugin.TValue[[]any]
 	NetworkAcls                  plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceVaultNetworkAcls]
+	InternetReachable            plugin.TValue[bool]
 	SystemMetadata               plugin.TValue[*mqlAzureSubscriptionSystemData]
 }
 
@@ -98256,6 +98320,12 @@ func (c *mqlAzureSubscriptionKeyVaultServiceVault) GetNetworkAcls() *plugin.TVal
 		}
 
 		return c.networkAcls()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceVault) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 
@@ -111008,6 +111078,7 @@ type mqlAzureSubscriptionCacheServiceRedisInstance struct {
 	UserAssignedIdentities         plugin.TValue[[]any]
 	PrivateEndpointConnections     plugin.TValue[[]any]
 	FirewallRules                  plugin.TValue[[]any]
+	InternetReachable              plugin.TValue[bool]
 	PatchSchedules                 plugin.TValue[[]any]
 	SystemMetadata                 plugin.TValue[*mqlAzureSubscriptionSystemData]
 	DiagnosticSettings             plugin.TValue[[]any]
@@ -111254,6 +111325,12 @@ func (c *mqlAzureSubscriptionCacheServiceRedisInstance) GetFirewallRules() *plug
 		}
 
 		return c.firewallRules()
+	})
+}
+
+func (c *mqlAzureSubscriptionCacheServiceRedisInstance) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 
@@ -112670,6 +112747,7 @@ type mqlAzureSubscriptionSynapseServiceWorkspace struct {
 	UserAssignedIdentities                          plugin.TValue[[]any]
 	PrivateEndpointConnections                      plugin.TValue[[]any]
 	FirewallRules                                   plugin.TValue[[]any]
+	InternetReachable                               plugin.TValue[bool]
 	SqlPools                                        plugin.TValue[[]any]
 	DiagnosticSettings                              plugin.TValue[[]any]
 	SqlEntraAdminLogin                              plugin.TValue[string]
@@ -112908,6 +112986,12 @@ func (c *mqlAzureSubscriptionSynapseServiceWorkspace) GetFirewallRules() *plugin
 		}
 
 		return c.firewallRules()
+	})
+}
+
+func (c *mqlAzureSubscriptionSynapseServiceWorkspace) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 

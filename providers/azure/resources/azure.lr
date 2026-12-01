@@ -7554,6 +7554,15 @@ private azure.subscription.storageService.account @defaults("id name location") 
   // configured for anonymous public access (`allowBlobPublicAccess`). All three
   // gates must be open for anonymous internet reads to be possible.
   isPublic() bool
+  // Whether any internet address can reach the storage account's public endpoints
+  //
+  // False when `publicNetworkAccess` is Disabled. True when public network
+  // access is not disabled and `networkRuleDefaultAction` is not Deny. With a
+  // Deny default, true only when the `networkRuleIpRanges` entries together
+  // admit the internet; virtual network rules and the AzureServices bypass
+  // admit no internet address. Null when `publicNetworkAccess` is
+  // SecuredByPerimeter, where a network security perimeter decides access.
+  internetReachable() bool
   // Diagnostic settings attached to the storage account
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
   // Log and metric categories the storage account can emit
@@ -10750,6 +10759,17 @@ azure.subscription.cosmosDbService.account @defaults("name kind location") {
   enableMultipleWriteLocations bool
   // IP address or CIDR ranges allowed by IP firewall rules
   ipRangeFilter []string
+  // Whether any internet address can reach the account's public endpoint
+  //
+  // False when `publicNetworkAccess` is Disabled. With an empty
+  // `ipRangeFilter`, true when `isVirtualNetworkFilterEnabled` is false (no
+  // IP or virtual network rules leaves the account open) and false when it
+  // is true. Otherwise true only when the `ipRangeFilter` entries together
+  // admit the internet; the 0.0.0.0 entry, which admits Azure datacenters
+  // rather than an address, counts as nothing. Null when
+  // `publicNetworkAccess` is SecuredByPerimeter, or when the filter is empty
+  // and `isVirtualNetworkFilterEnabled` was not reported.
+  internetReachable() bool
   // Minimum allowed TLS version for the Cosmos DB account
   minimalTlsVersion string
   // Key Vault key used for customer-managed encryption (null if platform-managed)
@@ -11430,6 +11450,17 @@ azure.subscription.keyVaultService.managedHsm @defaults("name location") {
   // them matches. Null when the pool sets no rules, which leaves it
   // reachable from anywhere its publicNetworkAccess allows.
   networkRuleSet() azure.subscription.keyVaultService.managedHsm.networkRuleSet
+  // Whether any internet address can reach the pool's public endpoint
+  //
+  // False when `publicNetworkAccess` is Disabled. True when public network
+  // access is not disabled and `networkRuleSet` is absent or its
+  // `defaultAction` is not Deny. With a Deny default, true when the
+  // `ipRules` together admit the internet or a service tag is Internet;
+  // virtual network rules and the AzureServices bypass admit no internet
+  // address. Null when `publicNetworkAccess` is SecuredByPerimeter, or when
+  // the IP rules do not admit the internet but other service tags are
+  // allowed, whose address ranges are not read.
+  internetReachable() bool
   // Provisioning state
   provisioningState string
   // Scheduled purge date (if soft-deleted)
@@ -11561,6 +11592,16 @@ private azure.subscription.keyVaultService.vault @defaults("vaultName type vault
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Vault network ACL rules
   networkAcls() azure.subscription.keyVaultService.vault.networkAcls
+  // Whether any internet address can reach the vault's public endpoint
+  //
+  // False when `publicNetworkAccess` is Disabled. True when public network
+  // access is not disabled and the `networkAcls` default action is not Deny
+  // (a vault without network ACLs allows every address). With a Deny
+  // default, true only when the `networkAcls` IP rules together admit the
+  // internet; virtual network rules and the AzureServices bypass admit no
+  // internet address. Null when `publicNetworkAccess` is
+  // SecuredByPerimeter, where a network security perimeter decides access.
+  internetReachable() bool
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
 }
@@ -15434,6 +15475,15 @@ azure.subscription.cacheService.redisInstance @defaults("id hostName") {
   privateEndpointConnections() []azure.subscription.cacheService.redisInstance.privateEndpointConnection
   // Firewall rules for the Redis cache
   firewallRules() []azure.subscription.cacheService.redisInstance.firewallRule
+  // Whether any internet address can reach the cache's public endpoint
+  //
+  // False when `publicNetworkAccess` is Disabled or the cache is injected
+  // into a virtual network (`subnet` is set). True when public network
+  // access is not disabled and the cache has no `firewallRules`, which
+  // admits every client. Otherwise true only when the firewall rule ranges
+  // together admit the internet. Null when `publicNetworkAccess` is
+  // SecuredByPerimeter, where a network security perimeter decides access.
+  internetReachable() bool
   // Patch schedules for the Redis cache
   patchSchedules() []azure.subscription.cacheService.redisInstance.patchSchedule
   // Creation and last-modification provenance recorded by Azure Resource Manager
@@ -15855,6 +15905,16 @@ azure.subscription.synapseService.workspace @defaults("name location") {
   // endpoints reachable from anywhere on the internet regardless of
   // publicNetworkAccess, which is what allowsAllIpv4 identifies.
   firewallRules() []azure.subscription.synapseService.workspace.firewallRule
+  // Whether any internet address can reach the workspace's public endpoints
+  //
+  // False when `publicNetworkAccess` is Disabled, which turns off the
+  // firewall rules along with public access. Otherwise true only when the
+  // `firewallRules` ranges together admit the internet; a workspace with no
+  // rules admits nothing, and the 0.0.0.0 to 0.0.0.0 rule that allows Azure
+  // services counts as nothing. A managed virtual network does not change
+  // who reaches the public endpoints. Null when `publicNetworkAccess` is
+  // SecuredByPerimeter, where a network security perimeter decides access.
+  internetReachable() bool
   // Dedicated SQL pools in the workspace
   sqlPools() []azure.subscription.synapseService.workspace.sqlPool
   // Diagnostic settings configured on the Synapse workspace (forwarding logs and metrics to Log Analytics, storage, or Event Hub)

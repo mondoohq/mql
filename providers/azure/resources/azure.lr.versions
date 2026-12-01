@@ -742,6 +742,7 @@ azure.subscription.cacheService.redisInstance.firewallRules 11.4.32
 azure.subscription.cacheService.redisInstance.hostName 11.4.4
 azure.subscription.cacheService.redisInstance.id 11.4.4
 azure.subscription.cacheService.redisInstance.identity 11.4.32
+azure.subscription.cacheService.redisInstance.internetReachable 14.17.1
 azure.subscription.cacheService.redisInstance.linkedServers 13.35.1
 azure.subscription.cacheService.redisInstance.location 11.4.4
 azure.subscription.cacheService.redisInstance.minimumTlsVersion 11.4.4
@@ -2459,6 +2460,7 @@ azure.subscription.cosmosDbService.account.gremlinRoleDefinition.type 13.31.1
 azure.subscription.cosmosDbService.account.gremlinRoleDefinitions 13.31.1
 azure.subscription.cosmosDbService.account.id 9.0.1
 azure.subscription.cosmosDbService.account.identityType 13.23.1
+azure.subscription.cosmosDbService.account.internetReachable 14.17.1
 azure.subscription.cosmosDbService.account.ipRangeFilter 11.4.28
 azure.subscription.cosmosDbService.account.isVirtualNetworkFilterEnabled 11.4.28
 azure.subscription.cosmosDbService.account.keysMetadata 13.35.1
@@ -3618,6 +3620,7 @@ azure.subscription.keyVaultService.managedHsm.enableSoftDelete 13.3.3
 azure.subscription.keyVaultService.managedHsm.hsmUri 13.3.3
 azure.subscription.keyVaultService.managedHsm.id 13.3.3
 azure.subscription.keyVaultService.managedHsm.initialAdminObjectIds 13.3.3
+azure.subscription.keyVaultService.managedHsm.internetReachable 14.17.1
 azure.subscription.keyVaultService.managedHsm.keys 13.29.1
 azure.subscription.keyVaultService.managedHsm.location 13.3.3
 azure.subscription.keyVaultService.managedHsm.name 13.3.3
@@ -3681,6 +3684,7 @@ azure.subscription.keyVaultService.vault.enabledForDeployment 11.4.28
 azure.subscription.keyVaultService.vault.enabledForDiskEncryption 11.4.28
 azure.subscription.keyVaultService.vault.enabledForTemplateDeployment 11.4.28
 azure.subscription.keyVaultService.vault.id 9.0.1
+azure.subscription.keyVaultService.vault.internetReachable 14.17.1
 azure.subscription.keyVaultService.vault.keys 9.0.1
 azure.subscription.keyVaultService.vault.location 9.0.1
 azure.subscription.keyVaultService.vault.networkAcls 11.4.28
@@ -7692,6 +7696,7 @@ azure.subscription.storageService.account.immutableStorageEnabled 13.10.2
 azure.subscription.storageService.account.immutableStoragePolicyAllowProtectedAppendWrites 13.10.2
 azure.subscription.storageService.account.immutableStoragePolicyPeriodDays 13.10.2
 azure.subscription.storageService.account.immutableStoragePolicyState 13.10.2
+azure.subscription.storageService.account.internetReachable 14.17.1
 azure.subscription.storageService.account.isHnsEnabled 11.4.28
 azure.subscription.storageService.account.isLocalUserEnabled 11.4.28
 azure.subscription.storageService.account.isPublic 13.20.1
@@ -7926,6 +7931,7 @@ azure.subscription.synapseService.workspace.gitRepositoryName 13.35.1
 azure.subscription.synapseService.workspace.gitRepositoryType 13.35.1
 azure.subscription.synapseService.workspace.id 13.3.0
 azure.subscription.synapseService.workspace.identity 13.3.0
+azure.subscription.synapseService.workspace.internetReachable 14.17.1
 azure.subscription.synapseService.workspace.location 13.3.0
 azure.subscription.synapseService.workspace.managedResourceGroupName 13.3.0
 azure.subscription.synapseService.workspace.managedVirtualNetwork 13.3.0
