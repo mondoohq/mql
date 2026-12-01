@@ -6,6 +6,8 @@ package provider
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -64,8 +66,37 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 			conf.Options[connection.OptionInsecure] = "true"
 		}
 	}
-	if token := flagString("token"); token != "" {
-		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))
+	for opt, flag := range map[string]string{
+		connection.OptionAuthMethod: "auth-method",
+		connection.OptionAuthMount:  "auth-mount",
+		connection.OptionRole:       "role",
+		connection.OptionJWTFile:    "jwt-file",
+	} {
+		if v := flagString(flag); v != "" {
+			conf.Options[opt] = v
+		}
+	}
+
+	// The password credential carries the secret of the auth method: the
+	// token, or the AppRole role ID and secret ID.
+	token, roleID, secretID := flagString("token"), flagString("role-id"), flagString("secret-id")
+	method := strings.ToLower(conf.Options[connection.OptionAuthMethod])
+	switch {
+	case method == "" || method == connection.AuthMethodToken:
+		if roleID != "" || secretID != "" {
+			return nil, errors.New("--role-id and --secret-id need --auth-method approle")
+		}
+		if token != "" {
+			conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("", token))
+		}
+	case token != "":
+		return nil, fmt.Errorf("--token cannot be combined with --auth-method %s, which logs in to get a token", method)
+	case method == connection.AuthMethodAppRole:
+		if roleID != "" || secretID != "" {
+			conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(roleID, secretID))
+		}
+	case roleID != "" || secretID != "":
+		return nil, fmt.Errorf("--role-id and --secret-id belong to --auth-method approle, not %s", method)
 	}
 
 	asset := inventory.Asset{

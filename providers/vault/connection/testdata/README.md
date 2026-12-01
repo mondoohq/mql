@@ -56,3 +56,11 @@ Vault 1.15.6 and OpenBao 2.7.3 (identical on all three) started with three
 TCP listeners: TLS 1.3 minimum with client certificates disabled written as
 the string "true", `tls_disable = "1"`, and `tls_disable = false` with one
 cipher suite.
+
+`login-*.json` are answers of the login endpoints of Vault 2.2.2 in dev mode,
+captured 2026-12-01 with curl; Vault 1.15.6 and OpenBao 2.7.3 sent the same
+status codes and messages. `login-approle.json` is a successful AppRole login,
+with its token and accessor replaced. The others are refusals: a wrong secret
+ID (400), a missing secret ID (400), a Kubernetes service account the role
+does not bind (403, from a k3d cluster), a JWT whose claim the role does not
+bind (400), and a login at a path where no auth method is mounted (403).
