@@ -394,7 +394,12 @@ func (a *mqlAwsBackupVault) accessPolicy() (string, error) {
 }
 
 func (a *mqlAwsBackupVault) policyStatements() ([]any, error) {
-	return policyStatementsFromString(a.MqlRuntime, a.Arn.Data, a.GetAccessPolicy())
+	policy := a.GetAccessPolicy()
+	if policyUnread(policy) {
+		a.PolicyStatements.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return policyStatementsFromString(a.MqlRuntime, a.Arn.Data, policy)
 }
 
 // ========================

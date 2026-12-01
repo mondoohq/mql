@@ -5,6 +5,7 @@ package resources
 
 import (
 	"net"
+	"strconv"
 	"strings"
 )
 
@@ -37,8 +38,20 @@ func normalizeProtocol(protocol string) string {
 	case "icmpv6", "58":
 		return protocolIcmpv6
 	default:
-		return protocol
+		// Numbers ("6", "17", "1") already are their protocol number.
+		return strings.TrimSpace(protocol)
 	}
+}
+
+// isKnownProtocol reports whether a normalized protocol is one rule matching
+// can compare: the wildcard or an IP protocol number (0-255). A name that did
+// not fold onto a number is not.
+func isKnownProtocol(protocol string) bool {
+	if protocol == protocolAll {
+		return true
+	}
+	n, err := strconv.Atoi(protocol)
+	return err == nil && n >= 0 && n <= 255
 }
 
 // protocolCovers reports whether a rule for protocol outer applies to every

@@ -999,11 +999,75 @@ func (a *mqlAwsS3Bucket) public() (bool, error) {
 		aclKnown = true
 	}
 
-	if !policyKnown && !aclKnown {
-		return markUnknown()
+	// The account-level Block Public Access applies to every bucket in the
+	// account on top of the bucket's own. A refused read keeps the bucket's
+	// answer rather than making it unknown.
+	var accountBlock *s3controltypes.PublicAccessBlockConfiguration
+	s3control, err := CreateResource(a.MqlRuntime, ResourceAwsS3control, map[string]*llx.RawData{})
+	if err != nil {
+		return false, err
+	}
+	// The account read is cached once per scan (sync.Once), so a transient
+	// failure leaves every bucket on its bucket-level settings for the rest of
+	// the scan. That errs toward reporting a bucket public.
+	accountBlock, err = s3control.(*mqlAwsS3control).fetchAccountPublicAccessBlock()
+	if err != nil {
+		log.Debug().Err(err).Msg("could not read the account Block Public Access; judging the bucket by its own")
+		accountBlock = nil
 	}
 
-	return s3BucketIsPublic(accessBlock, policyIsPublic, aclIsPublic), nil
+	switch s3PublicVerdict(mergePublicAccessBlocks(accessBlock, accountBlock), policyKnown, policyIsPublic, aclKnown, aclIsPublic) {
+	case triTrue:
+		return true, nil
+	case triFalse:
+		return false, nil
+	default:
+		return markUnknown()
+	}
+}
+
+// mergePublicAccessBlocks combines a bucket's Block Public Access with the
+// account's. S3 applies the most restrictive of the two, so a setting is on
+// when either has it on. Either may be nil, for a configuration that is absent
+// or could not be read.
+func mergePublicAccessBlocks(bucket *s3types.PublicAccessBlockConfiguration, account *s3controltypes.PublicAccessBlockConfiguration) *s3types.PublicAccessBlockConfiguration {
+	if bucket == nil && account == nil {
+		return nil
+	}
+	either := func(b, a *bool) *bool {
+		v := convert.ToValue(b) || convert.ToValue(a)
+		return &v
+	}
+	if bucket == nil {
+		bucket = &s3types.PublicAccessBlockConfiguration{}
+	}
+	if account == nil {
+		account = &s3controltypes.PublicAccessBlockConfiguration{}
+	}
+	return &s3types.PublicAccessBlockConfiguration{
+		BlockPublicAcls:       either(bucket.BlockPublicAcls, account.BlockPublicAcls),
+		BlockPublicPolicy:     either(bucket.BlockPublicPolicy, account.BlockPublicPolicy),
+		IgnorePublicAcls:      either(bucket.IgnorePublicAcls, account.IgnorePublicAcls),
+		RestrictPublicBuckets: either(bucket.RestrictPublicBuckets, account.RestrictPublicBuckets),
+	}
+}
+
+// s3PublicVerdict is s3BucketIsPublic with signals that may not have been
+// read. A public signal that Block Public Access does not neutralize makes the
+// bucket public. Otherwise the bucket is not public only when every signal
+// Block Public Access leaves in force was read: an unread ACL with
+// IgnorePublicAcls off, or an unread policy with RestrictPublicBuckets off,
+// could still make it public, so the verdict is unknown.
+func s3PublicVerdict(pab *s3types.PublicAccessBlockConfiguration, policyKnown, policyIsPublic, aclKnown, aclIsPublic bool) tribool {
+	if s3BucketIsPublic(pab, policyKnown && policyIsPublic, aclKnown && aclIsPublic) {
+		return triTrue
+	}
+	ignorePublicAcls := pab != nil && convert.ToValue(pab.IgnorePublicAcls)
+	restrictPublicBuckets := pab != nil && convert.ToValue(pab.RestrictPublicBuckets)
+	if (!aclKnown && !ignorePublicAcls) || (!policyKnown && !restrictPublicBuckets) {
+		return triUnknown
+	}
+	return triFalse
 }
 
 func (a *mqlAwsS3Bucket) cors() ([]any, error) {

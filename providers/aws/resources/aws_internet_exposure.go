@@ -66,7 +66,7 @@ func (a *mqlAwsNeptuneInstance) clusterSecurityGroups() (*plugin.TValue[[]any], 
 }
 
 func (a *mqlAwsSecretsmanagerSecret) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
 }
 
 // isPublic reports whether the file system policy grants a wildcard principal.
@@ -79,7 +79,7 @@ func (a *mqlAwsEfsFilesystem) isPublic() (bool, error) {
 }
 
 func (a *mqlAwsBackupVault) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
 }
 
 func (a *mqlAwsEsDomain) policyStatements() ([]any, error) {
@@ -111,7 +111,7 @@ func (a *mqlAwsEsDomain) isPublic() (bool, error) {
 	// Not in a VPC (checked above), so public reachability reduces to whether the
 	// access policy grants a wildcard principal. esDomainIsPublic encodes the full
 	// rule and is covered directly by unit tests.
-	return resourceIsPublic(a.GetPolicyStatements())
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
 }
 
 type mqlAwsNeptuneInstanceInternal struct {

@@ -4206,11 +4206,15 @@ private aws.sagemaker.notebookinstance @defaults("arn name") {
   details() aws.sagemaker.notebookinstancedetails
   // Internet exposure of the notebook instance
   //
-  // Combines the direct-internet-access setting with the security groups the
-  // instance runs behind. A notebook with direct internet access reaches the
-  // internet through a SageMaker-managed path outside the VPC, which is how a
-  // notebook holding credentials and training data becomes an exfiltration
-  // route.
+  // With direct internet access enabled, the notebook runs on a
+  // SageMaker-managed network and the API does not say what can reach it, so
+  // `internetReachable` is null. With it disabled, the notebook's interface is
+  // in its VPC subnet: `internetReachable` is true when that subnet routes to
+  // an internet gateway, its network ACL admits the traffic and the security
+  // groups open some port to the internet, and null when one of those could
+  // not be read. A notebook has no public-access toggle, so
+  // `publiclyAccessible` is null. Outbound access is
+  // `details.directInternetAccess`.
   exposure() aws.network.exposure
   // Region where the notebook instance exists
   region string
@@ -4246,7 +4250,12 @@ private aws.sagemaker.notebookinstancedetails @defaults("arn") {
   arn string
   // KMS key used to encrypt data
   kmsKey() aws.kms.key
-  // Whether SageMaker provides internet access to the instance
+  // Whether SageMaker provides outbound internet access to the instance
+  //
+  // An outbound setting: the notebook reaches the internet through a
+  // SageMaker-managed path outside the VPC, which is how a notebook holding
+  // credentials and training data becomes an exfiltration route. It does not
+  // make the notebook reachable from the internet.
   directInternetAccess bool
   // Whether root access is enabled for users of the notebook instance
   rootAccess bool
@@ -7971,7 +7980,21 @@ private aws.elb.loadbalancer @defaults("name region elbType scheme dnsName") {
 // public-toggle-plus-security-group model, and by EKS clusters, whose public
 // endpoint is gated by its public access CIDRs instead.
 private aws.network.exposure @defaults("internetReachable publiclyAccessible") {
-  // Whether the resource is reachable from the internet (configured for public access and an attached security group permits public ingress)
+  // Whether the resource is reachable from the internet
+  //
+  // True when the resource is configured for public access and internet
+  // traffic gets through to a port it serves. Where the resource carries its
+  // port (an RDS instance or cluster `port`, a DocumentDB instance or Redshift
+  // cluster `endpointPort`, a load balancer's listener ports, MSK's public
+  // ports 9194, 9196 and 9198), only security group rules covering that
+  // protocol and port count, judged together; elsewhere a rule opening any
+  // port counts. With no security group attached, every source gets through.
+  // Where the resource exposes its subnets (RDS instance, load balancer, MQ
+  // broker, DMS replication instance, MSK cluster, ECS service), one of them
+  // must also route the source's address family to an internet gateway, and
+  // its network ACL must admit the traffic, so a public IP in a private subnet
+  // is not reachable. Null when the public toggle, a subnet, its route table
+  // or its network ACL could not be read and the answer depends on it.
   internetReachable bool
   // Whether the resource is configured for public access (a publicly-accessible flag or an internet-facing scheme)
   publiclyAccessible bool
@@ -14289,10 +14312,14 @@ private aws.s3.bucket @defaults("name location public") {
   // Block Public Access setting does not neutralize it. `restrictPublicBuckets`
   // suppresses a public policy and `ignorePublicAcls` suppresses a public ACL;
   // `blockPublicAcls` and `blockPublicPolicy` only reject new public grants and
-  // therefore do not change the answer for grants that already exist. Null when
-  // neither the policy nor the ACL could be read, so an under-scoped token is
-  // distinguishable from a bucket that is verified private. Read the four
-  // `blockPublic*` fields to see the underlying settings.
+  // therefore do not change the answer for grants that already exist. Each
+  // setting counts when it is on for the bucket or for the account
+  // (`aws.s3control.accountBlockPublicAccess`); when the account setting cannot
+  // be read, the bucket's own settings decide. Null when the answer depends on
+  // a policy or ACL that could not be read (one whose suppressing setting is
+  // off), so an under-scoped token is distinguishable from a bucket that is
+  // verified private. Read the four `blockPublic*` fields to see the bucket's
+  // own settings.
   public() bool
   // List of CORS information for the bucket
   cors() []aws.s3.bucket.corsrule
