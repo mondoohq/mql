@@ -55,7 +55,8 @@ import (
 type Op uint8
 
 const (
-	opInvalid Op = iota
+	// The zero Op is no operation, so an instruction left empty is not one.
+	_ Op = iota
 
 	// OpCreate: Dst = the resource Creates[C] describes.
 	OpCreate
