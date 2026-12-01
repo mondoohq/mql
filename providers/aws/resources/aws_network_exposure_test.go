@@ -375,3 +375,103 @@ func TestEksClusterExposureNullPublicAccess(t *testing.T) {
 	assert.True(t, exposure.PubliclyAccessible.IsNull())
 	assert.True(t, exposure.InternetReachable.IsNull())
 }
+
+// Every case below is Synthetic: rule sets and subnets built to cover one
+// step of the service-port, route and network ACL checks; no target showed
+// them.
+
+func tcpRule(from, to int64, sources ...string) portRule {
+	return newPortRule("tcp", from, to, sources)
+}
+
+func TestPortSourcesAndServiceIngressRules(t *testing.T) {
+	pg := tcpPorts(5432)
+	cases := []struct {
+		name  string
+		rules []portRule
+		ports []servicePort
+		open  bool
+	}{
+		{"split halves on the service port", []portRule{tcpRule(5432, 5432, "4.0.0.0/8"), tcpRule(5432, 5432, "5.0.0.0/8")}, pg, true},
+		{"split halves on different ports", []portRule{tcpRule(5432, 5432, "4.0.0.0/8"), tcpRule(22, 22, "5.0.0.0/8")}, pg, false},
+		{"a range plus a single port", []portRule{tcpRule(5000, 6000, "4.0.0.0/8"), tcpRule(5432, 5432, "5.0.0.0/8")}, pg, true},
+		{"all traffic plus one port", []portRule{newPortRule("-1", -1, -1, []string{"4.0.0.0/8"}), tcpRule(5432, 5432, "5.0.0.0/8")}, pg, true},
+		{"a lone /8", []portRule{tcpRule(5432, 5432, "4.0.0.0/8")}, pg, false},
+		{"open on another port only", []portRule{tcpRule(22, 22, "0.0.0.0/0")}, pg, false},
+		{"open on another port, service port unknown", []portRule{tcpRule(22, 22, "0.0.0.0/0")}, nil, true},
+		{"udp rule does not open a tcp port", []portRule{newPortRule("udp", 5432, 5432, []string{"0.0.0.0/0"})}, pg, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := serviceIngressRules(true, c.rules, c.ports)
+			assert.Equal(t, c.open, len(got) > 0)
+		})
+	}
+
+	t.Run("no security group lets every source reach the service port", func(t *testing.T) {
+		got := serviceIngressRules(false, nil, pg)
+		require.Len(t, got, 2)
+		assert.Equal(t, int64(5432), got[0].fromPort)
+		assert.Equal(t, "0.0.0.0/0", got[0].source)
+		assert.Equal(t, "::/0", got[1].source)
+	})
+	t.Run("a resource serving no port is not reached", func(t *testing.T) {
+		assert.Empty(t, serviceIngressRules(false, nil, []servicePort{}))
+	})
+}
+
+func TestTcpPorts(t *testing.T) {
+	assert.Equal(t, []servicePort{{protocol: "tcp", port: 443}}, tcpPorts(443, 0, 70000))
+	assert.Nil(t, tcpPorts(0), "no usable port leaves the ports unknown")
+	assert.Nil(t, portsOf(&plugin.TValue[int64]{State: plugin.StateIsSet | plugin.StateIsNull}))
+	assert.Equal(t, tcpPorts(3306), portsOf(&plugin.TValue[int64]{Data: 3306, State: plugin.StateIsSet}))
+}
+
+func TestListenerServicePorts(t *testing.T) {
+	v2 := func(port float64, protocol string) any { return map[string]any{"Port": port, "Protocol": protocol} }
+	classic := map[string]any{"Listener": map[string]any{"LoadBalancerPort": 80.0, "Protocol": "HTTP"}}
+
+	assert.Equal(t, []servicePort{{"tcp", 80}}, listenerServicePorts([]any{classic}))
+	assert.Equal(t, []servicePort{{"tcp", 443}, {"udp", 53}}, listenerServicePorts([]any{v2(443, "HTTPS"), v2(53, "UDP")}))
+	assert.Equal(t, []servicePort{{"udp", 443}}, listenerServicePorts([]any{v2(443, "QUIC")}))
+	assert.Equal(t, []servicePort{{"tcp", 443}, {"udp", 443}}, listenerServicePorts([]any{v2(443, "TCP_QUIC")}))
+	assert.Equal(t, []servicePort{{"tcp", 53}, {"udp", 53}}, listenerServicePorts([]any{v2(53, "TCP_UDP")}))
+	assert.Nil(t, listenerServicePorts([]any{v2(443, "HTTPS"), v2(6081, "GENEVE")}), "a protocol not on the list leaves the ports unknown")
+	assert.Nil(t, listenerServicePorts([]any{map[string]any{"Protocol": "TCP"}}), "a listener without a port leaves the ports unknown")
+	assert.Equal(t, []servicePort{}, listenerServicePorts(nil), "no listener serves nothing")
+}
+
+func TestServiceSubnetsReachable(t *testing.T) {
+	ingress := serviceIngressRules(false, nil, tcpPorts(443))
+	allowAll := []naclIngressRule{{ruleNumber: 100, allow: true, public: true, protocol: "-1", cidr: "0.0.0.0/0", allPorts: true}}
+	denyHttps := []naclIngressRule{
+		{ruleNumber: 90, allow: false, public: true, protocol: "6", cidr: "0.0.0.0/0", fromPort: 443, toPort: 443},
+		{ruleNumber: 100, allow: true, public: true, protocol: "-1", cidr: "0.0.0.0/0", allPorts: true},
+	}
+	subnet := func(v4 tribool, naclRead bool, nacl []naclIngressRule) ingressCandidate {
+		return ingressCandidate{publicIpv4: true, hasIpv6: true, routesIpv4: v4, routesIpv6: triFalse, naclRead: naclRead, naclRules: nacl, rules: ingress}
+	}
+
+	assert.Equal(t, triTrue, serviceSubnetsReachable([]ingressCandidate{subnet(triTrue, true, allowAll)}, true))
+	assert.Equal(t, triFalse, serviceSubnetsReachable([]ingressCandidate{subnet(triFalse, true, allowAll)}, true),
+		"a public IP in a subnet without an internet gateway route is not reached")
+	assert.Equal(t, triFalse, serviceSubnetsReachable([]ingressCandidate{subnet(triTrue, true, denyHttps)}, true),
+		"the network ACL denies the service port")
+	assert.Equal(t, triUnknown, serviceSubnetsReachable([]ingressCandidate{subnet(triUnknown, true, allowAll)}, true),
+		"an unread route table leaves it unknown")
+	assert.Equal(t, triUnknown, serviceSubnetsReachable([]ingressCandidate{subnet(triTrue, false, nil)}, true),
+		"an unread network ACL leaves it unknown")
+	assert.Equal(t, triTrue, serviceSubnetsReachable([]ingressCandidate{subnet(triFalse, true, allowAll), subnet(triTrue, true, allowAll)}, true),
+		"any public subnet the resource may sit in")
+	assert.Equal(t, triUnknown, serviceSubnetsReachable(nil, true), "no subnet places the resource nowhere")
+	assert.Equal(t, triUnknown, serviceSubnetsReachable([]ingressCandidate{subnet(triFalse, true, allowAll)}, false),
+		"a subnet that did not resolve may be the public one")
+	assert.Equal(t, triTrue, serviceSubnetsReachable([]ingressCandidate{subnet(triTrue, true, allowAll)}, false),
+		"a reachable subnet decides it whatever else is missing")
+}
+
+func TestSubnetListComplete(t *testing.T) {
+	assert.True(t, subnetListComplete(2, 2))
+	assert.False(t, subnetListComplete(1, 2), "a skipped subnet makes the list incomplete")
+	assert.True(t, subnetListComplete(0, 0))
+}
