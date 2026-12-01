@@ -162,3 +162,49 @@ func TestHostIdentifiers(t *testing.T) {
 		})
 	}
 }
+
+// Other tools that build GitHub platform ids pin the same vectors. Change a
+// vector only together with them.
+func TestRepoIdentifierGoldenVectors(t *testing.T) {
+	const p = "//platformid.api.mondoo.app/runtime/github/"
+	tests := []struct {
+		name          string
+		enterpriseURL string
+		repo          string
+	}{
+		{"1 no enterprise url", "", p + "owner/acme/repository/app"},
+		{"1 github.com", "https://github.com", p + "owner/acme/repository/app"},
+		{"2 custom domain", "https://github.acme.com", p + "host/github.acme.com/owner/acme/repository/app"},
+		{"3 upper case", "https://GitHub.Acme.com/", p + "host/github.acme.com/owner/acme/repository/app"},
+		{"4 ghe.com", "https://acme.ghe.com", p + "host/acme.ghe.com/owner/acme/repository/app"},
+		{"5 api label on ghe.com", "https://api.acme.ghe.com", p + "host/acme.ghe.com/owner/acme/repository/app"},
+		{"6 api label on another host", "https://api.github.acme.com", p + "host/api.github.acme.com/owner/acme/repository/app"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.repo, newTestConnection(t, tt.enterpriseURL).RepoIdentifier("acme", "app"))
+		})
+	}
+
+	// The organization id of vectors 1 and 2.
+	assert.Equal(t, p+"organization/acme", newTestConnection(t, "").OrgIdentifier("acme"))
+	assert.Equal(t, p+"organization/acme", newTestConnection(t, "https://github.com").OrgIdentifier("acme"))
+	assert.Equal(t, p+"host/github.acme.com/organization/acme", newTestConnection(t, "https://github.acme.com").OrgIdentifier("acme"))
+
+	// Not a shared vector: the port is not part of the host.
+	assert.Equal(t, p+"host/github.acme.com/owner/acme/repository/app", newTestConnection(t, "https://github.acme.com:8443").RepoIdentifier("acme", "app"))
+}
+
+func newTestConnection(t *testing.T, enterpriseURL string) *GithubConnection {
+	t.Helper()
+	conn, err := NewGithubConnection(1, &inventory.Asset{
+		Connections: []*inventory.Config{{
+			Options: map[string]string{
+				OPTION_TOKEN:          "token",
+				OPTION_ENTERPRISE_URL: enterpriseURL,
+			},
+		}},
+	})
+	require.NoError(t, err)
+	return conn
+}
