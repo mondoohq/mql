@@ -22,6 +22,23 @@ func Enabled() bool { return enabled }
 
 var enabled = os.Getenv("MQL_EXEC") == "vm"
 
+// Counts says what Report did in this process so far.
+type Counts struct {
+	// Ran is how many times Report ran code on the vm.
+	Ran uint64
+	// Declined is how many times it handed code back to the classic
+	// executor: code the vm does not take, or a run that could not start.
+	Declined uint64
+}
+
+// ReportCounts gives what Report did in this process so far. Taken twice, the
+// difference is what it did in between.
+func ReportCounts() Counts {
+	return Counts{Ran: ran.Load(), Declined: declined.Load()}
+}
+
+var ran, declined atomic.Uint64
+
 // Report runs compiled code on the vm against a runtime and reports the way
 // the classic executor does: every entrypoint and datapoint through send, by
 // its checksum. It is the one call a caller of llx.NewExecutorV2 replaces
@@ -39,6 +56,7 @@ var enabled = os.Getenv("MQL_EXEC") == "vm"
 func Report(code *llx.CodeV2, rt llx.Runtime, props map[string]*llx.Primitive, send llx.ResultCallback) bool {
 	program := compiled.get(code, rt.Schema())
 	if program == nil {
+		declined.Add(1)
 		return false
 	}
 	machine := machines.Get().(*Machine)
@@ -63,12 +81,15 @@ func Report(code *llx.CodeV2, rt llx.Runtime, props map[string]*llx.Primitive, s
 	for i := range results {
 		var panicked *BuiltinPanic
 		if errors.As(results[i].Err, &panicked) {
+			ran.Add(1)
 			panic(panicked)
 		}
 	}
 	if err != nil {
+		declined.Add(1)
 		return false
 	}
+	ran.Add(1)
 	for _, res := range program.Classic(results) {
 		send(res)
 	}

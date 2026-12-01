@@ -37,6 +37,25 @@ statement it is (by the checksum the bundle's labels are keyed by) and of
 what type. A statement that failed has its error in its place and the rest
 are there; the block has then failed too, with its value still there.
 
+## Switching it on
+
+    MQL_EXEC=vm mql run local -c 'users.where(uid == 0) { name }'
+
+mql's own execution path (`exec.ExecuteCode` and the execution manager under
+it) runs a query on the vm when the `VMExecutor` feature is active or
+`MQL_EXEC=vm` is set, and on the classic executor otherwise. Without either
+nothing changes. A query goes to the classic executor anyway when
+
+- the vm refuses its code (see below), or
+- the bundle asks for a newer provider than is loaded.
+
+`ReportCounts` says how many queries `Report` ran and how many it handed back
+to the classic executor. A panic during a query is reported with the
+executor it ran on (`queryExecutor`).
+
+The tests of `llx`, `mqlc`, `exec` and the core, os and network providers
+pass in both modes, test for test.
+
 ## Partial values
 
 A provider may answer with a value it could only read in part, and say which

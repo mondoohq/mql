@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/exec/vm"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/mqlc"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -121,7 +122,7 @@ func TestExecutionManagerDeadlineIncludesSynchronousProviderCalls(t *testing.T) 
 			runtime := &cancellableRuntime{blockedRuntime: blocked}
 			bundle := compileProbe(t, runtime)
 			results := make(chan *llx.RawResult, 16)
-			em := newExecutionManager(runtime.Schema(), runtime, nil, results, 100*time.Millisecond)
+			em := newExecutionManager(runtime.Schema(), runtime, nil, results, 100*time.Millisecond, vm.Enabled())
 			defer em.Stop()
 			done := make(chan error, 1)
 			go func() { done <- em.executeCodeBundle(bundle, nil, "") }()
@@ -146,7 +147,7 @@ func TestExecutionManagerDiscardsLateLegacyResults(t *testing.T) {
 	runtime := newBlockedRuntime("field")
 	bundle := compileProbe(t, runtime)
 	results := make(chan *llx.RawResult, 16)
-	em := newExecutionManager(runtime.Schema(), runtime, nil, results, 100*time.Millisecond)
+	em := newExecutionManager(runtime.Schema(), runtime, nil, results, 100*time.Millisecond, vm.Enabled())
 	defer em.Stop()
 	t.Cleanup(func() { close(runtime.release) })
 	done := make(chan error, 1)
@@ -172,7 +173,7 @@ func TestExecutionManagerStopCancelsProviderCall(t *testing.T) {
 	runtime := &cancellableRuntime{blockedRuntime: blocked}
 	bundle := compileProbe(t, runtime)
 	queue := make(chan runQueueItem, 1)
-	em := newExecutionManager(runtime.Schema(), runtime, queue, make(chan *llx.RawResult, 16), time.Hour)
+	em := newExecutionManager(runtime.Schema(), runtime, queue, make(chan *llx.RawResult, 16), time.Hour, vm.Enabled())
 	em.Start()
 	queue <- runQueueItem{codeBundle: bundle}
 	awaitSignal(t, blocked.entered)
@@ -188,7 +189,7 @@ func TestExecutionManagerPropertyErrorDeliveryHonorsCancellation(t *testing.T) {
 			bundle := compileStatic(t, "true")
 			// No consumer can accept the property error. The manager must
 			// publish a fatal execution error instead of dropping it silently.
-			em := newExecutionManager(emptySchema, staticRuntime{}, nil, make(chan *llx.RawResult), 20*time.Millisecond)
+			em := newExecutionManager(emptySchema, staticRuntime{}, nil, make(chan *llx.RawResult), 20*time.Millisecond, vm.Enabled())
 			defer em.Stop()
 			want := errQueryTimeout
 			if stopped {
@@ -239,7 +240,7 @@ func TestExecutionManagerRejectsUnexpectedAsynchronousChecksum(t *testing.T) {
 	runtime.bundle = bundle
 	expected := CodepointChecksums(bundle)
 	results := make(chan *llx.RawResult, 16)
-	em := newExecutionManager(runtime.Schema(), runtime, nil, results, time.Hour)
+	em := newExecutionManager(runtime.Schema(), runtime, nil, results, time.Hour, vm.Enabled())
 	t.Cleanup(func() {
 		em.Stop()
 		awaitSignal(t, runtime.unregistered)
@@ -285,7 +286,7 @@ func TestExecutionManagerUnregisterCannotBlockDeadlineOrStop(t *testing.T) {
 			if stopped {
 				timeout = time.Hour
 			}
-			em := newExecutionManager(runtime.Schema(), runtime, queue, make(chan *llx.RawResult, 16), timeout)
+			em := newExecutionManager(runtime.Schema(), runtime, queue, make(chan *llx.RawResult, 16), timeout, vm.Enabled())
 			t.Cleanup(func() {
 				close(runtime.release)
 				em.Stop()
@@ -324,7 +325,7 @@ func TestExecutionManagerWaitsForAsynchronousResultDelivery(t *testing.T) {
 	// before sending it would let the manager cancel this still-blocked send
 	// and return success while the graph is missing a required result.
 	results := make(chan *llx.RawResult, count-1)
-	em := newExecutionManager(runtime.Schema(), runtime, nil, results, 20*time.Millisecond)
+	em := newExecutionManager(runtime.Schema(), runtime, nil, results, 20*time.Millisecond, vm.Enabled())
 	defer em.Stop()
 	require.ErrorIs(t, em.executeCodeBundle(bundle, nil, ""), errQueryTimeout)
 	awaitSignal(t, runtime.unregistered)
@@ -333,7 +334,7 @@ func TestExecutionManagerWaitsForAsynchronousResultDelivery(t *testing.T) {
 func TestExecutionManagerRecoversPanic(t *testing.T) {
 	runQueue := make(chan runQueueItem, 1)
 	resultChan := make(chan *llx.RawResult, 1)
-	em := newExecutionManager(nil, nil, runQueue, resultChan, time.Second)
+	em := newExecutionManager(nil, nil, runQueue, resultChan, time.Second, vm.Enabled())
 	em.Start()
 
 	// A nil code bundle panics inside executeCodeBundle. The manager must
@@ -398,7 +399,7 @@ func TestExecutionManagerPanicFailsOnlyThatQuery(t *testing.T) {
 
 	runQueue := make(chan runQueueItem, 2)
 	resultChan := make(chan *llx.RawResult, 16)
-	em := newExecutionManager(emptySchema, staticRuntime{}, runQueue, resultChan, 5*time.Second)
+	em := newExecutionManager(emptySchema, staticRuntime{}, runQueue, resultChan, 5*time.Second, vm.Enabled())
 	em.Start()
 	defer em.Stop()
 
@@ -498,7 +499,7 @@ func reportedSites() []string {
 func TestReportPanicOncePerSite(t *testing.T) {
 	resetReportedPanicSites(t)
 	report := func(fn func()) {
-		defer func() { _ = reportPanic(nil, recover()) }()
+		defer func() { _ = reportPanic(nil, recover(), "") }()
 		fn()
 	}
 
