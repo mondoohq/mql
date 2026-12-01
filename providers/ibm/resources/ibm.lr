@@ -578,7 +578,10 @@ private ibm.network.exposure @defaults("internetReachable hasPublicIp") {
   internetReachable bool
   // Whether a floating IP is bound to one of the instance's network interfaces
   hasPublicIp bool
-  // Whether an attached security group admits inbound traffic from any address (0.0.0.0/0 or ::/0)
+  // Whether an attached security group admits inbound traffic from the internet
+  //
+  // True when an inbound rule's remote CIDR admits the internet: 0.0.0.0/0,
+  // ::/0, or a range as wide, such as 0.0.0.0/1.
   securityGroupAllowsIngress bool
   // Inbound security group rules that admit traffic from any address
   openIngressRules []ibm.vpc.securityGroup.rule
@@ -1158,7 +1161,10 @@ private ibm.power.networkSecurityGroup @defaults("name default") {
   default bool
   // Inbound rules
   rules() []ibm.power.networkSecurityGroup.rule
-  // Allow rules that admit traffic from any address (0.0.0.0/0 or ::/0)
+  // Allow rules that admit traffic from the internet
+  //
+  // A rule qualifies when its remote CIDR blocks, taken together, admit the
+  // internet: 0.0.0.0/0, ::/0, or blocks such as 0.0.0.0/1 plus 128.0.0.0/1.
   openIngressRules() []ibm.power.networkSecurityGroup.rule
   // Members (network interfaces and IP addresses) the group applies to
   members() []ibm.power.networkSecurityGroup.member
