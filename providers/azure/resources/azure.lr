@@ -5132,6 +5132,25 @@ azure.subscription.networkService.applicationGateway @defaults("id name location
   //
   // Null when the gateway does not report the setting.
   confidentialComputeEnabled bool
+  // Whether the gateway has an internet-facing frontend
+  //
+  // True when a frontend IP configuration has a public IP address bound to
+  // it. False when every frontend is private. Null when the gateway reports no
+  // configuration.
+  publicNetworkAccess() bool
+  // Whether the gateway accepts traffic from the internet
+  //
+  // True when a listener (an HTTP or HTTPS listener, or a TCP or TLS
+  // listener) is bound to a frontend IP configuration that has a public IP
+  // address. A Standard_v2 or WAF_v2 gateway keeps a public frontend for
+  // management traffic even when it serves only private listeners, so a
+  // public frontend with no listener on it does not count
+  // (https://learn.microsoft.com/en-us/azure/application-gateway/configuration-frontend-ip).
+  // Application Gateway has no IP allow-list of its own: the network security
+  // group on the gateway subnet, WAF custom rules, and the operationalState
+  // are not evaluated, so a listener they block still counts. Null when the
+  // gateway reports no configuration.
+  internetReachable() bool
 }
 
 // Azure Application Gateway backend address pool

@@ -4833,6 +4833,7 @@ azure.subscription.networkService.applicationGateway.gatewayIpConfig.subnetId 13
 azure.subscription.networkService.applicationGateway.gatewayIpConfigs 13.23.1
 azure.subscription.networkService.applicationGateway.id 9.0.13
 azure.subscription.networkService.applicationGateway.identityType 13.23.1
+azure.subscription.networkService.applicationGateway.internetReachable 14.16.1
 azure.subscription.networkService.applicationGateway.listener 13.12.2
 azure.subscription.networkService.applicationGateway.listener.hostName 13.12.2
 azure.subscription.networkService.applicationGateway.listener.hostNames 13.12.2
@@ -4858,6 +4859,7 @@ azure.subscription.networkService.applicationGateway.privateEndpointConnections 
 azure.subscription.networkService.applicationGateway.properties 9.0.13
 azure.subscription.networkService.applicationGateway.provisioningState 14.12.1
 azure.subscription.networkService.applicationGateway.publicIpAddresses 14.7.1
+azure.subscription.networkService.applicationGateway.publicNetworkAccess 14.16.1
 azure.subscription.networkService.applicationGateway.requestRoutingRule 14.12.1
 azure.subscription.networkService.applicationGateway.requestRoutingRule.backendAddressPool 14.12.1
 azure.subscription.networkService.applicationGateway.requestRoutingRule.backendHttpSettings 14.12.1
