@@ -176,6 +176,11 @@ func TestRuleOpenToInternet(t *testing.T) {
 	assert.False(t, ruleOpenToInternet("outbound", "0.0.0.0/0"), "egress does not expose the instance")
 	assert.False(t, ruleOpenToInternet("inbound", "10.0.0.0/8"))
 	assert.False(t, ruleOpenToInternet("inbound", ""), "a security group or address remote has no CIDR")
+	// Synthetic: ranges as wide as the internet without being a /0; the old
+	// check matched only the literal default routes.
+	assert.True(t, ruleOpenToInternet("inbound", "0.0.0.0/1"))
+	assert.True(t, ruleOpenToInternet("inbound", "2000::/3"))
+	assert.True(t, ruleOpenToInternet("inbound", "1.2.3.4/0"), "host bits are masked")
 }
 
 func TestSharesID(t *testing.T) {
