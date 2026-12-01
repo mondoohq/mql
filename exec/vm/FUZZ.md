@@ -26,7 +26,8 @@ it refuses none.
 The values come from every recorded system in the test data: lists of users,
 groups, packages, services, processes, mounts and kernel modules on the
 Linux one, the kubelet's configuration on the three kubelet ones. Queries
-also use properties, times and versions. All five systems pass.
+also use properties, times and versions. With the fixes below, all five
+systems pass.
 
 ## What it found in the vm
 
@@ -65,6 +66,7 @@ executors: the vm does not copy the classic executor's bugs.
 | `flat` on a list out of a dict gives a list nothing works on | `p["l"].flat.any(_ == 1)` | mql#12540 |
 | a null out of `+ - * /` is a time | `user(uid: 0).shell + "x" == "x"` | mql#12541 |
 | the map of an empty list of resources has no element type | `users.where(uid > 99999).map(name).first == "root"` | mql#12542 |
+| an `if` whose condition fails after a block has no value, and the error is lost | `if (p["s"].contains(kubelet.version)) { ... }` on a system where the version cannot be read | mql#12985 |
 
 ## What is left in the classic executor
 
