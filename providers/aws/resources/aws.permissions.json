@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.16.1",
-  "generated_at": "2026-11-30T23:07:50Z",
+  "generated_at": "2026-12-01T00:31:54Z",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -377,9 +377,6 @@
     "ec2:DescribePlacementGroups",
     "ec2:DescribeRegions",
     "ec2:DescribeRouteTables",
-    "ec2:DescribeSecondaryNetworkAclAssociations",
-    "ec2:DescribeSecondaryNetworkAclEntries",
-    "ec2:DescribeSecondaryNetworkAcls",
     "ec2:DescribeSecurityGroups",
     "ec2:DescribeSnapshotAttribute",
     "ec2:DescribeSnapshots",
@@ -3518,24 +3515,6 @@
       "service": "ec2",
       "action": "DescribeRouteTables",
       "source_file": "aws_vpc.go"
-    },
-    {
-      "permission": "ec2:DescribeSecondaryNetworkAclAssociations",
-      "service": "ec2",
-      "action": "DescribeSecondaryNetworkAclAssociations",
-      "source_file": "aws_ec2_secondary_networkacl.go"
-    },
-    {
-      "permission": "ec2:DescribeSecondaryNetworkAclEntries",
-      "service": "ec2",
-      "action": "DescribeSecondaryNetworkAclEntries",
-      "source_file": "aws_ec2_secondary_networkacl.go"
-    },
-    {
-      "permission": "ec2:DescribeSecondaryNetworkAcls",
-      "service": "ec2",
-      "action": "DescribeSecondaryNetworkAcls",
-      "source_file": "aws_ec2_secondary_networkacl.go"
     },
     {
       "permission": "ec2:DescribeSecurityGroups",
