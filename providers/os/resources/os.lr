@@ -24748,6 +24748,12 @@ openai.codex @defaults("configPath") @maturity("preview") {
   hooks() []openai.codex.hook
   // Git repositories worked in across recorded sessions
   repos() []openai.codex.repo
+  // Token usage per model across recorded sessions
+  //
+  // Summed from the token counts Codex records in its session files under
+  // <configPath>/sessions. Each count goes to the model of the turn it was
+  // recorded in. Codex does not record cost.
+  models() []openai.codex.modelUsage
   // Configured default model
   //
   // The model Codex is configured to use, taken from the `model` key in
@@ -24836,6 +24842,27 @@ openai.codex @defaults("configPath") @maturity("preview") {
   // allowed.
   // Host-specific `[[remote_sandbox_config]]` overrides are not applied.
   allowedSandboxModes() []string
+}
+
+// OpenAI Codex model usage
+//
+// Cumulative token usage of one model across the Codex sessions recorded on
+// the host. The `name` field is the model identifier (for example
+// "gpt-5.3-codex"). The token counters show how heavily each model has been
+// used.
+private openai.codex.modelUsage @defaults("name inputTokens outputTokens") @maturity("preview") {
+  // Model identifier
+  name string
+  // Non-cached input tokens consumed
+  inputTokens int
+  // Output tokens generated, including reasoning tokens
+  outputTokens int
+  // Reasoning tokens generated (part of outputTokens)
+  reasoningOutputTokens int
+  // Input tokens served from the prompt cache
+  cacheReadInputTokens int
+  // Input tokens written to the prompt cache
+  cacheCreationInputTokens int
 }
 
 // OpenAI Codex hook

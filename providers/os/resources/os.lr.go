@@ -725,6 +725,7 @@ const (
 	ResourceClaudeDesktopMcpServer                         string = "claude.desktop.mcpServer"
 	ResourceClaudeDesktopExtension                         string = "claude.desktop.extension"
 	ResourceOpenaiCodex                                    string = "openai.codex"
+	ResourceOpenaiCodexModelUsage                          string = "openai.codex.modelUsage"
 	ResourceOpenaiCodexHook                                string = "openai.codex.hook"
 	ResourceOpenaiCodexPlugin                              string = "openai.codex.plugin"
 	ResourceOpenaiCodexSkill                               string = "openai.codex.skill"
@@ -3696,6 +3697,10 @@ func init() {
 		"openai.codex": {
 			Init:   initOpenaiCodex,
 			Create: createOpenaiCodex,
+		},
+		"openai.codex.modelUsage": {
+			// to override args, implement: initOpenaiCodexModelUsage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOpenaiCodexModelUsage,
 		},
 		"openai.codex.hook": {
 			// to override args, implement: initOpenaiCodexHook(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -21742,6 +21747,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.codex.repos": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiCodex).GetRepos()).ToDataRes(types.Array(types.Resource("openai.codex.repo")))
 	},
+	"openai.codex.models": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCodex).GetModels()).ToDataRes(types.Array(types.Resource("openai.codex.modelUsage")))
+	},
 	"openai.codex.model": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiCodex).GetModel()).ToDataRes(types.String)
 	},
@@ -21777,6 +21785,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.codex.allowedSandboxModes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiCodex).GetAllowedSandboxModes()).ToDataRes(types.Array(types.String))
+	},
+	"openai.codex.modelUsage.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCodexModelUsage).GetName()).ToDataRes(types.String)
+	},
+	"openai.codex.modelUsage.inputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCodexModelUsage).GetInputTokens()).ToDataRes(types.Int)
+	},
+	"openai.codex.modelUsage.outputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCodexModelUsage).GetOutputTokens()).ToDataRes(types.Int)
+	},
+	"openai.codex.modelUsage.reasoningOutputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCodexModelUsage).GetReasoningOutputTokens()).ToDataRes(types.Int)
+	},
+	"openai.codex.modelUsage.cacheReadInputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCodexModelUsage).GetCacheReadInputTokens()).ToDataRes(types.Int)
+	},
+	"openai.codex.modelUsage.cacheCreationInputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCodexModelUsage).GetCacheCreationInputTokens()).ToDataRes(types.Int)
 	},
 	"openai.codex.hook.event": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiCodexHook).GetEvent()).ToDataRes(types.String)
@@ -51057,6 +51083,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenaiCodex).Repos, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"openai.codex.models": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCodex).Models, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"openai.codex.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiCodex).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -51103,6 +51133,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.codex.allowedSandboxModes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiCodex).AllowedSandboxModes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.codex.modelUsage.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCodexModelUsage).__id, ok = v.Value.(string)
+		return
+	},
+	"openai.codex.modelUsage.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCodexModelUsage).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.codex.modelUsage.inputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCodexModelUsage).InputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.codex.modelUsage.outputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCodexModelUsage).OutputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.codex.modelUsage.reasoningOutputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCodexModelUsage).ReasoningOutputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.codex.modelUsage.cacheReadInputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCodexModelUsage).CacheReadInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.codex.modelUsage.cacheCreationInputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCodexModelUsage).CacheCreationInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"openai.codex.hook.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -129094,6 +129152,7 @@ type mqlOpenaiCodex struct {
 	Connectors              plugin.TValue[[]any]
 	Hooks                   plugin.TValue[[]any]
 	Repos                   plugin.TValue[[]any]
+	Models                  plugin.TValue[[]any]
 	Model                   plugin.TValue[string]
 	ModelProvider           plugin.TValue[string]
 	ApprovalPolicy          plugin.TValue[string]
@@ -129295,6 +129354,22 @@ func (c *mqlOpenaiCodex) GetRepos() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlOpenaiCodex) GetModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Models, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.codex", c.__id, "models")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.models()
+	})
+}
+
 func (c *mqlOpenaiCodex) GetModel() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Model, func() (string, error) {
 		return c.model()
@@ -129365,6 +129440,75 @@ func (c *mqlOpenaiCodex) GetAllowedSandboxModes() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.AllowedSandboxModes, func() ([]any, error) {
 		return c.allowedSandboxModes()
 	})
+}
+
+// mqlOpenaiCodexModelUsage for the openai.codex.modelUsage resource
+type mqlOpenaiCodexModelUsage struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOpenaiCodexModelUsageInternal it will be used here
+	Name                     plugin.TValue[string]
+	InputTokens              plugin.TValue[int64]
+	OutputTokens             plugin.TValue[int64]
+	ReasoningOutputTokens    plugin.TValue[int64]
+	CacheReadInputTokens     plugin.TValue[int64]
+	CacheCreationInputTokens plugin.TValue[int64]
+}
+
+// createOpenaiCodexModelUsage creates a new instance of this resource
+func createOpenaiCodexModelUsage(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOpenaiCodexModelUsage{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("openai.codex.modelUsage", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOpenaiCodexModelUsage) MqlName() string {
+	return "openai.codex.modelUsage"
+}
+
+func (c *mqlOpenaiCodexModelUsage) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOpenaiCodexModelUsage) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOpenaiCodexModelUsage) GetInputTokens() *plugin.TValue[int64] {
+	return &c.InputTokens
+}
+
+func (c *mqlOpenaiCodexModelUsage) GetOutputTokens() *plugin.TValue[int64] {
+	return &c.OutputTokens
+}
+
+func (c *mqlOpenaiCodexModelUsage) GetReasoningOutputTokens() *plugin.TValue[int64] {
+	return &c.ReasoningOutputTokens
+}
+
+func (c *mqlOpenaiCodexModelUsage) GetCacheReadInputTokens() *plugin.TValue[int64] {
+	return &c.CacheReadInputTokens
+}
+
+func (c *mqlOpenaiCodexModelUsage) GetCacheCreationInputTokens() *plugin.TValue[int64] {
+	return &c.CacheCreationInputTokens
 }
 
 // mqlOpenaiCodexHook for the openai.codex.hook resource

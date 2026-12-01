@@ -4566,6 +4566,14 @@ openai.codex.mcpServer.url 13.8.2
 openai.codex.mcpServers 13.8.2
 openai.codex.model 13.40.3
 openai.codex.modelProvider 13.40.3
+openai.codex.modelUsage 14.50.4
+openai.codex.modelUsage.cacheCreationInputTokens 14.50.4
+openai.codex.modelUsage.cacheReadInputTokens 14.50.4
+openai.codex.modelUsage.inputTokens 14.50.4
+openai.codex.modelUsage.name 14.50.4
+openai.codex.modelUsage.outputTokens 14.50.4
+openai.codex.modelUsage.reasoningOutputTokens 14.50.4
+openai.codex.models 14.50.4
 openai.codex.package 13.31.1
 openai.codex.plugin 13.8.2
 openai.codex.plugin.author 13.8.2
