@@ -338,9 +338,9 @@ func createVaultResource(runtime *plugin.Runtime, vault *armrecoveryservices.Vau
 		provisioningState = *props.ProvisioningState
 	}
 
-	var publicNetworkAccess string
+	var publicNetworkAccess *string
 	if props.PublicNetworkAccess != nil {
-		publicNetworkAccess = string(*props.PublicNetworkAccess)
+		publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
 	}
 
 	var backupStorageVersion string
@@ -390,7 +390,7 @@ func createVaultResource(runtime *plugin.Runtime, vault *armrecoveryservices.Vau
 			"resourceIdentity":                    resourceIdentity,
 			"skuName":                             llx.StringData(skuName),
 			"provisioningState":                   llx.StringData(provisioningState),
-			"publicNetworkAccess":                 llx.StringData(publicNetworkAccess),
+			"publicNetworkAccess":                 llx.StringDataPtr(publicNetworkAccess),
 			"backupStorageVersion":                llx.StringData(backupStorageVersion),
 			"privateEndpointStateForBackup":       llx.StringData(privateEndpointStateForBackup),
 			"privateEndpointStateForSiteRecovery": llx.StringData(privateEndpointStateForSiteRecovery),

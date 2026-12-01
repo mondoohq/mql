@@ -579,9 +579,9 @@ func (a *mqlAzureSubscriptionServiceBusServiceNamespace) networkRules() (*mqlAzu
 	if props.DefaultAction != nil {
 		defaultAction = string(*props.DefaultAction)
 	}
-	publicNetworkAccess := ""
+	var publicNetworkAccess *string
 	if props.PublicNetworkAccess != nil {
-		publicNetworkAccess = string(*props.PublicNetworkAccess)
+		publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
 	}
 	trustedServiceAccess := false
 	if props.TrustedServiceAccessEnabled != nil {
@@ -650,7 +650,7 @@ func (a *mqlAzureSubscriptionServiceBusServiceNamespace) networkRules() (*mqlAzu
 	res, err := CreateResource(a.MqlRuntime, "azure.subscription.serviceBusService.namespace.networkRules", map[string]*llx.RawData{
 		"__id":                        llx.StringData(a.Id.Data + "/networkRules"),
 		"defaultAction":               llx.StringData(defaultAction),
-		"publicNetworkAccess":         llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":         llx.StringDataPtr(publicNetworkAccess),
 		"trustedServiceAccessEnabled": llx.BoolData(trustedServiceAccess),
 		"ipRules":                     llx.ArrayData(ipRules, types.Dict),
 		"ipAllowRules":                llx.ArrayData(ipAllowRules, types.Resource(ipRuleResource)),

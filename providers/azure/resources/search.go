@@ -94,7 +94,8 @@ func searchServiceToMql(runtime *plugin.Runtime, svc *armsearch.Service) (*mqlAz
 		return nil, err
 	}
 
-	var publicNetworkAccess, cmkEnforcement, cmkComplianceStatus string
+	var publicNetworkAccess *string
+	var cmkEnforcement, cmkComplianceStatus string
 	var hostingMode, endpoint, provisioningState, status string
 	var disableLocalAuth bool
 	var replicaCount, partitionCount int64
@@ -107,7 +108,7 @@ func searchServiceToMql(runtime *plugin.Runtime, svc *armsearch.Service) (*mqlAz
 
 	if p := svc.Properties; p != nil {
 		if p.PublicNetworkAccess != nil {
-			publicNetworkAccess = string(*p.PublicNetworkAccess)
+			publicNetworkAccess = enumStringPtr(p.PublicNetworkAccess)
 		}
 		if p.DisableLocalAuth != nil {
 			disableLocalAuth = *p.DisableLocalAuth
@@ -179,7 +180,7 @@ func searchServiceToMql(runtime *plugin.Runtime, svc *armsearch.Service) (*mqlAz
 		"tags":                          llx.MapData(convert.PtrMapStrToInterface(svc.Tags), types.String),
 		"sku":                           llx.DictData(sku),
 		"identity":                      llx.DictData(identity),
-		"publicNetworkAccess":           llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":           llx.StringDataPtr(publicNetworkAccess),
 		"disableLocalAuth":              llx.BoolData(disableLocalAuth),
 		"cmkEnforcement":                llx.StringData(cmkEnforcement),
 		"cmkEncryptionComplianceStatus": llx.StringData(cmkComplianceStatus),

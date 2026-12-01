@@ -87,7 +87,8 @@ func hostPoolToMql(runtime *plugin.Runtime, hp *armdesktopvirtualization.HostPoo
 	}
 
 	var hostPoolType, loadBalancerType, preferredAppGroupType, customRdpProperty string
-	var personalDesktopAssignmentType, ssoadfsAuthority, publicNetworkAccess, ssoSecretType string
+	var publicNetworkAccess *string
+	var personalDesktopAssignmentType, ssoadfsAuthority, ssoSecretType string
 	var startVMOnConnect, validationEnvironment bool
 	var maxSessionLimit, ring *int64
 	var description, friendlyName, vmTemplate *string
@@ -107,7 +108,7 @@ func hostPoolToMql(runtime *plugin.Runtime, hp *armdesktopvirtualization.HostPoo
 		ssoadfsAuthority = convert.ToValue(p.SsoadfsAuthority)
 		startVMOnConnect = convert.ToValue(p.StartVMOnConnect)
 		validationEnvironment = convert.ToValue(p.ValidationEnvironment)
-		publicNetworkAccess = string(convert.ToValue(p.PublicNetworkAccess))
+		publicNetworkAccess = enumStringPtr(p.PublicNetworkAccess)
 		ssoSecretType = string(convert.ToValue(p.SsoSecretType))
 		privateEndpointConnectionCount = int64(len(p.PrivateEndpointConnections))
 		if p.MaxSessionLimit != nil {
@@ -162,7 +163,7 @@ func hostPoolToMql(runtime *plugin.Runtime, hp *armdesktopvirtualization.HostPoo
 		"validationEnvironment":          llx.BoolData(validationEnvironment),
 		"ssoadfsAuthority":               llx.StringData(ssoadfsAuthority),
 		"ring":                           llx.IntDataPtr(ring),
-		"publicNetworkAccess":            llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":            llx.StringDataPtr(publicNetworkAccess),
 		"ssoSecretType":                  llx.StringData(ssoSecretType),
 		"privateEndpointConnectionCount": llx.IntData(privateEndpointConnectionCount),
 

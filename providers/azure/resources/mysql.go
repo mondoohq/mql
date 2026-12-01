@@ -168,10 +168,10 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 				version = string(*dbServer.Properties.Version)
 			}
 
-			var publicNetworkAccess string
+			var publicNetworkAccess *string
 			if dbServer.Properties != nil {
 				if dbServer.Properties.Network != nil && dbServer.Properties.Network.PublicNetworkAccess != nil {
-					publicNetworkAccess = string(*dbServer.Properties.Network.PublicNetworkAccess)
+					publicNetworkAccess = enumStringPtr(dbServer.Properties.Network.PublicNetworkAccess)
 				}
 			}
 
@@ -289,7 +289,7 @@ func (a *mqlAzureSubscriptionMySqlService) flexibleServers() ([]any, error) {
 					"type":                     llx.StringDataPtr(dbServer.Type),
 					"properties":               llx.DictData(properties),
 					"version":                  llx.StringData(version),
-					"publicNetworkAccess":      llx.StringData(publicNetworkAccess),
+					"publicNetworkAccess":      llx.StringDataPtr(publicNetworkAccess),
 					"dataEncryptionType":       llx.StringData(dataEncryptionType),
 					"backupRetentionDays":      llx.IntData(backupRetentionDays),
 					"geoRedundantBackup":       llx.StringData(geoRedundantBackup),

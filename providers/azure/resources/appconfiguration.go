@@ -94,7 +94,8 @@ func configurationStoreToMql(runtime *plugin.Runtime, store *armappconfiguration
 		return nil, err
 	}
 
-	var publicNetworkAccess, cmkKeyIdentifier, cmkIdentityClientId string
+	var publicNetworkAccess *string
+	var cmkKeyIdentifier, cmkIdentityClientId string
 	var endpoint, provisioningState, createMode string
 	var dataPlaneProxyAuthenticationMode, dataPlaneProxyPrivateLinkDelegation *string
 	var disableLocalAuth, enablePurgeProtection bool
@@ -104,7 +105,7 @@ func configurationStoreToMql(runtime *plugin.Runtime, store *armappconfiguration
 	if p := store.Properties; p != nil {
 		creationTime = p.CreationDate
 		if p.PublicNetworkAccess != nil {
-			publicNetworkAccess = string(*p.PublicNetworkAccess)
+			publicNetworkAccess = enumStringPtr(p.PublicNetworkAccess)
 		}
 		if p.DisableLocalAuth != nil {
 			disableLocalAuth = *p.DisableLocalAuth
@@ -148,7 +149,7 @@ func configurationStoreToMql(runtime *plugin.Runtime, store *armappconfiguration
 		"tags":                                llx.MapData(convert.PtrMapStrToInterface(store.Tags), types.String),
 		"sku":                                 llx.DictData(sku),
 		"identity":                            llx.DictData(identity),
-		"publicNetworkAccess":                 llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":                 llx.StringDataPtr(publicNetworkAccess),
 		"disableLocalAuth":                    llx.BoolData(disableLocalAuth),
 		"cmkKeyIdentifier":                    llx.StringData(cmkKeyIdentifier),
 		"cmkIdentityClientId":                 llx.StringData(cmkIdentityClientId),

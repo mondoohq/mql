@@ -7535,6 +7535,7 @@ azure.subscription.storageService.account.allowCrossTenantDelegationSas 14.0.1
 azure.subscription.storageService.account.allowCrossTenantReplication 11.4.28
 azure.subscription.storageService.account.allowSharedKeyAccess 11.4.28
 azure.subscription.storageService.account.allowedCopyScope 13.5.1
+azure.subscription.storageService.account.allowsAnonymousBlobAccess 14.17.1
 azure.subscription.storageService.account.blobAccessPoint 14.3.10
 azure.subscription.storageService.account.blobAccessPoint.accessKeyId 14.3.10
 azure.subscription.storageService.account.blobAccessPoint.authType 14.3.10

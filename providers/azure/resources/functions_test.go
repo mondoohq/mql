@@ -10,6 +10,22 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+func TestFunctionAppPublicNetworkAccess(t *testing.T) {
+	t.Run("nil properties is null", func(t *testing.T) {
+		assert.Nil(t, functionAppPublicNetworkAccess(nil))
+	})
+	t.Run("absent field is null, not empty", func(t *testing.T) {
+		assert.Nil(t, functionAppPublicNetworkAccess(&web.SiteProperties{}))
+	})
+	t.Run("disabled value is returned", func(t *testing.T) {
+		v := "Disabled"
+		got := functionAppPublicNetworkAccess(&web.SiteProperties{PublicNetworkAccess: &v})
+		if assert.NotNil(t, got) {
+			assert.Equal(t, "Disabled", *got)
+		}
+	})
+}
+
 func TestFunctionAppDeploymentStorageAuth(t *testing.T) {
 	uami := "/subscriptions/s/resourceGroups/rg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/deploy"
 	withAuth := func(auth *web.FunctionsDeploymentStorageAuthentication) *web.SiteProperties {

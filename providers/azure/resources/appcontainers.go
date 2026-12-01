@@ -361,7 +361,8 @@ func (a *mqlAzureSubscriptionContainerAppService) managedEnvironments() ([]any, 
 func acaManagedEnvironmentToMQL(runtime *plugin.Runtime, entry *apps.ManagedEnvironment) (plugin.Resource, error) {
 	props := entry.Properties
 
-	var staticIp, defaultDomain, provisioningState, kind, publicNetworkAccess, deploymentErrors string
+	var publicNetworkAccess *string
+	var staticIp, defaultDomain, provisioningState, kind, deploymentErrors string
 	var zoneRedundant *bool
 	// Default to false rather than leaving the pointer nil. An env without
 	// a VnetConfiguration has no internal LB by definition; returning null
@@ -390,7 +391,7 @@ func acaManagedEnvironmentToMQL(runtime *plugin.Runtime, entry *apps.ManagedEnvi
 			provisioningState = string(*props.ProvisioningState)
 		}
 		if props.PublicNetworkAccess != nil {
-			publicNetworkAccess = string(*props.PublicNetworkAccess)
+			publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
 		}
 		if props.DeploymentErrors != nil {
 			deploymentErrors = *props.DeploymentErrors
@@ -472,7 +473,7 @@ func acaManagedEnvironmentToMQL(runtime *plugin.Runtime, entry *apps.ManagedEnvi
 			"customDomainConfiguration":   llx.DictData(customDomain),
 			"logAnalyticsDestination":     llx.StringData(logDest),
 			"logAnalyticsCustomerId":      llx.StringData(logCustomerId),
-			"publicNetworkAccess":         llx.StringData(publicNetworkAccess),
+			"publicNetworkAccess":         llx.StringDataPtr(publicNetworkAccess),
 			"deploymentErrors":            llx.StringData(deploymentErrors),
 			"ingressConfiguration":        llx.DictData(ingressConfig),
 		})

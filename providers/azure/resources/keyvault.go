@@ -322,11 +322,12 @@ func (a *mqlAzureSubscriptionKeyVaultServiceVault) publicNetworkAccess() (string
 		return "", props.Error
 	}
 	propsDict := props.Data.(map[string]any)
-	val := propsDict["publicNetworkAccess"]
-	if val == nil {
+	val, ok := propsDict["publicNetworkAccess"].(string)
+	if !ok {
+		a.PublicNetworkAccess.State = plugin.StateIsSet | plugin.StateIsNull
 		return "", nil
 	}
-	return val.(string), nil
+	return val, nil
 }
 
 func (a *mqlAzureSubscriptionKeyVaultServiceVault) enabledForDeployment() (bool, error) {
@@ -2097,7 +2098,7 @@ func (a *mqlAzureSubscriptionKeyVaultService) managedHsms() ([]any, error) {
 			var hsmUri, provisioningState, tenantIdStr string
 			var enableSoftDelete, enablePurgeProtection *bool
 			var softDeleteRetentionInDays *int32
-			var publicNetworkAccess string
+			var publicNetworkAccess *string
 			var initialAdminObjectIds []any
 			var networkAcls map[string]any
 			var privateEndpointConns []*keyvault.MHSMPrivateEndpointConnectionItem
@@ -2117,7 +2118,7 @@ func (a *mqlAzureSubscriptionKeyVaultService) managedHsms() ([]any, error) {
 				enablePurgeProtection = props.EnablePurgeProtection
 				softDeleteRetentionInDays = props.SoftDeleteRetentionInDays
 				if props.PublicNetworkAccess != nil {
-					publicNetworkAccess = string(*props.PublicNetworkAccess)
+					publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
 				}
 				if props.TenantID != nil {
 					tenantIdStr = *props.TenantID
@@ -2166,7 +2167,7 @@ func (a *mqlAzureSubscriptionKeyVaultService) managedHsms() ([]any, error) {
 					"enableSoftDelete":          llx.BoolDataPtr(enableSoftDelete),
 					"enablePurgeProtection":     llx.BoolDataPtr(enablePurgeProtection),
 					"softDeleteRetentionInDays": llx.IntDataPtr(softDeleteRetentionInDays),
-					"publicNetworkAccess":       llx.StringData(publicNetworkAccess),
+					"publicNetworkAccess":       llx.StringDataPtr(publicNetworkAccess),
 					"provisioningState":         llx.StringData(provisioningState),
 					"networkAcls":               llx.DictData(networkAcls),
 					"scheduledPurgeDate":        llx.TimeDataPtr(scheduledPurgeDate),

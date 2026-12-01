@@ -116,7 +116,7 @@ func purviewAccountToMql(runtime *plugin.Runtime, account *armpurview.Account) (
 	var (
 		friendlyName             string
 		provisioningState        string
-		publicNetworkAccess      string
+		publicNetworkAccess      *string
 		managedResourceGroupName string
 		createdBy                string
 		createdByObjectId        string
@@ -138,7 +138,7 @@ func purviewAccountToMql(runtime *plugin.Runtime, account *armpurview.Account) (
 			provisioningState = string(*p.ProvisioningState)
 		}
 		if p.PublicNetworkAccess != nil {
-			publicNetworkAccess = string(*p.PublicNetworkAccess)
+			publicNetworkAccess = enumStringPtr(p.PublicNetworkAccess)
 		}
 		if p.ManagedResourceGroupName != nil {
 			managedResourceGroupName = *p.ManagedResourceGroupName
@@ -181,7 +181,7 @@ func purviewAccountToMql(runtime *plugin.Runtime, account *armpurview.Account) (
 		"identity":                   llx.DictData(identityDict),
 		"friendlyName":               llx.StringData(friendlyName),
 		"provisioningState":          llx.StringData(provisioningState),
-		"publicNetworkAccess":        llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":        llx.StringDataPtr(publicNetworkAccess),
 		"managedResourceGroupName":   llx.StringData(managedResourceGroupName),
 		"managedResources":           llx.DictData(managedResourcesDict),
 		"endpoints":                  llx.DictData(endpointsDict),

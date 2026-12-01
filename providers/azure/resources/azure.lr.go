@@ -10482,6 +10482,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.storageService.account.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionStorageServiceAccount).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"azure.subscription.storageService.account.allowsAnonymousBlobAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionStorageServiceAccount).GetAllowsAnonymousBlobAccess()).ToDataRes(types.Bool)
+	},
 	"azure.subscription.storageService.account.internetReachable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionStorageServiceAccount).GetInternetReachable()).ToDataRes(types.Bool)
 	},
@@ -36764,6 +36767,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.storageService.account.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionStorageServiceAccount).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.storageService.account.allowsAnonymousBlobAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionStorageServiceAccount).AllowsAnonymousBlobAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.storageService.account.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -83470,6 +83477,7 @@ type mqlAzureSubscriptionStorageServiceAccount struct {
 	DefenderForStorage                               plugin.TValue[*mqlAzureSubscriptionStorageServiceAccountDefenderForStorageSetting]
 	SystemMetadata                                   plugin.TValue[*mqlAzureSubscriptionSystemData]
 	IsPublic                                         plugin.TValue[bool]
+	AllowsAnonymousBlobAccess                        plugin.TValue[bool]
 	InternetReachable                                plugin.TValue[bool]
 	DiagnosticSettings                               plugin.TValue[[]any]
 	DiagnosticSettingsCategories                     plugin.TValue[[]any]
@@ -84145,6 +84153,12 @@ func (c *mqlAzureSubscriptionStorageServiceAccount) GetSystemMetadata() *plugin.
 func (c *mqlAzureSubscriptionStorageServiceAccount) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAzureSubscriptionStorageServiceAccount) GetAllowsAnonymousBlobAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllowsAnonymousBlobAccess, func() (bool, error) {
+		return c.allowsAnonymousBlobAccess()
 	})
 }
 

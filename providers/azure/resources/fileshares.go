@@ -184,7 +184,7 @@ func createFileShareResource(runtime *plugin.Runtime, share *armfileshares.FileS
 			"hostName":                    llx.StringDataPtr(props.HostName),
 			"mediaTier":                   llx.StringData(enumString(props.MediaTier)),
 			"redundancy":                  llx.StringData(enumString(props.Redundancy)),
-			"publicNetworkAccess":         llx.StringData(enumString(props.PublicNetworkAccess)),
+			"publicNetworkAccess":         llx.StringDataPtr(enumStringPtr(props.PublicNetworkAccess)),
 			"encryptionInTransitRequired": llx.StringData(encryptionInTransitRequired),
 			"rootSquash":                  llx.StringData(rootSquash),
 			// Carried through as pointers rather than dereferenced: a share

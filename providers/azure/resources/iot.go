@@ -153,7 +153,8 @@ func (a *mqlAzureSubscriptionIotService) iotHubs() ([]any, error) {
 				return nil, err
 			}
 
-			var provisioningState, state, hostName, minTlsVersion, publicNetworkAccess string
+			var publicNetworkAccess *string
+			var provisioningState, state, hostName, minTlsVersion string
 			var disableLocalAuth, disableDeviceSAS, disableModuleSAS, restrictOutbound, enableDataResidency *bool
 			var allowedFqdns []any
 			var nrs any
@@ -171,7 +172,7 @@ func (a *mqlAzureSubscriptionIotService) iotHubs() ([]any, error) {
 					minTlsVersion = *props.MinTLSVersion
 				}
 				if props.PublicNetworkAccess != nil {
-					publicNetworkAccess = string(*props.PublicNetworkAccess)
+					publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
 				}
 				disableLocalAuth = props.DisableLocalAuth
 				disableDeviceSAS = props.DisableDeviceSAS
@@ -216,7 +217,7 @@ func (a *mqlAzureSubscriptionIotService) iotHubs() ([]any, error) {
 				"disableDeviceSAS":              llx.BoolDataPtr(disableDeviceSAS),
 				"disableModuleSAS":              llx.BoolDataPtr(disableModuleSAS),
 				"minTlsVersion":                 llx.StringData(minTlsVersion),
-				"publicNetworkAccess":           llx.StringData(publicNetworkAccess),
+				"publicNetworkAccess":           llx.StringDataPtr(publicNetworkAccess),
 				"restrictOutboundNetworkAccess": llx.BoolDataPtr(restrictOutbound),
 				"allowedFqdnList":               llx.ArrayData(allowedFqdns, types.String),
 				"enableDataResidency":           llx.BoolDataPtr(enableDataResidency),
