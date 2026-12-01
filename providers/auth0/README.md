@@ -13,7 +13,9 @@ read-only queries.
 ## Authentication
 
 The provider authenticates as a machine-to-machine application authorized for the
-Auth0 Management API.
+[Auth0 Management API](https://auth0.com/docs/api/management/v2). See
+[Management API access tokens](https://auth0.com/docs/secure/tokens/access-tokens/management-api-access-tokens)
+for how to create the application and grant it scopes.
 
 Arguments:
 
