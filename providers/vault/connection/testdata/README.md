@@ -28,3 +28,31 @@ are 403 answers.
 The three `sealed-*.json` files were captured after the same server was
 sealed with `vault operator seal`: `sys/health` with the query the provider
 sends (200), `sys/seal-status` (200) and `sys/mounts` (503).
+
+The files for the server configuration, the encryption key, transit, KV and
+auth roles were captured with curl on 2026-12-01 from a Vault 2.2.2 server
+in dev mode (`openbao-sys-config-state-sanitized.json` from OpenBao 2.7.3,
+set up the same way):
+
+- `transit/`: keys `app` (aes256-gcm96, defaults) and `signing` (ecdsa-p256,
+  exportable, plaintext backup and deletion allowed, rotated every 720h).
+  `transit-keys-signing.json` holds the public key of that throwaway key.
+- `kv2/`: KV version 2 with 5 versions, check-and-set required, versions
+  deleted after 720h. `kv1/` is version 1.
+- `approle/`: role `ci` (secret ID TTL 1h, secret ID and token bound to
+  10.0.0.0/8, token TTL 20m, maximum 1h, policy default) and role `open`
+  (defaults; the server leaves out `secret_id_bound_cidrs`).
+- `kubernetes/`: API server https://10.0.0.1:443 with a throwaway CA
+  certificate and issuer validation off; role `app` (service account app in
+  namespace default, token TTL 1h).
+- `jwt/`: JWKS URL and bound issuer of Google; role `gh` (audience vault,
+  claim repository=org/repo, user claim sub, token TTL 10m).
+- `sys/rotate/config`: automatic rotation every 720h or after 3000000000
+  encryptions.
+
+`listeners-tls.json` is the `listeners` array of
+`sys/config/state/sanitized`, captured the same day from Vault 2.2.2,
+Vault 1.15.6 and OpenBao 2.7.3 (identical on all three) started with three
+TCP listeners: TLS 1.3 minimum with client certificates disabled written as
+the string "true", `tls_disable = "1"`, and `tls_disable = false` with one
+cipher suite.

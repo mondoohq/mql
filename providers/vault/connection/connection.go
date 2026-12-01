@@ -26,9 +26,14 @@ type VaultConnection struct {
 	client *Client
 	health *Health
 
-	// The mount table is read by vault.secretsEngines and by vault.pkiEngines,
-	// so it is fetched once per connection.
+	// The mount table is read by vault.secretsEngines and by the engines of
+	// each type, so it is fetched once per connection. The auth table is read
+	// by vault.authMethods and by every role that resolves its method.
 	secretsEngines cached[[]Mount]
+	authMethods    cached[[]Mount]
+	// The names of the ACL policies, read by vault.policies and by every auth
+	// role that resolves its token policies.
+	policyNames cached[[]string]
 }
 
 // cached memoizes one API call. Only a successful result is kept, so a
@@ -182,5 +187,20 @@ func (c *VaultConnection) PlatformIDs() []string {
 func (c *VaultConnection) SecretsEngines() ([]Mount, error) {
 	return c.secretsEngines.get(func() ([]Mount, error) {
 		return c.client.SecretsEngines(context.Background())
+	})
+}
+
+// AuthMethods returns the auth table, fetched once per connection.
+func (c *VaultConnection) AuthMethods() ([]Mount, error) {
+	return c.authMethods.get(func() ([]Mount, error) {
+		return c.client.AuthMethods(context.Background())
+	})
+}
+
+// PolicyNames returns the names of the ACL policies, fetched once per
+// connection.
+func (c *VaultConnection) PolicyNames() ([]string, error) {
+	return c.policyNames.get(func() ([]string, error) {
+		return c.client.PolicyNames(context.Background())
 	})
 }
