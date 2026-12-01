@@ -190,6 +190,31 @@ func TestAddressSet_Subtract(t *testing.T) {
 	}
 }
 
+func TestAddressSet_UnionIntersect(t *testing.T) {
+	parse := func(entries ...string) AddressSet {
+		s, unparsed := ParseAddressSet(entries, ParseOptions{})
+		assert.Empty(t, unparsed)
+		return s
+	}
+
+	// Synthetic: two halves joined, and joined across families.
+	lower, upper := parse("0.0.0.0/1"), parse("128.0.0.0/1")
+	assert.False(t, lower.ContainsAllAddresses())
+	assert.True(t, lower.Union(upper).ContainsAllAddresses(), "the two halves together are all of IPv4")
+	assert.True(t, parse("::/1").Union(parse("8000::/1")).ContainsAllAddresses(), "the two IPv6 halves together are all of IPv6")
+	mixed := parse("10.0.0.0/8").Union(parse("::/0"))
+	assert.False(t, mixed.AdmitsInternetIPv4(), "a private IPv4 range stays closed")
+	assert.True(t, mixed.AdmitsInternetIPv6(), "a union keeps each family")
+
+	// Synthetic: an intersection keeps only the overlap.
+	both := parse("0.0.0.0/0").Intersect(parse("10.0.0.0/8"))
+	assert.False(t, both.AdmitsInternet())
+	assert.False(t, both.IsEmpty())
+	assert.True(t, parse("10.0.0.0/8").Intersect(parse("11.0.0.0/8")).IsEmpty(), "disjoint sets share nothing")
+	assert.True(t, parse("::/0").Intersect(parse("0.0.0.0/0")).IsEmpty(), "the families never overlap")
+	assert.True(t, AddressSet{}.IsEmpty())
+}
+
 // evenHostDenies returns one host address at the start of every /7 below
 // 224.0.0.0.
 func evenHostDenies() []string {

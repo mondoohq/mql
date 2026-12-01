@@ -1365,6 +1365,9 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// "compute.projects.getxpnhost".
 		"Projects.GetXpnHost":      "compute.projects.get",
 		"Projects.GetXpnResources": "compute.projects.get",
+		// The generic derivation lowercases the method name into
+		// "compute.instances.geteffectivefirewalls".
+		"Instances.GetEffectiveFirewalls": "compute.instances.getEffectiveFirewalls",
 	},
 	"recommender": {
 		// recommender.recommendations.list is not a real permission; the Recommender

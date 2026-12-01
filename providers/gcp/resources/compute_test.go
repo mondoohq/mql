@@ -240,3 +240,9 @@ func TestAllowedRulePermitsPortWithHalvesSourceRanges(t *testing.T) {
 	assert.True(t, allowedRulePermitsPort(rule, 22))
 	assert.True(t, allowedRulePermitsPort(rule, 3389))
 }
+
+func TestFirewallResourceId(t *testing.T) {
+	// Synthetic: the same firewall id read from two projects.
+	assert.NotEqual(t, firewallResourceId("host", "123"), firewallResourceId("svc", "123"))
+	assert.Equal(t, "gcloud.compute.firewall/host/123", firewallResourceId("host", "123"))
+}

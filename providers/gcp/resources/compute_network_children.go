@@ -28,10 +28,23 @@ type protocolPort struct {
 // than assigned so a repeat merges instead of silently dropping an entry. An
 // empty port list is meaningful: it means every port of that protocol, and is
 // the only form protocols carrying no ports (icmp, esp, ah) take.
+//
+// An entry with no ports makes its protocol every port, even when another
+// entry names the same protocol with ports, so the merged list for it stays
+// empty rather than narrowing to the other entry's ports.
 func protocolPorts(entries []protocolPort) map[string]any {
 	res := map[string]any{}
+	allPorts := map[string]bool{}
 	for _, e := range entries {
 		if e.protocol == "" {
+			continue
+		}
+		if len(e.ports) == 0 {
+			allPorts[e.protocol] = true
+			res[e.protocol] = []any{}
+			continue
+		}
+		if allPorts[e.protocol] {
 			continue
 		}
 		existing, ok := res[e.protocol].([]any)

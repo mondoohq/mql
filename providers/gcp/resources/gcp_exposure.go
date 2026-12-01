@@ -4,13 +4,14 @@
 package resources
 
 import (
-	"net/netip"
 	"strconv"
 	"strings"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
-	"go.mondoo.com/mql/utils/netx"
+	"google.golang.org/api/compute/v1"
 )
 
 // gkeControlPlaneInternetReachable derives whether a GKE cluster's control
@@ -63,97 +64,6 @@ func (g *mqlGcpProjectGkeServiceCluster) controlPlaneInternetReachable() (bool, 
 	), nil
 }
 
-// firewallRuleOpenIngress reports whether a firewall rule admits inbound traffic
-// from the internet — an enabled INGRESS rule whose source ranges include
-// 0.0.0.0/0, ::/0, or another range broad enough to count as the same thing.
-func firewallRuleOpenIngress(isAllow bool, direction string, disabled bool, sourceRanges []any) bool {
-	// A GCP VPC firewall rule is exclusively an allow rule or a deny rule. Only
-	// allow rules can open ingress; a broad-source INGRESS deny rule (a common
-	// "block all" pattern) must not be counted as reachable exposure.
-	return isAllow && ingressFromInternet(direction, disabled, sourceRanges)
-}
-
-// openIngressPolicyRulesForInstance returns the network firewall policy rules
-// that apply to an instance and admit ingress from any address.
-//
-// Only policies associated with one of the instance's networks are considered,
-// because an unassociated policy enforces nothing. A regional policy is
-// enforced only on instances in its region, so one from another region is
-// skipped. When the instance's region is unknown every regional policy is
-// kept, which can only over-report reachability, never hide it.
-func openIngressPolicyRulesForInstance(
-	svc *mqlGcpProjectComputeService,
-	instanceRegion string,
-	instanceNetworks, instanceServiceAccounts map[string]bool,
-) ([]any, error) {
-	policies := svc.GetFirewallPolicies()
-	if policies.Error != nil {
-		return nil, policies.Error
-	}
-
-	openRules := []any{}
-	for _, p := range policies.Data {
-		policy, ok := p.(*mqlGcpProjectComputeServiceFirewallPolicy)
-		if !ok {
-			continue
-		}
-		if !policyAppliesInRegion(policy.cacheRegionUrl, instanceRegion) {
-			continue
-		}
-		associations := policy.GetAssociations()
-		if associations.Error != nil {
-			return nil, associations.Error
-		}
-		if !policyAppliesToNetworks(associations.Data, instanceNetworks) {
-			continue
-		}
-
-		rules := policy.GetRules()
-		if rules.Error != nil {
-			return nil, rules.Error
-		}
-		for _, r := range rules.Data {
-			rule, ok := r.(*mqlGcpProjectComputeServiceFirewallPolicyRule)
-			if !ok {
-				continue
-			}
-			action := rule.GetAction()
-			if action.Error != nil {
-				return nil, action.Error
-			}
-			direction := rule.GetDirection()
-			if direction.Error != nil {
-				return nil, direction.Error
-			}
-			disabled := rule.GetDisabled()
-			if disabled.Error != nil {
-				return nil, disabled.Error
-			}
-			srcIpRanges := rule.GetSrcIpRanges()
-			if srcIpRanges.Error != nil {
-				return nil, srcIpRanges.Error
-			}
-			if !policyRuleOpenIngress(action.Data, direction.Data, disabled.Data, srcIpRanges.Data) {
-				continue
-			}
-
-			targetResources := rule.GetTargetResources()
-			if targetResources.Error != nil {
-				return nil, targetResources.Error
-			}
-			targetServiceAccounts := rule.GetTargetServiceAccounts()
-			if targetServiceAccounts.Error != nil {
-				return nil, targetServiceAccounts.Error
-			}
-			if policyRuleTargetsInstance(targetResources.Data, targetServiceAccounts.Data,
-				instanceNetworks, instanceServiceAccounts) {
-				openRules = append(openRules, rule)
-			}
-		}
-	}
-	return openRules, nil
-}
-
 // policyAppliesInRegion reports whether a network firewall policy is enforced
 // on an instance in instanceRegion. A global policy (empty policyRegionUrl)
 // applies everywhere; a regional one only in its own region. An unknown
@@ -174,100 +84,6 @@ func regionFromZoneName(zone string) string {
 		return ""
 	}
 	return before
-}
-
-// policyRuleOpenIngress reports whether a network firewall policy rule admits
-// ingress from the whole internet.
-//
-// Policy rules differ from legacy VPC firewall rules in two ways that matter
-// here. Their effect is an `action` string rather than the presence of an allow
-// block, and only "allow" opens traffic -- "deny", "goto_next" and
-// "apply_security_profile_group" do not. And their sources live in
-// `srcIpRanges` rather than `sourceRanges`.
-func policyRuleOpenIngress(action, direction string, disabled bool, srcIpRanges []any) bool {
-	if disabled || !strings.EqualFold(direction, "INGRESS") || !strings.EqualFold(action, "allow") {
-		return false
-	}
-	return firewallSourceRangesContainPublic(srcIpRanges)
-}
-
-// policyRuleTargetsInstance reports whether a policy rule's targeting applies to
-// an instance.
-//
-// The two fields are independent axes and compose with AND, which is what makes
-// this different from the legacy rule above. targetResources holds network URLs
-// and picks WHICH NETWORK the rule lands on; targetServiceAccounts picks WHICH
-// INSTANCES within it. The API documents the composition on the sibling
-// targetSecureTags field: "If neither targetServiceAccounts nor targetSecureTag
-// are specified, the firewall rule applies to all instances on the specified
-// network" -- the specified network being targetResources.
-//
-// So a rule with targetResources=[net-A] and targetServiceAccounts=[sa-B]
-// applies only to instances in net-A running as sa-B. Treating the two as
-// alternatives would report an instance in net-A running as sa-C as covered.
-//
-// An empty list on either axis means "all", so a rule with neither applies to
-// every instance the policy reaches. Networks are compared by trailing name so a
-// full URL and a partial reference match.
-//
-// The legacy firewallTargetsInstance above stays an OR for a real reason rather
-// than an inconsistency: on a legacy VPC rule targetTags and
-// targetServiceAccounts are mutually exclusive ("targetServiceAccounts cannot be
-// used at the same time as targetTags"), so at most one is ever populated and
-// the two spellings agree.
-func policyRuleTargetsInstance(targetResources, targetServiceAccounts []any, instanceNetworks, instanceServiceAccounts map[string]bool) bool {
-	networkMatch := len(targetResources) == 0
-	for _, r := range targetResources {
-		if url, ok := r.(string); ok && instanceNetworks[networkNameFromUrl(url)] {
-			networkMatch = true
-			break
-		}
-	}
-
-	accountMatch := len(targetServiceAccounts) == 0
-	for _, sa := range targetServiceAccounts {
-		if email, ok := sa.(string); ok && instanceServiceAccounts[email] {
-			accountMatch = true
-			break
-		}
-	}
-
-	return networkMatch && accountMatch
-}
-
-// policyAppliesToNetworks reports whether a firewall policy is associated with
-// any of the instance's networks.
-//
-// A policy enforces nothing until it is associated with a network, so an
-// unassociated policy must not contribute exposure no matter what its rules
-// say. Each association is a dict whose attachmentTarget names the network.
-func policyAppliesToNetworks(associations []any, instanceNetworks map[string]bool) bool {
-	for _, a := range associations {
-		assoc, ok := a.(map[string]any)
-		if !ok {
-			continue
-		}
-		target, ok := assoc["attachmentTarget"].(string)
-		if !ok || target == "" {
-			continue
-		}
-		if instanceNetworks[networkNameFromUrl(target)] {
-			return true
-		}
-	}
-	return false
-}
-
-// networkNameFromUrl returns the trailing network name from a GCP network URL or
-// partial reference, so full URLs and short names compare equal.
-func networkNameFromUrl(url string) string {
-	if _, after, ok := strings.CutLast(url, "/networks/"); ok {
-		return after
-	}
-	if _, after, ok := strings.CutLast(url, "/"); ok {
-		return after
-	}
-	return url
 }
 
 // firewallTargetsInstance reports whether a firewall rule's targeting applies to
@@ -334,13 +150,11 @@ func firewallProtocolCovers(outer, inner string) bool {
 }
 
 // firewallPortRange is an inclusive port span taken from one entry of a layer 4
-// match's port list. all is true when the match names no ports at all, which
-// Compute reads as every port of the protocol, and is also the only form
-// protocols with no port concept (icmp, esp, ah) take.
+// match's port list. A match that names no ports covers every port of its
+// protocol and carries no range (fwLayer4).
 type firewallPortRange struct {
 	from int64
 	to   int64
-	all  bool
 }
 
 // parseFirewallPortSpec parses a single port entry, which is either one port
@@ -369,271 +183,6 @@ func parseFirewallPortSpec(spec string) (firewallPortRange, bool) {
 	return firewallPortRange{from: from, to: to}, true
 }
 
-// covers reports whether every port in other falls inside r.
-func (r firewallPortRange) covers(other firewallPortRange) bool {
-	if r.all {
-		return true
-	}
-	if other.all {
-		// other spans every port; a bounded range cannot contain it.
-		return false
-	}
-	return r.from <= other.from && r.to >= other.to
-}
-
-// firewallTraffic is one slice of the packets a firewall rule matches: an
-// address family, a protocol, and a port span. A rule fans out into one entry
-// per open source family and per port entry of its layer 4 match, because a
-// deny only silences an allow for the traffic both of them match.
-type firewallTraffic struct {
-	ipv6     bool
-	protocol string
-	ports    firewallPortRange
-}
-
-// covers reports whether t matches every packet other matches.
-//
-// The address family is part of that: an IPv4 rule and an IPv6 rule never match
-// the same packet, so a deny on 0.0.0.0/0 does not shadow an allow on ::/0.
-func (t firewallTraffic) covers(other firewallTraffic) bool {
-	if t.ipv6 != other.ipv6 {
-		return false
-	}
-	if !firewallProtocolCovers(t.protocol, other.protocol) {
-		return false
-	}
-	return t.ports.covers(other.ports)
-}
-
-// openSourceFamilies reports which address families an allow rule's source
-// ranges open to the internet.
-//
-// A family counts when its ranges, taken together, admit the internet as
-// netx.AdmitsInternet decides it (see internetSourceFamilies). Erring wide here
-// errs toward reporting an instance reachable.
-func openSourceFamilies(sourceRanges []any) (v4 bool, v6 bool) {
-	return internetSourceFamilies(sourceRanges)
-}
-
-// coveredSourceFamilies reports which address families a deny rule's source
-// ranges block entirely.
-//
-// A deny shadows an allow only for traffic it actually covers, so the test is
-// the opposite of openSourceFamilies: IPv4 counts when the ranges together span
-// all of 0.0.0.0/0, such as 0.0.0.0/1 plus 128.0.0.0/1, and IPv6 counts only
-// for a zero-length prefix. A deny on 0.0.0.0/1 alone leaves half the internet
-// allowed, so it covers nothing.
-func coveredSourceFamilies(sourceRanges []any) (v4 bool, v6 bool) {
-	cidrs4 := []string{}
-	for _, s := range sourceRanges {
-		cidr, ok := s.(string)
-		if !ok {
-			continue
-		}
-		p, err := netip.ParsePrefix(strings.TrimSpace(cidr))
-		if err != nil {
-			continue
-		}
-		if !p.Addr().Is4() {
-			if p.Bits() == 0 {
-				v6 = true
-			}
-			continue
-		}
-		cidrs4 = append(cidrs4, p.String())
-	}
-	// The set holds IPv4 only, so containing every address means all of IPv4.
-	set, _ := netx.ParseAddressSet(cidrs4, netx.ParseOptions{})
-	return set.ContainsAllAddresses(), v6
-}
-
-// ingressFromInternet reports whether a firewall rule is an enabled INGRESS rule
-// whose source ranges admit any address, without regard to whether it allows or
-// denies that traffic.
-func ingressFromInternet(direction string, disabled bool, sourceRanges []any) bool {
-	if disabled || !strings.EqualFold(direction, "INGRESS") {
-		return false
-	}
-	v4, v6 := openSourceFamilies(sourceRanges)
-	return v4 || v6
-}
-
-// ingressTraffic expands a firewall rule into the internet-sourced traffic it
-// matches: the cross product of the open address families in its source ranges
-// and the port spans in its layer 4 match.
-//
-// widenUnreadable decides what an unreadable layer 4 match means, and the two
-// callers need opposite answers. On an allow rule the match is the evidence of
-// exposure, so an unreadable one widens to every protocol and port and the rule
-// stays in the exposure list. On a deny rule the match is the evidence that
-// traffic is blocked, so an unreadable one is dropped and the deny shadows
-// nothing. Both directions keep an input that could not be read from reporting
-// an instance as protected.
-func ingressTraffic(sourceRanges []any, protocols map[string]any, widenUnreadable bool) []firewallTraffic {
-	// widenUnreadable is true for allow rules and false for deny rules, which
-	// is also the split between "admits part of the internet" and "blocks all
-	// of it".
-	v4, v6 := openSourceFamilies(sourceRanges)
-	if !widenUnreadable {
-		v4, v6 = coveredSourceFamilies(sourceRanges)
-	}
-	families := []bool{}
-	if v4 {
-		families = append(families, false)
-	}
-	if v6 {
-		families = append(families, true)
-	}
-	if len(families) == 0 {
-		return nil
-	}
-
-	res := []firewallTraffic{}
-	for _, ipv6 := range families {
-		if len(protocols) == 0 {
-			if widenUnreadable {
-				res = append(res, firewallTraffic{ipv6: ipv6, protocol: firewallProtocolAll, ports: firewallPortRange{all: true}})
-			}
-			continue
-		}
-		for protocol, raw := range protocols {
-			ports, ok := raw.([]any)
-			if !ok || len(ports) == 0 {
-				// A match that names no ports covers every port of the protocol.
-				res = append(res, firewallTraffic{ipv6: ipv6, protocol: protocol, ports: firewallPortRange{all: true}})
-				continue
-			}
-			parsed := 0
-			for _, p := range ports {
-				spec, ok := p.(string)
-				if !ok {
-					continue
-				}
-				span, ok := parseFirewallPortSpec(spec)
-				if !ok {
-					continue
-				}
-				parsed++
-				res = append(res, firewallTraffic{ipv6: ipv6, protocol: protocol, ports: span})
-			}
-			if parsed == 0 && widenUnreadable {
-				res = append(res, firewallTraffic{ipv6: ipv6, protocol: protocol, ports: firewallPortRange{all: true}})
-			}
-		}
-	}
-	return res
-}
-
-// allowIngressTraffic expands an allow rule's internet-sourced traffic.
-func allowIngressTraffic(sourceRanges []any, protocols map[string]any) []firewallTraffic {
-	return ingressTraffic(sourceRanges, protocols, true)
-}
-
-// denyIngressTraffic expands a deny rule's internet-sourced traffic.
-func denyIngressTraffic(sourceRanges []any, protocols map[string]any) []firewallTraffic {
-	return ingressTraffic(sourceRanges, protocols, false)
-}
-
-// firewallIngressRule is the shape of a VPC firewall rule needed to decide
-// whether it leaves an instance reachable from the internet.
-type firewallIngressRule struct {
-	priority              int64
-	direction             string
-	disabled              bool
-	allow                 bool
-	network               string
-	sourceRanges          []any
-	protocols             map[string]any
-	targetTags            []any
-	targetServiceAccounts []any
-}
-
-// appliesToInstance reports whether the rule is enforced on an instance: it sits
-// on one of the instance's networks and its targeting selects the instance.
-func (r firewallIngressRule) appliesToInstance(instanceNetworks, instanceTags, instanceServiceAccounts map[string]bool) bool {
-	if !instanceNetworks[networkNameFromUrl(r.network)] {
-		return false
-	}
-	return firewallTargetsInstance(r.targetTags, r.targetServiceAccounts, instanceTags, instanceServiceAccounts)
-}
-
-// trafficIsCovered reports whether a single entry of covering matches every
-// packet traffic matches.
-//
-// Coverage is asked of one entry at a time rather than of the union: several
-// entries that jointly span a range do not count as covering it. Missing that
-// case leaves an allow rule reported as open, which is the safe direction.
-func trafficIsCovered(covering []firewallTraffic, traffic firewallTraffic) bool {
-	for _, c := range covering {
-		if c.covers(traffic) {
-			return true
-		}
-	}
-	return false
-}
-
-// ingressAllowSurvives reports whether any traffic an allow rule admits is left
-// open by the deny rules that outrank it.
-//
-// Compute evaluates VPC firewall rules by priority, lowest number first, and the
-// highest-priority rule matching a packet decides it. A deny at the same number
-// also wins: "A rule with a deny action overrides another with an allow action
-// only if the two rules have the same priority."
-//
-// Shadowing is decided per packet, so partial overlap is not shadowing. A deny
-// on tcp/22 in front of an allow on tcp/1-1024 still leaves 1023 ports open, and
-// a deny that covers only the IPv4 half of a dual-family allow still leaves the
-// IPv6 half open.
-func ingressAllowSurvives(allow firewallIngressRule, allowTraffic []firewallTraffic, denies []firewallIngressRule) bool {
-	for _, traffic := range allowTraffic {
-		shadowed := false
-		for _, deny := range denies {
-			if deny.priority > allow.priority {
-				continue
-			}
-			if trafficIsCovered(denyIngressTraffic(deny.sourceRanges, deny.protocols), traffic) {
-				shadowed = true
-				break
-			}
-		}
-		if !shadowed {
-			return true
-		}
-	}
-	return false
-}
-
-// unshadowedOpenIngressFirewalls returns the indexes of the rules that leave an
-// instance reachable from the internet: enabled INGRESS allow rules with an
-// all-address source that apply to the instance and are not fully shadowed by a
-// deny rule of equal or lower priority number.
-func unshadowedOpenIngressFirewalls(rules []firewallIngressRule, instanceNetworks, instanceTags, instanceServiceAccounts map[string]bool) []int {
-	denies := []firewallIngressRule{}
-	for _, r := range rules {
-		if r.allow || !ingressFromInternet(r.direction, r.disabled, r.sourceRanges) {
-			continue
-		}
-		if !r.appliesToInstance(instanceNetworks, instanceTags, instanceServiceAccounts) {
-			continue
-		}
-		denies = append(denies, r)
-	}
-
-	open := []int{}
-	for i, r := range rules {
-		if !firewallRuleOpenIngress(r.allow, r.direction, r.disabled, r.sourceRanges) {
-			continue
-		}
-		if !r.appliesToInstance(instanceNetworks, instanceTags, instanceServiceAccounts) {
-			continue
-		}
-		if ingressAllowSurvives(r, allowIngressTraffic(r.sourceRanges, r.protocols), denies) {
-			open = append(open, i)
-		}
-	}
-	return open
-}
-
 func anyStringSet(items []any) map[string]bool {
 	set := map[string]bool{}
 	for _, i := range items {
@@ -644,10 +193,319 @@ func anyStringSet(items []any) map[string]bool {
 	return set
 }
 
+// instanceEffectiveFirewalls calls Compute's getEffectiveFirewalls for one
+// network interface of an instance.
+func instanceEffectiveFirewalls(runtime *plugin.Runtime, projectId, zone, instance, nic string) (*compute.InstancesGetEffectiveFirewallsResponse, error) {
+	obj, err := NewResource(runtime, "gcp.project.computeService", map[string]*llx.RawData{
+		"projectId": llx.StringData(projectId),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return obj.(*mqlGcpProjectComputeService).effectiveFirewalls(zone, instance, nic)
+}
+
+// isReadRefusal reports whether a failed read means the data is out of reach
+// (refused, disabled, or not found) rather than a failure worth surfacing.
+func isReadRefusal(err error) bool {
+	return classifyRefusal(err) != nil || isSkippable(err)
+}
+
+// fallbackChainParts builds the firewall stack of a network interface from
+// the listings of the project that owns the interface's network: the host
+// project under Shared VPC. It reads the VPC firewall rules and the network
+// firewall policies; hierarchical policies are not readable this way and are
+// left out. A listing that is refused becomes an unknown policy, which leaves
+// the verdict unknown wherever its contents would decide it.
+func fallbackChainParts(runtime *plugin.Runtime, networkUrl, region string, t fwTarget) (fwChainParts, []fwRuleOrigin, error) {
+	var parts fwChainParts
+	var origins []fwRuleOrigin
+
+	networkProject, _, ok := parseNetworkURL(networkUrl)
+	if !ok {
+		parts.vpc = unknownFirewallPolicy()
+		parts.network = []fwEvalPolicy{unknownFirewallPolicy()}
+		return parts, nil, nil
+	}
+
+	obj, err := NewResource(runtime, "gcp.project.computeService", map[string]*llx.RawData{
+		"projectId": llx.StringData(networkProject),
+	})
+	if err != nil {
+		return parts, nil, err
+	}
+	svc := obj.(*mqlGcpProjectComputeService)
+
+	vpcRules, vpcOrigins, err := fallbackVpcRules(svc, t, 0)
+	switch {
+	case err == nil:
+		parts.vpc = fwEvalPolicy{rules: vpcRules}
+		origins = append(origins, vpcOrigins...)
+	case isReadRefusal(err):
+		log.Debug().Str("project", networkProject).Err(err).Msg("could not read VPC firewall rules for instance exposure")
+		parts.vpc = unknownFirewallPolicy()
+	default:
+		return parts, nil, err
+	}
+
+	policies := svc.GetFirewallPolicies()
+	if policies.Error != nil {
+		if !isReadRefusal(policies.Error) {
+			return parts, nil, policies.Error
+		}
+		parts.network = []fwEvalPolicy{unknownFirewallPolicy()}
+		return parts, origins, nil
+	}
+	var ranked []rankedPolicy
+	if svc.firewallPoliciesIncomplete {
+		ranked = append(ranked, rankedPolicy{policy: unknownFirewallPolicy()})
+	}
+	for _, p := range policies.Data {
+		policy, ok := p.(*mqlGcpProjectComputeServiceFirewallPolicy)
+		if !ok {
+			continue
+		}
+		// A regional policy is enforced only on instances in its region.
+		if !policyAppliesInRegion(policy.cacheRegionUrl, region) {
+			continue
+		}
+		associations := policy.GetAssociations()
+		if associations.Error != nil {
+			return parts, nil, associations.Error
+		}
+		// An unassociated policy enforces nothing.
+		associated, priority := policyAssociation(associations.Data, t.networkKey)
+		if !associated {
+			continue
+		}
+		rp := rankedPolicy{priority: priority, regional: policy.cacheRegionUrl != ""}
+		rules := policy.GetRules()
+		if rules.Error != nil {
+			if !isReadRefusal(rules.Error) {
+				return parts, nil, rules.Error
+			}
+			rp.policy = unknownFirewallPolicy()
+			ranked = append(ranked, rp)
+			continue
+		}
+		evalRules, ruleOrigins, ok := pairPolicyRules(policy.cacheRules, rules.Data, t, len(origins))
+		if !ok {
+			// The rule resources do not line up with the rules they were
+			// built from, so no rule can be tied to its origin. The policy's
+			// contents are unknown rather than guessed.
+			log.Debug().Str("project", networkProject).Msg("firewall policy rules do not match their resources, treating the policy as unknown")
+			rp.policy = unknownFirewallPolicy()
+			ranked = append(ranked, rp)
+			continue
+		}
+		origins = append(origins, ruleOrigins...)
+		rp.policy.rules = evalRules
+		ranked = append(ranked, rp)
+	}
+	parts.network = sortRankedPolicies(ranked)
+	return parts, origins, nil
+}
+
+// pairPolicyRules ties a firewall policy's API rules to the rule resources
+// rules() built from them, which map the non-nil API rules in order. It
+// returns the rules that apply to the target, with refs starting at base, and
+// false when the two lists differ in length: the position of a rule then says
+// nothing about which resource it is.
+func pairPolicyRules(apiRules []*compute.FirewallPolicyRule, resources []any, t fwTarget, base int) ([]fwEvalRule, []fwRuleOrigin, bool) {
+	nonNil := make([]*compute.FirewallPolicyRule, 0, len(apiRules))
+	for _, r := range apiRules {
+		if r != nil {
+			nonNil = append(nonNil, r)
+		}
+	}
+	if len(nonNil) != len(resources) {
+		return nil, nil, false
+	}
+	var evalRules []fwEvalRule
+	var origins []fwRuleOrigin
+	for i, r := range nonNil {
+		er, ok := policyEvalRule(r, t, true, base+len(origins))
+		if !ok {
+			continue
+		}
+		origins = append(origins, fwRuleOrigin{resource: resources[i]})
+		evalRules = append(evalRules, er)
+	}
+	return evalRules, origins, true
+}
+
+// firewallProject returns the project that owns a VPC firewall rule, read
+// from its network URL. When the URL cannot be parsed it falls back to the
+// instance's project, so the firewall resource never carries an empty
+// projectId.
+func firewallProject(networkUrl, instanceProject string) string {
+	if project, _, ok := parseNetworkURL(networkUrl); ok && project != "" {
+		return project
+	}
+	return instanceProject
+}
+
+// fallbackVpcRules reads the VPC firewall rules of the service's project that
+// apply to the target. Refs start at base.
+func fallbackVpcRules(svc *mqlGcpProjectComputeService, t fwTarget, base int) ([]fwEvalRule, []fwRuleOrigin, error) {
+	firewalls := svc.GetFirewalls()
+	if firewalls.Error != nil {
+		return nil, nil, firewalls.Error
+	}
+	var rules []fwEvalRule
+	var origins []fwRuleOrigin
+	for _, f := range firewalls.Data {
+		fw, ok := f.(*mqlGcpProjectComputeServiceFirewall)
+		if !ok {
+			continue
+		}
+		in, err := vpcFirewallInputFromResource(fw)
+		if err != nil {
+			return nil, nil, err
+		}
+		r, ok := vpcFirewallEvalRule(in, t, base+len(origins))
+		if !ok {
+			continue
+		}
+		origins = append(origins, fwRuleOrigin{resource: fw})
+		rules = append(rules, r)
+	}
+	return rules, origins, nil
+}
+
+// vpcFirewallInputFromResource reads a VPC firewall rule from its MQL resource.
+func vpcFirewallInputFromResource(fw *mqlGcpProjectComputeServiceFirewall) (vpcFirewallInput, error) {
+	in := vpcFirewallInput{network: fw.cacheNetworkUrl}
+	if v := fw.GetDirection(); v.Error != nil {
+		return in, v.Error
+	} else {
+		in.direction = v.Data
+	}
+	if v := fw.GetDisabled(); v.Error != nil {
+		return in, v.Error
+	} else {
+		in.disabled = v.Data
+	}
+	if v := fw.GetPriority(); v.Error != nil {
+		return in, v.Error
+	} else {
+		in.priority = v.Data
+	}
+	if v := fw.GetSourceRanges(); v.Error != nil {
+		return in, v.Error
+	} else {
+		in.sources = anyStrings(v.Data)
+	}
+	if v := fw.GetDestinationRanges(); v.Error != nil {
+		return in, v.Error
+	} else {
+		in.destinationRanges = anyStrings(v.Data)
+	}
+	if v := fw.GetTargetTags(); v.Error != nil {
+		return in, v.Error
+	} else {
+		in.targetTags = v.Data
+	}
+	if v := fw.GetTargetServiceAccounts(); v.Error != nil {
+		return in, v.Error
+	} else {
+		in.targetServiceAccounts = v.Data
+	}
+	allowed := fw.GetAllowed()
+	if allowed.Error != nil {
+		return in, allowed.Error
+	}
+	// A rule carries either allow entries or deny entries, never both.
+	in.allow = len(allowed.Data) > 0
+	entries := allowed.Data
+	if !in.allow {
+		denied := fw.GetDenied()
+		if denied.Error != nil {
+			return in, denied.Error
+		}
+		entries = denied.Data
+	}
+	in.layer4 = layer4DictEntries(entries)
+	return in, nil
+}
+
+// layer4DictEntries reads a VPC firewall rule's allowed or denied dicts
+// ({ipProtocol, ports}) one entry at a time. An entry that is not a dict, or
+// whose ports cannot be read, becomes an entry with an unreadable port, which
+// layer4FromEntries widens on an allow and drops on a deny.
+func layer4DictEntries(list []any) []protocolPort {
+	res := make([]protocolPort, 0, len(list))
+	for _, raw := range list {
+		d, ok := raw.(map[string]any)
+		if !ok {
+			res = append(res, protocolPort{protocol: "", ports: nil})
+			continue
+		}
+		e := protocolPort{}
+		e.protocol, _ = d["ipProtocol"].(string)
+		if ports, ok := d["ports"].([]any); ok {
+			for _, p := range ports {
+				s, ok := p.(string)
+				if !ok {
+					s = "unreadable"
+				}
+				e.ports = append(e.ports, s)
+			}
+		} else if d["ports"] != nil {
+			e.ports = []string{"unreadable"}
+		}
+		res = append(res, e)
+	}
+	return res
+}
+
+// anyStrings keeps the strings of a list.
+func anyStrings(list []any) []string {
+	out := make([]string, 0, len(list))
+	for _, v := range list {
+		if s, ok := v.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// networkEnforcementOrder reads the networkFirewallPolicyEnforcementOrder of
+// a network interface's network. It returns "" when the network cannot be
+// read, and the evaluation then tries both orders.
+func networkEnforcementOrder(runtime *plugin.Runtime, networkUrl string) string {
+	network, err := getNetworkByUrl(networkUrl, runtime)
+	if err != nil || network == nil {
+		log.Debug().Str("network", networkUrl).Err(err).Msg("could not read the network firewall policy enforcement order")
+		return ""
+	}
+	order := network.GetNetworkFirewallPolicyEnforcementOrder()
+	if order.Error != nil {
+		return ""
+	}
+	if order.Data == "" {
+		// Compute's default.
+		return "AFTER_CLASSIC_FIREWALL"
+	}
+	return order.Data
+}
+
+// fwOutcomeData turns an outcome into a bool, or null when it is unknown.
+func fwOutcomeData(o fwOutcome) *llx.RawData {
+	if !o.known {
+		return llx.NilData
+	}
+	return llx.BoolData(o.value)
+}
+
 func (g *mqlGcpProjectComputeServiceInstance) exposure() (*mqlGcpProjectComputeServiceInstanceExposure, error) {
 	id := g.GetId()
 	if id.Error != nil {
 		return nil, id.Error
+	}
+	name := g.GetName()
+	if name.Error != nil {
+		return nil, name.Error
 	}
 	hasPublicIp := g.GetHasPublicIp()
 	if hasPublicIp.Error != nil {
@@ -657,29 +515,16 @@ func (g *mqlGcpProjectComputeServiceInstance) exposure() (*mqlGcpProjectComputeS
 	if projectId.Error != nil {
 		return nil, projectId.Error
 	}
-
-	// Networks the instance is attached to.
-	nics := g.GetNics()
-	if nics.Error != nil {
-		return nil, nics.Error
-	}
-	instanceNetworks := map[string]bool{}
-	for _, n := range nics.Data {
-		nic, ok := n.(*mqlGcpProjectComputeServiceInstanceNetworkInterface)
-		if !ok {
-			continue
-		}
-		if nic.cacheNetworkUrl != "" {
-			instanceNetworks[networkNameFromUrl(nic.cacheNetworkUrl)] = true
-		}
+	zoneName, region := "", ""
+	if zone := g.GetZone(); zone.Error == nil && zone.Data != nil && zone.Data.Name.Error == nil {
+		zoneName = zone.Data.Name.Data
+		region = regionFromZoneName(zoneName)
 	}
 
 	tags := g.GetTags()
 	if tags.Error != nil {
 		return nil, tags.Error
 	}
-	instanceTags := anyStringSet(tags.Data)
-
 	serviceAccounts := g.GetServiceAccounts()
 	if serviceAccounts.Error != nil {
 		return nil, serviceAccounts.Error
@@ -698,114 +543,113 @@ func (g *mqlGcpProjectComputeServiceInstance) exposure() (*mqlGcpProjectComputeS
 			instanceServiceAccounts[email.Data] = true
 		}
 	}
+	instanceTags := anyStringSet(tags.Data)
 
-	svc, err := NewResource(g.MqlRuntime, "gcp.project.computeService", map[string]*llx.RawData{
-		"projectId": llx.StringData(projectId.Data),
-	})
-	if err != nil {
-		return nil, err
-	}
-	firewalls := svc.(*mqlGcpProjectComputeService).GetFirewalls()
-	if firewalls.Error != nil {
-		return nil, firewalls.Error
+	nics := g.GetNics()
+	if nics.Error != nil {
+		return nil, nics.Error
 	}
 
-	// Both the allow rules and the deny rules are collected, because a deny of
-	// equal or lower priority number silences an allow for the traffic the two
-	// share. Reading only the allow rules reports an instance behind a
-	// higher-precedence deny as reachable.
-	fws := []*mqlGcpProjectComputeServiceFirewall{}
-	rules := []firewallIngressRule{}
-	for _, f := range firewalls.Data {
-		fw, ok := f.(*mqlGcpProjectComputeServiceFirewall)
+	var allowOutcomes, reachOutcomes []fwOutcome
+	openFirewalls, openPolicyRules := []any{}, []any{}
+	seen := map[any]bool{}
+	for _, n := range nics.Data {
+		nic, ok := n.(*mqlGcpProjectComputeServiceInstanceNetworkInterface)
 		if !ok {
 			continue
 		}
-		direction := fw.GetDirection()
-		if direction.Error != nil {
-			return nil, direction.Error
+		nicName := nic.GetName()
+		if nicName.Error != nil {
+			return nil, nicName.Error
 		}
-		disabled := fw.GetDisabled()
-		if disabled.Error != nil {
-			return nil, disabled.Error
-		}
-		priority := fw.GetPriority()
-		if priority.Error != nil {
-			return nil, priority.Error
-		}
-		sourceRanges := fw.GetSourceRanges()
-		if sourceRanges.Error != nil {
-			return nil, sourceRanges.Error
-		}
-		allowed := fw.GetAllowed()
-		if allowed.Error != nil {
-			return nil, allowed.Error
-		}
-		allowedProtocols := fw.GetAllowedProtocols()
-		if allowedProtocols.Error != nil {
-			return nil, allowedProtocols.Error
-		}
-		deniedProtocols := fw.GetDeniedProtocols()
-		if deniedProtocols.Error != nil {
-			return nil, deniedProtocols.Error
-		}
-		targetTags := fw.GetTargetTags()
-		if targetTags.Error != nil {
-			return nil, targetTags.Error
-		}
-		targetServiceAccounts := fw.GetTargetServiceAccounts()
-		if targetServiceAccounts.Error != nil {
-			return nil, targetServiceAccounts.Error
+		t := fwTarget{
+			networkKey:      computeRefKey(nic.cacheNetworkUrl),
+			tags:            instanceTags,
+			serviceAccounts: instanceServiceAccounts,
 		}
 
-		// A rule carries either allow entries or deny entries, never both.
-		isAllow := len(allowed.Data) > 0
-		protocols := deniedProtocols.Data
-		if isAllow {
-			protocols = allowedProtocols.Data
+		var parts fwChainParts
+		var origins []fwRuleOrigin
+		fallback := false
+		resp, err := instanceEffectiveFirewalls(g.MqlRuntime, projectId.Data, zoneName, name.Data, nicName.Data)
+		if err == nil {
+			parts, origins = effectiveChainParts(resp, t, region)
+		} else {
+			// Without compute.instances.getEffectiveFirewalls, read what the
+			// network's project lists instead.
+			log.Debug().Str("instance", name.Data).Str("nic", nicName.Data).Err(err).
+				Msg("could not read effective firewalls, evaluating the network's firewall rules and policies")
+			parts, origins, err = fallbackChainParts(g.MqlRuntime, nic.cacheNetworkUrl, region, t)
+			if err != nil {
+				return nil, err
+			}
+			fallback = true
+		}
+		if len(parts.network) > 0 {
+			parts.enforcementOrder = networkEnforcementOrder(g.MqlRuntime, nic.cacheNetworkUrl)
 		}
 
-		fws = append(fws, fw)
-		rules = append(rules, firewallIngressRule{
-			priority:              priority.Data,
-			direction:             direction.Data,
-			disabled:              disabled.Data,
-			allow:                 isAllow,
-			network:               fw.cacheNetworkUrl,
-			sourceRanges:          sourceRanges.Data,
-			protocols:             protocols,
-			targetTags:            targetTags.Data,
-			targetServiceAccounts: targetServiceAccounts.Data,
-		})
+		hasV4, hasV6 := nic.externalAddressFamilies()
+		res := evaluateNicFirewalls(parts, hasV4, hasV6)
+		if fallback {
+			res.allowsIngress = fallbackOutcome(res.allowsIngress)
+			// An interface without an external address is not reachable,
+			// whatever the firewalls say.
+			if hasV4 || hasV6 {
+				res.reachable = fallbackOutcome(res.reachable)
+			}
+		}
+		allowOutcomes = append(allowOutcomes, res.allowsIngress)
+		reachOutcomes = append(reachOutcomes, res.reachable)
+
+		for _, ref := range res.refs {
+			o := origins[ref]
+			switch {
+			case o.resource != nil:
+				if seen[o.resource] {
+					continue
+				}
+				seen[o.resource] = true
+				if _, isFirewall := o.resource.(*mqlGcpProjectComputeServiceFirewall); isFirewall {
+					openFirewalls = append(openFirewalls, o.resource)
+				} else {
+					openPolicyRules = append(openPolicyRules, o.resource)
+				}
+			case o.firewall != nil:
+				fw, err := newMqlComputeFirewall(g.MqlRuntime, firewallProject(o.firewall.Network, projectId.Data), o.firewall)
+				if err != nil {
+					return nil, err
+				}
+				if !seen[fw] {
+					seen[fw] = true
+					openFirewalls = append(openFirewalls, fw)
+				}
+			case o.policyRule != nil:
+				rules, err := mqlFirewallPolicyRules(g.MqlRuntime, o.policyRuleIdPrefix, []*compute.FirewallPolicyRule{o.policyRule})
+				if err != nil {
+					return nil, err
+				}
+				for _, r := range rules {
+					if !seen[r] {
+						seen[r] = true
+						openPolicyRules = append(openPolicyRules, r)
+					}
+				}
+			}
+		}
 	}
 
-	openFirewalls := []any{}
-	for _, i := range unshadowedOpenIngressFirewalls(rules, instanceNetworks, instanceTags, instanceServiceAccounts) {
-		openFirewalls = append(openFirewalls, fws[i])
+	firewallAllowsIngress := combineOutcomes(allowOutcomes)
+	internetReachable := fwOutcome{known: true}
+	if hasPublicIp.Data {
+		internetReachable = combineOutcomes(reachOutcomes)
 	}
-
-	// Network firewall policies are the second, newer way a VPC admits traffic,
-	// and they are evaluated ahead of the legacy rules above. A VPC migrated to
-	// them can have no legacy rules at all, in which case reading only those
-	// reports internetReachable: false for a genuinely reachable instance.
-	instanceRegion := ""
-	if zone := g.GetZone(); zone.Error == nil && zone.Data != nil && zone.Data.Name.Error == nil {
-		instanceRegion = regionFromZoneName(zone.Data.Name.Data)
-	}
-	openPolicyRules, err := openIngressPolicyRulesForInstance(
-		svc.(*mqlGcpProjectComputeService), instanceRegion, instanceNetworks, instanceServiceAccounts)
-	if err != nil {
-		return nil, err
-	}
-
-	firewallAllowsIngress := len(openFirewalls) > 0 || len(openPolicyRules) > 0
-	internetReachable := hasPublicIp.Data && firewallAllowsIngress
 
 	res, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.instance.exposure", map[string]*llx.RawData{
 		"__id":                   llx.StringData("gcp.project.computeService.instance/" + id.Data + "/exposure"),
-		"internetReachable":      llx.BoolData(internetReachable),
+		"internetReachable":      fwOutcomeData(internetReachable),
 		"hasPublicIp":            llx.BoolData(hasPublicIp.Data),
-		"firewallAllowsIngress":  llx.BoolData(firewallAllowsIngress),
+		"firewallAllowsIngress":  fwOutcomeData(firewallAllowsIngress),
 		"openIngressFirewalls":   llx.ArrayData(openFirewalls, types.Resource("gcp.project.computeService.firewall")),
 		"openIngressPolicyRules": llx.ArrayData(openPolicyRules, types.Resource("gcp.project.computeService.firewallPolicy.rule")),
 	})

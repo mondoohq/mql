@@ -589,6 +589,41 @@ type mqlGcpProjectComputeServiceInternal struct {
 	// sharedVpcState caches the project's Shared VPC topology; see
 	// compute_shared_vpc.go.
 	sharedVpcState sharedVpcState
+	// firewallPoliciesIncomplete is set when firewallPolicies() left out
+	// policies it was refused or could not reach, so a reader that needs every
+	// policy (instance exposure) knows the list is partial.
+	firewallPoliciesIncomplete bool
+	// computeRest is the Compute REST client built once for the project and
+	// reused by every instance's effective-firewall read; see
+	// effectiveFirewalls.
+	computeRestOnce sync.Once
+	computeRest     *compute.Service
+	computeRestErr  error
+}
+
+// effectiveFirewalls calls Compute's getEffectiveFirewalls for one network
+// interface of an instance in this project. The REST client is built on first
+// use and reused for every later call. It uses the same read-only scope set as
+// the instance listing, so the connection's cached HTTP client is shared too.
+//
+// The client is created and called in this one function so the permission
+// extractor ties the call to the compute service.
+func (g *mqlGcpProjectComputeService) effectiveFirewalls(zone, instance, nic string) (*compute.InstancesGetEffectiveFirewallsResponse, error) {
+	g.computeRestOnce.Do(func() {
+		conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
+		client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope, compute.ComputeReadonlyScope)
+		if err != nil {
+			g.computeRestErr = err
+			return
+		}
+		computeSvc, err := compute.NewService(context.Background(), option.WithHTTPClient(client))
+		g.computeRest, g.computeRestErr = computeSvc, err
+	})
+	if g.computeRestErr != nil {
+		return nil, g.computeRestErr
+	}
+	computeSvc := g.computeRest
+	return computeSvc.Instances.GetEffectiveFirewalls(g.ProjectId.Data, zone, instance, nic).Context(context.Background()).Do()
 }
 
 // machineTypeByZoneAndName resolves a machine type from the project's
@@ -1564,8 +1599,17 @@ func (g *mqlGcpProjectComputeServiceFirewall) id() (string, error) {
 	if g.Id.Error != nil {
 		return "", g.Id.Error
 	}
-	id := g.Id.Data
-	return "gcloud.compute.firewall/" + id, nil
+	if g.ProjectId.Error != nil {
+		return "", g.ProjectId.Error
+	}
+	return firewallResourceId(g.ProjectId.Data, g.Id.Data), nil
+}
+
+// firewallResourceId is the cache key of a VPC firewall rule. It carries the
+// project so firewalls read from different projects (a Shared VPC host and its
+// service projects) never share a key.
+func firewallResourceId(projectId, id string) string {
+	return "gcloud.compute.firewall/" + projectId + "/" + id
 }
 
 func initGcpProjectComputeServiceFirewall(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -1653,70 +1697,15 @@ func (g *mqlGcpProjectComputeService) firewalls() ([]any, error) {
 		return nil, err
 	}
 
-	type mqlFirewall struct {
-		IpProtocol string   `json:"ipProtocol"`
-		Ports      []string `json:"ports"`
-	}
-
 	res := []any{}
 	req := computeSvc.Firewalls.List(projectId)
 	if err := req.Pages(ctx, func(page *compute.FirewallList) error {
 		for _, firewall := range page.Items {
-			allowed := make([]mqlFirewall, 0, len(firewall.Allowed))
-			for _, a := range firewall.Allowed {
-				allowed = append(allowed, mqlFirewall{IpProtocol: a.IPProtocol, Ports: a.Ports})
-			}
-			allowedDict, err := convert.JsonToDictSlice(allowed)
+			mqlFw, err := newMqlComputeFirewall(g.MqlRuntime, projectId, firewall)
 			if err != nil {
 				return err
 			}
-
-			denied := make([]mqlFirewall, 0, len(firewall.Denied))
-			for _, d := range firewall.Denied {
-				denied = append(denied, mqlFirewall{IpProtocol: d.IPProtocol, Ports: d.Ports})
-			}
-			deniedDict, err := convert.JsonToDictSlice(denied)
-			if err != nil {
-				return err
-			}
-			firewallLogConfigDict, err := convert.JsonToDict(firewall.LogConfig)
-			if err != nil {
-				return err
-			}
-			var firewallLogConfigMetadata string
-			if firewall.LogConfig != nil {
-				firewallLogConfigMetadata = firewall.LogConfig.Metadata
-			}
-
-			mqlFirewall, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.firewall", map[string]*llx.RawData{
-				"id":                    llx.StringData(strconv.FormatUint(firewall.Id, 10)),
-				"projectId":             llx.StringData(projectId),
-				"name":                  llx.StringData(firewall.Name),
-				"description":           llx.StringData(firewall.Description),
-				"priority":              llx.IntData(firewall.Priority),
-				"disabled":              llx.BoolData(firewall.Disabled),
-				"direction":             llx.StringData(firewall.Direction),
-				"sourceRanges":          llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceRanges), types.String),
-				"sourceServiceAccounts": llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceServiceAccounts), types.String),
-				"sourceTags":            llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceTags), types.String),
-				"destinationRanges":     llx.ArrayData(convert.SliceAnyToInterface(firewall.DestinationRanges), types.String),
-				"targetServiceAccounts": llx.ArrayData(convert.SliceAnyToInterface(firewall.TargetServiceAccounts), types.String),
-				"created":               llx.TimeDataPtr(parseTime(firewall.CreationTimestamp)),
-				"allowed":               llx.ArrayData(allowedDict, types.Dict),
-				"denied":                llx.ArrayData(deniedDict, types.Dict),
-				"allowedProtocols":      llx.MapData(firewallAllowedProtocolPorts(firewall.Allowed), types.Array(types.String)),
-				"deniedProtocols":       llx.MapData(firewallDeniedProtocolPorts(firewall.Denied), types.Array(types.String)),
-				"targetTags":            llx.ArrayData(convert.SliceAnyToInterface(firewall.TargetTags), types.String),
-				"loggingEnabled":        llx.BoolData(firewall.LogConfig != nil && firewall.LogConfig.Enable),
-				"logConfig":             llx.DictData(firewallLogConfigDict),
-				"logConfigMetadata":     llx.StringData(firewallLogConfigMetadata),
-			})
-			if err != nil {
-				return err
-			}
-			mqlFw := mqlFirewall.(*mqlGcpProjectComputeServiceFirewall)
-			mqlFw.cacheNetworkUrl = firewall.Network
-			res = append(res, mqlFirewall)
+			res = append(res, mqlFw)
 		}
 		return nil
 	}); err != nil {
@@ -1724,6 +1713,71 @@ func (g *mqlGcpProjectComputeService) firewalls() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// newMqlComputeFirewall maps a VPC firewall rule onto its MQL resource. The
+// project is the one that owns the rule, which is the project of its network.
+func newMqlComputeFirewall(runtime *plugin.Runtime, projectId string, firewall *compute.Firewall) (*mqlGcpProjectComputeServiceFirewall, error) {
+	type mqlFirewall struct {
+		IpProtocol string   `json:"ipProtocol"`
+		Ports      []string `json:"ports"`
+	}
+
+	allowed := make([]mqlFirewall, 0, len(firewall.Allowed))
+	for _, a := range firewall.Allowed {
+		allowed = append(allowed, mqlFirewall{IpProtocol: a.IPProtocol, Ports: a.Ports})
+	}
+	allowedDict, err := convert.JsonToDictSlice(allowed)
+	if err != nil {
+		return nil, err
+	}
+
+	denied := make([]mqlFirewall, 0, len(firewall.Denied))
+	for _, d := range firewall.Denied {
+		denied = append(denied, mqlFirewall{IpProtocol: d.IPProtocol, Ports: d.Ports})
+	}
+	deniedDict, err := convert.JsonToDictSlice(denied)
+	if err != nil {
+		return nil, err
+	}
+	firewallLogConfigDict, err := convert.JsonToDict(firewall.LogConfig)
+	if err != nil {
+		return nil, err
+	}
+	var firewallLogConfigMetadata string
+	if firewall.LogConfig != nil {
+		firewallLogConfigMetadata = firewall.LogConfig.Metadata
+	}
+
+	created, err := CreateResource(runtime, "gcp.project.computeService.firewall", map[string]*llx.RawData{
+		"id":                    llx.StringData(strconv.FormatUint(firewall.Id, 10)),
+		"projectId":             llx.StringData(projectId),
+		"name":                  llx.StringData(firewall.Name),
+		"description":           llx.StringData(firewall.Description),
+		"priority":              llx.IntData(firewall.Priority),
+		"disabled":              llx.BoolData(firewall.Disabled),
+		"direction":             llx.StringData(firewall.Direction),
+		"sourceRanges":          llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceRanges), types.String),
+		"sourceServiceAccounts": llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceServiceAccounts), types.String),
+		"sourceTags":            llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceTags), types.String),
+		"destinationRanges":     llx.ArrayData(convert.SliceAnyToInterface(firewall.DestinationRanges), types.String),
+		"targetServiceAccounts": llx.ArrayData(convert.SliceAnyToInterface(firewall.TargetServiceAccounts), types.String),
+		"created":               llx.TimeDataPtr(parseTime(firewall.CreationTimestamp)),
+		"allowed":               llx.ArrayData(allowedDict, types.Dict),
+		"denied":                llx.ArrayData(deniedDict, types.Dict),
+		"allowedProtocols":      llx.MapData(firewallAllowedProtocolPorts(firewall.Allowed), types.Array(types.String)),
+		"deniedProtocols":       llx.MapData(firewallDeniedProtocolPorts(firewall.Denied), types.Array(types.String)),
+		"targetTags":            llx.ArrayData(convert.SliceAnyToInterface(firewall.TargetTags), types.String),
+		"loggingEnabled":        llx.BoolData(firewall.LogConfig != nil && firewall.LogConfig.Enable),
+		"logConfig":             llx.DictData(firewallLogConfigDict),
+		"logConfigMetadata":     llx.StringData(firewallLogConfigMetadata),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlFw := created.(*mqlGcpProjectComputeServiceFirewall)
+	mqlFw.cacheNetworkUrl = firewall.Network
+	return mqlFw, nil
 }
 
 func (g *mqlGcpProjectComputeServiceSnapshot) id() (string, error) {
@@ -4333,11 +4387,7 @@ func (g *mqlGcpProjectComputeServiceInstance) hasPublicIp() (bool, error) {
 		if !ok {
 			continue
 		}
-		accessConfigs := nic.GetAccessConfigs()
-		if accessConfigs.Error != nil {
-			return false, accessConfigs.Error
-		}
-		if len(accessConfigs.Data) > 0 {
+		if v4, v6 := nic.externalAddressFamilies(); v4 || v6 {
 			return true, nil
 		}
 	}
