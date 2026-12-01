@@ -103,8 +103,11 @@ type AssetExplorer struct {
 	recording     llx.Recording
 	features      []byte
 	runtimeLabels map[string]string
-	rootAssets    []*inventory.Asset // original root assets, for prepareAsset
-	errors        []*AssetWithError
+	// discoveredCategory is the category discovered assets get; see
+	// discoveredAssetCategory.
+	discoveredCategory inventory.AssetCategory
+	rootAssets         []*inventory.Asset // original root assets, for prepareAsset
+	errors             []*AssetWithError
 }
 
 // NewAssetExplorer creates an AssetExplorer, connects to the root asset(s) in
@@ -128,6 +131,7 @@ func NewAssetExplorer(ctx context.Context, cfg AssetExplorerConfig) (*AssetExplo
 		cfg.Inventory.Spec.Assets[0].Category == inventory.AssetCategory_CATEGORY_CICD {
 		runtimeLabels = runtimeEnv.Labels()
 	}
+	discoveredCategory := discoveredAssetCategory(runtimeEnv, cfg.Inventory.Spec.Assets[0].Category)
 
 	e := &AssetExplorer{
 		upstream:  cfg.Upstream,
@@ -136,9 +140,10 @@ func NewAssetExplorer(ctx context.Context, cfg AssetExplorerConfig) (*AssetExplo
 		// ones) into every asset connection, unioned with the local
 		// cli/config.Features global. Without this, connection-level features
 		// present only on the context never reach the provider.
-		features:        []byte(mql.GetFeatures(ctx)),
-		runtimeLabels:   runtimeLabels,
-		seenPlatformIDs: make(map[string]struct{}),
+		features:           []byte(mql.GetFeatures(ctx)),
+		runtimeLabels:      runtimeLabels,
+		discoveredCategory: discoveredCategory,
+		seenPlatformIDs:    make(map[string]struct{}),
 	}
 
 	for _, rootAsset := range invAssets {
@@ -163,7 +168,7 @@ func NewAssetExplorer(ctx context.Context, cfg AssetExplorerConfig) (*AssetExplo
 		}
 
 		if len(resolvedRootAsset.PlatformIds) > 0 {
-			prepareAsset(resolvedRootAsset, resolvedRootAsset, runtimeLabels)
+			prepareAsset(resolvedRootAsset, resolvedRootAsset, runtimeLabels, resolvedRootAsset.Category)
 		}
 
 		e.allAssets = append(e.allAssets, tracked)
@@ -287,7 +292,7 @@ func (e *AssetExplorer) Connect(asset *TrackedAsset) (*TrackedAsset, error) {
 	// an already-connected asset, handle subset/superset logic.
 	if len(asset.Asset.PlatformIds) > 0 {
 		rootAsset := e.findRootAsset(asset)
-		prepareAsset(asset.Asset, rootAsset, e.runtimeLabels)
+		prepareAsset(asset.Asset, rootAsset, e.runtimeLabels, e.discoveredCategory)
 		var duplicate bool
 		duplicate, evicted = e.dedup(asset)
 		if duplicate {
