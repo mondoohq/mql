@@ -151,5 +151,5 @@ The provider is verified against Vault 2.2.2, Vault 1.15.6 and OpenBao 2.7.3, wi
 - **`unavailable: ... 503 Vault is sealed`**: the server is sealed. `vault.sealed` and the seal-status fields still answer; everything else needs an unsealed server.
 - **`redirected to ..., connect to the active node`**: the address reached a standby node. Scan the active node or an address that load-balances to it.
 - **`unauthenticated`** when connecting: the token is missing, expired or revoked.
-- **A scan of a PKI mount is slow**: reading a stored certificate costs one request per certificate, as soon as a query reads `certificate`, `revoked` or `issuer`. The serial numbers alone cost one request per mount.
+- **A scan of a PKI mount is slow**: Vault returns stored certificates one per request. As soon as a query reads `certificate`, `revoked` or `issuer` of one certificate, the provider reads every certificate of that mount, eight requests at a time. The serial numbers alone cost one request per mount.
 - **A certificate is missing from `vault.pki.certificates`**: it was issued through a role with `no_store`, which leaves nothing in storage.

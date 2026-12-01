@@ -5,8 +5,11 @@ package resources
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -182,4 +185,46 @@ func TestPkiSubResourcesNotStandalone(t *testing.T) {
 	assert.ErrorContains(t, err, "vault.pki.issuer cannot be created on its own")
 	_, err = issuer.caChain()
 	assert.ErrorContains(t, err, "vault.pki.issuer cannot be created on its own")
+}
+
+// Synthetic: the batch read of certificate records. Every serial is fetched
+// once, no more than the bound run at a time, and a failure stays with its
+// serial.
+func TestFetchAll(t *testing.T) {
+	serials := make([]string, 50)
+	for i := range serials {
+		serials[i] = fmt.Sprintf("%02x", i)
+	}
+
+	var inFlight, peak, calls atomic.Int64
+	res := fetchAll(serials, 4, func(serial string) (*connection.PKICertificate, error) {
+		calls.Add(1)
+		n := inFlight.Add(1)
+		for {
+			p := peak.Load()
+			if n <= p || peak.CompareAndSwap(p, n) {
+				break
+			}
+		}
+		time.Sleep(time.Millisecond)
+		inFlight.Add(-1)
+		if serial == "07" {
+			return nil, errors.New("503 Vault is sealed")
+		}
+		return &connection.PKICertificate{SerialNumber: serial}, nil
+	})
+
+	assert.Equal(t, int64(len(serials)), calls.Load(), "each serial is fetched once")
+	assert.LessOrEqual(t, peak.Load(), int64(4), "no more than the bound run at a time")
+	assert.Greater(t, peak.Load(), int64(1), "requests run in parallel")
+	require.Len(t, res, len(serials))
+	assert.EqualError(t, res["07"].err, "503 Vault is sealed")
+	assert.Nil(t, res["07"].rec)
+	assert.Equal(t, "08", res["08"].rec.SerialNumber)
+	assert.NoError(t, res["08"].err)
+
+	assert.Empty(t, fetchAll(nil, 4, func(string) (*connection.PKICertificate, error) {
+		t.Fatal("no serial, no request")
+		return nil, nil
+	}))
 }

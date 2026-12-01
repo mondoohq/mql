@@ -270,7 +270,7 @@ vault.pki.issuer @defaults("name id") {
   // as for an imported root that only completes a chain.
   keyId string
   // Whether this is the default issuer of the engine
-  isDefault bool
+  isDefault() bool
   // Operations the issuer may be used for
   //
   // Any of read-only, issuing-certificates, crl-signing and ocsp-signing.

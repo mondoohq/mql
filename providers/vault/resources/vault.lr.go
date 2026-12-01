@@ -1942,7 +1942,9 @@ func (c *mqlVaultPkiIssuer) GetKeyId() *plugin.TValue[string] {
 }
 
 func (c *mqlVaultPkiIssuer) GetIsDefault() *plugin.TValue[bool] {
-	return &c.IsDefault
+	return plugin.GetOrCompute[bool](&c.IsDefault, func() (bool, error) {
+		return c.isDefault()
+	})
 }
 
 func (c *mqlVaultPkiIssuer) GetUsage() *plugin.TValue[[]any] {

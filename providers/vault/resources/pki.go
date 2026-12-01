@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"go.mondoo.com/mql/llx"
@@ -23,6 +24,64 @@ type mqlVaultPkiInternal struct {
 	urls          once[*connection.PKIURLs]
 	issuersConfig once[*connection.PKIIssuersConfig]
 	autoTidy      once[*connection.PKIAutoTidy]
+
+	// The records of the stored certificates. Vault has no endpoint that
+	// returns them in bulk, so the first certificate field read in the engine
+	// fetches every record of the list at once, a few requests in parallel.
+	certMu      sync.Mutex
+	certSerials []string
+	certRecords map[string]certResult
+}
+
+// certFetchWorkers bounds the parallel requests for certificate records.
+const certFetchWorkers = 8
+
+type certResult struct {
+	rec *connection.PKICertificate
+	err error
+}
+
+// fetchAll calls fetch for every serial, at most workers at a time, and
+// returns each result by serial. One failure does not stop the others.
+func fetchAll(serials []string, workers int, fetch func(string) (*connection.PKICertificate, error)) map[string]certResult {
+	res := make(map[string]certResult, len(serials))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, max(workers, 1))
+	for _, serial := range serials {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			rec, err := fetch(serial)
+			mu.Lock()
+			res[serial] = certResult{rec: rec, err: err}
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	return res
+}
+
+// prefetchedCertificate returns the record of a stored certificate from the
+// engine's batch, fetching the batch on the first call. ok is false when
+// the batch has no successful record for the serial, and the caller reads it
+// on its own, which retries a failed request.
+func (r *mqlVaultPki) prefetchedCertificate(serial string) (*connection.PKICertificate, bool) {
+	r.certMu.Lock()
+	defer r.certMu.Unlock()
+	if r.certRecords == nil && len(r.certSerials) > 0 {
+		client := vaultClient(r.MqlRuntime)
+		r.certRecords = fetchAll(r.certSerials, certFetchWorkers, func(serial string) (*connection.PKICertificate, error) {
+			return client.PKICertificate(context.Background(), r.Path.Data, serial)
+		})
+	}
+	res, ok := r.certRecords[serial]
+	if !ok || res.err != nil {
+		return nil, false
+	}
+	return res.rec, true
 }
 
 // pkiID builds the cache id of a PKI engine or of an object below it. The
@@ -244,11 +303,6 @@ func (r *mqlVaultPki) issuers() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	conf, err := r.defaultIssuerConfig()
-	if err != nil {
-		return nil, err
-	}
-
 	res := make([]any, 0, len(ids))
 	for _, id := range ids {
 		rec, err := client.PKIIssuer(ctx, r.Path.Data, id)
@@ -260,7 +314,6 @@ func (r *mqlVaultPki) issuers() ([]any, error) {
 			"id":                           llx.StringData(rec.ID),
 			"name":                         llx.StringData(rec.Name),
 			"keyId":                        llx.StringData(rec.KeyID),
-			"isDefault":                    llx.BoolData(rec.ID == conf.Default),
 			"usage":                        llx.ArrayData(stringList(splitUsage(rec.Usage)), types.String),
 			"leafNotAfterBehavior":         llx.StringData(rec.LeafNotAfterBehavior),
 			"revocationSignatureAlgorithm": llx.StringData(rec.RevocationSignatureAlgorithm),
@@ -279,6 +332,24 @@ func (r *mqlVaultPki) issuers() ([]any, error) {
 		res = append(res, mqlIssuer)
 	}
 	return res, nil
+}
+
+// isDefault reads the default of the engine on its own, so a token that may
+// list the issuers but not read config/issuers still gets the issuers, and
+// only this field reports the refusal.
+func (r *mqlVaultPkiIssuer) isDefault() (bool, error) {
+	if r.mount == "" {
+		return false, errNotStandalone("vault.pki.issuer", "issuers")
+	}
+	pki, err := newPki(r.MqlRuntime, r.mount)
+	if err != nil {
+		return false, err
+	}
+	conf, err := pki.defaultIssuerConfig()
+	if err != nil {
+		return false, err
+	}
+	return r.Id.Data == conf.Default, nil
 }
 
 // splitUsage splits the comma-separated usage list of an issuer.
@@ -487,6 +558,10 @@ func (r *mqlVaultPki) certificates() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	r.certMu.Lock()
+	r.certSerials, r.certRecords = serials, nil
+	r.certMu.Unlock()
+
 	res := make([]any, 0, len(serials))
 	for _, serial := range serials {
 		cert, err := CreateResource(r.MqlRuntime, ResourceVaultPkiCertificate, map[string]*llx.RawData{
@@ -508,9 +583,17 @@ func (r *mqlVaultPkiCertificate) pki() (*mqlVaultPki, error) {
 }
 
 // fetch reads the stored certificate. The list of an engine only has serial
-// numbers, so the record is read when the first field needs it.
+// numbers, so the record is read when the first field needs it, together
+// with the records of the other certificates of the engine.
 func (r *mqlVaultPkiCertificate) fetch() (*connection.PKICertificate, error) {
 	return r.record.get(func() (*connection.PKICertificate, error) {
+		if r.mount != "" {
+			if pki, err := newPki(r.MqlRuntime, r.mount); err == nil {
+				if rec, ok := pki.prefetchedCertificate(r.SerialNumber.Data); ok {
+					return rec, nil
+				}
+			}
+		}
 		return vaultClient(r.MqlRuntime).PKICertificate(context.Background(), r.mount, r.SerialNumber.Data)
 	})
 }
