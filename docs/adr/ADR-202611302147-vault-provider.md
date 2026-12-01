@@ -90,8 +90,12 @@ root and an issuing CA, one role, five certificates):
    checks that can be decided from this data (sealed, audit device present,
    issuer and leaf key sizes and signature algorithms, role limits, expiry,
    CRL and OCSP settings). They go to the content repository in their own change.
-10. **Maturity `experimental`** until the provider has been verified against a
-    second Vault version and against OpenBao.
+10. **Maturity `preview`.** The provider was to stay `experimental` until it
+    had been verified against a second Vault version and against OpenBao.
+    Both were done before the first release, on container test beds with a
+    token that carries only the README's policy: Vault 2.2.2, Vault 1.15.6
+    and OpenBao 2.7.3. Namespaces, replication and performance standbys of
+    Vault Enterprise are not verified yet.
 
 ### Implementation
 

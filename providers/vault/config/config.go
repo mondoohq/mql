@@ -23,7 +23,9 @@ var Config = plugin.Provider{
 		// Certificates are handed to the shared certificate resources.
 		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
 	},
-	Maturity:        resources.MaturityExperimental,
+	// Preview: verified against Vault 2.2.2 and 1.15.6 and OpenBao 2.7.3
+	// (ADR-202611302147, decision 10).
+	Maturity:        resources.MaturityPreview,
 	ConnectionTypes: []string{provider.DefaultConnectionType},
 	Platforms:       connection.Platforms,
 	Connectors: []plugin.Connector{
