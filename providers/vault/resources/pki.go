@@ -208,6 +208,35 @@ type mqlVaultPkiIssuerInternal struct {
 	record *connection.PKIIssuer
 }
 
+// The issuers, roles and certificates of an engine are only reachable through
+// the lists of vault.pki: the mount and the API record they read from are set
+// there. Built on its own, one would answer every field with an error or, for
+// an issuer, dereference a nil record, so the init refuses it.
+func initVaultPkiIssuer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return nil, nil, errNotStandalone("vault.pki.issuer", "issuers")
+}
+
+func initVaultPkiRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return nil, nil, errNotStandalone("vault.pki.role", "roles")
+}
+
+func initVaultPkiCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return nil, nil, errNotStandalone("vault.pki.certificate", "certificates")
+}
+
+func errNotStandalone(resource, field string) error {
+	return fmt.Errorf("%s cannot be created on its own, use vault.pkiEngines { %s }", resource, field)
+}
+
+// issuerRecord is the API record of an issuer, an error for an issuer that
+// was not built from the list of its engine.
+func (r *mqlVaultPkiIssuer) issuerRecord() (*connection.PKIIssuer, error) {
+	if r.record == nil {
+		return nil, errNotStandalone("vault.pki.issuer", "issuers")
+	}
+	return r.record, nil
+}
+
 func (r *mqlVaultPki) issuers() ([]any, error) {
 	ctx := context.Background()
 	client := vaultClient(r.MqlRuntime)
@@ -303,7 +332,11 @@ func (r *mqlVaultPkiIssuer) pki() (*mqlVaultPki, error) {
 }
 
 func (r *mqlVaultPkiIssuer) certificate() (plugin.Resource, error) {
-	certs, err := certificateResources(r.MqlRuntime, r.record.Certificate)
+	rec, err := r.issuerRecord()
+	if err != nil {
+		return nil, err
+	}
+	certs, err := certificateResources(r.MqlRuntime, rec.Certificate)
 	if err != nil {
 		return nil, err
 	}
@@ -315,7 +348,11 @@ func (r *mqlVaultPkiIssuer) certificate() (plugin.Resource, error) {
 }
 
 func (r *mqlVaultPkiIssuer) caChain() ([]any, error) {
-	return certificateResources(r.MqlRuntime, strings.Join(r.record.CAChain, "\n"))
+	rec, err := r.issuerRecord()
+	if err != nil {
+		return nil, err
+	}
+	return certificateResources(r.MqlRuntime, strings.Join(rec.CAChain, "\n"))
 }
 
 // certificateResources parses PEM certificates into the certificate
@@ -548,6 +585,9 @@ func (r *mqlVaultPkiCertificate) issuer() (*mqlVaultPkiIssuer, error) {
 
 	candidates := make([]issuerCandidate, 0, len(issuers))
 	for _, issuer := range issuers {
+		if issuer.record == nil {
+			continue
+		}
 		candidates = append(candidates, issuerCandidate{id: issuer.Id.Data, pem: issuer.record.Certificate})
 	}
 	id := signingIssuerID(rec, candidates)

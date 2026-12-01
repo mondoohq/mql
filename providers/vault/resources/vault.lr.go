@@ -56,15 +56,15 @@ func init() {
 			Create: createVaultPki,
 		},
 		"vault.pki.issuer": {
-			// to override args, implement: initVaultPkiIssuer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initVaultPkiIssuer,
 			Create: createVaultPkiIssuer,
 		},
 		"vault.pki.role": {
-			// to override args, implement: initVaultPkiRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initVaultPkiRole,
 			Create: createVaultPkiRole,
 		},
 		"vault.pki.certificate": {
-			// to override args, implement: initVaultPkiCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initVaultPkiCertificate,
 			Create: createVaultPkiCertificate,
 		},
 	}

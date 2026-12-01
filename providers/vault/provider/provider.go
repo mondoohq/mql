@@ -136,7 +136,8 @@ func (s *Service) connect(req *plugin.ConnectReq, callback plugin.ProviderCallba
 }
 
 // detect describes the asset. A cluster is identified by the cluster id Vault
-// reports, so two addresses of one cluster are one asset.
+// reports, so two addresses of one cluster are one asset, and by its address,
+// so a sealed scan lands on the same asset. A namespace is an asset of its own.
 func detect(asset *inventory.Asset, conn *connection.VaultConnection) {
 	key := conn.ClusterKey()
 	health := conn.Health()
@@ -147,11 +148,14 @@ func detect(asset *inventory.Asset, conn *connection.VaultConnection) {
 		if health.ClusterName != "" {
 			asset.Name = "Vault " + health.ClusterName
 		}
+		if ns := conn.Client().Namespace(); ns != "" {
+			asset.Name += " (" + ns + ")"
+		}
 	}
 	// `asset.version` is the cross-provider way to ask for a version, and
 	// every root carries `asset` (ADR 031).
 	asset.Platform = connection.NewVaultPlatform(key, health.Version)
-	asset.PlatformIds = []string{connection.NewVaultClusterIdentifier(key)}
+	asset.PlatformIds = conn.PlatformIDs()
 }
 
 func (s *Service) MockConnect(req *plugin.ConnectReq, callback plugin.ProviderCallback) (*plugin.ConnectRes, error) {

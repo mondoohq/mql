@@ -25,13 +25,17 @@ const (
 
 // Environment variables, the ones the Vault CLI reads.
 const (
-	EnvAddress   = "VAULT_ADDR"
-	EnvToken     = "VAULT_TOKEN"
-	EnvNamespace = "VAULT_NAMESPACE"
-	EnvCACert    = "VAULT_CACERT"
+	EnvAddress    = "VAULT_ADDR"
+	EnvToken      = "VAULT_TOKEN"
+	EnvNamespace  = "VAULT_NAMESPACE"
+	EnvCACert     = "VAULT_CACERT"
+	EnvSkipVerify = "VAULT_SKIP_VERIFY"
 )
 
-const platformIDVaultCluster = "//platformid.api.mondoo.app/runtime/vault/cluster/"
+const (
+	platformIDVaultCluster = "//platformid.api.mondoo.app/runtime/vault/cluster/"
+	platformIDVaultAddress = "//platformid.api.mondoo.app/runtime/vault/address/"
+)
 
 // NewVaultPlatform returns the platform for a Vault cluster asset.
 func NewVaultPlatform(clusterKey, version string) *inventory.Platform {
@@ -46,7 +50,23 @@ func NewVaultPlatform(clusterKey, version string) *inventory.Platform {
 	}
 }
 
-// NewVaultClusterIdentifier returns the platform id of a Vault cluster.
-func NewVaultClusterIdentifier(clusterKey string) string {
-	return platformIDVaultCluster + clusterKey
+// VaultPlatformIDs returns the platform ids of a Vault asset.
+//
+// The address id is always there. A sealed server reports no cluster id, so
+// it is what keeps a sealed scan on the same asset as the scans made while
+// the cluster was unsealed. The cluster id, when known, puts two addresses of
+// one cluster on one asset.
+//
+// A namespace reads its own mounts, auth methods and policies, so it is a
+// separate asset: both ids carry it.
+func VaultPlatformIDs(clusterID, host, namespace string) []string {
+	suffix := ""
+	if namespace != "" {
+		suffix = "/namespace/" + namespace
+	}
+	ids := []string{}
+	if clusterID != "" {
+		ids = append(ids, platformIDVaultCluster+clusterID+suffix)
+	}
+	return append(ids, platformIDVaultAddress+host+suffix)
 }

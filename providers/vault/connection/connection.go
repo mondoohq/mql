@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -102,6 +103,16 @@ func clientOptions(conf *inventory.Config) (ClientOptions, error) {
 		Insecure: conf.Insecure || conf.Options[OptionInsecure] == "true",
 		Token:    strings.TrimSpace(os.Getenv(EnvToken)),
 	}
+	// VAULT_SKIP_VERIFY is read as the Vault CLI reads it: any value
+	// strconv.ParseBool accepts, and an error for anything else, so a typo
+	// does not silently keep or drop verification.
+	if v := strings.TrimSpace(os.Getenv(EnvSkipVerify)); v != "" && !opts.Insecure {
+		skip, err := strconv.ParseBool(v)
+		if err != nil {
+			return opts, fmt.Errorf("cannot read %s=%q as a boolean", EnvSkipVerify, v)
+		}
+		opts.Insecure = skip
+	}
 	if opts.Address == "" {
 		return opts, errors.New("a Vault address is required, pass it as argument or set " + EnvAddress)
 	}
@@ -156,6 +167,15 @@ func (c *VaultConnection) ClusterKey() string {
 		return c.health.ClusterID
 	}
 	return c.client.base.Host
+}
+
+// PlatformIDs are the platform ids of the asset, see VaultPlatformIDs.
+func (c *VaultConnection) PlatformIDs() []string {
+	clusterID := ""
+	if c.health != nil {
+		clusterID = c.health.ClusterID
+	}
+	return VaultPlatformIDs(clusterID, c.client.base.Host, c.client.Namespace())
 }
 
 // SecretsEngines returns the mount table, fetched once per connection.

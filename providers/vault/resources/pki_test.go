@@ -155,3 +155,31 @@ func TestPkiID(t *testing.T) {
 	assert.NotEqual(t, pkiID("pki", "roles", "a"), pkiID("pki2", "roles", "a"))
 	assert.NotEqual(t, pkiID("pki", "issuer", "a"), pkiID("pki", "roles", "a"), "an issuer and a role of one name")
 }
+
+// Synthetic: an issuer, role or certificate built outside the lists of its
+// engine (vault.pki.issuer(...) in a query) has no mount and no API record.
+// Before the inits, the issuer's certificate and caChain dereferenced nil.
+func TestPkiSubResourcesNotStandalone(t *testing.T) {
+	for name, init := range map[string]func() error{
+		"vault.pki.issuer": func() error {
+			_, _, err := initVaultPkiIssuer(nil, nil)
+			return err
+		},
+		"vault.pki.role": func() error {
+			_, _, err := initVaultPkiRole(nil, nil)
+			return err
+		},
+		"vault.pki.certificate": func() error {
+			_, _, err := initVaultPkiCertificate(nil, nil)
+			return err
+		},
+	} {
+		assert.ErrorContains(t, init(), name+" cannot be created on its own")
+	}
+
+	issuer := &mqlVaultPkiIssuer{}
+	_, err := issuer.certificate()
+	assert.ErrorContains(t, err, "vault.pki.issuer cannot be created on its own")
+	_, err = issuer.caChain()
+	assert.ErrorContains(t, err, "vault.pki.issuer cannot be created on its own")
+}

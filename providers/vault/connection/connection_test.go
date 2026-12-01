@@ -18,7 +18,7 @@ import (
 
 func clearVaultEnv(t *testing.T) {
 	t.Helper()
-	for _, name := range []string{EnvAddress, EnvToken, EnvNamespace, EnvCACert} {
+	for _, name := range []string{EnvAddress, EnvToken, EnvNamespace, EnvCACert, EnvSkipVerify} {
 		t.Setenv(name, "")
 	}
 }
@@ -69,6 +69,37 @@ func TestClientOptions(t *testing.T) {
 			Options:     map[string]string{OptionAddress: "vault.example.com"},
 			Credentials: []*vault.Credential{vault.NewPasswordCredential("", "t")},
 		})
+		require.NoError(t, err)
+		assert.True(t, opts.Insecure)
+	})
+
+	t.Run("VAULT_SKIP_VERIFY", func(t *testing.T) {
+		conf := func() *inventory.Config {
+			return &inventory.Config{
+				Options:     map[string]string{OptionAddress: "vault.example.com"},
+				Credentials: []*vault.Credential{vault.NewPasswordCredential("", "t")},
+			}
+		}
+		for value, want := range map[string]bool{"true": true, "1": true, "false": false, "0": false} {
+			clearVaultEnv(t)
+			t.Setenv(EnvSkipVerify, value)
+			opts, err := clientOptions(conf())
+			require.NoError(t, err, value)
+			assert.Equal(t, want, opts.Insecure, value)
+		}
+
+		clearVaultEnv(t)
+		t.Setenv(EnvSkipVerify, "yes please")
+		_, err := clientOptions(conf())
+		assert.ErrorContains(t, err, EnvSkipVerify)
+
+		// The flag wins over the environment, so an unreadable value does
+		// not fail a connection that asked for --insecure.
+		clearVaultEnv(t)
+		t.Setenv(EnvSkipVerify, "yes please")
+		c := conf()
+		c.Options[OptionInsecure] = "true"
+		opts, err := clientOptions(c)
 		require.NoError(t, err)
 		assert.True(t, opts.Insecure)
 	})

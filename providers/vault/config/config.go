@@ -48,7 +48,7 @@ Examples:
 The address, token, namespace and CA certificate can also come from the
 environment variables of the Vault CLI:
 
-  VAULT_ADDR, VAULT_TOKEN, VAULT_NAMESPACE, VAULT_CACERT
+  VAULT_ADDR, VAULT_TOKEN, VAULT_NAMESPACE, VAULT_CACERT, VAULT_SKIP_VERIFY
 `,
 			MinArgs:   0,
 			MaxArgs:   1,

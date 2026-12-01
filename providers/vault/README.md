@@ -70,6 +70,8 @@ export VAULT_CACERT=/etc/vault/ca.pem
 mql shell vault
 ```
 
+`VAULT_NAMESPACE` replaces `--namespace`, and `VAULT_SKIP_VERIFY=true` replaces `--insecure`. A flag wins over its variable.
+
 Connect to the active node or to an address that reaches it. A standby node answers with a redirect to the active node. The provider reports that redirect and does not follow it, so the token is never sent to an address you did not configure.
 
 ## Usage
@@ -79,7 +81,9 @@ mql shell vault https://vault.example.com:8200 --token TOKEN
 cnspec scan vault https://vault.example.com:8200 --token TOKEN
 ```
 
-Each cluster is one asset, identified by the cluster ID that Vault reports. A sealed server can still be connected to: `vault.sealed` is true and the fields that need an unsealed server report that it is unavailable. A sealed server reports no cluster ID, so it is identified by its address and appears as a separate asset until it is unsealed.
+Each cluster is one asset, identified by the cluster ID that Vault reports and by the address it was scanned at. A sealed server can still be connected to: `vault.sealed` is true and the fields that need an unsealed server report that it is unavailable. A sealed server reports no cluster ID, so its scan is matched to the cluster's asset by the address alone.
+
+A namespace has its own secrets engines, auth methods and policies, so each namespace is an asset of its own, named after the cluster and the namespace.
 
 ## Examples
 
