@@ -847,6 +847,7 @@ databricks.workspace.cloud 13.0.0
 databricks.workspace.creationTime 13.0.0
 databricks.workspace.customTags 13.0.0
 databricks.workspace.deploymentName 13.0.0
+databricks.workspace.internetReachable 14.1.4
 databricks.workspace.location 13.0.0
 databricks.workspace.managedServicesCustomerManagedKey 13.0.1
 databricks.workspace.name 13.0.0
@@ -854,6 +855,7 @@ databricks.workspace.network 13.0.0
 databricks.workspace.permissionAssignments 13.1.4
 databricks.workspace.pricingTier 13.0.0
 databricks.workspace.privateAccessSettings 13.0.0
+databricks.workspace.publicNetworkAccess 14.1.4
 databricks.workspace.status 13.0.0
 databricks.workspace.statusMessage 13.0.0
 databricks.workspace.storageCustomerManagedKey 13.0.1

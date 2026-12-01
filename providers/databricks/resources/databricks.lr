@@ -173,6 +173,28 @@ databricks.workspace @defaults("name workspaceId cloud") {
   network() databricks.network
   // Private access settings applied to the workspace
   privateAccessSettings() databricks.privateAccessSetting
+  // Whether the workspace accepts connections over the public internet
+  //
+  // Follows publicAccessEnabled on the workspace's private access settings. A
+  // workspace on AWS or GCP without private access settings cannot use
+  // front-end private connectivity, so it is reached over its public URL and
+  // this is true. Null for an Azure workspace, whose public network access is
+  // set on the Azure resource, and when the referenced settings cannot be read.
+  publicNetworkAccess() bool
+  // Whether the workspace accepts connections from the internet
+  //
+  // True when publicNetworkAccess is true and the workspace's IP access lists
+  // admit the internet. The lists are enforced only while the workspace's
+  // enableIpAccessLists setting is on, which it is not by default. While they
+  // are enforced, an address may connect when an enabled ALLOW list contains it,
+  // or when there is no enabled ALLOW list at all, and an enabled BLOCK list
+  // excludes it either way
+  // (https://docs.databricks.com/aws/en/security/network/front-end/ip-access-list-workspace).
+  // The allowed addresses admit the internet when together they cover a large
+  // part of the address space, such as 0.0.0.0/0 or 0.0.0.0/1 with 128.0.0.0/1.
+  // Reading the lists needs workspace admin rights for the account
+  // connection's credentials. Null whenever publicNetworkAccess is null.
+  internetReachable() bool
   // Customer-managed key protecting control-plane managed services, null when using Databricks-managed keys
   managedServicesCustomerManagedKey() databricks.customerManagedKey
   // Customer-managed key protecting workspace storage, null when using Databricks-managed keys

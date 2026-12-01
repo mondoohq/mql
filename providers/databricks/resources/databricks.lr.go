@@ -610,6 +610,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"databricks.workspace.privateAccessSettings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksWorkspace).GetPrivateAccessSettings()).ToDataRes(types.Resource("databricks.privateAccessSetting"))
 	},
+	"databricks.workspace.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksWorkspace).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"databricks.workspace.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlDatabricksWorkspace).GetInternetReachable()).ToDataRes(types.Bool)
+	},
 	"databricks.workspace.managedServicesCustomerManagedKey": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDatabricksWorkspace).GetManagedServicesCustomerManagedKey()).ToDataRes(types.Resource("databricks.customerManagedKey"))
 	},
@@ -3141,6 +3147,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"databricks.workspace.privateAccessSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDatabricksWorkspace).PrivateAccessSettings, ok = plugin.RawToTValue[*mqlDatabricksPrivateAccessSetting](v.Value, v.Error)
+		return
+	},
+	"databricks.workspace.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksWorkspace).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"databricks.workspace.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlDatabricksWorkspace).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"databricks.workspace.managedServicesCustomerManagedKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7311,6 +7325,8 @@ type mqlDatabricksWorkspace struct {
 	CreationTime                      plugin.TValue[*time.Time]
 	Network                           plugin.TValue[*mqlDatabricksNetwork]
 	PrivateAccessSettings             plugin.TValue[*mqlDatabricksPrivateAccessSetting]
+	PublicNetworkAccess               plugin.TValue[bool]
+	InternetReachable                 plugin.TValue[bool]
 	ManagedServicesCustomerManagedKey plugin.TValue[*mqlDatabricksCustomerManagedKey]
 	StorageCustomerManagedKey         plugin.TValue[*mqlDatabricksCustomerManagedKey]
 	PermissionAssignments             plugin.TValue[[]any]
@@ -7421,6 +7437,18 @@ func (c *mqlDatabricksWorkspace) GetPrivateAccessSettings() *plugin.TValue[*mqlD
 		}
 
 		return c.privateAccessSettings()
+	})
+}
+
+func (c *mqlDatabricksWorkspace) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
+	})
+}
+
+func (c *mqlDatabricksWorkspace) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 
