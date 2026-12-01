@@ -15,7 +15,6 @@ import (
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/mqlc"
-	"go.mondoo.com/mql/providers-sdk/v1/resources"
 	"go.mondoo.com/mql/providers-sdk/v1/testutils"
 	"go.mondoo.com/mql/types"
 )
@@ -89,7 +88,7 @@ func TestDumpCode(t *testing.T) {
 	// MQL_DUMP_SCHEMAS=all compiles against every provider in the repository
 	// instead of the recorded Linux system.
 	conf := mqlc.NewConfigFrom(testutils.LinuxMock(), mql.DefaultFeatures)
-	var schema resources.ResourcesSchema = testutils.LinuxMock().Schema()
+	schema := testutils.LinuxMock().Schema()
 	if os.Getenv("MQL_DUMP_SCHEMAS") == "all" {
 		all := surveySchema(t, nil)
 		conf, schema = mqlc.NewConfig(all, mql.DefaultFeatures), all

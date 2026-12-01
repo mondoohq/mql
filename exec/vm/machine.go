@@ -223,7 +223,7 @@ func (m *Machine) inherit(in *Instr) (done bool, next int32) {
 			err = errors.New("cannot find function '" + in.Op.String() + "' for type 'null'")
 		}
 	}
-	if err == nil && flags&readsB != 0 && !(flags&leftFirst != 0 && m.slots[in.A] == nil) {
+	if err == nil && flags&readsB != 0 && (flags&leftFirst == 0 || m.slots[in.A] != nil) {
 		err = m.errs[in.B]
 	}
 	if flags&writes != 0 {

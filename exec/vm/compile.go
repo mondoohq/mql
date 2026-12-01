@@ -253,7 +253,8 @@ func (c *compiler) value(ref uint64) (int32, error) {
 		return 0, err
 	}
 	var s int32
-	if chunk.Call == llx.Chunk_PRIMITIVE {
+	switch chunk.Call {
+	case llx.Chunk_PRIMITIVE:
 		block := c.code.Blocks[ref>>32-1]
 		if uint64(uint32(ref)) <= uint64(block.Parameters) {
 			// A block parameter is defined by the loop that runs the block.
@@ -264,14 +265,14 @@ func (c *compiler) value(ref uint64) (int32, error) {
 		if target, ok := chunk.Primitive.RefV2(); ok && types.Type(chunk.Primitive.Type) == types.Ref && c.views[target] {
 			c.views[ref] = true
 		}
-	} else if chunk.Call == llx.Chunk_PROPERTY {
+	case llx.Chunk_PROPERTY:
 		// A property is the same value wherever the query names it.
 		s = c.once("prop "+chunk.Id, func() int32 {
 			dst := c.slot()
 			c.emit(Instr{Op: OpProp, Dst: dst, C: c.name(chunk.Id)})
 			return dst
 		})
-	} else {
+	default:
 		s, err = c.call(ref, chunk)
 	}
 	if err != nil {
