@@ -17,6 +17,9 @@ type mqlExoscaleDbaasServiceInternal struct {
 	detailLock sync.Mutex
 	detailDone bool
 	detailErr  error
+	// Routes of the service's components (public, dynamic, private,
+	// privatelink); nil when the engine detail reported none.
+	cacheRoutes []string
 }
 
 func dbaasMqlID(zone, name string) string {
@@ -110,6 +113,19 @@ type dbaasDetail struct {
 	version     *string
 	ipFilter    []string
 	maintenance *v3.DBAASServiceMaintenance
+	routes      []string
+}
+
+// componentRoutes collects the route of every component of a service.
+func componentRoutes[C any](components []C, route func(C) v3.EnumComponentRoute) []string {
+	if len(components) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(components))
+	for _, c := range components {
+		out = append(out, string(route(c)))
+	}
+	return out
 }
 
 func fetchDbaasDetail(c *v3.Client, serviceType, name string) (*dbaasDetail, string, error) {
@@ -120,49 +136,49 @@ func fetchDbaasDetail(c *v3.Client, serviceType, name string) (*dbaasDetail, str
 		if err != nil {
 			return nil, "get-dbaas-service-pg", err
 		}
-		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance}, "", nil
+		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance, componentRoutes(s.Components, func(c v3.DBAASServicePGComponents) v3.EnumComponentRoute { return c.Route })}, "", nil
 	case "mysql":
 		s, err := c.GetDBAASServiceMysql(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-mysql", err
 		}
-		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance}, "", nil
+		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance, componentRoutes(s.Components, func(c v3.DBAASServiceMysqlComponents) v3.EnumComponentRoute { return c.Route })}, "", nil
 	case "valkey":
 		s, err := c.GetDBAASServiceValkey(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-valkey", err
 		}
-		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance}, "", nil
+		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance, componentRoutes(s.Components, func(c v3.DBAASServiceValkeyComponents) v3.EnumComponentRoute { return c.Route })}, "", nil
 	case "kafka":
 		s, err := c.GetDBAASServiceKafka(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-kafka", err
 		}
-		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance}, "", nil
+		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance, componentRoutes(s.Components, func(c v3.DBAASServiceKafkaComponents) v3.EnumComponentRoute { return c.Route })}, "", nil
 	case "opensearch":
 		s, err := c.GetDBAASServiceOpensearch(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-opensearch", err
 		}
-		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance}, "", nil
+		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance, componentRoutes(s.Components, func(c v3.DBAASServiceOpensearchComponents) v3.EnumComponentRoute { return c.Route })}, "", nil
 	case "grafana":
 		s, err := c.GetDBAASServiceGrafana(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-grafana", err
 		}
-		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance}, "", nil
+		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance, componentRoutes(s.Components, func(c v3.DBAASServiceGrafanaComponents) v3.EnumComponentRoute { return c.Route })}, "", nil
 	case "clickhouse":
 		s, err := c.GetDBAASServiceClickhouse(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-clickhouse", err
 		}
-		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance}, "", nil
+		return &dbaasDetail{str(s.Version), s.IPFilter, s.Maintenance, componentRoutes(s.Components, func(c v3.DBAASServiceClickhouseComponents) v3.EnumComponentRoute { return c.Route })}, "", nil
 	case "thanos":
 		s, err := c.GetDBAASServiceThanos(ctx(), name)
 		if err != nil {
 			return nil, "get-dbaas-service-thanos", err
 		}
-		return &dbaasDetail{nil, s.IPFilter, s.Maintenance}, "", nil
+		return &dbaasDetail{nil, s.IPFilter, s.Maintenance, componentRoutes(s.Components, func(c v3.DBAASServiceThanosComponents) v3.EnumComponentRoute { return c.Route })}, "", nil
 	}
 	return nil, "", nil
 }
@@ -211,6 +227,7 @@ func (r *mqlExoscaleDbaasService) applyDetail(d *dbaasDetail) {
 		ipFilter[i] = f
 	}
 	r.IpFilter.Data, r.IpFilter.State = ipFilter, set
+	r.cacheRoutes = d.routes
 	if m := d.maintenance; m != nil {
 		r.MaintenanceDow.Data, r.MaintenanceDow.State = string(m.Dow), set
 		r.MaintenanceTime.Data, r.MaintenanceTime.State = m.Time, set
