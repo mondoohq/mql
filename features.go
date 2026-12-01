@@ -153,9 +153,14 @@ const (
 	// status: new
 	PolicyFiltersV2 Feature = 28
 
+	// Run compiled MQL on the vm (exec/vm) instead of the classic executor, for every query the vm takes; what it refuses runs on the classic executor as before. Same results by design, so this is for comparing the two on real scans before the vm becomes the default. MQL_EXEC=vm turns it on locally too.
+	// start:  v14.x
+	// status: new
+	VMExecutor Feature = 29
+
 	// Placeholder to indicate how many feature flags exist. This number
 	// is changing with every new feature and cannot be used as a featureflag itself.
-	MAX_FEATURES byte = 29
+	MAX_FEATURES byte = 30
 )
 
 var FeaturesValue = map[string]Feature{
@@ -187,6 +192,7 @@ var FeaturesValue = map[string]Feature{
 	"RateLimitRetry":               RateLimitRetry,
 	"AssessmentLeafFields":         AssessmentLeafFields,
 	"PolicyFiltersV2":              PolicyFiltersV2,
+	"VMExecutor":                   VMExecutor,
 }
 
 // DefaultFeatures are a set of default flags that are active
@@ -215,4 +221,5 @@ var AvailableFeatures = Features{
 	byte(RateLimitRetry),
 	byte(AssessmentLeafFields),
 	byte(PolicyFiltersV2),
+	byte(VMExecutor),
 }
