@@ -5131,7 +5131,8 @@ azure.subscription.networkService.applicationGateway @defaults("id name location
   // Whether the gateway runs on confidential compute
   //
   // Null when the gateway does not report the setting.
-  confidentialComputeEnabled bool  // Whether the gateway has an internet-facing frontend
+  confidentialComputeEnabled bool
+  // Whether the gateway has an internet-facing frontend
   //
   // True when a frontend IP configuration has a public IP address bound to
   // it. False when every frontend is private. Null when the gateway reports no
