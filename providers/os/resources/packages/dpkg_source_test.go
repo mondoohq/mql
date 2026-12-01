@@ -450,10 +450,10 @@ func TestReadDpkgOSKeysOnlyReadsInstalledKeyringPackages(t *testing.T) {
 func TestDpkgSourceUpgradeLeftovers(t *testing.T) {
 	const gccMaintainer = "Debian GCC Maintainers <debian-gcc@lists.debian.org>"
 	tests := []struct {
-		name       string
-		pkg        Package
-		platform   string
-		osProvided bool // false: expect unknown
+		name          string
+		pkg           Package
+		platform      string
+		builtByDistro bool // true: expect unknown; false: expect direct
 	}{
 		{"debian security revision", Package{Name: "libssl1.1", Version: "1.1.1n-0+deb11u5"}, "debian", true},
 		{"debian ~deb revision", Package{Name: "libssl3", Version: "3.0.9-1~deb12u1"}, "debian", true},
@@ -472,7 +472,7 @@ func TestDpkgSourceUpgradeLeftovers(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			tc.pkg.Format = DpkgPkgFormat
 			got := dpkgSource(&tc.pkg, nil, true, tc.platform)
-			if tc.osProvided {
+			if tc.builtByDistro {
 				assert.Equal(t, unknownSource(), got)
 				return
 			}

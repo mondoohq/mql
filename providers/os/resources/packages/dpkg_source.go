@@ -257,6 +257,8 @@ func dpkgBuiltByDistribution(pkg *Package, platform string) bool {
 	if (platform == "ubuntu" || platform == "") && ubuntuRevisionRe.MatchString(pkg.Version) {
 		return true
 	}
+	// Maintainer domains are not gated on platform: Ubuntu keeps Debian's
+	// maintainers as Original-Maintainer, and Debian imports some from Ubuntu.
 	for _, m := range []string{pkg.maintainer, pkg.originalMaintainer} {
 		m = strings.ToLower(strings.TrimSpace(m))
 		for _, d := range dpkgDistributionMaintainerDomains {
