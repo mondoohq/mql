@@ -3417,6 +3417,26 @@ alicloud.rds.instance {
   // space, or ::/0. An empty whitelist reports false, and an entry that cannot
   // be parsed is not counted as open.
   whitelistAllowsAllAddresses() bool
+  // Whether the instance has a public endpoint
+  //
+  // True when the instance has an internet-facing connection string, an
+  // endpoint whose IP type is Public. False when every endpoint is internal to
+  // a VPC or the classic network. Endpoints of the database proxy are not
+  // counted.
+  publicNetworkAccess() bool
+  // Whether the instance accepts connections from the internet
+  //
+  // True when publicNetworkAccess is true and the IP address whitelist admits
+  // the internet: an entry admitting every address (as in
+  // whitelistAllowsAllAddresses), or entries whose union covers a large part
+  // of the public IPv4 or IPv6 space, such as 0.0.0.0/1 with 128.0.0.0/1, or
+  // 2000::/3. Every whitelist group counts, including the groups an enhanced
+  // whitelist applies to VPC connections only. A whitelist holding only
+  // 127.0.0.1, or an empty one, admits no client
+  // (https://www.alibabacloud.com/help/en/rds/apsaradb-rds-for-mysql/configure-an-ip-address-whitelist).
+  // ECS security groups attached to the instance admit only their member
+  // instances and are not counted.
+  internetReachable() bool
   // ECS security groups attached to the instance
   //
   // The groups whose rules govern which sources may reach the instance.
@@ -6531,6 +6551,22 @@ alicloud.fc.function {
   logProject() alicloud.log.project
   // Triggers configured on the function
   triggers() []alicloud.fc.trigger
+  // Whether the function has a public invocation endpoint
+  //
+  // True when an http trigger on the function exposes a public URL that
+  // accepts requests: the trigger has a public URL and its disableURLInternet
+  // setting is off. Custom domains that route to the function are not counted.
+  // Unrelated to internetAccess, which governs outbound traffic.
+  publicNetworkAccess() bool
+  // Whether anyone on the internet can invoke the function
+  //
+  // True when an http trigger counted by publicNetworkAccess also has the
+  // anonymous authType, so requests to its public URL need no signature or
+  // token. HTTP triggers have no IP address allow-list, so the authType is
+  // what decides who may invoke the function; a trigger without an authType
+  // uses the function default, which requires authentication
+  // (https://www.alibabacloud.com/help/en/functioncompute/fc-3-0/user-guide/http-triggers-overview).
+  internetReachable() bool
 }
 
 // Function Compute trigger

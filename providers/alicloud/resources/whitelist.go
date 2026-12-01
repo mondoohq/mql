@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"cmp"
+	"encoding/binary"
 	"net/netip"
 	"slices"
 	"strings"
@@ -111,13 +113,175 @@ func resolveWhitelistAllowsAllAddresses(field *plugin.TValue[[]any]) (bool, erro
 	if field.Error != nil {
 		return false, field.Error
 	}
-	entries := make([]string, 0, len(field.Data))
-	for _, raw := range field.Data {
+	return whitelistAllowsAllAddresses(whitelistEntries(field.Data)), nil
+}
+
+// whitelistEntries keeps the string entries of a whitelist list field.
+func whitelistEntries(data []any) []string {
+	entries := make([]string, 0, len(data))
+	for _, raw := range data {
 		if entry, ok := raw.(string); ok {
 			entries = append(entries, entry)
 		}
 	}
-	return whitelistAllowsAllAddresses(entries), nil
+	return entries
+}
+
+// whitelistAdmitsInternet reports whether a database IP whitelist, taken as a
+// whole, admits the internet.
+//
+// An entry admitting every address (see whitelistAllowsAllAddresses) is the
+// common case, but 0.0.0.0/1 plus 128.0.0.0/1, 2000::/3, or 256 adjacent /8s
+// admit every internet host just the same, and so does a list of many narrow
+// entries whose union covers most of the address space. The verdict therefore
+// depends on the union of the entries, not on how they are written. A family
+// is open when that union, restricted to the space internet hosts send from
+// (IPv4 outside 224.0.0.0/3, IPv6 inside 2000::/3), either:
+//
+//   - contains an aligned IPv4 /7 or IPv6 /11, the next size up from the blocks
+//     IANA allocates to the regional registries, or
+//   - covers at least half of that space, however it is scattered.
+//
+// Private ranges never qualify on the first test: 10.0.0.0/8 is not a /7, and
+// fc00::/7 lies outside 2000::/3. IPv6 blocks longer than /64 are ignored, since
+// no realistic number of them adds up to either threshold, and so are IPv4
+// blocks written as IPv4-mapped IPv6. Entries that do not parse are ignored.
+func whitelistAdmitsInternet(entries []string) bool {
+	if whitelistAllowsAllAddresses(entries) {
+		return true
+	}
+	var spans4, spans6 []addrSpan
+	for _, entry := range entries {
+		span, v4, ok := whitelistEntrySpan(entry)
+		switch {
+		case !ok:
+		case v4:
+			spans4 = append(spans4, span)
+		default:
+			spans6 = append(spans6, span)
+		}
+	}
+	return ipv4InternetSpace.admittedBy(spans4) || ipv6InternetSpace.admittedBy(spans6)
+}
+
+// whitelistEntrySpan converts one whitelist entry (an address, a CIDR block, or
+// a start-end range) to the span it covers and reports its family. ok is false
+// for an entry that does not parse or that whitelistAdmitsInternet ignores.
+func whitelistEntrySpan(entry string) (span addrSpan, v4 bool, ok bool) {
+	entry = strings.TrimSpace(entry)
+	if startRaw, endRaw, isRange := strings.Cut(entry, "-"); isRange {
+		start, err := netip.ParseAddr(strings.TrimSpace(startRaw))
+		if err != nil {
+			return addrSpan{}, false, false
+		}
+		end, err := netip.ParseAddr(strings.TrimSpace(endRaw))
+		if err != nil || start.Is4() != end.Is4() || start.Is4In6() || end.Is4In6() || end.Less(start) {
+			return addrSpan{}, false, false
+		}
+		return addrSpan{addrHigh64(start), addrHigh64(end)}, start.Is4(), true
+	}
+	var prefix netip.Prefix
+	if strings.Contains(entry, "/") {
+		p, err := netip.ParsePrefix(entry)
+		if err != nil {
+			return addrSpan{}, false, false
+		}
+		prefix = p
+	} else {
+		addr, err := netip.ParseAddr(entry)
+		if err != nil {
+			return addrSpan{}, false, false
+		}
+		prefix = netip.PrefixFrom(addr, addr.BitLen())
+	}
+	return prefixSpan(prefix)
+}
+
+// prefixSpan converts a CIDR block to the span it covers and reports its
+// family. It reports false for an IPv6 block longer than /64 or an IPv4-mapped
+// IPv6 block.
+func prefixSpan(p netip.Prefix) (addrSpan, bool, bool) {
+	p = p.Masked()
+	addr, bits := p.Addr(), p.Bits()
+	switch {
+	case !addr.IsValid() || bits < 0:
+		return addrSpan{}, false, false
+	case addr.Is4():
+		lo := addrHigh64(addr)
+		return addrSpan{lo, lo + (uint64(1) << (32 - bits)) - 1}, true, true
+	case addr.Is4In6() || bits > 64:
+		return addrSpan{}, false, false
+	case bits == 0:
+		return addrSpan{0, ^uint64(0)}, false, true
+	}
+	lo := addrHigh64(addr)
+	return addrSpan{lo, lo + (uint64(1) << (64 - bits)) - 1}, false, true
+}
+
+// addrHigh64 returns an IPv4 address as its 32-bit value, and an IPv6 address
+// as its top 64 bits, the units addrSpan counts in.
+func addrHigh64(addr netip.Addr) uint64 {
+	if addr.Is4() {
+		b := addr.As4()
+		return uint64(binary.BigEndian.Uint32(b[:]))
+	}
+	b := addr.As16()
+	return binary.BigEndian.Uint64(b[:8])
+}
+
+// addrSpan is an inclusive range of addresses. IPv4 spans hold the 32-bit
+// address; IPv6 spans hold the top 64 bits, so one unit is a /64.
+type addrSpan struct{ lo, hi uint64 }
+
+// mergeSpans returns the union of spans as sorted, disjoint, non-adjacent spans.
+func mergeSpans(spans []addrSpan) []addrSpan {
+	sorted := slices.Clone(spans)
+	slices.SortFunc(sorted, func(a, b addrSpan) int { return cmp.Compare(a.lo, b.lo) })
+	out := []addrSpan{}
+	for _, sp := range sorted {
+		if n := len(out); n > 0 && (sp.lo <= out[n-1].hi || sp.lo-out[n-1].hi == 1) {
+			out[n-1].hi = max(out[n-1].hi, sp.hi)
+			continue
+		}
+		out = append(out, sp)
+	}
+	return out
+}
+
+// internetSpace is the part of an address family internet hosts send from, in
+// addrSpan units, with the block size whose presence alone counts as open.
+type internetSpace struct {
+	lo, hi uint64
+	block  uint64
+}
+
+var (
+	// IPv4 outside 224.0.0.0/3 (multicast plus the reserved 240.0.0.0/4); the
+	// block is a /7.
+	ipv4InternetSpace = internetSpace{lo: 0, hi: 224<<24 - 1, block: 1 << 25}
+	// IPv6 2000::/3, the space routed on the internet, in /64 units; the block
+	// is a /11.
+	ipv6InternetSpace = internetSpace{lo: 0x2000 << 48, hi: 0x3fff_ffff_ffff_ffff, block: 1 << 53}
+)
+
+// admittedBy reports whether the union of spans opens this space to the
+// internet: it contains an aligned block, or covers at least half the space.
+func (s internetSpace) admittedBy(spans []addrSpan) bool {
+	var total uint64
+	for _, sp := range mergeSpans(spans) {
+		lo, hi := max(sp.lo, s.lo), min(sp.hi, s.hi)
+		if lo > hi {
+			continue
+		}
+		total += hi - lo + 1
+		// s.lo is block-aligned, so the first aligned block at or after lo
+		// starts here.
+		start := (lo + s.block - 1) / s.block * s.block
+		if start <= hi && hi-start >= s.block-1 {
+			return true
+		}
+	}
+	return total >= (s.hi-s.lo+1)/2
 }
 
 // whitelistAllowsAllAddresses reports whether the RDS instance whitelist admits

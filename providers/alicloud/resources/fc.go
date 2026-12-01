@@ -393,6 +393,82 @@ func (r *mqlAlicloudFcTrigger) internetInvocable() (bool, error) {
 	return r.HttpUrlInternet.Data != "", nil
 }
 
+// fcHttpTriggerExposure is what decides whether one trigger exposes its
+// function: the public URL it reports and its parsed trigger configuration.
+type fcHttpTriggerExposure struct {
+	urlInternet string
+	config      any
+}
+
+// publicURL reports whether the trigger's default public URL accepts requests:
+// the trigger carries one and disableURLInternet is not set. With
+// disableURLInternet set, the URL is still reported but answers every request
+// with 403.
+func (t fcHttpTriggerExposure) publicURL() bool {
+	if strings.TrimSpace(t.urlInternet) == "" {
+		return false
+	}
+	cfg, _ := t.config.(map[string]any)
+	disabled, _ := cfg["disableURLInternet"].(bool)
+	return !disabled
+}
+
+// anonymous reports whether the trigger lets callers invoke the function
+// without authentication. A missing authType means the default, function,
+// which requires a signed request.
+func (t fcHttpTriggerExposure) anonymous() bool {
+	cfg, _ := t.config.(map[string]any)
+	authType, _ := cfg["authType"].(string)
+	return strings.EqualFold(strings.TrimSpace(authType), "anonymous")
+}
+
+// fcFunctionExposure reports whether any trigger gives the function a public
+// URL that accepts requests, and whether any such trigger also accepts them
+// without authentication.
+func fcFunctionExposure(triggers []fcHttpTriggerExposure) (public, reachable bool) {
+	for _, t := range triggers {
+		if !t.publicURL() {
+			continue
+		}
+		public = true
+		if t.anonymous() {
+			reachable = true
+		}
+	}
+	return public, reachable
+}
+
+// httpExposure reads the function's triggers and evaluates their exposure.
+func (r *mqlAlicloudFcFunction) httpExposure() (public, reachable bool, err error) {
+	triggers := r.GetTriggers()
+	if triggers.Error != nil {
+		return false, false, triggers.Error
+	}
+	exposures := make([]fcHttpTriggerExposure, 0, len(triggers.Data))
+	for _, raw := range triggers.Data {
+		t, ok := raw.(*mqlAlicloudFcTrigger)
+		if !ok {
+			continue
+		}
+		exposures = append(exposures, fcHttpTriggerExposure{
+			urlInternet: t.HttpUrlInternet.Data,
+			config:      t.TriggerConfig.Data,
+		})
+	}
+	public, reachable = fcFunctionExposure(exposures)
+	return public, reachable, nil
+}
+
+func (r *mqlAlicloudFcFunction) publicNetworkAccess() (bool, error) {
+	public, _, err := r.httpExposure()
+	return public, err
+}
+
+func (r *mqlAlicloudFcFunction) internetReachable() (bool, error) {
+	_, reachable, err := r.httpExposure()
+	return reachable, err
+}
+
 func (r *mqlAlicloudFcTrigger) invocationRole() (*mqlAlicloudRamRole, error) {
 	roleName := ramRoleNameFromArn(r.cacheInvocationArn)
 	if roleName == "" {
