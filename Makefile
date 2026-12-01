@@ -544,6 +544,20 @@ test/integration:
 test/packages/matrix:
 	go test -tags debugtest -count=1 -timeout 60m -v ./test/providers/ -run "TestPackagesMatrix|TestPackageSourceMatrix"
 
+# The classic executor and the vm (exec/vm), compared on the checks, filters
+# and queries of the policies in MQL_COMPARE, against MQL_COMPARE_ASSET (local
+# if not set), the assets of MQL_COMPARE_INVENTORY, or a recording replayed
+# from MQL_COMPARE_RECORDING. Every difference fails. See exec/vm/README.md.
+.PHONY: test/vm/compare
+test/vm/compare:
+	go test -tags debugtest -count=1 -timeout 60m -v ./exec/vm/ -run TestCompareOnAssets
+
+# Queries made up at random, run by both executors on the recorded systems.
+# MQL_FUZZ sets how many (100,000 if not set); see exec/vm/FUZZ.md.
+.PHONY: test/vm/fuzz
+test/vm/fuzz:
+	go test -tags debugtest -count=1 -timeout 60m -v ./exec/vm/ -run TestFuzzDifferential
+
 test/go-cli/plain-ci: prep/tools test/generate providers/build
 	gotestsum --junitfile report.xml --format pkgname -- -cover -p 1 $(shell go list ./... | grep '/test/')
 
