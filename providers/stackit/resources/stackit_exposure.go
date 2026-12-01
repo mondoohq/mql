@@ -12,6 +12,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 // errFlexReachabilityUnknown is returned by a Flex instance's
@@ -37,12 +38,15 @@ func nicsHavePublicIp(nics []any) bool {
 }
 
 // securityRuleOpenToInternet reports whether a security group rule is an ingress
-// rule whose remote CIDR admits any address (0.0.0.0/0 or ::/0).
+// rule whose remote CIDR admits the internet: 0.0.0.0/0, ::/0, or a range wide
+// enough to count as the same thing, such as 0.0.0.0/1 (see
+// netx.AdmitsInternet). Each rule is judged on its own, because two rules only
+// add up to the internet when they also cover the same protocol and ports.
 func securityRuleOpenToInternet(direction, ipRange string) bool {
 	if !strings.EqualFold(direction, "ingress") {
 		return false
 	}
-	return ipRange == "0.0.0.0/0" || ipRange == "::/0"
+	return netx.CoversInternet(ipRange)
 }
 
 // exposure breaks down whether the server is reachable from the internet: a
@@ -104,30 +108,20 @@ func (s *mqlStackitServer) exposure() (*mqlStackitNetworkExposure, error) {
 	return res.(*mqlStackitNetworkExposure), nil
 }
 
-// cidrIsAnyAddress reports whether a CIDR string admits any address — the
-// IPv4 default route 0.0.0.0/0 or the IPv6 default route ::/0. Surrounding
-// whitespace is tolerated.
-func cidrIsAnyAddress(cidr string) bool {
-	c := strings.TrimSpace(cidr)
-	return c == "0.0.0.0/0" || c == "::/0"
-}
-
 // aclAllowsAnyAddress reports whether a list of allowed source CIDRs leaves the
 // resource open to the internet. An empty (or all-blank) allow-list means "no
-// restriction" — every address is admitted — and a list that explicitly
-// contains a default route (0.0.0.0/0 or ::/0) is equally open.
+// restriction" — every address is admitted. Otherwise the entries are judged
+// together, so 0.0.0.0/1 plus 128.0.0.0/1 is as open as 0.0.0.0/0 (see
+// netx.AdmitsInternet).
 func aclAllowsAnyAddress(ranges []string) bool {
 	hasEntry := false
 	for _, r := range ranges {
-		if strings.TrimSpace(r) == "" {
-			continue
-		}
-		hasEntry = true
-		if cidrIsAnyAddress(r) {
-			return true
+		if strings.TrimSpace(r) != "" {
+			hasEntry = true
+			break
 		}
 	}
-	return !hasEntry
+	return !hasEntry || netx.CoversInternet(ranges...)
 }
 
 // dictStrSlice coerces a dict value that should be a list of strings into a
@@ -276,8 +270,8 @@ func dbaasInstanceReachable(parameters any) bool {
 // flexInstanceReachable reports whether a Flex managed database (Postgres,
 // MongoDB, SQLServer) is reachable from the internet. These services expose
 // their connection allow-list directly as an ACL CIDR list, and the instance is
-// internet-reachable only when that list explicitly admits a default route
-// (0.0.0.0/0 or ::/0).
+// internet-reachable only when the entries of that list, taken together, admit
+// the internet (see netx.AdmitsInternet).
 //
 // Unlike the DBaaS and load-balancer paths — which gate on an explicit
 // enable_public_access / public-IP signal before consulting the allow-list —
@@ -287,12 +281,13 @@ func dbaasInstanceReachable(parameters any) bool {
 // VPC-only instance, or one whose ACL simply has not been populated, that is not
 // actually reachable from the public internet.
 func flexInstanceReachable(acl []any) bool {
+	ranges := make([]string, 0, len(acl))
 	for _, a := range acl {
-		if s, ok := a.(string); ok && cidrIsAnyAddress(s) {
-			return true
+		if s, ok := a.(string); ok {
+			ranges = append(ranges, s)
 		}
 	}
-	return false
+	return netx.CoversInternet(ranges...)
 }
 
 // flexScopedReachable adds the instance's network access scope, which the v3
