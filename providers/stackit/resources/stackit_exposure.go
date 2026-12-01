@@ -155,6 +155,74 @@ func openIngressRuleIndexes(rules []ingressPortRule) []int {
 	return res
 }
 
+// securityRuleOpenness is securityRuleOpenToInternet with the rule's remote
+// security group taken into account. An ingress rule naming neither an IP
+// range nor a remote security group has no remote the API defines: the SDK
+// documents ipRange only as "the remote IP range which the rule should match",
+// and the console asks for an explicit "Any Source" (0.0.0.0/0) to match
+// every source
+// (https://docs.stackit.cloud/products/network/core-networking/security-groups/how-tos/create-and-manage-security-groups-and-rules/).
+// known is false for that rule.
+func securityRuleOpenness(direction, ipRange, remoteSecurityGroupId string) (open, known bool) {
+	if !strings.EqualFold(direction, "ingress") {
+		return false, true
+	}
+	if strings.TrimSpace(ipRange) == "" {
+		return false, strings.TrimSpace(remoteSecurityGroupId) != ""
+	}
+	return netx.CoversInternet(ipRange), true
+}
+
+func (r *mqlStackitSecurityGroupRule) openToInternet() (bool, error) {
+	open, known := securityRuleOpenness(r.Direction.Data, r.IpRange.Data, r.RemoteSecurityGroupId.Data)
+	if !known {
+		r.OpenToInternet.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return open, nil
+}
+
+// skeControlPlaneInternetReachable reports whether an SKE kube-apiserver
+// accepts connections from the internet. "By default, your Kubernetes control
+// plane is exposed to the public internet. This is equivalent to setting
+// accessScope: "PUBLIC". If you set accessScope: "SNA" instead, your
+// Kubernetes control plane will only be exposed within the SNA"
+// (https://docs.stackit.cloud/products/runtime/kubernetes-engine/basics/networking/),
+// so an empty scope is public. A public control plane is then open unless the
+// ACL extension is enabled, and with it only "requests that origin from an IP
+// within one of the specified ranges are allowed"
+// (https://docs.stackit.cloud/products/runtime/kubernetes-engine/how-tos/configure-access-control-for-your-cluster/),
+// judged together; an enabled ACL with no CIDRs admits no client. known is
+// false for a scope this provider does not know.
+func skeControlPlaneInternetReachable(accessScope string, aclEnabled bool, allowedCidrs []string) (reachable, known bool) {
+	switch strings.ToUpper(strings.TrimSpace(accessScope)) {
+	case "SNA":
+		return false, true
+	case "", "PUBLIC":
+	default:
+		return false, false
+	}
+	if !aclEnabled {
+		return true, true
+	}
+	return netx.CoversInternet(allowedCidrs...), true
+}
+
+func (c *mqlStackitSkeCluster) internetReachable() (bool, error) {
+	cidrs := make([]string, 0, len(c.ApiServerAclAllowedCidrs.Data))
+	for _, v := range c.ApiServerAclAllowedCidrs.Data {
+		if s, ok := v.(string); ok {
+			cidrs = append(cidrs, s)
+		}
+	}
+	reachable, known := skeControlPlaneInternetReachable(c.ControlPlaneAccessScope.Data, c.ApiServerAclEnabled.Data, cidrs)
+	if !known {
+		c.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return reachable, nil
+}
+
 // exposure breaks down whether the server is reachable from the internet: a
 // network interface with a public IP combined with security group ingress
 // rules that, judged together per protocol and port, admit the internet.

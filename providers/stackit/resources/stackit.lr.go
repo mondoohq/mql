@@ -1748,6 +1748,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.securityGroup.rule.remoteSecurityGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSecurityGroupRule).GetRemoteSecurityGroup()).ToDataRes(types.Resource("stackit.securityGroup"))
 	},
+	"stackit.securityGroup.rule.openToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSecurityGroupRule).GetOpenToInternet()).ToDataRes(types.Bool)
+	},
 	"stackit.securityGroup.rule.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSecurityGroupRule).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -2176,6 +2179,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.ske.cluster.controlPlaneAccessScope": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSkeCluster).GetControlPlaneAccessScope()).ToDataRes(types.String)
+	},
+	"stackit.ske.cluster.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSkeCluster).GetInternetReachable()).ToDataRes(types.Bool)
 	},
 	"stackit.ske.cluster.kubernetesExpirationDate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSkeCluster).GetKubernetesExpirationDate()).ToDataRes(types.Time)
@@ -6708,6 +6714,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitSecurityGroupRule).RemoteSecurityGroup, ok = plugin.RawToTValue[*mqlStackitSecurityGroup](v.Value, v.Error)
 		return
 	},
+	"stackit.securityGroup.rule.openToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSecurityGroupRule).OpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"stackit.securityGroup.rule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitSecurityGroupRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -7334,6 +7344,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.ske.cluster.controlPlaneAccessScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitSkeCluster).ControlPlaneAccessScope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.ske.cluster.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSkeCluster).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"stackit.ske.cluster.kubernetesExpirationDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -15547,6 +15561,7 @@ type mqlStackitSecurityGroupRule struct {
 	IpRange               plugin.TValue[string]
 	RemoteSecurityGroupId plugin.TValue[string]
 	RemoteSecurityGroup   plugin.TValue[*mqlStackitSecurityGroup]
+	OpenToInternet        plugin.TValue[bool]
 	CreatedAt             plugin.TValue[*time.Time]
 	UpdatedAt             plugin.TValue[*time.Time]
 }
@@ -15649,6 +15664,12 @@ func (c *mqlStackitSecurityGroupRule) GetRemoteSecurityGroup() *plugin.TValue[*m
 		}
 
 		return c.remoteSecurityGroup()
+	})
+}
+
+func (c *mqlStackitSecurityGroupRule) GetOpenToInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OpenToInternet, func() (bool, error) {
+		return c.openToInternet()
 	})
 }
 
@@ -16998,6 +17019,7 @@ type mqlStackitSkeCluster struct {
 	ApplicationLoadBalancerEnabled   plugin.TValue[bool]
 	Labels                           plugin.TValue[map[string]any]
 	ControlPlaneAccessScope          plugin.TValue[string]
+	InternetReachable                plugin.TValue[bool]
 	KubernetesExpirationDate         plugin.TValue[*time.Time]
 	NetworkRef                       plugin.TValue[*mqlStackitNetwork]
 	Hibernated                       plugin.TValue[bool]
@@ -17189,6 +17211,12 @@ func (c *mqlStackitSkeCluster) GetLabels() *plugin.TValue[map[string]any] {
 
 func (c *mqlStackitSkeCluster) GetControlPlaneAccessScope() *plugin.TValue[string] {
 	return &c.ControlPlaneAccessScope
+}
+
+func (c *mqlStackitSkeCluster) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
+	})
 }
 
 func (c *mqlStackitSkeCluster) GetKubernetesExpirationDate() *plugin.TValue[*time.Time] {
