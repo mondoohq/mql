@@ -644,6 +644,7 @@ ibm.vpc.loadBalancer.operatingStatus 14.0.0
 ibm.vpc.loadBalancer.profile 14.0.0
 ibm.vpc.loadBalancer.provisioningStatus 14.0.0
 ibm.vpc.loadBalancer.publicIps 14.0.0
+ibm.vpc.loadBalancer.publicNetworkAccess 14.1.2
 ibm.vpc.loadBalancer.region 14.0.0
 ibm.vpc.loadBalancer.resourceGroup 14.0.0
 ibm.vpc.loadBalancer.securityGroups 14.0.0

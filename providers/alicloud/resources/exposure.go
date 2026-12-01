@@ -12,11 +12,10 @@ import (
 	"go.mondoo.com/mql/utils/netx"
 )
 
-// internetExposed reports whether the ECS instance has inbound reachability from
-// the public internet, before security-group rules are applied. An instance is
-// exposed when it carries a directly-assigned public IP address or an associated
-// elastic IP address.
-func (i *mqlAlicloudEcsInstance) internetExposed() (bool, error) {
+// publicNetworkAccess reports whether the ECS instance carries a
+// directly-assigned public IP address or an associated elastic IP address.
+// Security-group rules are not considered.
+func (i *mqlAlicloudEcsInstance) publicNetworkAccess() (bool, error) {
 	if len(i.PublicIpAddresses.Data) > 0 {
 		return true, nil
 	}
@@ -26,28 +25,48 @@ func (i *mqlAlicloudEcsInstance) internetExposed() (bool, error) {
 	return false, nil
 }
 
+// internetExposed is the deprecated name of publicNetworkAccess.
+func (i *mqlAlicloudEcsInstance) internetExposed() (bool, error) {
+	return i.publicNetworkAccess()
+}
+
 // isInternetFacing reports whether a load balancer address type designates a
 // public (internet-facing) endpoint. Shared by the CLB, ALB, and NLB accessors.
 func isInternetFacing(addressType string) bool {
 	return strings.EqualFold(strings.TrimSpace(addressType), "internet")
 }
 
-// internetFacing reports whether the CLB instance serves traffic from the public
-// internet, which is the case when its address type is internet.
+// publicNetworkAccess reports whether the CLB instance has a public address,
+// which is the case when its address type is internet.
+func (l *mqlAlicloudSlbLoadBalancer) publicNetworkAccess() (bool, error) {
+	return isInternetFacing(l.AddressType.Data), nil
+}
+
+// internetFacing is the deprecated name of publicNetworkAccess.
 func (l *mqlAlicloudSlbLoadBalancer) internetFacing() (bool, error) {
+	return l.publicNetworkAccess()
+}
+
+// publicNetworkAccess reports whether the ALB has a public address, which is
+// the case when its address type is Internet.
+func (l *mqlAlicloudAlbLoadBalancer) publicNetworkAccess() (bool, error) {
 	return isInternetFacing(l.AddressType.Data), nil
 }
 
-// internetFacing reports whether the ALB serves traffic from the public
-// internet, which is the case when its address type is Internet.
+// internetFacing is the deprecated name of publicNetworkAccess.
 func (l *mqlAlicloudAlbLoadBalancer) internetFacing() (bool, error) {
+	return l.publicNetworkAccess()
+}
+
+// publicNetworkAccess reports whether the NLB has a public address, which is
+// the case when its address type is Internet.
+func (l *mqlAlicloudNlbLoadBalancer) publicNetworkAccess() (bool, error) {
 	return isInternetFacing(l.AddressType.Data), nil
 }
 
-// internetFacing reports whether the NLB serves traffic from the public
-// internet, which is the case when its address type is Internet.
+// internetFacing is the deprecated name of publicNetworkAccess.
 func (l *mqlAlicloudNlbLoadBalancer) internetFacing() (bool, error) {
-	return isInternetFacing(l.AddressType.Data), nil
+	return l.publicNetworkAccess()
 }
 
 // ---------------------------------------------------------------------------

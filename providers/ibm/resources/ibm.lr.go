@@ -1263,6 +1263,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ibm.vpc.loadBalancer.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcLoadBalancer).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"ibm.vpc.loadBalancer.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlIbmVpcLoadBalancer).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
 	"ibm.vpc.loadBalancer.isPrivatePath": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlIbmVpcLoadBalancer).GetIsPrivatePath()).ToDataRes(types.Bool)
 	},
@@ -3912,6 +3915,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ibm.vpc.loadBalancer.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlIbmVpcLoadBalancer).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"ibm.vpc.loadBalancer.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlIbmVpcLoadBalancer).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"ibm.vpc.loadBalancer.isPrivatePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9163,6 +9170,7 @@ type mqlIbmVpcLoadBalancer struct {
 	Region                plugin.TValue[string]
 	Hostname              plugin.TValue[string]
 	IsPublic              plugin.TValue[bool]
+	PublicNetworkAccess   plugin.TValue[bool]
 	IsPrivatePath         plugin.TValue[bool]
 	Profile               plugin.TValue[string]
 	OperatingStatus       plugin.TValue[string]
@@ -9231,6 +9239,10 @@ func (c *mqlIbmVpcLoadBalancer) GetHostname() *plugin.TValue[string] {
 
 func (c *mqlIbmVpcLoadBalancer) GetIsPublic() *plugin.TValue[bool] {
 	return &c.IsPublic
+}
+
+func (c *mqlIbmVpcLoadBalancer) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return &c.PublicNetworkAccess
 }
 
 func (c *mqlIbmVpcLoadBalancer) GetIsPrivatePath() *plugin.TValue[bool] {
