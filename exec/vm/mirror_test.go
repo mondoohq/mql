@@ -1,6 +1,8 @@
 // Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
+//go:build debugtest
+
 package vm_test
 
 import (
@@ -95,7 +97,7 @@ func mirrorRun(d *llx.Detached, op string, left, right *llx.RawData) (answer str
 func TestSurveyMirror(t *testing.T) {
 	where := os.Getenv("MQL_SURVEY")
 	if where == "" {
-		t.Skip("set MQL_SURVEY to a directory of *.mql.yaml bundles")
+		t.Fatal("set MQL_SURVEY to a directory of *.mql.yaml bundles")
 	}
 	seen := map[string]bool{}
 	var queries []surveyQuery
