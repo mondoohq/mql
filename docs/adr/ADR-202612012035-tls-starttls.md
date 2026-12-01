@@ -74,6 +74,11 @@ Three facts from this measurement shape the decision:
    on any port. Every other port is TLS from the first byte, including 465, 993,
    995 and 636. `cnspec scan host mail.example.com:25` therefore works with no new
    CLI flag, and the existing TLS policy assesses the port.
+   The mapping applies wherever a `tls` resource is created, including the one
+   `port.tls` builds from a listening socket: `initTls` returns early when a
+   socket is passed in, so the protocol is resolved from the socket's port in
+   that path too. Checks that walk `ports.listening` and read `tls` per port
+   then cover a local mail or directory service.
 5. **The choice is deterministic. There is no fallback.** A port mapped to
    `smtp` is never retried with a plain ClientHello, and the reverse. A fallback
    would double the connections on every non-TLS port and make the reported
@@ -154,6 +159,7 @@ Synthetic cases, labelled `// Synthetic: <behaviour>; no target showed this`:
 | Port 465 with no explicit value | no cleartext exchange, `starttls == ""` |
 | Port 25 with `starttls: "none"` against the fake SMTP server | TLS not enabled, exactly one ClientHello sent, no retry |
 | Port 2525 with scheme `smtp` | `starttls == "smtp"` |
+| A `tls` resource created from a socket on port 143, as `port.tls` does | `starttls == "imap"`, upgrade succeeds |
 | Two `tls` resources on one socket, with and without `starttls` | two cache entries, different results |
 | A full `tlsshake.Test` against the fake SMTP server | every probe connection performs the exchange; the count of connections is asserted so a change in probe cost is visible |
 
@@ -178,10 +184,11 @@ that:
   the PR description. The container definition is given in the appendix so the measurement can be
   repeated (built and probed as written there on 2026-12-01); it is not built
   by CI.
-- **Standing coverage:** belongs to the policy that uses the field, not to the
-  provider. A check on `negotiatedGroup` for mail and directory ports ships with
-  a container test bed in a passing and a failing state next to that policy, and
-  that test bed runs the released provider.
+- **Standing coverage:** belongs to the policies that read the fields, not to
+  the provider. No new check is needed: the TLS policy and the post-quantum
+  readiness policy already assess `tls` on a scanned host port, the latter
+  through `negotiatedGroup`. Their container test bed gains mail and directory
+  endpoints in a passing and a failing state once the provider is released.
 
 ## Security implications
 
@@ -247,8 +254,8 @@ that:
 
 ### Follow-up
 
-- A check for the negotiated group on mail and directory ports in the TLS
-  policy, with its test bed.
+- Mail and directory endpoints in the test bed of the TLS and post-quantum
+  readiness policies, and audit texts that name `openssl s_client -starttls`.
 - Several ports per host in one scan.
 - FTP, XMPP and database upgrade protocols.
 
