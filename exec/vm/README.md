@@ -127,27 +127,29 @@ compiles.
 
 ## Measuring
 
-All of these are skipped unless their variable is set.
+These carry the `debugtest` build tag, so they stay out of `go test ./...`
+and CI. Each needs its variable, except the fuzzer, which makes up 100,000
+queries if MQL_FUZZ is not set.
 
     # share of a body of content the vm takes, and what keeps the rest out
-    MQL_SURVEY=<dir of *.mql.yaml> go test ./exec/vm -run 'TestSurvey$' -v
+    MQL_SURVEY=<dir of *.mql.yaml> go test -tags debugtest ./exec/vm -run 'TestSurvey$' -v
     #   MQL_SURVEY_SCHEMAS=<installed providers dir>  schemas not in this repository
     #   MQL_SURVEY_OUT=<file>                         one line per query
 
     # every accepted query on the recorded systems, with both executors:
     # results, blocks and datapoints, in the classic executor's form
-    MQL_SURVEY=<dir> go test ./exec/vm -run TestSurveyDifferential -v
+    MQL_SURVEY=<dir> go test -tags debugtest ./exec/vm -run TestSurveyDifferential -v
 
     # every comparison, && and || the queries make on the recorded systems,
     # asked again the other way round: a < b as b > a, a == b as b == a
-    MQL_SURVEY=<dir> go test ./exec/vm -run TestSurveyMirror -v
+    MQL_SURVEY=<dir> go test -tags debugtest ./exec/vm -run TestSurveyMirror -v
 
     # queries made up at random, run by both executors
-    MQL_FUZZ=300000 go test ./exec/vm -run TestFuzzDifferential -v
+    MQL_FUZZ=300000 go test -tags debugtest ./exec/vm -run TestFuzzDifferential -v
     #   MQL_FUZZ_SEED=2                               which queries; 1 if not set
 
     # the compiled code and the program of a query
-    MQL_DUMP='users.where(uid == 0).length' go test ./exec/vm -run TestDumpCode -v
+    MQL_DUMP='users.where(uid == 0).length' go test -tags debugtest ./exec/vm -run TestDumpCode -v
     #   MQL_DUMP_SCHEMAS=all                          every provider in this repository
 
     go test ./exec/vm -run xxx -bench .

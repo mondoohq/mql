@@ -1,6 +1,8 @@
 // Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
+//go:build debugtest
+
 package vm_test
 
 import (
@@ -391,15 +393,15 @@ func fuzzRun(rt llx.Runtime, machine *Machine, bundle *llx.CodeBundle) (outcome,
 }
 
 // TestFuzzDifferential makes up queries and holds the two executors to the
-// same report for each. It is skipped unless MQL_FUZZ says how many to make
-// up; MQL_FUZZ_SEED picks which (1 if not set), so a finding can be had
+// same report for each. MQL_FUZZ says how many to make up (100,000 if not
+// set); MQL_FUZZ_SEED picks which (1 if not set), so a finding can be had
 // again. Every difference fails the test, once per shape of query.
 // MQL_FUZZ_SYSTEM picks the recorded system the queries are asked of: linux
 // (the default), kubelet, kubelet-aks, kubelet-eks or windows.
 func TestFuzzDifferential(t *testing.T) {
 	count, _ := strconv.Atoi(os.Getenv("MQL_FUZZ"))
 	if count == 0 {
-		t.Skip("set MQL_FUZZ to the number of queries to make up")
+		count = 100_000
 	}
 	seed := int64(1)
 	if s, err := strconv.ParseInt(os.Getenv("MQL_FUZZ_SEED"), 10, 64); err == nil {
