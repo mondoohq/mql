@@ -2420,20 +2420,25 @@ gcp.project.computeService.instance @defaults("name id") {
 //
 // Without that permission the evaluation falls back to the VPC firewall rules
 // and network firewall policies listed in the network's project. Hierarchical
-// firewall policies cannot be read that way and are left out, so the fallback
-// answer only covers the rules of the network itself.
+// and system firewall policies cannot be read that way, and one of them could
+// allow what the network's own rules deny, so the fallback answers only true
+// or null: never false for an interface with an external address.
 private gcp.project.computeService.instance.exposure @defaults("internetReachable hasPublicIp") {
   // Whether the instance is reachable from the internet
   //
   // True when a network interface has an external address and its firewalls
   // admit the internet in that address family: an IPv4 address through rules
   // admitting IPv4 sources, an IPv6 address through rules admitting IPv6
-  // sources. Null when the answer depends on something that could not be
-  // decided: a rule list or policy that could not be read, the order of
-  // hierarchical policies or of network policies against the VPC rules when
-  // that order was not available, a rule targeting secure tags or destination
-  // ranges (read without the effective firewalls), or an allow rule admitting
-  // address groups, FQDNs, geolocations or threat intelligence lists.
+  // sources. False when no interface has an external address, or every
+  // reading of the effective firewalls closes it. Null when the answer depends
+  // on something that could not be decided: a rule list or policy that could
+  // not be read, the order of hierarchical policies (more than five of them,
+  // or any that disagree by order), the order of network policies against the
+  // VPC rules when the network could not be read, a rule targeting secure tags
+  // or destination ranges (read without the effective firewalls), an action
+  // this code does not know, an allow or goto_next rule naming address groups,
+  // FQDNs, geolocations or threat intelligence lists, or a closed answer from
+  // the fallback without compute.instances.getEffectiveFirewalls.
   internetReachable bool
   // Whether the instance has an external IPv4 or IPv6 address
   hasPublicIp bool

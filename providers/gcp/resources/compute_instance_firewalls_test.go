@@ -29,14 +29,13 @@ var testTarget = fwTarget{
 // rule builds an evaluation rule from a protocol spec such as "tcp:22",
 // "tcp:20-30", "tcp" (every port) or "all".
 func rule(priority int64, action fwAction, l4 string, sources ...string) fwEvalRule {
-	protocols := map[string]any{}
+	entry := protocolPort{}
 	proto, ports, hasPorts := cutColon(l4)
+	entry.protocol = proto
 	if hasPorts {
-		protocols[proto] = []any{ports}
-	} else {
-		protocols[proto] = []any{}
+		entry.ports = []string{ports}
 	}
-	layer4, ok := layer4FromProtocolMap(protocols, action)
+	layer4, ok, _ := layer4FromEntries([]protocolPort{entry}, action)
 	if !ok {
 		panic("unreadable test rule " + l4)
 	}
@@ -332,11 +331,10 @@ func TestPolicyEvalRule(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, fwAllow, r.action)
 	})
-	t.Run("disabled, egress and unknown actions do not take part", func(t *testing.T) {
+	t.Run("disabled and egress rules do not take part", func(t *testing.T) {
 		for _, mod := range []func(r *compute.FirewallPolicyRule){
 			func(r *compute.FirewallPolicyRule) { r.Disabled = true },
 			func(r *compute.FirewallPolicyRule) { r.Direction = "EGRESS" },
-			func(r *compute.FirewallPolicyRule) { r.Action = "mirror" },
 		} {
 			_, ok := policyEvalRule(allowSSH(mod), testTarget, true, 0)
 			assert.False(t, ok)
@@ -416,7 +414,7 @@ func TestVpcFirewallEvalRule(t *testing.T) {
 			direction: "INGRESS",
 			priority:  1000,
 			allow:     true,
-			protocols: map[string]any{"tcp": []any{"22"}},
+			layer4:    []protocolPort{{protocol: "tcp", ports: []string{"22"}}},
 			sources:   []string{"0.0.0.0/0"},
 		}
 	}
@@ -452,12 +450,12 @@ func TestVpcFirewallEvalRule(t *testing.T) {
 
 	unreadableDeny := in(testHostNetwork)
 	unreadableDeny.allow = false
-	unreadableDeny.protocols = map[string]any{"tcp": []any{"ssh"}}
+	unreadableDeny.layer4 = []protocolPort{{protocol: "tcp", ports: []string{"ssh"}}}
 	_, ok = vpcFirewallEvalRule(unreadableDeny, testTarget, 0)
 	assert.False(t, ok, "a deny whose ports cannot be read blocks nothing")
 
 	unreadableAllow := in(testHostNetwork)
-	unreadableAllow.protocols = map[string]any{"tcp": []any{"ssh"}}
+	unreadableAllow.layer4 = []protocolPort{{protocol: "tcp", ports: []string{"ssh"}}}
 	r, ok = vpcFirewallEvalRule(unreadableAllow, testTarget, 0)
 	require.True(t, ok)
 	assert.True(t, r.matches(fwPoint{protocol: "tcp", port: 8080}), "an allow whose ports cannot be read covers every port")
@@ -561,4 +559,119 @@ func TestPolicyRuleAction(t *testing.T) {
 	}
 	_, ok := policyRuleAction("")
 	assert.False(t, ok)
+}
+
+func TestLayer4FromEntries(t *testing.T) {
+	ssh := fwPoint{protocol: "tcp", port: 22}
+	web := fwPoint{protocol: "tcp", port: 8080}
+
+	t.Run("an entry without ports is every port beside one with ports", func(t *testing.T) {
+		for _, entries := range [][]protocolPort{
+			{{protocol: "tcp", ports: []string{"22"}}, {protocol: "tcp"}},
+			{{protocol: "tcp"}, {protocol: "tcp", ports: []string{"22"}}},
+		} {
+			l4, ok, unreadable := layer4FromEntries(entries, fwAllow)
+			require.True(t, ok)
+			assert.False(t, unreadable)
+			r := fwEvalRule{layer4: l4}
+			assert.True(t, r.matches(ssh))
+			assert.True(t, r.matches(web), "tcp:[22] plus tcp:[] is every TCP port")
+		}
+	})
+	t.Run("a deny is exactly what it lists", func(t *testing.T) {
+		l4, ok, _ := layer4FromEntries([]protocolPort{{protocol: "tcp", ports: []string{"22", "ssh"}}}, fwDeny)
+		require.True(t, ok)
+		r := fwEvalRule{layer4: l4}
+		assert.True(t, r.matches(ssh))
+		assert.False(t, r.matches(web), "the unreadable port is dropped, not widened")
+
+		_, ok, _ = layer4FromEntries([]protocolPort{{protocol: "tcp", ports: []string{"ssh"}}}, fwDeny)
+		assert.False(t, ok)
+		_, ok, _ = layer4FromEntries(nil, fwDeny)
+		assert.False(t, ok)
+		_, ok, _ = layer4FromEntries([]protocolPort{{protocol: "", ports: []string{"22"}}}, fwDeny)
+		assert.False(t, ok, "an entry without a protocol is not read as every protocol")
+	})
+	t.Run("a goto_next that cannot be read widens and says so", func(t *testing.T) {
+		l4, ok, unreadable := layer4FromEntries([]protocolPort{{protocol: "tcp", ports: []string{"ssh"}}}, fwGotoNext)
+		require.True(t, ok)
+		assert.True(t, unreadable)
+		assert.True(t, fwEvalRule{layer4: l4}.matches(web))
+	})
+}
+
+func TestLayer4DictEntries(t *testing.T) {
+	// Synthetic: the allowed dicts a firewall resource carries.
+	got := layer4DictEntries([]any{
+		map[string]any{"ipProtocol": "tcp", "ports": []any{"22"}},
+		map[string]any{"ipProtocol": "tcp", "ports": nil},
+		map[string]any{"ipProtocol": "udp", "ports": []any{53.0}},
+		"not a dict",
+	})
+	assert.Equal(t, []protocolPort{
+		{protocol: "tcp", ports: []string{"22"}},
+		{protocol: "tcp"},
+		{protocol: "udp", ports: []string{"unreadable"}},
+		{},
+	}, got)
+}
+
+func TestFallbackOutcome(t *testing.T) {
+	assert.Equal(t, fwOutcome{known: true, value: true}, fallbackOutcome(fwOutcome{known: true, value: true}),
+		"an open answer stands")
+	assert.Equal(t, fwOutcome{}, fallbackOutcome(fwOutcome{known: true, value: false}),
+		"a closed answer may be undone by an unread hierarchical allow")
+	assert.Equal(t, fwOutcome{}, fallbackOutcome(fwOutcome{}))
+}
+
+func TestEvaluateNicFirewalls_TooManyHierarchyPolicies(t *testing.T) {
+	var hierarchy []fwEvalPolicy
+	for range maxHierarchyPermutations + 1 {
+		hierarchy = append(hierarchy, policy(rule(10, fwGotoNext, "all", "0.0.0.0/0")))
+	}
+	parts := fwChainParts{hierarchy: hierarchy, vpc: policy(rule(1000, fwAllow, "tcp:22", "0.0.0.0/0"))}
+	res := evaluateNicFirewalls(parts, true, false)
+	assert.False(t, res.reachable.known, "not every order was tried")
+	assert.False(t, res.allowsIngress.known)
+
+	parts.hierarchy = hierarchy[:maxHierarchyPermutations]
+	assert.Equal(t, fwOutcome{known: true, value: true}, evaluateNicFirewalls(parts, true, false).reachable)
+}
+
+func TestPolicyEvalRule_Unresolved(t *testing.T) {
+	gotoNext := &compute.FirewallPolicyRule{
+		Priority:  10,
+		Action:    "goto_next",
+		Direction: "INGRESS",
+		Match: &compute.FirewallPolicyRuleMatcher{
+			SrcThreatIntelligences: []string{"iplist-known-malicious-ips"},
+			Layer4Configs:          []*compute.FirewallPolicyRuleMatcherLayer4Config{{IpProtocol: "all"}},
+		},
+	}
+	r, ok := policyEvalRule(gotoNext, testTarget, false, 0)
+	require.True(t, ok)
+	assert.True(t, r.unresolvedSources, "a goto_next can carry sources it names but this code cannot resolve")
+
+	// The org policy denies everything not handed on; the VPC rules allow.
+	parts := fwChainParts{
+		hierarchy: []fwEvalPolicy{policy(r, rule(20, fwDeny, "all", "0.0.0.0/0", "::/0"))},
+		vpc:       policy(rule(1000, fwAllow, "tcp:22", "0.0.0.0/0")),
+	}
+	assert.False(t, evaluateNicFirewalls(parts, true, false).reachable.known,
+		"whether the unresolved sources reach the VPC rules decides the verdict")
+
+	unknownAction := &compute.FirewallPolicyRule{
+		Priority:  10,
+		Action:    "some_future_action",
+		Direction: "INGRESS",
+		Match: &compute.FirewallPolicyRuleMatcher{
+			SrcIpRanges:   []string{"0.0.0.0/0"},
+			Layer4Configs: []*compute.FirewallPolicyRuleMatcherLayer4Config{{IpProtocol: "tcp", Ports: []string{"22"}}},
+		},
+	}
+	r, ok = policyEvalRule(unknownAction, testTarget, false, 0)
+	require.True(t, ok)
+	assert.True(t, r.uncertain)
+	assert.False(t, evaluateNicFirewalls(fwChainParts{system: []fwEvalPolicy{policy(r)}}, true, false).reachable.known,
+		"an action this code does not know leaves the verdict unknown, not closed")
 }

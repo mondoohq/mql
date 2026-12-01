@@ -391,20 +391,46 @@ func vpcFirewallInputFromResource(fw *mqlGcpProjectComputeServiceFirewall) (vpcF
 	}
 	// A rule carries either allow entries or deny entries, never both.
 	in.allow = len(allowed.Data) > 0
-	if in.allow {
-		v := fw.GetAllowedProtocols()
-		if v.Error != nil {
-			return in, v.Error
+	entries := allowed.Data
+	if !in.allow {
+		denied := fw.GetDenied()
+		if denied.Error != nil {
+			return in, denied.Error
 		}
-		in.protocols = v.Data
-	} else {
-		v := fw.GetDeniedProtocols()
-		if v.Error != nil {
-			return in, v.Error
-		}
-		in.protocols = v.Data
+		entries = denied.Data
 	}
+	in.layer4 = layer4DictEntries(entries)
 	return in, nil
+}
+
+// layer4DictEntries reads a VPC firewall rule's allowed or denied dicts
+// ({ipProtocol, ports}) one entry at a time. An entry that is not a dict, or
+// whose ports cannot be read, becomes an entry with an unreadable port, which
+// layer4FromEntries widens on an allow and drops on a deny.
+func layer4DictEntries(list []any) []protocolPort {
+	res := make([]protocolPort, 0, len(list))
+	for _, raw := range list {
+		d, ok := raw.(map[string]any)
+		if !ok {
+			res = append(res, protocolPort{protocol: "", ports: nil})
+			continue
+		}
+		e := protocolPort{}
+		e.protocol, _ = d["ipProtocol"].(string)
+		if ports, ok := d["ports"].([]any); ok {
+			for _, p := range ports {
+				s, ok := p.(string)
+				if !ok {
+					s = "unreadable"
+				}
+				e.ports = append(e.ports, s)
+			}
+		} else if d["ports"] != nil {
+			e.ports = []string{"unreadable"}
+		}
+		res = append(res, e)
+	}
+	return res
 }
 
 // anyStrings keeps the strings of a list.
@@ -518,6 +544,7 @@ func (g *mqlGcpProjectComputeServiceInstance) exposure() (*mqlGcpProjectComputeS
 
 		var parts fwChainParts
 		var origins []fwRuleOrigin
+		fallback := false
 		resp, err := instanceEffectiveFirewalls(g.MqlRuntime, projectId.Data, zoneName, name.Data, nicName.Data)
 		if err == nil {
 			parts, origins = effectiveChainParts(resp, t, region)
@@ -530,6 +557,7 @@ func (g *mqlGcpProjectComputeServiceInstance) exposure() (*mqlGcpProjectComputeS
 			if err != nil {
 				return nil, err
 			}
+			fallback = true
 		}
 		if len(parts.network) > 0 {
 			parts.enforcementOrder = networkEnforcementOrder(g.MqlRuntime, nic.cacheNetworkUrl)
@@ -537,6 +565,14 @@ func (g *mqlGcpProjectComputeServiceInstance) exposure() (*mqlGcpProjectComputeS
 
 		hasV4, hasV6 := nic.externalAddressFamilies()
 		res := evaluateNicFirewalls(parts, hasV4, hasV6)
+		if fallback {
+			res.allowsIngress = fallbackOutcome(res.allowsIngress)
+			// An interface without an external address is not reachable,
+			// whatever the firewalls say.
+			if hasV4 || hasV6 {
+				res.reachable = fallbackOutcome(res.reachable)
+			}
+		}
 		allowOutcomes = append(allowOutcomes, res.allowsIngress)
 		reachOutcomes = append(reachOutcomes, res.reachable)
 

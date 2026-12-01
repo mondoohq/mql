@@ -49,7 +49,7 @@ const (
 // policyRuleAction reads a firewall policy rule's action. Traffic a rule sends
 // to apply_security_profile_group is allowed after layer 7 inspection, so it
 // reaches the instance and counts as allowed. An action this code does not know
-// returns false and the rule is left out.
+// returns false, with fwAllow.
 func policyRuleAction(action string) (fwAction, bool) {
 	switch strings.ToLower(strings.TrimSpace(action)) {
 	case "allow", "apply_security_profile_group":
@@ -59,7 +59,7 @@ func policyRuleAction(action string) (fwAction, bool) {
 	case "goto_next":
 		return fwGotoNext, true
 	}
-	return 0, false
+	return fwAllow, false
 }
 
 // fwLayer4 is one protocol of a rule's layer 4 match. No port ranges means
@@ -75,9 +75,9 @@ type fwEvalRule struct {
 	action   fwAction
 	// sources are the source ranges as the API returns them.
 	sources []string
-	// unresolvedSources marks an allow rule that also admits sources this
-	// code cannot turn into addresses (address groups, FQDNs, geolocations,
-	// threat intelligence lists). They may admit any address.
+	// unresolvedSources marks an allow or goto_next rule that also names
+	// sources this code cannot turn into addresses (address groups, FQDNs,
+	// geolocations, threat intelligence lists). They may be any address.
 	unresolvedSources bool
 	// layer4 is the protocol and port match. Empty matches every packet.
 	layer4 []fwLayer4
@@ -105,51 +105,58 @@ func unknownFirewallPolicy() fwEvalPolicy {
 	}}
 }
 
-// layer4FromProtocolMap reads a protocol-to-ports map (protocolPorts) into a
-// layer 4 match. An unreadable port entry widens to every port of its protocol
-// on an allow rule, where widening errs toward reporting exposure, and is
-// dropped on a deny or goto_next rule. ok is false when nothing of a deny
-// rule's match could be read, so the rule matches nothing.
-func layer4FromProtocolMap(protocols map[string]any, action fwAction) ([]fwLayer4, bool) {
-	widen := action == fwAllow
-	if len(protocols) == 0 {
+// layer4FromEntries reads a rule's layer 4 entries, one per entry as the API
+// lists them. An entry with no ports covers every port of its protocol, even
+// when another entry names the same protocol with ports: matches() ORs the
+// entries, so tcp:[22] beside tcp:[] is every TCP port.
+//
+// What cannot be read is handled by action. A deny is read strictly: an
+// unreadable port is dropped, an entry left with no port is dropped, and ok is
+// false when nothing is left, so the deny matches nothing. An allow or goto_next
+// widens an unreadable port to every port of its protocol and an empty entry
+// list to every packet; for a goto_next that changes where traffic goes, so
+// unreadable is true and the caller marks the rule uncertain.
+func layer4FromEntries(entries []protocolPort, action fwAction) (layer4 []fwLayer4, ok bool, unreadable bool) {
+	strict := action == fwDeny
+	if len(entries) == 0 {
 		// Compute always returns a layer 4 match; an empty one was not read.
-		return nil, widen
+		return nil, !strict, !strict
 	}
 	res := []fwLayer4{}
-	for protocol, raw := range protocols {
-		ports, _ := raw.([]any)
-		if len(ports) == 0 {
-			res = append(res, fwLayer4{protocol: protocol})
+	for _, e := range entries {
+		if strings.TrimSpace(e.protocol) == "" {
+			unreadable = true
+			if !strict {
+				res = append(res, fwLayer4{protocol: firewallProtocolAll})
+			}
 			continue
 		}
-		entry := fwLayer4{protocol: protocol}
-		unreadable := false
-		for _, p := range ports {
-			spec, ok := p.(string)
-			if !ok {
-				unreadable = true
-				continue
-			}
+		if len(e.ports) == 0 {
+			res = append(res, fwLayer4{protocol: e.protocol})
+			continue
+		}
+		entry := fwLayer4{protocol: e.protocol}
+		entryUnreadable := false
+		for _, spec := range e.ports {
 			span, ok := parseFirewallPortSpec(spec)
 			if !ok {
-				unreadable = true
+				entryUnreadable = true
 				continue
 			}
 			entry.ports = append(entry.ports, span)
 		}
 		switch {
-		case unreadable && widen:
-			res = append(res, fwLayer4{protocol: protocol})
+		case entryUnreadable && !strict:
+			unreadable = true
+			res = append(res, fwLayer4{protocol: e.protocol})
 		case len(entry.ports) > 0:
 			res = append(res, entry)
 		}
 	}
 	if len(res) == 0 {
-		return nil, false
+		return nil, false, unreadable
 	}
-	slices.SortFunc(res, func(a, b fwLayer4) int { return strings.Compare(a.protocol, b.protocol) })
-	return res, true
+	return res, true, unreadable
 }
 
 // fwPoint is one class of traffic: a protocol and a port.
@@ -415,7 +422,9 @@ type fwChainParts struct {
 
 // maxHierarchyPermutations bounds how many hierarchical policies are put in
 // every order. A policy on more than five levels above a project is rare; past
-// that only the given order and its reverse are tried.
+// that the order cannot be settled, so the verdict is unknown
+// (evaluateNicFirewalls) and only the given order is evaluated, for the rules
+// it reports.
 const maxHierarchyPermutations = 5
 
 // chains returns every order of the stack the evaluation has to consider.
@@ -437,10 +446,7 @@ func (c fwChainParts) chains() [][]fwEvalPolicy {
 	if len(c.hierarchy) <= maxHierarchyPermutations {
 		heads = permutations(c.hierarchy)
 	} else {
-		// Too many to try every order: the given order and its reverse.
-		rev := slices.Clone(c.hierarchy)
-		slices.Reverse(rev)
-		heads = [][]fwEvalPolicy{slices.Clone(c.hierarchy), rev}
+		heads = [][]fwEvalPolicy{slices.Clone(c.hierarchy)}
 	}
 
 	res := [][]fwEvalPolicy{}
@@ -498,7 +504,24 @@ func evaluateNicFirewalls(parts fwChainParts, hasV4, hasV6 bool) nicFirewallResu
 			}
 		}
 	}
+	if len(parts.hierarchy) > maxHierarchyPermutations {
+		// Not every order was tried, so no verdict is settled.
+		res.allowsIngress.known = false
+		res.reachable.known = false
+	}
 	return res
+}
+
+// fallbackOutcome adjusts a verdict reached without getEffectiveFirewalls.
+// That evaluation cannot read hierarchical or system firewall policies, and
+// one of them could allow traffic the network's own rules deny, so a negative
+// answer is unknown. A positive one stands: it errs toward reporting the
+// instance exposed.
+func fallbackOutcome(o fwOutcome) fwOutcome {
+	if o.known && o.value {
+		return o
+	}
+	return fwOutcome{}
 }
 
 // combineOutcomes is the any-of over network interfaces: true when one is
@@ -533,7 +556,7 @@ type vpcFirewallInput struct {
 	disabled              bool
 	priority              int64
 	allow                 bool
-	protocols             map[string]any
+	layer4                []protocolPort
 	sources               []string
 	destinationRanges     []string
 	targetTags            []any
@@ -555,9 +578,17 @@ func vpcFirewallInputFromAPI(fw *compute.Firewall) vpcFirewallInput {
 		targetServiceAccounts: stringsToAny(fw.TargetServiceAccounts),
 	}
 	if in.allow {
-		in.protocols = firewallAllowedProtocolPorts(fw.Allowed)
+		for _, e := range fw.Allowed {
+			if e != nil {
+				in.layer4 = append(in.layer4, protocolPort{protocol: e.IPProtocol, ports: e.Ports})
+			}
+		}
 	} else {
-		in.protocols = firewallDeniedProtocolPorts(fw.Denied)
+		for _, e := range fw.Denied {
+			if e != nil {
+				in.layer4 = append(in.layer4, protocolPort{protocol: e.IPProtocol, ports: e.Ports})
+			}
+		}
 	}
 	return in
 }
@@ -594,7 +625,8 @@ func vpcFirewallEvalRule(in vpcFirewallInput, t fwTarget, ref int) (fwEvalRule, 
 	if in.allow {
 		action = fwAllow
 	}
-	layer4, ok := layer4FromProtocolMap(in.protocols, action)
+	// An allow widens what it cannot read; that errs toward exposure.
+	layer4, ok, _ := layer4FromEntries(in.layer4, action)
 	if !ok {
 		return fwEvalRule{}, false
 	}
@@ -623,17 +655,16 @@ func policyEvalRule(r *compute.FirewallPolicyRule, t fwTarget, checkTargets bool
 	if r == nil || r.Disabled || !isIngress(r.Direction) {
 		return fwEvalRule{}, false
 	}
-	action, ok := policyRuleAction(r.Action)
-	if !ok {
-		return fwEvalRule{}, false
-	}
+	action, known := policyRuleAction(r.Action)
 	// targetResources names the networks the rule lands on; empty is all.
 	if len(r.TargetResources) > 0 && !slices.ContainsFunc(r.TargetResources, func(n string) bool {
 		return computeRefKey(n) == t.networkKey
 	}) {
 		return fwEvalRule{}, false
 	}
-	uncertain := false
+	// An action this code does not know may allow the traffic or not; it is
+	// read as an uncertain allow.
+	uncertain := !known
 	if checkTargets {
 		// targetServiceAccounts and targetSecureTags pick instances within
 		// the network; empty is all.
@@ -667,10 +698,11 @@ func policyEvalRule(r *compute.FirewallPolicyRule, t fwTarget, checkTargets bool
 		return fwEvalRule{}, false
 	}
 	// Address groups, FQDNs, geolocations and threat intelligence lists name
-	// sources this code cannot resolve. On an allow rule they may admit any
-	// address. On a deny or goto_next rule they are left out, which errs toward
-	// reporting the instance reachable.
-	if action == fwAllow && (len(m.SrcAddressGroups) > 0 || len(m.SrcFqdns) > 0 ||
+	// sources this code cannot resolve. On an allow or goto_next rule they may
+	// be any address, which the optimistic reading takes and the pessimistic one
+	// leaves out, so the verdict is unknown where they decide it. On a deny they
+	// are left out, which errs toward reporting the instance reachable.
+	if action != fwDeny && (len(m.SrcAddressGroups) > 0 || len(m.SrcFqdns) > 0 ||
 		len(m.SrcRegionCodes) > 0 || len(m.SrcThreatIntelligences) > 0) {
 		res.unresolvedSources = true
 	}
@@ -680,9 +712,18 @@ func policyEvalRule(r *compute.FirewallPolicyRule, t fwTarget, checkTargets bool
 	}
 	res.uncertain = uncertain
 
-	layer4, ok := layer4FromProtocolMap(layer4ProtocolPorts(m.Layer4Configs), action)
+	entries := make([]protocolPort, 0, len(m.Layer4Configs))
+	for _, e := range m.Layer4Configs {
+		if e != nil {
+			entries = append(entries, protocolPort{protocol: e.IpProtocol, ports: e.Ports})
+		}
+	}
+	layer4, ok, unreadable := layer4FromEntries(entries, action)
 	if !ok {
 		return fwEvalRule{}, false
+	}
+	if unreadable && action == fwGotoNext {
+		res.uncertain = true
 	}
 	res.layer4 = layer4
 	return res, true
