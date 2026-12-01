@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"strconv"
+	"sync"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"go.mondoo.com/mql/llx"
@@ -58,27 +59,29 @@ func (r *mqlClaude) agents() ([]any, error) {
 		}
 
 		mqlAgent, err := CreateResource(r.MqlRuntime, "claude.agent", map[string]*llx.RawData{
-			"__id":              llx.StringData(a.ID),
-			"id":                llx.StringData(a.ID),
-			"name":              llx.StringData(a.Name),
-			"description":       llx.StringData(a.Description),
-			"system":            llx.StringData(a.System),
-			"model":             llx.StringData(string(a.Model.ID)),
-			"modelEffort":       llx.StringData(a.Model.Effort.Type),
-			"modelInferenceGeo": llx.StringData(a.Model.InferenceGeo),
-			"modelSpeed":        llx.StringData(string(a.Model.Speed)),
-			"metadata":          llx.MapData(toInterfaceMap(a.Metadata), types.String),
-			"mcpServers":        llx.MapData(mcpServers, types.String),
-			"skills":            llx.ArrayData(skills, types.Resource("claude.agent.skill")),
-			"toolsets":          llx.ArrayData(toolsets, types.Resource("claude.agent.toolset")),
-			"customTools":       llx.ArrayData(customTools, types.Resource("claude.agent.customTool")),
-			"multiagentType":    llx.StringData(string(a.Multiagent.Type)),
-			"advisorModels":     llx.ArrayData(advisorModels, types.String),
-			"version":           llx.IntData(a.Version),
-			"createdAt":         llx.TimeData(a.CreatedAt),
-			"updatedAt":         llx.TimeData(a.UpdatedAt),
-			"archivedAt":        llx.TimeData(a.ArchivedAt),
-			"type":              llx.StringData(string(a.Type)),
+			"__id":                  llx.StringData(a.ID),
+			"id":                    llx.StringData(a.ID),
+			"name":                  llx.StringData(a.Name),
+			"description":           llx.StringData(a.Description),
+			"system":                llx.StringData(a.System),
+			"model":                 llx.StringData(string(a.Model.ID)),
+			"modelEffort":           llx.StringData(a.Model.Effort.Type),
+			"modelInferenceGeo":     llx.StringData(a.Model.InferenceGeo),
+			"modelSpeed":            llx.StringData(string(a.Model.Speed)),
+			"metadata":              llx.MapData(toInterfaceMap(a.Metadata), types.String),
+			"executionIdentityType": llx.StringDataPtr(nullableString(a.ExecutionIdentity.Type)),
+			"executionRoleArn":      executionRoleArn(a.ExecutionIdentity.Type, a.ExecutionIdentity.RoleARN),
+			"mcpServers":            llx.MapData(mcpServers, types.String),
+			"skills":                llx.ArrayData(skills, types.Resource("claude.agent.skill")),
+			"toolsets":              llx.ArrayData(toolsets, types.Resource("claude.agent.toolset")),
+			"customTools":           llx.ArrayData(customTools, types.Resource("claude.agent.customTool")),
+			"multiagentType":        llx.StringData(string(a.Multiagent.Type)),
+			"advisorModels":         llx.ArrayData(advisorModels, types.String),
+			"version":               llx.IntData(a.Version),
+			"createdAt":             llx.TimeData(a.CreatedAt),
+			"updatedAt":             llx.TimeData(a.UpdatedAt),
+			"archivedAt":            llx.TimeData(a.ArchivedAt),
+			"type":                  llx.StringData(string(a.Type)),
 		})
 		if err != nil {
 			return nil, err
@@ -341,6 +344,162 @@ func (r *mqlClaude) environments() ([]any, error) {
 
 type mqlClaudeSessionInternal struct {
 	cacheEnvironmentID string
+	cacheAgentID       string
+	cacheVaultIDs      []string
+}
+
+func (r *mqlClaudeSession) agent() (*mqlClaudeAgent, error) {
+	agent, ok, err := lookupClaudeChild[*mqlClaudeAgent](r.MqlRuntime, r.cacheAgentID, (*mqlClaude).GetAgents)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.Agent.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return agent, nil
+}
+
+func (r *mqlClaudeSession) vaults() ([]any, error) {
+	res := []any{}
+	if len(r.cacheVaultIDs) == 0 {
+		return res, nil
+	}
+
+	vaults, err := claudeChildren(r.MqlRuntime, (*mqlClaude).GetVaults)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range r.cacheVaultIDs {
+		if vault, ok := findByID[*mqlClaudeVault](vaults, id); ok {
+			res = append(res, vault)
+		}
+	}
+	return res, nil
+}
+
+// sessionArgs maps a session onto resource arguments, apart from the mounted
+// resources, which are resources of their own.
+//
+// The budget, the list cost, and the server tool counts are each absent until
+// the API has them, and read as null rather than zero: a zero budget would
+// read as a session that may spend nothing, and a zero cost as a session that
+// cost nothing.
+func sessionArgs(s anthropic.BetaManagedAgentsSession) (map[string]*llx.RawData, error) {
+	args := map[string]*llx.RawData{
+		"__id":                     llx.StringData(s.ID),
+		"id":                       llx.StringData(s.ID),
+		"title":                    llx.StringData(s.Title),
+		"status":                   llx.StringData(string(s.Status)),
+		"agentVersion":             llx.IntData(s.Agent.Version),
+		"executionIdentityType":    llx.StringDataPtr(nullableString(s.Agent.ExecutionIdentity.Type)),
+		"executionRoleArn":         executionRoleArn(s.Agent.ExecutionIdentity.Type, s.Agent.ExecutionIdentity.RoleARN),
+		"metadata":                 llx.MapData(toInterfaceMap(s.Metadata), types.String),
+		"budgetAmount":             llx.NilData,
+		"budgetCurrency":           llx.NilData,
+		"listCost":                 llx.NilData,
+		"listCostCurrency":         llx.NilData,
+		"inputTokens":              llx.IntData(s.Usage.InputTokens),
+		"outputTokens":             llx.IntData(s.Usage.OutputTokens),
+		"cacheReadInputTokens":     llx.IntData(s.Usage.CacheReadInputTokens),
+		"cacheCreationInputTokens": llx.IntData(s.Usage.CacheCreation.Ephemeral5mInputTokens + s.Usage.CacheCreation.Ephemeral1hInputTokens),
+		"webSearchRequests":        llx.NilData,
+		"webFetchRequests":         llx.NilData,
+		"activeSeconds":            llx.FloatData(s.Usage.ActiveSeconds),
+		"durationSeconds":          llx.FloatData(s.Stats.DurationSeconds),
+		"createdAt":                llx.TimeData(s.CreatedAt),
+		"updatedAt":                llx.TimeData(s.UpdatedAt),
+		"archivedAt":               llx.TimeData(s.ArchivedAt),
+		"type":                     llx.StringData(string(s.Type)),
+	}
+
+	if s.JSON.Budget.Valid() && s.Budget.JSON.MaxListCost.Valid() {
+		amount, err := minorUnits(s.Budget.MaxListCost.Amount)
+		if err != nil {
+			return nil, fmt.Errorf("session %s budget: %w", s.ID, err)
+		}
+		args["budgetAmount"] = amount
+		args["budgetCurrency"] = llx.StringDataPtr(nullableString(string(s.Budget.MaxListCost.Currency)))
+	}
+	if s.Usage.JSON.ListCost.Valid() {
+		cost, err := minorUnits(s.Usage.ListCost.Amount)
+		if err != nil {
+			return nil, fmt.Errorf("session %s list cost: %w", s.ID, err)
+		}
+		args["listCost"] = cost
+		args["listCostCurrency"] = llx.StringDataPtr(nullableString(string(s.Usage.ListCost.Currency)))
+	}
+	if s.Usage.JSON.ServerToolUse.Valid() {
+		args["webSearchRequests"] = llx.IntData(s.Usage.ServerToolUse.WebSearchRequests)
+		args["webFetchRequests"] = llx.IntData(s.Usage.ServerToolUse.WebFetchRequests)
+	}
+
+	return args, nil
+}
+
+// claude.session.resource
+
+type mqlClaudeSessionResourceInternal struct {
+	cacheFileID        string
+	cacheMemoryStoreID string
+}
+
+// sessionResourceArgs maps a mounted resource onto resource arguments. The
+// fields of the other kinds of resource read as null, so a repository's
+// checkout is not mistaken for an empty value on a file.
+func sessionResourceArgs(sessionID string, res anthropic.BetaManagedAgentsSessionResourceUnion) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"__id":          llx.StringData(sessionID + "/resource/" + res.ID),
+		"id":            llx.StringData(res.ID),
+		"type":          llx.StringData(res.Type),
+		"mountPath":     llx.StringDataPtr(nullableString(res.MountPath)),
+		"repositoryUrl": llx.NilData,
+		"checkoutType":  llx.NilData,
+		"checkoutRef":   llx.NilData,
+		"access":        llx.NilData,
+		"createdAt":     llx.TimeDataPtr(nullableTime(res.CreatedAt)),
+		"updatedAt":     llx.TimeDataPtr(nullableTime(res.UpdatedAt)),
+	}
+
+	switch res.Type {
+	case "github_repository":
+		args["repositoryUrl"] = llx.StringDataPtr(nullableString(res.URL))
+		args["checkoutType"] = llx.StringDataPtr(nullableString(res.Checkout.Type))
+		switch res.Checkout.Type {
+		case "branch":
+			args["checkoutRef"] = llx.StringDataPtr(nullableString(res.Checkout.Name))
+		case "commit":
+			args["checkoutRef"] = llx.StringDataPtr(nullableString(res.Checkout.Sha))
+		}
+	case "memory_store":
+		args["access"] = llx.StringDataPtr(nullableString(string(res.Access)))
+	}
+
+	return args
+}
+
+func (r *mqlClaudeSessionResource) file() (*mqlClaudeFile, error) {
+	f, ok, err := lookupClaudeChild[*mqlClaudeFile](r.MqlRuntime, r.cacheFileID, (*mqlClaude).GetFiles)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.File.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return f, nil
+}
+
+func (r *mqlClaudeSessionResource) memoryStore() (*mqlClaudeMemoryStore, error) {
+	ms, ok, err := lookupClaudeChild[*mqlClaudeMemoryStore](r.MqlRuntime, r.cacheMemoryStoreID, (*mqlClaude).GetMemoryStores)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.MemoryStore.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return ms, nil
 }
 
 func (r *mqlClaudeSession) environment() (*mqlClaudeEnvironment, error) {
@@ -365,21 +524,33 @@ func (r *mqlClaude) sessions() ([]any, error) {
 	for pager.Next() {
 		s := pager.Current()
 
-		mqlSession, err := CreateResource(r.MqlRuntime, "claude.session", map[string]*llx.RawData{
-			"__id":       llx.StringData(s.ID),
-			"id":         llx.StringData(s.ID),
-			"title":      llx.StringData(s.Title),
-			"status":     llx.StringData(string(s.Status)),
-			"createdAt":  llx.TimeData(s.CreatedAt),
-			"updatedAt":  llx.TimeData(s.UpdatedAt),
-			"archivedAt": llx.TimeData(s.ArchivedAt),
-			"type":       llx.StringData(string(s.Type)),
-		})
+		args, err := sessionArgs(s)
 		if err != nil {
 			return nil, err
 		}
 
-		mqlSession.(*mqlClaudeSession).cacheEnvironmentID = s.EnvironmentID
+		resources := make([]any, 0, len(s.Resources))
+		for _, mounted := range s.Resources {
+			mqlRes, err := CreateResource(r.MqlRuntime, "claude.session.resource", sessionResourceArgs(s.ID, mounted))
+			if err != nil {
+				return nil, err
+			}
+			ref := mqlRes.(*mqlClaudeSessionResource)
+			ref.cacheFileID = mounted.FileID
+			ref.cacheMemoryStoreID = mounted.MemoryStoreID
+			resources = append(resources, mqlRes)
+		}
+		args["resources"] = llx.ArrayData(resources, types.Resource("claude.session.resource"))
+
+		mqlSession, err := CreateResource(r.MqlRuntime, "claude.session", args)
+		if err != nil {
+			return nil, err
+		}
+
+		session := mqlSession.(*mqlClaudeSession)
+		session.cacheEnvironmentID = s.EnvironmentID
+		session.cacheAgentID = s.Agent.ID
+		session.cacheVaultIDs = s.VaultIDs
 
 		res = append(res, mqlSession)
 	}
@@ -410,10 +581,15 @@ func (r *mqlClaude) files() ([]any, error) {
 			"sizeBytes":    llx.IntData(f.SizeBytes),
 			"downloadable": llx.BoolData(f.Downloadable),
 			"createdAt":    llx.TimeData(f.CreatedAt),
+			"expiresAt":    llx.TimeDataPtr(nullableTime(f.ExpiresAt)),
+			"scopeType":    fileScopeType(f),
 			"type":         llx.StringData(string(f.Type)),
 		})
 		if err != nil {
 			return nil, err
+		}
+		if f.JSON.Scope.Valid() && f.Scope.Type == "session" {
+			mqlFile.(*mqlClaudeFile).cacheSessionID = f.Scope.ID
 		}
 		res = append(res, mqlFile)
 	}
@@ -422,6 +598,31 @@ func (r *mqlClaude) files() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+type mqlClaudeFileInternal struct {
+	cacheSessionID string
+}
+
+// fileScopeType reports what a file is scoped to, or null for an unscoped
+// file, whose scope the API sends as null.
+func fileScopeType(f anthropic.BetaFileMetadata) *llx.RawData {
+	if !f.JSON.Scope.Valid() {
+		return llx.NilData
+	}
+	return llx.StringDataPtr(nullableString(string(f.Scope.Type)))
+}
+
+func (r *mqlClaudeFile) session() (*mqlClaudeSession, error) {
+	s, ok, err := lookupClaudeChild[*mqlClaudeSession](r.MqlRuntime, r.cacheSessionID, (*mqlClaude).GetSessions)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		r.Session.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return s, nil
 }
 
 // claude.skill
@@ -474,6 +675,7 @@ func (r *mqlClaude) vaults() ([]any, error) {
 			"__id":        llx.StringData(v.ID),
 			"id":          llx.StringData(v.ID),
 			"displayName": llx.StringData(v.DisplayName),
+			"metadata":    llx.MapData(toInterfaceMap(v.Metadata), types.String),
 			"createdAt":   llx.TimeData(v.CreatedAt),
 			"updatedAt":   llx.TimeData(v.UpdatedAt),
 			"archivedAt":  llx.TimeData(v.ArchivedAt),
@@ -518,15 +720,17 @@ func (r *mqlClaudeVault) credentials() ([]any, error) {
 	for pager.Next() {
 		cred := pager.Current()
 
-		mqlCred, err := CreateResource(r.MqlRuntime, "claude.vault.credential", map[string]*llx.RawData{
-			"__id":        llx.StringData(cred.ID),
-			"id":          llx.StringData(cred.ID),
-			"displayName": llx.StringData(cred.DisplayName),
-			"createdAt":   llx.TimeData(cred.CreatedAt),
-			"updatedAt":   llx.TimeData(cred.UpdatedAt),
-			"archivedAt":  llx.TimeData(cred.ArchivedAt),
-			"type":        llx.StringData(string(cred.Type)),
-		})
+		args := credentialAuthArgs(cred.Auth)
+		args["__id"] = llx.StringData(cred.ID)
+		args["id"] = llx.StringData(cred.ID)
+		args["displayName"] = llx.StringData(cred.DisplayName)
+		args["metadata"] = llx.MapData(toInterfaceMap(cred.Metadata), types.String)
+		args["createdAt"] = llx.TimeData(cred.CreatedAt)
+		args["updatedAt"] = llx.TimeData(cred.UpdatedAt)
+		args["archivedAt"] = llx.TimeData(cred.ArchivedAt)
+		args["type"] = llx.StringData(string(cred.Type))
+
+		mqlCred, err := CreateResource(r.MqlRuntime, "claude.vault.credential", args)
 		if err != nil {
 			return nil, err
 		}
@@ -540,6 +744,47 @@ func (r *mqlClaudeVault) credentials() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// credentialAuthArgs maps how a credential authenticates onto resource
+// arguments. The auth object is a union of three kinds, and a field that only
+// one kind carries reads as null on the others: an environment variable
+// secret has no MCP server, and an MCP token has no injection settings. The
+// OAuth refresh settings are null when the credential cannot be refreshed.
+func credentialAuthArgs(auth anthropic.BetaManagedAgentsCredentialAuthUnion) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"authType":           llx.StringDataPtr(nullableString(auth.Type)),
+		"mcpServerUrl":       llx.StringDataPtr(nullableString(auth.MCPServerURL)),
+		"expiresAt":          llx.TimeDataPtr(nullableTime(auth.ExpiresAt)),
+		"oauthTokenEndpoint": llx.NilData,
+		"oauthClientId":      llx.NilData,
+		"oauthScope":         llx.NilData,
+		"secretName":         llx.NilData,
+		"injectInHeaders":    llx.NilData,
+		"injectInBody":       llx.NilData,
+		"networkingType":     llx.NilData,
+		"allowedHosts":       llx.ArrayData([]any{}, types.String),
+	}
+
+	if auth.Type == "mcp_oauth" && auth.JSON.Refresh.Valid() {
+		args["oauthTokenEndpoint"] = llx.StringDataPtr(nullableString(auth.Refresh.TokenEndpoint))
+		args["oauthClientId"] = llx.StringDataPtr(nullableString(auth.Refresh.ClientID))
+		args["oauthScope"] = llx.StringDataPtr(nullableString(auth.Refresh.Scope))
+	}
+
+	if auth.Type == "environment_variable" {
+		args["secretName"] = llx.StringDataPtr(nullableString(auth.SecretName))
+		if auth.JSON.InjectionLocation.Valid() {
+			args["injectInHeaders"] = llx.BoolData(auth.InjectionLocation.Header)
+			args["injectInBody"] = llx.BoolData(auth.InjectionLocation.Body)
+		}
+		if auth.JSON.Networking.Valid() {
+			args["networkingType"] = llx.StringDataPtr(nullableString(auth.Networking.Type))
+			args["allowedHosts"] = llx.ArrayData(toInterfaceSlice(auth.Networking.AllowedHosts), types.String)
+		}
+	}
+
+	return args
 }
 
 // claude.memoryStore
@@ -559,6 +804,7 @@ func (r *mqlClaude) memoryStores() ([]any, error) {
 			"id":          llx.StringData(ms.ID),
 			"name":        llx.StringData(ms.Name),
 			"description": llx.StringData(ms.Description),
+			"metadata":    llx.MapData(toInterfaceMap(ms.Metadata), types.String),
 			"createdAt":   llx.TimeData(ms.CreatedAt),
 			"updatedAt":   llx.TimeData(ms.UpdatedAt),
 			"archivedAt":  llx.TimeData(ms.ArchivedAt),
@@ -589,15 +835,21 @@ func (r *mqlClaude) messageBatches() ([]any, error) {
 		b := pager.Current()
 
 		mqlBatch, err := CreateResource(r.MqlRuntime, "claude.messageBatch", map[string]*llx.RawData{
-			"__id":              llx.StringData(b.ID),
-			"id":                llx.StringData(b.ID),
-			"processingStatus":  llx.StringData(string(b.ProcessingStatus)),
-			"createdAt":         llx.TimeData(b.CreatedAt),
-			"endedAt":           llx.TimeData(b.EndedAt),
-			"expiresAt":         llx.TimeData(b.ExpiresAt),
-			"archivedAt":        llx.TimeData(b.ArchivedAt),
-			"cancelInitiatedAt": llx.TimeData(b.CancelInitiatedAt),
-			"type":              llx.StringData(string(b.Type)),
+			"__id":               llx.StringData(b.ID),
+			"id":                 llx.StringData(b.ID),
+			"processingStatus":   llx.StringData(string(b.ProcessingStatus)),
+			"createdAt":          llx.TimeData(b.CreatedAt),
+			"endedAt":            llx.TimeData(b.EndedAt),
+			"expiresAt":          llx.TimeData(b.ExpiresAt),
+			"archivedAt":         llx.TimeData(b.ArchivedAt),
+			"cancelInitiatedAt":  llx.TimeData(b.CancelInitiatedAt),
+			"processingRequests": llx.IntData(b.RequestCounts.Processing),
+			"succeededRequests":  llx.IntData(b.RequestCounts.Succeeded),
+			"erroredRequests":    llx.IntData(b.RequestCounts.Errored),
+			"expiredRequests":    llx.IntData(b.RequestCounts.Expired),
+			"canceledRequests":   llx.IntData(b.RequestCounts.Canceled),
+			"resultsUrl":         llx.StringDataPtr(nullableString(b.ResultsURL)),
+			"type":               llx.StringData(string(b.Type)),
 		})
 		if err != nil {
 			return nil, err
@@ -615,6 +867,126 @@ func (r *mqlClaude) messageBatches() ([]any, error) {
 
 type mqlClaudeUserProfileInternal struct {
 	cacheEnforcementActions []anthropic.UserProfileEnforcementActionUnion
+
+	programsLock    sync.Mutex
+	programsFetched bool
+	programs        anthropic.UserProfilePrograms
+	programsErr     error
+}
+
+// fetchPrograms reads the profile's program standing. A list of profiles does
+// not carry it reliably: it reports no Enterprise Frontier Safeguards status
+// at all and can understate the Cyber Verification Program status, so the
+// profile is retrieved once and the result shared by the four program fields.
+func (r *mqlClaudeUserProfile) fetchPrograms() (anthropic.UserProfilePrograms, error) {
+	r.programsLock.Lock()
+	defer r.programsLock.Unlock()
+	if r.programsFetched {
+		return r.programs, r.programsErr
+	}
+
+	p, err := conn(r.MqlRuntime).Client().UserProfiles.Get(context.Background(), r.Id.Data, anthropic.UserProfileGetParams{})
+	r.programsFetched = true
+	if err != nil {
+		r.programsErr = fmt.Errorf("retrieving user profile %s: %w", r.Id.Data, err)
+		return r.programs, r.programsErr
+	}
+	r.programs = p.Programs
+	return r.programs, nil
+}
+
+func (r *mqlClaudeUserProfile) cyberProgramStatus() (string, error) {
+	programs, err := r.fetchPrograms()
+	if err != nil {
+		return "", err
+	}
+	status, ok := cyberProgramStatus(programs)
+	if !ok {
+		r.CyberProgramStatus.State = plugin.StateIsNull | plugin.StateIsSet
+	}
+	return status, nil
+}
+
+func (r *mqlClaudeUserProfile) cyberProgramTiers() (map[string]any, error) {
+	programs, err := r.fetchPrograms()
+	if err != nil {
+		return nil, err
+	}
+	tiers := cyberProgramTiers(programs)
+	if tiers == nil {
+		r.CyberProgramTiers.State = plugin.StateIsNull | plugin.StateIsSet
+	}
+	return tiers, nil
+}
+
+func (r *mqlClaudeUserProfile) efsProgramStatus() (string, error) {
+	programs, err := r.fetchPrograms()
+	if err != nil {
+		return "", err
+	}
+	status, ok := efsProgramStatus(programs)
+	if !ok {
+		r.EfsProgramStatus.State = plugin.StateIsNull | plugin.StateIsSet
+	}
+	return status, nil
+}
+
+func (r *mqlClaudeUserProfile) efsProgramFeatures() (map[string]any, error) {
+	programs, err := r.fetchPrograms()
+	if err != nil {
+		return nil, err
+	}
+	features := efsProgramFeatures(programs)
+	if features == nil {
+		r.EfsProgramFeatures.State = plugin.StateIsNull | plugin.StateIsSet
+	}
+	return features, nil
+}
+
+// cyberProgramStatus reports the profile's Cyber Verification Program status.
+// ok is false when the API sends the program as null, meaning the profile has
+// no status in it.
+func cyberProgramStatus(p anthropic.UserProfilePrograms) (string, bool) {
+	if !p.JSON.Cyber.Valid() || p.Cyber.Status == "" {
+		return "", false
+	}
+	return string(p.Cyber.Status), true
+}
+
+// cyberProgramTiers maps each Cyber Verification Program tier to its status.
+// A response that does not report tiers sends `{}`, which does not mean the
+// tiers are inactive, so it reads as nil (null) like an absent program.
+func cyberProgramTiers(p anthropic.UserProfilePrograms) map[string]any {
+	if !p.JSON.Cyber.Valid() || len(p.Cyber.Tiers) == 0 {
+		return nil
+	}
+	res := make(map[string]any, len(p.Cyber.Tiers))
+	for tier, v := range p.Cyber.Tiers {
+		res[tier] = string(v.Status)
+	}
+	return res
+}
+
+// efsProgramStatus reports the profile's Enterprise Frontier Safeguards
+// status. ok is false when the program is null.
+func efsProgramStatus(p anthropic.UserProfilePrograms) (string, bool) {
+	if !p.JSON.Efs.Valid() || p.Efs.Status == "" {
+		return "", false
+	}
+	return string(p.Efs.Status), true
+}
+
+// efsProgramFeatures maps each Enterprise Frontier Safeguards feature to its
+// status, or nil when the program is null.
+func efsProgramFeatures(p anthropic.UserProfilePrograms) map[string]any {
+	if !p.JSON.Efs.Valid() {
+		return nil
+	}
+	res := make(map[string]any, len(p.Efs.Features))
+	for feature, v := range p.Efs.Features {
+		res[feature] = string(v.Status)
+	}
+	return res
 }
 
 func (r *mqlClaude) userProfiles() ([]any, error) {
@@ -656,6 +1028,10 @@ func userProfileArgs(p anthropic.UserProfile) map[string]*llx.RawData {
 		"relationship":            llx.NilData,
 		"accessType":              claudeAccessType(p.AccessType),
 		"externalUserOnboardedAt": llx.TimeDataPtr(nullableTime(p.ExternalUserDetails.OnboardedAt)),
+		"externalAccountStatus":   llx.StringDataPtr(nullableString(string(p.ExternalUserDetails.AccountStatus))),
+		"externalCountry":         llx.StringDataPtr(nullableString(p.ExternalUserDetails.Country)),
+		"externalEntityType":      llx.StringDataPtr(nullableString(string(p.ExternalUserDetails.EntityType))),
+		"metadata":                llx.MapData(toInterfaceMap(p.Metadata), types.String),
 		"createdAt":               llx.TimeData(p.CreatedAt),
 		"updatedAt":               llx.TimeData(p.UpdatedAt),
 		"type":                    llx.StringData(string(p.Type)),

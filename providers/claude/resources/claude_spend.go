@@ -20,6 +20,7 @@ type mqlClaudeOrganizationEffectiveSpendLimitInternal struct {
 	cacheUserID            string
 	cacheSourceRbacGroupID string
 	cacheSourceWorkspaceID string
+	cacheSpendLimitID      string
 }
 
 func (r *mqlClaudeOrganization) effectiveSpendLimits() ([]any, error) {
@@ -48,6 +49,7 @@ func (r *mqlClaudeOrganization) effectiveSpendLimits() ([]any, error) {
 		limit.cacheUserID = effectiveSpendLimitUserID(row)
 		limit.cacheSourceRbacGroupID = row.Source.RBACGroupID
 		limit.cacheSourceWorkspaceID = row.Source.WorkspaceID
+		limit.cacheSpendLimitID = row.SpendLimitID
 		res = append(res, mqlRow)
 	}
 	return res, nil

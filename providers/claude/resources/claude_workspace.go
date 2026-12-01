@@ -14,6 +14,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/claude/connection"
+	"go.mondoo.com/mql/types"
 )
 
 func parseTime(s string) (time.Time, error) {
@@ -144,28 +145,44 @@ func rawJSONToDict(raw string) (any, error) {
 // the API's model line, which is null for a model in no line; the API asks
 // clients not to infer it from the id. The lifecycle timestamps decode a JSON
 // null into the zero time, so they go through nullableTime.
-func modelArgs(m anthropic.ModelInfo) map[string]*llx.RawData {
-	return map[string]*llx.RawData{
-		"__id":                       llx.StringData(m.ID),
-		"id":                         llx.StringData(m.ID),
-		"displayName":                llx.StringData(m.DisplayName),
-		"vendor":                     llx.StringData("Anthropic"),
-		"family":                     llx.StringDataPtr(nullableString(string(m.Line))),
-		"type":                       llx.StringData("model"),
-		"createdAt":                  llx.TimeData(m.CreatedAt),
-		"maxInputTokens":             llx.IntData(m.MaxInputTokens),
-		"maxTokens":                  llx.IntData(m.MaxTokens),
-		"batchSupported":             llx.BoolData(m.Capabilities.Batch.Supported),
-		"citationsSupported":         llx.BoolData(m.Capabilities.Citations.Supported),
-		"codeExecutionSupported":     llx.BoolData(m.Capabilities.CodeExecution.Supported),
-		"imageInputSupported":        llx.BoolData(m.Capabilities.ImageInput.Supported),
-		"pdfInputSupported":          llx.BoolData(m.Capabilities.PDFInput.Supported),
-		"structuredOutputsSupported": llx.BoolData(m.Capabilities.StructuredOutputs.Supported),
-		"thinkingSupported":          llx.BoolData(m.Capabilities.Thinking.Supported),
-		"lifecycle":                  llx.StringDataPtr(nullableString(string(m.Lifecycle))),
-		"deprecatedAt":               llx.TimeDataPtr(nullableTime(m.DeprecatedAt)),
-		"retiresAt":                  llx.TimeDataPtr(nullableTime(m.RetiresAt)),
+func modelArgs(m anthropic.ModelInfo) (map[string]*llx.RawData, error) {
+	strategies, err := supportedCapabilityKeys(m.Capabilities.ContextManagement.RawJSON())
+	if err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("model %s context management: %w", m.ID, err))
 	}
+	effortLevels, err := supportedCapabilityKeys(m.Capabilities.Effort.RawJSON())
+	if err != nil {
+		return nil, llx.MalformedData(fmt.Errorf("model %s effort: %w", m.ID, err))
+	}
+
+	return map[string]*llx.RawData{
+		"contextManagementSupported":  llx.BoolData(m.Capabilities.ContextManagement.Supported),
+		"contextManagementStrategies": llx.ArrayData(strategies, types.String),
+		"effortSupported":             llx.BoolData(m.Capabilities.Effort.Supported),
+		"effortLevels":                llx.ArrayData(effortLevels, types.String),
+		"serverToolsSupported":        llx.BoolData(m.Capabilities.ServerTools.Supported),
+		"webSearchToolSupported":      llx.BoolData(m.Capabilities.ServerTools.WebSearch.Supported),
+		"codeExecutionToolSupported":  llx.BoolData(m.Capabilities.ServerTools.CodeExecution.Supported),
+		"__id":                        llx.StringData(m.ID),
+		"id":                          llx.StringData(m.ID),
+		"displayName":                 llx.StringData(m.DisplayName),
+		"vendor":                      llx.StringData("Anthropic"),
+		"family":                      llx.StringDataPtr(nullableString(string(m.Line))),
+		"type":                        llx.StringData("model"),
+		"createdAt":                   llx.TimeData(m.CreatedAt),
+		"maxInputTokens":              llx.IntData(m.MaxInputTokens),
+		"maxTokens":                   llx.IntData(m.MaxTokens),
+		"batchSupported":              llx.BoolData(m.Capabilities.Batch.Supported),
+		"citationsSupported":          llx.BoolData(m.Capabilities.Citations.Supported),
+		"codeExecutionSupported":      llx.BoolData(m.Capabilities.CodeExecution.Supported),
+		"imageInputSupported":         llx.BoolData(m.Capabilities.ImageInput.Supported),
+		"pdfInputSupported":           llx.BoolData(m.Capabilities.PDFInput.Supported),
+		"structuredOutputsSupported":  llx.BoolData(m.Capabilities.StructuredOutputs.Supported),
+		"thinkingSupported":           llx.BoolData(m.Capabilities.Thinking.Supported),
+		"lifecycle":                   llx.StringDataPtr(nullableString(string(m.Lifecycle))),
+		"deprecatedAt":                llx.TimeDataPtr(nullableTime(m.DeprecatedAt)),
+		"retiresAt":                   llx.TimeDataPtr(nullableTime(m.RetiresAt)),
+	}, nil
 }
 
 // claude
@@ -186,7 +203,11 @@ func (r *mqlClaude) models() ([]any, error) {
 
 	var res []any
 	for pager.Next() {
-		mqlModel, err := CreateResource(r.MqlRuntime, "claude.model", modelArgs(pager.Current()))
+		args, err := modelArgs(pager.Current())
+		if err != nil {
+			return nil, err
+		}
+		mqlModel, err := CreateResource(r.MqlRuntime, "claude.model", args)
 		if err != nil {
 			return nil, err
 		}
@@ -222,7 +243,11 @@ func initClaudeModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 		return nil, nil, fmt.Errorf("getting model %q: %w", id, err)
 	}
 
-	maps.Copy(args, modelArgs(*m))
+	modelFields, err := modelArgs(*m)
+	if err != nil {
+		return nil, nil, err
+	}
+	maps.Copy(args, modelFields)
 
 	return args, nil, nil
 }

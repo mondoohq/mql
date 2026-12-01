@@ -165,22 +165,58 @@ func (r *mqlClaudeOrganization) invites() ([]any, error) {
 		if err != nil {
 			return nil, fmt.Errorf("parsing invite expiresAt: %w", err)
 		}
+		acceptedAt, err := parseTime(inv.AcceptedAt)
+		if err != nil {
+			return nil, fmt.Errorf("parsing invite acceptedAt: %w", err)
+		}
 
 		mqlInvite, err := CreateResource(r.MqlRuntime, "claude.organization.invite", map[string]*llx.RawData{
-			"__id":      llx.StringData(inv.ID),
-			"id":        llx.StringData(inv.ID),
-			"email":     llx.StringData(inv.Email),
-			"role":      llx.StringData(inv.Role),
-			"status":    llx.StringData(inv.Status),
-			"invitedAt": llx.TimeData(invitedAt),
-			"expiresAt": llx.TimeData(expiresAt),
+			"__id":       llx.StringData(inv.ID),
+			"id":         llx.StringData(inv.ID),
+			"email":      llx.StringData(inv.Email),
+			"role":       llx.StringData(inv.Role),
+			"status":     llx.StringData(inv.Status),
+			"invitedAt":  llx.TimeData(invitedAt),
+			"expiresAt":  llx.TimeData(expiresAt),
+			"acceptedAt": llx.TimeDataPtr(nullableTime(acceptedAt)),
 		})
 		if err != nil {
 			return nil, err
 		}
+		mqlInvite.(*mqlClaudeOrganizationInvite).cacheRbacGroupIDs = inv.RBACGroupIDs
 		res = append(res, mqlInvite)
 	}
 
+	return res, nil
+}
+
+type mqlClaudeOrganizationInviteInternal struct {
+	cacheRbacGroupIDs []string
+}
+
+// rbacGroups resolves the invite's group ids against the organization's group
+// list, fetched once for every invite.
+func (r *mqlClaudeOrganizationInvite) rbacGroups() ([]any, error) {
+	return organizationChildrenByID[*mqlClaudeOrganizationRbacGroup](r.MqlRuntime, r.cacheRbacGroupIDs, (*mqlClaudeOrganization).GetRbacGroups)
+}
+
+// organizationChildrenByID resolves ids against one of the organization's
+// lists, in the order given. An id the list does not hold is skipped, as for
+// a group deleted after it was recorded.
+func organizationChildrenByID[T identifiedResource](runtime *plugin.Runtime, ids []string, get func(*mqlClaudeOrganization) *plugin.TValue[[]any]) ([]any, error) {
+	res := []any{}
+	if len(ids) == 0 {
+		return res, nil
+	}
+	all, err := organizationList(runtime, get)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if item, ok := findByID[T](all, id); ok {
+			res = append(res, item)
+		}
+	}
 	return res, nil
 }
 
