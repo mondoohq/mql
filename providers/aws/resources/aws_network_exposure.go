@@ -394,6 +394,7 @@ func newNetworkExposure(runtime *plugin.Runtime, id string, publiclyAccessible, 
 		"__id":                       llx.StringData(id),
 		"internetReachable":          internetReachable,
 		"publiclyAccessible":         publiclyAccessible,
+		"publicNetworkAccess":        publiclyAccessible,
 		"securityGroupAllowsIngress": llx.BoolData(len(openRules) > 0),
 		"openIngressRules":           llx.ArrayData(openRules, types.Resource("aws.ec2.securitygroup.ippermission")),
 	})

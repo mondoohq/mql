@@ -699,3 +699,26 @@ func TestInstanceInterfaces(t *testing.T) {
 		}, instanceInterfaces(inst))
 	})
 }
+
+// TestNetworkAclEntryOpenToInternet checks that the deprecated isPublic answers
+// the same as openToInternet.
+func TestNetworkAclEntryOpenToInternet(t *testing.T) {
+	// Synthetic: CIDR arithmetic on fixed ranges; no target showed these.
+	cases := []struct {
+		ipv4, ipv6 string
+		want       bool
+	}{
+		{"0.0.0.0/0", "", true},
+		{"", "::/0", true},
+		{"10.0.0.0/8", "", false},
+	}
+	for _, c := range cases {
+		e := &mqlAwsEc2NetworkaclEntry{CidrBlock: setString(c.ipv4), Ipv6CidrBlock: setString(c.ipv6)}
+		got, err := e.openToInternet()
+		require.NoError(t, err)
+		assert.Equal(t, c.want, got, "%s %s", c.ipv4, c.ipv6)
+		old, err := e.isPublic()
+		require.NoError(t, err)
+		assert.Equal(t, got, old, "isPublic must match openToInternet")
+	}
+}

@@ -3870,6 +3870,12 @@ func (a *mqlAwsSagemakerModelPackageGroup) isPublic() (bool, error) {
 	return resourceIsPublic(a.GetPolicyStatements())
 }
 
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsSagemakerModelPackageGroup) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublic(a.GetPolicyStatements())
+}
+
 // isSagemakerNoPolicyError reports whether a GetModelPackageGroupPolicy error
 // indicates the group simply has no resource policy attached rather than a real
 // failure. SageMaker returns a ValidationException in that case; matching the

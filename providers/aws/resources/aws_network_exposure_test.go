@@ -124,6 +124,8 @@ func TestBuildNetworkExposureNullPublicAccess(t *testing.T) {
 
 			assert.True(t, exposure.PubliclyAccessible.IsNull(), "publiclyAccessible must stay null")
 			assert.True(t, exposure.PubliclyAccessible.IsSet(), "publiclyAccessible must be marked resolved")
+			assert.True(t, exposure.PublicNetworkAccess.IsNull(), "publicNetworkAccess must stay null")
+			assert.True(t, exposure.PublicNetworkAccess.IsSet(), "publicNetworkAccess must be marked resolved")
 			assert.True(t, exposure.InternetReachable.IsNull(), "internetReachable must stay null")
 			assert.True(t, exposure.InternetReachable.IsSet(), "internetReachable must be marked resolved")
 
@@ -202,6 +204,8 @@ func TestBuildNetworkExposureKnownPublicAccess(t *testing.T) {
 
 			assert.False(t, exposure.PubliclyAccessible.IsNull(), "a read toggle is never null")
 			assert.Equal(t, tt.publiclyAccessible, exposure.PubliclyAccessible.Data)
+			assert.False(t, exposure.PublicNetworkAccess.IsNull(), "a read toggle is never null")
+			assert.Equal(t, tt.publiclyAccessible, exposure.PublicNetworkAccess.Data)
 			assert.False(t, exposure.InternetReachable.IsNull(), "a read toggle yields a verdict")
 			assert.Equal(t, tt.wantInternetReachable, exposure.InternetReachable.Data)
 			assert.Equal(t, tt.wantSgAllows, exposure.SecurityGroupAllowsIngress.Data)

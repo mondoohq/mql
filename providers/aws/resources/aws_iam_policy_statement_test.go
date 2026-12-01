@@ -26,6 +26,121 @@ func setDict(v any) plugin.TValue[any] {
 	return plugin.TValue[any]{Data: v, State: plugin.StateIsSet}
 }
 
+// wildcardPolicyPair is one resource's deprecated isPublic and its
+// replacement hasWildcardPolicy, with the fields each one marks null.
+type wildcardPolicyPair struct {
+	isPublic, hasWildcardPolicy func() (bool, error)
+	isPublicField, newField     *plugin.TValue[bool]
+}
+
+// TestHasWildcardPolicyMatchesIsPublic checks that, on every resource where
+// isPublic only reads the resource policy, hasWildcardPolicy answers the same
+// value and is null in the same case.
+func TestHasWildcardPolicyMatchesIsPublic(t *testing.T) {
+	resources := map[string]func(plugin.TValue[[]any]) wildcardPolicyPair{
+		"aws.kms.key": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsKmsKey{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+		"aws.sns.topic": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsSnsTopic{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+		"aws.sqs.queue": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsSqsQueue{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+		"aws.ecr.repository": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsEcrRepository{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+		"aws.secretsmanager.secret": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsSecretsmanagerSecret{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+		"aws.efs.filesystem": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsEfsFilesystem{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+		"aws.backup.vault": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsBackupVault{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+		"aws.bedrock.agentCore.gateway": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsBedrockAgentCoreGateway{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+		"aws.bedrock.agentCore.runtime": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsBedrockAgentCoreRuntime{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+		"aws.bedrock.agentCore.runtimeEndpoint": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsBedrockAgentCoreRuntimeEndpoint{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+		"aws.bedrock.customModel": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsBedrockCustomModel{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+		"aws.bedrock.evaluationJob": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsBedrockEvaluationJob{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+		"aws.bedrock.inferenceProfile": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsBedrockInferenceProfile{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+		"aws.bedrock.importedModel": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsBedrockImportedModel{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+		"aws.qBusiness.application": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsQBusinessApplication{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+		"aws.s3vectors.vectorBucket": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsS3vectorsVectorBucket{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+		"aws.sagemaker.modelPackageGroup": func(st plugin.TValue[[]any]) wildcardPolicyPair {
+			r := &mqlAwsSagemakerModelPackageGroup{PolicyStatements: st}
+			return wildcardPolicyPair{r.isPublic, r.hasWildcardPolicy, &r.IsPublic, &r.HasWildcardPolicy}
+		},
+	}
+
+	// Synthetic: policy statement shapes; no target showed these.
+	wildcard := &mqlAwsIamPolicyStatement{
+		Effect:     setString("Allow"),
+		Principals: setMap(map[string]any{"AWS": []any{"*"}}),
+	}
+	scoped := &mqlAwsIamPolicyStatement{
+		Effect:     setString("Allow"),
+		Principals: setMap(map[string]any{"AWS": []any{"arn:aws:iam::123456789012:root"}}),
+	}
+	statements := map[string]plugin.TValue[[]any]{
+		"wildcard": {Data: []any{wildcard}, State: plugin.StateIsSet},
+		"scoped":   {Data: []any{scoped}, State: plugin.StateIsSet},
+		"unread":   {State: plugin.StateIsSet | plugin.StateIsNull},
+	}
+
+	for resource, build := range resources {
+		for name, st := range statements {
+			t.Run(resource+"/"+name, func(t *testing.T) {
+				p := build(st)
+				old, err := p.isPublic()
+				require.NoError(t, err)
+				got, err := p.hasWildcardPolicy()
+				require.NoError(t, err)
+				assert.Equal(t, old, got)
+				assert.Equal(t, p.isPublicField.IsNull(), p.newField.IsNull())
+				if name == "wildcard" {
+					assert.True(t, got)
+				}
+			})
+		}
+	}
+}
+
 func TestPolicyUnread(t *testing.T) {
 	// Synthetic: the three states a policy field can be in.
 	assert.True(t, policyUnread(&plugin.TValue[any]{State: plugin.StateIsSet | plugin.StateIsNull}),

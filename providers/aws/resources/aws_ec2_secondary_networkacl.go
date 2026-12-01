@@ -128,8 +128,13 @@ func secondaryNetworkAclEntryArgs(aclArn string, e ec2types.SecondaryNetworkAclE
 	return args
 }
 
-func (a *mqlAwsEc2SecondaryNetworkAclEntry) isPublic() (bool, error) {
+func (a *mqlAwsEc2SecondaryNetworkAclEntry) openToInternet() (bool, error) {
 	return cidrEntryIsPublic(a.Ipv4CidrBlock.Data, a.Ipv6CidrBlock.Data), nil
+}
+
+// isPublic is the deprecated name of openToInternet.
+func (a *mqlAwsEc2SecondaryNetworkAclEntry) isPublic() (bool, error) {
+	return a.openToInternet()
 }
 
 func (a *mqlAwsEc2SecondaryNetworkAcl) associations() ([]any, error) {
