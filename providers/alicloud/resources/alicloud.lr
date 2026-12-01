@@ -3102,6 +3102,16 @@ alicloud.slb.loadBalancer {
   // True when addressType is internet, meaning the CLB has a public IP address
   // and forwards requests from the public internet to its backend servers.
   internetFacing() bool
+  // Whether some listener of the load balancer accepts requests from the internet
+  //
+  // True when addressType is internet and a listener that is not stopped
+  // admits the internet in the family of addressIPVersion: its aclStatus is
+  // off, or its aclType is white and the entries of its access control lists
+  // together admit the internet, or its aclType is black and the entries of
+  // its lists, read never wider than written, leave the internet admitted.
+  // False for an intranet load balancer. Null when no listener admits the
+  // internet but the access control lists of one could not be read.
+  internetReachable() bool
 }
 
 // Server Load Balancer (CLB) listener
@@ -4125,6 +4135,20 @@ alicloud.polardb.cluster {
   // Custom), dbEndpointId, addressType (the network type, Public or Private),
   // connectionString, port, readWriteMode, and nodes.
   endpoints() []dict
+  // Whether the cluster has a public endpoint
+  //
+  // True when an entry of endpoints has the addressType Public. False when
+  // every endpoint address is private.
+  publicNetworkAccess() bool
+  // Whether the cluster accepts connections from the internet
+  //
+  // True when publicNetworkAccess is true and the entries of accessWhitelist
+  // and projectAccessWhitelist together admit the internet: an entry
+  // admitting every address (as in whitelistAllowsAllAddresses), or entries
+  // whose union covers a large part of the public IPv4 or IPv6 space. A
+  // whitelist holding only 127.0.0.1 admits no client
+  // (https://www.alibabacloud.com/help/en/polardb/polardb-for-mysql/user-guide/configure-a-whitelist-for-a-cluster).
+  internetReachable() bool
   // Whether SQL audit collection is running on the cluster
   //
   // False when the collector is off, and when the setting could not be read, so
@@ -9332,11 +9356,28 @@ alicloud.es.instance @defaults("description instanceId esVersion status") {
   kibanaDomain() string
   // Addresses allowed to reach the Kibana console
   kibanaIpWhitelist() []string
-  // Whether the cluster is reachable from the internet
+  // Whether the cluster or its Kibana console has a public endpoint
   //
-  // True when either the cluster endpoint or the Kibana console answers
-  // publicly. False means both are confined to the VPC.
-  internetExposed() bool
+  // Deprecated in favor of publicNetworkAccess, which returns the same value.
+  // It reports only a public endpoint, not whether the whitelists admit the
+  // internet; that is internetReachable.
+  internetExposed() @maturity("deprecated") @replaced_by("alicloud.es.instance.publicNetworkAccess") bool
+  // Whether the cluster or its Kibana console has a public endpoint
+  //
+  // True when publicNetworkEnabled or kibanaPublicNetworkEnabled is true.
+  publicNetworkAccess() bool
+  // Whether the cluster or its Kibana console accepts connections from the internet
+  //
+  // True when publicNetworkEnabled is true and the entries of
+  // publicIpWhitelist together admit the internet, or when
+  // kibanaPublicNetworkEnabled is true and the entries of kibanaIpWhitelist
+  // together admit the internet. An empty whitelist admits no client: only
+  // addresses in the whitelist can reach the cluster, the public whitelist is
+  // empty by default, and the Kibana whitelist defaults to 127.0.0.1, which
+  // denies every IPv4 address
+  // (https://www.alibabacloud.com/help/en/es/user-guide/configure-a-public-or-private-ip-address-whitelist-for-an-elasticsearch-cluster,
+  // https://www.alibabacloud.com/help/en/es/user-guide/configure-kibana-public-network-or-private-network).
+  internetReachable() bool
   // Whether automatic snapshots are enabled
   //
   // False means the cluster takes no scheduled backups, so deleted or

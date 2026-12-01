@@ -3612,6 +3612,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.slb.loadBalancer.internetFacing": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudSlbLoadBalancer).GetInternetFacing()).ToDataRes(types.Bool)
 	},
+	"alicloud.slb.loadBalancer.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudSlbLoadBalancer).GetInternetReachable()).ToDataRes(types.Bool)
+	},
 	"alicloud.slb.listener.loadBalancerId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudSlbListener).GetLoadBalancerId()).ToDataRes(types.String)
 	},
@@ -4409,6 +4412,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.polardb.cluster.endpoints": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudPolardbCluster).GetEndpoints()).ToDataRes(types.Array(types.Dict))
+	},
+	"alicloud.polardb.cluster.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbCluster).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"alicloud.polardb.cluster.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbCluster).GetInternetReachable()).ToDataRes(types.Bool)
 	},
 	"alicloud.polardb.cluster.auditLogEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudPolardbCluster).GetAuditLogEnabled()).ToDataRes(types.Bool)
@@ -8804,6 +8813,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.es.instance.internetExposed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudEsInstance).GetInternetExposed()).ToDataRes(types.Bool)
+	},
+	"alicloud.es.instance.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEsInstance).GetPublicNetworkAccess()).ToDataRes(types.Bool)
+	},
+	"alicloud.es.instance.internetReachable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEsInstance).GetInternetReachable()).ToDataRes(types.Bool)
 	},
 	"alicloud.es.instance.autoSnapshotEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudEsInstance).GetAutoSnapshotEnabled()).ToDataRes(types.Bool)
@@ -13206,6 +13221,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudSlbLoadBalancer).InternetFacing, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"alicloud.slb.loadBalancer.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudSlbLoadBalancer).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"alicloud.slb.listener.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudSlbListener).__id, ok = v.Value.(string)
 		return
@@ -14324,6 +14343,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.polardb.cluster.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudPolardbCluster).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.cluster.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbCluster).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.cluster.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbCluster).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"alicloud.polardb.cluster.auditLogEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -20616,6 +20643,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.es.instance.internetExposed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudEsInstance).InternetExposed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.es.instance.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEsInstance).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.es.instance.internetReachable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEsInstance).InternetReachable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"alicloud.es.instance.autoSnapshotEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -29714,6 +29749,7 @@ type mqlAlicloudSlbLoadBalancer struct {
 	Backends                     plugin.TValue[[]any]
 	VServerGroups                plugin.TValue[[]any]
 	InternetFacing               plugin.TValue[bool]
+	InternetReachable            plugin.TValue[bool]
 }
 
 // createAlicloudSlbLoadBalancer creates a new instance of this resource
@@ -29942,6 +29978,12 @@ func (c *mqlAlicloudSlbLoadBalancer) GetVServerGroups() *plugin.TValue[[]any] {
 func (c *mqlAlicloudSlbLoadBalancer) GetInternetFacing() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.InternetFacing, func() (bool, error) {
 		return c.internetFacing()
+	})
+}
+
+func (c *mqlAlicloudSlbLoadBalancer) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 
@@ -32201,6 +32243,8 @@ type mqlAlicloudPolardbCluster struct {
 	ProjectAccessWhitelist      plugin.TValue[[]any]
 	WhitelistAllowsAllAddresses plugin.TValue[bool]
 	Endpoints                   plugin.TValue[[]any]
+	PublicNetworkAccess         plugin.TValue[bool]
+	InternetReachable           plugin.TValue[bool]
 	AuditLogEnabled             plugin.TValue[bool]
 	AuditLogCollectorStatus     plugin.TValue[string]
 	Applications                plugin.TValue[[]any]
@@ -32458,6 +32502,18 @@ func (c *mqlAlicloudPolardbCluster) GetWhitelistAllowsAllAddresses() *plugin.TVa
 func (c *mqlAlicloudPolardbCluster) GetEndpoints() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Endpoints, func() ([]any, error) {
 		return c.endpoints()
+	})
+}
+
+func (c *mqlAlicloudPolardbCluster) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
+	})
+}
+
+func (c *mqlAlicloudPolardbCluster) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 
@@ -46961,6 +47017,8 @@ type mqlAlicloudEsInstance struct {
 	KibanaDomain                plugin.TValue[string]
 	KibanaIpWhitelist           plugin.TValue[[]any]
 	InternetExposed             plugin.TValue[bool]
+	PublicNetworkAccess         plugin.TValue[bool]
+	InternetReachable           plugin.TValue[bool]
 	AutoSnapshotEnabled         plugin.TValue[bool]
 	AutoSnapshotSchedule        plugin.TValue[string]
 	SnapshotIndices             plugin.TValue[[]any]
@@ -47214,6 +47272,18 @@ func (c *mqlAlicloudEsInstance) GetKibanaIpWhitelist() *plugin.TValue[[]any] {
 func (c *mqlAlicloudEsInstance) GetInternetExposed() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.InternetExposed, func() (bool, error) {
 		return c.internetExposed()
+	})
+}
+
+func (c *mqlAlicloudEsInstance) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PublicNetworkAccess, func() (bool, error) {
+		return c.publicNetworkAccess()
+	})
+}
+
+func (c *mqlAlicloudEsInstance) GetInternetReachable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.InternetReachable, func() (bool, error) {
+		return c.internetReachable()
 	})
 }
 

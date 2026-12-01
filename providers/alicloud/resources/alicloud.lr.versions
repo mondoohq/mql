@@ -1118,6 +1118,7 @@ alicloud.es.instance.indexNodeSpec 14.2.5
 alicloud.es.instance.instanceCategory 13.4.1
 alicloud.es.instance.instanceId 13.4.1
 alicloud.es.instance.internetExposed 13.4.1
+alicloud.es.instance.internetReachable 14.8.1
 alicloud.es.instance.kibanaDomain 13.4.1
 alicloud.es.instance.kibanaIpWhitelist 13.4.1
 alicloud.es.instance.kibanaPublicNetworkEnabled 13.4.1
@@ -1128,6 +1129,7 @@ alicloud.es.instance.privateIpWhitelist 13.4.1
 alicloud.es.instance.protocol 13.4.1
 alicloud.es.instance.publicDomain 13.4.1
 alicloud.es.instance.publicIpWhitelist 13.4.1
+alicloud.es.instance.publicNetworkAccess 14.8.1
 alicloud.es.instance.publicNetworkEnabled 13.4.1
 alicloud.es.instance.publicPort 13.4.1
 alicloud.es.instance.regionId 13.4.1
@@ -1877,10 +1879,12 @@ alicloud.polardb.cluster.engine 13.0.0
 alicloud.polardb.cluster.expireTime 13.0.0
 alicloud.polardb.cluster.expired 13.0.0
 alicloud.polardb.cluster.hotStandbyCluster 13.0.0
+alicloud.polardb.cluster.internetReachable 14.8.1
 alicloud.polardb.cluster.lockMode 13.0.0
 alicloud.polardb.cluster.memorySize 13.0.0
 alicloud.polardb.cluster.payType 13.0.0
 alicloud.polardb.cluster.projectAccessWhitelist 14.4.1
+alicloud.polardb.cluster.publicNetworkAccess 14.8.1
 alicloud.polardb.cluster.regionId 13.0.0
 alicloud.polardb.cluster.resourceGroup 13.3.2
 alicloud.polardb.cluster.resourceGroupId 13.0.0
@@ -2502,6 +2506,7 @@ alicloud.slb.loadBalancer.deleteProtection 13.0.0
 alicloud.slb.loadBalancer.instanceChargeType 13.0.0
 alicloud.slb.loadBalancer.internetChargeType 13.0.0
 alicloud.slb.loadBalancer.internetFacing 13.0.0
+alicloud.slb.loadBalancer.internetReachable 14.8.1
 alicloud.slb.loadBalancer.listeners 13.0.0
 alicloud.slb.loadBalancer.loadBalancerId 13.0.0
 alicloud.slb.loadBalancer.loadBalancerName 13.0.0
