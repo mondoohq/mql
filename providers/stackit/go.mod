@@ -14,7 +14,7 @@ require (
 	github.com/stackitcloud/stackit-sdk-go/services/certificates v1.10.0
 	github.com/stackitcloud/stackit-sdk-go/services/dns v0.26.0
 	github.com/stackitcloud/stackit-sdk-go/services/git v0.16.0
-	github.com/stackitcloud/stackit-sdk-go/services/iaas v1.15.1
+	github.com/stackitcloud/stackit-sdk-go/services/iaas v1.16.0
 	github.com/stackitcloud/stackit-sdk-go/services/kms v1.14.0
 	github.com/stackitcloud/stackit-sdk-go/services/loadbalancer v1.17.0
 	github.com/stackitcloud/stackit-sdk-go/services/logme v1.6.0

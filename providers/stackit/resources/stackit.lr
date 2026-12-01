@@ -454,6 +454,13 @@ private stackit.server @defaults("id name status machineType") {
   // the default of the image the server booted from and is not readable from
   // the server itself.
   agentProvisioned bool
+  // Whether VM monitoring through the STACKIT server agent is enabled
+  //
+  // When true, the platform collects metrics, system health and guest-level
+  // performance data from the server through its agent. Monitoring depends
+  // on the agent, so it cannot be active while `agentProvisioned` is false.
+  // Null when the API reports no setting.
+  vmMonitoring bool
   // Point-in-time backups taken from the server by the Server Backup service
   backups() []stackit.server.backup
   // Recurring backup schedules attached to the server
@@ -635,6 +642,10 @@ private stackit.snapshot @defaults("id name status") {
   volumeId string
   // Source volume (nullable)
   volume() stackit.volume
+  // Whether the snapshot is encrypted
+  //
+  // Null when the API reports no encryption state for the snapshot.
+  encrypted bool
   // Creation timestamp
   createdAt time
   // Last update timestamp
@@ -882,7 +893,19 @@ private stackit.routingTable.route @defaults("destination nexthopType nexthopVal
   // Route UUID
   id string
   // Destination CIDR (IPv4 or IPv6)
+  //
+  // Empty for a route whose destination is a prefix list; that route names
+  // its list in `destinationPrefixListId`.
   destination string
+  // Destination type
+  //
+  // One of cidrv4, cidrv6, or prefixlist.
+  destinationType string
+  // UUID of the prefix list the route sends traffic for
+  //
+  // Set only when `destinationType` is prefixlist, empty otherwise. The
+  // prefixes in the list are not readable from the route.
+  destinationPrefixListId string
   // Next hop type
   //
   // One of ipv4, ipv6, internet, or blackhole.

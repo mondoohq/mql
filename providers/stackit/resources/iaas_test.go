@@ -290,6 +290,28 @@ func TestServerAgentProvisionedNilServer(t *testing.T) {
 	}
 }
 
+func TestServerVmMonitoring(t *testing.T) {
+	// Synthetic: payloads shaped after the SDK's ServerAgent model; no live account was checked.
+	cases := []struct {
+		name    string
+		payload string
+		want    *bool
+	}{
+		{"agent absent", `{"id":"s1","name":"web","machineType":"g1.1"}`, nil},
+		{"agent present, monitoring unset", `{"id":"s1","name":"web","machineType":"g1.1","agent":{"provisioned":true}}`, nil},
+		{"monitoring enabled", `{"id":"s1","name":"web","machineType":"g1.1","agent":{"provisioned":true,"vmMonitoring":true}}`, new(true)},
+		{"monitoring disabled while the agent is provisioned", `{"id":"s1","name":"web","machineType":"g1.1","agent":{"provisioned":true,"vmMonitoring":false}}`, new(false)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assertBoolPtr(t, "serverVmMonitoring", serverVmMonitoring(decodeServer(t, tc.payload)), tc.want)
+		})
+	}
+	if got := serverVmMonitoring(nil); got != nil {
+		t.Fatalf("serverVmMonitoring(nil) = %v, want nil", *got)
+	}
+}
+
 func TestServerBootVolumeDeleteOnTermination(t *testing.T) {
 	cases := []struct {
 		name    string

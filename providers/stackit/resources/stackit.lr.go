@@ -1241,6 +1241,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"stackit.server.agentProvisioned": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitServer).GetAgentProvisioned()).ToDataRes(types.Bool)
 	},
+	"stackit.server.vmMonitoring": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitServer).GetVmMonitoring()).ToDataRes(types.Bool)
+	},
 	"stackit.server.backups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitServer).GetBackups()).ToDataRes(types.Array(types.Resource("stackit.server.backup")))
 	},
@@ -1384,6 +1387,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.snapshot.volume": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSnapshot).GetVolume()).ToDataRes(types.Resource("stackit.volume"))
+	},
+	"stackit.snapshot.encrypted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitSnapshot).GetEncrypted()).ToDataRes(types.Bool)
 	},
 	"stackit.snapshot.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitSnapshot).GetCreatedAt()).ToDataRes(types.Time)
@@ -1588,6 +1594,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"stackit.routingTable.route.destination": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitRoutingTableRoute).GetDestination()).ToDataRes(types.String)
+	},
+	"stackit.routingTable.route.destinationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRoutingTableRoute).GetDestinationType()).ToDataRes(types.String)
+	},
+	"stackit.routingTable.route.destinationPrefixListId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlStackitRoutingTableRoute).GetDestinationPrefixListId()).ToDataRes(types.String)
 	},
 	"stackit.routingTable.route.nexthopType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlStackitRoutingTableRoute).GetNexthopType()).ToDataRes(types.String)
@@ -5968,6 +5980,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlStackitServer).AgentProvisioned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"stackit.server.vmMonitoring": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitServer).VmMonitoring, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"stackit.server.backups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitServer).Backups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -6170,6 +6186,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.snapshot.volume": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitSnapshot).Volume, ok = plugin.RawToTValue[*mqlStackitVolume](v.Value, v.Error)
+		return
+	},
+	"stackit.snapshot.encrypted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitSnapshot).Encrypted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"stackit.snapshot.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6466,6 +6486,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"stackit.routingTable.route.destination": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlStackitRoutingTableRoute).Destination, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.routingTable.route.destinationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRoutingTableRoute).DestinationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"stackit.routingTable.route.destinationPrefixListId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlStackitRoutingTableRoute).DestinationPrefixListId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"stackit.routingTable.route.nexthopType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13620,6 +13648,7 @@ type mqlStackitServer struct {
 	ServiceAccounts               plugin.TValue[[]any]
 	NetworkInterfaces             plugin.TValue[[]any]
 	AgentProvisioned              plugin.TValue[bool]
+	VmMonitoring                  plugin.TValue[bool]
 	Backups                       plugin.TValue[[]any]
 	BackupSchedules               plugin.TValue[[]any]
 	Updates                       plugin.TValue[[]any]
@@ -13878,6 +13907,10 @@ func (c *mqlStackitServer) GetNetworkInterfaces() *plugin.TValue[[]any] {
 
 func (c *mqlStackitServer) GetAgentProvisioned() *plugin.TValue[bool] {
 	return &c.AgentProvisioned
+}
+
+func (c *mqlStackitServer) GetVmMonitoring() *plugin.TValue[bool] {
+	return &c.VmMonitoring
 }
 
 func (c *mqlStackitServer) GetBackups() *plugin.TValue[[]any] {
@@ -14343,6 +14376,7 @@ type mqlStackitSnapshot struct {
 	AvailabilityZone plugin.TValue[string]
 	VolumeId         plugin.TValue[string]
 	Volume           plugin.TValue[*mqlStackitVolume]
+	Encrypted        plugin.TValue[bool]
 	CreatedAt        plugin.TValue[*time.Time]
 	UpdatedAt        plugin.TValue[*time.Time]
 	Labels           plugin.TValue[map[string]any]
@@ -14423,6 +14457,10 @@ func (c *mqlStackitSnapshot) GetVolume() *plugin.TValue[*mqlStackitVolume] {
 
 		return c.volume()
 	})
+}
+
+func (c *mqlStackitSnapshot) GetEncrypted() *plugin.TValue[bool] {
+	return &c.Encrypted
 }
 
 func (c *mqlStackitSnapshot) GetCreatedAt() *plugin.TValue[*time.Time] {
@@ -15053,14 +15091,16 @@ type mqlStackitRoutingTableRoute struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlStackitRoutingTableRouteInternal it will be used here
-	Id              plugin.TValue[string]
-	Destination     plugin.TValue[string]
-	NexthopType     plugin.TValue[string]
-	NexthopValue    plugin.TValue[string]
-	NexthopInternet plugin.TValue[bool]
-	CreatedAt       plugin.TValue[*time.Time]
-	UpdatedAt       plugin.TValue[*time.Time]
-	Labels          plugin.TValue[map[string]any]
+	Id                      plugin.TValue[string]
+	Destination             plugin.TValue[string]
+	DestinationType         plugin.TValue[string]
+	DestinationPrefixListId plugin.TValue[string]
+	NexthopType             plugin.TValue[string]
+	NexthopValue            plugin.TValue[string]
+	NexthopInternet         plugin.TValue[bool]
+	CreatedAt               plugin.TValue[*time.Time]
+	UpdatedAt               plugin.TValue[*time.Time]
+	Labels                  plugin.TValue[map[string]any]
 }
 
 // createStackitRoutingTableRoute creates a new instance of this resource
@@ -15101,6 +15141,14 @@ func (c *mqlStackitRoutingTableRoute) GetId() *plugin.TValue[string] {
 
 func (c *mqlStackitRoutingTableRoute) GetDestination() *plugin.TValue[string] {
 	return &c.Destination
+}
+
+func (c *mqlStackitRoutingTableRoute) GetDestinationType() *plugin.TValue[string] {
+	return &c.DestinationType
+}
+
+func (c *mqlStackitRoutingTableRoute) GetDestinationPrefixListId() *plugin.TValue[string] {
+	return &c.DestinationPrefixListId
 }
 
 func (c *mqlStackitRoutingTableRoute) GetNexthopType() *plugin.TValue[string] {
