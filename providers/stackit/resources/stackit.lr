@@ -1089,7 +1089,10 @@ private stackit.network.exposure @defaults("internetReachable hasPublicIp") {
   internetReachable bool
   // Whether any network interface has a public IP
   hasPublicIp bool
-  // Whether an attached security group permits inbound traffic from any address (0.0.0.0/0 or ::/0)
+  // Whether an attached security group permits inbound traffic from the internet
+  //
+  // True when an ingress rule's range admits the internet: 0.0.0.0/0, ::/0, or
+  // a range as wide, such as 0.0.0.0/1.
   securityGroupAllowsIngress bool
   // Security group ingress rules that admit traffic from any address
   openIngressRules []stackit.securityGroup.rule
@@ -2246,8 +2249,8 @@ private stackit.postgresFlex.instance @defaults("id name version status") {
   options() map[string]string
   // Whether the instance accepts connections from any address
   //
-  // True only when the connection ACL explicitly admits a default route
-  // (0.0.0.0/0 or ::/0) and the access scope is PUBLIC or unreported. An
+  // True only when the connection ACL's ranges, taken together, admit the
+  // internet (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1) and the access scope is PUBLIC or unreported. An
   // instance scoped to a STACKIT Network Area (SNA) has no public endpoint and
   // reads false whatever its ACL. An empty ACL is not flagged.
   internetReachable() bool
@@ -2400,8 +2403,8 @@ stackit.mongoDbFlex {
 // Managed MongoDB instance in a STACKIT project, selected by its UUID
 // id. Covers the engine version, compute flavor, replica count,
 // storage, backup schedule, region, and the connection ACL. The
-// internetReachable predicate flags instances whose ACL admits a
-// default route (0.0.0.0/0 or ::/0).
+// internetReachable predicate flags instances whose ACL admits the
+// internet.
 private stackit.mongoDbFlex.instance @defaults("id name version status") {
   init(id? string)
   // Instance UUID
@@ -2433,8 +2436,8 @@ private stackit.mongoDbFlex.instance @defaults("id name version status") {
   options() map[string]string
   // Whether the instance accepts connections from any address
   //
-  // True only when the connection ACL explicitly admits a default route
-  // (0.0.0.0/0 or ::/0). An empty ACL is not flagged: the Flex API exposes no
+  // True only when the connection ACL's ranges, taken together, admit the
+  // internet (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1). An empty ACL is not flagged: the Flex API exposes no
   // public-endpoint indicator, so an unpopulated ACL cannot be assumed to be
   // internet-reachable.
   internetReachable() bool
@@ -2566,8 +2569,8 @@ private stackit.sqlServerFlex.instance @defaults("id name version status") {
   backupRetentionDays() int
   // Whether the instance accepts connections from any address
   //
-  // True only when the connection ACL explicitly admits a default route
-  // (0.0.0.0/0 or ::/0) and the access scope is PUBLIC or unreported. An
+  // True only when the connection ACL's ranges, taken together, admit the
+  // internet (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1) and the access scope is PUBLIC or unreported. An
   // instance scoped to a STACKIT Network Area (SNA) has no public endpoint and
   // reads false whatever its ACL. An empty ACL is not flagged.
   internetReachable() bool
@@ -2807,8 +2810,8 @@ private stackit.openSearch.instance @defaults("id name status planName") {
   // Whether the instance accepts connections from any address
   //
   // True when the instance's parameters enable public access and the
-  // source-IP allow-list (`sgw_acl`) is empty or admits any address
-  // (0.0.0.0/0 or ::/0), making the instance reachable from the internet.
+  // source-IP allow-list (`sgw_acl`) is empty or its ranges, taken together, admit the internet
+  // (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1), making the instance reachable from the internet.
   internetReachable() bool
   // Enabled TLS protocol versions
   //
@@ -3023,8 +3026,8 @@ private stackit.mariaDb.instance @defaults("id name status planName") {
   // Whether the instance accepts connections from any address
   //
   // True when the instance's parameters enable public access and the
-  // source-IP allow-list (`sgw_acl`) is empty or admits any address
-  // (0.0.0.0/0 or ::/0), making the instance reachable from the internet.
+  // source-IP allow-list (`sgw_acl`) is empty or its ranges, taken together, admit the internet
+  // (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1), making the instance reachable from the internet.
   internetReachable() bool
 }
 
@@ -3248,8 +3251,8 @@ private stackit.redis.instance @defaults("id name status planName") {
   // Whether the instance accepts connections from any address
   //
   // True when the instance's parameters enable public access and the
-  // source-IP allow-list (`sgw_acl`) is empty or admits any address
-  // (0.0.0.0/0 or ::/0), making the instance reachable from the internet.
+  // source-IP allow-list (`sgw_acl`) is empty or its ranges, taken together, admit the internet
+  // (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1), making the instance reachable from the internet.
   internetReachable() bool
   // Enabled TLS protocol versions
   //
@@ -3481,8 +3484,8 @@ private stackit.rabbitMq.instance @defaults("id name status planName") {
   // Whether the instance accepts connections from any address
   //
   // True when the instance's parameters enable public access and the
-  // source-IP allow-list (`sgw_acl`) is empty or admits any address
-  // (0.0.0.0/0 or ::/0), making the instance reachable from the internet.
+  // source-IP allow-list (`sgw_acl`) is empty or its ranges, taken together, admit the internet
+  // (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1), making the instance reachable from the internet.
   internetReachable() bool
   // Enabled TLS protocol versions
   //
@@ -3727,8 +3730,8 @@ private stackit.logMe.instance @defaults("id name status planName") {
   // Whether the instance accepts connections from any address
   //
   // True when the instance's parameters enable public access and the
-  // source-IP allow-list (`sgw_acl`) is empty or admits any address
-  // (0.0.0.0/0 or ::/0), making the instance reachable from the internet.
+  // source-IP allow-list (`sgw_acl`) is empty or its ranges, taken together, admit the internet
+  // (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1), making the instance reachable from the internet.
   internetReachable() bool
   // Minimum TLS version for the Fluentd log-ingestion endpoint
   //
@@ -5837,8 +5840,8 @@ private stackit.valkey.instance @defaults("id name state planName") {
   sgwAcl() []string
   // Whether the instance accepts connections from any address
   //
-  // True when the sgw_acl allow-list is empty or admits any address
-  // (0.0.0.0/0 or ::/0).
+  // True when the sgw_acl allow-list is empty or its ranges, taken together, admit the internet
+  // (0.0.0.0/0, ::/0, or ranges such as 0.0.0.0/1 plus 128.0.0.0/1).
   internetReachable() bool
   // Remote syslog endpoints the instance forwards its logs to
   //

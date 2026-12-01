@@ -232,13 +232,6 @@ func TestInternetSourceFamilies(t *testing.T) {
 	}
 }
 
-func TestMergeSpans(t *testing.T) {
-	got := mergeSpans([]addrSpan{{10, 20}, {0, 4}, {21, 30}, {5, 5}, {40, 50}, {45, 46}})
-	assert.Equal(t, []addrSpan{{0, 5}, {10, 30}, {40, 50}}, got)
-	full := mergeSpans([]addrSpan{{0, ^uint64(0)}, {7, 9}})
-	assert.Equal(t, []addrSpan{{0, ^uint64(0)}}, full)
-}
-
 func TestAllowedRulePermitsPortWithHalvesSourceRanges(t *testing.T) {
 	// allowsSshFromInternet combines the source-range test with the port test.
 	ranges := []any{"0.0.0.0/1", "128.0.0.0/1"}

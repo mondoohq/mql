@@ -4,173 +4,44 @@
 package resources
 
 import (
-	"cmp"
 	"fmt"
 	"net/netip"
-	"slices"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
-// anyAddressCIDRs are the CIDR notations that mean "every address" — an
-// open-to-the-internet source for either IP stack.
-var anyAddressCIDRs = map[string]struct{}{
-	"0.0.0.0/0": {},
-	"::/0":      {},
-}
+// doAddressOptions reads source addresses the way DigitalOcean writes them: the
+// bare unspecified addresses "0.0.0.0" and "::" are wildcards, as DigitalOcean
+// accepts them as "any source".
+var doAddressOptions = netx.ParseOptions{UnspecifiedIsAny: true}
 
-// isAnyAddress reports whether a CIDR/IP string admits every address. Bare
-// "0.0.0.0" / "::" (without a prefix) are also treated as any-address since
-// DigitalOcean accepts them as wildcard sources.
-func isAnyAddress(cidr string) bool {
-	c := strings.TrimSpace(cidr)
-	if _, ok := anyAddressCIDRs[c]; ok {
-		return true
+// parseSourceAddresses reads a list of source addresses. An entry that does
+// not parse makes the list admit every address, so a value this provider
+// cannot read never reads as restricted.
+func parseSourceAddresses(addresses []string) netx.AddressSet {
+	set, unparsed := netx.ParseAddressSet(addresses, doAddressOptions)
+	if len(unparsed) > 0 {
+		set, _ = netx.ParseAddressSet([]string{"0.0.0.0/0", "::/0"}, doAddressOptions)
 	}
-	return c == "0.0.0.0" || c == "::"
+	return set
 }
 
 // addressesCoverInternet reports whether a list of source addresses, taken
-// together, admits a large part of the internet in either address family.
-//
-// 0.0.0.0/0 and ::/0 are the common case, but 0.0.0.0/1 plus 128.0.0.0/1,
-// 2000::/3, or 256 adjacent /8s admit every internet host just the same, and so
-// does a list of many narrow ranges whose union covers most of the address
-// space. Split ranges matter because DigitalOcean rejects a /0 mask on some
-// resources (database trusted sources) but accepts the halves. The verdict
-// therefore depends on the union of the addresses, not on how they are
-// written. A family is open when that union, restricted to the space internet
-// hosts send from (IPv4 outside 224.0.0.0/3, IPv6 inside 2000::/3), either:
-//
-//   - contains an aligned IPv4 /7 or IPv6 /11, the next size up from the blocks
-//     IANA allocates to the regional registries, or
-//   - covers at least half of that space, however it is scattered.
-//
-// Private ranges never qualify on the first test: 10.0.0.0/8 is not a /7, and
-// fc00::/7 lies outside 2000::/3. IPv6 ranges longer than /64 are ignored,
-// since no realistic number of them adds up to either threshold.
+// together, admits a large part of the internet in either address family:
+// 0.0.0.0/0, ::/0, or ranges that add up to the same thing, such as 0.0.0.0/1
+// plus 128.0.0.0/1 (see netx.AdmitsInternet). Split ranges matter because
+// DigitalOcean rejects a /0 mask on some resources (database trusted sources)
+// but accepts the halves.
 //
 // Entries may carry the "cidr:" or "ip:" prefix that load balancer firewall
-// rules use. A bare address is a single host, except the unspecified
-// addresses "0.0.0.0" and "::", which isAnyAddress treats as wildcards. An
-// entry that does not parse counts as open, so a value this function cannot
-// read never reads as restricted. An empty list admits nothing; callers
-// decide what an empty list means for their resource.
+// rules use. An entry that does not parse counts as open. An empty list admits
+// nothing; callers decide what an empty list means for their resource.
 func addressesCoverInternet(addresses []string) bool {
-	var v4, v6 []addrSpan
-	for _, a := range addresses {
-		s := strings.TrimSpace(a)
-		if i := strings.IndexByte(s, ':'); i > 0 {
-			switch strings.ToLower(s[:i]) {
-			case "cidr", "ip":
-				s = strings.TrimSpace(s[i+1:])
-			}
-		}
-		if isAnyAddress(s) {
-			return true
-		}
-		p, err := netip.ParsePrefix(s)
-		if err != nil {
-			addr, aerr := netip.ParseAddr(s)
-			if aerr != nil {
-				return true
-			}
-			p = netip.PrefixFrom(addr, addr.BitLen())
-		}
-		p = p.Masked()
-		if p.Addr().Is4In6() && p.Bits() >= 96 {
-			p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()-96)
-		}
-		span, ok := prefixSpan(p)
-		switch {
-		case !ok:
-		case p.Addr().Is4():
-			v4 = append(v4, span)
-		default:
-			v6 = append(v6, span)
-		}
-	}
-	return ipv4InternetSpace.admittedBy(v4) || ipv6InternetSpace.admittedBy(v6)
-}
-
-// addrSpan is an inclusive range of addresses. IPv4 spans hold the 32-bit
-// address; IPv6 spans hold the top 64 bits, so one unit is a /64.
-type addrSpan struct{ lo, hi uint64 }
-
-// prefixSpan converts a masked prefix to the span it covers. An IPv6 prefix
-// longer than /64 reports false.
-func prefixSpan(p netip.Prefix) (addrSpan, bool) {
-	if p.Addr().Is4() {
-		b := p.Addr().As4()
-		lo := uint64(b[0])<<24 | uint64(b[1])<<16 | uint64(b[2])<<8 | uint64(b[3])
-		return addrSpan{lo, lo + (uint64(1) << (32 - p.Bits())) - 1}, true
-	}
-	if p.Bits() > 64 {
-		return addrSpan{}, false
-	}
-	if p.Bits() == 0 {
-		return addrSpan{0, ^uint64(0)}, true
-	}
-	b := p.Addr().As16()
-	var lo uint64
-	for _, x := range b[:8] {
-		lo = lo<<8 | uint64(x)
-	}
-	return addrSpan{lo, lo + (uint64(1) << (64 - p.Bits())) - 1}, true
-}
-
-// mergeSpans returns the union of spans as sorted, disjoint, non-adjacent spans.
-func mergeSpans(spans []addrSpan) []addrSpan {
-	sorted := slices.Clone(spans)
-	slices.SortFunc(sorted, func(a, b addrSpan) int { return cmp.Compare(a.lo, b.lo) })
-	out := []addrSpan{}
-	for _, sp := range sorted {
-		if n := len(out); n > 0 && (sp.lo <= out[n-1].hi || sp.lo-out[n-1].hi == 1) {
-			out[n-1].hi = max(out[n-1].hi, sp.hi)
-			continue
-		}
-		out = append(out, sp)
-	}
-	return out
-}
-
-// internetSpace is the part of an address family internet hosts send from, in
-// addrSpan units, with the block size whose presence alone counts as open.
-type internetSpace struct {
-	lo, hi uint64
-	block  uint64
-}
-
-var (
-	// IPv4 outside 224.0.0.0/3 (multicast plus the reserved 240.0.0.0/4); the
-	// block is a /7.
-	ipv4InternetSpace = internetSpace{lo: 0, hi: 224<<24 - 1, block: 1 << 25}
-	// IPv6 2000::/3, the space routed on the internet, in /64 units; the block
-	// is a /11.
-	ipv6InternetSpace = internetSpace{lo: 0x2000 << 48, hi: 0x3fff_ffff_ffff_ffff, block: 1 << 53}
-)
-
-// admittedBy reports whether the union of spans opens this space to the
-// internet: it contains an aligned block, or covers at least half the space.
-func (s internetSpace) admittedBy(spans []addrSpan) bool {
-	var total uint64
-	for _, sp := range mergeSpans(spans) {
-		lo, hi := max(sp.lo, s.lo), min(sp.hi, s.hi)
-		if lo > hi {
-			continue
-		}
-		total += hi - lo + 1
-		// s.lo is block-aligned, so the first aligned block at or after lo
-		// starts here.
-		start := (lo + s.block - 1) / s.block * s.block
-		if start <= hi && hi-start >= s.block-1 {
-			return true
-		}
-	}
-	return total >= (s.hi-s.lo+1)/2
+	return parseSourceAddresses(addresses).AdmitsInternet()
 }
 
 // stringEntries returns the string elements of a list, skipping any other
@@ -222,17 +93,48 @@ func databaseTrustedSourcesAllowAny(rules []any) bool {
 }
 
 // loadBalancerFirewallAllowsAny reports whether a load balancer's source
-// firewall admits traffic from any address. The load balancer firewall is an
-// allow/deny list of sources written as "cidr:<range>" or "ip:<address>":
-// when the allow list is empty every source is permitted (subject to the deny
-// list); when it is non-empty only those sources are permitted, so it is open
-// to the internet only if its entries together cover most of it (see
-// addressesCoverInternet).
-func loadBalancerFirewallAllowsAny(allow []any) bool {
-	if len(allow) == 0 {
-		return true
+// firewall admits traffic from the internet. The firewall is an allow list and
+// a deny list of sources written as "cidr:<range>" or "ip:<address>". An empty
+// allow list permits every source; a non-empty one permits only its entries.
+// A source on both lists is denied, so the deny list is subtracted from what
+// the allow list permits before asking whether the rest admits the internet
+// (see addressesCoverInternet).
+func loadBalancerFirewallAllowsAny(allow, deny []any) bool {
+	allowed := parseSourceAddresses([]string{"0.0.0.0/0", "::/0"})
+	if len(allow) > 0 {
+		allowed = parseSourceAddresses(stringEntries(allow))
 	}
-	return addressesCoverInternet(stringEntries(allow))
+	denied, _ := netx.ParseAddressSet(strictDenyEntries(deny), netx.ParseOptions{})
+	return allowed.Subtract(denied).AdmitsInternet()
+}
+
+// strictDenyEntries keeps the deny entries whose meaning is unambiguous: an
+// "ip:" single address, or a "cidr:" prefix with no host bits set. Anything
+// else is dropped, never read wider than written. Reading an allow entry wide
+// errs toward reporting the load balancer exposed, but reading a deny entry
+// wide errs toward reporting it closed: a bare "0.0.0.0" read as a wildcard,
+// "cidr:10.1.2.3/0" masked to a /0, or an IPv4-mapped prefix unmapped to IPv4
+// would each subtract more than DigitalOcean denies.
+func strictDenyEntries(deny []any) []string {
+	out := []string{}
+	for _, entry := range stringEntries(deny) {
+		label, value, ok := strings.Cut(strings.TrimSpace(entry), ":")
+		if !ok {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		switch strings.ToLower(label) {
+		case "ip":
+			if a, err := netip.ParseAddr(value); err == nil && a.Zone() == "" && !a.Is4In6() {
+				out = append(out, a.String())
+			}
+		case "cidr":
+			if p, err := netip.ParsePrefix(value); err == nil && p == p.Masked() && !p.Addr().Is4In6() {
+				out = append(out, p.String())
+			}
+		}
+	}
+	return out
 }
 
 // exposure breaks down whether the droplet is reachable from the internet: a
@@ -362,7 +264,11 @@ func (l *mqlDigitaloceanLoadBalancer) exposure() (*mqlDigitaloceanNetworkExposur
 	if allow.Error != nil {
 		return nil, allow.Error
 	}
-	firewallAllowsIngress := loadBalancerFirewallAllowsAny(allow.Data)
+	deny := l.GetFirewallDeny()
+	if deny.Error != nil {
+		return nil, deny.Error
+	}
+	firewallAllowsIngress := loadBalancerFirewallAllowsAny(allow.Data, deny.Data)
 
 	internetReachable := hasPublicIp && firewallAllowsIngress
 

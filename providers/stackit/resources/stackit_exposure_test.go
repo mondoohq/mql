@@ -41,31 +41,18 @@ func TestSecurityRuleOpenToInternet(t *testing.T) {
 		{"ingress", "::/0", true},
 		{"INGRESS", "0.0.0.0/0", true},
 		{"ingress", "203.0.113.0/24", false},
+		// Synthetic: a range wide enough to count as the internet without
+		// being a /0; the old check matched only the literal default routes.
+		{"ingress", "0.0.0.0/1", true},
+		{"ingress", "2000::/3", true},
+		{"ingress", "1.2.3.4/0", true},
+		{"ingress", "10.0.0.0/8", false},
 		{"ingress", "", false},
 		{"egress", "0.0.0.0/0", false},
 	}
 	for _, c := range cases {
 		if got := securityRuleOpenToInternet(c.direction, c.ipRange); got != c.want {
 			t.Errorf("securityRuleOpenToInternet(%q, %q) = %v, want %v", c.direction, c.ipRange, got, c.want)
-		}
-	}
-}
-
-func TestCidrIsAnyAddress(t *testing.T) {
-	cases := []struct {
-		in   string
-		want bool
-	}{
-		{"0.0.0.0/0", true},
-		{"::/0", true},
-		{" 0.0.0.0/0 ", true},
-		{"10.0.0.0/8", false},
-		{"203.0.113.0/24", false},
-		{"", false},
-	}
-	for _, c := range cases {
-		if got := cidrIsAnyAddress(c.in); got != c.want {
-			t.Errorf("cidrIsAnyAddress(%q) = %v, want %v", c.in, got, c.want)
 		}
 	}
 }
@@ -82,6 +69,9 @@ func TestAclAllowsAnyAddress(t *testing.T) {
 		{"contains ipv6 default route", []string{"::/0"}, true},
 		{"restricted ranges only", []string{"10.0.0.0/8", "203.0.113.0/24"}, false},
 		{"single restricted range", []string{"192.168.0.0/16"}, false},
+		// Synthetic: halves that together cover the internet.
+		{"ipv4 halves", []string{"0.0.0.0/1", "128.0.0.0/1"}, true},
+		{"whitespace around a default route", []string{" 0.0.0.0/0 "}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -223,6 +213,8 @@ func TestDbaasInstanceReachable(t *testing.T) {
 		// Reading the absent key as false made every instance unreachable.
 		{"absent public flag + open acl is reachable", map[string]any{"sgw_acl": "0.0.0.0/0"}, true},
 		{"absent public flag + restricted acl", map[string]any{"sgw_acl": "10.0.0.0/8"}, false},
+		// Synthetic: the comma-separated form holding halves of the internet.
+		{"comma-separated halves are open", map[string]any{"sgw_acl": "0.0.0.0/1,128.0.0.0/1"}, true},
 		{"absent public flag + no acl is reachable", map[string]any{}, true},
 		{"acl as list", map[string]any{"enable_public_access": true, "sgw_acl": []any{"::/0"}}, true},
 		{"nil params", nil, false},
@@ -248,6 +240,8 @@ func TestFlexInstanceReachable(t *testing.T) {
 		{"ipv6 default route", []any{"::/0"}, true},
 		{"non-string entries ignored", []any{1, "192.168.0.0/16"}, false},
 		{"non-string entries with default route still open", []any{1, "0.0.0.0/0"}, true},
+		// Synthetic: halves that together cover the internet.
+		{"ipv4 halves", []any{"0.0.0.0/1", "128.0.0.0/1"}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

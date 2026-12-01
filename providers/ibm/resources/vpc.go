@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/IBM/vpc-go-sdk/vpcv1"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/ibm/connection"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 // ---- regions ----
@@ -464,13 +464,15 @@ func (r *mqlIbmVpcInstance) exposure() (*mqlIbmNetworkExposure, error) {
 }
 
 // ruleOpenToInternet reports whether a security group rule admits inbound
-// traffic from any address.
+// traffic from the internet: 0.0.0.0/0, ::/0, or a range as wide, such as
+// 0.0.0.0/1 (see netx.AdmitsInternet). Each rule is judged on its own, because
+// two rules only add up to the internet when they also cover the same
+// protocol and ports.
 func ruleOpenToInternet(direction, remoteCidr string) bool {
 	if direction != "inbound" {
 		return false
 	}
-	c := strings.TrimSpace(remoteCidr)
-	return c == "0.0.0.0/0" || c == "::/0"
+	return netx.CoversInternet(remoteCidr)
 }
 
 func sharesID(a, b []string) bool {
