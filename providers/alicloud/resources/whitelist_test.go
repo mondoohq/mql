@@ -31,6 +31,11 @@ func TestWhitelistEntryAllowsAllAddresses(t *testing.T) {
 		// Synthetic: all of IPv4 written as IPv4-mapped IPv6, which the old
 		// zero-length-prefix test read as closed.
 		"::ffff:0.0.0.0/96",
+		// Synthetic: other spellings of the bare unspecified address.
+		"::0",
+		"0:0:0:0:0:0:0:0",
+		"0000::",
+		"::ffff:0.0.0.0",
 	}
 	for _, entry := range open {
 		t.Run("open: "+entry, func(t *testing.T) {

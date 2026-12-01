@@ -88,6 +88,31 @@ func TestParseAddressSet_UnspecifiedIsAny(t *testing.T) {
 	// The option changes bare addresses only; a host prefix stays a host.
 	host, _ := ParseAddressSet([]string{"0.0.0.0/32"}, opts)
 	assert.False(t, host.AdmitsInternet())
+
+	// Other spellings of the unspecified address, with the option on and off.
+	spellings := []struct {
+		entry string
+		ipv4  bool
+	}{
+		{"::0", false},
+		{"0:0:0:0:0:0:0:0", false},
+		{"0000::", false},
+		{"::ffff:0.0.0.0", true},
+	}
+	for _, sp := range spellings {
+		t.Run(sp.entry, func(t *testing.T) {
+			on, unparsed := ParseAddressSet([]string{sp.entry}, opts)
+			assert.Empty(t, unparsed)
+			assert.True(t, on.ContainsAllAddresses(), "option on: every address of its family")
+			assert.Equal(t, sp.ipv4, on.AdmitsInternetIPv4())
+			assert.Equal(t, !sp.ipv4, on.AdmitsInternetIPv6())
+
+			off, unparsed := ParseAddressSet([]string{sp.entry}, ParseOptions{})
+			assert.Empty(t, unparsed)
+			assert.False(t, off.ContainsAllAddresses(), "option off: one host")
+			assert.False(t, off.AdmitsInternet())
+		})
+	}
 }
 
 func TestParseAddressSet_Unparsed(t *testing.T) {
