@@ -32071,8 +32071,8 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.workspaces.agenticConnector.serverType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsWorkspacesAgenticConnector).GetServerType()).ToDataRes(types.String)
 	},
-	"aws.workspaces.agenticConnector.url": func(r plugin.Resource) *plugin.DataRes {
-		return (r.(*mqlAwsWorkspacesAgenticConnector).GetUrl()).ToDataRes(types.String)
+	"aws.workspaces.agenticConnector.endpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetEndpoint()).ToDataRes(types.String)
 	},
 	"aws.workspaces.agenticConnector.commandExecutable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsWorkspacesAgenticConnector).GetCommandExecutable()).ToDataRes(types.String)
@@ -81041,8 +81041,8 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsWorkspacesAgenticConnector).ServerType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
-	"aws.workspaces.agenticConnector.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
-		r.(*mqlAwsWorkspacesAgenticConnector).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+	"aws.workspaces.agenticConnector.endpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).Endpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.workspaces.agenticConnector.commandExecutable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -196002,7 +196002,7 @@ type mqlAwsWorkspacesAgenticConnector struct {
 	ActivationStatus      plugin.TValue[string]
 	AuthType              plugin.TValue[string]
 	ServerType            plugin.TValue[string]
-	Url                   plugin.TValue[string]
+	Endpoint              plugin.TValue[string]
 	CommandExecutable     plugin.TValue[string]
 	AllowedTools          plugin.TValue[[]any]
 	BlockedTools          plugin.TValue[[]any]
@@ -196075,8 +196075,8 @@ func (c *mqlAwsWorkspacesAgenticConnector) GetServerType() *plugin.TValue[string
 	return &c.ServerType
 }
 
-func (c *mqlAwsWorkspacesAgenticConnector) GetUrl() *plugin.TValue[string] {
-	return &c.Url
+func (c *mqlAwsWorkspacesAgenticConnector) GetEndpoint() *plugin.TValue[string] {
+	return &c.Endpoint
 }
 
 func (c *mqlAwsWorkspacesAgenticConnector) GetCommandExecutable() *plugin.TValue[string] {

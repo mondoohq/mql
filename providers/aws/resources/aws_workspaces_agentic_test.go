@@ -53,7 +53,7 @@ func TestWorkspacesAgenticConnectorArgs(t *testing.T) {
 	})
 	assert.Equal(t, "aws.workspaces.agenticConnector/us-east-1/conn-1", args["__id"].Value)
 	assert.Equal(t, "ACTIVATED", args["activationStatus"].Value)
-	assert.Equal(t, "https://mcp.example.com", args["url"].Value, "the URL reaches the resource reduced to its host")
+	assert.Equal(t, "https://mcp.example.com", args["endpoint"].Value, "the URL reaches the resource reduced to its endpoint")
 	assert.Equal(t, "node", args["commandExecutable"].Value, "only the executable of the command is reported")
 	assert.Equal(t, []any{"delete_issue"}, args["blockedTools"].Value)
 	assert.Equal(t, []any{}, args["allowedTools"].Value)
@@ -68,7 +68,7 @@ func TestWorkspacesAgenticConnectorArgs(t *testing.T) {
 	bare, _ := workspacesAgenticConnectorArgs("us-east-1", summary, nil)
 	assert.Equal(t, "jira", bare["name"].Value)
 	assert.Nil(t, bare["allowedTools"].Value)
-	assert.Nil(t, bare["url"].Value)
+	assert.Nil(t, bare["endpoint"].Value)
 	assert.Nil(t, bare["commandExecutable"].Value)
 }
 
@@ -96,16 +96,18 @@ func TestWorkspaceAgenticConfigurationArgs(t *testing.T) {
 	assert.Nil(t, none["agentRuntimeId"].Value)
 }
 
-func TestRedactConnectorUrl(t *testing.T) {
+func TestConnectorEndpoint(t *testing.T) {
 	cases := []struct {
 		name string
 		in   string
 		want *string
 	}{
-		// Synthetic: user info, query, and fragment are all dropped; port and path stay.
-		{"full", "https://user:pw@h.example:8443/p?token=abc#f", aws.String("https://h.example:8443/p")},
-		// Synthetic: a bare query key is dropped too, not kept as a key list.
-		{"query key", "https://h/p?secretkey", aws.String("https://h/p")},
+		// Synthetic: user info, path, query, and fragment are all dropped; the port stays.
+		{"full", "https://user:pw@h.example:8443/p?token=abc#f", aws.String("https://h.example:8443")},
+		// Synthetic: a webhook-style URL carries its token in the path.
+		{"webhook", "https://hooks.example/services/T1/B2/secret", aws.String("https://hooks.example")},
+		// Synthetic: a bare query key is dropped.
+		{"query key", "https://h/p?secretkey", aws.String("https://h")},
 		// Synthetic: an opaque URL has no host to report.
 		{"opaque", "mailto:a@b", nil},
 		// Synthetic: text that is not a URL with a host.
@@ -115,7 +117,7 @@ func TestRedactConnectorUrl(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := redactConnectorUrl(aws.String(c.in))
+			got := connectorEndpoint(aws.String(c.in))
 			if c.want == nil {
 				assert.Nil(t, got)
 				return
@@ -125,8 +127,8 @@ func TestRedactConnectorUrl(t *testing.T) {
 			}
 		})
 	}
-	assert.Nil(t, redactConnectorUrl(nil))
-	assert.Nil(t, redactConnectorUrl(aws.String("")))
+	assert.Nil(t, connectorEndpoint(nil))
+	assert.Nil(t, connectorEndpoint(aws.String("")))
 }
 
 func TestCommandExecutable(t *testing.T) {
@@ -139,6 +141,10 @@ func TestCommandExecutable(t *testing.T) {
 		{"assignment", "API_KEY=sk-123 node server.js", aws.String("node")},
 		// Synthetic: env with an assignment, then a full path; only the base name is reported.
 		{"env", "env TOKEN=x /usr/bin/python3 -m srv", aws.String("python3")},
+		// Synthetic: a quoted assignment can't be split on whitespace.
+		{"quoted", `API_KEY="a b" node x`, nil},
+		// Synthetic: a command substitution before the executable.
+		{"substitution", "TOKEN=$(cat f) node", nil},
 		// Synthetic: only assignments, no executable.
 		{"only assignment", "FOO=bar", nil},
 		// Synthetic: a bare env.

@@ -13109,6 +13109,7 @@ aws.workspaces.agenticConnector.blockedTools 14.16.2
 aws.workspaces.agenticConnector.commandExecutable 14.16.2
 aws.workspaces.agenticConnector.createdAt 14.16.2
 aws.workspaces.agenticConnector.description 14.16.2
+aws.workspaces.agenticConnector.endpoint 14.16.2
 aws.workspaces.agenticConnector.id 14.16.2
 aws.workspaces.agenticConnector.name 14.16.2
 aws.workspaces.agenticConnector.oauthAuthorizationUrl 14.16.2
@@ -13118,7 +13119,6 @@ aws.workspaces.agenticConnector.oauthTokenUrl 14.16.2
 aws.workspaces.agenticConnector.region 14.16.2
 aws.workspaces.agenticConnector.serverType 14.16.2
 aws.workspaces.agenticConnector.updatedAt 14.16.2
-aws.workspaces.agenticConnector.url 14.16.2
 aws.workspaces.agenticConnectors 14.16.2
 aws.workspaces.agenticPersonaConfiguration 14.16.2
 aws.workspaces.agenticPersonaConfiguration.agentEnforcedPolicy 14.16.2

@@ -100,8 +100,8 @@ type agenticConnectorSecrets struct {
 // workspacesAgenticConnectorArgs maps a connector from its list summary and,
 // when BatchGetAgenticConnector returned it, its detail. Fields only the
 // detail carries stay null without one. The OAuth client ID and the local
-// command's arguments are left out, and the URL and command are reduced, since
-// all of them can carry credentials.
+// command's arguments are left out, and the URL and command are reduced to
+// endpoint and executable name, since all of them can carry credentials.
 func workspacesAgenticConnectorArgs(region string, s workspacestypes.AgenticConnectorSummary, details map[string]workspacestypes.AgenticConnector) (map[string]*llx.RawData, agenticConnectorSecrets) {
 	id := convert.ToValue(s.Id)
 	args := map[string]*llx.RawData{
@@ -113,7 +113,7 @@ func workspacesAgenticConnectorArgs(region string, s workspacestypes.AgenticConn
 		"activationStatus":      llx.StringDataPtr(nonEmptyEnum(s.ActivationStatus)),
 		"authType":              llx.StringDataPtr(nonEmptyEnum(s.AuthType)),
 		"serverType":            llx.StringDataPtr(nonEmptyEnum(s.ServerType)),
-		"url":                   llx.NilData,
+		"endpoint":              llx.NilData,
 		"commandExecutable":     llx.NilData,
 		"allowedTools":          llx.NilData,
 		"blockedTools":          llx.NilData,
@@ -128,7 +128,7 @@ func workspacesAgenticConnectorArgs(region string, s workspacestypes.AgenticConn
 	if !ok {
 		return args, secrets
 	}
-	args["url"] = llx.StringDataPtr(redactConnectorUrl(d.Url))
+	args["endpoint"] = llx.StringDataPtr(connectorEndpoint(d.Url))
 	args["commandExecutable"] = llx.StringDataPtr(commandExecutable(d.Command))
 	args["allowedTools"] = llx.ArrayData(convert.SliceAnyToInterface(d.AllowedTools), types.String)
 	args["blockedTools"] = llx.ArrayData(convert.SliceAnyToInterface(d.BlockedTools), types.String)
@@ -144,10 +144,11 @@ func workspacesAgenticConnectorArgs(region string, s workspacestypes.AgenticConn
 	return args, secrets
 }
 
-// redactConnectorUrl reduces a connector URL to scheme://host[:port]/path.
-// User info, query and fragment can all carry credentials and are dropped
-// entirely. A URL that does not parse, is opaque, or names no host reads null.
-func redactConnectorUrl(raw *string) *string {
+// connectorEndpoint reduces a connector URL to scheme://host[:port]. User
+// info, path, query and fragment are dropped, since each can carry a
+// credential (webhook-style URLs put tokens in the path). A URL that does not
+// parse, is opaque, or names no host reads null.
+func connectorEndpoint(raw *string) *string {
 	if raw == nil || *raw == "" {
 		return nil
 	}
@@ -155,14 +156,20 @@ func redactConnectorUrl(raw *string) *string {
 	if err != nil || u.Opaque != "" || u.Host == "" {
 		return nil
 	}
-	res := (&url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path}).String()
+	res := (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 	return &res
 }
 
+// shellMetaChars mark a command whose tokens can't be split on whitespace
+// without a shell parser: quoting, escapes, substitutions, and operators.
+const shellMetaChars = "'\"\\`$();|&<>"
+
 // commandExecutable returns only the name of the executable a local
 // connector's command starts. A leading `env` and NAME=VALUE assignments are
-// skipped, the directory and every argument are dropped, and a token that
-// still holds '=' reads null, since any of these can carry a credential.
+// skipped and the directory and arguments are dropped. It reads null when the
+// command needs a shell to split (a metacharacter up to the executable) or
+// when no executable follows the assignments, since guessing could expose a
+// credential.
 func commandExecutable(cmd *string) *string {
 	if cmd == nil {
 		return nil
@@ -171,14 +178,20 @@ func commandExecutable(cmd *string) *string {
 	if len(fields) > 0 && fields[0] == "env" {
 		fields = fields[1:]
 	}
-	for len(fields) > 0 && strings.Contains(fields[0], "=") {
+	for len(fields) > 0 {
+		if strings.ContainsAny(fields[0], shellMetaChars) {
+			return nil
+		}
+		if !strings.Contains(fields[0], "=") {
+			break
+		}
 		fields = fields[1:]
 	}
 	if len(fields) == 0 {
 		return nil
 	}
 	name := filepath.Base(fields[0])
-	if name == "" || name == "." || name == "/" || strings.Contains(name, "=") {
+	if name == "" || name == "." || name == "/" {
 		return nil
 	}
 	return &name
