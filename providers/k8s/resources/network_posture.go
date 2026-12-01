@@ -21,6 +21,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -1627,29 +1628,49 @@ func adminNetworkPolicyHasCatchAllDenyAction(rules []any, peerField string) bool
 		if len(nestedSlice(rule, "ports")) > 0 {
 			continue
 		}
-		if !adminNetworkPolicyRuleHasCatchAllPeers(rule, peerField) {
-			continue
-		}
+		action := stringValue(rule["action"])
 		switch {
-		case strings.EqualFold(stringValue(rule["action"]), "Deny"):
-			return true
-		case strings.EqualFold(stringValue(rule["action"]), "Allow"),
-			strings.EqualFold(stringValue(rule["action"]), "Pass"):
-			return false
+		case strings.EqualFold(action, "Deny"):
+			// A deny is the evidence of default-deny, so its networks are
+			// read strictly.
+			if adminNetworkPolicyRuleHasCatchAllPeers(rule, peerField, true) {
+				return true
+			}
+		case strings.EqualFold(action, "Allow"),
+			strings.EqualFold(action, "Pass"):
+			if adminNetworkPolicyRuleHasCatchAllPeers(rule, peerField, false) {
+				return false
+			}
 		}
 	}
 	return false
 }
 
-func adminNetworkPolicyRuleHasCatchAllPeers(rule map[string]any, peerField string) bool {
+// adminNetworkPolicyRuleHasCatchAllPeers reports whether a rule's peers match
+// every peer: no peers at all, an empty namespaces, pods or nodes selector, or
+// networks that together, across all of the rule's peers, hold every IPv4 or
+// every IPv6 address. strict reads the networks never wider than written (see
+// networksContainAllAddresses).
+func adminNetworkPolicyRuleHasCatchAllPeers(rule map[string]any, peerField string, strict bool) bool {
 	peers := nestedSlice(rule, peerField)
 	if len(peers) == 0 {
 		return true
 	}
-	return slices.ContainsFunc(peers, adminNetworkPolicyPeerIsCatchAll)
+	if slices.ContainsFunc(peers, adminNetworkPolicyPeerSelectsAll) {
+		return true
+	}
+	var networks []string
+	for _, peer := range peers {
+		if peerMap, ok := peer.(map[string]any); ok {
+			networks = append(networks, stringSlice(peerMap["networks"])...)
+		}
+	}
+	return networksContainAllAddresses(networks, strict)
 }
 
-func adminNetworkPolicyPeerIsCatchAll(peer any) bool {
+// adminNetworkPolicyPeerSelectsAll reports whether a peer has an empty
+// namespaces, pods or nodes selector, which selects every one of them.
+func adminNetworkPolicyPeerSelectsAll(peer any) bool {
 	peerMap, ok := peer.(map[string]any)
 	if !ok {
 		return false
@@ -1663,12 +1684,34 @@ func adminNetworkPolicyPeerIsCatchAll(peer any) bool {
 			return true
 		}
 	}
-	for _, cidr := range stringSlice(peerMap["networks"]) {
-		if cidr == "0.0.0.0/0" || cidr == "::/0" {
-			return true
+	return false
+}
+
+// networksContainAllAddresses reports whether CIDRs, taken together, hold every
+// IPv4 or every IPv6 address, as netx judges them. With strict, each entry is
+// read never wider than written: a CIDR with host bits set, an IPv4-mapped
+// IPv6 prefix, or anything that is not a CIDR is dropped, and each family is
+// judged on its own entries.
+func networksContainAllAddresses(cidrs []string, strict bool) bool {
+	if !strict {
+		set, _ := netx.ParseAddressSet(cidrs, netx.ParseOptions{})
+		return set.ContainsAllAddresses()
+	}
+	var v4, v6 []string
+	for _, c := range cidrs {
+		p, err := netip.ParsePrefix(strings.TrimSpace(c))
+		if err != nil || p != p.Masked() || p.Addr().Is4In6() {
+			continue
+		}
+		if p.Addr().Is4() {
+			v4 = append(v4, p.String())
+		} else {
+			v6 = append(v6, p.String())
 		}
 	}
-	return false
+	set4, _ := netx.ParseAddressSet(v4, netx.ParseOptions{})
+	set6, _ := netx.ParseAddressSet(v6, netx.ParseOptions{})
+	return set4.ContainsAllAddresses() || set6.ContainsAllAddresses()
 }
 
 func cniPolicyCoverageArgs(u *unstructured.Unstructured, source string) map[string]*llx.RawData {

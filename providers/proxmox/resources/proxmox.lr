@@ -1566,8 +1566,9 @@ proxmox.firewall.rule @defaults("pos action") {
   //
   // True when the rule is enabled, an inbound (`type == "in"`) ACCEPT
   // rule, and its `source` is unrestricted: empty (Proxmox treats an
-  // empty source as "any"), `0.0.0.0/0`, `::/0`, or an equivalent
-  // all-addresses match. Such a rule opens the guarded VM, container,
+  // empty source as "any"), or addresses, networks and ranges that together
+  // hold every IPv4 or every IPv6 address, such as `0.0.0.0/0`, `::/0`, or
+  // `0.0.0.0/1,128.0.0.0/1`. Such a rule opens the guarded VM, container,
   // node, or cluster to every network the host can reach, including the
   // internet when the bridge is routed publicly. False for outbound
   // rules, DROP/REJECT rules, disabled rules, and rules restricted to a

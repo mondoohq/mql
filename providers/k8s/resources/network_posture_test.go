@@ -2025,3 +2025,40 @@ func TestIngressNetworkExposureArgsPrivateIpWithPublicRuleHost(t *testing.T) {
 	assert.Equal(t, false, args[0]["internetExposed"].Value)
 	assert.Equal(t, "privateIngressAddress", args[0]["exposureReason"].Value)
 }
+
+func TestAdminNetworkPolicyHasCatchAllDenyAction(t *testing.T) {
+	// Synthetic: AdminNetworkPolicy rule shapes; no cluster was read for these.
+	networksPeer := func(cidrs ...any) any { return map[string]any{"networks": cidrs} }
+	rule := func(action string, peers ...any) any {
+		return map[string]any{"action": action, "to": peers}
+	}
+	cases := []struct {
+		name  string
+		rules []any
+		want  bool
+	}{
+		{"deny with no peers", []any{rule("Deny")}, true},
+		{"deny 0.0.0.0/0", []any{rule("Deny", networksPeer("0.0.0.0/0"))}, true},
+		{"deny ::/0", []any{rule("Deny", networksPeer("::/0"))}, true},
+		{"deny v4 halves in one peer", []any{rule("Deny", networksPeer("0.0.0.0/1", "128.0.0.0/1"))}, true},
+		{"deny v4 halves across peers", []any{rule("Deny", networksPeer("0.0.0.0/1"), networksPeer("128.0.0.0/1"))}, true},
+		{"deny one v4 half", []any{rule("Deny", networksPeer("0.0.0.0/1"))}, false},
+		{"deny private range", []any{rule("Deny", networksPeer("10.0.0.0/8"))}, false},
+		{"deny with host bits set is read strictly", []any{rule("Deny", networksPeer("1.2.3.4/0"))}, false},
+		{"deny v4-mapped v6 is not all of v4", []any{rule("Deny", networksPeer("::ffff:0.0.0.0/96"))}, false},
+		{"deny empty namespaces selector", []any{rule("Deny", map[string]any{"namespaces": map[string]any{}})}, true},
+		{"allow halves before a catch-all deny", []any{
+			rule("Allow", networksPeer("0.0.0.0/1", "128.0.0.0/1")),
+			rule("Deny"),
+		}, false},
+		{"narrow allow before a catch-all deny", []any{
+			rule("Allow", networksPeer("10.0.0.0/8")),
+			rule("Deny"),
+		}, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, adminNetworkPolicyHasCatchAllDenyAction(c.rules, "to"))
+		})
+	}
+}

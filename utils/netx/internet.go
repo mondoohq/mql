@@ -26,10 +26,15 @@ type AddressSet struct {
 
 // ParseOptions changes how ParseAddressSet reads individual entries.
 type ParseOptions struct {
-	// UnspecifiedIsAny reads a bare "0.0.0.0" or "::" (without a prefix
-	// length) as every address of its family. Some APIs accept the unspecified
-	// address as a wildcard source. Without this option it is a single host,
-	// which is what it is on most APIs.
+	// UnspecifiedIsAny reads a bare unspecified address (without a prefix
+	// length), in any spelling ("0.0.0.0", "::", "::0", "0:0:0:0:0:0:0:0"),
+	// as every address of its family.
+	//
+	// The IPv4-mapped "::ffff:0.0.0.0" is the IPv4 unspecified address and
+	// reads as all of IPv4.
+	//
+	// Some APIs accept the unspecified address as a wildcard source. Without
+	// this option it is a single host, which is what it is on most APIs.
 	UnspecifiedIsAny bool
 }
 
@@ -162,11 +167,14 @@ type span struct{ lo, hi uint64 }
 // parseEntry reads one unlabeled entry. A nil span with ok reports an entry
 // that parsed but is narrower than the set can hold.
 func parseEntry(s string, opts ParseOptions) (sp *span, is4 bool, ok bool) {
-	if opts.UnspecifiedIsAny {
-		switch s {
-		case "0.0.0.0":
-			return &span{0, 1<<32 - 1}, true, true
-		case "::":
+	if opts.UnspecifiedIsAny && !strings.ContainsAny(s, "/-") {
+		// Every spelling of the unspecified address counts: "::0",
+		// "0:0:0:0:0:0:0:0" and "0000::" are all "::", and parseAddr unmaps
+		// "::ffff:0.0.0.0" to the IPv4 "0.0.0.0".
+		if a, err := parseAddr(s); err == nil && a.IsUnspecified() {
+			if a.Is4() {
+				return &span{0, 1<<32 - 1}, true, true
+			}
 			return &span{0, ^uint64(0)}, false, true
 		}
 	}

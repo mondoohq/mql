@@ -59,9 +59,10 @@ clickhousecloud.service @defaults("name state") {
   tier string
   // Whether the service is reachable from any IP address
   //
-  // True when the IP allow-list contains an entry that permits all addresses
-  // ("0.0.0.0/0" or "::/0"), meaning the service is exposed to the whole
-  // internet. A CIS-style finding.
+  // True when the entries of the IP allow-list together permit every IPv4
+  // address or every IPv6 address, such as "0.0.0.0/0", "::/0", or
+  // "0.0.0.0/1" plus "128.0.0.0/1", meaning the service is exposed to the
+  // whole internet. False for an empty allow-list.
   openToAllIps bool
   // The IP allow-list controlling which sources may connect
   ipAccessList []clickhousecloud.service.ipAccess
