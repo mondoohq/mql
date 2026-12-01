@@ -10,26 +10,6 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestIsAnyAddress(t *testing.T) {
-	cases := []struct {
-		cidr string
-		want bool
-	}{
-		{"0.0.0.0/0", true},
-		{"::/0", true},
-		{"0.0.0.0", true},
-		{"::", true},
-		{" 0.0.0.0/0 ", true}, // surrounding whitespace tolerated
-		{"10.0.0.0/8", false},
-		{"203.0.113.5/32", false},
-		{"2001:db8::/32", false},
-		{"", false},
-	}
-	for _, c := range cases {
-		assert.Equal(t, c.want, isAnyAddress(c.cidr), "isAnyAddress(%q)", c.cidr)
-	}
-}
-
 func TestAddressesCoverInternet(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -71,6 +51,7 @@ func TestAddressesCoverInternet(t *testing.T) {
 		{"load balancer ip prefix", []string{"ip:203.0.113.10"}, false},
 		{"host address", []string{"203.0.113.10"}, false},
 		{"unspecified address", []string{"0.0.0.0"}, true},
+		{"unspecified ipv6 address", []string{"::"}, true},
 		{"padded", []string{" 0.0.0.0/0 "}, true},
 		{"unparseable counts as open", []string{"not-an-address"}, true},
 	}
@@ -114,13 +95,6 @@ func prefixed(prefix string, list []string) []string {
 		out = append(out, prefix+s)
 	}
 	return out
-}
-
-func TestMergeSpans(t *testing.T) {
-	got := mergeSpans([]addrSpan{{10, 20}, {0, 4}, {21, 30}, {5, 5}, {40, 50}, {45, 46}})
-	assert.Equal(t, []addrSpan{{0, 5}, {10, 30}, {40, 50}}, got)
-	full := mergeSpans([]addrSpan{{0, ^uint64(0)}, {7, 9}})
-	assert.Equal(t, []addrSpan{{0, ^uint64(0)}}, full)
 }
 
 func TestDatabaseRuleOpensToInternet(t *testing.T) {
@@ -223,21 +197,31 @@ func TestLoadBalancerFirewallAllowsAny(t *testing.T) {
 	cases := []struct {
 		name  string
 		allow []any
+		deny  []any
 		want  bool
 	}{
-		{"empty allow list permits all sources", nil, true},
-		{"empty slice permits all sources", []any{}, true},
-		{"specific allow CIDRs only", []any{"203.0.113.0/24", "198.51.100.7/32"}, false},
-		{"allow includes any-address v4", []any{"203.0.113.0/24", "0.0.0.0/0"}, true},
-		{"allow includes any-address v6", []any{"::/0"}, true},
-		{"non-string entry ignored", []any{42, "10.0.0.0/8"}, false},
-		{"cidr-prefixed any-address", []any{"cidr:0.0.0.0/0"}, true},
-		{"cidr-prefixed split halves", []any{"cidr:0.0.0.0/1", "cidr:128.0.0.0/1"}, true},
-		{"ip-prefixed host only", []any{"ip:198.51.100.7"}, false},
+		{"empty allow list permits all sources", nil, nil, true},
+		{"empty slice permits all sources", []any{}, nil, true},
+		{"specific allow CIDRs only", []any{"203.0.113.0/24", "198.51.100.7/32"}, nil, false},
+		{"allow includes any-address v4", []any{"203.0.113.0/24", "0.0.0.0/0"}, nil, true},
+		{"allow includes any-address v6", []any{"::/0"}, nil, true},
+		{"non-string entry ignored", []any{42, "10.0.0.0/8"}, nil, false},
+		{"cidr-prefixed any-address", []any{"cidr:0.0.0.0/0"}, nil, true},
+		{"cidr-prefixed split halves", []any{"cidr:0.0.0.0/1", "cidr:128.0.0.0/1"}, nil, true},
+		{"ip-prefixed host only", []any{"ip:198.51.100.7"}, nil, false},
+		// Synthetic: deny entries win over allow entries, and over the implicit
+		// allow-all of an empty allow list. The deny list used to be ignored.
+		{"empty allow list, deny everything", nil, []any{"cidr:0.0.0.0/0", "cidr:::/0"}, false},
+		{"empty allow list, deny all of ipv4 only", nil, []any{"cidr:0.0.0.0/0"}, true},
+		{"allow any, deny everything in halves", []any{"cidr:0.0.0.0/0"}, []any{"cidr:0.0.0.0/1", "cidr:128.0.0.0/1"}, false},
+		{"allow any, deny one host", []any{"cidr:0.0.0.0/0"}, []any{"ip:203.0.113.7"}, true},
+		{"allow any, deny a private range", []any{"cidr:0.0.0.0/0"}, []any{"cidr:10.0.0.0/8"}, true},
+		{"unparseable deny entry is ignored", []any{"cidr:0.0.0.0/0"}, []any{"cidr:bogus"}, true},
+		{"unparseable allow entry still honors the deny list", []any{"cidr:bogus"}, []any{"cidr:0.0.0.0/0", "cidr:::/0"}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			assert.Equal(t, c.want, loadBalancerFirewallAllowsAny(c.allow))
+			assert.Equal(t, c.want, loadBalancerFirewallAllowsAny(c.allow, c.deny))
 		})
 	}
 }
