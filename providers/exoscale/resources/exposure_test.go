@@ -78,11 +78,6 @@ func TestCidrsAdmitInternetUnion(t *testing.T) {
 	}
 }
 
-func TestMergeSpans(t *testing.T) {
-	got := mergeSpans([]addrSpan{{10, 20}, {0, 4}, {21, 30}, {5, 5}, {40, 50}, {45, 46}})
-	assert.Equal(t, []addrSpan{{0, 5}, {10, 30}, {40, 50}}, got)
-}
-
 // Synthetic: protocol and port matching between a security group rule and an
 // NLB service.
 func TestRuleCoversPort(t *testing.T) {

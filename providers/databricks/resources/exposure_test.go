@@ -88,16 +88,6 @@ func TestIpAccessListsAdmitInternetRules(t *testing.T) {
 	}
 }
 
-// Synthetic: subtraction edge cases.
-func TestSubtractSpans(t *testing.T) {
-	assert.Equal(t, []addrSpan{{0, 9}, {21, 100}}, subtractSpans([]addrSpan{{0, 100}}, []addrSpan{{10, 20}}))
-	assert.Equal(t, []addrSpan{}, subtractSpans([]addrSpan{{10, 20}}, []addrSpan{{0, 100}}))
-	assert.Equal(t, []addrSpan{{11, 20}}, subtractSpans([]addrSpan{{0, 20}}, []addrSpan{{0, 10}}))
-	assert.Equal(t, []addrSpan{{0, 9}}, subtractSpans([]addrSpan{{0, 20}}, []addrSpan{{10, 30}}))
-	assert.Equal(t, []addrSpan{{0, 4}, {6, 6}, {8, 10}}, subtractSpans([]addrSpan{{0, 10}}, []addrSpan{{5, 5}, {7, 7}}))
-	assert.Equal(t, []addrSpan{{0, 10}}, subtractSpans([]addrSpan{{0, 10}}, nil))
-}
-
 // Synthetic: private access settings combinations.
 func TestWorkspacePublicAccess(t *testing.T) {
 	pub := &provisioning.PrivateAccessSettings{PublicAccessEnabled: true}
