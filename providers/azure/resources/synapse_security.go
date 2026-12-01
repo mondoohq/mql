@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -24,11 +25,13 @@ import (
 // ipv4RangeSpansAll reports whether a firewall rule's range holds every IPv4
 // address (netx ContainsAllAddresses). The range is parsed rather than
 // string-compared, so an equivalent but differently written range still
-// matches; an IPv6 range never does.
+// matches; an IPv6 range never does, and neither does one written as
+// IPv4-mapped IPv6.
 func ipv4RangeSpansAll(startIP, endIP string) bool {
-	start := net.ParseIP(strings.TrimSpace(startIP))
-	if start == nil || start.To4() == nil {
-		return false
+	for _, ip := range []string{startIP, endIP} {
+		if a, err := netip.ParseAddr(strings.TrimSpace(ip)); err != nil || !a.Is4() {
+			return false
+		}
 	}
 	set, _ := netx.ParseAddressSet([]string{strings.TrimSpace(startIP) + "-" + strings.TrimSpace(endIP)}, netx.ParseOptions{})
 	return set.ContainsAllAddresses()

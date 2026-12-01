@@ -481,9 +481,10 @@ func denyDominatesAllow(deny, allow map[string]any) bool {
 // inbound Deny rule dominates it (same protocol, destination ports, and
 // destination) while holding every address of each family the Allow's sources
 // admit (denyCoversAllowSources), so a Deny of 0.0.0.0/0 never hides an Allow
-// from ::/0. A Deny is read strictly (strictCoverage): one whose source is a
-// non-internet tag
-// (VirtualNetwork, AzureLoadBalancer), a private CIDR, or only part of the
+// from ::/0.
+//
+// A Deny is read strictly (strictCoverage): one whose source is a non-internet
+// tag (VirtualNetwork, AzureLoadBalancer), a private CIDR, or only part of the
 // address space does not block internet-sourced traffic for certain, so it
 // never shadows an Allow here.
 //
@@ -601,6 +602,9 @@ func nsgOpenRulesByPort(rules []nsgPortRule) []int {
 				ports = append(ports, iv.lo)
 			}
 		}
+		// Many rules often start at the same port; judge each port once.
+		slices.Sort(ports)
+		ports = slices.Compact(ports)
 		for _, port := range ports {
 			var members []int
 			var sources []string
