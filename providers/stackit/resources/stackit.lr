@@ -1085,16 +1085,21 @@ private stackit.securityGroup.rule @defaults("id direction protocol") {
 // inbound traffic from any address. A server counts as internet-reachable only
 // when both hold, so this surfaces the servers most exposed to external attack.
 private stackit.network.exposure @defaults("internetReachable hasPublicIp") {
-  // Whether the server is reachable from the internet (a public IP and a security group ingress rule that admits any address)
+  // Whether the server is reachable from the internet (a public IP and security group ingress rules that admit the internet on some port)
   internetReachable bool
   // Whether any network interface has a public IP
   hasPublicIp bool
   // Whether an attached security group permits inbound traffic from the internet
   //
-  // True when an ingress rule's range admits the internet: 0.0.0.0/0, ::/0, or
-  // a range as wide, such as 0.0.0.0/1.
+  // The ingress rules of all attached groups are judged together per protocol
+  // and port: a port is open when the ranges of the rules covering it, taken
+  // together, admit the internet (0.0.0.0/0, ::/0, or ranges as wide, such as
+  // 0.0.0.0/1 in one rule plus 128.0.0.0/1 in another).
   securityGroupAllowsIngress bool
-  // Security group ingress rules that admit traffic from any address
+  // Security group ingress rules that open the server to the internet
+  //
+  // Every rule whose range is part of an open port's union, as judged for
+  // `securityGroupAllowsIngress`.
   openIngressRules []stackit.securityGroup.rule
 }
 
