@@ -24,8 +24,18 @@ func TestSourceIsAnywhere(t *testing.T) {
 		{"ipset reference", "+myset", false},
 		{"alias reference", "dc/myalias", false},
 		{"negated source", "!0.0.0.0/0", false},
-		{"non-zero /0 host", "192.168.0.0/0", false},
+		// Synthetic: a /0 matches every address whatever its host bits; the
+		// rule is an allow, so it is read as wide as it can match.
+		{"non-zero /0 host", "192.168.0.0/0", true},
 		{"list without any", "10.0.0.0/8,192.168.0.0/16", false},
+		// Synthetic: lists that hold every address only together.
+		{"ipv4 halves", "0.0.0.0/1,128.0.0.0/1", true},
+		{"ipv6 halves", "::/1,8000::/1", true},
+		{"range over all of ipv4", "0.0.0.0-255.255.255.255", true},
+		{"one ipv4 half", "0.0.0.0/1", false},
+		{"most of ipv4 is not every address", "0.0.0.0/1,128.0.0.0/2", false},
+		{"ipset beside a half", "+myset,0.0.0.0/1", false},
+		{"negation beside any", "!10.0.0.0/8,0.0.0.0/0", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
