@@ -4,168 +4,94 @@
 package resources
 
 import (
-	"fmt"
-	"math/big"
-	"net"
-	"net/netip"
-	"strings"
+	"slices"
+
+	"go.mondoo.com/mql/utils/netx"
 )
 
-// privateOrReservedCIDRs are address ranges that are not routable from the
-// public internet. A security-group rule whose source is wholly inside one of
-// these does not constitute internet exposure.
-var privateOrReservedCIDRs = mustParseCIDRs(
-	"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", // RFC1918
-	"127.0.0.0/8",    // loopback
-	"169.254.0.0/16", // link-local
-	"100.64.0.0/10",  // carrier-grade NAT
-	"0.0.0.0/8",      // "this host on this network" (RFC1122)
-	"240.0.0.0/4",    // reserved for future use
-	"2001:db8::/32",  // IPv6 documentation (RFC3849)
-	"::1/128",        // IPv6 loopback
-	"fc00::/7",       // IPv6 unique local
-	"fe80::/10",      // IPv6 link-local
-)
-
-// broadPublicPrefix* is the largest prefix length still treated as "broad"
-// internet exposure rather than a specific allow-listed host or network: a /8
-// IPv4 block (16M+ addresses) or a /32 IPv6 block. The threshold is deliberately
-// conservative — narrower public ranges (a single /32 host, a corporate /24) are
-// treated as scoped to avoid false positives on legitimate large allow-lists.
-const (
-	broadPublicPrefixV4 = 8
-	broadPublicPrefixV6 = 32
-)
-
-// mustParseCIDRs parses a fixed set of CIDR literals at init time, panicking on
-// a malformed entry so a typo in the private/reserved list fails loudly rather
-// than silently shrinking the set.
-func mustParseCIDRs(cidrs ...string) []*net.IPNet {
-	nets := make([]*net.IPNet, 0, len(cidrs))
-	for _, c := range cidrs {
-		_, n, err := net.ParseCIDR(c)
-		if err != nil {
-			panic(fmt.Sprintf("mustParseCIDRs: %s: %v", c, err))
-		}
-		nets = append(nets, n)
-	}
-	return nets
-}
-
-// cidrIsPublic reports whether a CIDR exposes a broad slice of the public
-// internet — the all-addresses 0.0.0.0/0 or ::/0, or any wide block (prefix
-// length at or below the broad-public threshold) that is not contained within a
-// private or reserved range. A specific public host or a narrow allow-listed
-// range is not considered public.
-func cidrIsPublic(cidr string) bool {
-	if cidr == "" {
-		return false
-	}
-	_, ipnet, err := net.ParseCIDR(cidr)
-	if err != nil {
-		return false
-	}
-	ones, bits := ipnet.Mask.Size()
-	threshold := broadPublicPrefixV4
-	if bits > 32 {
-		threshold = broadPublicPrefixV6
-	}
-	if ones > threshold {
-		return false
-	}
-	for _, pr := range privateOrReservedCIDRs {
-		if cidrWithin(ipnet, pr) {
-			return false
+// addressesAdmitInternet reports whether a list of address entries, taken
+// together, admits the internet as netx judges it. Entries may be CIDRs,
+// inclusive "first-last" ranges or bare addresses. Entries that are not strings
+// or do not parse are left out.
+func addressesAdmitInternet(entries []any) bool {
+	strs := make([]string, 0, len(entries))
+	for _, e := range entries {
+		if s, ok := e.(string); ok {
+			strs = append(strs, s)
 		}
 	}
-	return true
+	return netx.CoversInternet(strs...)
 }
 
-// cidrWithin reports whether inner is entirely contained within outer.
-func cidrWithin(inner, outer *net.IPNet) bool {
-	innerOnes, innerBits := inner.Mask.Size()
-	outerOnes, outerBits := outer.Mask.Size()
-	if innerBits != outerBits || outerOnes > innerOnes {
-		return false
-	}
-	return outer.Contains(inner.IP)
+// portRule is one allow rule as openRulesByPort reads it.
+type portRule struct {
+	// anyProtocol is true for a rule matching every protocol; protocol is
+	// ignored then.
+	anyProtocol bool
+	protocol    string
+	// allPorts is true for a rule matching every port of its protocol;
+	// from and to are ignored then.
+	allPorts bool
+	from, to int64
+	// sources are the address entries the rule admits.
+	sources []string
 }
 
-// addressIsPublic reports whether an address-group member exposes a broad slice
-// of the public internet. Members come in three shapes: a CIDR, an inclusive
-// range written "start-end", or a bare address. A bare address is a single host
-// and so is never broad.
-func addressIsPublic(addr string) bool {
-	addr = strings.TrimSpace(addr)
-	if addr == "" {
-		return false
-	}
-	// Splitting on "-" is unambiguous: neither CIDRs nor IPv6 literals use it.
-	if start, end, isRange := strings.Cut(addr, "-"); isRange {
-		return ipRangeIsPublic(start, end)
-	}
-	if strings.Contains(addr, "/") {
-		return cidrIsPublic(addr)
-	}
-	return false
-}
-
-// ipRangeIsPublic applies the same test as cidrIsPublic to an inclusive IP
-// range: the range must span at least as many addresses as a block at the
-// broad-public prefix length, and must not lie wholly inside a private or
-// reserved range.
-func ipRangeIsPublic(startStr, endStr string) bool {
-	start, err := netip.ParseAddr(strings.TrimSpace(startStr))
-	if err != nil {
-		return false
-	}
-	end, err := netip.ParseAddr(strings.TrimSpace(endStr))
-	if err != nil {
-		return false
-	}
-	start, end = start.Unmap(), end.Unmap()
-	if start.Is4() != end.Is4() || end.Less(start) {
-		return false
-	}
-
-	if rangeSize(start, end).Cmp(broadRangeSize(start.Is4())) < 0 {
-		return false
-	}
-
-	// A range is contiguous and so is a CIDR, so both endpoints falling inside
-	// one private or reserved block puts the whole range inside it.
-	startIP, endIP := net.IP(start.AsSlice()), net.IP(end.AsSlice())
-	for _, pr := range privateOrReservedCIDRs {
-		if pr.Contains(startIP) && pr.Contains(endIP) {
-			return false
+// openRulesByPort returns the indexes of the rules that open some port to the
+// internet. Rules are judged together, not one at a time: two rules on the same
+// protocol and port, one for 0.0.0.0/1 and one for 128.0.0.0/1, admit the
+// internet between them.
+//
+// For each protocol, the candidate ports are the first port of every rule's
+// range. The rules covering a port are the same as or a subset of those
+// covering the nearest candidate at or below it, so checking candidates is
+// enough. A port is open when the sources of every rule covering it, taken
+// together, admit the internet as netx judges them; each of those rules is
+// reported.
+func openRulesByPort(rules []portRule) []int {
+	protocols := []string{""}
+	for _, r := range rules {
+		if !r.anyProtocol && !slices.Contains(protocols, r.protocol) {
+			protocols = append(protocols, r.protocol)
 		}
 	}
-	return true
-}
-
-// rangeSize returns the inclusive count of addresses from start to end.
-func rangeSize(start, end netip.Addr) *big.Int {
-	s := new(big.Int).SetBytes(start.AsSlice())
-	e := new(big.Int).SetBytes(end.AsSlice())
-	return e.Sub(e, s).Add(e, big.NewInt(1))
-}
-
-// broadRangeSize returns the number of addresses in a block at the broad-public
-// prefix length, the span at which a range counts as internet exposure.
-func broadRangeSize(is4 bool) *big.Int {
-	if is4 {
-		return new(big.Int).Lsh(big.NewInt(1), 32-broadPublicPrefixV4)
-	}
-	return new(big.Int).Lsh(big.NewInt(1), 128-broadPublicPrefixV6)
-}
-
-// anyCidrPublic reports whether any CIDR string in the list exposes the public
-// internet.
-func anyCidrPublic(cidrs []any) bool {
-	for _, c := range cidrs {
-		if s, ok := c.(string); ok && cidrIsPublic(s) {
-			return true
+	open := map[int]bool{}
+	for _, proto := range protocols {
+		var candidates []int
+		for i, r := range rules {
+			if r.anyProtocol || (proto != "" && r.protocol == proto) {
+				candidates = append(candidates, i)
+			}
+		}
+		// -1 stands for a port only all-ports rules cover.
+		ports := []int64{-1}
+		for _, i := range candidates {
+			if !rules[i].allPorts {
+				ports = append(ports, rules[i].from)
+			}
+		}
+		for _, port := range ports {
+			var members []int
+			var sources []string
+			for _, i := range candidates {
+				r := rules[i]
+				if r.allPorts || (port >= r.from && port <= r.to) {
+					members = append(members, i)
+					sources = append(sources, r.sources...)
+				}
+			}
+			if len(members) == 0 || !netx.CoversInternet(sources...) {
+				continue
+			}
+			for _, i := range members {
+				open[i] = true
+			}
 		}
 	}
-	return false
+	res := make([]int, 0, len(open))
+	for i := range open {
+		res = append(res, i)
+	}
+	slices.Sort(res)
+	return res
 }
