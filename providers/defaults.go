@@ -1660,6 +1660,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"vault": {
+		Provider: &plugin.Provider{
+			Name:            "vault",
+			ID:              "go.mondoo.com/mql/providers/vault",
+			ConnectionTypes: []string{"vault"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "vault",
+					Use:   "vault ADDRESS",
+					Short: "a HashiCorp Vault cluster",
+				},
+			},
+		},
+	},
+
 	"vcd": {
 		Provider: &plugin.Provider{
 			Name:            "vcd",

@@ -1,0 +1,27 @@
+{
+  "connectors": [
+    {
+      "name": "vault",
+      "flags": [
+        {
+          "long": "ca-cert",
+          "type": "String"
+        },
+        {
+          "long": "insecure",
+          "short": "k",
+          "type": "Bool",
+          "default": "false"
+        },
+        {
+          "long": "namespace",
+          "type": "String"
+        },
+        {
+          "long": "token",
+          "type": "String"
+        }
+      ]
+    }
+  ]
+}
