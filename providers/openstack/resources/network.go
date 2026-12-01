@@ -53,9 +53,19 @@ type networkExt struct {
 // fields at their zero value.
 type portExt struct {
 	ports.Port
-	portsecurity.PortSecurityExt
+	PortSecurityPtrExt
 	portsbinding.PortsBindingExt
 	portstrustedvif.PortTrustedVIFExt
+}
+
+// PortSecurityPtrExt reads a port's port_security_enabled as a pointer, so a
+// cloud without the port-security extension leaves it unset. gophercloud's
+// portsecurity.PortSecurityExt decodes it into a plain bool, which reports such
+// a port as having port security disabled. It is exported because gophercloud
+// decodes each embedded struct through reflection, which panics on an
+// unexported one.
+type PortSecurityPtrExt struct {
+	PortSecurityEnabled *bool `json:"port_security_enabled"`
 }
 
 func (r *mqlOpenstackNetwork) id() (string, error) {
@@ -532,7 +542,7 @@ func (o *mqlOpenstack) ports() ([]any, error) {
 			"deviceOwner":           llx.StringData(p.DeviceOwner),
 			"fixedIps":              dictSliceData(fixedIPsToDict(p.FixedIPs)),
 			"allowedAddressPairs":   dictSliceData(allowedAddressPairsToDict(p.AllowedAddressPairs)),
-			"portSecurityEnabled":   llx.BoolData(p.PortSecurityEnabled),
+			"portSecurityEnabled":   llx.BoolDataPtr(p.PortSecurityEnabled),
 			"trustedVif":            llx.BoolDataPtr(p.PortTrustedVIF),
 			"bindingVnicType":       llx.StringData(p.VNICType),
 			"bindingVifType":        llx.StringData(p.VIFType),

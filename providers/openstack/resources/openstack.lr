@@ -515,7 +515,11 @@ private openstack.compute.server.exposure @defaults("internetReachable publiclyA
   internetReachable bool
   // Whether the server has a public edge: a floating IP, or a port on an external network
   publiclyAccessible bool
-  // Whether a security group attached to the server permits ingress from a public source
+  // Whether the server's security groups admit ingress from a public source
+  //
+  // True when an attached security group has an ingress rule from a public
+  // source, or when a public port (one with a floating IP or on an external
+  // network) has port security disabled, so no security group filters it.
   securityGroupAllowsIngress bool
   // Security-group ingress rules that open the server to the internet, including their port ranges
   openIngressRules []openstack.securityGroup.rule
@@ -793,6 +797,10 @@ private openstack.port @defaults("id name status macAddress") {
   // Additional IP/MAC pairs the port may send and receive traffic for beyond its fixed IPs. Anti-spoofing does not apply to these, so a wide entry (for example a large CIDR) can bypass it.
   allowedAddressPairs []dict
   // Whether port security is enabled
+  //
+  // False means Neutron applies neither security groups nor anti-spoofing to
+  // the port. Null when the cloud does not report the setting (no
+  // port-security extension).
   portSecurityEnabled bool
   // Whether the port is a trusted SR-IOV virtual function
   //

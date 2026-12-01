@@ -147,6 +147,16 @@ func floatingIpsForPortIDs(runtime *plugin.Runtime, portIDs map[string]struct{})
 
 // --- server exposure ---
 
+// portBypassesSecurityGroups reports whether a port takes traffic that no
+// security group filters. Neutron applies neither security groups nor
+// anti-spoofing to a port whose port security is disabled. A port that does
+// not report the setting (a cloud without the port-security extension) is not
+// counted: its security groups still decide.
+func portBypassesSecurityGroups(portSecurityEnabled *plugin.TValue[bool]) bool {
+	return portSecurityEnabled != nil && portSecurityEnabled.Error == nil &&
+		portSecurityEnabled.IsSet() && !portSecurityEnabled.IsNull() && !portSecurityEnabled.Data
+}
+
 func (r *mqlOpenstackComputeServer) exposure() (*mqlOpenstackComputeServerExposure, error) {
 	fipsVal := r.GetFloatingIps()
 	if fipsVal.Error != nil {
@@ -159,7 +169,15 @@ func (r *mqlOpenstackComputeServer) exposure() (*mqlOpenstackComputeServerExposu
 		return nil, portsVal.Error
 	}
 
+	portsWithFloatingIp := map[string]bool{}
+	for _, raw := range floatingIps {
+		if fip, ok := raw.(*mqlOpenstackFloatingIp); ok {
+			portsWithFloatingIp[fip.cachePortID] = true
+		}
+	}
+
 	onExternalNetwork := false
+	unfilteredPublicPort := false
 	openIngressRules := []any{}
 	seenRules := map[string]struct{}{}
 	for _, raw := range portsVal.Data {
@@ -167,10 +185,18 @@ func (r *mqlOpenstackComputeServer) exposure() (*mqlOpenstackComputeServerExposu
 		if !ok {
 			continue
 		}
+		portOnExternalNetwork := false
 		if net := port.GetNetwork(); net.Error == nil && net.Data != nil {
 			if ext := net.Data.GetExternal(); ext.Error == nil && ext.Data {
+				portOnExternalNetwork = true
 				onExternalNetwork = true
 			}
+		}
+		// A public port with port security disabled takes inbound traffic that
+		// no security group filters, so it is open whatever its groups say.
+		if portBypassesSecurityGroups(port.GetPortSecurityEnabled()) &&
+			(portOnExternalNetwork || portsWithFloatingIp[port.Id.Data]) {
+			unfilteredPublicPort = true
 		}
 		sgs := port.GetSecurityGroups()
 		if sgs.Error != nil {
@@ -207,7 +233,7 @@ func (r *mqlOpenstackComputeServer) exposure() (*mqlOpenstackComputeServerExposu
 	}
 
 	publiclyAccessible := len(floatingIps) > 0 || onExternalNetwork
-	securityGroupAllowsIngress := len(openIngressRules) > 0
+	securityGroupAllowsIngress := len(openIngressRules) > 0 || unfilteredPublicPort
 	internetReachable := publiclyAccessible && securityGroupAllowsIngress
 
 	res, err := CreateResource(r.MqlRuntime, "openstack.compute.server.exposure", map[string]*llx.RawData{
