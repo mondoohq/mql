@@ -10,6 +10,7 @@ import (
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 // gkeControlPlaneInternetReachable derives whether a GKE cluster's control
@@ -407,11 +408,9 @@ func (t firewallTraffic) covers(other firewallTraffic) bool {
 // openSourceFamilies reports which address families an allow rule's source
 // ranges open to the internet.
 //
-// A family counts when its ranges, taken together, admit a large part of the
-// internet (see internetSourceFamilies): 0.0.0.0/0 and ::/0, but also
-// 0.0.0.0/1 plus 128.0.0.0/1, 2000::/3, or many narrow ranges whose union
-// covers most of the address space. Erring wide here errs toward reporting an
-// instance reachable.
+// A family counts when its ranges, taken together, admit the internet as
+// netx.AdmitsInternet decides it (see internetSourceFamilies). Erring wide here
+// errs toward reporting an instance reachable.
 func openSourceFamilies(sourceRanges []any) (v4 bool, v6 bool) {
 	return internetSourceFamilies(sourceRanges)
 }
@@ -425,7 +424,7 @@ func openSourceFamilies(sourceRanges []any) (v4 bool, v6 bool) {
 // for a zero-length prefix. A deny on 0.0.0.0/1 alone leaves half the internet
 // allowed, so it covers nothing.
 func coveredSourceFamilies(sourceRanges []any) (v4 bool, v6 bool) {
-	spans := []addrSpan{}
+	cidrs4 := []string{}
 	for _, s := range sourceRanges {
 		cidr, ok := s.(string)
 		if !ok {
@@ -441,14 +440,11 @@ func coveredSourceFamilies(sourceRanges []any) (v4 bool, v6 bool) {
 			}
 			continue
 		}
-		// prefixSpan masks host bits itself.
-		if span, ok := prefixSpan(p); ok {
-			spans = append(spans, span)
-		}
+		cidrs4 = append(cidrs4, p.String())
 	}
-	merged := mergeSpans(spans)
-	v4 = len(merged) == 1 && merged[0].lo == 0 && merged[0].hi == 0xFFFFFFFF
-	return v4, v6
+	// The set holds IPv4 only, so containing every address means all of IPv4.
+	set, _ := netx.ParseAddressSet(cidrs4, netx.ParseOptions{})
+	return set.ContainsAllAddresses(), v6
 }
 
 // ingressFromInternet reports whether a firewall rule is an enabled INGRESS rule
