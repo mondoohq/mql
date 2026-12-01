@@ -8,26 +8,9 @@ import (
 
 	"github.com/oracle/oci-go-sdk/v65/core"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
-
-func TestOciCidrIsAny(t *testing.T) {
-	cases := []struct {
-		cidr string
-		want bool
-	}{
-		{"0.0.0.0/0", true},
-		{"::/0", true},
-		{" 0.0.0.0/0 ", true},
-		{"10.0.0.0/8", false},
-		{"0.0.0.0", false}, // bare wildcard is not a CIDR route
-		{"", false},
-	}
-	for _, c := range cases {
-		if got := ociCidrIsAny(c.cidr); got != c.want {
-			t.Errorf("ociCidrIsAny(%q) = %v, want %v", c.cidr, got, c.want)
-		}
-	}
-}
 
 func TestOciNsgRuleOpensIngress(t *testing.T) {
 	cases := []struct {
@@ -201,6 +184,15 @@ func TestOciWhitelistOpensInternet(t *testing.T) {
 		{"only specific", []any{"1.2.3.4", "10.0.0.0/8"}, false},
 		{"empty denies (ACL on)", []any{}, false},
 		{"non-string entries ignored", []any{42, "1.2.3.4"}, false},
+		// Synthetic: entries are judged together, so split halves admit the
+		// internet; each half on its own did too under the old rule.
+		{"split halves", []any{"0.0.0.0/1", "128.0.0.0/1"}, true},
+		// Synthetic: adjacent /8s forming an aligned /7 admit the internet.
+		{"two /8s forming a /7", []any{"2.0.0.0/8", "3.0.0.0/8"}, true},
+		// Synthetic: a lone public /8 counted under the old /8 rule; netx does
+		// not count it.
+		{"lone public /8", []any{"1.0.0.0/8"}, false},
+		{"vcn ocid entries are not addresses", []any{"ocid1.vcn.oc1..example"}, false},
 	}
 	for _, c := range cases {
 		if got := ociWhitelistOpensInternet(c.ranges); got != c.want {
@@ -336,4 +328,69 @@ func TestAdbInternetReachable(t *testing.T) {
 	assert.False(t, adbInternetReachable("10.0.2.19", false, open, false), "ACL without public access has no public listener")
 	assert.True(t, adbInternetReachable("10.0.2.19", true, open, false), "public access allowed to any address")
 	assert.False(t, adbInternetReachable("10.0.2.19", true, narrow, false), "public access allowed to a narrow range")
+}
+
+func TestOciOpenIngressRules(t *testing.T) {
+	// Synthetic: security rule resources shaped after the default security
+	// list, with the SSH source split into the halves of 2.0.0.0/7.
+	set := func(s string) plugin.TValue[string] { return plugin.TValue[string]{Data: s, State: plugin.StateIsSet} }
+	port := func(p int64) plugin.TValue[int64] { return plugin.TValue[int64]{Data: p, State: plugin.StateIsSet} }
+	rule := func(protocol, source string, dst int64) *mqlOciNetworkSecurityRule {
+		r := &mqlOciNetworkSecurityRule{}
+		r.Direction, r.SourceType, r.Source, r.Protocol = set("INGRESS"), set("CIDR_BLOCK"), set(source), set(protocol)
+		if dst > 0 {
+			r.DestinationPortMin, r.DestinationPortMax = port(dst), port(dst)
+		} else {
+			null := plugin.TValue[int64]{State: plugin.StateIsSet | plugin.StateIsNull}
+			r.DestinationPortMin, r.DestinationPortMax = null, null
+		}
+		return r
+	}
+	lower, upper := rule("6", "2.0.0.0/8", 22), rule("6", "3.0.0.0/8", 22)
+	icmp := rule("1", "0.0.0.0/0", 0)
+	other := rule("6", "3.0.0.0/8", 443)
+
+	open, err := ociOpenIngressRules([]any{lower, upper, icmp, other})
+	require.NoError(t, err)
+	assert.Equal(t, []any{lower, upper}, open)
+
+	open, err = ociOpenIngressRules([]any{lower, other})
+	require.NoError(t, err)
+	assert.Empty(t, open)
+}
+
+func TestOciOpenRulesByPort(t *testing.T) {
+	// Synthetic: rule sets built for the per-port union; no target showed these.
+	tcp := func(from, to int64, source string) ociPortRule {
+		return ociPortRule{protocol: "6", from: from, to: to, source: source}
+	}
+	tests := []struct {
+		name  string
+		rules []ociPortRule
+		want  []int
+	}{
+		// The halves of 2.0.0.0/7: neither admits the internet on its own.
+		{"split halves on the same port", []ociPortRule{tcp(22, 22, "2.0.0.0/8"), tcp(22, 22, "3.0.0.0/8")}, []int{0, 1}},
+		{"split halves on different ports", []ociPortRule{tcp(22, 22, "2.0.0.0/8"), tcp(443, 443, "3.0.0.0/8")}, []int{}},
+		{"/1 halves on the same port", []ociPortRule{tcp(22, 22, "0.0.0.0/1"), tcp(22, 22, "128.0.0.0/1")}, []int{0, 1}},
+		{"range plus single port with complementary halves", []ociPortRule{tcp(20, 25, "2.0.0.0/8"), tcp(22, 22, "3.0.0.0/8")}, []int{0, 1}},
+		{
+			"all-ports rule plus single-port rule with complementary halves",
+			[]ociPortRule{{protocol: "6", allPorts: true, source: "2.0.0.0/8"}, tcp(22, 22, "3.0.0.0/8")},
+			[]int{0, 1},
+		},
+		{
+			"all-protocols rule plus a tcp rule with complementary halves",
+			[]ociPortRule{{anyProtocol: true, allPorts: true, source: "2.0.0.0/8"}, tcp(22, 22, "3.0.0.0/8")},
+			[]int{0, 1},
+		},
+		{"different protocols do not combine", []ociPortRule{tcp(22, 22, "2.0.0.0/8"), {protocol: "17", from: 22, to: 22, source: "3.0.0.0/8"}}, []int{}},
+		{"lone public /8", []ociPortRule{tcp(22, 22, "13.0.0.0/8")}, []int{}},
+		{"empty", nil, []int{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, ociOpenRulesByPort(tt.rules))
+		})
+	}
 }
