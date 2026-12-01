@@ -47,18 +47,6 @@ func surveyValue(v any) any {
 	return v
 }
 
-// surveyVerdict is what a scan makes of a result.
-func surveyVerdict(d *llx.RawData) string {
-	holds, judged := d.IsSuccess()
-	switch {
-	case !judged:
-		return "nothing to say"
-	case holds:
-		return "holds"
-	}
-	return "fails"
-}
-
 // surveySchema is the schema of every provider in this repository, plus the
 // schemas of installed providers found under extra (a providers directory with
 // <name>/<name>.resources.json) for providers that are not in the repository.

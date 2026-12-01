@@ -515,7 +515,9 @@ func TestFuzzDifferential(t *testing.T) {
 		return len(ordered[a].query) < len(ordered[b].query)
 	})
 	limit := 40
-	fmt.Sscan(os.Getenv("MQL_FUZZ_SHOW"), &limit)
+	if n, err := strconv.Atoi(os.Getenv("MQL_FUZZ_SHOW")); err == nil {
+		limit = n
+	}
 	for i, fd := range ordered {
 		if i == limit {
 			t.Logf("... %d more shapes", len(ordered)-i)
