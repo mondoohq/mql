@@ -38473,7 +38473,7 @@ private aws.redshiftserverless.namespace @defaults("name status region") {
   // Whether the identity federation mode is inherited from the account
   //
   // False when the namespace overrides the account-level mode. Null when the
-  // cluster reports no identity configuration.
+  // namespace reports no identity configuration.
   identityFederationInherited bool
   // System-defined roles an identity provider group can grant to a federated user
   //
@@ -38483,7 +38483,7 @@ private aws.redshiftserverless.namespace @defaults("name status region") {
   // Whether the system roles federation setting is inherited from the account
   //
   // False when the namespace overrides the account-level setting. Null when the
-  // cluster reports no identity configuration.
+  // namespace reports no identity configuration.
   systemRolesFederationInherited bool
 }
 
