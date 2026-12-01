@@ -37,21 +37,33 @@ func (a *mqlAuth0) groups() ([]any, error) {
 		if g == nil || g.ID == nil || *g.ID == "" {
 			continue
 		}
-		r, err := CreateResource(a.MqlRuntime, "auth0.group", map[string]*llx.RawData{
-			"id":         llx.StringDataPtr(g.ID),
-			"name":       llx.StringDataPtr(g.Name),
-			"externalId": llx.StringDataPtr(g.ExternalID),
-			"tenantName": llx.StringDataPtr(g.TenantName),
-			"createdAt":  llx.TimeDataPtr(g.CreatedAt),
-			"updatedAt":  llx.TimeDataPtr(g.UpdatedAt),
-		})
+		args, connectionID := groupArgs(g)
+		r, err := CreateResource(a.MqlRuntime, "auth0.group", args)
 		if err != nil {
 			return nil, err
 		}
-		r.(*mqlAuth0Group).cacheConnectionId = g.ConnectionID
+		r.(*mqlAuth0Group).cacheConnectionId = connectionID
 		all = append(all, r)
 	}
 	return all, nil
+}
+
+// groupArgs maps an SDK group to the MQL field values and the raw connection
+// ID the connection accessor resolves. A group not tied to a connection has a
+// nil connection ID.
+func groupArgs(g *management.Group) (map[string]*llx.RawData, *string) {
+	connectionID := g.ConnectionID
+	if connectionID != nil && *connectionID == "" {
+		connectionID = nil
+	}
+	return map[string]*llx.RawData{
+		"id":         llx.StringDataPtr(g.ID),
+		"name":       llx.StringDataPtr(g.Name),
+		"externalId": llx.StringDataPtr(g.ExternalID),
+		"tenantName": llx.StringDataPtr(g.TenantName),
+		"createdAt":  llx.TimeDataPtr(g.CreatedAt),
+		"updatedAt":  llx.TimeDataPtr(g.UpdatedAt),
+	}, connectionID
 }
 
 // connection resolves the identity connection the group belongs to into a

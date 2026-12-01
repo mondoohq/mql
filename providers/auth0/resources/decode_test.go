@@ -51,6 +51,9 @@ func TestMyOrganizationArgs(t *testing.T) {
 	assert.Equal(t, false, args["enforceSelfAssignmentRestriction"].Value)
 	assert.Equal(t, []any{"okta", "samlp"}, args["allowedStrategies"].Value)
 	assert.Equal(t, "allow_if_empty", args["connectionDeletionBehavior"].Value)
+	// The invitationLandingClient accessor resolves this cached ID.
+	require.NotNil(t, c.MyOrganizationConfiguration.InvitationLandingClientID)
+	assert.Equal(t, "landing", *c.MyOrganizationConfiguration.InvitationLandingClientID)
 
 	// Synthetic: settings the API omits stay null rather than reading as false or empty.
 	empty := myOrganizationArgs(&management.ClientMyOrganizationResponseConfiguration{})
