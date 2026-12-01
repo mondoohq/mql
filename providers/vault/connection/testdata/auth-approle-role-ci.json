@@ -1,0 +1,33 @@
+{
+  "request_id": "f0720c6f-9373-8e7c-1cc2-daf61b9dad32",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "alias_metadata": {},
+    "bind_secret_id": true,
+    "local_secret_ids": false,
+    "secret_id_bound_cidrs": [
+      "10.0.0.0/8"
+    ],
+    "secret_id_num_uses": 0,
+    "secret_id_ttl": 3600,
+    "token_bound_cidrs": [
+      "10.0.0.0/8"
+    ],
+    "token_explicit_max_ttl": 0,
+    "token_max_ttl": 3600,
+    "token_no_default_policy": false,
+    "token_num_uses": 0,
+    "token_period": 0,
+    "token_policies": [
+      "default"
+    ],
+    "token_ttl": 1200,
+    "token_type": "default"
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "approle"
+}

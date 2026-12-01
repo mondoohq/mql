@@ -19,12 +19,17 @@ const (
 	ResourceVault               string = "vault"
 	ResourceVaultSecretsEngine  string = "vault.secretsEngine"
 	ResourceVaultAuthMethod     string = "vault.authMethod"
+	ResourceVaultAuthMethodRole string = "vault.authMethod.role"
 	ResourceVaultAuditDevice    string = "vault.auditDevice"
 	ResourceVaultPolicy         string = "vault.policy"
 	ResourceVaultPki            string = "vault.pki"
 	ResourceVaultPkiIssuer      string = "vault.pki.issuer"
 	ResourceVaultPkiRole        string = "vault.pki.role"
 	ResourceVaultPkiCertificate string = "vault.pki.certificate"
+	ResourceVaultListener       string = "vault.listener"
+	ResourceVaultTransit        string = "vault.transit"
+	ResourceVaultTransitKey     string = "vault.transit.key"
+	ResourceVaultKv             string = "vault.kv"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -42,6 +47,10 @@ func init() {
 		"vault.authMethod": {
 			// to override args, implement: initVaultAuthMethod(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createVaultAuthMethod,
+		},
+		"vault.authMethod.role": {
+			Init:   initVaultAuthMethodRole,
+			Create: createVaultAuthMethodRole,
 		},
 		"vault.auditDevice": {
 			// to override args, implement: initVaultAuditDevice(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -66,6 +75,22 @@ func init() {
 		"vault.pki.certificate": {
 			Init:   initVaultPkiCertificate,
 			Create: createVaultPkiCertificate,
+		},
+		"vault.listener": {
+			// to override args, implement: initVaultListener(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVaultListener,
+		},
+		"vault.transit": {
+			// to override args, implement: initVaultTransit(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVaultTransit,
+		},
+		"vault.transit.key": {
+			// to override args, implement: initVaultTransitKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVaultTransitKey,
+		},
+		"vault.kv": {
+			// to override args, implement: initVaultKv(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVaultKv,
 		},
 	}
 }
@@ -204,6 +229,54 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vault.pkiEngines": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVault).GetPkiEngines()).ToDataRes(types.Array(types.Resource("vault.pki")))
 	},
+	"vault.transitEngines": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetTransitEngines()).ToDataRes(types.Array(types.Resource("vault.transit")))
+	},
+	"vault.kvEngines": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetKvEngines()).ToDataRes(types.Array(types.Resource("vault.kv")))
+	},
+	"vault.listeners": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetListeners()).ToDataRes(types.Array(types.Resource("vault.listener")))
+	},
+	"vault.rawStorageEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetRawStorageEndpoint()).ToDataRes(types.Bool)
+	},
+	"vault.uiEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetUiEnabled()).ToDataRes(types.Bool)
+	},
+	"vault.introspectionEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetIntrospectionEndpoint()).ToDataRes(types.Bool)
+	},
+	"vault.mlockDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetMlockDisabled()).ToDataRes(types.Bool)
+	},
+	"vault.logLevel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetLogLevel()).ToDataRes(types.String)
+	},
+	"vault.defaultLeaseTtlSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetDefaultLeaseTtlSeconds()).ToDataRes(types.Int)
+	},
+	"vault.maxLeaseTtlSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetMaxLeaseTtlSeconds()).ToDataRes(types.Int)
+	},
+	"vault.encryptionKeyTerm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetEncryptionKeyTerm()).ToDataRes(types.Int)
+	},
+	"vault.encryptionKeyInstalledAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetEncryptionKeyInstalledAt()).ToDataRes(types.Time)
+	},
+	"vault.encryptionKeyEncryptions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetEncryptionKeyEncryptions()).ToDataRes(types.Int)
+	},
+	"vault.encryptionKeyAutoRotate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetEncryptionKeyAutoRotate()).ToDataRes(types.Bool)
+	},
+	"vault.encryptionKeyRotationIntervalSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetEncryptionKeyRotationIntervalSeconds()).ToDataRes(types.Int)
+	},
+	"vault.encryptionKeyRotationMaxOperations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVault).GetEncryptionKeyRotationMaxOperations()).ToDataRes(types.Int)
+	},
 	"vault.secretsEngine.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultSecretsEngine).GetPath()).ToDataRes(types.String)
 	},
@@ -284,6 +357,108 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vault.authMethod.runningPluginVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultAuthMethod).GetRunningPluginVersion()).ToDataRes(types.String)
+	},
+	"vault.authMethod.roles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethod).GetRoles()).ToDataRes(types.Array(types.Resource("vault.authMethod.role")))
+	},
+	"vault.authMethod.kubernetesHost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethod).GetKubernetesHost()).ToDataRes(types.String)
+	},
+	"vault.authMethod.kubernetesIssuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethod).GetKubernetesIssuer()).ToDataRes(types.String)
+	},
+	"vault.authMethod.kubernetesIssuerValidationDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethod).GetKubernetesIssuerValidationDisabled()).ToDataRes(types.Bool)
+	},
+	"vault.authMethod.jwtBoundIssuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethod).GetJwtBoundIssuer()).ToDataRes(types.String)
+	},
+	"vault.authMethod.jwtJwksUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethod).GetJwtJwksUrl()).ToDataRes(types.String)
+	},
+	"vault.authMethod.jwtOidcDiscoveryUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethod).GetJwtOidcDiscoveryUrl()).ToDataRes(types.String)
+	},
+	"vault.authMethod.jwtValidationPublicKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethod).GetJwtValidationPublicKeys()).ToDataRes(types.Int)
+	},
+	"vault.authMethod.jwtSupportedAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethod).GetJwtSupportedAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"vault.authMethod.jwtDefaultRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethod).GetJwtDefaultRole()).ToDataRes(types.String)
+	},
+	"vault.authMethod.role.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetName()).ToDataRes(types.String)
+	},
+	"vault.authMethod.role.authMethod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetAuthMethod()).ToDataRes(types.Resource("vault.authMethod"))
+	},
+	"vault.authMethod.role.tokenTtlSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetTokenTtlSeconds()).ToDataRes(types.Int)
+	},
+	"vault.authMethod.role.tokenMaxTtlSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetTokenMaxTtlSeconds()).ToDataRes(types.Int)
+	},
+	"vault.authMethod.role.tokenExplicitMaxTtlSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetTokenExplicitMaxTtlSeconds()).ToDataRes(types.Int)
+	},
+	"vault.authMethod.role.tokenPeriodSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetTokenPeriodSeconds()).ToDataRes(types.Int)
+	},
+	"vault.authMethod.role.tokenNumUses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetTokenNumUses()).ToDataRes(types.Int)
+	},
+	"vault.authMethod.role.tokenType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetTokenType()).ToDataRes(types.String)
+	},
+	"vault.authMethod.role.tokenPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetTokenPolicies()).ToDataRes(types.Array(types.String))
+	},
+	"vault.authMethod.role.policies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetPolicies()).ToDataRes(types.Array(types.Resource("vault.policy")))
+	},
+	"vault.authMethod.role.tokenNoDefaultPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetTokenNoDefaultPolicy()).ToDataRes(types.Bool)
+	},
+	"vault.authMethod.role.tokenBoundCidrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetTokenBoundCidrs()).ToDataRes(types.Array(types.String))
+	},
+	"vault.authMethod.role.bindSecretId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetBindSecretId()).ToDataRes(types.Bool)
+	},
+	"vault.authMethod.role.secretIdTtlSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetSecretIdTtlSeconds()).ToDataRes(types.Int)
+	},
+	"vault.authMethod.role.secretIdNumUses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetSecretIdNumUses()).ToDataRes(types.Int)
+	},
+	"vault.authMethod.role.secretIdBoundCidrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetSecretIdBoundCidrs()).ToDataRes(types.Array(types.String))
+	},
+	"vault.authMethod.role.boundServiceAccountNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetBoundServiceAccountNames()).ToDataRes(types.Array(types.String))
+	},
+	"vault.authMethod.role.boundServiceAccountNamespaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetBoundServiceAccountNamespaces()).ToDataRes(types.Array(types.String))
+	},
+	"vault.authMethod.role.roleType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetRoleType()).ToDataRes(types.String)
+	},
+	"vault.authMethod.role.boundAudiences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetBoundAudiences()).ToDataRes(types.Array(types.String))
+	},
+	"vault.authMethod.role.boundSubject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetBoundSubject()).ToDataRes(types.String)
+	},
+	"vault.authMethod.role.boundClaims": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetBoundClaims()).ToDataRes(types.Dict)
+	},
+	"vault.authMethod.role.userClaim": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetUserClaim()).ToDataRes(types.String)
+	},
+	"vault.authMethod.role.allowedRedirectUris": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetAllowedRedirectUris()).ToDataRes(types.Array(types.String))
 	},
 	"vault.auditDevice.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultAuditDevice).GetPath()).ToDataRes(types.String)
@@ -510,6 +685,120 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vault.pki.certificate.issuer": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultPkiCertificate).GetIssuer()).ToDataRes(types.Resource("vault.pki.issuer"))
 	},
+	"vault.listener.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultListener).GetType()).ToDataRes(types.String)
+	},
+	"vault.listener.address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultListener).GetAddress()).ToDataRes(types.String)
+	},
+	"vault.listener.tlsDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultListener).GetTlsDisabled()).ToDataRes(types.Bool)
+	},
+	"vault.listener.tlsMinVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultListener).GetTlsMinVersion()).ToDataRes(types.String)
+	},
+	"vault.listener.tlsMaxVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultListener).GetTlsMaxVersion()).ToDataRes(types.String)
+	},
+	"vault.listener.tlsCipherSuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultListener).GetTlsCipherSuites()).ToDataRes(types.Array(types.String))
+	},
+	"vault.listener.tlsCertFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultListener).GetTlsCertFile()).ToDataRes(types.String)
+	},
+	"vault.listener.tlsRequireAndVerifyClientCert": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultListener).GetTlsRequireAndVerifyClientCert()).ToDataRes(types.Bool)
+	},
+	"vault.listener.tlsDisableClientCerts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultListener).GetTlsDisableClientCerts()).ToDataRes(types.Bool)
+	},
+	"vault.listener.xForwardedForAuthorizedAddrs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultListener).GetXForwardedForAuthorizedAddrs()).ToDataRes(types.Array(types.String))
+	},
+	"vault.listener.options": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultListener).GetOptions()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"vault.transit.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransit).GetPath()).ToDataRes(types.String)
+	},
+	"vault.transit.secretsEngine": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransit).GetSecretsEngine()).ToDataRes(types.Resource("vault.secretsEngine"))
+	},
+	"vault.transit.keys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransit).GetKeys()).ToDataRes(types.Array(types.Resource("vault.transit.key")))
+	},
+	"vault.transit.key.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetName()).ToDataRes(types.String)
+	},
+	"vault.transit.key.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetType()).ToDataRes(types.String)
+	},
+	"vault.transit.key.exportable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetExportable()).ToDataRes(types.Bool)
+	},
+	"vault.transit.key.allowPlaintextBackup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetAllowPlaintextBackup()).ToDataRes(types.Bool)
+	},
+	"vault.transit.key.deletionAllowed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetDeletionAllowed()).ToDataRes(types.Bool)
+	},
+	"vault.transit.key.derived": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetDerived()).ToDataRes(types.Bool)
+	},
+	"vault.transit.key.convergentEncryption": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetConvergentEncryption()).ToDataRes(types.Bool)
+	},
+	"vault.transit.key.importedKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetImportedKey()).ToDataRes(types.Bool)
+	},
+	"vault.transit.key.autoRotatePeriodSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetAutoRotatePeriodSeconds()).ToDataRes(types.Int)
+	},
+	"vault.transit.key.latestVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetLatestVersion()).ToDataRes(types.Int)
+	},
+	"vault.transit.key.latestVersionCreatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetLatestVersionCreatedAt()).ToDataRes(types.Time)
+	},
+	"vault.transit.key.minDecryptionVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetMinDecryptionVersion()).ToDataRes(types.Int)
+	},
+	"vault.transit.key.minEncryptionVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetMinEncryptionVersion()).ToDataRes(types.Int)
+	},
+	"vault.transit.key.minAvailableVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetMinAvailableVersion()).ToDataRes(types.Int)
+	},
+	"vault.transit.key.supportsEncryption": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetSupportsEncryption()).ToDataRes(types.Bool)
+	},
+	"vault.transit.key.supportsDecryption": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetSupportsDecryption()).ToDataRes(types.Bool)
+	},
+	"vault.transit.key.supportsSigning": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetSupportsSigning()).ToDataRes(types.Bool)
+	},
+	"vault.transit.key.supportsDerivation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultTransitKey).GetSupportsDerivation()).ToDataRes(types.Bool)
+	},
+	"vault.kv.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultKv).GetPath()).ToDataRes(types.String)
+	},
+	"vault.kv.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultKv).GetVersion()).ToDataRes(types.Int)
+	},
+	"vault.kv.secretsEngine": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultKv).GetSecretsEngine()).ToDataRes(types.Resource("vault.secretsEngine"))
+	},
+	"vault.kv.maxVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultKv).GetMaxVersions()).ToDataRes(types.Int)
+	},
+	"vault.kv.casRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultKv).GetCasRequired()).ToDataRes(types.Bool)
+	},
+	"vault.kv.deleteVersionAfterSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultKv).GetDeleteVersionAfterSeconds()).ToDataRes(types.Int)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -612,6 +901,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vault.pkiEngines": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVault).PkiEngines, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.transitEngines": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).TransitEngines, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.kvEngines": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).KvEngines, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.listeners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).Listeners, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.rawStorageEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).RawStorageEndpoint, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.uiEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).UiEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.introspectionEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).IntrospectionEndpoint, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.mlockDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).MlockDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.logLevel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).LogLevel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.defaultLeaseTtlSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).DefaultLeaseTtlSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.maxLeaseTtlSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).MaxLeaseTtlSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.encryptionKeyTerm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).EncryptionKeyTerm, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.encryptionKeyInstalledAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).EncryptionKeyInstalledAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"vault.encryptionKeyEncryptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).EncryptionKeyEncryptions, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.encryptionKeyAutoRotate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).EncryptionKeyAutoRotate, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.encryptionKeyRotationIntervalSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).EncryptionKeyRotationIntervalSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.encryptionKeyRotationMaxOperations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVault).EncryptionKeyRotationMaxOperations, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"vault.secretsEngine.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -728,6 +1081,146 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vault.authMethod.runningPluginVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVaultAuthMethod).RunningPluginVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.roles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethod).Roles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.kubernetesHost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethod).KubernetesHost, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.kubernetesIssuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethod).KubernetesIssuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.kubernetesIssuerValidationDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethod).KubernetesIssuerValidationDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.jwtBoundIssuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethod).JwtBoundIssuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.jwtJwksUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethod).JwtJwksUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.jwtOidcDiscoveryUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethod).JwtOidcDiscoveryUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.jwtValidationPublicKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethod).JwtValidationPublicKeys, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.jwtSupportedAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethod).JwtSupportedAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.jwtDefaultRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethod).JwtDefaultRole, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).__id, ok = v.Value.(string)
+		return
+	},
+	"vault.authMethod.role.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.authMethod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).AuthMethod, ok = plugin.RawToTValue[*mqlVaultAuthMethod](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.tokenTtlSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).TokenTtlSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.tokenMaxTtlSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).TokenMaxTtlSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.tokenExplicitMaxTtlSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).TokenExplicitMaxTtlSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.tokenPeriodSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).TokenPeriodSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.tokenNumUses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).TokenNumUses, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.tokenType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).TokenType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.tokenPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).TokenPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.policies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.tokenNoDefaultPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).TokenNoDefaultPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.tokenBoundCidrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).TokenBoundCidrs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.bindSecretId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).BindSecretId, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.secretIdTtlSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).SecretIdTtlSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.secretIdNumUses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).SecretIdNumUses, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.secretIdBoundCidrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).SecretIdBoundCidrs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.boundServiceAccountNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).BoundServiceAccountNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.boundServiceAccountNamespaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).BoundServiceAccountNamespaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.roleType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).RoleType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.boundAudiences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).BoundAudiences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.boundSubject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).BoundSubject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.boundClaims": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).BoundClaims, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.userClaim": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).UserClaim, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.allowedRedirectUris": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).AllowedRedirectUris, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"vault.auditDevice.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1054,6 +1547,174 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVaultPkiCertificate).Issuer, ok = plugin.RawToTValue[*mqlVaultPkiIssuer](v.Value, v.Error)
 		return
 	},
+	"vault.listener.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultListener).__id, ok = v.Value.(string)
+		return
+	},
+	"vault.listener.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultListener).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.listener.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultListener).Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.listener.tlsDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultListener).TlsDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.listener.tlsMinVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultListener).TlsMinVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.listener.tlsMaxVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultListener).TlsMaxVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.listener.tlsCipherSuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultListener).TlsCipherSuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.listener.tlsCertFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultListener).TlsCertFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.listener.tlsRequireAndVerifyClientCert": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultListener).TlsRequireAndVerifyClientCert, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.listener.tlsDisableClientCerts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultListener).TlsDisableClientCerts, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.listener.xForwardedForAuthorizedAddrs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultListener).XForwardedForAuthorizedAddrs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.listener.options": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultListener).Options, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"vault.transit.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransit).__id, ok = v.Value.(string)
+		return
+	},
+	"vault.transit.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransit).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.transit.secretsEngine": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransit).SecretsEngine, ok = plugin.RawToTValue[*mqlVaultSecretsEngine](v.Value, v.Error)
+		return
+	},
+	"vault.transit.keys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransit).Keys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).__id, ok = v.Value.(string)
+		return
+	},
+	"vault.transit.key.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.exportable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).Exportable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.allowPlaintextBackup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).AllowPlaintextBackup, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.deletionAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).DeletionAllowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.derived": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).Derived, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.convergentEncryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).ConvergentEncryption, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.importedKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).ImportedKey, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.autoRotatePeriodSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).AutoRotatePeriodSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.latestVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).LatestVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.latestVersionCreatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).LatestVersionCreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.minDecryptionVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).MinDecryptionVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.minEncryptionVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).MinEncryptionVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.minAvailableVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).MinAvailableVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.supportsEncryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).SupportsEncryption, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.supportsDecryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).SupportsDecryption, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.supportsSigning": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).SupportsSigning, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.transit.key.supportsDerivation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultTransitKey).SupportsDerivation, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.kv.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultKv).__id, ok = v.Value.(string)
+		return
+	},
+	"vault.kv.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultKv).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.kv.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultKv).Version, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.kv.secretsEngine": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultKv).SecretsEngine, ok = plugin.RawToTValue[*mqlVaultSecretsEngine](v.Value, v.Error)
+		return
+	},
+	"vault.kv.maxVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultKv).MaxVersions, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.kv.casRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultKv).CasRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.kv.deleteVersionAfterSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultKv).DeleteVersionAfterSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -1083,28 +1744,44 @@ type mqlVault struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlVaultInternal
-	Address                    plugin.TValue[string]
-	Namespace                  plugin.TValue[string]
-	Version                    plugin.TValue[string]
-	Enterprise                 plugin.TValue[bool]
-	ClusterName                plugin.TValue[string]
-	ClusterId                  plugin.TValue[string]
-	Initialized                plugin.TValue[bool]
-	Sealed                     plugin.TValue[bool]
-	Standby                    plugin.TValue[bool]
-	ReplicationPerformanceMode plugin.TValue[string]
-	ReplicationDrMode          plugin.TValue[string]
-	SealType                   plugin.TValue[string]
-	SealThreshold              plugin.TValue[int64]
-	SealShares                 plugin.TValue[int64]
-	RecoverySeal               plugin.TValue[bool]
-	StorageType                plugin.TValue[string]
-	BuildDate                  plugin.TValue[*time.Time]
-	SecretsEngines             plugin.TValue[[]any]
-	AuthMethods                plugin.TValue[[]any]
-	AuditDevices               plugin.TValue[[]any]
-	Policies                   plugin.TValue[[]any]
-	PkiEngines                 plugin.TValue[[]any]
+	Address                              plugin.TValue[string]
+	Namespace                            plugin.TValue[string]
+	Version                              plugin.TValue[string]
+	Enterprise                           plugin.TValue[bool]
+	ClusterName                          plugin.TValue[string]
+	ClusterId                            plugin.TValue[string]
+	Initialized                          plugin.TValue[bool]
+	Sealed                               plugin.TValue[bool]
+	Standby                              plugin.TValue[bool]
+	ReplicationPerformanceMode           plugin.TValue[string]
+	ReplicationDrMode                    plugin.TValue[string]
+	SealType                             plugin.TValue[string]
+	SealThreshold                        plugin.TValue[int64]
+	SealShares                           plugin.TValue[int64]
+	RecoverySeal                         plugin.TValue[bool]
+	StorageType                          plugin.TValue[string]
+	BuildDate                            plugin.TValue[*time.Time]
+	SecretsEngines                       plugin.TValue[[]any]
+	AuthMethods                          plugin.TValue[[]any]
+	AuditDevices                         plugin.TValue[[]any]
+	Policies                             plugin.TValue[[]any]
+	PkiEngines                           plugin.TValue[[]any]
+	TransitEngines                       plugin.TValue[[]any]
+	KvEngines                            plugin.TValue[[]any]
+	Listeners                            plugin.TValue[[]any]
+	RawStorageEndpoint                   plugin.TValue[bool]
+	UiEnabled                            plugin.TValue[bool]
+	IntrospectionEndpoint                plugin.TValue[bool]
+	MlockDisabled                        plugin.TValue[bool]
+	LogLevel                             plugin.TValue[string]
+	DefaultLeaseTtlSeconds               plugin.TValue[int64]
+	MaxLeaseTtlSeconds                   plugin.TValue[int64]
+	EncryptionKeyTerm                    plugin.TValue[int64]
+	EncryptionKeyInstalledAt             plugin.TValue[*time.Time]
+	EncryptionKeyEncryptions             plugin.TValue[int64]
+	EncryptionKeyAutoRotate              plugin.TValue[bool]
+	EncryptionKeyRotationIntervalSeconds plugin.TValue[int64]
+	EncryptionKeyRotationMaxOperations   plugin.TValue[int64]
 }
 
 // createVault creates a new instance of this resource
@@ -1304,6 +1981,132 @@ func (c *mqlVault) GetPkiEngines() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlVault) GetTransitEngines() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TransitEngines, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault", c.__id, "transitEngines")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.transitEngines()
+	})
+}
+
+func (c *mqlVault) GetKvEngines() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KvEngines, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault", c.__id, "kvEngines")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.kvEngines()
+	})
+}
+
+func (c *mqlVault) GetListeners() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Listeners, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault", c.__id, "listeners")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.listeners()
+	})
+}
+
+func (c *mqlVault) GetRawStorageEndpoint() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.RawStorageEndpoint, func() (bool, error) {
+		return c.rawStorageEndpoint()
+	})
+}
+
+func (c *mqlVault) GetUiEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UiEnabled, func() (bool, error) {
+		return c.uiEnabled()
+	})
+}
+
+func (c *mqlVault) GetIntrospectionEndpoint() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IntrospectionEndpoint, func() (bool, error) {
+		return c.introspectionEndpoint()
+	})
+}
+
+func (c *mqlVault) GetMlockDisabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.MlockDisabled, func() (bool, error) {
+		return c.mlockDisabled()
+	})
+}
+
+func (c *mqlVault) GetLogLevel() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LogLevel, func() (string, error) {
+		return c.logLevel()
+	})
+}
+
+func (c *mqlVault) GetDefaultLeaseTtlSeconds() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.DefaultLeaseTtlSeconds, func() (int64, error) {
+		return c.defaultLeaseTtlSeconds()
+	})
+}
+
+func (c *mqlVault) GetMaxLeaseTtlSeconds() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MaxLeaseTtlSeconds, func() (int64, error) {
+		return c.maxLeaseTtlSeconds()
+	})
+}
+
+func (c *mqlVault) GetEncryptionKeyTerm() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.EncryptionKeyTerm, func() (int64, error) {
+		return c.encryptionKeyTerm()
+	})
+}
+
+func (c *mqlVault) GetEncryptionKeyInstalledAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.EncryptionKeyInstalledAt, func() (*time.Time, error) {
+		return c.encryptionKeyInstalledAt()
+	})
+}
+
+func (c *mqlVault) GetEncryptionKeyEncryptions() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.EncryptionKeyEncryptions, func() (int64, error) {
+		return c.encryptionKeyEncryptions()
+	})
+}
+
+func (c *mqlVault) GetEncryptionKeyAutoRotate() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.EncryptionKeyAutoRotate, func() (bool, error) {
+		return c.encryptionKeyAutoRotate()
+	})
+}
+
+func (c *mqlVault) GetEncryptionKeyRotationIntervalSeconds() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.EncryptionKeyRotationIntervalSeconds, func() (int64, error) {
+		return c.encryptionKeyRotationIntervalSeconds()
+	})
+}
+
+func (c *mqlVault) GetEncryptionKeyRotationMaxOperations() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.EncryptionKeyRotationMaxOperations, func() (int64, error) {
+		return c.encryptionKeyRotationMaxOperations()
+	})
+}
+
 // mqlVaultSecretsEngine for the vault.secretsEngine resource
 type mqlVaultSecretsEngine struct {
 	MqlRuntime *plugin.Runtime
@@ -1422,19 +2225,29 @@ func (c *mqlVaultSecretsEngine) GetDeprecationStatus() *plugin.TValue[string] {
 type mqlVaultAuthMethod struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlVaultAuthMethodInternal it will be used here
-	Path                   plugin.TValue[string]
-	Type                   plugin.TValue[string]
-	Description            plugin.TValue[string]
-	Accessor               plugin.TValue[string]
-	Uuid                   plugin.TValue[string]
-	Local                  plugin.TValue[bool]
-	SealWrap               plugin.TValue[bool]
-	DefaultLeaseTtlSeconds plugin.TValue[int64]
-	MaxLeaseTtlSeconds     plugin.TValue[int64]
-	TokenType              plugin.TValue[string]
-	Options                plugin.TValue[map[string]any]
-	RunningPluginVersion   plugin.TValue[string]
+	mqlVaultAuthMethodInternal
+	Path                               plugin.TValue[string]
+	Type                               plugin.TValue[string]
+	Description                        plugin.TValue[string]
+	Accessor                           plugin.TValue[string]
+	Uuid                               plugin.TValue[string]
+	Local                              plugin.TValue[bool]
+	SealWrap                           plugin.TValue[bool]
+	DefaultLeaseTtlSeconds             plugin.TValue[int64]
+	MaxLeaseTtlSeconds                 plugin.TValue[int64]
+	TokenType                          plugin.TValue[string]
+	Options                            plugin.TValue[map[string]any]
+	RunningPluginVersion               plugin.TValue[string]
+	Roles                              plugin.TValue[[]any]
+	KubernetesHost                     plugin.TValue[string]
+	KubernetesIssuer                   plugin.TValue[string]
+	KubernetesIssuerValidationDisabled plugin.TValue[bool]
+	JwtBoundIssuer                     plugin.TValue[string]
+	JwtJwksUrl                         plugin.TValue[string]
+	JwtOidcDiscoveryUrl                plugin.TValue[string]
+	JwtValidationPublicKeys            plugin.TValue[int64]
+	JwtSupportedAlgorithms             plugin.TValue[[]any]
+	JwtDefaultRole                     plugin.TValue[string]
 }
 
 // createVaultAuthMethod creates a new instance of this resource
@@ -1515,6 +2328,259 @@ func (c *mqlVaultAuthMethod) GetOptions() *plugin.TValue[map[string]any] {
 
 func (c *mqlVaultAuthMethod) GetRunningPluginVersion() *plugin.TValue[string] {
 	return &c.RunningPluginVersion
+}
+
+func (c *mqlVaultAuthMethod) GetRoles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Roles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.authMethod", c.__id, "roles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.roles()
+	})
+}
+
+func (c *mqlVaultAuthMethod) GetKubernetesHost() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.KubernetesHost, func() (string, error) {
+		return c.kubernetesHost()
+	})
+}
+
+func (c *mqlVaultAuthMethod) GetKubernetesIssuer() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.KubernetesIssuer, func() (string, error) {
+		return c.kubernetesIssuer()
+	})
+}
+
+func (c *mqlVaultAuthMethod) GetKubernetesIssuerValidationDisabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.KubernetesIssuerValidationDisabled, func() (bool, error) {
+		return c.kubernetesIssuerValidationDisabled()
+	})
+}
+
+func (c *mqlVaultAuthMethod) GetJwtBoundIssuer() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.JwtBoundIssuer, func() (string, error) {
+		return c.jwtBoundIssuer()
+	})
+}
+
+func (c *mqlVaultAuthMethod) GetJwtJwksUrl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.JwtJwksUrl, func() (string, error) {
+		return c.jwtJwksUrl()
+	})
+}
+
+func (c *mqlVaultAuthMethod) GetJwtOidcDiscoveryUrl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.JwtOidcDiscoveryUrl, func() (string, error) {
+		return c.jwtOidcDiscoveryUrl()
+	})
+}
+
+func (c *mqlVaultAuthMethod) GetJwtValidationPublicKeys() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.JwtValidationPublicKeys, func() (int64, error) {
+		return c.jwtValidationPublicKeys()
+	})
+}
+
+func (c *mqlVaultAuthMethod) GetJwtSupportedAlgorithms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.JwtSupportedAlgorithms, func() ([]any, error) {
+		return c.jwtSupportedAlgorithms()
+	})
+}
+
+func (c *mqlVaultAuthMethod) GetJwtDefaultRole() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.JwtDefaultRole, func() (string, error) {
+		return c.jwtDefaultRole()
+	})
+}
+
+// mqlVaultAuthMethodRole for the vault.authMethod.role resource
+type mqlVaultAuthMethodRole struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlVaultAuthMethodRoleInternal
+	Name                          plugin.TValue[string]
+	AuthMethod                    plugin.TValue[*mqlVaultAuthMethod]
+	TokenTtlSeconds               plugin.TValue[int64]
+	TokenMaxTtlSeconds            plugin.TValue[int64]
+	TokenExplicitMaxTtlSeconds    plugin.TValue[int64]
+	TokenPeriodSeconds            plugin.TValue[int64]
+	TokenNumUses                  plugin.TValue[int64]
+	TokenType                     plugin.TValue[string]
+	TokenPolicies                 plugin.TValue[[]any]
+	Policies                      plugin.TValue[[]any]
+	TokenNoDefaultPolicy          plugin.TValue[bool]
+	TokenBoundCidrs               plugin.TValue[[]any]
+	BindSecretId                  plugin.TValue[bool]
+	SecretIdTtlSeconds            plugin.TValue[int64]
+	SecretIdNumUses               plugin.TValue[int64]
+	SecretIdBoundCidrs            plugin.TValue[[]any]
+	BoundServiceAccountNames      plugin.TValue[[]any]
+	BoundServiceAccountNamespaces plugin.TValue[[]any]
+	RoleType                      plugin.TValue[string]
+	BoundAudiences                plugin.TValue[[]any]
+	BoundSubject                  plugin.TValue[string]
+	BoundClaims                   plugin.TValue[any]
+	UserClaim                     plugin.TValue[string]
+	AllowedRedirectUris           plugin.TValue[[]any]
+}
+
+// createVaultAuthMethodRole creates a new instance of this resource
+func createVaultAuthMethodRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVaultAuthMethodRole{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vault.authMethod.role", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVaultAuthMethodRole) MqlName() string {
+	return "vault.authMethod.role"
+}
+
+func (c *mqlVaultAuthMethodRole) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVaultAuthMethodRole) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlVaultAuthMethodRole) GetAuthMethod() *plugin.TValue[*mqlVaultAuthMethod] {
+	return plugin.GetOrCompute[*mqlVaultAuthMethod](&c.AuthMethod, func() (*mqlVaultAuthMethod, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.authMethod.role", c.__id, "authMethod")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVaultAuthMethod), nil
+			}
+		}
+
+		return c.authMethod()
+	})
+}
+
+func (c *mqlVaultAuthMethodRole) GetTokenTtlSeconds() *plugin.TValue[int64] {
+	return &c.TokenTtlSeconds
+}
+
+func (c *mqlVaultAuthMethodRole) GetTokenMaxTtlSeconds() *plugin.TValue[int64] {
+	return &c.TokenMaxTtlSeconds
+}
+
+func (c *mqlVaultAuthMethodRole) GetTokenExplicitMaxTtlSeconds() *plugin.TValue[int64] {
+	return &c.TokenExplicitMaxTtlSeconds
+}
+
+func (c *mqlVaultAuthMethodRole) GetTokenPeriodSeconds() *plugin.TValue[int64] {
+	return &c.TokenPeriodSeconds
+}
+
+func (c *mqlVaultAuthMethodRole) GetTokenNumUses() *plugin.TValue[int64] {
+	return &c.TokenNumUses
+}
+
+func (c *mqlVaultAuthMethodRole) GetTokenType() *plugin.TValue[string] {
+	return &c.TokenType
+}
+
+func (c *mqlVaultAuthMethodRole) GetTokenPolicies() *plugin.TValue[[]any] {
+	return &c.TokenPolicies
+}
+
+func (c *mqlVaultAuthMethodRole) GetPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Policies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.authMethod.role", c.__id, "policies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policies()
+	})
+}
+
+func (c *mqlVaultAuthMethodRole) GetTokenNoDefaultPolicy() *plugin.TValue[bool] {
+	return &c.TokenNoDefaultPolicy
+}
+
+func (c *mqlVaultAuthMethodRole) GetTokenBoundCidrs() *plugin.TValue[[]any] {
+	return &c.TokenBoundCidrs
+}
+
+func (c *mqlVaultAuthMethodRole) GetBindSecretId() *plugin.TValue[bool] {
+	return &c.BindSecretId
+}
+
+func (c *mqlVaultAuthMethodRole) GetSecretIdTtlSeconds() *plugin.TValue[int64] {
+	return &c.SecretIdTtlSeconds
+}
+
+func (c *mqlVaultAuthMethodRole) GetSecretIdNumUses() *plugin.TValue[int64] {
+	return &c.SecretIdNumUses
+}
+
+func (c *mqlVaultAuthMethodRole) GetSecretIdBoundCidrs() *plugin.TValue[[]any] {
+	return &c.SecretIdBoundCidrs
+}
+
+func (c *mqlVaultAuthMethodRole) GetBoundServiceAccountNames() *plugin.TValue[[]any] {
+	return &c.BoundServiceAccountNames
+}
+
+func (c *mqlVaultAuthMethodRole) GetBoundServiceAccountNamespaces() *plugin.TValue[[]any] {
+	return &c.BoundServiceAccountNamespaces
+}
+
+func (c *mqlVaultAuthMethodRole) GetRoleType() *plugin.TValue[string] {
+	return &c.RoleType
+}
+
+func (c *mqlVaultAuthMethodRole) GetBoundAudiences() *plugin.TValue[[]any] {
+	return &c.BoundAudiences
+}
+
+func (c *mqlVaultAuthMethodRole) GetBoundSubject() *plugin.TValue[string] {
+	return &c.BoundSubject
+}
+
+func (c *mqlVaultAuthMethodRole) GetBoundClaims() *plugin.TValue[any] {
+	return &c.BoundClaims
+}
+
+func (c *mqlVaultAuthMethodRole) GetUserClaim() *plugin.TValue[string] {
+	return &c.UserClaim
+}
+
+func (c *mqlVaultAuthMethodRole) GetAllowedRedirectUris() *plugin.TValue[[]any] {
+	return &c.AllowedRedirectUris
 }
 
 // mqlVaultAuditDevice for the vault.auditDevice resource
@@ -2315,5 +3381,393 @@ func (c *mqlVaultPkiCertificate) GetIssuer() *plugin.TValue[*mqlVaultPkiIssuer] 
 		}
 
 		return c.issuer()
+	})
+}
+
+// mqlVaultListener for the vault.listener resource
+type mqlVaultListener struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVaultListenerInternal it will be used here
+	Type                          plugin.TValue[string]
+	Address                       plugin.TValue[string]
+	TlsDisabled                   plugin.TValue[bool]
+	TlsMinVersion                 plugin.TValue[string]
+	TlsMaxVersion                 plugin.TValue[string]
+	TlsCipherSuites               plugin.TValue[[]any]
+	TlsCertFile                   plugin.TValue[string]
+	TlsRequireAndVerifyClientCert plugin.TValue[bool]
+	TlsDisableClientCerts         plugin.TValue[bool]
+	XForwardedForAuthorizedAddrs  plugin.TValue[[]any]
+	Options                       plugin.TValue[map[string]any]
+}
+
+// createVaultListener creates a new instance of this resource
+func createVaultListener(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVaultListener{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vault.listener", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVaultListener) MqlName() string {
+	return "vault.listener"
+}
+
+func (c *mqlVaultListener) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVaultListener) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlVaultListener) GetAddress() *plugin.TValue[string] {
+	return &c.Address
+}
+
+func (c *mqlVaultListener) GetTlsDisabled() *plugin.TValue[bool] {
+	return &c.TlsDisabled
+}
+
+func (c *mqlVaultListener) GetTlsMinVersion() *plugin.TValue[string] {
+	return &c.TlsMinVersion
+}
+
+func (c *mqlVaultListener) GetTlsMaxVersion() *plugin.TValue[string] {
+	return &c.TlsMaxVersion
+}
+
+func (c *mqlVaultListener) GetTlsCipherSuites() *plugin.TValue[[]any] {
+	return &c.TlsCipherSuites
+}
+
+func (c *mqlVaultListener) GetTlsCertFile() *plugin.TValue[string] {
+	return &c.TlsCertFile
+}
+
+func (c *mqlVaultListener) GetTlsRequireAndVerifyClientCert() *plugin.TValue[bool] {
+	return &c.TlsRequireAndVerifyClientCert
+}
+
+func (c *mqlVaultListener) GetTlsDisableClientCerts() *plugin.TValue[bool] {
+	return &c.TlsDisableClientCerts
+}
+
+func (c *mqlVaultListener) GetXForwardedForAuthorizedAddrs() *plugin.TValue[[]any] {
+	return &c.XForwardedForAuthorizedAddrs
+}
+
+func (c *mqlVaultListener) GetOptions() *plugin.TValue[map[string]any] {
+	return &c.Options
+}
+
+// mqlVaultTransit for the vault.transit resource
+type mqlVaultTransit struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVaultTransitInternal it will be used here
+	Path          plugin.TValue[string]
+	SecretsEngine plugin.TValue[*mqlVaultSecretsEngine]
+	Keys          plugin.TValue[[]any]
+}
+
+// createVaultTransit creates a new instance of this resource
+func createVaultTransit(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVaultTransit{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vault.transit", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVaultTransit) MqlName() string {
+	return "vault.transit"
+}
+
+func (c *mqlVaultTransit) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVaultTransit) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlVaultTransit) GetSecretsEngine() *plugin.TValue[*mqlVaultSecretsEngine] {
+	return plugin.GetOrCompute[*mqlVaultSecretsEngine](&c.SecretsEngine, func() (*mqlVaultSecretsEngine, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.transit", c.__id, "secretsEngine")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVaultSecretsEngine), nil
+			}
+		}
+
+		return c.secretsEngine()
+	})
+}
+
+func (c *mqlVaultTransit) GetKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Keys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.transit", c.__id, "keys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.keys()
+	})
+}
+
+// mqlVaultTransitKey for the vault.transit.key resource
+type mqlVaultTransitKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVaultTransitKeyInternal it will be used here
+	Name                    plugin.TValue[string]
+	Type                    plugin.TValue[string]
+	Exportable              plugin.TValue[bool]
+	AllowPlaintextBackup    plugin.TValue[bool]
+	DeletionAllowed         plugin.TValue[bool]
+	Derived                 plugin.TValue[bool]
+	ConvergentEncryption    plugin.TValue[bool]
+	ImportedKey             plugin.TValue[bool]
+	AutoRotatePeriodSeconds plugin.TValue[int64]
+	LatestVersion           plugin.TValue[int64]
+	LatestVersionCreatedAt  plugin.TValue[*time.Time]
+	MinDecryptionVersion    plugin.TValue[int64]
+	MinEncryptionVersion    plugin.TValue[int64]
+	MinAvailableVersion     plugin.TValue[int64]
+	SupportsEncryption      plugin.TValue[bool]
+	SupportsDecryption      plugin.TValue[bool]
+	SupportsSigning         plugin.TValue[bool]
+	SupportsDerivation      plugin.TValue[bool]
+}
+
+// createVaultTransitKey creates a new instance of this resource
+func createVaultTransitKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVaultTransitKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vault.transit.key", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVaultTransitKey) MqlName() string {
+	return "vault.transit.key"
+}
+
+func (c *mqlVaultTransitKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVaultTransitKey) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlVaultTransitKey) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlVaultTransitKey) GetExportable() *plugin.TValue[bool] {
+	return &c.Exportable
+}
+
+func (c *mqlVaultTransitKey) GetAllowPlaintextBackup() *plugin.TValue[bool] {
+	return &c.AllowPlaintextBackup
+}
+
+func (c *mqlVaultTransitKey) GetDeletionAllowed() *plugin.TValue[bool] {
+	return &c.DeletionAllowed
+}
+
+func (c *mqlVaultTransitKey) GetDerived() *plugin.TValue[bool] {
+	return &c.Derived
+}
+
+func (c *mqlVaultTransitKey) GetConvergentEncryption() *plugin.TValue[bool] {
+	return &c.ConvergentEncryption
+}
+
+func (c *mqlVaultTransitKey) GetImportedKey() *plugin.TValue[bool] {
+	return &c.ImportedKey
+}
+
+func (c *mqlVaultTransitKey) GetAutoRotatePeriodSeconds() *plugin.TValue[int64] {
+	return &c.AutoRotatePeriodSeconds
+}
+
+func (c *mqlVaultTransitKey) GetLatestVersion() *plugin.TValue[int64] {
+	return &c.LatestVersion
+}
+
+func (c *mqlVaultTransitKey) GetLatestVersionCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.LatestVersionCreatedAt
+}
+
+func (c *mqlVaultTransitKey) GetMinDecryptionVersion() *plugin.TValue[int64] {
+	return &c.MinDecryptionVersion
+}
+
+func (c *mqlVaultTransitKey) GetMinEncryptionVersion() *plugin.TValue[int64] {
+	return &c.MinEncryptionVersion
+}
+
+func (c *mqlVaultTransitKey) GetMinAvailableVersion() *plugin.TValue[int64] {
+	return &c.MinAvailableVersion
+}
+
+func (c *mqlVaultTransitKey) GetSupportsEncryption() *plugin.TValue[bool] {
+	return &c.SupportsEncryption
+}
+
+func (c *mqlVaultTransitKey) GetSupportsDecryption() *plugin.TValue[bool] {
+	return &c.SupportsDecryption
+}
+
+func (c *mqlVaultTransitKey) GetSupportsSigning() *plugin.TValue[bool] {
+	return &c.SupportsSigning
+}
+
+func (c *mqlVaultTransitKey) GetSupportsDerivation() *plugin.TValue[bool] {
+	return &c.SupportsDerivation
+}
+
+// mqlVaultKv for the vault.kv resource
+type mqlVaultKv struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlVaultKvInternal
+	Path                      plugin.TValue[string]
+	Version                   plugin.TValue[int64]
+	SecretsEngine             plugin.TValue[*mqlVaultSecretsEngine]
+	MaxVersions               plugin.TValue[int64]
+	CasRequired               plugin.TValue[bool]
+	DeleteVersionAfterSeconds plugin.TValue[int64]
+}
+
+// createVaultKv creates a new instance of this resource
+func createVaultKv(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVaultKv{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vault.kv", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVaultKv) MqlName() string {
+	return "vault.kv"
+}
+
+func (c *mqlVaultKv) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVaultKv) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlVaultKv) GetVersion() *plugin.TValue[int64] {
+	return &c.Version
+}
+
+func (c *mqlVaultKv) GetSecretsEngine() *plugin.TValue[*mqlVaultSecretsEngine] {
+	return plugin.GetOrCompute[*mqlVaultSecretsEngine](&c.SecretsEngine, func() (*mqlVaultSecretsEngine, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.kv", c.__id, "secretsEngine")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVaultSecretsEngine), nil
+			}
+		}
+
+		return c.secretsEngine()
+	})
+}
+
+func (c *mqlVaultKv) GetMaxVersions() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MaxVersions, func() (int64, error) {
+		return c.maxVersions()
+	})
+}
+
+func (c *mqlVaultKv) GetCasRequired() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CasRequired, func() (bool, error) {
+		return c.casRequired()
+	})
+}
+
+func (c *mqlVaultKv) GetDeleteVersionAfterSeconds() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.DeleteVersionAfterSeconds, func() (int64, error) {
+		return c.deleteVersionAfterSeconds()
 	})
 }

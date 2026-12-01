@@ -36,27 +36,34 @@ type mqlVaultPkiInternal struct {
 // certFetchWorkers bounds the parallel requests for certificate records.
 const certFetchWorkers = 8
 
-type certResult struct {
-	rec *connection.PKICertificate
+// fetchWorkers bounds the parallel requests for the records of a list, such
+// as the keys of a transit engine or the roles of an auth method.
+const fetchWorkers = certFetchWorkers
+
+type certResult = fetchResult[*connection.PKICertificate]
+
+// fetchResult is the answer of one request of fetchAll.
+type fetchResult[T any] struct {
+	rec T
 	err error
 }
 
-// fetchAll calls fetch for every serial, at most workers at a time, and
-// returns each result by serial. One failure does not stop the others.
-func fetchAll(serials []string, workers int, fetch func(string) (*connection.PKICertificate, error)) map[string]certResult {
-	res := make(map[string]certResult, len(serials))
+// fetchAll calls fetch for every key, at most workers at a time, and
+// returns each result by key. One failure does not stop the others.
+func fetchAll[T any](keys []string, workers int, fetch func(string) (T, error)) map[string]fetchResult[T] {
+	res := make(map[string]fetchResult[T], len(keys))
 	var mu sync.Mutex
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, max(workers, 1))
-	for _, serial := range serials {
+	for _, key := range keys {
 		wg.Add(1)
 		sem <- struct{}{}
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			rec, err := fetch(serial)
+			rec, err := fetch(key)
 			mu.Lock()
-			res[serial] = certResult{rec: rec, err: err}
+			res[key] = fetchResult[T]{rec: rec, err: err}
 			mu.Unlock()
 		}()
 	}

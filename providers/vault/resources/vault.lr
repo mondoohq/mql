@@ -84,6 +84,59 @@ vault @root {
   policies() []vault.policy
   // PKI secrets engines mounted on the server
   pkiEngines() []vault.pki
+  // Transit secrets engines mounted on the server
+  transitEngines() []vault.transit
+  // KV secrets engines mounted on the server, of both versions
+  kvEngines() []vault.kv
+  // Listeners the server accepts requests on
+  //
+  // From the configuration the server runs with. Vault and OpenBao report
+  // only the listeners of the node that answers.
+  listeners() []vault.listener
+  // Whether the raw storage endpoint sys/raw is enabled
+  //
+  // The endpoint reads and writes the encrypted storage directly, past every
+  // policy.
+  rawStorageEndpoint() bool
+  // Whether the web UI is enabled
+  uiEnabled() bool
+  // Whether the introspection endpoint sys/internal/inspect is enabled
+  introspectionEndpoint() bool
+  // Whether memory locking is disabled
+  //
+  // When it is enabled, secrets in memory are never written to swap. Null on
+  // OpenBao, which has no such setting.
+  mlockDisabled() bool
+  // Log level of the server
+  //
+  // Empty when the configuration sets none, which means info.
+  logLevel() string
+  // Default lease TTL of the server in seconds
+  //
+  // Zero when the configuration sets none, which means 32 days.
+  defaultLeaseTtlSeconds() int
+  // Maximum lease TTL of the server in seconds
+  //
+  // Zero when the configuration sets none, which means 32 days.
+  maxLeaseTtlSeconds() int
+  // Term of the encryption key of the storage
+  //
+  // Starts at 1 and goes up by one with every rotation of the key.
+  encryptionKeyTerm() int
+  // Time the current encryption key was installed
+  //
+  // The time of its last rotation, or of the initialization of the server.
+  encryptionKeyInstalledAt() time
+  // Number of encryptions made with the current encryption key
+  encryptionKeyEncryptions() int
+  // Whether the encryption key is rotated automatically
+  encryptionKeyAutoRotate() bool
+  // Interval of the automatic rotation of the encryption key in seconds
+  //
+  // Zero when the key is rotated only after a number of encryptions.
+  encryptionKeyRotationIntervalSeconds() int
+  // Number of encryptions after which the encryption key is rotated
+  encryptionKeyRotationMaxOperations() int
 }
 
 // Vault secrets engine
@@ -168,6 +221,148 @@ vault.authMethod @defaults("path type") {
   options map[string]string
   // Version of the plugin that serves the mount
   runningPluginVersion string
+  // Roles of the method
+  //
+  // Read for approle, kubernetes, jwt and oidc methods. Empty for every other
+  // type.
+  roles() []vault.authMethod.role
+  // Kubernetes API server that a kubernetes method checks tokens with
+  //
+  // Null for methods of other types.
+  kubernetesHost() string
+  // Issuer that a kubernetes method expects in service account tokens
+  //
+  // Null for methods of other types.
+  kubernetesIssuer() string
+  // Whether a kubernetes method skips the check of the token issuer
+  //
+  // Null for methods of other types.
+  kubernetesIssuerValidationDisabled() bool
+  // Issuer that a jwt or oidc method requires in tokens
+  //
+  // Empty when any issuer is accepted. Null for methods of other types.
+  jwtBoundIssuer() string
+  // JWKS URL that a jwt or oidc method reads its signing keys from
+  //
+  // Null for methods of other types.
+  jwtJwksUrl() string
+  // OIDC discovery URL of a jwt or oidc method
+  //
+  // Null for methods of other types.
+  jwtOidcDiscoveryUrl() string
+  // Number of public keys configured on a jwt method to check tokens with
+  //
+  // Null for methods of other types.
+  jwtValidationPublicKeys() int
+  // Signing algorithms that a jwt or oidc method accepts
+  //
+  // Empty when the method accepts RS256 only. Null for methods of other
+  // types.
+  jwtSupportedAlgorithms() []string
+  // Role a jwt or oidc method uses when a login names none
+  //
+  // Null for methods of other types.
+  jwtDefaultRole() string
+}
+
+// Vault auth method role
+//
+// A role of an approle, kubernetes, jwt or oidc auth method: what a login
+// must present, and the tokens the login receives. The token fields apply to
+// every type. The fields of one method type are null in the roles of the
+// others.
+vault.authMethod.role @defaults("name") {
+  // Name of the role
+  name string
+  // Auth method of the role
+  authMethod() vault.authMethod
+  // TTL of the tokens the role issues in seconds
+  //
+  // Zero means the default of the method.
+  tokenTtlSeconds int
+  // Maximum TTL of the tokens the role issues in seconds
+  //
+  // Zero means the maximum of the method.
+  tokenMaxTtlSeconds int
+  // Hard limit on the TTL of the tokens the role issues in seconds
+  //
+  // Unlike the maximum TTL it also applies to periodic tokens. Zero means
+  // no limit.
+  tokenExplicitMaxTtlSeconds int
+  // Period of the tokens the role issues in seconds
+  //
+  // A periodic token never expires as long as it is renewed within the
+  // period. Zero means the tokens are not periodic.
+  tokenPeriodSeconds int
+  // Number of uses of a token the role issues
+  //
+  // Zero means unlimited.
+  tokenNumUses int
+  // Type of the tokens the role issues
+  //
+  // One of default, service or batch.
+  tokenType string
+  // Names of the policies attached to the tokens the role issues
+  tokenPolicies []string
+  // Policies attached to the tokens the role issues
+  //
+  // A name in tokenPolicies that no ACL policy carries is left out.
+  policies() []vault.policy
+  // Whether the default policy is left off the tokens the role issues
+  tokenNoDefaultPolicy bool
+  // Networks the tokens the role issues may be used from
+  //
+  // Empty means any network.
+  tokenBoundCidrs []string
+  // Whether an approle login must present a secret ID
+  //
+  // Null for roles of other method types.
+  bindSecretId bool
+  // TTL of the secret IDs of an approle role in seconds
+  //
+  // Zero means they never expire. Null for roles of other method types.
+  secretIdTtlSeconds int
+  // Number of logins a secret ID of an approle role allows
+  //
+  // Zero means unlimited. Null for roles of other method types.
+  secretIdNumUses int
+  // Networks an approle login may present a secret ID from
+  //
+  // Empty means any network. Null for roles of other method types.
+  secretIdBoundCidrs []string
+  // Service accounts a kubernetes role accepts
+  //
+  // `*` accepts every service account. Null for roles of other method types.
+  boundServiceAccountNames []string
+  // Namespaces of the service accounts a kubernetes role accepts
+  //
+  // `*` accepts every namespace. Null for roles of other method types.
+  boundServiceAccountNamespaces []string
+  // Type of a jwt or oidc role, jwt or oidc
+  //
+  // Null for roles of other method types.
+  roleType string
+  // Audiences a jwt or oidc role requires in a token
+  //
+  // Null for roles of other method types.
+  boundAudiences []string
+  // Subject a jwt or oidc role requires in a token
+  //
+  // Empty when any subject is accepted. Null for roles of other method types.
+  boundSubject string
+  // Claims and their values that a jwt or oidc role requires in a token
+  //
+  // A value is a string or a list of accepted strings. Null for roles of
+  // other method types.
+  boundClaims dict
+  // Claim of a jwt or oidc role that names the user of a login
+  //
+  // Null for roles of other method types.
+  userClaim string
+  // Redirect URIs an oidc role allows
+  //
+  // Null for roles of other method types.
+  allowedRedirectUris []string
 }
 
 // Vault audit device
@@ -399,4 +594,139 @@ vault.pki.certificate @defaults("serialNumber") {
   // Null when no issuer of the engine matches, as for a certificate signed
   // by an issuer that has since been removed.
   issuer() vault.pki.issuer
+}
+
+// Vault listener
+//
+// A listener block of the server configuration: the address the server
+// accepts requests on and its TLS settings. `tlsDisabled` true means the
+// listener serves plain HTTP, so tokens and secrets cross the network
+// unencrypted.
+vault.listener @defaults("type address") {
+  // Type of the listener, tcp or unix
+  type string
+  // Address the listener binds to, or the socket path of a unix listener
+  address string
+  // Whether the listener serves plain HTTP
+  //
+  // Always true for a unix listener.
+  tlsDisabled bool
+  // Lowest TLS version the listener accepts, for example tls12
+  //
+  // tls12 when the configuration sets none, which is the default of Vault
+  // and OpenBao. Empty when the listener serves no TLS.
+  tlsMinVersion string
+  // Highest TLS version the listener accepts
+  //
+  // Empty when the configuration sets none.
+  tlsMaxVersion string
+  // TLS cipher suites the listener allows
+  //
+  // Empty when the configuration sets none, which means the defaults of Go.
+  tlsCipherSuites []string
+  // Path of the certificate file of the listener
+  tlsCertFile string
+  // Whether a client must present a certificate the listener verifies
+  tlsRequireAndVerifyClientCert bool
+  // Whether the listener ignores client certificates
+  tlsDisableClientCerts bool
+  // Addresses the listener trusts the X-Forwarded-For header from
+  xForwardedForAuthorizedAddrs []string
+  // Settings of the listener as written in the configuration, as text
+  //
+  // Nested blocks such as telemetry are left out.
+  options map[string]string
+}
+
+// Vault transit secrets engine
+//
+// A transit secrets engine: encryption as a service. `keys` lists its named
+// keys with their settings, never their key material.
+vault.transit @defaults("path") {
+  // Path the engine is mounted at, with a trailing slash
+  path string
+  // Secrets engine mount of this transit engine
+  secretsEngine() vault.secretsEngine
+  // Keys of the engine
+  keys() []vault.transit.key
+}
+
+// Vault transit key
+//
+// A named key of a transit engine: its type, how it may leave the engine,
+// and how it is rotated. No field carries key material.
+vault.transit.key @defaults("name type") {
+  // Name of the key
+  name string
+  // Type of the key, for example aes256-gcm96, rsa-4096 or ecdsa-p256
+  type string
+  // Whether the key may be exported
+  exportable bool
+  // Whether a backup of the key may be taken in plaintext
+  allowPlaintextBackup bool
+  // Whether the key may be deleted
+  deletionAllowed bool
+  // Whether a context derives a separate key for each encryption
+  derived bool
+  // Whether the same plaintext and context always encrypt to the same ciphertext
+  convergentEncryption bool
+  // Whether the key was imported and not generated by the engine
+  importedKey bool
+  // Interval of the automatic rotation of the key in seconds
+  //
+  // Zero means the key is never rotated automatically.
+  autoRotatePeriodSeconds int
+  // Latest version of the key
+  //
+  // Goes up by one with every rotation.
+  latestVersion int
+  // Time the latest version of the key was created
+  //
+  // The time of the last rotation, or of the creation of the key.
+  latestVersionCreatedAt time
+  // Lowest version of the key that may decrypt
+  minDecryptionVersion int
+  // Lowest version of the key that may encrypt
+  //
+  // Zero means the latest version.
+  minEncryptionVersion int
+  // Lowest version of the key the engine still stores
+  //
+  // Zero when no version was trimmed.
+  minAvailableVersion int
+  // Whether the key can encrypt
+  supportsEncryption bool
+  // Whether the key can decrypt
+  supportsDecryption bool
+  // Whether the key can sign
+  supportsSigning bool
+  // Whether the key supports key derivation
+  supportsDerivation bool
+}
+
+// Vault KV secrets engine
+//
+// A KV secrets engine of version 1 or 2. For version 2 the fields report how
+// many versions of a secret are kept and whether writes must name the
+// version they replace. No field reads a secret.
+vault.kv @defaults("path version") {
+  // Path the engine is mounted at, with a trailing slash
+  path string
+  // Version of the engine, 1 or 2
+  version int
+  // Secrets engine mount of this KV engine
+  secretsEngine() vault.secretsEngine
+  // Number of versions of a secret that are kept
+  //
+  // Zero means the default of 10. Null for version 1, which keeps no
+  // versions.
+  maxVersions() int
+  // Whether every write must name the version it replaces
+  //
+  // Null for version 1.
+  casRequired() bool
+  // Time after which a version of a secret is deleted, in seconds
+  //
+  // Zero means versions are kept until they are replaced. Null for version 1.
+  deleteVersionAfterSeconds() int
 }

@@ -2,7 +2,7 @@
 
 The `vault` provider connects to a HashiCorp Vault cluster through its [HTTP API](https://developer.hashicorp.com/vault/api-docs) and inventories it with read-only calls. It exposes the seal and cluster state, secrets engines, auth methods, audit devices and ACL policies, and for every PKI secrets engine its certificate authorities, issuing roles and stored certificates, so you can audit a Vault cluster for a missing audit device, weak or over-permissive PKI roles, and certificates that are weak, revoked or about to expire.
 
-The provider sends GET requests only and returns no secret values. It does not read `secret/`, `cubbyhole/`, transit key material or any endpoint that issues or signs.
+The provider sends GET requests only and returns no secret values. It reads the settings of KV and transit engines, never a secret stored in a KV engine, `cubbyhole/`, transit key material, or any endpoint that issues or signs.
 
 ## Prerequisites
 
@@ -24,11 +24,20 @@ path "+/config/crl"        { capabilities = ["read"] }
 path "+/config/urls"       { capabilities = ["read"] }
 path "+/config/issuers"    { capabilities = ["read"] }
 path "+/config/auto-tidy"  { capabilities = ["read"] }
+path "sys/config/state/sanitized" { capabilities = ["read"] }
+path "sys/key-status"      { capabilities = ["read"] }
+path "sys/rotate/config"   { capabilities = ["read"] }
+path "+/keys"              { capabilities = ["list"] }
+path "+/keys/*"            { capabilities = ["read", "list"] }
+path "+/config"            { capabilities = ["read"] }
+path "auth/+/config"       { capabilities = ["read"] }
+path "auth/+/role"         { capabilities = ["list"] }
+path "auth/+/role/*"       { capabilities = ["read", "list"] }
 ```
 
-`+` matches one path segment, so the PKI lines apply to every mount. Replace it with the mount paths to narrow the policy, for example `pki/issuers`.
+`+` matches one path segment, so the engine lines apply to every mount: `+/keys` to transit engines, `+/config` to KV engines. Replace it with the mount paths to narrow the policy, for example `pki/issuers`.
 
-`sys/policies/acl/*` and `+/roles/*` grant `list` as well as `read`. A list request goes to the path with a trailing slash (`pki/roles/`), which the `*` path also matches, and OpenBao lets that path decide: with `read` alone, it refuses to list the roles.
+`sys/policies/acl/*`, `+/roles/*`, `+/keys/*` and `auth/+/role/*` grant `list` as well as `read`. A list request goes to the path with a trailing slash (`pki/roles/`), which the `*` path also matches, and OpenBao lets that path decide: with `read` alone, it refuses to list the roles.
 
 | Reads | Path |
 | --- | --- |
@@ -41,6 +50,12 @@ path "+/config/auto-tidy"  { capabilities = ["read"] }
 | `vault.pki.issuers` | `<mount>/issuers`, `<mount>/issuer/<id>` |
 | `vault.pki.roles` | `<mount>/roles`, `<mount>/roles/<name>` |
 | `vault.pki.certificates` | `<mount>/certs`, `<mount>/cert/<serial>` |
+| `vault.listeners`, `rawStorageEndpoint`, `uiEnabled`, `introspectionEndpoint`, `mlockDisabled`, `logLevel`, lease TTLs | `sys/config/state/sanitized` |
+| `vault.encryptionKey*` | `sys/key-status`, `sys/rotate/config` |
+| `vault.transitEngines` | `<mount>/keys`, `<mount>/keys/<name>` |
+| `vault.kvEngines` (version 2 settings) | `<mount>/config` |
+| `vault.authMethod.roles` | `auth/<path>/role`, `auth/<path>/role/<name>` |
+| `vault.authMethod` kubernetes and jwt settings | `auth/<path>/config` |
 
 A field the token may not read reports an access-denied error naming the path, never an empty answer. That matters for `vault.auditDevices`: without the right it is an error, so a check cannot mistake a missing right for "no audit device".
 
@@ -131,6 +146,42 @@ mql> vault.pkiEngines { certificates.where(revoked == false && certificate.expir
 
 ```shell
 mql> vault.pkiEngines { certificates.where(revoked) { serialNumber revokedAt issuer.name } }
+```
+
+**Listeners that serve plain HTTP or accept TLS below 1.2**
+
+```shell
+mql> vault.listeners.where(tlsDisabled || tlsMinVersion == "tls10" || tlsMinVersion == "tls11") { address tlsMinVersion }
+```
+
+**Server settings and the rotation of the encryption key**
+
+```shell
+mql> vault { rawStorageEndpoint uiEnabled mlockDisabled encryptionKeyInstalledAt encryptionKeyAutoRotate encryptionKeyRotationIntervalSeconds }
+```
+
+**Transit keys that may leave the engine**
+
+```shell
+mql> vault.transitEngines { path keys.where(exportable || allowPlaintextBackup) { name type } }
+```
+
+**KV version 2 engines and how many versions they keep**
+
+```shell
+mql> vault.kvEngines.where(version == 2) { path maxVersions casRequired deleteVersionAfterSeconds }
+```
+
+**AppRole roles whose secret IDs never expire or work from any network**
+
+```shell
+mql> vault.authMethods.where(type == "approle") { path roles.where(secretIdTtlSeconds == 0 || secretIdBoundCidrs.length == 0) { name tokenPolicies } }
+```
+
+**Kubernetes roles that accept every service account**
+
+```shell
+mql> vault.authMethods.where(type == "kubernetes") { roles.where(boundServiceAccountNames.contains("*")) { name boundServiceAccountNamespaces } }
 ```
 
 ## Verification

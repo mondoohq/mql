@@ -75,7 +75,10 @@ func parseTime(value string) *time.Time {
 }
 
 type mqlVaultInternal struct {
-	seal once[*connection.SealStatus]
+	seal   once[*connection.SealStatus]
+	config once[*connection.ServerConfig]
+	key    once[*connection.KeyStatus]
+	rotate once[*connection.RotateConfig]
 }
 
 func initVault(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -199,33 +202,41 @@ func newSecretsEngine(runtime *plugin.Runtime, m *connection.Mount) (*mqlVaultSe
 }
 
 func (r *mqlVault) authMethods() ([]any, error) {
-	mounts, err := vaultClient(r.MqlRuntime).AuthMethods(context.Background())
+	mounts, err := vaultConnection(r.MqlRuntime).AuthMethods()
 	if err != nil {
 		return nil, err
 	}
 	res := make([]any, 0, len(mounts))
-	for _, m := range mounts {
-		method, err := CreateResource(r.MqlRuntime, ResourceVaultAuthMethod, map[string]*llx.RawData{
-			"__id":                   llx.StringData("vault.authMethod/" + m.Path),
-			"path":                   llx.StringData(m.Path),
-			"type":                   llx.StringData(m.Type),
-			"description":            llx.StringData(m.Description),
-			"accessor":               llx.StringData(m.Accessor),
-			"uuid":                   llx.StringData(m.UUID),
-			"local":                  llx.BoolData(m.Local),
-			"sealWrap":               llx.BoolData(m.SealWrap),
-			"defaultLeaseTtlSeconds": llx.IntData(int64(m.Config.DefaultLeaseTTL)),
-			"maxLeaseTtlSeconds":     llx.IntData(int64(m.Config.MaxLeaseTTL)),
-			"tokenType":              llx.StringData(m.Config.TokenType),
-			"options":                llx.MapData(stringMap(m.Options), types.String),
-			"runningPluginVersion":   llx.StringData(m.RunningPluginVersion),
-		})
+	for i := range mounts {
+		method, err := newAuthMethod(r.MqlRuntime, &mounts[i])
 		if err != nil {
 			return nil, err
 		}
 		res = append(res, method)
 	}
 	return res, nil
+}
+
+func newAuthMethod(runtime *plugin.Runtime, m *connection.Mount) (*mqlVaultAuthMethod, error) {
+	res, err := CreateResource(runtime, ResourceVaultAuthMethod, map[string]*llx.RawData{
+		"__id":                   llx.StringData("vault.authMethod/" + m.Path),
+		"path":                   llx.StringData(m.Path),
+		"type":                   llx.StringData(m.Type),
+		"description":            llx.StringData(m.Description),
+		"accessor":               llx.StringData(m.Accessor),
+		"uuid":                   llx.StringData(m.UUID),
+		"local":                  llx.BoolData(m.Local),
+		"sealWrap":               llx.BoolData(m.SealWrap),
+		"defaultLeaseTtlSeconds": llx.IntData(int64(m.Config.DefaultLeaseTTL)),
+		"maxLeaseTtlSeconds":     llx.IntData(int64(m.Config.MaxLeaseTTL)),
+		"tokenType":              llx.StringData(m.Config.TokenType),
+		"options":                llx.MapData(stringMap(m.Options), types.String),
+		"runningPluginVersion":   llx.StringData(m.RunningPluginVersion),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlVaultAuthMethod), nil
 }
 
 func (r *mqlVault) auditDevices() ([]any, error) {
@@ -252,22 +263,26 @@ func (r *mqlVault) auditDevices() ([]any, error) {
 }
 
 func (r *mqlVault) policies() ([]any, error) {
-	names, err := vaultClient(r.MqlRuntime).PolicyNames(context.Background())
+	names, err := vaultConnection(r.MqlRuntime).PolicyNames()
 	if err != nil {
 		return nil, err
 	}
 	res := make([]any, 0, len(names))
 	for _, name := range names {
-		policy, err := CreateResource(r.MqlRuntime, ResourceVaultPolicy, map[string]*llx.RawData{
-			"__id": llx.StringData("vault.policy/" + name),
-			"name": llx.StringData(name),
-		})
+		policy, err := newPolicy(r.MqlRuntime, name)
 		if err != nil {
 			return nil, err
 		}
 		res = append(res, policy)
 	}
 	return res, nil
+}
+
+func newPolicy(runtime *plugin.Runtime, name string) (plugin.Resource, error) {
+	return CreateResource(runtime, ResourceVaultPolicy, map[string]*llx.RawData{
+		"__id": llx.StringData("vault.policy/" + name),
+		"name": llx.StringData(name),
+	})
 }
 
 func (r *mqlVaultPolicy) rules() (string, error) {

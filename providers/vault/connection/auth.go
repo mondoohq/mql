@@ -1,0 +1,115 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package connection
+
+import (
+	"context"
+	"net/url"
+	"sort"
+	"strings"
+)
+
+// AuthRoleTypes are the auth methods whose roles the provider reads. Each
+// keeps its roles at auth/<mount>/role/<name>.
+var AuthRoleTypes = map[string]bool{
+	"approle":    true,
+	"kubernetes": true,
+	"jwt":        true,
+	"oidc":       true,
+}
+
+// AuthConfigTypes are the auth methods whose settings the provider reads,
+// from auth/<mount>/config. AppRole has no such endpoint.
+var AuthConfigTypes = map[string]bool{
+	"kubernetes": true,
+	"jwt":        true,
+	"oidc":       true,
+}
+
+// AuthRole is the answer of auth/<mount>/role/<name> for an AppRole,
+// Kubernetes, JWT or OIDC role. The token settings are common to all of them;
+// a setting of one method type is nil in a role of another, because the
+// server does not send it.
+type AuthRole struct {
+	TokenTTL             Seconds  `json:"token_ttl"`
+	TokenMaxTTL          Seconds  `json:"token_max_ttl"`
+	TokenExplicitMaxTTL  Seconds  `json:"token_explicit_max_ttl"`
+	TokenPeriod          Seconds  `json:"token_period"`
+	TokenNumUses         int64    `json:"token_num_uses"`
+	TokenType            string   `json:"token_type"`
+	TokenPolicies        []string `json:"token_policies"`
+	TokenNoDefaultPolicy bool     `json:"token_no_default_policy"`
+	TokenBoundCIDRs      []string `json:"token_bound_cidrs"`
+
+	// AppRole
+	BindSecretID       *bool     `json:"bind_secret_id"`
+	SecretIDTTL        *Seconds  `json:"secret_id_ttl"`
+	SecretIDNumUses    *int64    `json:"secret_id_num_uses"`
+	SecretIDBoundCIDRs *[]string `json:"secret_id_bound_cidrs"`
+
+	// Kubernetes
+	BoundServiceAccountNames      *[]string `json:"bound_service_account_names"`
+	BoundServiceAccountNamespaces *[]string `json:"bound_service_account_namespaces"`
+
+	// JWT and OIDC
+	RoleType            *string        `json:"role_type"`
+	BoundAudiences      *[]string      `json:"bound_audiences"`
+	BoundSubject        *string        `json:"bound_subject"`
+	BoundClaims         map[string]any `json:"bound_claims"`
+	UserClaim           *string        `json:"user_claim"`
+	AllowedRedirectURIs *[]string      `json:"allowed_redirect_uris"`
+}
+
+// authMount turns the path of an auth method ("approle/") into the mount
+// path below auth/ that its endpoints live at.
+func authMount(path string) string {
+	return "auth/" + strings.Trim(path, "/")
+}
+
+// AuthRoleNames lists the roles of an auth method mounted at path.
+func (c *Client) AuthRoleNames(ctx context.Context, path string) ([]string, error) {
+	names, err := c.listMount(ctx, authMount(path), "role")
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+// AuthRole reads one role of an auth method mounted at path.
+func (c *Client) AuthRole(ctx context.Context, path, name string) (*AuthRole, error) {
+	var res AuthRole
+	if err := c.readMount(ctx, authMount(path), "role/"+url.PathEscape(name), &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// AuthConfig is the answer of auth/<mount>/config of a Kubernetes, JWT or
+// OIDC auth method. Each method type fills its own settings; it carries no
+// secret (the reviewer JWT and the OIDC client secret are not returned).
+type AuthConfig struct {
+	// Kubernetes
+	KubernetesHost       string `json:"kubernetes_host"`
+	Issuer               string `json:"issuer"`
+	DisableISSValidation bool   `json:"disable_iss_validation"`
+	DisableLocalCAJWT    bool   `json:"disable_local_ca_jwt"`
+
+	// JWT and OIDC
+	BoundIssuer          string   `json:"bound_issuer"`
+	JWKSURL              string   `json:"jwks_url"`
+	OIDCDiscoveryURL     string   `json:"oidc_discovery_url"`
+	JWTValidationPubkeys []string `json:"jwt_validation_pubkeys"`
+	JWTSupportedAlgs     []string `json:"jwt_supported_algs"`
+	DefaultRole          string   `json:"default_role"`
+}
+
+// AuthConfig reads the settings of an auth method mounted at path.
+func (c *Client) AuthConfig(ctx context.Context, path string) (*AuthConfig, error) {
+	var res AuthConfig
+	if err := c.readMount(ctx, authMount(path), "config", &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
