@@ -698,3 +698,15 @@ func TestSurveyDifferential(t *testing.T) {
 	}
 	t.Log(report.String())
 }
+
+// surveyVerdict is what a scan makes of a result.
+func surveyVerdict(d *llx.RawData) string {
+	holds, judged := d.IsSuccess()
+	switch {
+	case !judged:
+		return "nothing to say"
+	case holds:
+		return "holds"
+	}
+	return "fails"
+}

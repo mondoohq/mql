@@ -30,11 +30,21 @@ var detachedAllowed = map[string]bool{
 // through a function they hand it to.
 func executorUsers(t *testing.T) (takes map[string]bool, needs map[string]bool) {
 	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, ".", func(fi os.FileInfo) bool {
-		return !strings.HasSuffix(fi.Name(), "_test.go")
-	}, 0)
+	entries, err := os.ReadDir(".")
 	if err != nil {
 		t.Fatal(err)
+	}
+	var files []*ast.File
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, name, nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, file)
 	}
 
 	isExecutor := func(expr ast.Expr) bool {
@@ -48,75 +58,73 @@ func executorUsers(t *testing.T) (takes map[string]bool, needs map[string]bool) 
 
 	takes, needs = map[string]bool{}, map[string]bool{}
 	passes := map[string][]string{} // function -> functions it hands its executor to
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Files {
-			for _, decl := range file.Decls {
-				fn, ok := decl.(*ast.FuncDecl)
-				if !ok || fn.Body == nil {
-					continue
+	for _, file := range files {
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			var param string
+			for _, field := range fn.Type.Params.List {
+				if isExecutor(field.Type) && len(field.Names) == 1 {
+					param = field.Names[0].Name
 				}
-				var param string
-				for _, field := range fn.Type.Params.List {
-					if isExecutor(field.Type) && len(field.Names) == 1 {
-						param = field.Names[0].Name
-					}
-				}
-				if param == "" {
-					continue
-				}
-				name := fn.Name.Name
-				takes[name] = true
+			}
+			if param == "" {
+				continue
+			}
+			name := fn.Name.Name
+			takes[name] = true
 
-				// Selectors on the executor, and the calls that receive it whole.
-				selected := map[*ast.Ident]bool{}
-				ast.Inspect(fn.Body, func(n ast.Node) bool {
-					switch x := n.(type) {
-					case *ast.SelectorExpr:
-						if id, ok := x.X.(*ast.Ident); ok && id.Name == param {
+			// Selectors on the executor, and the calls that receive it whole.
+			selected := map[*ast.Ident]bool{}
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				switch x := n.(type) {
+				case *ast.SelectorExpr:
+					if id, ok := x.X.(*ast.Ident); ok && id.Name == param {
+						selected[id] = true
+						if !detachedAllowed[x.Sel.Name] {
+							needs[name] = true
+						}
+					}
+				case *ast.BinaryExpr:
+					// Asking whether there is an executor at all is fine.
+					for _, pair := range [][2]ast.Expr{{x.X, x.Y}, {x.Y, x.X}} {
+						id, ok := pair[0].(*ast.Ident)
+						other, isIdent := pair[1].(*ast.Ident)
+						if ok && id.Name == param && isIdent && other.Name == "nil" {
 							selected[id] = true
-							if !detachedAllowed[x.Sel.Name] {
+						}
+					}
+				case *ast.CallExpr:
+					for _, arg := range x.Args {
+						if id, ok := arg.(*ast.Ident); ok && id.Name == param {
+							selected[id] = true
+							switch callee := x.Fun.(type) {
+							case *ast.Ident:
+								passes[name] = append(passes[name], callee.Name)
+							case *ast.IndexExpr: // a generic function
+								if id, ok := callee.X.(*ast.Ident); ok {
+									passes[name] = append(passes[name], id.Name)
+								} else {
+									needs[name] = true
+								}
+							default:
 								needs[name] = true
 							}
 						}
-					case *ast.BinaryExpr:
-						// Asking whether there is an executor at all is fine.
-						for _, pair := range [][2]ast.Expr{{x.X, x.Y}, {x.Y, x.X}} {
-							id, ok := pair[0].(*ast.Ident)
-							other, isIdent := pair[1].(*ast.Ident)
-							if ok && id.Name == param && isIdent && other.Name == "nil" {
-								selected[id] = true
-							}
-						}
-					case *ast.CallExpr:
-						for _, arg := range x.Args {
-							if id, ok := arg.(*ast.Ident); ok && id.Name == param {
-								selected[id] = true
-								switch callee := x.Fun.(type) {
-								case *ast.Ident:
-									passes[name] = append(passes[name], callee.Name)
-								case *ast.IndexExpr: // a generic function
-									if id, ok := callee.X.(*ast.Ident); ok {
-										passes[name] = append(passes[name], id.Name)
-									} else {
-										needs[name] = true
-									}
-								default:
-									needs[name] = true
-								}
-							}
-						}
 					}
-					return true
-				})
-				// Any other mention of the executor (stored, compared, captured)
-				// is taken as needing it.
-				ast.Inspect(fn.Body, func(n ast.Node) bool {
-					if id, ok := n.(*ast.Ident); ok && id.Name == param && !selected[id] {
-						needs[name] = true
-					}
-					return true
-				})
-			}
+				}
+				return true
+			})
+			// Any other mention of the executor (stored, compared, captured)
+			// is taken as needing it.
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				if id, ok := n.(*ast.Ident); ok && id.Name == param && !selected[id] {
+					needs[name] = true
+				}
+				return true
+			})
 		}
 	}
 
