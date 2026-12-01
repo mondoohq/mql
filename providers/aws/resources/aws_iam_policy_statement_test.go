@@ -26,6 +26,16 @@ func setDict(v any) plugin.TValue[any] {
 	return plugin.TValue[any]{Data: v, State: plugin.StateIsSet}
 }
 
+func TestPolicyUnread(t *testing.T) {
+	// Synthetic: the three states a policy field can be in.
+	assert.True(t, policyUnread(&plugin.TValue[any]{State: plugin.StateIsSet | plugin.StateIsNull}),
+		"null without an error is a policy nobody read")
+	assert.False(t, policyUnread(&plugin.TValue[any]{State: plugin.StateIsSet}),
+		"a resource without a policy reads as an empty value")
+	assert.False(t, policyUnread(&plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull, Error: assert.AnError}),
+		"a failed read is an error, not an unread policy")
+}
+
 func TestPolicyStatementHasPublicPrincipal(t *testing.T) {
 	tests := []struct {
 		name       string

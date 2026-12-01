@@ -14308,10 +14308,14 @@ private aws.s3.bucket @defaults("name location public") {
   // Block Public Access setting does not neutralize it. `restrictPublicBuckets`
   // suppresses a public policy and `ignorePublicAcls` suppresses a public ACL;
   // `blockPublicAcls` and `blockPublicPolicy` only reject new public grants and
-  // therefore do not change the answer for grants that already exist. Null when
-  // neither the policy nor the ACL could be read, so an under-scoped token is
-  // distinguishable from a bucket that is verified private. Read the four
-  // `blockPublic*` fields to see the underlying settings.
+  // therefore do not change the answer for grants that already exist. Each
+  // setting counts when it is on for the bucket or for the account
+  // (`aws.s3control.accountBlockPublicAccess`); when the account setting cannot
+  // be read, the bucket's own settings decide. Null when the answer depends on
+  // a policy or ACL that could not be read (one whose suppressing setting is
+  // off), so an under-scoped token is distinguishable from a bucket that is
+  // verified private. Read the four `blockPublic*` fields to see the bucket's
+  // own settings.
   public() bool
   // List of CORS information for the bucket
   cors() []aws.s3.bucket.corsrule

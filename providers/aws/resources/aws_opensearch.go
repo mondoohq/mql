@@ -509,7 +509,7 @@ func (a *mqlAwsOpensearchDomain) isPublic() (bool, error) {
 	if a.cacheVpcId != "" {
 		return esDomainIsPublic(true, false), nil
 	}
-	policyAllowsPublic, err := resourceIsPublic(a.GetPolicyStatements())
+	policyAllowsPublic, err := resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
 	if err != nil {
 		return false, err
 	}
