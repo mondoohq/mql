@@ -181,6 +181,8 @@ func federationIssuerArgs(iss anthropic.BetaFederationIssuer) (map[string]*llx.R
 		"updatedAt":             llx.TimeDataPtr(nullableTime(iss.UpdatedAt)),
 		"archivedAt":            llx.TimeDataPtr(nullableTime(iss.ArchivedAt)),
 		"createdByActorId":      llx.StringData(iss.CreatedByActorID),
+		"updatedByActorId":      llx.StringDataPtr(nullableString(iss.UpdatedByActorID)),
+		"archivedByActorId":     llx.StringDataPtr(nullableString(iss.ArchivedByActorID)),
 	}, nil
 }
 
@@ -290,6 +292,8 @@ func federationRuleArgs(rule anthropic.BetaFederationRule) (map[string]*llx.RawD
 		"updatedAt":              llx.TimeDataPtr(nullableTime(rule.UpdatedAt)),
 		"archivedAt":             llx.TimeDataPtr(nullableTime(rule.ArchivedAt)),
 		"createdByActorId":       llx.StringData(rule.CreatedByActorID),
+		"updatedByActorId":       llx.StringDataPtr(nullableString(rule.UpdatedByActorID)),
+		"archivedByActorId":      llx.StringDataPtr(nullableString(rule.ArchivedByActorID)),
 	}, nil
 }
 

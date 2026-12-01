@@ -71,6 +71,36 @@ func TestAdminWorkspace_UserProfileID(t *testing.T) {
 	assert.Empty(t, unbound.UserProfileID)
 }
 
+// Synthetic: payloads shaped after the SDK's Invite type; no live
+// organization was available.
+//
+// A mistyped tag leaves acceptedAt null and rbacGroups empty on every invite,
+// so an accepted invite reads as never accepted.
+func TestAdminInvite_AcceptanceAndGroups(t *testing.T) {
+	var accepted AdminInvite
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"id": "invite_0001",
+		"type": "invite",
+		"email": "a@example.com",
+		"status": "accepted",
+		"accepted_at": "2026-11-02T09:00:00Z",
+		"rbac_group_ids": ["grp_0001", "grp_0002"]
+	}`), &accepted))
+	assert.Equal(t, "2026-11-02T09:00:00Z", accepted.AcceptedAt)
+	assert.Equal(t, []string{"grp_0001", "grp_0002"}, accepted.RBACGroupIDs)
+
+	var pending AdminInvite
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"id": "invite_0002",
+		"type": "invite",
+		"status": "pending",
+		"accepted_at": null,
+		"rbac_group_ids": []
+	}`), &pending))
+	assert.Empty(t, pending.AcceptedAt)
+	assert.Empty(t, pending.RBACGroupIDs)
+}
+
 func TestAdminRateLimit_LimitValue(t *testing.T) {
 	rl := &AdminRateLimit{
 		Limits: []AdminRateLimiter{

@@ -180,6 +180,10 @@ type AdminInvite struct {
 	Status    string `json:"status"`
 	InvitedAt string `json:"invited_at"`
 	ExpiresAt string `json:"expires_at"`
+	// AcceptedAt is empty while the invite has not been accepted; the API
+	// sends it as null.
+	AcceptedAt   string   `json:"accepted_at"`
+	RBACGroupIDs []string `json:"rbac_group_ids"`
 }
 
 func (c *AdminClient) ListInvites(ctx context.Context) ([]AdminInvite, error) {
