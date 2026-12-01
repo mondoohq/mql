@@ -106,12 +106,14 @@ neon.endpoint.currentState 13.0.0
 neon.endpoint.disabled 13.0.0
 neon.endpoint.host 13.0.0
 neon.endpoint.id 13.0.0
+neon.endpoint.internetReachable 14.0.16
 neon.endpoint.lastActive 13.0.0
 neon.endpoint.passwordlessAccess 13.0.0
 neon.endpoint.poolerEnabled 13.0.0
 neon.endpoint.poolerMode 13.0.0
 neon.endpoint.project 13.0.0
 neon.endpoint.provisioner 13.0.0
+neon.endpoint.publicNetworkAccess 14.0.16
 neon.endpoint.regionId 13.0.0
 neon.endpoint.startedAt 13.0.0
 neon.endpoint.suspendTimeoutSeconds 13.0.0
@@ -189,6 +191,7 @@ neon.project.hipaa 13.0.0
 neon.project.hipaaEnabledAt 13.0.0
 neon.project.historyRetentionSeconds 13.0.0
 neon.project.id 13.0.0
+neon.project.internetReachable 14.0.16
 neon.project.jwksEndpoint 13.0.0
 neon.project.jwksEndpoint.branch 13.0.0
 neon.project.jwksEndpoint.createdAt 13.0.0
@@ -238,6 +241,7 @@ neon.project.pgVersion 13.0.0
 neon.project.platformId 13.0.0
 neon.project.provisioner 13.0.0
 neon.project.proxyHost 13.0.0
+neon.project.publicNetworkAccess 14.0.16
 neon.project.regionId 13.0.0
 neon.project.snapshot 13.1.1
 neon.project.snapshot.createdAt 13.1.1

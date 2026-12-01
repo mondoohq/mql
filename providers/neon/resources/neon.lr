@@ -198,6 +198,21 @@ private neon.project @defaults("name regionId") {
   // When true, the list constrains protected branches and every other branch
   // stays reachable from any address.
   allowedIpsProtectedBranchesOnly bool
+  // Whether the project accepts connections from the public internet
+  //
+  // True unless blockPublicConnections is set, in which case the project
+  // answers only over private connectivity.
+  publicNetworkAccess() bool
+  // Whether any branch of the project accepts connections from the internet
+  //
+  // True when publicNetworkAccess is true and the allowedIps list admits the
+  // internet. An empty list admits every address, which is Neon's default
+  // (https://neon.com/docs/manage/projects#configure-ip-allow). A list also
+  // admits the internet when its entries together cover a large part of the
+  // address space, such as 0.0.0.0/0, ::/0, 0.0.0.0/1 with 128.0.0.0/1, or
+  // 2000::/3. When allowedIpsProtectedBranchesOnly is true, the project is
+  // also reachable if any of its branches is not protected.
+  internetReachable() bool
   // Whether write-ahead logging is set up for logical replication
   //
   // Enabling logical replication lets an outside system subscribe to the
@@ -417,6 +432,22 @@ private neon.endpoint @defaults("id host") {
   disabled bool
   // Whether a client may connect without presenting a password
   passwordlessAccess bool
+  // Whether the endpoint has a public host
+  //
+  // True when the endpoint has a host and its project does not set
+  // blockPublicConnections. Null when the project cannot be read.
+  publicNetworkAccess() bool
+  // Whether the endpoint accepts connections from the internet
+  //
+  // True when publicNetworkAccess is true, the endpoint is not disabled, and
+  // the project's allowedIps list admits the internet for the endpoint's
+  // branch. An empty list admits every address, which is Neon's default
+  // (https://neon.com/docs/manage/projects#configure-ip-allow). A list also
+  // admits the internet when its entries together cover a large part of the
+  // address space, such as 0.0.0.0/0, ::/0, 0.0.0.0/1 with 128.0.0.0/1, or
+  // 2000::/3. When the list applies to protected branches only, an endpoint on
+  // an unprotected branch is reachable from any address.
+  internetReachable() bool
   // Whether connection pooling is enabled
   poolerEnabled bool
   // Pooling mode, for example transaction
