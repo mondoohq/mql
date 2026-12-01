@@ -6,7 +6,7 @@ package resources
 import (
 	"context"
 
-	"github.com/auth0/go-auth0/management"
+	"github.com/auth0/go-auth0/v3/management"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
@@ -20,46 +20,35 @@ type mqlAuth0ClientGrantInternal struct {
 
 // clientGrants lists every machine-to-machine client grant in the tenant.
 func (a *mqlAuth0) clientGrants() ([]any, error) {
-	conn := a.conn()
-	client := conn.Client()
+	ctx := context.Background()
+	page, err := a.conn().Client().ClientGrants.List(ctx, &management.ListClientGrantsRequestParameters{})
+	list, err := collectPages(ctx, page, err)
+	if err != nil {
+		return nil, classifyAuth0Error(err, "read:client_grants")
+	}
 
-	var all []any
-	page := 0
-	for {
-		list, err := client.ClientGrant.List(context.Background(),
-			management.Page(page),
-			management.PerPage(50),
-			management.IncludeTotals(true),
-		)
+	all := make([]any, 0, len(list))
+	for _, g := range list {
+		r, err := newMqlAuth0ClientGrant(a.MqlRuntime, g)
 		if err != nil {
 			return nil, err
 		}
-		for _, g := range list.ClientGrants {
-			r, err := newMqlAuth0ClientGrant(a.MqlRuntime, g)
-			if err != nil {
-				return nil, err
-			}
-			all = append(all, r)
-		}
-		if !list.HasNext() {
-			break
-		}
-		page++
+		all = append(all, r)
 	}
 	return all, nil
 }
 
 // newMqlAuth0ClientGrant maps a single SDK client grant to its MQL resource,
 // caching the client ID for the typed client accessor.
-func newMqlAuth0ClientGrant(runtime *plugin.Runtime, g *management.ClientGrant) (plugin.Resource, error) {
+func newMqlAuth0ClientGrant(runtime *plugin.Runtime, g *management.ClientGrantResponseContent) (plugin.Resource, error) {
 	r, err := CreateResource(runtime, "auth0.clientGrant", map[string]*llx.RawData{
 		"id":                   llx.StringDataPtr(g.ID),
 		"audience":             llx.StringDataPtr(g.Audience),
 		"scopes":               llx.ArrayData(strList(g.Scope), types.String),
 		"allowAllScopes":       llx.BoolDataPtr(g.AllowAllScopes),
 		"allowAnyOrganization": llx.BoolDataPtr(g.AllowAnyOrganization),
-		"organizationUsage":    llx.StringDataPtr(g.OrganizationUsage),
-		"subjectType":          llx.StringDataPtr(g.SubjectType),
+		"organizationUsage":    llx.StringDataPtr(enumPtr(g.OrganizationUsage)),
+		"subjectType":          llx.StringDataPtr(enumPtr(g.SubjectType)),
 	})
 	if err != nil {
 		return nil, err

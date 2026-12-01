@@ -6,7 +6,7 @@ package resources
 import (
 	"context"
 
-	"github.com/auth0/go-auth0/management"
+	"github.com/auth0/go-auth0/v3/management"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -16,31 +16,20 @@ import (
 
 // organizations lists every B2B organization defined in the tenant.
 func (a *mqlAuth0) organizations() ([]any, error) {
-	conn := a.conn()
-	client := conn.Client()
+	ctx := context.Background()
+	page, err := a.conn().Client().Organizations.List(ctx, &management.ListOrganizationsRequestParameters{})
+	list, err := collectPages(ctx, page, err)
+	if err != nil {
+		return nil, classifyAuth0Error(err, "read:organizations")
+	}
 
-	var all []any
-	page := 0
-	for {
-		list, err := client.Organization.List(context.Background(),
-			management.Page(page),
-			management.PerPage(50),
-			management.IncludeTotals(true),
-		)
+	all := make([]any, 0, len(list))
+	for _, o := range list {
+		r, err := newMqlAuth0Organization(a.MqlRuntime, o)
 		if err != nil {
 			return nil, err
 		}
-		for _, o := range list.Organizations {
-			r, err := newMqlAuth0Organization(a.MqlRuntime, o)
-			if err != nil {
-				return nil, err
-			}
-			all = append(all, r)
-		}
-		if !list.HasNext() {
-			break
-		}
-		page++
+		all = append(all, r)
 	}
 	return all, nil
 }
@@ -52,19 +41,12 @@ func newMqlAuth0Organization(runtime *plugin.Runtime, o *management.Organization
 		logoURL = o.Branding.LogoURL
 	}
 
-	metadata := map[string]any{}
-	if o.Metadata != nil {
-		for k, v := range *o.Metadata {
-			metadata[k] = v
-		}
-	}
-
 	r, err := CreateResource(runtime, "auth0.organization", map[string]*llx.RawData{
 		"id":              llx.StringDataPtr(o.ID),
 		"name":            llx.StringDataPtr(o.Name),
 		"displayName":     llx.StringDataPtr(o.DisplayName),
 		"brandingLogoUrl": llx.StringDataPtr(logoURL),
-		"metadata":        llx.MapData(metadata, types.String),
+		"metadata":        llx.MapData(organizationMetadata(o.Metadata), types.String),
 	})
 	if err != nil {
 		return nil, err
@@ -72,39 +54,50 @@ func newMqlAuth0Organization(runtime *plugin.Runtime, o *management.Organization
 	return r, nil
 }
 
+// organizationMetadata flattens the organization's metadata into a string map,
+// leaving out keys whose value is null.
+func organizationMetadata(m *management.OrganizationMetadata) map[string]any {
+	res := map[string]any{}
+	if m == nil {
+		return res
+	}
+	for k, v := range *m {
+		if v == nil {
+			continue
+		}
+		res[k] = *v
+	}
+	return res
+}
+
 // connections resolves the identity connections enabled for this organization
 // into typed auth0.connection references.
 func (o *mqlAuth0Organization) connections() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.Auth0Connection)
-	client := conn.Client()
+	ctx := context.Background()
 
-	var result []any
-	page := 0
-	for {
-		list, err := client.Organization.Connections(context.Background(), o.Id.Data,
-			management.Page(page),
-			management.PerPage(50),
-			management.IncludeTotals(true),
-		)
+	// EnabledConnections reads /organizations/{id}/enabled_connections. The
+	// Connections sub-client reads /organizations/{id}/connections, a different
+	// endpoint.
+	page, err := conn.Client().Organizations.EnabledConnections.List(ctx, o.Id.Data,
+		&management.ListOrganizationConnectionsRequestParameters{})
+	list, err := collectPages(ctx, page, err)
+	if err != nil {
+		return nil, classifyAuth0Error(err, "read:organization_connections")
+	}
+
+	result := []any{}
+	for _, oc := range list {
+		if oc == nil || oc.ConnectionID == nil {
+			continue
+		}
+		r, err := NewResource(o.MqlRuntime, "auth0.connection",
+			map[string]*llx.RawData{"id": llx.StringData(*oc.ConnectionID)})
 		if err != nil {
-			return nil, err
+			log.Debug().Err(err).Str("connection", *oc.ConnectionID).Msg("auth0> unable to resolve organization connection")
+			continue
 		}
-		for _, oc := range list.OrganizationConnections {
-			if oc.ConnectionID == nil {
-				continue
-			}
-			r, err := NewResource(o.MqlRuntime, "auth0.connection",
-				map[string]*llx.RawData{"id": llx.StringData(*oc.ConnectionID)})
-			if err != nil {
-				log.Debug().Err(err).Str("connection", *oc.ConnectionID).Msg("auth0> unable to resolve organization connection")
-				continue
-			}
-			result = append(result, r)
-		}
-		if !list.HasNext() {
-			break
-		}
-		page++
+		result = append(result, r)
 	}
 	return result, nil
 }
@@ -113,35 +106,27 @@ func (o *mqlAuth0Organization) connections() ([]any, error) {
 // auth0.user references.
 func (o *mqlAuth0Organization) members() ([]any, error) {
 	conn := o.MqlRuntime.Connection.(*connection.Auth0Connection)
-	client := conn.Client()
+	ctx := context.Background()
 
-	var result []any
-	page := 0
-	for {
-		list, err := client.Organization.Members(context.Background(), o.Id.Data,
-			management.Page(page),
-			management.PerPage(50),
-			management.IncludeTotals(true),
-		)
+	page, err := conn.Client().Organizations.Members.List(ctx, o.Id.Data,
+		&management.ListOrganizationMembersRequestParameters{})
+	list, err := collectPages(ctx, page, err)
+	if err != nil {
+		return nil, classifyAuth0Error(err, "read:organization_members")
+	}
+
+	result := []any{}
+	for _, m := range list {
+		if m == nil || m.UserID == nil {
+			continue
+		}
+		r, err := NewResource(o.MqlRuntime, "auth0.user",
+			map[string]*llx.RawData{"id": llx.StringData(*m.UserID)})
 		if err != nil {
-			return nil, err
+			log.Debug().Err(err).Str("user", *m.UserID).Msg("auth0> unable to resolve organization member")
+			continue
 		}
-		for _, m := range list.Members {
-			if m.UserID == nil {
-				continue
-			}
-			r, err := NewResource(o.MqlRuntime, "auth0.user",
-				map[string]*llx.RawData{"id": llx.StringData(*m.UserID)})
-			if err != nil {
-				log.Debug().Err(err).Str("user", *m.UserID).Msg("auth0> unable to resolve organization member")
-				continue
-			}
-			result = append(result, r)
-		}
-		if !list.HasNext() {
-			break
-		}
-		page++
+		result = append(result, r)
 	}
 	return result, nil
 }

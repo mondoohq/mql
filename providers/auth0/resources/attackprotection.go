@@ -22,20 +22,20 @@ func initAuth0AttackProtection(runtime *plugin.Runtime, args map[string]*llx.Raw
 	}
 
 	conn := runtime.Connection.(*connection.Auth0Connection)
-	client := conn.Client()
+	ap := conn.Client().AttackProtection
 	ctx := context.Background()
 
-	bruteForce, err := client.AttackProtection.GetBruteForceProtection(ctx)
+	bruteForce, err := ap.BruteForceProtection.Get(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, classifyAuth0Error(err, "read:attack_protection")
 	}
-	suspicious, err := client.AttackProtection.GetSuspiciousIPThrottling(ctx)
+	suspicious, err := ap.SuspiciousIPThrottling.Get(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, classifyAuth0Error(err, "read:attack_protection")
 	}
-	breached, err := client.AttackProtection.GetBreachedPasswordDetection(ctx)
+	breached, err := ap.BreachedPasswordDetection.Get(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, classifyAuth0Error(err, "read:attack_protection")
 	}
 
 	var preLoginMaxAttempts, preRegistrationMaxAttempts *int
@@ -47,18 +47,22 @@ func initAuth0AttackProtection(runtime *plugin.Runtime, args map[string]*llx.Raw
 			preRegistrationMaxAttempts = suspicious.Stage.PreUserRegistration.MaxAttempts
 		}
 	}
+	var suspiciousAllowlist []string
+	if suspicious.Allowlist != nil {
+		suspiciousAllowlist = *suspicious.Allowlist
+	}
 
 	args["__id"] = llx.StringData(conn.Domain())
 	args["bruteForceEnabled"] = llx.BoolDataPtr(bruteForce.Enabled)
-	args["bruteForceMode"] = llx.StringDataPtr(bruteForce.Mode)
+	args["bruteForceMode"] = llx.StringDataPtr(enumPtr(bruteForce.Mode))
 	args["bruteForceMaxAttempts"] = llx.IntDataPtr(bruteForce.MaxAttempts)
-	args["bruteForceAllowlist"] = llx.ArrayData(strList(bruteForce.AllowList), types.String)
+	args["bruteForceAllowlist"] = llx.ArrayData(strList(bruteForce.Allowlist), types.String)
 	args["suspiciousIpThrottlingEnabled"] = llx.BoolDataPtr(suspicious.Enabled)
-	args["suspiciousIpThrottlingAllowlist"] = llx.ArrayData(strList(suspicious.AllowList), types.String)
+	args["suspiciousIpThrottlingAllowlist"] = llx.ArrayData(strList(suspiciousAllowlist), types.String)
 	args["suspiciousIpThrottlingPreLoginMaxAttempts"] = llx.IntDataPtr(preLoginMaxAttempts)
 	args["suspiciousIpThrottlingPreRegistrationMaxAttempts"] = llx.IntDataPtr(preRegistrationMaxAttempts)
 	args["breachedPasswordDetectionEnabled"] = llx.BoolDataPtr(breached.Enabled)
-	args["breachedPasswordDetectionMethod"] = llx.StringDataPtr(breached.Method)
+	args["breachedPasswordDetectionMethod"] = llx.StringDataPtr(enumPtr(breached.Method))
 	args["breachedPasswordDetectionShields"] = llx.ArrayData(strList(breached.Shields), types.String)
 	args["breachedPasswordDetectionAdminNotificationFrequency"] = llx.ArrayData(strList(breached.AdminNotificationFrequency), types.String)
 	return args, nil, nil
