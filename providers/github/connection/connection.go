@@ -280,7 +280,13 @@ func newGithubAppClient(opts githubConnectionOptions, clientOpts ...github.Clien
 	}
 
 	clientOpts = append(clientOpts, github.WithHTTPClient(newGithubRetryableClient(&http.Client{Transport: itr})))
-	return github.NewClient(clientOpts...)
+	client, err := github.NewClient(clientOpts...)
+	if err != nil {
+		return nil, err
+	}
+	// The installation token comes from the same API host as every other call.
+	itr.BaseURL = client.BaseURL()
+	return client, nil
 }
 
 func newGithubTokenClient(opts githubConnectionOptions, clientOpts ...github.ClientOptionsFunc) (*github.Client, error) {
