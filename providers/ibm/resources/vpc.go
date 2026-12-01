@@ -1107,6 +1107,7 @@ func (r *mqlIbm) vpcLoadBalancers() ([]any, error) {
 			"region":                llx.StringData(it.region),
 			"hostname":              strData(lb.Hostname),
 			"isPublic":              llx.BoolDataPtr(lb.IsPublic),
+			"publicNetworkAccess":   llx.BoolDataPtr(lb.IsPublic),
 			"isPrivatePath":         llx.BoolDataPtr(lb.IsPrivatePath),
 			"profile":               llx.NilData,
 			"operatingStatus":       strData(lb.OperatingStatus),

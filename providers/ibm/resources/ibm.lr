@@ -778,7 +778,7 @@ private ibm.vpc.publicGateway @defaults("name zone address") {
 //
 // An application or network load balancer, public or private, with its
 // security groups, subnets, and data path logging.
-private ibm.vpc.loadBalancer @defaults("name region isPublic") {
+private ibm.vpc.loadBalancer @defaults("name region publicNetworkAccess") {
   // Load balancer ID
   id string
   // Load balancer CRN
@@ -789,8 +789,18 @@ private ibm.vpc.loadBalancer @defaults("name region isPublic") {
   region string
   // Fully qualified domain name
   hostname string
-  // Whether the load balancer is reachable from the internet
-  isPublic bool
+  // Whether the load balancer is public
+  //
+  // Deprecated in favor of publicNetworkAccess, which returns the same value.
+  // It reports that the load balancer has public addresses, not that its
+  // security groups admit the internet.
+  isPublic @maturity("deprecated") @replaced_by("ibm.vpc.loadBalancer.publicNetworkAccess") bool
+  // Whether the load balancer has public addresses
+  //
+  // True for a public load balancer, which is assigned the addresses in
+  // publicIps. Security group rules are not considered, so a true value does
+  // not mean the internet can reach the load balancer.
+  publicNetworkAccess bool
   // Whether the load balancer is a private path load balancer
   isPrivatePath bool
   // Profile name, for example dynamic or network-fixed
@@ -1571,7 +1581,7 @@ private ibm.database @defaults("name type version region") {
   state string
   // Database version, for example 16
   version() string
-  // Whether the deployment is reachable through public endpoints
+  // Whether the deployment has public endpoints enabled
   publicEndpointEnabled() bool
   // Whether the deployment is reachable through private endpoints
   privateEndpointEnabled() bool
@@ -1625,7 +1635,7 @@ private ibm.kubernetes.cluster @defaults("name region state") {
   createdAt time
   // Cluster CRN
   crn() string
-  // Whether the master is reachable through the public service endpoint
+  // Whether the master's public service endpoint is enabled
   publicServiceEndpointEnabled() bool
   // Whether the master is reachable through the private service endpoint
   privateServiceEndpointEnabled() bool
