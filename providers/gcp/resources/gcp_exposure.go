@@ -295,28 +295,61 @@ func fallbackChainParts(runtime *plugin.Runtime, networkUrl, region string, t fw
 			ranked = append(ranked, rp)
 			continue
 		}
-		// rules() maps cacheRules in order, skipping nil entries.
-		i := 0
-		for _, r := range policy.cacheRules {
-			if r == nil {
-				continue
-			}
-			if i >= len(rules.Data) {
-				break
-			}
-			res := rules.Data[i]
-			i++
-			er, ok := policyEvalRule(r, t, true, len(origins))
-			if !ok {
-				continue
-			}
-			origins = append(origins, fwRuleOrigin{resource: res})
-			rp.policy.rules = append(rp.policy.rules, er)
+		evalRules, ruleOrigins, ok := pairPolicyRules(policy.cacheRules, rules.Data, t, len(origins))
+		if !ok {
+			// The rule resources do not line up with the rules they were
+			// built from, so no rule can be tied to its origin. The policy's
+			// contents are unknown rather than guessed.
+			log.Debug().Str("project", networkProject).Msg("firewall policy rules do not match their resources, treating the policy as unknown")
+			rp.policy = unknownFirewallPolicy()
+			ranked = append(ranked, rp)
+			continue
 		}
+		origins = append(origins, ruleOrigins...)
+		rp.policy.rules = evalRules
 		ranked = append(ranked, rp)
 	}
 	parts.network = sortRankedPolicies(ranked)
 	return parts, origins, nil
+}
+
+// pairPolicyRules ties a firewall policy's API rules to the rule resources
+// rules() built from them, which map the non-nil API rules in order. It
+// returns the rules that apply to the target, with refs starting at base, and
+// false when the two lists differ in length: the position of a rule then says
+// nothing about which resource it is.
+func pairPolicyRules(apiRules []*compute.FirewallPolicyRule, resources []any, t fwTarget, base int) ([]fwEvalRule, []fwRuleOrigin, bool) {
+	nonNil := make([]*compute.FirewallPolicyRule, 0, len(apiRules))
+	for _, r := range apiRules {
+		if r != nil {
+			nonNil = append(nonNil, r)
+		}
+	}
+	if len(nonNil) != len(resources) {
+		return nil, nil, false
+	}
+	var evalRules []fwEvalRule
+	var origins []fwRuleOrigin
+	for i, r := range nonNil {
+		er, ok := policyEvalRule(r, t, true, base+len(origins))
+		if !ok {
+			continue
+		}
+		origins = append(origins, fwRuleOrigin{resource: resources[i]})
+		evalRules = append(evalRules, er)
+	}
+	return evalRules, origins, true
+}
+
+// firewallProject returns the project that owns a VPC firewall rule, read
+// from its network URL. When the URL cannot be parsed it falls back to the
+// instance's project, so the firewall resource never carries an empty
+// projectId.
+func firewallProject(networkUrl, instanceProject string) string {
+	if project, _, ok := parseNetworkURL(networkUrl); ok && project != "" {
+		return project
+	}
+	return instanceProject
 }
 
 // fallbackVpcRules reads the VPC firewall rules of the service's project that
@@ -590,8 +623,7 @@ func (g *mqlGcpProjectComputeServiceInstance) exposure() (*mqlGcpProjectComputeS
 					openPolicyRules = append(openPolicyRules, o.resource)
 				}
 			case o.firewall != nil:
-				fwProject, _, _ := parseNetworkURL(o.firewall.Network)
-				fw, err := newMqlComputeFirewall(g.MqlRuntime, fwProject, o.firewall)
+				fw, err := newMqlComputeFirewall(g.MqlRuntime, firewallProject(o.firewall.Network, projectId.Data), o.firewall)
 				if err != nil {
 					return nil, err
 				}

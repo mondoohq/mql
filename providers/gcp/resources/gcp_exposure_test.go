@@ -3,7 +3,11 @@
 
 package resources
 
-import "testing"
+import (
+	"testing"
+
+	"google.golang.org/api/compute/v1"
+)
 
 func TestGkeControlPlaneInternetReachable(t *testing.T) {
 	tests := []struct {
@@ -193,4 +197,85 @@ func TestFirewallProtocolCovers(t *testing.T) {
 			t.Errorf("firewallProtocolCovers(%q, %q) = %v, want %v", c.outer, c.inner, got, c.want)
 		}
 	}
+}
+
+func TestFirewallProject(t *testing.T) {
+	// Synthetic: URL shapes the compute API returns, and the unparseable case
+	// the fallback is for.
+	cases := []struct {
+		name, networkUrl, want string
+	}{
+		{"host project from the network URL", "https://www.googleapis.com/compute/v1/projects/host/global/networks/shared", "host"},
+		{"compute.googleapis.com form", "https://compute.googleapis.com/compute/v1/projects/host/global/networks/shared", "host"},
+		{"empty URL falls back to the instance project", "", "svc"},
+		{"unparseable URL falls back to the instance project", "projects//networks", "svc"},
+		{"empty project segment falls back", "https://www.googleapis.com/compute/v1/projects//global/networks/shared", "svc"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := firewallProject(c.networkUrl, "svc"); got != c.want {
+				t.Errorf("firewallProject(%q) = %q, want %q", c.networkUrl, got, c.want)
+			}
+		})
+	}
+}
+
+func TestPairPolicyRules(t *testing.T) {
+	// Synthetic: policy rules as compute returns them.
+	openSSH := func(priority int64) *compute.FirewallPolicyRule {
+		return &compute.FirewallPolicyRule{
+			Priority:  priority,
+			Action:    "allow",
+			Direction: "INGRESS",
+			Match: &compute.FirewallPolicyRuleMatcher{
+				SrcIpRanges:   []string{"0.0.0.0/0"},
+				Layer4Configs: []*compute.FirewallPolicyRuleMatcherLayer4Config{{IpProtocol: "tcp", Ports: []string{"22"}}},
+			},
+		}
+	}
+	egress := &compute.FirewallPolicyRule{Priority: 10, Action: "allow", Direction: "EGRESS"}
+	resA, resB, resC := "rule-a", "rule-b", "rule-c"
+
+	t.Run("rules pair with resources by position, skipping nil rules", func(t *testing.T) {
+		api := []*compute.FirewallPolicyRule{openSSH(100), nil, egress, openSSH(200)}
+		rules, origins, ok := pairPolicyRules(api, []any{resA, resB, resC}, testTarget, 5)
+		if !ok {
+			t.Fatal("pairPolicyRules reported a mismatch for matching lists")
+		}
+		if len(rules) != 2 || len(origins) != 2 {
+			t.Fatalf("got %d rules and %d origins, want 2 and 2", len(rules), len(origins))
+		}
+		if origins[0].resource != resA || origins[1].resource != resC {
+			t.Errorf("origins = %v, want [rule-a rule-c]", origins)
+		}
+		if rules[0].ref != 5 || rules[1].ref != 6 {
+			t.Errorf("refs = %d, %d, want 5, 6", rules[0].ref, rules[1].ref)
+		}
+	})
+
+	t.Run("a count mismatch pairs nothing", func(t *testing.T) {
+		api := []*compute.FirewallPolicyRule{openSSH(100), openSSH(200)}
+		rules, origins, ok := pairPolicyRules(api, []any{resA}, testTarget, 0)
+		if ok || rules != nil || origins != nil {
+			t.Fatalf("pairPolicyRules = (%v, %v, %v), want a mismatch", rules, origins, ok)
+		}
+	})
+
+	t.Run("a mismatched policy leaves a verdict it decides unknown, never false", func(t *testing.T) {
+		// What fallbackChainParts builds on a mismatch: the policy becomes
+		// unknown. Behind a VPC firewall with no rules, that policy alone
+		// decides.
+		parts := fwChainParts{
+			vpc:              policy(),
+			network:          []fwEvalPolicy{unknownFirewallPolicy()},
+			enforcementOrder: "AFTER_CLASSIC_FIREWALL",
+		}
+		res := evaluateNicFirewalls(parts, true, false)
+		if res.reachable.known {
+			t.Errorf("reachable = %+v, want unknown", res.reachable)
+		}
+		if res.allowsIngress.known {
+			t.Errorf("allowsIngress = %+v, want unknown", res.allowsIngress)
+		}
+	})
 }

@@ -1568,8 +1568,17 @@ func (g *mqlGcpProjectComputeServiceFirewall) id() (string, error) {
 	if g.Id.Error != nil {
 		return "", g.Id.Error
 	}
-	id := g.Id.Data
-	return "gcloud.compute.firewall/" + id, nil
+	if g.ProjectId.Error != nil {
+		return "", g.ProjectId.Error
+	}
+	return firewallResourceId(g.ProjectId.Data, g.Id.Data), nil
+}
+
+// firewallResourceId is the cache key of a VPC firewall rule. It carries the
+// project so firewalls read from different projects (a Shared VPC host and its
+// service projects) never share a key.
+func firewallResourceId(projectId, id string) string {
+	return "gcloud.compute.firewall/" + projectId + "/" + id
 }
 
 func initGcpProjectComputeServiceFirewall(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
