@@ -135,12 +135,9 @@ func NewGithubConnection(id uint32, asset *inventory.Asset) (*GithubConnection, 
 		}
 		host = enterpriseHost(parsedUrl)
 
-		apiUrl := connectionOpts.EnterpriseURL
-		if host != "" {
-			// GHE.com serves its API on its own api. host, with no /api/v3/ path.
-			apiUrl = "https://api." + host + "/"
-		}
-		clientOpts = append(clientOpts, github.WithEnterpriseURLs(apiUrl, apiUrl))
+		baseUrl := parsedUrl.JoinPath("api/v3/")
+		uploadUrl := parsedUrl.JoinPath("api/uploads/")
+		clientOpts = append(clientOpts, github.WithEnterpriseURLs(baseUrl.String(), uploadUrl.String()))
 	}
 
 	var client *github.Client

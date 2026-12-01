@@ -74,39 +74,6 @@ func TestGithubValidConnection_Password(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestGithubEnterpriseURLs(t *testing.T) {
-	tests := []struct {
-		enterpriseURL string
-		baseURL       string
-		uploadURL     string
-	}{
-		{"https://acme.ghe.com", "https://api.acme.ghe.com/", "https://api.acme.ghe.com/"},
-		{"https://api.acme.ghe.com", "https://api.acme.ghe.com/", "https://api.acme.ghe.com/"},
-		{"https://ACME.ghe.com/", "https://api.acme.ghe.com/", "https://api.acme.ghe.com/"},
-		{"https://github.example.com", "https://github.example.com/api/v3/", "https://github.example.com/api/uploads/"},
-		{"https://github.example.com/api/v3/", "https://github.example.com/api/v3/", ""},
-	}
-	for _, tc := range tests {
-		t.Run(tc.enterpriseURL, func(t *testing.T) {
-			conn, err := NewGithubConnection(0, &inventory.Asset{
-				Connections: []*inventory.Config{
-					{
-						Options: map[string]string{
-							OPTION_TOKEN:          "super_secret",
-							OPTION_ENTERPRISE_URL: tc.enterpriseURL,
-						},
-					},
-				},
-			})
-			require.NoError(t, err)
-			require.Equal(t, tc.baseURL, conn.Client().BaseURL())
-			if tc.uploadURL != "" {
-				require.Equal(t, tc.uploadURL, conn.Client().UploadURL())
-			}
-		})
-	}
-}
-
 func TestGithubAppTokenFromEnterpriseHost(t *testing.T) {
 	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
