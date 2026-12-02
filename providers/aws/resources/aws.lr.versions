@@ -9605,6 +9605,7 @@ aws.rds.dbcluster.id 11.15.2
 aws.rds.dbcluster.kmsKey 11.15.2
 aws.rds.dbcluster.latestRestorableTime 11.15.2
 aws.rds.dbcluster.managedBy 13.39.2
+aws.rds.dbcluster.masterCredentialsSecret 14.18.1
 aws.rds.dbcluster.masterUserSecret 11.16.1
 aws.rds.dbcluster.masterUsername 11.15.2
 aws.rds.dbcluster.members 11.15.2
@@ -9682,6 +9683,7 @@ aws.rds.dbinstance.kmsKey 11.15.2
 aws.rds.dbinstance.latestRestorableTime 11.15.2
 aws.rds.dbinstance.licenseModel 11.15.2
 aws.rds.dbinstance.managedBy 13.39.2
+aws.rds.dbinstance.masterCredentialsSecret 14.18.1
 aws.rds.dbinstance.masterUserSecret 11.16.1
 aws.rds.dbinstance.masterUsername 11.15.2
 aws.rds.dbinstance.maxAllocatedStorage 11.15.2

@@ -1343,6 +1343,44 @@ func masterUserSecretToDict(secret *rds_types.MasterUserSecret) any {
 	return result
 }
 
+// masterUserSecretArn returns the ARN of the Secrets Manager secret that RDS
+// manages for the master user, read from the masterUserSecret dict.
+func masterUserSecretArn(secret any) string {
+	m, ok := secret.(map[string]any)
+	if !ok {
+		return ""
+	}
+	arn, _ := m["secretArn"].(string)
+	return arn
+}
+
+func newMasterCredentialsSecret(runtime *plugin.Runtime, arn string) (*mqlAwsSecretsmanagerSecret, error) {
+	res, err := NewResource(runtime, ResourceAwsSecretsmanagerSecret,
+		map[string]*llx.RawData{"arn": llx.StringData(arn)})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsSecretsmanagerSecret), nil
+}
+
+func (a *mqlAwsRdsDbinstance) masterCredentialsSecret() (*mqlAwsSecretsmanagerSecret, error) {
+	arn := masterUserSecretArn(a.MasterUserSecret.Data)
+	if arn == "" {
+		a.MasterCredentialsSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newMasterCredentialsSecret(a.MqlRuntime, arn)
+}
+
+func (a *mqlAwsRdsDbcluster) masterCredentialsSecret() (*mqlAwsSecretsmanagerSecret, error) {
+	arn := masterUserSecretArn(a.MasterUserSecret.Data)
+	if arn == "" {
+		a.MasterCredentialsSecret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return newMasterCredentialsSecret(a.MqlRuntime, arn)
+}
+
 func rdsTagsToMap(tags []rds_types.Tag) map[string]any {
 	return tagsToMap(tags, func(t rds_types.Tag) *string { return t.Key }, func(t rds_types.Tag) *string { return t.Value })
 }

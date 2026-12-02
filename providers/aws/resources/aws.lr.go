@@ -21118,6 +21118,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.rds.dbcluster.masterUserSecret": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbcluster).GetMasterUserSecret()).ToDataRes(types.Dict)
 	},
+	"aws.rds.dbcluster.masterCredentialsSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsDbcluster).GetMasterCredentialsSecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
+	},
 	"aws.rds.dbcluster.copyTagsToSnapshot": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbcluster).GetCopyTagsToSnapshot()).ToDataRes(types.Bool)
 	},
@@ -21477,6 +21480,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.rds.dbinstance.masterUserSecret": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbinstance).GetMasterUserSecret()).ToDataRes(types.Dict)
+	},
+	"aws.rds.dbinstance.masterCredentialsSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsDbinstance).GetMasterCredentialsSecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
 	},
 	"aws.rds.dbinstance.customerOwnedIpEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbinstance).GetCustomerOwnedIpEnabled()).ToDataRes(types.Bool)
@@ -65315,6 +65321,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsRdsDbcluster).MasterUserSecret, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"aws.rds.dbcluster.masterCredentialsSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsDbcluster).MasterCredentialsSecret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
+		return
+	},
 	"aws.rds.dbcluster.copyTagsToSnapshot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRdsDbcluster).CopyTagsToSnapshot, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -65801,6 +65811,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.rds.dbinstance.masterUserSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRdsDbinstance).MasterUserSecret, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"aws.rds.dbinstance.masterCredentialsSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsDbinstance).MasterCredentialsSecret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
 		return
 	},
 	"aws.rds.dbinstance.customerOwnedIpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -156829,6 +156843,7 @@ type mqlAwsRdsDbcluster struct {
 	EarliestRestorableTime             plugin.TValue[*time.Time]
 	ActivityStreamKmsKey               plugin.TValue[*mqlAwsKmsKey]
 	MasterUserSecret                   plugin.TValue[any]
+	MasterCredentialsSecret            plugin.TValue[*mqlAwsSecretsmanagerSecret]
 	CopyTagsToSnapshot                 plugin.TValue[bool]
 	DatabaseName                       plugin.TValue[string]
 	DbClusterParameterGroup            plugin.TValue[*mqlAwsRdsClusterParameterGroup]
@@ -157231,6 +157246,22 @@ func (c *mqlAwsRdsDbcluster) GetActivityStreamKmsKey() *plugin.TValue[*mqlAwsKms
 
 func (c *mqlAwsRdsDbcluster) GetMasterUserSecret() *plugin.TValue[any] {
 	return &c.MasterUserSecret
+}
+
+func (c *mqlAwsRdsDbcluster) GetMasterCredentialsSecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.MasterCredentialsSecret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rds.dbcluster", c.__id, "masterCredentialsSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.masterCredentialsSecret()
+	})
 }
 
 func (c *mqlAwsRdsDbcluster) GetCopyTagsToSnapshot() *plugin.TValue[bool] {
@@ -157651,6 +157682,7 @@ type mqlAwsRdsDbinstance struct {
 	StorageThroughput                  plugin.TValue[int64]
 	ActivityStreamKmsKey               plugin.TValue[*mqlAwsKmsKey]
 	MasterUserSecret                   plugin.TValue[any]
+	MasterCredentialsSecret            plugin.TValue[*mqlAwsSecretsmanagerSecret]
 	CustomerOwnedIpEnabled             plugin.TValue[bool]
 	AssociatedRoles                    plugin.TValue[[]any]
 	DbSubnetGroup                      plugin.TValue[any]
@@ -158236,6 +158268,22 @@ func (c *mqlAwsRdsDbinstance) GetActivityStreamKmsKey() *plugin.TValue[*mqlAwsKm
 
 func (c *mqlAwsRdsDbinstance) GetMasterUserSecret() *plugin.TValue[any] {
 	return &c.MasterUserSecret
+}
+
+func (c *mqlAwsRdsDbinstance) GetMasterCredentialsSecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.MasterCredentialsSecret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rds.dbinstance", c.__id, "masterCredentialsSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.masterCredentialsSecret()
+	})
 }
 
 func (c *mqlAwsRdsDbinstance) GetCustomerOwnedIpEnabled() *plugin.TValue[bool] {

@@ -16369,6 +16369,12 @@ aws.rds.dbcluster @defaults("id region engine engineVersion") {
   //
   // Contains secretArn, kmsKeyId, and secretStatus.
   masterUserSecret dict
+  // Secrets Manager secret that holds the master user credentials
+  //
+  // Null when RDS does not manage the master password in Secrets Manager.
+  // The secret's `rotationEnabled` and `rotationRules` show whether and how
+  // often the password rotates.
+  masterCredentialsSecret() aws.secretsmanager.secret
   // Whether tags are automatically copied to snapshots of the DB cluster
   copyTagsToSnapshot bool
   // Initial database name created on the DB cluster, if any
@@ -16673,6 +16679,12 @@ aws.rds.dbinstance @defaults("id region engine engineVersion") {
   //
   // Contains secretArn, kmsKeyId, and secretStatus.
   masterUserSecret dict
+  // Secrets Manager secret that holds the master user credentials
+  //
+  // Null when RDS does not manage the master password in Secrets Manager.
+  // The secret's `rotationEnabled` and `rotationRules` show whether and how
+  // often the password rotates.
+  masterCredentialsSecret() aws.secretsmanager.secret
   // Whether the DB instance uses a customer-owned IP address (CoIP) for Outpost deployments
   customerOwnedIpEnabled bool
   // IAM roles attached to the DB instance for accessing other AWS services (S3 import, Lambda, etc.)
