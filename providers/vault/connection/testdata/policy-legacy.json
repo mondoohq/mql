@@ -1,0 +1,1 @@
+{"request_id":"80dca7f9-8b0c-bc43-6f91-e6ed06abe4e5","lease_id":"","renewable":false,"lease_duration":0,"data":{"name":"legacy","policy":"path \"secret/*\" {\n  policy = \"write\"\n}\npath \"auth/token/create\" {\n  policy = \"sudo\"\n}\npath \"sys/raw/*\" {\n  policy = \"deny\"\n}\n"},"wrap_info":null,"warnings":null,"auth":null,"mount_type":"system"}

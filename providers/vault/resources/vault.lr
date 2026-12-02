@@ -385,12 +385,41 @@ vault.auditDevice @defaults("path type") {
 // Vault ACL policy
 //
 // A named policy that grants capabilities on paths. `rules` is the policy
-// text. The policies root and default exist on every server.
+// text, `paths` its path blocks with the capabilities each grants. The
+// policies root and default exist on every server.
 vault.policy @defaults("name") {
   // Name of the policy
   name string
   // Text of the policy in HCL or JSON
   rules() string
+  // Path blocks of the policy, in the order they are written
+  paths() []vault.policy.path
+}
+
+// Path block of a Vault ACL policy
+private vault.policy.path @defaults("path capabilities") {
+  // Path the block applies to
+  //
+  // A `*` at the end matches any suffix, and `+` matches one path segment.
+  path string
+  // Capabilities the block grants, or deny
+  //
+  // One or more of create, read, update, patch, delete, list, sudo, deny and
+  // subscribe. A block written in the legacy form `policy = "write"` reports
+  // the capabilities Vault gives that form.
+  capabilities []string
+  // Parameters a request must carry
+  requiredParameters []string
+  // Parameters a request may carry, each with its allowed values
+  //
+  // An empty list allows any value; the key `*` allows any parameter.
+  allowedParameters dict
+  // Parameters a request must not carry, each with its denied values
+  deniedParameters dict
+  // Shortest response-wrapping TTL a request must ask for, in seconds
+  minWrappingTtlSeconds int
+  // Longest response-wrapping TTL a request may ask for, in seconds
+  maxWrappingTtlSeconds int
 }
 
 // Vault PKI secrets engine

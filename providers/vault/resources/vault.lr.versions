@@ -173,6 +173,15 @@ vault.pkiEngines 14.0.0
 vault.policies 14.0.0
 vault.policy 14.0.0
 vault.policy.name 14.0.0
+vault.policy.path 14.0.2
+vault.policy.path.allowedParameters 14.0.2
+vault.policy.path.capabilities 14.0.2
+vault.policy.path.deniedParameters 14.0.2
+vault.policy.path.maxWrappingTtlSeconds 14.0.2
+vault.policy.path.minWrappingTtlSeconds 14.0.2
+vault.policy.path.path 14.0.2
+vault.policy.path.requiredParameters 14.0.2
+vault.policy.paths 14.0.2
 vault.policy.rules 14.0.0
 vault.rawStorageEndpoint 14.0.1
 vault.recoverySeal 14.0.0

@@ -5,6 +5,7 @@ replace go.mondoo.com/mql => ../..
 go 1.27.4
 
 require (
+	github.com/hashicorp/hcl v1.0.1-vault-7
 	github.com/rs/zerolog v1.35.1
 	github.com/stretchr/testify v1.12.1
 	go.mondoo.com/mql v0.0.0-00010101000000-000000000000
