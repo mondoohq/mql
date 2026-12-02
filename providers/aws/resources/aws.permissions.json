@@ -96,6 +96,7 @@
     "backup:ListBackupSelections",
     "backup:ListBackupVaults",
     "backup:ListLegalHolds",
+    "backup:ListProtectedResources",
     "backup:ListRecoveryPointsByBackupVault",
     "backup:ListScanJobs",
     "backup:ListTags",
@@ -1769,6 +1770,12 @@
       "service": "backup",
       "action": "ListLegalHolds",
       "source_file": "aws_backup_settings.go"
+    },
+    {
+      "permission": "backup:ListProtectedResources",
+      "service": "backup",
+      "action": "ListProtectedResources",
+      "source_file": "aws_backups.go"
     },
     {
       "permission": "backup:ListRecoveryPointsByBackupVault",

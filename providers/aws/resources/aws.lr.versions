@@ -1048,6 +1048,15 @@ aws.backup.plan.selection.resources 13.35.2
 aws.backup.plan.tags 13.53.1
 aws.backup.plan.versionId 11.15.2
 aws.backup.plans 11.15.2
+aws.backup.protectedResource 14.18.1
+aws.backup.protectedResource.lastBackupAt 14.18.1
+aws.backup.protectedResource.lastBackupVault 14.18.1
+aws.backup.protectedResource.lastRecoveryPoint 14.18.1
+aws.backup.protectedResource.region 14.18.1
+aws.backup.protectedResource.resourceArn 14.18.1
+aws.backup.protectedResource.resourceName 14.18.1
+aws.backup.protectedResource.resourceType 14.18.1
+aws.backup.protectedResources 14.18.1
 aws.backup.scanJob 13.28.1
 aws.backup.scanJob.accountId 13.28.1
 aws.backup.scanJob.backupPlan 13.28.1
