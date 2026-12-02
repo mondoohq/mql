@@ -107,6 +107,56 @@ func TestBackupRecoveryPointArgsAreSettableFields(t *testing.T) {
 	assert.NotContains(t, args, "iamRoleArn")
 }
 
+// TestBackupProtectedResourceArgs pins every argument to a settable field, and
+// keeps the vault and recovery point ARNs out of the arguments: they reach the
+// resource only through the typed accessors.
+func TestBackupProtectedResourceArgs(t *testing.T) {
+	// Synthetic: shape of a ListProtectedResources entry for a DynamoDB table.
+	args := backupProtectedResourceArgs("us-east-1", backuptypes.ProtectedResource{
+		ResourceArn:          aws.String("arn:aws:dynamodb:us-east-1:123456789012:table/orders"),
+		ResourceName:         aws.String("orders"),
+		ResourceType:         aws.String("DynamoDB"),
+		LastBackupVaultArn:   aws.String("arn:aws:backup:us-east-1:123456789012:backup-vault:Default"),
+		LastRecoveryPointArn: aws.String("arn:aws:dynamodb:us-east-1:123456789012:table/orders/backup/01"),
+	})
+
+	for key := range args {
+		if key == "__id" {
+			continue
+		}
+		_, ok := setDataFields["aws.backup.protectedResource."+key]
+		assert.True(t, ok, "aws.backup.protectedResource has no settable field %q", key)
+	}
+	assert.NotContains(t, args, "lastBackupVaultArn")
+	assert.NotContains(t, args, "lastRecoveryPointArn")
+	assert.Equal(t, "arn:aws:dynamodb:us-east-1:123456789012:table/orders", args["resourceArn"].Value)
+
+	// Synthetic: no backup time reported reads as null, not year 1.
+	assert.Nil(t, args["lastBackupAt"].Value)
+}
+
+// TestProtectedResourceIdIsPerRegion covers S3, whose bucket ARNs carry no
+// region: the same ARN reported by two regions must not share a cache entry.
+func TestProtectedResourceIdIsPerRegion(t *testing.T) {
+	// Synthetic: no target showed one ARN in two regions.
+	pr := backuptypes.ProtectedResource{ResourceArn: aws.String("arn:aws:s3:::my-bucket")}
+	assert.NotEqual(t, protectedResourceId("us-east-1", pr), protectedResourceId("eu-west-1", pr))
+}
+
+func TestBackupProtectedResourceAccessorsNullWithoutBackup(t *testing.T) {
+	pr := &mqlAwsBackupProtectedResource{}
+
+	vault, err := pr.lastBackupVault()
+	require.NoError(t, err)
+	assert.Nil(t, vault)
+	assert.True(t, pr.LastBackupVault.IsNull())
+
+	rp, err := pr.lastRecoveryPoint()
+	require.NoError(t, err)
+	assert.Nil(t, rp)
+	assert.True(t, pr.LastRecoveryPoint.IsNull())
+}
+
 func TestBackupLocalBackupArgs(t *testing.T) {
 	// Synthetic: an appliance rule that keeps backups only in the local vault for 14 days.
 	args := backupLocalBackupArgs(&backuptypes.LocalBackupConfiguration{

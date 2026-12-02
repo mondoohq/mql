@@ -15277,6 +15277,8 @@ aws.backup @defaults("vaults") {
   globalSettings() aws.backup.globalSettings
   // Legal holds across all enabled regions
   legalHolds() []aws.backup.legalHold
+  // Resources that AWS Backup has backed up, across all enabled regions
+  protectedResources() []aws.backup.protectedResource
 }
 
 // AWS Backup global settings
@@ -15382,6 +15384,29 @@ private aws.backup.accessPoint @defaults("name status resourceType region") {
 
   // Tags for the access point
   tags() map[string]string
+}
+
+// Resource that AWS Backup has backed up
+//
+// One entry per resource with at least one completed AWS Backup recovery point,
+// with the time of its most recent backup and the vault and recovery point that
+// hold it. A resource that is missing from `aws.backup.protectedResources` has
+// never been backed up by AWS Backup, whatever its backup plans select.
+private aws.backup.protectedResource @defaults("resourceName resourceType lastBackupAt") {
+  // ARN of the backed-up resource
+  resourceArn string
+  // Name of the backed-up resource
+  resourceName string
+  // Type of the backed-up resource, for example DynamoDB, RDS, EBS, or Timestream
+  resourceType string
+  // Region of the backed-up resource
+  region string
+  // Time of the most recent backup
+  lastBackupAt time
+  // Vault that holds the most recent recovery point
+  lastBackupVault() aws.backup.vault
+  // Most recent recovery point of the resource
+  lastRecoveryPoint() aws.backup.vaultRecoveryPoint
 }
 
 // AWS Backup vault

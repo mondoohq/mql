@@ -504,6 +504,7 @@ const (
 	ResourceAwsBackupGlobalSettings                                             string = "aws.backup.globalSettings"
 	ResourceAwsBackupLegalHold                                                  string = "aws.backup.legalHold"
 	ResourceAwsBackupAccessPoint                                                string = "aws.backup.accessPoint"
+	ResourceAwsBackupProtectedResource                                          string = "aws.backup.protectedResource"
 	ResourceAwsBackupVault                                                      string = "aws.backup.vault"
 	ResourceAwsBackupVaultRecoveryPoint                                         string = "aws.backup.vaultRecoveryPoint"
 	ResourceAwsBackupLifecycle                                                  string = "aws.backup.lifecycle"
@@ -3085,6 +3086,10 @@ func init() {
 		"aws.backup.accessPoint": {
 			// to override args, implement: initAwsBackupAccessPoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsBackupAccessPoint,
+		},
+		"aws.backup.protectedResource": {
+			// to override args, implement: initAwsBackupProtectedResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsBackupProtectedResource,
 		},
 		"aws.backup.vault": {
 			Init:   initAwsBackupVault,
@@ -20074,6 +20079,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.backup.legalHolds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBackup).GetLegalHolds()).ToDataRes(types.Array(types.Resource("aws.backup.legalHold")))
 	},
+	"aws.backup.protectedResources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackup).GetProtectedResources()).ToDataRes(types.Array(types.Resource("aws.backup.protectedResource")))
+	},
 	"aws.backup.globalSettings.settings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBackupGlobalSettings).GetSettings()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -20154,6 +20162,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.backup.accessPoint.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBackupAccessPoint).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.backup.protectedResource.resourceArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupProtectedResource).GetResourceArn()).ToDataRes(types.String)
+	},
+	"aws.backup.protectedResource.resourceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupProtectedResource).GetResourceName()).ToDataRes(types.String)
+	},
+	"aws.backup.protectedResource.resourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupProtectedResource).GetResourceType()).ToDataRes(types.String)
+	},
+	"aws.backup.protectedResource.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupProtectedResource).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.backup.protectedResource.lastBackupAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupProtectedResource).GetLastBackupAt()).ToDataRes(types.Time)
+	},
+	"aws.backup.protectedResource.lastBackupVault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupProtectedResource).GetLastBackupVault()).ToDataRes(types.Resource("aws.backup.vault"))
+	},
+	"aws.backup.protectedResource.lastRecoveryPoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupProtectedResource).GetLastRecoveryPoint()).ToDataRes(types.Resource("aws.backup.vaultRecoveryPoint"))
 	},
 	"aws.backup.vault.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBackupVault).GetArn()).ToDataRes(types.String)
@@ -63823,6 +63852,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBackup).LegalHolds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.backup.protectedResources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackup).ProtectedResources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.backup.globalSettings.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBackupGlobalSettings).__id, ok = v.Value.(string)
 		return
@@ -63941,6 +63974,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.backup.accessPoint.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBackupAccessPoint).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.backup.protectedResource.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupProtectedResource).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.backup.protectedResource.resourceArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupProtectedResource).ResourceArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.backup.protectedResource.resourceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupProtectedResource).ResourceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.backup.protectedResource.resourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupProtectedResource).ResourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.backup.protectedResource.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupProtectedResource).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.backup.protectedResource.lastBackupAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupProtectedResource).LastBackupAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.backup.protectedResource.lastBackupVault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupProtectedResource).LastBackupVault, ok = plugin.RawToTValue[*mqlAwsBackupVault](v.Value, v.Error)
+		return
+	},
+	"aws.backup.protectedResource.lastRecoveryPoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupProtectedResource).LastRecoveryPoint, ok = plugin.RawToTValue[*mqlAwsBackupVaultRecoveryPoint](v.Value, v.Error)
 		return
 	},
 	"aws.backup.vault.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -153400,12 +153465,13 @@ type mqlAwsBackup struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsBackupInternal it will be used here
-	Vaults         plugin.TValue[[]any]
-	Plans          plugin.TValue[[]any]
-	ScanJobs       plugin.TValue[[]any]
-	AccessPoints   plugin.TValue[[]any]
-	GlobalSettings plugin.TValue[*mqlAwsBackupGlobalSettings]
-	LegalHolds     plugin.TValue[[]any]
+	Vaults             plugin.TValue[[]any]
+	Plans              plugin.TValue[[]any]
+	ScanJobs           plugin.TValue[[]any]
+	AccessPoints       plugin.TValue[[]any]
+	GlobalSettings     plugin.TValue[*mqlAwsBackupGlobalSettings]
+	LegalHolds         plugin.TValue[[]any]
+	ProtectedResources plugin.TValue[[]any]
 }
 
 // createAwsBackup creates a new instance of this resource
@@ -153538,6 +153604,22 @@ func (c *mqlAwsBackup) GetLegalHolds() *plugin.TValue[[]any] {
 		}
 
 		return c.legalHolds()
+	})
+}
+
+func (c *mqlAwsBackup) GetProtectedResources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ProtectedResources, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.backup", c.__id, "protectedResources")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.protectedResources()
 	})
 }
 
@@ -153833,6 +153915,104 @@ func (c *mqlAwsBackupAccessPoint) GetCreatedAt() *plugin.TValue[*time.Time] {
 func (c *mqlAwsBackupAccessPoint) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+// mqlAwsBackupProtectedResource for the aws.backup.protectedResource resource
+type mqlAwsBackupProtectedResource struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsBackupProtectedResourceInternal
+	ResourceArn       plugin.TValue[string]
+	ResourceName      plugin.TValue[string]
+	ResourceType      plugin.TValue[string]
+	Region            plugin.TValue[string]
+	LastBackupAt      plugin.TValue[*time.Time]
+	LastBackupVault   plugin.TValue[*mqlAwsBackupVault]
+	LastRecoveryPoint plugin.TValue[*mqlAwsBackupVaultRecoveryPoint]
+}
+
+// createAwsBackupProtectedResource creates a new instance of this resource
+func createAwsBackupProtectedResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsBackupProtectedResource{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.backup.protectedResource", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsBackupProtectedResource) MqlName() string {
+	return "aws.backup.protectedResource"
+}
+
+func (c *mqlAwsBackupProtectedResource) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsBackupProtectedResource) GetResourceArn() *plugin.TValue[string] {
+	return &c.ResourceArn
+}
+
+func (c *mqlAwsBackupProtectedResource) GetResourceName() *plugin.TValue[string] {
+	return &c.ResourceName
+}
+
+func (c *mqlAwsBackupProtectedResource) GetResourceType() *plugin.TValue[string] {
+	return &c.ResourceType
+}
+
+func (c *mqlAwsBackupProtectedResource) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsBackupProtectedResource) GetLastBackupAt() *plugin.TValue[*time.Time] {
+	return &c.LastBackupAt
+}
+
+func (c *mqlAwsBackupProtectedResource) GetLastBackupVault() *plugin.TValue[*mqlAwsBackupVault] {
+	return plugin.GetOrCompute[*mqlAwsBackupVault](&c.LastBackupVault, func() (*mqlAwsBackupVault, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.backup.protectedResource", c.__id, "lastBackupVault")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsBackupVault), nil
+			}
+		}
+
+		return c.lastBackupVault()
+	})
+}
+
+func (c *mqlAwsBackupProtectedResource) GetLastRecoveryPoint() *plugin.TValue[*mqlAwsBackupVaultRecoveryPoint] {
+	return plugin.GetOrCompute[*mqlAwsBackupVaultRecoveryPoint](&c.LastRecoveryPoint, func() (*mqlAwsBackupVaultRecoveryPoint, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.backup.protectedResource", c.__id, "lastRecoveryPoint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsBackupVaultRecoveryPoint), nil
+			}
+		}
+
+		return c.lastRecoveryPoint()
 	})
 }
 
