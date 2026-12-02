@@ -139,7 +139,7 @@ command per scan on a connection that runs commands (one process, against one
 process per package for `rpm -qf` or `dpkg -S` per path). The static rpm read
 adds a scan of each package's directory table to the listing the scan already
 does. The static dpkg read opens the file lists of Python-related packages,
-about a quarter of the packages on the images measured. Cost over SSH was not
+roughly 30% of the packages on the images measured. Cost over SSH was not
 measured.
 
 ## Consequences
