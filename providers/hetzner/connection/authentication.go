@@ -14,18 +14,29 @@ import (
 const (
 	OPTION_TOKEN    = "token"
 	OPTION_ENDPOINT = "endpoint"
+	OPTION_CONTEXT  = "context"
 
 	HCLOUD_TOKEN_VAR    = "HCLOUD_TOKEN"
 	HCLOUD_ENDPOINT_VAR = "HCLOUD_ENDPOINT"
+	HCLOUD_CONTEXT_VAR  = "HCLOUD_CONTEXT"
+	HCLOUD_CONFIG_VAR   = "HCLOUD_CONFIG"
 )
 
-// GetToken resolves the Hetzner Cloud API token in this order:
-// 1. password credential attached to the inventory config
-// 2. --token flag (Options[OPTION_TOKEN])
-// 3. HCLOUD_TOKEN environment variable
-func GetToken(conf *inventory.Config) (string, bool) {
-	token, set := getOptionValueFrom(conf.Options, HCLOUD_TOKEN_VAR, OPTION_TOKEN)
-
+// GetToken resolves the Hetzner Cloud API token. The first source that has
+// one wins:
+//  1. password credential attached to the inventory config (last one wins)
+//  2. --token flag (Options[OPTION_TOKEN])
+//  3. --context flag: that context of the hcloud CLI config
+//  4. HCLOUD_TOKEN environment variable
+//  5. HCLOUD_CONTEXT environment variable: that context of the hcloud CLI config
+//  6. active_context of the hcloud CLI config
+//
+// The hcloud CLI config is HCLOUD_CONFIG, or ~/.config/hcloud/cli.toml
+// (%APPDATA%\hcloud\cli.toml on Windows). A context asked for by name that
+// can't be loaded is an error; a missing config file is not, when no context
+// was named.
+func GetToken(conf *inventory.Config) (string, bool, error) {
+	var token string
 	for _, cred := range conf.Credentials {
 		if cred.Type != vault.CredentialType_password {
 			log.Warn().Str("credential-type", cred.Type.String()).Msg("hetzner> unsupported credential type")
@@ -35,9 +46,32 @@ func GetToken(conf *inventory.Config) (string, bool) {
 			continue
 		}
 		token = string(cred.Secret)
-		set = true
 	}
-	return token, set
+	if token != "" {
+		return token, true, nil
+	}
+
+	if v := conf.Options[OPTION_TOKEN]; v != "" {
+		return v, true, nil
+	}
+	if name := conf.Options[OPTION_CONTEXT]; name != "" {
+		return contextToken(name)
+	}
+	if v := os.Getenv(HCLOUD_TOKEN_VAR); v != "" {
+		return v, true, nil
+	}
+	if name := os.Getenv(HCLOUD_CONTEXT_VAR); name != "" {
+		return contextToken(name)
+	}
+	return contextToken("")
+}
+
+func contextToken(name string) (string, bool, error) {
+	token, err := tokenFromCLIContext(name)
+	if err != nil {
+		return "", false, err
+	}
+	return token, token != "", nil
 }
 
 func GetEndpoint(conf *inventory.Config) (string, bool) {
