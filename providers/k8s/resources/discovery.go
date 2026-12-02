@@ -474,6 +474,16 @@ func discoverNamespaceStage(runtime *plugin.Runtime, conn shared.Connection, inv
 	if err := applyNamespaceStageImageLabels(assets, invConfig, nsName, nsObj.Labels, inheritKeys); err != nil {
 		return nil, err
 	}
+	nsPlatform, err := createPlatformData("Namespace", conn.Runtime())
+	if err != nil {
+		return nil, err
+	}
+	relateToNamespace(&inventory.Asset{
+		PlatformIds: []string{namespacePlatformId},
+		Name:        nsName,
+		Platform:    nsPlatform,
+	}, assets)
+	relateToOwners(conn, assets, od, features)
 
 	in.Spec.Assets = append(in.Spec.Assets, assets...)
 	return in, nil
@@ -1674,7 +1684,24 @@ func relateNamespacesToCluster(cluster *inventory.Asset, nss []*inventory.Asset)
 func setRelatedAssets(conn shared.Connection, root *inventory.Asset, assets []*inventory.Asset, od *PlatformIdOwnershipIndex, features mql.Features) {
 	// everything is connected to the root asset
 	root.RelatedAssets = append(root.RelatedAssets, assets...)
+	relateToOwners(conn, assets, od, features)
+}
 
+// relateToNamespace relates each asset to its namespace, which the namespace
+// stage of staged discovery does not emit: stage 1 did. The edge is held by
+// each asset, since only the assets are in this stage's inventory; ns is a
+// reference to the namespace's asset and must hold no related assets of its
+// own, or the relationships would form a cycle.
+func relateToNamespace(ns *inventory.Asset, assets []*inventory.Asset) {
+	for _, a := range assets {
+		a.RelatedAssets = append(a.RelatedAssets, ns)
+	}
+}
+
+// relateToOwners relates each asset to the objects that own it (a pod to
+// its ReplicaSet, a ReplicaSet to its Deployment), as their owner
+// references name them.
+func relateToOwners(conn shared.Connection, assets []*inventory.Asset, od *PlatformIdOwnershipIndex, features mql.Features) {
 	// build a lookup on the k8s uid to look up individual assets to link
 	platformIdToAssetMap := map[string]*inventory.Asset{}
 	for _, a := range assets {
