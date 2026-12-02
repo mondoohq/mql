@@ -209,6 +209,8 @@ func discoverLegacy(runtime *plugin.Runtime, conn shared.Connection, invConfig *
 	// platform IDs for the assets based on it. If we cannot discover the cluster, we
 	// discover the individual namespaces according to the ns filter and then build
 	// the platform IDs for the assets based on the namespace.
+	// cluster is the cluster asset when the inventory holds it.
+	var cluster *inventory.Asset
 	if len(nsFilter.include) == 0 && len(nsFilter.exclude) == 0 && labelFilters.IsEmpty() {
 		assetId, err := conn.AssetId()
 		if err == nil {
@@ -220,6 +222,7 @@ func discoverLegacy(runtime *plugin.Runtime, conn shared.Connection, invConfig *
 			}
 			if stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryAuto, DiscoveryAll, DiscoveryClusters) && resFilters.IsEmpty() {
 				in.Spec.Assets = append(in.Spec.Assets, root)
+				cluster = root
 			}
 		} else {
 			log.Warn().Err(err).Msg("failed to discover cluster asset")
@@ -251,6 +254,7 @@ func discoverLegacy(runtime *plugin.Runtime, conn shared.Connection, invConfig *
 	}
 
 	if resFilters.IsEmpty() && stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryNamespaces, DiscoveryAuto, DiscoveryAll) {
+		relateNamespacesToCluster(cluster, nss)
 		in.Spec.Assets = append(in.Spec.Assets, nss...)
 	}
 
@@ -310,6 +314,8 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 	// platform IDs for the assets based on it. If we cannot discover the cluster, we
 	// discover the individual namespaces according to the ns filter and then build
 	// the platform IDs for the assets based on the namespace.
+	// cluster is the cluster asset when the inventory holds it.
+	var cluster *inventory.Asset
 	if len(nsFilter.include) == 0 && len(nsFilter.exclude) == 0 && labelFilters.IsEmpty() {
 		assetId, err := conn.AssetId()
 		if err == nil {
@@ -321,6 +327,7 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 			}
 			if stringx.ContainsAnyOf(invConfig.Discover.Targets, DiscoveryAuto, DiscoveryAll, DiscoveryClusters) && resFilters.IsEmpty() {
 				in.Spec.Assets = append(in.Spec.Assets, root)
+				cluster = root
 			}
 		} else {
 			log.Warn().Err(err).Msg("failed to discover cluster asset")
@@ -369,6 +376,9 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 	// AssetExplorer connects to them (triggering stage 2 workload discovery).
 	nsIsScannable := stringx.ContainsAnyOf(invConfig.Discover.Targets,
 		DiscoveryNamespaces, DiscoveryAuto, DiscoveryAll)
+	if nsIsScannable {
+		relateNamespacesToCluster(cluster, nss)
+	}
 
 	for _, ns := range nss {
 		// Clone without WithParentConnectionId so each namespace gets its own
@@ -1637,6 +1647,20 @@ func createPlatformData(objectKind, runtime string) (*inventory.Platform, error)
 	platformData.TechnologyUrlSegments = []string{"k8s", platformData.Name}
 
 	return platformData, nil
+}
+
+// relateNamespacesToCluster relates each namespace to the cluster it is in,
+// so a namespace, and through it each object in it, leads to the cluster's
+// asset. Objects are related to their namespace (setRelatedAssets), so one
+// relationship per namespace is enough. Nothing is related when cluster is
+// nil: the inventory does not hold the cluster's asset.
+func relateNamespacesToCluster(cluster *inventory.Asset, nss []*inventory.Asset) {
+	if cluster == nil {
+		return
+	}
+	for _, ns := range nss {
+		ns.RelatedAssets = append(ns.RelatedAssets, cluster)
+	}
 }
 
 func setRelatedAssets(conn shared.Connection, root *inventory.Asset, assets []*inventory.Asset, od *PlatformIdOwnershipIndex, features mql.Features) {
