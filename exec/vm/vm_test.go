@@ -596,12 +596,12 @@ func TestSameReportAsTheClassicExecutor(t *testing.T) {
 		`user(uid: 0) { name ` + broken + ` }`,
 		`users.where(uid < 2) { name == "root" ` + broken + ` == 1 }`,
 		`user(uid: 0).name == "root" || ` + broken + ` == 1`,
-		// An if whose condition cannot be had: an error if a field could
-		// not be read, no value if a resource could not be created.
+		// An if whose condition cannot be had, because a field could not be
+		// read or because a resource could not be created, is an error.
 		`if (` + broken + ` == 1) { users.length > 0 }`,
 		`if (kubelet.configFile != empty) { users.length > 0 }`,
 		`if (kubelet.configFile != empty) { users.length > 0 } else { users.length == 0 }`,
-		// A switch fails either way.
+		// So is a switch.
 		`switch { case kubelet.configFile != empty: return 1; default: return 2 }`,
 	} {
 		t.Run(query, func(t *testing.T) {

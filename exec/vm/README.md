@@ -87,9 +87,7 @@ Agreeing with the classic executor comes before speed.
   computed from it inherits it; a filter counts the element as not matching.
 - A field of a resource that is not there is null, and a field of that null
   is an error.
-- An `if` whose condition cannot be had is an error if a field could not be
-  read, and has no value if, say, a resource could not be created. A
-  `switch` is an error either way.
+- An `if` or a `switch` whose condition cannot be had is an error.
 
 `TestSameResultsAsTheClassicExecutor` and `TestSameErrorsAsTheClassicExecutor`
 hold a corpus of queries to this on a recorded system. None of these rules

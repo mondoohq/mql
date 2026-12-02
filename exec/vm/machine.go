@@ -151,17 +151,6 @@ func (m *Machine) fail(dst int32, err error) {
 	m.slots[dst], m.errs[dst], m.raw[dst] = nil, err, nil
 }
 
-// readError is the error of a field that could not be read.
-//
-// The classic executor tells whoever waits for a field's value about such an
-// error before anything is computed from it, and the first thing told about
-// a result is what is kept. One place shows: an if whose condition could not
-// be had is an error if a field could not be read, and otherwise, if say a
-// resource could not be created, quietly gives no value.
-type readError struct{ error }
-
-func (e *readError) Unwrap() error { return e.error }
-
 // What an instruction does with its operands, for inherit.
 const (
 	readsA = 1 << iota
@@ -231,11 +220,6 @@ func (m *Machine) inherit(in *Instr) (done bool, next int32) {
 	}
 	if err == nil {
 		return false, 0
-	}
-	if _, read := err.(*readError); in.Op == OpIfNot && in.B == 0 && !read {
-		// See readError.
-		m.slots[in.Dst], m.errs[in.Dst], m.raw[in.Dst] = nil, nil, llx.NilData
-		return true, in.D
 	}
 	m.slots[in.Dst], m.errs[in.Dst], m.raw[in.Dst] = nil, err, nil
 	switch {
@@ -366,7 +350,7 @@ func (m *Machine) run(pc, end int32) error {
 				err = nil
 			}
 			if err != nil {
-				m.fail(in.Dst, &readError{err})
+				m.fail(in.Dst, err)
 				continue
 			}
 			s[in.Dst] = v

@@ -146,10 +146,8 @@ const (
 	// OpList: Dst = an array, or a map, of the values Lists[C] names.
 	OpList
 
-	// OpIfNot: continue at C unless A is true. If A failed, the run continues
-	// at D, behind the whole if or switch. Dst has then failed too if B is
-	// set, as it is for a switch, or if a field could not be read; if not,
-	// it has no value.
+	// OpIfNot: continue at C unless A is true. If A failed, so has Dst, and
+	// the run continues at D, behind the whole if or switch.
 	OpIfNot
 	// OpJump: continue at C.
 	OpJump
