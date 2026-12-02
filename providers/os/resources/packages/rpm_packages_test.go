@@ -883,3 +883,74 @@ func TestRpmPurlVersion(t *testing.T) {
 		})
 	}
 }
+
+func TestRpmPythonMetadataOwners_Command(t *testing.T) {
+	out := readFixture(t, "rpm-python-owners-amazonlinux2023.txt")
+	newPM := func(conn *ownerConn) *RpmPkgManager {
+		return &RpmPkgManager{conn: conn, staticChecked: true, static: false}
+	}
+
+	conn := newOwnerConn(t)
+	conn.out = out
+	idx, err := newPM(conn).PythonMetadataOwners(nil)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipComplete, idx.Completeness())
+	assert.Equal(t, []string{rpmPythonOwnersCmd}, conn.ran)
+
+	// grep exits 1 when nothing matches: no Python metadata is owned
+	conn = newOwnerConn(t)
+	conn.exit = 1
+	idx, err = newPM(conn).PythonMetadataOwners(nil)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipComplete, idx.Completeness())
+
+	// Synthetic: rpm's own failure shows on stderr (the pipe hides its exit
+	// status), here the message rpm 4.14+ prints without %{=NAME}.
+	conn = newOwnerConn(t)
+	conn.out = "python3-x\t/usr/lib/x.dist-info\n"
+	conn.stderr = "array iterator used with different sized arrays\n"
+	idx, err = newPM(conn).PythonMetadataOwners(nil)
+	require.Error(t, err)
+	assert.Equal(t, OwnershipUnavailable, idx.Completeness())
+}
+
+func TestRpmPythonMetadataOwners_Static(t *testing.T) {
+	// Synthetic rpmdb header tables in the shape go-rpmdb decodes: the
+	// directory table, one directory index and one base name per file.
+	owners := NewPythonOwnership(OwnershipComplete)
+	addRpmDBPythonOwners(owners, &rpmdb.PackageInfo{
+		Name:       "python3-jwt",
+		DirNames:   []string{"/usr/lib/python3.9/site-packages/", "/usr/lib/python3.9/site-packages/PyJWT-2.4.0.dist-info/", "/usr/share/doc/python3-jwt/"},
+		BaseNames:  []string{"PyJWT-2.4.0.dist-info", "METADATA", "RECORD", "README.rst", "jwt"},
+		DirIndexes: []int32{0, 1, 1, 2, 0},
+	})
+	addRpmDBPythonOwners(owners, &rpmdb.PackageInfo{
+		Name:       "python3-six",
+		DirNames:   []string{"/usr/lib/python3.9/site-packages/"},
+		BaseNames:  []string{"six-1.16.0-py3.9.egg-info", "six.py"},
+		DirIndexes: []int32{0, 0},
+	})
+	// a header with mismatched tables must not panic or add anything
+	addRpmDBPythonOwners(owners, &rpmdb.PackageInfo{Name: "broken", DirNames: []string{"/a/"}, BaseNames: []string{"x.dist-info"}, DirIndexes: nil})
+
+	assert.Equal(t, 4, owners.Len())
+	owner, state := owners.Lookup("/usr/lib/python3.9/site-packages/PyJWT-2.4.0.dist-info/METADATA")
+	assert.Equal(t, OwnerFound, state)
+	assert.Equal(t, "python3-jwt", owner)
+	_, state = owners.Lookup("/usr/lib/python3.9/site-packages/six-1.16.0-py3.9.egg-info")
+	assert.Equal(t, OwnerFound, state)
+
+	// static analysis answers from what the rpmdb read kept; without a read
+	// it is unavailable
+	conn := newOwnerConn(t)
+	conn.noCommands = true
+	pm := &RpmPkgManager{conn: conn, staticChecked: true, static: true}
+	idx, err := pm.PythonMetadataOwners(nil)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipUnavailable, idx.Completeness())
+	pm.staticOwners = owners
+	idx, err = pm.PythonMetadataOwners(nil)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipComplete, idx.Completeness())
+	assert.Empty(t, conn.ran)
+}

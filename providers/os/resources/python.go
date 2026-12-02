@@ -17,7 +17,6 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/fsutil"
-	"go.mondoo.com/mql/providers/os/resources/packages"
 	"go.mondoo.com/mql/providers/os/resources/languages"
 	"go.mondoo.com/mql/providers/os/resources/languages/python"
 	"go.mondoo.com/mql/providers/os/resources/languages/python/pdmlock"
@@ -26,6 +25,7 @@ import (
 	"go.mondoo.com/mql/providers/os/resources/languages/python/requirements"
 	"go.mondoo.com/mql/providers/os/resources/languages/python/uvlock"
 	"go.mondoo.com/mql/providers/os/resources/languages/python/wheelegg"
+	"go.mondoo.com/mql/providers/os/resources/packages"
 	"go.mondoo.com/mql/types"
 )
 
