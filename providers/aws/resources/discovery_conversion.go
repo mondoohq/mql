@@ -182,6 +182,8 @@ func getPlatformName(awsObject awsObject) string {
 			return "aws-ecs-container"
 		case "instance":
 			return "aws-ecs-instance"
+		case "cluster":
+			return "aws-ecs-cluster"
 		case "taskdefinition":
 			return "aws-ecs-taskdefinition"
 		}

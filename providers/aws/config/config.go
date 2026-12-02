@@ -80,6 +80,7 @@ Notes:
 				resources.DiscoveryEcrRepositories,
 				resources.DiscoveryECS,
 				resources.DiscoveryECSContainersAPI,
+				resources.DiscoveryEcsClusters,
 				resources.DiscoveryEcsTaskDefinitions,
 				resources.DiscoveryEFSFilesystems,
 				resources.DiscoveryEKSClusters,
