@@ -510,193 +510,205 @@ func TestSurveyDifferential(t *testing.T) {
 		{"kubelet-eks", testutils.KubeletEKSMock},
 	}
 	var report strings.Builder
+	differences := 0
 	for _, rec := range recordings {
-		rt := rec.rt()
-		conf := mqlc.NewConfigFrom(rt, mql.DefaultFeatures)
-		data := FromRuntime(rt)
-		machine := &Machine{}
-
-		tally := map[string]int{}
-		answers := map[string]int{}
-		var classicTime, vmTime time.Duration
-		var diffs []string
-		for _, q := range queries {
-			// The properties a query reads are computed first, as a scan
-			// does, and both executors are given the same values.
-			types, props := mqlc.SimpleProps{}, map[string]*llx.Primitive{}
-			usable := true
-			for name, code := range q.props {
-				if !strings.Contains(q.mql, "props."+name) {
-					continue
-				}
-				bundle, err := mqlc.Compile(code, nil, conf)
-				if err != nil {
-					usable = false
-					break
-				}
-				raw, err := exec.ExecuteCode(rt, bundle, nil, mql.DefaultFeatures)
-				results := llx.ReturnValuesV2(bundle, func(checksum string) (*llx.RawResult, bool) {
-					res, ok := raw[checksum]
-					return res, ok
-				})
-				if err != nil || len(results) != 1 || results[0].Data.Error != nil {
-					usable = false
-					break
-				}
-				value := results[0].Data.Result().Data
-				types[name], props[name] = &llx.Primitive{Type: value.Type}, value
-			}
-			if !usable {
-				tally["its properties cannot be computed here"]++
-				continue
-			}
-			machine.Props = props
-
-			bundle, err := mqlc.Compile(q.mql, types, conf)
-			if err != nil {
-				tally["not for this schema"]++
-				continue
-			}
-			// The program is compiled the way a caller that wants the classic
-			// executor's report compiles it: with datapoints.
-			program, err := CompileWith(bundle.CodeV2, rt.Schema(), Options{Datapoints: true})
-			if err != nil {
-				tally["refused by the vm"]++
-				continue
-			}
-			plain, err := Compile(bundle.CodeV2, rt.Schema())
-			if err != nil {
-				tally["DIFF refused without datapoints only"]++
-				continue
-			}
-
-			// Everything the classic executor reports, by checksum.
-			runClassic := func() (map[string]*llx.RawData, error) {
-				raw, err := exec.ExecuteCode(rt, bundle, props, mql.DefaultFeatures)
-				if err != nil {
-					return nil, err
-				}
-				out := make(map[string]*llx.RawData, len(raw))
-				for checksum, res := range raw {
-					out[checksum] = res.Data
-				}
-				return out, nil
-			}
-
-			// The first run of each fills the runtime's caches; the second is
-			// the one that is timed.
-			want, wantErr := runClassic()
-			results, gotErr := machine.Run(program, data)
-			got := program.Classic(results)
-			start := time.Now()
-			_, _ = runClassic()
-			classicTime += time.Since(start)
-			start = time.Now()
-			_, _ = machine.Run(program, data)
-			vmTime += time.Since(start)
-			// Without datapoints the statements have to give the same.
-			plainResults, plainErr := machine.Run(plain, data)
-
-			outcome := "same"
-			describe := func(format string, args ...any) {
-				diffs = append(diffs, strings.TrimSpace(q.mql)+"\n    "+fmt.Sprintf(format, args...))
-			}
-			switch {
-			case wantErr != nil && gotErr != nil:
-				outcome = "neither runs"
-			case wantErr != nil:
-				outcome = "DIFF only classic does not run"
-				describe("classic: %v", wantErr)
-			case gotErr != nil || plainErr != nil:
-				outcome = "DIFF only the vm does not run"
-				describe("vm: %v %v", gotErr, plainErr)
-			default:
-				failed := 0
-				for i, checksum := range program.Checksums {
-					kind := "result"
-					if i >= program.Entrypoints {
-						kind = "datapoint"
-					}
-					w, g := want[checksum], got[checksum].Data
-					if w == nil {
-						outcome = "DIFF classic does not report a " + kind
-						describe("%s %d\n    vm: %v", kind, i, surveyValue(g))
-						break
-					}
-					if i < program.Entrypoints && !HasRecord(plainResults[i].Value) && !HasRecord(results[i].Value) {
-						p := plainResults[i]
-						if (p.Err != nil) != (g.Error != nil) || (p.Err == nil && !assert.ObjectsAreEqual(surveyValue(p.Value), surveyValue(g.Value))) {
-							outcome = "DIFF the vm gives another result without datapoints"
-							describe("result %d\n    with: %v %v\n    without: %v %v", i, surveyValue(g.Value), g.Error, surveyValue(p.Value), p.Err)
-							break
-						}
-					}
-					switch {
-					case w.Error != nil && g.Error != nil:
-						if i < program.Entrypoints {
-							failed++
-						}
-						continue
-					case w.Error != nil:
-						outcome = "DIFF only classic fails a " + kind
-						describe("%s %d\n    classic: %v\n    vm: %v", kind, i, w.Error, surveyValue(g.Value))
-					case g.Error != nil:
-						outcome = "DIFF only the vm fails a " + kind
-						describe("%s %d\n    classic: %v\n    vm: %v", kind, i, surveyValue(w.Value), g.Error)
-					case !assert.ObjectsAreEqual(surveyValue(w.Value), surveyValue(g.Value)):
-						outcome = "DIFF value of a " + kind
-						describe("%s %d\n    classic: %v\n    vm: %v", kind, i, surveyValue(w.Value), surveyValue(g.Value))
-					case surveyVerdict(w) != surveyVerdict(g):
-						// What a scan makes of the result: pass, fail, or
-						// nothing to say.
-						outcome = "DIFF verdict on a " + kind
-						describe("%s %d\n    classic: %s\n    vm: %s", kind, i, surveyVerdict(w), surveyVerdict(g))
-					default:
-						if i < program.Entrypoints {
-							switch v := g.Value.(type) {
-							case bool:
-								answers[map[bool]string{true: "true", false: "false"}[v]]++
-							case nil:
-								answers["null"]++
-							case map[string]any:
-								answers["block"]++
-							default:
-								answers["other value"]++
-							}
-						}
-						continue
-					}
-					break
-				}
-				if outcome == "same" && failed == program.Entrypoints {
-					outcome = "same: every result fails in both"
-				} else if outcome == "same" && failed != 0 {
-					outcome = "same: some results fail in both"
-				}
-			}
-			tally[outcome]++
-		}
-
-		fmt.Fprintf(&report, "\n%s\n", rec.name)
-		keys := make([]string, 0, len(tally))
-		for k := range tally {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			fmt.Fprintf(&report, "%7d  %s\n", tally[k], k)
-		}
-		fmt.Fprintf(&report, "         answers where both agree: %v\n", answers)
-		fmt.Fprintf(&report, "         second run of everything: classic %v, vm %v\n", classicTime.Round(time.Millisecond), vmTime.Round(time.Millisecond))
-		for i, d := range diffs {
-			if i == 25 {
-				fmt.Fprintf(&report, "  ... %d more differences\n", len(diffs)-i)
-				break
-			}
-			fmt.Fprintf(&report, "  %s\n", d)
-		}
+		out, n := surveyDifferential(rec.rt(), queries)
+		fmt.Fprintf(&report, "\n%s\n%s", rec.name, out)
+		differences += n
 	}
 	t.Log(report.String())
+	if differences != 0 {
+		t.Errorf("%d queries on which the executors differ", differences)
+	}
+}
+
+// surveyDifferential runs the queries with both executors on one system and
+// says what came of them, and on how many the two differ.
+func surveyDifferential(rt llx.Runtime, queries []surveyQuery) (report string, differences int) {
+	var out strings.Builder
+	conf := mqlc.NewConfigFrom(rt, mql.DefaultFeatures)
+	data := FromRuntime(rt)
+	machine := &Machine{}
+
+	tally := map[string]int{}
+	answers := map[string]int{}
+	var classicTime, vmTime time.Duration
+	var diffs []string
+	for _, q := range queries {
+		// The properties a query reads are computed first, as a scan
+		// does, and both executors are given the same values.
+		types, props := mqlc.SimpleProps{}, map[string]*llx.Primitive{}
+		usable := true
+		for name, code := range q.props {
+			if !strings.Contains(q.mql, "props."+name) {
+				continue
+			}
+			bundle, err := mqlc.Compile(code, nil, conf)
+			if err != nil {
+				usable = false
+				break
+			}
+			raw, err := exec.ExecuteCode(rt, bundle, nil, mql.DefaultFeatures)
+			results := llx.ReturnValuesV2(bundle, func(checksum string) (*llx.RawResult, bool) {
+				res, ok := raw[checksum]
+				return res, ok
+			})
+			if err != nil || len(results) != 1 || results[0].Data.Error != nil {
+				usable = false
+				break
+			}
+			value := results[0].Data.Result().Data
+			types[name], props[name] = &llx.Primitive{Type: value.Type}, value
+		}
+		if !usable {
+			tally["its properties cannot be computed here"]++
+			continue
+		}
+		machine.Props = props
+
+		bundle, err := mqlc.Compile(q.mql, types, conf)
+		if err != nil {
+			tally["not for this schema"]++
+			continue
+		}
+		// The program is compiled the way a caller that wants the classic
+		// executor's report compiles it: with datapoints.
+		program, err := CompileWith(bundle.CodeV2, rt.Schema(), Options{Datapoints: true})
+		if err != nil {
+			tally["refused by the vm"]++
+			continue
+		}
+		plain, err := Compile(bundle.CodeV2, rt.Schema())
+		if err != nil {
+			tally["DIFF refused without datapoints only"]++
+			continue
+		}
+
+		// Everything the classic executor reports, by checksum.
+		runClassic := func() (map[string]*llx.RawData, error) {
+			raw, err := exec.ExecuteCode(rt, bundle, props, mql.DefaultFeatures)
+			if err != nil {
+				return nil, err
+			}
+			out := make(map[string]*llx.RawData, len(raw))
+			for checksum, res := range raw {
+				out[checksum] = res.Data
+			}
+			return out, nil
+		}
+
+		// The first run of each fills the runtime's caches; the second is
+		// the one that is timed.
+		want, wantErr := runClassic()
+		results, gotErr := machine.Run(program, data)
+		got := program.Classic(results)
+		start := time.Now()
+		_, _ = runClassic()
+		classicTime += time.Since(start)
+		start = time.Now()
+		_, _ = machine.Run(program, data)
+		vmTime += time.Since(start)
+		// Without datapoints the statements have to give the same.
+		plainResults, plainErr := machine.Run(plain, data)
+
+		outcome := "same"
+		describe := func(format string, args ...any) {
+			diffs = append(diffs, strings.TrimSpace(q.mql)+"\n    "+fmt.Sprintf(format, args...))
+		}
+		switch {
+		case wantErr != nil && gotErr != nil:
+			outcome = "neither runs"
+		case wantErr != nil:
+			outcome = "DIFF only classic does not run"
+			describe("classic: %v", wantErr)
+		case gotErr != nil || plainErr != nil:
+			outcome = "DIFF only the vm does not run"
+			describe("vm: %v %v", gotErr, plainErr)
+		default:
+			failed := 0
+			for i, checksum := range program.Checksums {
+				kind := "result"
+				if i >= program.Entrypoints {
+					kind = "datapoint"
+				}
+				w, g := want[checksum], got[checksum].Data
+				if w == nil {
+					outcome = "DIFF classic does not report a " + kind
+					describe("%s %d\n    vm: %v", kind, i, surveyValue(g))
+					break
+				}
+				if i < program.Entrypoints && !HasRecord(plainResults[i].Value) && !HasRecord(results[i].Value) {
+					p := plainResults[i]
+					if (p.Err != nil) != (g.Error != nil) || (p.Err == nil && !assert.ObjectsAreEqual(surveyValue(p.Value), surveyValue(g.Value))) {
+						outcome = "DIFF the vm gives another result without datapoints"
+						describe("result %d\n    with: %v %v\n    without: %v %v", i, surveyValue(g.Value), g.Error, surveyValue(p.Value), p.Err)
+						break
+					}
+				}
+				switch {
+				case w.Error != nil && g.Error != nil:
+					if i < program.Entrypoints {
+						failed++
+					}
+					continue
+				case w.Error != nil:
+					outcome = "DIFF only classic fails a " + kind
+					describe("%s %d\n    classic: %v\n    vm: %v", kind, i, w.Error, surveyValue(g.Value))
+				case g.Error != nil:
+					outcome = "DIFF only the vm fails a " + kind
+					describe("%s %d\n    classic: %v\n    vm: %v", kind, i, surveyValue(w.Value), g.Error)
+				case !assert.ObjectsAreEqual(surveyValue(w.Value), surveyValue(g.Value)):
+					outcome = "DIFF value of a " + kind
+					describe("%s %d\n    classic: %v\n    vm: %v", kind, i, surveyValue(w.Value), surveyValue(g.Value))
+				case surveyVerdict(w) != surveyVerdict(g):
+					// What a scan makes of the result: pass, fail, or
+					// nothing to say.
+					outcome = "DIFF verdict on a " + kind
+					describe("%s %d\n    classic: %s\n    vm: %s", kind, i, surveyVerdict(w), surveyVerdict(g))
+				default:
+					if i < program.Entrypoints {
+						switch v := g.Value.(type) {
+						case bool:
+							answers[map[bool]string{true: "true", false: "false"}[v]]++
+						case nil:
+							answers["null"]++
+						case map[string]any:
+							answers["block"]++
+						default:
+							answers["other value"]++
+						}
+					}
+					continue
+				}
+				break
+			}
+			if outcome == "same" && failed == program.Entrypoints {
+				outcome = "same: every result fails in both"
+			} else if outcome == "same" && failed != 0 {
+				outcome = "same: some results fail in both"
+			}
+		}
+		tally[outcome]++
+	}
+
+	keys := make([]string, 0, len(tally))
+	for k := range tally {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		fmt.Fprintf(&out, "%7d  %s\n", tally[k], k)
+	}
+	fmt.Fprintf(&out, "         answers where both agree: %v\n", answers)
+	fmt.Fprintf(&out, "         second run of everything: classic %v, vm %v\n", classicTime.Round(time.Millisecond), vmTime.Round(time.Millisecond))
+	for i, d := range diffs {
+		if i == 25 {
+			fmt.Fprintf(&out, "  ... %d more differences\n", len(diffs)-i)
+			break
+		}
+		fmt.Fprintf(&out, "  %s\n", d)
+	}
+	return out.String(), len(diffs)
 }
 
 // surveyVerdict is what a scan makes of a result.
