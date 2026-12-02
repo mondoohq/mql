@@ -48,6 +48,10 @@ const (
 // discoverContainerImages emits.
 const registryImageConnectionType = "registry-image"
 
+// imageTagsLabel lists the tagged references an image is known by, as a
+// docker daemon's discovery records them ("nginx:1.25,nginx:latest").
+const imageTagsLabel = "docker.io/tags"
+
 type FilterOpts struct {
 	include []string
 	exclude []string
@@ -1393,6 +1397,10 @@ func discoverContainerImages(conn shared.Connection, runtime *plugin.Runtime, in
 				},
 			},
 			Category: conn.Asset().Category,
+		}
+		// The image is scanned by digest; its tags say which release it is.
+		if len(i.tags) > 0 {
+			asset.Labels = map[string]string{imageTagsLabel: strings.Join(slices.Sorted(maps.Keys(i.tags)), ",")}
 		}
 		addContainerImageClaims(asset, i)
 		assetList = append(assetList, asset)

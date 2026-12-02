@@ -10,7 +10,6 @@ import (
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
-	"go.mondoo.com/mql/types"
 	v1 "k8s.io/api/core/v1"
 )
 
@@ -23,6 +22,51 @@ type ContainerImage struct {
 	// archs are the CPU architectures of the nodes the image was seen running
 	// on. It is best-effort: empty when the node or its architecture is unknown.
 	archs map[string]struct{}
+	// tags are the tagged references pods run the image by
+	// ("registry.k8s.io/kube-proxy:v1.37.0"). The resolved reference is a
+	// digest, so these are the only record of the tag. Empty when every pod
+	// names the image by digest.
+	tags map[string]struct{}
+}
+
+// imageTagRef reports whether image names a tag rather than a digest: no
+// "@", and a ":" after the last "/" ("nginx:1.25", not "nginx",
+// "nginx@sha256:..." or a runtime's bare "sha256:..." image id).
+func imageTagRef(image string) (string, bool) {
+	image = strings.TrimSpace(image)
+	if image == "" || strings.Contains(image, "@") || strings.HasPrefix(image, "sha256:") {
+		return "", false
+	}
+	if i := strings.LastIndex(image, ":"); i > strings.LastIndex(image, "/") {
+		return image, true
+	}
+	return "", false
+}
+
+// newContainerImage is the image a container runs: resolvedImage is the
+// reference it is scanned by, image the one the pod names, kept as a tag
+// when it is one.
+func newContainerImage(image, resolvedImage string, ps []v1.Secret) ContainerImage {
+	img := ContainerImage{image: image, resolvedImage: resolvedImage, pullSecrets: ps}
+	if tag, ok := imageTagRef(image); ok {
+		img.tags = map[string]struct{}{tag: {}}
+	}
+	return img
+}
+
+// unionSets is a and b together, nil when both are empty.
+func unionSets(a, b map[string]struct{}) map[string]struct{} {
+	if len(a) == 0 && len(b) == 0 {
+		return nil
+	}
+	out := make(map[string]struct{}, len(a)+len(b))
+	for k := range a {
+		out[k] = struct{}{}
+	}
+	for k := range b {
+		out[k] = struct{}{}
+	}
+	return out
 }
 
 // ociDigestPattern matches a sha256 image digest as it appears after the "@"
@@ -42,29 +86,29 @@ func containerImageDigest(resolvedImage string) (string, bool) {
 }
 
 // mergeContainerImages merges src into dst. Like types.MergeMaps, src wins for
-// every field, except archs: an image running on several architectures keeps
-// the union of them.
+// every field, except archs and tags: an image running on several
+// architectures, or named by several tags, keeps the union of them.
 func mergeContainerImages(dst, src map[string]ContainerImage) map[string]ContainerImage {
 	for key, img := range src {
-		if existing, ok := dst[key]; ok && len(existing.archs) > 0 {
-			merged := make(map[string]struct{}, len(existing.archs)+len(img.archs))
-			for arch := range existing.archs {
-				merged[arch] = struct{}{}
-			}
-			for arch := range img.archs {
-				merged[arch] = struct{}{}
-			}
-			img.archs = merged
-		}
-		dst[key] = img
+		dst[key] = mergeContainerImage(dst, key, img)
 	}
 	return dst
+}
+
+// mergeContainerImage is img with the archs and tags dst already holds for
+// key added to its own.
+func mergeContainerImage(dst map[string]ContainerImage, key string, img ContainerImage) ContainerImage {
+	if existing, ok := dst[key]; ok {
+		img.archs = unionSets(existing.archs, img.archs)
+		img.tags = unionSets(existing.tags, img.tags)
+	}
+	return img
 }
 
 func ResolveUniqueContainerImages(cs []v1.Container, ps []v1.Secret) map[string]ContainerImage {
 	imagesSet := make(map[string]ContainerImage)
 	for _, c := range cs {
-		imagesSet[c.Image] = ContainerImage{image: c.Image, resolvedImage: c.Image, pullSecrets: ps}
+		imagesSet[c.Image] = mergeContainerImage(imagesSet, c.Image, newContainerImage(c.Image, c.Image, ps))
 	}
 	return imagesSet
 }
@@ -73,7 +117,7 @@ func ResolveUniqueContainerImagesFromStatus(cs []v1.ContainerStatus, ps []v1.Sec
 	imagesSet := make(map[string]ContainerImage)
 	for _, c := range cs {
 		image, resolvedImage := ResolveContainerImageFromStatus(c)
-		imagesSet[resolvedImage] = ContainerImage{image: image, resolvedImage: resolvedImage, pullSecrets: ps}
+		imagesSet[resolvedImage] = mergeContainerImage(imagesSet, resolvedImage, newContainerImage(image, resolvedImage, ps))
 	}
 	return imagesSet
 }
@@ -127,18 +171,18 @@ func resolvePodImages(pod *v1.Pod, pullSecrets []v1.Secret) map[string]Container
 	// it is best to read the image from the container status since it is resolved
 	// and more accurate, for static file scan we also need to fall-back to pure spec
 	// since the status will not be set
-	imagesSet = types.MergeMaps(imagesSet, ResolveUniqueContainerImagesFromStatus(pod.Status.InitContainerStatuses, pullSecrets))
+	imagesSet = mergeContainerImages(imagesSet, ResolveUniqueContainerImagesFromStatus(pod.Status.InitContainerStatuses, pullSecrets))
 
 	// fall-back to spec
 	if len(pod.Spec.InitContainers) > 0 && len(pod.Status.InitContainerStatuses) == 0 {
-		imagesSet = types.MergeMaps(imagesSet, ResolveUniqueContainerImages(pod.Spec.InitContainers, pullSecrets))
+		imagesSet = mergeContainerImages(imagesSet, ResolveUniqueContainerImages(pod.Spec.InitContainers, pullSecrets))
 	}
 
-	imagesSet = types.MergeMaps(imagesSet, ResolveUniqueContainerImagesFromStatus(pod.Status.ContainerStatuses, pullSecrets))
+	imagesSet = mergeContainerImages(imagesSet, ResolveUniqueContainerImagesFromStatus(pod.Status.ContainerStatuses, pullSecrets))
 
 	// fall-back to spec
 	if len(pod.Spec.Containers) > 0 && len(pod.Status.ContainerStatuses) == 0 {
-		imagesSet = types.MergeMaps(imagesSet, ResolveUniqueContainerImages(pod.Spec.Containers, pullSecrets))
+		imagesSet = mergeContainerImages(imagesSet, ResolveUniqueContainerImages(pod.Spec.Containers, pullSecrets))
 	}
 	return imagesSet
 }
