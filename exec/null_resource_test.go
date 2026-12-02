@@ -17,7 +17,7 @@ import (
 // written as that block does not hold. A file that does not exist has no
 // permissions, so no rule about its permissions is met: all and any are
 // false, none is true, as they are for the field read without a block. A null
-// resource used to count as true here, which made all and none agree.
+// resource used to count as true here, so all and any held and none did not.
 func TestBlockOnANullResourceIsNotACondition(t *testing.T) {
 	rt := testutils.LinuxMock()
 	answer := func(query string) any {
