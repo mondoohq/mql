@@ -133,6 +133,10 @@ func (e *dockerEngineDiscovery) ImageInfo(name string) (ImageInfo, error) {
 	labels["mondoo.com/image-id"] = res.ID
 	labels["docker.io/tags"] = strings.Join(res.RepoTags, ",")
 	labels["docker.io/digests"] = strings.Join(res.RepoDigests, ",")
+	// Where the image comes from: its source repository and revision.
+	if res.Config != nil {
+		containerid.CopyProvenanceLabels(labels, res.Config.Labels)
+	}
 
 	if len(res.RepoTags) > 0 {
 		ii.Name = res.RepoTags[0] + "@"
