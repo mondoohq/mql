@@ -465,6 +465,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vault.authMethod.role.allowedRedirectUris": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultAuthMethodRole).GetAllowedRedirectUris()).ToDataRes(types.Array(types.String))
 	},
+	"vault.authMethod.role.allowedPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetAllowedPolicies()).ToDataRes(types.Array(types.String))
+	},
+	"vault.authMethod.role.allowedPoliciesGlob": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetAllowedPoliciesGlob()).ToDataRes(types.Array(types.String))
+	},
+	"vault.authMethod.role.disallowedPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetDisallowedPolicies()).ToDataRes(types.Array(types.String))
+	},
+	"vault.authMethod.role.disallowedPoliciesGlob": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetDisallowedPoliciesGlob()).ToDataRes(types.Array(types.String))
+	},
+	"vault.authMethod.role.allowedEntityAliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetAllowedEntityAliases()).ToDataRes(types.Array(types.String))
+	},
+	"vault.authMethod.role.orphan": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetOrphan()).ToDataRes(types.Bool)
+	},
+	"vault.authMethod.role.renewable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultAuthMethodRole).GetRenewable()).ToDataRes(types.Bool)
+	},
 	"vault.auditDevice.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultAuditDevice).GetPath()).ToDataRes(types.String)
 	},
@@ -1250,6 +1271,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vault.authMethod.role.allowedRedirectUris": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVaultAuthMethodRole).AllowedRedirectUris, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.allowedPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).AllowedPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.allowedPoliciesGlob": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).AllowedPoliciesGlob, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.disallowedPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).DisallowedPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.disallowedPoliciesGlob": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).DisallowedPoliciesGlob, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.allowedEntityAliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).AllowedEntityAliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.orphan": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).Orphan, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vault.authMethod.role.renewable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultAuthMethodRole).Renewable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"vault.auditDevice.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2494,6 +2543,13 @@ type mqlVaultAuthMethodRole struct {
 	BoundClaims                   plugin.TValue[any]
 	UserClaim                     plugin.TValue[string]
 	AllowedRedirectUris           plugin.TValue[[]any]
+	AllowedPolicies               plugin.TValue[[]any]
+	AllowedPoliciesGlob           plugin.TValue[[]any]
+	DisallowedPolicies            plugin.TValue[[]any]
+	DisallowedPoliciesGlob        plugin.TValue[[]any]
+	AllowedEntityAliases          plugin.TValue[[]any]
+	Orphan                        plugin.TValue[bool]
+	Renewable                     plugin.TValue[bool]
 }
 
 // createVaultAuthMethodRole creates a new instance of this resource
@@ -2646,6 +2702,34 @@ func (c *mqlVaultAuthMethodRole) GetUserClaim() *plugin.TValue[string] {
 
 func (c *mqlVaultAuthMethodRole) GetAllowedRedirectUris() *plugin.TValue[[]any] {
 	return &c.AllowedRedirectUris
+}
+
+func (c *mqlVaultAuthMethodRole) GetAllowedPolicies() *plugin.TValue[[]any] {
+	return &c.AllowedPolicies
+}
+
+func (c *mqlVaultAuthMethodRole) GetAllowedPoliciesGlob() *plugin.TValue[[]any] {
+	return &c.AllowedPoliciesGlob
+}
+
+func (c *mqlVaultAuthMethodRole) GetDisallowedPolicies() *plugin.TValue[[]any] {
+	return &c.DisallowedPolicies
+}
+
+func (c *mqlVaultAuthMethodRole) GetDisallowedPoliciesGlob() *plugin.TValue[[]any] {
+	return &c.DisallowedPoliciesGlob
+}
+
+func (c *mqlVaultAuthMethodRole) GetAllowedEntityAliases() *plugin.TValue[[]any] {
+	return &c.AllowedEntityAliases
+}
+
+func (c *mqlVaultAuthMethodRole) GetOrphan() *plugin.TValue[bool] {
+	return &c.Orphan
+}
+
+func (c *mqlVaultAuthMethodRole) GetRenewable() *plugin.TValue[bool] {
+	return &c.Renewable
 }
 
 // mqlVaultAuditDevice for the vault.auditDevice resource

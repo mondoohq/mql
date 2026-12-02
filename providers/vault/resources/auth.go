@@ -24,12 +24,12 @@ func (r *mqlVaultAuthMethod) roles() ([]any, error) {
 	client := vaultClient(r.MqlRuntime)
 	ctx := context.Background()
 	path := r.Path.Data
-	names, err := client.AuthRoleNames(ctx, path)
+	names, err := client.AuthRoleNames(ctx, path, r.Type.Data)
 	if err != nil {
 		return nil, err
 	}
 	records := fetchAll(names, fetchWorkers, func(name string) (*connection.AuthRole, error) {
-		return client.AuthRole(ctx, path, name)
+		return client.AuthRole(ctx, path, r.Type.Data, name)
 	})
 	if err := firstError(names, records); err != nil {
 		return nil, err
@@ -86,7 +86,15 @@ func authRoleTypeFields(methodType string, rec *connection.AuthRole) map[string]
 	approle := methodType == "approle"
 	kubernetes := methodType == "kubernetes"
 	jwt := methodType == "jwt" || methodType == "oidc"
+	token := methodType == "token"
 	res := map[string]*llx.RawData{
+		"allowedPolicies":               llx.NilData,
+		"allowedPoliciesGlob":           llx.NilData,
+		"disallowedPolicies":            llx.NilData,
+		"disallowedPoliciesGlob":        llx.NilData,
+		"allowedEntityAliases":          llx.NilData,
+		"orphan":                        llx.NilData,
+		"renewable":                     llx.NilData,
 		"bindSecretId":                  llx.NilData,
 		"secretIdTtlSeconds":            llx.NilData,
 		"secretIdNumUses":               llx.NilData,
@@ -122,6 +130,16 @@ func authRoleTypeFields(methodType string, rec *connection.AuthRole) map[string]
 		res["boundClaims"] = llx.DictData(claims)
 		res["userClaim"] = llx.StringData(deref(rec.UserClaim))
 		res["allowedRedirectUris"] = stringListData(rec.AllowedRedirectURIs)
+	case token:
+		res["allowedPolicies"] = stringListData(rec.AllowedPolicies)
+		res["allowedPoliciesGlob"] = stringListData(rec.AllowedPoliciesGlob)
+		res["disallowedPolicies"] = stringListData(rec.DisallowedPolicies)
+		res["disallowedPoliciesGlob"] = stringListData(rec.DisallowedPoliciesGlob)
+		res["allowedEntityAliases"] = stringListData(rec.AllowedEntityAliases)
+		res["orphan"] = llx.BoolData(deref(rec.Orphan))
+		// renewable defaults to true; a server that leaves it out keeps the
+		// default.
+		res["renewable"] = llx.BoolData(rec.Renewable == nil || *rec.Renewable)
 	}
 	return res
 }

@@ -33,11 +33,13 @@ path "+/config"            { capabilities = ["read"] }
 path "auth/+/config"       { capabilities = ["read"] }
 path "auth/+/role"         { capabilities = ["list"] }
 path "auth/+/role/*"       { capabilities = ["read", "list"] }
+path "auth/token/roles"    { capabilities = ["list"] }
+path "auth/token/roles/*"  { capabilities = ["read", "list"] }
 ```
 
 `+` matches one path segment, so the engine lines apply to every mount: `+/keys` to transit engines, `+/config` to KV engines. Replace it with the mount paths to narrow the policy, for example `pki/issuers`.
 
-`sys/policies/acl/*`, `+/roles/*`, `+/keys/*` and `auth/+/role/*` grant `list` as well as `read`. A list request goes to the path with a trailing slash (`pki/roles/`), which the `*` path also matches, and OpenBao lets that path decide: with `read` alone, it refuses to list the roles.
+`sys/policies/acl/*`, `+/roles/*`, `+/keys/*`, `auth/+/role/*` and `auth/token/roles/*` grant `list` as well as `read`. A list request goes to the path with a trailing slash (`pki/roles/`), which the `*` path also matches, and OpenBao lets that path decide: with `read` alone, it refuses to list the roles.
 
 | Reads | Path |
 | --- | --- |
@@ -54,7 +56,7 @@ path "auth/+/role/*"       { capabilities = ["read", "list"] }
 | `vault.encryptionKey*` | `sys/key-status`, `sys/rotate/config` |
 | `vault.transitEngines` | `<mount>/keys`, `<mount>/keys/<name>` |
 | `vault.kvEngines` (version 2 settings) | `<mount>/config` |
-| `vault.authMethod.roles` | `auth/<path>/role`, `auth/<path>/role/<name>` |
+| `vault.authMethod.roles` | `auth/<path>/role`, `auth/<path>/role/<name>`; for the token method `auth/token/roles`, `auth/token/roles/<name>` |
 | `vault.authMethod` kubernetes and jwt settings | `auth/<path>/config` |
 
 A field the token may not read reports an access-denied error naming the path, never an empty answer. That matters for `vault.auditDevices`: without the right it is an error, so a check cannot mistake a missing right for "no audit device".
@@ -249,5 +251,5 @@ The provider is verified against Vault 2.2.2, Vault 1.15.6 and OpenBao 2.7.3, wi
 - **`unavailable: ... 503 Vault is sealed`**: the server is sealed. `vault.sealed` and the seal-status fields still answer; everything else needs an unsealed server.
 - **`redirected to ..., connect to the active node`**: the address reached a standby node. Scan the active node or an address that load-balances to it.
 - **`unauthenticated`** when connecting: the token is missing, expired or revoked.
-- **A scan of a PKI mount is slow**: Vault returns stored certificates one per request. As soon as a query reads `certificate`, `revoked` or `issuer` of one certificate, the provider reads every certificate of that mount, eight requests at a time. The serial numbers alone cost one request per mount.
+- **A scan of a PKI mount is slow**: Vault returns stored certificates one per request. As soon as a query reads `certificate`, `revoked` or `issuer` of one certificate, the provider reads every certificate of that mount, eight requests at a time. The serial numbers alone cost one request per mount. The time grows with the number of stored certificates times the round trip to the server: 2,000 certificates on a local server add about half a second, 100,000 at a 20 ms round trip about four minutes. Vault has no endpoint that returns stored certificates in bulk. Expired certificates stay stored until a tidy removes them, so auto-tidy with `tidy_cert_store` keeps the count down, and roles for short-lived certificates can set `no_store`.
 - **A certificate is missing from `vault.pki.certificates`**: it was issued through a role with `no_store`, which leaves nothing in storage.

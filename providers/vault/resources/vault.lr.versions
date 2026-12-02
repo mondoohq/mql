@@ -28,6 +28,9 @@ vault.authMethod.maxLeaseTtlSeconds 14.0.0
 vault.authMethod.options 14.0.0
 vault.authMethod.path 14.0.0
 vault.authMethod.role 14.0.1
+vault.authMethod.role.allowedEntityAliases 14.0.3
+vault.authMethod.role.allowedPolicies 14.0.3
+vault.authMethod.role.allowedPoliciesGlob 14.0.3
 vault.authMethod.role.allowedRedirectUris 14.0.1
 vault.authMethod.role.authMethod 14.0.1
 vault.authMethod.role.bindSecretId 14.0.1
@@ -36,8 +39,12 @@ vault.authMethod.role.boundClaims 14.0.1
 vault.authMethod.role.boundServiceAccountNames 14.0.1
 vault.authMethod.role.boundServiceAccountNamespaces 14.0.1
 vault.authMethod.role.boundSubject 14.0.1
+vault.authMethod.role.disallowedPolicies 14.0.3
+vault.authMethod.role.disallowedPoliciesGlob 14.0.3
 vault.authMethod.role.name 14.0.1
+vault.authMethod.role.orphan 14.0.3
 vault.authMethod.role.policies 14.0.1
+vault.authMethod.role.renewable 14.0.3
 vault.authMethod.role.roleType 14.0.1
 vault.authMethod.role.secretIdBoundCidrs 14.0.1
 vault.authMethod.role.secretIdNumUses 14.0.1

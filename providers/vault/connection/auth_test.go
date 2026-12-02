@@ -16,11 +16,11 @@ func TestAuthRolesAppRole(t *testing.T) {
 	client := newFixtureClient(t)
 	ctx := context.Background()
 
-	names, err := client.AuthRoleNames(ctx, "approle/")
+	names, err := client.AuthRoleNames(ctx, "approle/", "approle")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"ci", "open"}, names)
 
-	ci, err := client.AuthRole(ctx, "approle/", "ci")
+	ci, err := client.AuthRole(ctx, "approle/", "approle", "ci")
 	require.NoError(t, err)
 	assert.Equal(t, Seconds(1200), ci.TokenTTL)
 	assert.Equal(t, Seconds(3600), ci.TokenMaxTTL)
@@ -35,10 +35,47 @@ func TestAuthRolesAppRole(t *testing.T) {
 	assert.Nil(t, ci.RoleType, "an approle role has no jwt settings")
 	assert.Nil(t, ci.BoundServiceAccountNames)
 
-	open, err := client.AuthRole(ctx, "approle/", "open")
+	open, err := client.AuthRole(ctx, "approle/", "approle", "open")
 	require.NoError(t, err)
 	assert.Nil(t, open.SecretIDBoundCIDRs, "the server leaves out an empty secret_id_bound_cidrs")
 	assert.Equal(t, []string{}, open.TokenBoundCIDRs)
+}
+
+// Measured: token roles of Vault 2.2.2 in dev mode, 2026-12-02. Their roles
+// live at auth/token/roles, not auth/token/role.
+func TestAuthRolesToken(t *testing.T) {
+	client := newFixtureClient(t)
+	ctx := context.Background()
+
+	names, err := client.AuthRoleNames(ctx, "token/", "token")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ci", "deploy", "ops"}, names)
+
+	ci, err := client.AuthRole(ctx, "token/", "token", "ci")
+	require.NoError(t, err)
+	require.NotNil(t, ci.Orphan)
+	assert.True(t, *ci.Orphan)
+	require.NotNil(t, ci.AllowedPolicies)
+	assert.Equal(t, []string{"default"}, *ci.AllowedPolicies)
+	assert.Nil(t, ci.AllowedEntityAliases, "sent as null when unset")
+	assert.Equal(t, "default-service", ci.TokenType)
+
+	ops, err := client.AuthRole(ctx, "token/", "token", "ops")
+	require.NoError(t, err)
+	assert.Equal(t, Seconds(86400), ops.TokenPeriod, "token_period, not the legacy period that stays 0")
+
+	deploy, err := client.AuthRole(ctx, "token/", "token", "deploy")
+	require.NoError(t, err)
+	assert.Equal(t, Seconds(28800), deploy.TokenExplicitMaxTTL)
+	assert.Equal(t, []string{"app-*"}, *deploy.AllowedPoliciesGlob)
+	assert.Equal(t, []string{"root"}, *deploy.DisallowedPolicies)
+	assert.Equal(t, []string{"admin-*"}, *deploy.DisallowedPoliciesGlob)
+	assert.Equal(t, []string{"svc-*"}, *deploy.AllowedEntityAliases)
+	require.NotNil(t, deploy.Renewable)
+	assert.False(t, *deploy.Renewable)
+	assert.True(t, deploy.TokenNoDefaultPolicy)
+	assert.Equal(t, []string{"10.0.0.0/8"}, deploy.TokenBoundCIDRs)
+	assert.Nil(t, deploy.BindSecretID, "a token role has no approle settings")
 }
 
 // Measured: Vault 2.2.2 in dev mode, 2026-12-01.
@@ -46,7 +83,7 @@ func TestAuthRolesKubernetesAndJWT(t *testing.T) {
 	client := newFixtureClient(t)
 	ctx := context.Background()
 
-	app, err := client.AuthRole(ctx, "kubernetes/", "app")
+	app, err := client.AuthRole(ctx, "kubernetes/", "kubernetes", "app")
 	require.NoError(t, err)
 	require.NotNil(t, app.BoundServiceAccountNames)
 	assert.Equal(t, []string{"app"}, *app.BoundServiceAccountNames)
@@ -55,11 +92,11 @@ func TestAuthRolesKubernetesAndJWT(t *testing.T) {
 	assert.Equal(t, Seconds(3600), app.TokenTTL)
 	assert.Nil(t, app.BindSecretID)
 
-	names, err := client.AuthRoleNames(ctx, "jwt/")
+	names, err := client.AuthRoleNames(ctx, "jwt/", "jwt")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"gh"}, names)
 
-	gh, err := client.AuthRole(ctx, "jwt/", "gh")
+	gh, err := client.AuthRole(ctx, "jwt/", "jwt", "gh")
 	require.NoError(t, err)
 	require.NotNil(t, gh.RoleType)
 	assert.Equal(t, "jwt", *gh.RoleType)

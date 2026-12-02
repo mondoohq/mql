@@ -73,6 +73,48 @@ func TestAuthRoleTypeFieldsOIDC(t *testing.T) {
 	assert.Equal(t, llx.NilData, other["roleType"], "the method type decides, not the record")
 }
 
+// Measured: token roles "deploy" and "ci" of Vault 2.2.2, 2026-12-02.
+func TestAuthRoleTypeFieldsToken(t *testing.T) {
+	deploy := authRoleTypeFields("token", &connection.AuthRole{
+		AllowedPolicies:        ptr([]string{}),
+		AllowedPoliciesGlob:    ptr([]string{"app-*"}),
+		DisallowedPolicies:     ptr([]string{"root"}),
+		DisallowedPoliciesGlob: ptr([]string{"admin-*"}),
+		AllowedEntityAliases:   ptr([]string{"svc-*"}),
+		Orphan:                 ptr(false),
+		Renewable:              ptr(false),
+	})
+	assert.Equal(t, []any{"app-*"}, deploy["allowedPoliciesGlob"].Value)
+	assert.Equal(t, []any{"root"}, deploy["disallowedPolicies"].Value)
+	assert.Equal(t, []any{"admin-*"}, deploy["disallowedPoliciesGlob"].Value)
+	assert.Equal(t, []any{"svc-*"}, deploy["allowedEntityAliases"].Value)
+	assert.Equal(t, false, deploy["orphan"].Value)
+	assert.Equal(t, false, deploy["renewable"].Value)
+	assert.Equal(t, llx.NilData, deploy["bindSecretId"])
+	assert.Equal(t, llx.NilData, deploy["roleType"])
+
+	ci := authRoleTypeFields("token", &connection.AuthRole{
+		AllowedPolicies: ptr([]string{"default"}),
+		Orphan:          ptr(true),
+		Renewable:       ptr(true),
+	})
+	assert.Equal(t, []any{}, ci["allowedEntityAliases"].Value, "sent as null, read as empty")
+	assert.Equal(t, true, ci["orphan"].Value)
+}
+
+// Synthetic: a server that leaves out renewable keeps its default, and the
+// token fields are null on the roles of other methods.
+func TestAuthRoleTypeFieldsTokenDefaults(t *testing.T) {
+	f := authRoleTypeFields("token", &connection.AuthRole{})
+	assert.Equal(t, true, f["renewable"].Value)
+	assert.Equal(t, false, f["orphan"].Value)
+
+	other := authRoleTypeFields("approle", &connection.AuthRole{Orphan: ptr(true)})
+	for _, k := range []string{"allowedPolicies", "allowedPoliciesGlob", "disallowedPolicies", "disallowedPoliciesGlob", "allowedEntityAliases", "orphan", "renewable"} {
+		assert.Equal(t, llx.NilData, other[k], "%s belongs to the token method", k)
+	}
+}
+
 // Synthetic: two methods with a role of the same name.
 func TestAuthRoleID(t *testing.T) {
 	a := authRoleID("approle/", "ci")
