@@ -8,6 +8,8 @@ import (
 	"sort"
 	"time"
 
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/exec/vm"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/resources"
 )
@@ -36,6 +38,8 @@ type GraphBuilder struct {
 	// queryTimeout bounds query execution, including synchronous provider calls
 	// and delivery of all expected datapoints.
 	queryTimeout time.Duration
+	// vm runs the queries on the vm where it takes them (WithFeatures).
+	vm bool
 }
 
 func NewBuilder() *GraphBuilder {
@@ -79,6 +83,12 @@ func (b *GraphBuilder) WithProgressReporter(r ProgressReporter) {
 	b.progressReporter = r
 }
 
+// WithFeatures sets the features the queries run with. VMExecutor runs them
+// on the vm where it takes them.
+func (b *GraphBuilder) WithFeatures(features mql.Features) {
+	b.vm = features.IsActive(mql.VMExecutor)
+}
+
 // WithQueryTimeout sets the query timeout for the graph executor
 func (b *GraphBuilder) WithQueryTimeout(timeout time.Duration) {
 	b.queryTimeout = timeout
@@ -98,7 +108,7 @@ func (b *GraphBuilder) Build(schema resources.ResourcesSchema, runtime llx.Runti
 		priorityMap:  map[NodeID]int{},
 		queryTimeout: b.queryTimeout,
 		executionManager: newExecutionManager(schema, runtime, make(chan runQueueItem, len(queries)),
-			resultChan, b.queryTimeout),
+			resultChan, b.queryTimeout, b.vm || vm.Enabled()),
 		resultChan: resultChan,
 		doneChan:   make(chan struct{}),
 	}

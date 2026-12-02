@@ -66,6 +66,8 @@ func ReportPanic(product, version, build string, reporters ...PanicReportFn) {
 const (
 	TagQueryCodeID = "queryCodeID"
 	TagQuerySource = "querySource"
+	// TagQueryExecutor says which executor ran the query: "classic" or "vm".
+	TagQueryExecutor = "queryExecutor"
 )
 
 // Tags for provider start failure reports (server#22011). The platform's
