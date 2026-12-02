@@ -4,6 +4,10 @@
       "name": "hetzner",
       "flags": [
         {
+          "long": "context",
+          "type": "String"
+        },
+        {
           "long": "endpoint",
           "type": "String"
         },

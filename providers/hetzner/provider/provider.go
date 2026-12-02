@@ -45,6 +45,9 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 	if v, ok := flags[connection.OPTION_ENDPOINT]; ok && len(v.Value) != 0 {
 		conf.Options[connection.OPTION_ENDPOINT] = string(v.Value)
 	}
+	if v, ok := flags[connection.OPTION_CONTEXT]; ok && len(v.Value) != 0 {
+		conf.Options[connection.OPTION_CONTEXT] = string(v.Value)
+	}
 
 	// Discovery expands the project into specific child assets (firewalls
 	// and load balancers). Default to "auto" so a plain `hetzner` scan

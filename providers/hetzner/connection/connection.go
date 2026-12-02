@@ -56,11 +56,15 @@ func NewHetznerConnection(id uint32, asset *inventory.Asset, conf *inventory.Con
 		asset:      asset,
 	}
 
-	token, set := GetToken(conf)
+	token, set, err := GetToken(conf)
+	if err != nil {
+		return nil, err
+	}
 	if !set {
 		return nil, fmt.Errorf("a Hetzner Cloud API token is required. "+
-			"Use the --%s flag or set the %s environment variable.",
-			OPTION_TOKEN, HCLOUD_TOKEN_VAR)
+			"Use the --%s or --%s flag, set the %s or %s environment variable, "+
+			"or set an active context with `hcloud context use`.",
+			OPTION_TOKEN, OPTION_CONTEXT, HCLOUD_TOKEN_VAR, HCLOUD_CONTEXT_VAR)
 	}
 
 	opts := []hcloud.ClientOption{
