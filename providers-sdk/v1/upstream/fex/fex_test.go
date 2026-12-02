@@ -11,6 +11,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -187,4 +189,86 @@ func TestReporterRoundTrip(t *testing.T) {
 	jw, err := protojson.Marshal(&FindingsUploadRequest{Source: "src"})
 	require.NoError(t, err)
 	assert.NotContains(t, string(jw), "reporter")
+}
+
+// platformEolVex encodes a VulnerabilityExchange as the platform sends it for
+// an end-of-life finding: field 21 holds the end-of-life details (kind = 1
+// varint, product id = 2 string, cycle = 3 string, installed version = 4
+// string, end-of-life date = 5 timestamp), not a timestamp.
+func platformEolVex() []byte {
+	var eolDate []byte
+	eolDate = protowire.AppendTag(eolDate, 1, protowire.VarintType)
+	eolDate = protowire.AppendVarint(eolDate, 1685577600)
+
+	var eol []byte
+	eol = protowire.AppendTag(eol, 1, protowire.VarintType)
+	eol = protowire.AppendVarint(eol, 1)
+	eol = protowire.AppendTag(eol, 2, protowire.BytesType)
+	eol = protowire.AppendString(eol, "ubuntu")
+	eol = protowire.AppendTag(eol, 3, protowire.BytesType)
+	eol = protowire.AppendString(eol, "18.04")
+	eol = protowire.AppendTag(eol, 4, protowire.BytesType)
+	eol = protowire.AppendString(eol, "18.04")
+	eol = protowire.AppendTag(eol, 5, protowire.BytesType)
+	eol = protowire.AppendBytes(eol, eolDate)
+
+	var vex []byte
+	vex = protowire.AppendTag(vex, 2, protowire.BytesType)
+	vex = protowire.AppendString(vex, "MONDOO-EOL-UBUNTU-18-04")
+	vex = protowire.AppendTag(vex, 21, protowire.BytesType)
+	vex = protowire.AppendBytes(vex, eol)
+	return vex
+}
+
+func TestVulnerabilityExchangeIgnoresPlatformEolDetails(t *testing.T) {
+	b := platformEolVex()
+
+	var vt VulnerabilityExchange
+	require.NoError(t, vt.UnmarshalVT(b))
+	assert.Equal(t, "MONDOO-EOL-UBUNTU-18-04", vt.GetId())
+	assert.Nil(t, vt.GetLastSeen())
+
+	var std VulnerabilityExchange
+	require.NoError(t, proto.Unmarshal(b, &std))
+	assert.Equal(t, "MONDOO-EOL-UBUNTU-18-04", std.GetId())
+	assert.Nil(t, std.GetLastSeen())
+}
+
+func TestVulnerabilityExchangeLastSeenRoundTrip(t *testing.T) {
+	in := &VulnerabilityExchange{
+		Id:       "CVE-2026-0001",
+		LastSeen: timestamppb.New(time.Date(2026, 11, 29, 10, 30, 0, 500, time.UTC)),
+	}
+
+	b, err := in.MarshalVT()
+	require.NoError(t, err)
+	assert.True(t, hasWireField(b, 22), "last_seen must be on the wire as field 22")
+	assert.False(t, hasWireField(b, 21), "field 21 is reserved")
+
+	var vt VulnerabilityExchange
+	require.NoError(t, vt.UnmarshalVT(b))
+	assert.True(t, proto.Equal(in, &vt))
+
+	var std VulnerabilityExchange
+	require.NoError(t, proto.Unmarshal(b, &std))
+	assert.True(t, proto.Equal(in, &std))
+}
+
+func hasWireField(msg []byte, want protowire.Number) bool {
+	for len(msg) > 0 {
+		num, typ, n := protowire.ConsumeTag(msg)
+		if n < 0 {
+			return false
+		}
+		msg = msg[n:]
+		if num == want {
+			return true
+		}
+		n = protowire.ConsumeFieldValue(num, typ, msg)
+		if n < 0 {
+			return false
+		}
+		msg = msg[n:]
+	}
+	return false
 }
