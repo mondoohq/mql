@@ -764,7 +764,7 @@ type VulnerabilityExchange struct {
 	// FindingExchange.last_seen_at so a vulnerability finding carries the
 	// same freshness signal a plain finding does; a passive detection
 	// records its latest observation and consumers aggregate across reports.
-	LastSeen *timestamppb.Timestamp `protobuf:"bytes,21,opt,name=last_seen,json=lastSeen,proto3" json:"last_seen,omitempty"`
+	LastSeen *timestamppb.Timestamp `protobuf:"bytes,22,opt,name=last_seen,json=lastSeen,proto3" json:"last_seen,omitempty"`
 	// Optional. Time the vulnerability was remediated
 	Remediated *timestamppb.Timestamp `protobuf:"bytes,10,opt,name=remediated,proto3" json:"remediated,omitempty"`
 	// Required. List of affected components
@@ -4180,7 +4180,7 @@ const file_fex_proto_rawDesc = "" +
 	"\x11import_started_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\x0fimportStartedAt\x12>\n" +
 	"\x0ecomplete_kinds\x18\t \x03(\x0e2\x17.mql.fex.v1.FindingKindR\rcompleteKinds\x12D\n" +
 	"\x12scanned_components\x18\r \x03(\v2\x15.mql.fex.v1.ComponentR\x11scannedComponents\x12\x1a\n" +
-	"\breporter\x18\x0e \x01(\tR\breporter\"\xca\x06\n" +
+	"\breporter\x18\x0e \x01(\tR\breporter\"\xd0\x06\n" +
 	"\x15VulnerabilityExchange\x12\x10\n" +
 	"\x03ref\x18\x01 \x01(\tR\x03ref\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x10\n" +
@@ -4194,7 +4194,7 @@ const file_fex_proto_rawDesc = "" +
 	"\aratings\x18\b \x03(\v2\x12.mql.fex.v1.RatingR\aratings\x129\n" +
 	"\n" +
 	"first_seen\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\tfirstSeen\x127\n" +
-	"\tlast_seen\x18\x15 \x01(\v2\x1a.google.protobuf.TimestampR\blastSeen\x12:\n" +
+	"\tlast_seen\x18\x16 \x01(\v2\x1a.google.protobuf.TimestampR\blastSeen\x12:\n" +
 	"\n" +
 	"remediated\x18\n" +
 	" \x01(\v2\x1a.google.protobuf.TimestampR\n" +
@@ -4206,7 +4206,7 @@ const file_fex_proto_rawDesc = "" +
 	"references\x12;\n" +
 	"\fremediations\x18\x0f \x03(\v2\x17.mql.fex.v1.RemediationR\fremediations\x12D\n" +
 	"\x11database_specific\x18\x11 \x01(\v2\x17.google.protobuf.StructR\x10databaseSpecific\x122\n" +
-	"\tevidences\x18\x14 \x03(\v2\x14.mql.fex.v1.EvidenceR\tevidencesJ\x04\b\x0e\x10\x0f\"\xd3\x01\n" +
+	"\tevidences\x18\x14 \x03(\v2\x14.mql.fex.v1.EvidenceR\tevidencesJ\x04\b\x0e\x10\x0fJ\x04\b\x15\x10\x16\"\xd3\x01\n" +
 	"\tReference\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x10\n" +

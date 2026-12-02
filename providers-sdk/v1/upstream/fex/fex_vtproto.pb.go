@@ -281,7 +281,7 @@ func (m *VulnerabilityExchange) MarshalToSizedBufferVT(dAtA []byte) (int, error)
 		i--
 		dAtA[i] = 0x1
 		i--
-		dAtA[i] = 0xaa
+		dAtA[i] = 0xb2
 	}
 	if len(m.Evidences) > 0 {
 		for iNdEx := len(m.Evidences) - 1; iNdEx >= 0; iNdEx-- {
@@ -6130,7 +6130,7 @@ func (m *VulnerabilityExchange) UnmarshalVT(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
-		case 21:
+		case 22:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field LastSeen", wireType)
 			}
