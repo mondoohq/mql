@@ -50,6 +50,15 @@ set up the same way):
 - `sys/rotate/config`: automatic rotation every 720h or after 3000000000
   encryptions.
 
+`auth-token-roles*.json` are the roles of the token method, captured with curl
+on 2026-12-02 from Vault 2.2.2 in dev mode: `ci` (policy default, orphan),
+`ops` (policies admin and default, period 24h) and `deploy` (policies matching
+`app-*`, root and `admin-*` disallowed, entity aliases `svc-*`, explicit
+maximum TTL 8h, not renewable, no default policy, bound to 10.0.0.0/8). Vault
+1.15.6 and OpenBao 2.7.3 answered the same way; a role written on Vault
+1.15.6 with the legacy `period` and `explicit_max_ttl` reports them as
+`token_period` and `token_explicit_max_ttl`.
+
 `listeners-tls.json` is the `listeners` array of
 `sys/config/state/sanitized`, captured the same day from Vault 2.2.2,
 Vault 1.15.6 and OpenBao 2.7.3 (identical on all three) started with three

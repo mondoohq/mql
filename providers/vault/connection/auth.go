@@ -11,12 +11,23 @@ import (
 )
 
 // AuthRoleTypes are the auth methods whose roles the provider reads. Each
-// keeps its roles at auth/<mount>/role/<name>.
+// keeps its roles at auth/<mount>/role/<name>, except the token method, whose
+// roles are at auth/token/roles/<name>.
 var AuthRoleTypes = map[string]bool{
 	"approle":    true,
 	"kubernetes": true,
 	"jwt":        true,
 	"oidc":       true,
+	"token":      true,
+}
+
+// authRolesSegment is the path segment below the mount of an auth method of
+// the given type that holds its roles.
+func authRolesSegment(methodType string) string {
+	if methodType == "token" {
+		return "roles"
+	}
+	return "role"
 }
 
 // AuthConfigTypes are the auth methods whose settings the provider reads,
@@ -28,7 +39,8 @@ var AuthConfigTypes = map[string]bool{
 }
 
 // AuthRole is the answer of auth/<mount>/role/<name> for an AppRole,
-// Kubernetes, JWT or OIDC role. The token settings are common to all of them;
+// Kubernetes, JWT or OIDC role, and of auth/token/roles/<name> for a role of
+// the token method. The token settings are common to all of them;
 // a setting of one method type is nil in a role of another, because the
 // server does not send it.
 type AuthRole struct {
@@ -59,6 +71,17 @@ type AuthRole struct {
 	BoundClaims         map[string]any `json:"bound_claims"`
 	UserClaim           *string        `json:"user_claim"`
 	AllowedRedirectURIs *[]string      `json:"allowed_redirect_uris"`
+
+	// Token. The server also sends the legacy explicit_max_ttl and period,
+	// which a role written with token_explicit_max_ttl or token_period leaves
+	// at zero; the token_ settings above are the ones in effect.
+	AllowedPolicies        *[]string `json:"allowed_policies"`
+	AllowedPoliciesGlob    *[]string `json:"allowed_policies_glob"`
+	DisallowedPolicies     *[]string `json:"disallowed_policies"`
+	DisallowedPoliciesGlob *[]string `json:"disallowed_policies_glob"`
+	AllowedEntityAliases   *[]string `json:"allowed_entity_aliases"`
+	Orphan                 *bool     `json:"orphan"`
+	Renewable              *bool     `json:"renewable"`
 }
 
 // authMount turns the path of an auth method ("approle/") into the mount
@@ -67,9 +90,10 @@ func authMount(path string) string {
 	return "auth/" + strings.Trim(path, "/")
 }
 
-// AuthRoleNames lists the roles of an auth method mounted at path.
-func (c *Client) AuthRoleNames(ctx context.Context, path string) ([]string, error) {
-	names, err := c.listMount(ctx, authMount(path), "role")
+// AuthRoleNames lists the roles of an auth method of the given type mounted
+// at path.
+func (c *Client) AuthRoleNames(ctx context.Context, path, methodType string) ([]string, error) {
+	names, err := c.listMount(ctx, authMount(path), authRolesSegment(methodType))
 	if err != nil {
 		return nil, err
 	}
@@ -77,10 +101,11 @@ func (c *Client) AuthRoleNames(ctx context.Context, path string) ([]string, erro
 	return names, nil
 }
 
-// AuthRole reads one role of an auth method mounted at path.
-func (c *Client) AuthRole(ctx context.Context, path, name string) (*AuthRole, error) {
+// AuthRole reads one role of an auth method of the given type mounted at
+// path.
+func (c *Client) AuthRole(ctx context.Context, path, methodType, name string) (*AuthRole, error) {
 	var res AuthRole
-	if err := c.readMount(ctx, authMount(path), "role/"+url.PathEscape(name), &res); err != nil {
+	if err := c.readMount(ctx, authMount(path), authRolesSegment(methodType)+"/"+url.PathEscape(name), &res); err != nil {
 		return nil, err
 	}
 	return &res, nil

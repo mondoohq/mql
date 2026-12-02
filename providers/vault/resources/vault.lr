@@ -223,8 +223,8 @@ vault.authMethod @defaults("path type") {
   runningPluginVersion string
   // Roles of the method
   //
-  // Read for approle, kubernetes, jwt and oidc methods. Empty for every other
-  // type.
+  // Read for approle, kubernetes, jwt, oidc and token methods. Empty for
+  // every other type.
   roles() []vault.authMethod.role
   // Kubernetes API server that a kubernetes method checks tokens with
   //
@@ -268,9 +268,10 @@ vault.authMethod @defaults("path type") {
 // Vault auth method role
 //
 // A role of an approle, kubernetes, jwt or oidc auth method: what a login
-// must present, and the tokens the login receives. The token fields apply to
-// every type. The fields of one method type are null in the roles of the
-// others.
+// must present, and the tokens the login receives. A role of the token
+// method sets what the tokens created with it may carry. The token fields
+// apply to every type. The fields of one method type are null in the roles
+// of the others.
 vault.authMethod.role @defaults("name") {
   // Name of the role
   name string
@@ -363,6 +364,38 @@ vault.authMethod.role @defaults("name") {
   //
   // Null for roles of other method types.
   allowedRedirectUris []string
+  // Policies a token role may attach to the tokens it creates
+  //
+  // Empty, together with an empty allowedPoliciesGlob, means any subset of
+  // the policies of the token that creates the token. Null for roles of
+  // other method types.
+  allowedPolicies []string
+  // Glob patterns of the policies a token role may attach
+  //
+  // Null for roles of other method types.
+  allowedPoliciesGlob []string
+  // Policies a token role never attaches
+  //
+  // Null for roles of other method types.
+  disallowedPolicies []string
+  // Glob patterns of the policies a token role never attaches
+  //
+  // Null for roles of other method types.
+  disallowedPoliciesGlob []string
+  // Entity aliases a token role may tie the tokens it creates to
+  //
+  // `*` allows any alias. Empty means none. Null for roles of other method
+  // types.
+  allowedEntityAliases []string
+  // Whether a token role creates tokens without a parent
+  //
+  // An orphan token is not revoked when the token that created it is
+  // revoked. Null for roles of other method types.
+  orphan bool
+  // Whether the tokens of a token role can be renewed
+  //
+  // Null for roles of other method types.
+  renewable bool
 }
 
 // Vault audit device
