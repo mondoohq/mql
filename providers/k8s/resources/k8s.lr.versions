@@ -375,6 +375,8 @@ k8s.containerStatus.name 11.1.110
 k8s.containerStatus.ready 11.1.110
 k8s.containerStatus.resources 13.0.16
 k8s.containerStatus.restartCount 11.1.110
+k8s.containerStatus.runtimeImage 14.3.4
+k8s.containerStatus.runtimeImageStatus 14.3.4
 k8s.containerStatus.started 13.0.16
 k8s.containerStatus.state 13.0.16
 k8s.containerStatus.userGid 14.4.2
@@ -1572,7 +1574,9 @@ k8s.node.providerID 13.0.16
 k8s.node.region 14.5.1
 k8s.node.resourceSlices 14.5.1
 k8s.node.resourceVersion 9.0.0
+k8s.node.runtimeDelegates 14.3.4
 k8s.node.runtimeHandlers 13.10.1
+k8s.node.runtimeImages 14.3.4
 k8s.node.supportsCgroupNamespaces 14.9.3
 k8s.node.supportsSupplementalGroupsPolicy 13.10.1
 k8s.node.supportsUserNamespaces 13.10.1
@@ -1716,6 +1720,7 @@ k8s.pod.dnsConfig 13.0.16
 k8s.pod.dnsPolicy 13.0.16
 k8s.pod.dropsAllCapabilities 13.2.2
 k8s.pod.enableServiceLinks 13.0.16
+k8s.pod.ephemeralContainerStatuses 14.3.4
 k8s.pod.ephemeralContainers 9.0.0
 k8s.pod.escapesNetworkPolicy 13.4.1
 k8s.pod.events 14.6.1
@@ -1743,6 +1748,7 @@ k8s.pod.hostname 13.0.16
 k8s.pod.id 9.0.0
 k8s.pod.imagePullSecrets 13.0.16
 k8s.pod.imageRegistries 13.3.1
+k8s.pod.initContainerStatuses 14.3.4
 k8s.pod.initContainers 9.0.0
 k8s.pod.job 13.0.16
 k8s.pod.kind 9.0.0
