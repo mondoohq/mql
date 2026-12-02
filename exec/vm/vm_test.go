@@ -603,6 +603,11 @@ func TestSameReportAsTheClassicExecutor(t *testing.T) {
 		`if (kubelet.configFile != empty) { users.length > 0 } else { users.length == 0 }`,
 		// So is a switch.
 		`switch { case kubelet.configFile != empty: return 1; default: return 2 }`,
+		// A search in a string out of a dict for what is not there.
+		`parse.json(content: "{\"s\": \"abc\"}").params["s"].contains(file("/does/not/exist").content)`,
+		`parse.json(content: "{\"s\": \"abc\"}").params["s"].contains("b")`,
+		`parse.json(content: "{\"s\": \"abc\"}").params["s"].contains("x")`,
+		`if (parse.json(content: "{\"s\": \"abc\"}").params["s"].contains(file("/does/not/exist").content)) { true } else { false }`,
 	} {
 		t.Run(query, func(t *testing.T) {
 			bundle := compileBundle(t, rt, query)
