@@ -32,6 +32,73 @@
           "default": "false"
         },
         {
+          "long": "kyverno-default-mappings",
+          "type": "Bool",
+          "default": "true"
+        },
+        {
+          "long": "kyverno-exception-annotation-justifications",
+          "type": "String"
+        },
+        {
+          "long": "kyverno-exception-annotation-owners",
+          "type": "String"
+        },
+        {
+          "long": "kyverno-exception-annotation-tickets",
+          "type": "String"
+        },
+        {
+          "long": "kyverno-exception-annotation-valid-until",
+          "type": "String"
+        },
+        {
+          "long": "kyverno-fail-expired-policy-exceptions",
+          "type": "Bool",
+          "default": "true"
+        },
+        {
+          "long": "kyverno-mapping-annotation-check-mrns",
+          "type": "String"
+        },
+        {
+          "long": "kyverno-mapping-annotation-check-uids",
+          "type": "String"
+        },
+        {
+          "long": "kyverno-mapping-annotation-policy-uids",
+          "type": "String"
+        },
+        {
+          "long": "kyverno-mapping-annotation-reasons",
+          "type": "String"
+        },
+        {
+          "long": "kyverno-mirror-policy-exceptions",
+          "type": "Bool",
+          "default": "false"
+        },
+        {
+          "long": "kyverno-mirrored-exception-action",
+          "type": "String",
+          "default": "RISK_ACCEPTED"
+        },
+        {
+          "long": "kyverno-mirrored-exception-approval",
+          "type": "String",
+          "default": "externally-approved"
+        },
+        {
+          "long": "kyverno-report-unmapped-policy-exceptions",
+          "type": "Bool",
+          "default": "true"
+        },
+        {
+          "long": "kyverno-report-unmapped-policy-results",
+          "type": "Bool",
+          "default": "true"
+        },
+        {
           "long": "namespace-label-selector",
           "type": "String"
         },
