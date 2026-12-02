@@ -14,9 +14,11 @@ import (
 )
 
 type mqlK8sInternal struct {
-	lock                  sync.Mutex
-	nodesByName           map[string]*mqlK8sNode
-	serviceAccountsByName map[string]*mqlK8sServiceaccount
+	lock                   sync.Mutex
+	nodesByName            map[string]*mqlK8sNode
+	serviceAccountsByName  map[string]*mqlK8sServiceaccount
+	runtimeImageLookupLock sync.Mutex
+	runtimeImageLookup     *runtimeImageClusterLookup
 	// listIndexes holds, for each resource list, its objects keyed by
 	// namespace and name (see objectIndex).
 	listIndexes map[*plugin.TValue[[]any]]map[string]plugin.Resource
