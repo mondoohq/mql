@@ -45,7 +45,7 @@ path "auth/+/role/*"       { capabilities = ["read", "list"] }
 | `vault.secretsEngines`, `vault.pkiEngines` | `sys/mounts` |
 | `vault.authMethods` | `sys/auth` |
 | `vault.auditDevices` | `sys/audit` (Vault requires `sudo` here) |
-| `vault.policies` | `sys/policies/acl`, `sys/policies/acl/<name>` |
+| `vault.policies`, with `paths` parsed from the rules | `sys/policies/acl`, `sys/policies/acl/<name>` |
 | `vault.pki` settings | `<mount>/config/crl`, `config/urls`, `config/issuers`, `config/auto-tidy` |
 | `vault.pki.issuers` | `<mount>/issuers`, `<mount>/issuer/<id>` |
 | `vault.pki.roles` | `<mount>/roles`, `<mount>/roles/<name>` |
@@ -157,6 +157,12 @@ vault: {
   storageType: "inmem"
   version: "2.0.0"
 }
+```
+
+**Policies other than root that grant `sudo` or a whole-server path**
+
+```shell
+mql> vault.policies.where(name != "root") { name paths.where(capabilities.contains("sudo") || path == "*") { path capabilities } }
 ```
 
 **Is an audit device enabled?**

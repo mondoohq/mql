@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"strconv"
 	"sync"
 	"time"
 
@@ -287,6 +288,48 @@ func newPolicy(runtime *plugin.Runtime, name string) (plugin.Resource, error) {
 
 func (r *mqlVaultPolicy) rules() (string, error) {
 	return vaultClient(r.MqlRuntime).PolicyRules(context.Background(), r.Name.Data)
+}
+
+func (r *mqlVaultPolicy) paths() ([]any, error) {
+	rules := r.GetRules()
+	if rules.Error != nil {
+		return nil, rules.Error
+	}
+	parsed, err := connection.ParsePolicy(r.Name.Data, rules.Data)
+	if err != nil {
+		return nil, err
+	}
+	res := make([]any, 0, len(parsed))
+	for i, p := range parsed {
+		// Two blocks may name the same path, so the position keeps them apart.
+		path, err := CreateResource(r.MqlRuntime, ResourceVaultPolicyPath, map[string]*llx.RawData{
+			"__id":                  llx.StringData("vault.policy/" + r.Name.Data + "/path/" + strconv.Itoa(i)),
+			"path":                  llx.StringData(p.Path),
+			"capabilities":          llx.ArrayData(stringList(p.Capabilities), types.String),
+			"requiredParameters":    llx.ArrayData(stringList(p.RequiredParameters), types.String),
+			"allowedParameters":     llx.DictData(parameterDict(p.AllowedParameters)),
+			"deniedParameters":      llx.DictData(parameterDict(p.DeniedParameters)),
+			"minWrappingTtlSeconds": llx.IntData(int64(p.MinWrappingTTL)),
+			"maxWrappingTtlSeconds": llx.IntData(int64(p.MaxWrappingTTL)),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, path)
+	}
+	return res, nil
+}
+
+// parameterDict turns allowed or denied parameters into a dict of lists. An
+// absent block is an empty dict.
+func parameterDict(params map[string][]any) map[string]any {
+	res := make(map[string]any, len(params))
+	for k, v := range params {
+		values := make([]any, 0, len(v))
+		values = append(values, v...)
+		res[k] = values
+	}
+	return res
 }
 
 func (r *mqlVault) pkiEngines() ([]any, error) {

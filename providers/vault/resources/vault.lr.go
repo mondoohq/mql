@@ -22,6 +22,7 @@ const (
 	ResourceVaultAuthMethodRole string = "vault.authMethod.role"
 	ResourceVaultAuditDevice    string = "vault.auditDevice"
 	ResourceVaultPolicy         string = "vault.policy"
+	ResourceVaultPolicyPath     string = "vault.policy.path"
 	ResourceVaultPki            string = "vault.pki"
 	ResourceVaultPkiIssuer      string = "vault.pki.issuer"
 	ResourceVaultPkiRole        string = "vault.pki.role"
@@ -59,6 +60,10 @@ func init() {
 		"vault.policy": {
 			// to override args, implement: initVaultPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createVaultPolicy,
+		},
+		"vault.policy.path": {
+			// to override args, implement: initVaultPolicyPath(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVaultPolicyPath,
 		},
 		"vault.pki": {
 			// to override args, implement: initVaultPki(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -480,6 +485,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vault.policy.rules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultPolicy).GetRules()).ToDataRes(types.String)
+	},
+	"vault.policy.paths": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPolicy).GetPaths()).ToDataRes(types.Array(types.Resource("vault.policy.path")))
+	},
+	"vault.policy.path.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPolicyPath).GetPath()).ToDataRes(types.String)
+	},
+	"vault.policy.path.capabilities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPolicyPath).GetCapabilities()).ToDataRes(types.Array(types.String))
+	},
+	"vault.policy.path.requiredParameters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPolicyPath).GetRequiredParameters()).ToDataRes(types.Array(types.String))
+	},
+	"vault.policy.path.allowedParameters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPolicyPath).GetAllowedParameters()).ToDataRes(types.Dict)
+	},
+	"vault.policy.path.deniedParameters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPolicyPath).GetDeniedParameters()).ToDataRes(types.Dict)
+	},
+	"vault.policy.path.minWrappingTtlSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPolicyPath).GetMinWrappingTtlSeconds()).ToDataRes(types.Int)
+	},
+	"vault.policy.path.maxWrappingTtlSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVaultPolicyPath).GetMaxWrappingTtlSeconds()).ToDataRes(types.Int)
 	},
 	"vault.pki.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVaultPki).GetPath()).ToDataRes(types.String)
@@ -1257,6 +1286,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vault.policy.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVaultPolicy).Rules, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.policy.paths": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPolicy).Paths, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.policy.path.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPolicyPath).__id, ok = v.Value.(string)
+		return
+	},
+	"vault.policy.path.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPolicyPath).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vault.policy.path.capabilities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPolicyPath).Capabilities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.policy.path.requiredParameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPolicyPath).RequiredParameters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vault.policy.path.allowedParameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPolicyPath).AllowedParameters, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"vault.policy.path.deniedParameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPolicyPath).DeniedParameters, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"vault.policy.path.minWrappingTtlSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPolicyPath).MinWrappingTtlSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vault.policy.path.maxWrappingTtlSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVaultPolicyPath).MaxWrappingTtlSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"vault.pki.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2654,6 +2719,7 @@ type mqlVaultPolicy struct {
 	// optional: if you define mqlVaultPolicyInternal it will be used here
 	Name  plugin.TValue[string]
 	Rules plugin.TValue[string]
+	Paths plugin.TValue[[]any]
 }
 
 // createVaultPolicy creates a new instance of this resource
@@ -2696,6 +2762,96 @@ func (c *mqlVaultPolicy) GetRules() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Rules, func() (string, error) {
 		return c.rules()
 	})
+}
+
+func (c *mqlVaultPolicy) GetPaths() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Paths, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vault.policy", c.__id, "paths")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.paths()
+	})
+}
+
+// mqlVaultPolicyPath for the vault.policy.path resource
+type mqlVaultPolicyPath struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlVaultPolicyPathInternal it will be used here
+	Path                  plugin.TValue[string]
+	Capabilities          plugin.TValue[[]any]
+	RequiredParameters    plugin.TValue[[]any]
+	AllowedParameters     plugin.TValue[any]
+	DeniedParameters      plugin.TValue[any]
+	MinWrappingTtlSeconds plugin.TValue[int64]
+	MaxWrappingTtlSeconds plugin.TValue[int64]
+}
+
+// createVaultPolicyPath creates a new instance of this resource
+func createVaultPolicyPath(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVaultPolicyPath{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vault.policy.path", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVaultPolicyPath) MqlName() string {
+	return "vault.policy.path"
+}
+
+func (c *mqlVaultPolicyPath) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVaultPolicyPath) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlVaultPolicyPath) GetCapabilities() *plugin.TValue[[]any] {
+	return &c.Capabilities
+}
+
+func (c *mqlVaultPolicyPath) GetRequiredParameters() *plugin.TValue[[]any] {
+	return &c.RequiredParameters
+}
+
+func (c *mqlVaultPolicyPath) GetAllowedParameters() *plugin.TValue[any] {
+	return &c.AllowedParameters
+}
+
+func (c *mqlVaultPolicyPath) GetDeniedParameters() *plugin.TValue[any] {
+	return &c.DeniedParameters
+}
+
+func (c *mqlVaultPolicyPath) GetMinWrappingTtlSeconds() *plugin.TValue[int64] {
+	return &c.MinWrappingTtlSeconds
+}
+
+func (c *mqlVaultPolicyPath) GetMaxWrappingTtlSeconds() *plugin.TValue[int64] {
+	return &c.MaxWrappingTtlSeconds
 }
 
 // mqlVaultPki for the vault.pki resource

@@ -64,3 +64,10 @@ with its token and accessor replaced. The others are refusals: a wrong secret
 ID (400), a missing secret ID (400), a Kubernetes service account the role
 does not bind (403, from a k3d cluster), a JWT whose claim the role does not
 bind (400), and a login at a path where no auth method is mounted (403).
+
+`policy-*.json` are answers of `sys/policies/acl/<name>` from Vault 2.2.2 in
+dev mode, captured 2026-12-02 with curl, for policies written in HCL with
+parameters and wrapping TTLs (`broad`), in the legacy `policy = "..."` form
+(`legacy`), in JSON (`json`), and with a wrapping TTL in days (`days`). Vault
+1.15.6 and OpenBao 2.7.3 accepted the same four policies, and refused one with
+an uppercase capability.
