@@ -756,7 +756,9 @@ func (m *Machine) run(pc, end int32) error {
 						return err
 					}
 					m.raw[loop.Elem] = nil
-					s[in.Dst] = s[loop.Result]
+					// With the type it came out as: looking for a null gives
+					// a null that is no dict, which has no length.
+					s[in.Dst], m.raw[in.Dst] = s[loop.Result], m.raw[loop.Result]
 					if err := m.errs[loop.Result]; err != nil {
 						m.fail(in.Dst, err)
 					}
