@@ -737,7 +737,7 @@ func (c *compiler) ifCall(args []*llx.Primitive) (int32, error) {
 	if i+1 < len(args) {
 		otherwise = &branch{block: args[i], uses: args[i+1]}
 	}
-	return c.conditional(nil, false, branches, otherwise)
+	return c.conditional(nil, branches, otherwise)
 }
 
 // switchCall compiles switch: maybe a value the cases are about, cases, and
@@ -760,17 +760,14 @@ func (c *compiler) switchCall(args []*llx.Primitive) (int32, error) {
 	if types.Type(args[0].Type) != types.Unset {
 		subject = args[0]
 	}
-	return c.conditional(subject, true, branches, otherwise)
+	return c.conditional(subject, branches, otherwise)
 }
 
 // conditional emits the code of if and switch. The conditions are tried in
 // order; the first that holds decides the value. What comes after a
-// condition only runs if it did not hold.
-//
-// The two differ in what a condition that cannot be had means. To a switch it
-// is the error of the whole. To an if it is that only if a field could not
-// be read; see readError.
-func (c *compiler) conditional(subject *llx.Primitive, isSwitch bool, branches []branch, otherwise *branch) (int32, error) {
+// condition only runs if it did not hold. A condition that cannot be had is
+// the error of the whole.
+func (c *compiler) conditional(subject *llx.Primitive, branches []branch, otherwise *branch) (int32, error) {
 	dst := c.slot()
 	about := int32(-1) // the slot of the value a switch is about
 	var toEnd []int    // instructions that continue at the end
@@ -849,9 +846,6 @@ func (c *compiler) conditional(subject *llx.Primitive, isSwitch bool, branches [
 			cond = truthy
 		}
 		at := c.emit(Instr{Op: OpIfNot, Dst: dst, A: cond})
-		if isSwitch {
-			c.p.Code[at].B = 1
-		}
 		toEnd = append(toEnd, at)
 
 		c.push()
