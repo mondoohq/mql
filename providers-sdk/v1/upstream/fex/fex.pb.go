@@ -4053,10 +4053,10 @@ func (x *AttackTechnique) GetDescription() string {
 	return ""
 }
 
-// Attribution rates how strongly a component is tied to the target of the scan
-// that reported it, for example a cloud resource found by guessing names from a
-// domain. It says nothing about whether a finding on the component is true; that
-// is FindingDetail.confidence.
+// Attribution rates how strongly a component is tied to the target of the
+// scan that reported it, for example a cloud resource found by guessing names
+// from a domain. It says nothing about whether a finding on the component is
+// true; that is FindingDetail.confidence.
 type Attribution struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Required. The rule that tied the component to the target, as a lower-case
