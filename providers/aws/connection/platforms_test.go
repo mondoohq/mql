@@ -20,8 +20,8 @@ var discoveryPlatformNames = []string{
 	"aws-bedrock-agentcore-runtime", "aws-directoryservice-directory", "aws-documentdb-instance",
 	"aws-cloudfront-distribution", "aws-cloudtrail-trail", "aws-cloudwatch-loggroup",
 	"aws-documentdb-cluster", "aws-dynamodb-table", "aws-ebs-snapshot", "aws-ebs-volume",
-	"aws-ec2-instance", "aws-ecr-image", "aws-ecr-repository", "aws-ecs-container",
-	"aws-ecs-instance", "aws-ecs-taskdefinition", "aws-efs-filesystem", "aws-eks-cluster",
+	"aws-ec2-instance", "aws-ecr-image", "aws-ecr-repository", "aws-ecs-cluster",
+	"aws-ecs-container", "aws-ecs-instance", "aws-ecs-taskdefinition", "aws-efs-filesystem", "aws-eks-cluster",
 	"aws-elasticache-cluster", "aws-elb-loadbalancer", "aws-emr-cluster", "aws-es-domain",
 	"aws-gateway-restapi", "aws-iam-group", "aws-iam-user", "aws-kms-key",
 	"aws-lambda-function", "aws-mq-broker", "aws-msk-cluster", "aws-neptune-cluster",
@@ -75,6 +75,9 @@ func TestGetPlatformForObjectParity(t *testing.T) {
 	assert.Equal(t, []string{"aws", acc, "bedrock"}, GetPlatformForObject("aws-bedrock-agent", acc).TechnologyUrlSegments)
 	assert.Equal(t, []string{"aws", acc, "bedrock-agentcore"}, GetPlatformForObject("aws-bedrock-agentcore-gateway", acc).TechnologyUrlSegments)
 	assert.Equal(t, []string{"aws", acc, "bedrock-agentcore"}, GetPlatformForObject("aws-bedrock-agentcore-runtime", acc).TechnologyUrlSegments)
+
+	// ECS clusters share the ecs segment with containers, instances and task definitions
+	assert.Equal(t, []string{"aws", acc, "ecs"}, GetPlatformForObject("aws-ecs-cluster", acc).TechnologyUrlSegments)
 
 	// an unknown object name falls back to a generic AWS object
 	u := GetPlatformForObject("aws-brand-new-thing", acc)
