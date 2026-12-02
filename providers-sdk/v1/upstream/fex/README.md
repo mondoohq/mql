@@ -42,3 +42,15 @@ reporter.
 - One reporter per upload. A producer with two modes sends two uploads.
 - Optional. An empty `reporter` keeps the behaviour of a request without the
   field, so existing producers are unaffected.
+
+## `Component.attribution`
+
+Discovery can report a resource that may not belong to the scan target, for
+example a cloud host found by guessing names. `attribution` carries that rating
+on the component: `basis` (the rule that tied it to the target) and `confidence`
+(above 0, up to 1).
+
+- It is separate from `FindingDetail.confidence`. A publicly listable bucket can
+  be a certain finding on a resource that is probably someone else's.
+- Unset means not rated. A reader must not take it as certain.
+- `basis` is not a closed set. A reader accepts tokens it does not know.
