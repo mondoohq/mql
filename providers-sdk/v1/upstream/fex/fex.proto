@@ -10,10 +10,10 @@ import "google/protobuf/timestamp.proto";
 
 option go_package = "go.mondoo.com/mql/providers-sdk/v1/upstream/fex";
 
-// The enum value names and field names below intentionally mirror the
-// server-internal etl schema byte-for-byte so the proto-JSON upload contract
-// stays compatible across systems. protolint's naming conventions are
-// therefore disabled for this file.
+// The enum value names and field names below are the names Mondoo Platform
+// has always used for these messages, so the proto-JSON upload contract stays
+// the same across systems. protolint's naming conventions are therefore
+// disabled for this file.
 // protolint:disable ENUM_FIELD_NAMES_UPPER_SNAKE_CASE
 // protolint:disable ENUM_FIELD_NAMES_PREFIX
 // protolint:disable ENUM_FIELD_NAMES_ZERO_VALUE_END_WITH
@@ -22,8 +22,9 @@ option go_package = "go.mondoo.com/mql/providers-sdk/v1/upstream/fex";
 // fex (Finding Exchange) publishes the public-facing contract for finding and
 // vulnerability data structures. Query packs that read third-party sources
 // (AWS Security Hub, Qualys, nuclei, ...) construct these documents and the
-// MQL runtime records them for upload to Mondoo Platform. Field numbers are
-// kept wire-compatible with the server-internal etl schema.
+// MQL runtime records them for upload to Mondoo Platform. Mondoo Platform
+// reads and writes these same messages, in binary and in proto-JSON, so a
+// field number or a field name never changes.
 
 // FindingDocument is a wrapper message that can hold either a
 // VulnerabilityExchange or a FindingExchange document.
@@ -44,14 +45,45 @@ message FindingsUploadRequest {
   string space_mrn = 4;
   bool create_assets = 5;
   google.protobuf.Timestamp import_started_at = 6;
+  // Assets, as MRNs, that this import reported to the platform outside the
+  // findings in this request, for example the assets whose SBOM it uploaded.
+  // The platform rescores each of them once it ingested the upload. With
+  // import_started_at set (a full pull), the platform also treats them as
+  // covered by the pull, so their stale findings of this source close too.
+  // The platform ignores an MRN outside the upload's space.
+  repeated string reported_asset_mrns = 7;
+  // Assets whose findings this full pull could not read, named as the pull's
+  // findings name their root component. The rest of the pull stays
+  // authoritative: the platform closes stale findings by absence everywhere
+  // else and keeps these assets' findings of this source as they are. A
+  // producer sends it only to a platform that reports
+  // supports_incomplete_assets.
+  repeated Component incomplete_assets = 8;
   // The finding kinds this upload is complete for. With import_started_at set
   // (a full pull), the platform closes findings by absence only for the kinds
   // listed: FINDING closes stale FEX findings, VULNERABILITY closes stale VEX.
   // Empty means every kind. A producer that sends each kind as its own upload
   // under one source lists only that kind, so one upload does not close the
-  // other's findings. Fields 7 and 8 are used by the platform's copy of this
-  // message.
+  // other's findings.
   repeated FindingKind complete_kinds = 9;
+  // Locations whose packages this full pull could not read, for example a
+  // Dockerfile whose base image could not be pulled. Only valid with
+  // import_started_at. The rest of the pull stays authoritative. On each named
+  // asset the platform keeps the stored findings of this source on the
+  // packages at the location, and records the gap and its error on the asset.
+  // A producer sends it only to a platform that reports
+  // supports_incomplete_locations.
+  repeated IncompleteLocation incomplete_locations = 10;
+  // The number of findings in a binary findings file. A binary file has no end
+  // marker, so the writer writes this field last. The platform refuses a
+  // binary file whose last field is not this one, or whose count differs from
+  // the findings it read. A JSON file never sets it.
+  uint64 findings_count = 11;
+  // The writer promises that all findings of one component are contiguous in
+  // this file, and that each finding names exactly one component. The platform
+  // checks the promise and, when it does not hold, ingests the file serially
+  // instead of failing it. A writer sets it only for a platform that reads it.
+  bool findings_grouped_by_component = 12;
   // The components a full pull scanned, named as its findings name their
   // component, including ones where it found nothing. With import_started_at
   // set, the platform treats the assets they resolve to as covered by the pull
@@ -61,8 +93,7 @@ message FindingsUploadRequest {
   // stay open. The platform resolves each component the way it resolves a
   // finding's component, never creates an asset for it, and only within the
   // upload's space. A producer sends it only when the request carries no
-  // findings, since findings already name their assets. Fields 10 to 12 are
-  // used by the platform's copy of this message.
+  // findings, since findings already name their assets.
   repeated Component scanned_components = 13;
   // The producer mode this upload speaks for, as "<producer>:<mode>", for
   // example "<tool>:code" or "<tool>:dspm". Lower-case ASCII letters, digits
@@ -91,15 +122,6 @@ enum FindingKind {
 // vulnerability information. The same document is generated independently from
 // the source.
 message VulnerabilityExchange {
-  // field 14 (risk_factors) is reserved: the server schema carries a
-  // cnspec-internal ScoredRiskFactors here, which is not part of the public
-  // fex contract.
-  reserved 14;
-  // field 21 is reserved: the platform sends its end-of-life details in field
-  // 21 of the VulnerabilityExchange it returns. A client must not read that
-  // field as a timestamp, so no field of this message can use 21.
-  reserved 21;
-
   // Optional. Externally provided ID from the original data source
   string ref = 1;
   // Required. CVE or Advisory ID
@@ -137,6 +159,9 @@ message VulnerabilityExchange {
   Status status = 12;
   // Optional. List of references for the vulnerability
   repeated Reference references = 13;
+  // Optional. The risk factors that apply to the vulnerability, for example
+  // that it is known to be exploited.
+  ScoredRiskFactors risk_factors = 14;
   // Optional. List of available remediation
   repeated Remediation remediations = 15;
   // Optional. Database specific information
@@ -147,6 +172,12 @@ message VulnerabilityExchange {
 
   // Optional. Technical evidence
   repeated Evidence evidences = 20;
+
+  // Optional. Set only on end-of-life findings. The producer states what the
+  // end-of-life finding is about, because the id cannot tell: an id such as
+  // MONDOO-EOL-UBUNTU-22-04 can name an operating system or a software
+  // product.
+  EolDetails eol_details = 21;
 }
 
 // Reference is used to provide additional information about the vulnerability.
@@ -464,6 +495,10 @@ message Evidence {
     Malware malware = 33;
     AiModel ai_model = 34;
     AiAgent ai_agent = 35;
+    // The result of a check's query on the asset. Mondoo Platform sets it on
+    // the evidence it returns for a check result. Its field number is far from
+    // the details above, so a detail added later cannot take it.
+    QueryResult query_result = 100;
   }
   // Additional properties specific to this evidence
   map<string, string> properties = 4;
@@ -830,4 +865,75 @@ enum SeverityRating {
   SEVERITY_RATING_LOW = 4;
   // No risk severity
   SEVERITY_RATING_NONE = 5;
+}
+
+// IncompleteLocation is one place an inventory reads packages from that a
+// scan could not read.
+message IncompleteLocation {
+  // The asset, named as the upload's findings name their root component.
+  Component asset = 1;
+  // The location as the packages' file evidence names it, e.g. "Dockerfile:1".
+  string location = 2;
+  // What was to be read there, e.g. the image reference "php:8.3.12-apache".
+  string subject = 3;
+  // The error the producer got, as text, with URL credentials removed.
+  string error = 4;
+}
+
+// ScoredRiskFactors are the risk factors that apply to a vulnerability.
+message ScoredRiskFactors {
+  repeated ScoredRiskFactor items = 1;
+}
+
+// ScoredRiskFactor is one risk factor that applies to a vulnerability. It has
+// the same field numbers and meaning as cnspec.policy.v1.ScoredRiskFactor.
+message ScoredRiskFactor {
+  // field 5 is reserved: on a policy score, a risk factor can carry the data
+  // of its queries in field 5. A vulnerability's risk factor never does.
+  reserved 5;
+
+  // MRN of the risk factor
+  string mrn = 1;
+  // The risk factor's magnitude
+  float risk = 2;
+  // Whether the risk factor is toxic
+  bool is_toxic = 3;
+  // Whether the risk factor was detected
+  bool is_detected = 4;
+}
+
+// EolKind says what an end-of-life finding is about.
+enum EolKind {
+  EOL_KIND_UNSPECIFIED = 0;
+  // The asset's operating system.
+  EOL_KIND_OS = 1;
+  // A software product installed on the asset.
+  EOL_KIND_SOFTWARE = 2;
+  // A hardware component.
+  EOL_KIND_HARDWARE = 3;
+}
+
+// EolDetails is the structured form of an end-of-life finding.
+message EolDetails {
+  // Required. What the finding is about. Set by the producer, never derived
+  // from the id.
+  EolKind kind = 1;
+  // The end-of-life product id, as in the endoflife.date database, e.g.
+  // "ubuntu".
+  string product_id = 2;
+  // The release cycle the installed version belongs to, e.g. "22.04".
+  string cycle = 3;
+  // The installed version, as the asset reports it.
+  string installed_version = 4;
+  // The date the release reaches or reached end of life.
+  google.protobuf.Timestamp eol_date = 5;
+}
+
+// QueryResult is the result of a check's query on an asset: the rendered
+// assessment of a check, or the data of a data query.
+message QueryResult {
+  // The rendered assessment, for a check. Set even when it renders empty.
+  optional string assessment = 1;
+  // The rendered data, for a data query.
+  google.protobuf.Value data = 2;
 }
