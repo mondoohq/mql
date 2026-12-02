@@ -493,6 +493,54 @@ type mqlPackagesInternal struct {
 	pmsOnce sync.Once
 	pms     []packages.OperatingSystemPkgManager
 	pmsErr  error
+
+	// pyOwners holds the per-manager inputs of the Python ownership index,
+	// set by list(). pyOwnership is the merged index, built the first time a
+	// python.package reads osOwned or osPackage.
+	pyOwners        []*pkgPythonOwners
+	pyOwnershipOnce sync.Once
+	pyOwnership     *packages.PythonOwnership
+}
+
+// pkgPythonOwners is one package manager's Python ownership lookup, kept
+// until it is asked. Like pkgSources it is only resolved when a query reads a
+// field that needs it, and once per scan.
+type pkgPythonOwners struct {
+	pm   packages.OperatingSystemPkgManager
+	pkgs []packages.Package
+}
+
+// pythonOwnership returns the index of Python metadata paths to the operating
+// system packages that own them, merged over the asset's package managers and
+// built once. A manager that cannot answer, or fails, contributes an
+// unavailable index, which makes the merged answer undetermined rather than
+// "not owned".
+func (x *mqlPackages) pythonOwnership() *packages.PythonOwnership {
+	// the manager inputs are filled in by list()
+	_ = x.GetList()
+	x.pyOwnershipOnce.Do(func() {
+		merged := packages.NewPythonOwnership(packages.OwnershipComplete)
+		resolvers := 0
+		for _, o := range x.pyOwners {
+			r, ok := o.pm.(packages.PythonOwnerResolver)
+			if !ok {
+				continue
+			}
+			resolvers++
+			idx, err := r.PythonMetadataOwners(o.pkgs)
+			if err != nil || idx == nil {
+				log.Debug().Err(err).Str("manager", o.pm.Name()).Msg("mql[packages]> could not resolve python metadata owners")
+				idx = packages.UnavailablePythonOwnership()
+			}
+			merged.Merge(idx)
+			o.pkgs = nil
+		}
+		if resolvers == 0 {
+			merged = packages.UnavailablePythonOwnership()
+		}
+		x.pyOwnership = merged
+	})
+	return x.pyOwnership
 }
 
 // managers returns the asset's package managers, resolved once per runtime.
@@ -735,6 +783,7 @@ func (x *mqlPackages) list() ([]any, error) {
 	// sources until one reads osProvided or source, nor for files until one
 	// reads files.
 	origins := []pkgOrigin{}
+	var pyOwners []*pkgPythonOwners
 	for _, pm := range pms {
 		// retrieve all system packages
 		pkgs, err := pm.List()
@@ -745,6 +794,7 @@ func (x *mqlPackages) list() ([]any, error) {
 
 		updates := &pkgUpdates{pm: pm, noCommands: !conn.Capabilities().Has(shared.Capability_RunCommand)}
 		sources := &pkgSources{pm: pm, pkgs: pkgs}
+		pyOwners = append(pyOwners, &pkgPythonOwners{pm: pm, pkgs: pkgs})
 		for j := range pkgs {
 			origins = append(origins, pkgOrigin{pm: pm, updates: updates, sources: sources, sourceIdx: j})
 		}
@@ -812,6 +862,7 @@ func (x *mqlPackages) list() ([]any, error) {
 		pkgs[i] = s
 	}
 
+	x.pyOwners = pyOwners
 	return pkgs, x.refreshCache(pkgs)
 }
 

@@ -15161,6 +15161,28 @@ python.package @defaults("name version") {
   cpes []core.cpe
   // List of packages depended on
   dependencies() []python.package
+  // Operating system package that owns this Python package
+  //
+  // The rpm or dpkg package that lists the metadata of this Python package
+  // among its files, the same entry the packages list holds. Null when no
+  // operating system package owns it, as for a library installed with pip,
+  // and when ownership cannot be determined (see osOwned). With several
+  // owners, such as python3-jwt and python3-jwt+crypto, the one without a
+  // `+extra` suffix is returned, then the first by name.
+  osPackage() package
+  // Whether an operating system package owns this Python package
+  //
+  // True when an rpm or dpkg package owns the metadata, which means the
+  // distribution built and maintains it and backports fixes without changing
+  // the upstream version. False when the package database was read in full
+  // and no package owns it, as for a library installed with pip. Null when
+  // that cannot be told: a package manager other than rpm and dpkg, a
+  // failed query, a package read from a requirements or lock file, and a
+  // container image or disk scan of a dpkg system, where only the file lists
+  // of packages that depend on Python are read. A file that pip overwrote
+  // inside an operating system package's metadata directory still reads as
+  // owned.
+  osOwned() bool
 }
 
 // npm package inventory

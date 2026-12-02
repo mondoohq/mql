@@ -139,6 +139,12 @@ type Package struct {
 	// installed package was built. The sync database lists the same value for
 	// the same build.
 	pacmanBuildDate string
+
+	// pythonCandidate marks a dpkg package that can ship Python metadata: it is
+	// named like Python or depends on a Python interpreter. The static
+	// ownership read opens the file lists of these packages only. Unexported:
+	// it never reaches MQL.
+	pythonCandidate bool
 }
 
 // MacOSApp describes a macOS application bundle.

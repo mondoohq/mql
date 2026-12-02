@@ -15168,6 +15168,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"python.package.dependencies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPythonPackage).GetDependencies()).ToDataRes(types.Array(types.Resource("python.package")))
 	},
+	"python.package.osPackage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPythonPackage).GetOsPackage()).ToDataRes(types.Resource("package"))
+	},
+	"python.package.osOwned": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPythonPackage).GetOsOwned()).ToDataRes(types.Bool)
+	},
 	"npm.packages.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNpmPackages).GetPath()).ToDataRes(types.String)
 	},
@@ -41197,6 +41203,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"python.package.dependencies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPythonPackage).Dependencies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"python.package.osPackage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPythonPackage).OsPackage, ok = plugin.RawToTValue[*mqlPackage](v.Value, v.Error)
+		return
+	},
+	"python.package.osOwned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPythonPackage).OsOwned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"npm.packages.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -101917,6 +101931,8 @@ type mqlPythonPackage struct {
 	Purl           plugin.TValue[string]
 	Cpes           plugin.TValue[[]any]
 	Dependencies   plugin.TValue[[]any]
+	OsPackage      plugin.TValue[*mqlPackage]
+	OsOwned        plugin.TValue[bool]
 }
 
 // createPythonPackage creates a new instance of this resource
@@ -102017,6 +102033,28 @@ func (c *mqlPythonPackage) GetDependencies() *plugin.TValue[[]any] {
 		}
 
 		return c.dependencies()
+	})
+}
+
+func (c *mqlPythonPackage) GetOsPackage() *plugin.TValue[*mqlPackage] {
+	return plugin.GetOrCompute[*mqlPackage](&c.OsPackage, func() (*mqlPackage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("python.package", c.__id, "osPackage")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlPackage), nil
+			}
+		}
+
+		return c.osPackage()
+	})
+}
+
+func (c *mqlPythonPackage) GetOsOwned() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OsOwned, func() (bool, error) {
+		return c.osOwned()
 	})
 }
 

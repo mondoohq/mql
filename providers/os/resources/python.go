@@ -17,6 +17,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/fsutil"
+	"go.mondoo.com/mql/providers/os/resources/packages"
 	"go.mondoo.com/mql/providers/os/resources/languages"
 	"go.mondoo.com/mql/providers/os/resources/languages/python"
 	"go.mondoo.com/mql/providers/os/resources/languages/python/pdmlock"
@@ -683,4 +684,63 @@ func mergePythonPackages(primary, secondary []python.PackageDetails) []python.Pa
 		}
 	}
 	return primary
+}
+
+// pythonOwner resolves who owns this package's metadata in the operating
+// system package database. state is OwnerUndetermined for a package that was
+// not read from installed metadata (requirements and lock files), and when the
+// index cannot answer.
+func (r *mqlPythonPackage) pythonOwner() (string, packages.OwnerState, error) {
+	f := r.GetFile()
+	if f.Error != nil {
+		return "", packages.OwnerUndetermined, f.Error
+	}
+	file := f.Data
+	if file == nil || !packages.IsPythonMetadataPath(file.Path.Data) {
+		return "", packages.OwnerUndetermined, nil
+	}
+	raw, err := CreateResource(r.MqlRuntime, ResourcePackages, nil)
+	if err != nil {
+		return "", packages.OwnerUndetermined, err
+	}
+	idx := raw.(*mqlPackages).pythonOwnership()
+
+	var fs afero.Fs
+	if conn, ok := r.MqlRuntime.Connection.(shared.Connection); ok {
+		fs = conn.FileSystem()
+	}
+	owner, state := idx.Lookup(packages.PythonLookupPaths(fs, file.Path.Data)...)
+	return owner, state, nil
+}
+
+func (r *mqlPythonPackage) osOwned() (bool, error) {
+	_, state, err := r.pythonOwner()
+	if err != nil {
+		return false, err
+	}
+	switch state {
+	case packages.OwnerFound:
+		return true, nil
+	case packages.OwnerNone:
+		return false, nil
+	}
+	r.OsOwned.State = plugin.StateIsSet | plugin.StateIsNull
+	return false, nil
+}
+
+func (r *mqlPythonPackage) osPackage() (*mqlPackage, error) {
+	owner, state, err := r.pythonOwner()
+	if err != nil {
+		return nil, err
+	}
+	if state == packages.OwnerFound {
+		// the instance the packages list holds, found by name
+		if pkg, err := lookupInstalledPackage(r.MqlRuntime, owner); err != nil {
+			return nil, err
+		} else if pkg != nil {
+			return pkg, nil
+		}
+	}
+	r.OsPackage.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }

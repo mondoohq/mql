@@ -5267,6 +5267,8 @@ python.package.file 9.0.1
 python.package.id 9.0.1
 python.package.license 9.0.1
 python.package.name 9.0.1
+python.package.osOwned 14.51.3
+python.package.osPackage 14.51.3
 python.package.projectUrls 11.8.10
 python.package.purl 9.0.1
 python.package.requiresPython 11.8.10
