@@ -23,12 +23,13 @@ func readFixture(t *testing.T, name string) string {
 	return string(b)
 }
 
-// Measured: rpm -qa --qf '[%{=NAME}\t%{FILENAMES}\n]' | grep -E
-// '\.(dist|egg)-info(/|$)' in an amazonlinux:2023 container with python3-jwt
+// Measured: rpmPythonOwnersCmd (rpm piped through grep, with the exit status
+// line) in an amazonlinux:2023 container with python3-jwt
 // and python3-requests installed, 2026-12-02. python3-jwt and
 // python3-jwt+crypto both list the PyJWT dist-info.
 func TestParseRpmPythonOwners_AmazonLinux2023(t *testing.T) {
-	idx := ParseRpmPythonOwners(readFixture(t, "rpm-python-owners-amazonlinux2023.txt"))
+	idx, ok := ParseRpmPythonOwners(readFixture(t, "rpm-python-owners-amazonlinux2023.txt"))
+	require.True(t, ok, "the fixture ends with the exit status line")
 	assert.Equal(t, OwnershipComplete, idx.Completeness())
 
 	const meta = "/usr/lib/python3.9/site-packages/PyJWT-2.4.0.dist-info/METADATA"
@@ -50,17 +51,35 @@ func TestParseRpmPythonOwners_AmazonLinux2023(t *testing.T) {
 
 // Synthetic: lines a real rpm run does not print, plus the empty answer.
 func TestParseRpmPythonOwners_Edge(t *testing.T) {
-	idx := ParseRpmPythonOwners("python3-six\t/usr/lib/python3.9/site-packages/six-1.16.0-py3.9.egg-info\n" +
+	idx, ok := ParseRpmPythonOwners("python3-six\t/usr/lib/python3.9/site-packages/six-1.16.0-py3.9.egg-info\n" +
 		"warning: something\n" +
 		"notabsolute\tusr/lib/x.dist-info\n" +
 		"bad name\t/usr/lib/y.dist-info\n" +
-		"python3-x\t/usr/lib/python3.9/site-packages/x/__init__.py\n\n")
+		"python3-x\t/usr/lib/python3.9/site-packages/x/__init__.py\n\n" +
+		"__mql_rpm_rc=0\n")
+	assert.True(t, ok)
 	assert.Equal(t, 1, idx.Len(), "single-file egg-info is kept, everything else dropped")
 
-	empty := ParseRpmPythonOwners("")
-	assert.Equal(t, OwnershipComplete, empty.Completeness(), "no output means no Python metadata is owned")
+	// no Python metadata owned: only the status line is left
+	empty, ok := ParseRpmPythonOwners("__mql_rpm_rc=0\n")
+	assert.True(t, ok)
+	assert.Equal(t, OwnershipComplete, empty.Completeness(), "no owned Python metadata is a complete answer")
 	_, state := empty.Lookup("/usr/lib/python3/site-packages/a.dist-info/METADATA")
 	assert.Equal(t, OwnerNone, state)
+}
+
+// Synthetic: a killed or failing rpm leaves truncated output. Without the
+// success line the output must not be used.
+func TestParseRpmPythonOwners_RequiresExitStatus(t *testing.T) {
+	body := "python3-six\t/usr/lib/python3.9/site-packages/six-1.16.0-py3.9.egg-info\n"
+	_, ok := ParseRpmPythonOwners(body)
+	assert.False(t, ok, "status line missing")
+	_, ok = ParseRpmPythonOwners(body + "__mql_rpm_rc=137\n")
+	assert.False(t, ok, "rpm was killed")
+	_, ok = ParseRpmPythonOwners(body + "__mql_rpm_rc=1\n")
+	assert.False(t, ok, "rpm failed")
+	_, ok = ParseRpmPythonOwners("")
+	assert.False(t, ok, "empty output")
 }
 
 // Measured: dpkg -S '*.dist-info/METADATA' '*.egg-info/PKG-INFO' '*.egg-info'
@@ -135,30 +154,121 @@ func TestPythonOwnershipCompleteness(t *testing.T) {
 	_, s := nilIdx.Lookup(owned)
 	assert.Equal(t, OwnerUndetermined, s)
 
-	// merging keeps the lower completeness
-	m := NewPythonOwnership(OwnershipComplete)
-	m.Merge(NewPythonOwnership(OwnershipPartial))
-	assert.Equal(t, OwnershipPartial, m.Completeness())
+}
+
+// Synthetic: how managers combine. The weakest part decides what a missing
+// path means.
+func TestMergePythonOwnerships(t *testing.T) {
+	const p = "/usr/lib/python3/dist-packages/a-1.dist-info/METADATA"
+	complete := NewPythonOwnership(OwnershipComplete)
+	complete.Add(p, "python3-a")
+	partial := NewPythonOwnership(OwnershipPartial)
+
+	assert.Equal(t, OwnershipUnavailable, MergePythonOwnerships().Completeness(), "no resolver")
+	assert.Equal(t, OwnershipUnavailable, MergePythonOwnerships(nil).Completeness(), "a failed resolver")
+	assert.Equal(t, OwnershipUnavailable, MergePythonOwnerships(complete, nil).Completeness(), "one failed among several")
+	assert.Equal(t, OwnershipPartial, MergePythonOwnerships(complete, partial).Completeness(), "partial with complete")
+	assert.Equal(t, OwnershipComplete, MergePythonOwnerships(complete).Completeness())
+
+	m := MergePythonOwnerships(complete, partial)
+	owner, state := m.Lookup(p)
+	assert.Equal(t, OwnerFound, state, "an owner found stays found")
+	assert.Equal(t, "python3-a", owner)
+	_, state = m.Lookup("/usr/lib/python3/dist-packages/b-1.dist-info/METADATA")
+	assert.Equal(t, OwnerUndetermined, state, "a missing path in a partial merge is not 'not owned'")
+
+	// Downgrade only lowers
+	complete.Downgrade(OwnershipPartial)
+	assert.Equal(t, OwnershipPartial, complete.Completeness())
+	complete.Downgrade(OwnershipComplete)
+	assert.Equal(t, OwnershipPartial, complete.Completeness())
+}
+
+// linkFS is a filesystem that can read links, and counts how often it is asked.
+type linkFS struct {
+	afero.Fs
+	links map[string]string
+	calls int
+}
+
+func (f *linkFS) ReadlinkIfPossible(name string) (string, error) {
+	f.calls++
+	if t, ok := f.links[name]; ok {
+		return t, nil
+	}
+	return "", os.ErrInvalid
 }
 
 // Synthetic: dpkg records /usr/lib, the Python resource sees /lib on a
 // merged-usr system.
-func TestPythonLookupPaths(t *testing.T) {
-	fs := afero.NewMemMapFs()
-	got := PythonLookupPaths(fs, "/lib/python3/dist-packages/a-1.dist-info/METADATA")
-	assert.Equal(t, "/lib/python3/dist-packages/a-1.dist-info/METADATA", got[0])
-	assert.Contains(t, got, "/usr/lib/python3/dist-packages/a-1.dist-info/METADATA", "no link reader: /lib is tried under /usr")
-	assert.Contains(t, got, "/usr/lib/python3/dist-packages/a-1.dist-info", "the metadata directory follows its file")
-
+func TestLookupPaths_NoLinkReader(t *testing.T) {
 	idx := NewPythonOwnership(OwnershipComplete)
 	idx.Add("/usr/lib/python3/dist-packages/a-1.dist-info/METADATA", "python3-a")
+	got := idx.LookupPaths(afero.NewMemMapFs(), "/lib/python3/dist-packages/a-1.dist-info/METADATA")
+	assert.Equal(t, "/lib/python3/dist-packages/a-1.dist-info/METADATA", got[0])
+	assert.Contains(t, got, "/usr/lib/python3/dist-packages/a-1.dist-info/METADATA", "/lib is tried under /usr")
+	assert.Contains(t, got, "/usr/lib/python3/dist-packages/a-1.dist-info", "the metadata directory follows its file")
 	owner, state := idx.Lookup(got...)
 	assert.Equal(t, OwnerFound, state)
 	assert.Equal(t, "python3-a", owner)
 
 	// a single-file egg-info has no directory form
-	got = PythonLookupPaths(nil, "/usr/lib/python3/dist-packages/b-1.egg-info")
-	assert.Equal(t, []string{"/usr/lib/python3/dist-packages/b-1.egg-info"}, got)
+	got = idx.LookupPaths(nil, "/usr/lib/python3/dist-packages/b-1.egg-info")
+	assert.Equal(t, "/usr/lib/python3/dist-packages/b-1.egg-info", got[0])
+	assert.NotContains(t, got, "/usr/lib/python3/dist-packages")
+}
+
+// Synthetic: symlinks at the top level (/lib) and below it (a linked
+// dist-packages directory), each resolved once however many packages ask.
+func TestLookupPaths_ResolvesLinksOncePerDirectory(t *testing.T) {
+	fs := &linkFS{Fs: afero.NewMemMapFs(), links: map[string]string{
+		"/lib":                         "usr/lib",
+		"/usr/lib/python3/site-linked": "/usr/lib/python3/dist-packages",
+	}}
+	idx := NewPythonOwnership(OwnershipComplete)
+	idx.Add("/usr/lib/python3/dist-packages/a-1.dist-info/METADATA", "python3-a")
+	idx.Add("/usr/lib/python3/dist-packages/b-1.dist-info/METADATA", "python3-b")
+
+	for path, want := range map[string]string{
+		"/lib/python3/site-linked/a-1.dist-info/METADATA": "python3-a",
+		"/lib/python3/site-linked/b-1.dist-info/METADATA": "python3-b",
+	} {
+		owner, state := idx.Lookup(idx.LookupPaths(fs, path)...)
+		assert.Equal(t, OwnerFound, state, path)
+		assert.Equal(t, want, owner, path)
+	}
+	callsAfterTwo := fs.calls
+	for range 50 {
+		idx.LookupPaths(fs, "/lib/python3/site-linked/a-1.dist-info/METADATA")
+	}
+	assert.Equal(t, callsAfterTwo, fs.calls, "resolved prefixes are not read again")
+}
+
+// Synthetic: a dist-info directory whose METADATA is missing is the path the
+// python resource reads from the directory name. dpkg lists the METADATA file
+// of a dist-info but not the directory, so the directory form must look at its
+// children, and when none is listed the answer is unknown, not "not owned".
+func TestLookup_DistInfoDirectory(t *testing.T) {
+	const dir = "/usr/lib/python3/dist-packages/a-1.dist-info"
+	idx := ParseDpkgPythonOwners("python3-a: " + dir + "/METADATA\n")
+	owner, state := idx.Lookup(idx.LookupPaths(nil, dir)...)
+	assert.Equal(t, OwnerFound, state)
+	assert.Equal(t, "python3-a", owner)
+
+	_, state = idx.Lookup(idx.LookupPaths(nil, "/usr/lib/python3/dist-packages/b-1.dist-info")...)
+	assert.Equal(t, OwnerUndetermined, state, "dpkg does not list directories: null, never false")
+
+	// the file form of a package nothing owns is a real "not owned"
+	_, state = idx.Lookup(idx.LookupPaths(nil, "/usr/local/lib/python3/dist-packages/c-1.dist-info/METADATA")...)
+	assert.Equal(t, OwnerNone, state)
+
+	// rpm lists directories, so there the directory form is conclusive
+	rpm, ok := ParseRpmPythonOwners("python3-a\t" + dir + "\n__mql_rpm_rc=0\n")
+	require.True(t, ok)
+	_, state = rpm.Lookup(rpm.LookupPaths(nil, dir)...)
+	assert.Equal(t, OwnerFound, state)
+	_, state = rpm.Lookup(rpm.LookupPaths(nil, "/usr/lib/python3/dist-packages/b-1.dist-info")...)
+	assert.Equal(t, OwnerNone, state)
 }
 
 func TestIsPythonMetadataPath(t *testing.T) {

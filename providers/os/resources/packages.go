@@ -512,33 +512,42 @@ type pkgPythonOwners struct {
 
 // pythonOwnership returns the index of Python metadata paths to the operating
 // system packages that own them, merged over the asset's package managers and
-// built once. A manager that cannot answer, or fails, contributes an
-// unavailable index, which makes the merged answer undetermined rather than
-// "not owned".
+// built once. Managers without a resolver are not part of it, so a library
+// from one of them (Homebrew or nix on Linux) reads as not owned by the system
+// package manager when that one has a complete index. A manager that fails
+// contributes an unavailable index, which makes the merged answer
+// undetermined. When no manager can resolve, the answer is unavailable
+// without listing packages or running anything.
 func (x *mqlPackages) pythonOwnership() *packages.PythonOwnership {
-	// the manager inputs are filled in by list()
-	_ = x.GetList()
 	x.pyOwnershipOnce.Do(func() {
-		merged := packages.NewPythonOwnership(packages.OwnershipComplete)
-		resolvers := 0
+		pms, err := x.managers()
+		hasResolver := false
+		for _, pm := range pms {
+			if _, ok := pm.(packages.PythonOwnerResolver); ok {
+				hasResolver = true
+			}
+		}
+		if err != nil || !hasResolver {
+			x.pyOwnership = packages.UnavailablePythonOwnership()
+			return
+		}
+		// the manager inputs are filled in by list()
+		_ = x.GetList()
+		var parts []*packages.PythonOwnership
 		for _, o := range x.pyOwners {
 			r, ok := o.pm.(packages.PythonOwnerResolver)
 			if !ok {
 				continue
 			}
-			resolvers++
 			idx, err := r.PythonMetadataOwners(o.pkgs)
-			if err != nil || idx == nil {
+			if err != nil {
 				log.Debug().Err(err).Str("manager", o.pm.Name()).Msg("mql[packages]> could not resolve python metadata owners")
-				idx = packages.UnavailablePythonOwnership()
+				idx = nil
 			}
-			merged.Merge(idx)
+			parts = append(parts, idx)
 			o.pkgs = nil
 		}
-		if resolvers == 0 {
-			merged = packages.UnavailablePythonOwnership()
-		}
-		x.pyOwnership = merged
+		x.pyOwnership = packages.MergePythonOwnerships(parts...)
 	})
 	return x.pyOwnership
 }

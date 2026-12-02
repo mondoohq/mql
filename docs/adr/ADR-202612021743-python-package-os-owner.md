@@ -35,7 +35,8 @@ osPackage() package
 osOwned() bool
 ```
 
-`osPackage` is the `package` resource the `packages` list holds for the owner,
+`osOwned` true means an operating system package owns the files. It says who
+installed the library, not who maintains it (see Consequences). `osPackage` is the `package` resource the `packages` list holds for the owner,
 resolved by name through the same cache `package(name)` uses. `osOwned` has
 three states: `true` when a package owns the metadata, `false` when the
 package database was read in full and nothing owns it, and null when the
@@ -60,7 +61,7 @@ of paths to a command. A manager implements `PythonOwnerResolver` to take part.
 
 | connection | source | completeness |
 |---|---|---|
-| rpm, commands and `rpm` available | `rpm -qa --qf '[%{=NAME}\t%{FILENAMES}\n]' \| grep -E '\.(dist\|egg)-info(/\|$)'`, one command | complete |
+| rpm, commands and `rpm` available | `{ rpm -qa --qf '[%{=NAME}\t%{FILENAMES}\n]'; echo "__mql_rpm_rc=$?"; } \| grep -E '\.(dist\|egg)-info(/\|$)\|^__mql_rpm_rc='`, one command | complete |
 | dpkg, commands available | `dpkg -S '*.dist-info/METADATA' '*.egg-info/PKG-INFO' '*.egg-info'`, one command | complete |
 | rpm, static (image, tar, snapshot, or no `rpm` binary) | the file name tables of the rpmdb read the package listing already does, filtered while iterating | complete |
 | dpkg, static, or `dpkg` missing | `/var/lib/dpkg/info/<pkg>[:<arch>].list` of the packages that can ship Python metadata | partial |
@@ -70,20 +71,32 @@ Details that matter:
 
 - The `=` in `%{=NAME}` is required. Without it rpm 4.14 and later exits 0,
   prints a handful of lines and writes "array iterator used with different
-  sized arrays" to stderr. The pipe hides rpm's exit status, so output on
-  stderr, or an exit above 1, is a failure and makes the index unavailable.
-  `grep` exits 1 when nothing matches, which is the answer "no Python metadata
-  is owned".
+  sized arrays" to stderr. The pipe hides rpm's exit status, so the command
+  prints it as a last line (`__mql_rpm_rc=<n>`, a POSIX `{ }` group, checked
+  under dash and busybox) and the index requires `__mql_rpm_rc=0`. A missing or
+  non-zero line (a killed rpm leaves truncated output), any stderr output, or an
+  exit above 1 makes the index unavailable. `grep` also matches the status
+  line, so an answer with no Python metadata is just that line: "no Python
+  metadata is owned".
 - The rpm output lists the metadata directory and each file in it. A path can
   have several owners (`python3-jwt` and `python3-jwt+crypto` both list the
   same dist-info), so the index keeps a set.
 - `dpkg -S` exits 1 when one pattern matches nothing, with the other
   patterns' lines on stdout intact. Non-empty stdout is taken as the answer;
   empty stdout with exit 1 is "nothing owned"; any other failure falls back to
-  the file lists. Lines that are not `owners: /abs/path` (diversions) are
+  the file lists. Any stderr line other than `dpkg-query: no path found
+  matching pattern ...` downgrades the index to partial: on an image that
+  stripped `/var/lib/dpkg/info/*.list`, dpkg prints `files list file for
+  package 'x' missing; assuming package has no files` and leaves that package's
+  owners out of stdout. Owners found stay found, a missing path reads null.
+  The command lists the METADATA file of a dist-info, never the directory, so a
+  dist-info directory lookup (a package whose METADATA is missing, read from the
+  directory name) looks at its `METADATA` and `PKG-INFO` children, and when
+  none is listed the answer is null, not false. Lines that are not `owners: /abs/path` (diversions) are
   skipped, and an owner's `:arch` qualifier is dropped to match the name the
-  `packages` list uses. dpkg records real paths under `/usr/...` only.
-- The static rpm read walks `DirNames`, `BaseNames` and `DirIndexes` of each
+  `packages` list uses. On the merged-usr releases measured, dpkg listed Python metadata under `/usr/...` only, with `/lib` a symlink.
+- The static rpm read (a header whose file tables do not line up downgrades the
+  index to partial) walks `DirNames`, `BaseNames` and `DirIndexes` of each
   package during the iteration `packages.list` already does and keeps the few
   hundred matching paths. It builds no list of all files and parses the
   database once, so a plain package listing pays a scan of each package's
@@ -102,7 +115,12 @@ A lookup tries the metadata file path the Python resource saw, the same path
 with a symlinked top-level directory resolved (`/lib` to `/usr/lib` on
 merged-usr systems, where dpkg has only the `/usr` form; the filesystem's link
 reader when it has one, otherwise `/usr` prefixed to `/lib` and `/lib64`), and
-the metadata directory that holds the file. Each of the three forms of
+the metadata directory that holds the file. Directory prefixes are resolved
+once per scan on the index, one link read per distinct prefix, so a linked
+`site-packages` directory resolves too where the connection's filesystem reads
+links; where it cannot, only the `/lib` and `/lib64` heuristic applies and a
+linked directory elsewhere stays unresolved, which on a complete index reads
+false. Each of the three forms of
 `python.package.file` hits: `X.dist-info/METADATA`, `X.egg-info/PKG-INFO` and
 a single-file `X.egg-info`. A package read from a requirements or lock file
 has no installed metadata and reads null.
@@ -134,7 +152,11 @@ caller-supplied text. No new connection capability or credential is needed.
 
 ## Performance implications
 
-Nothing runs unless a query reads `osOwned` or `osPackage`. Then it is one
+Nothing runs unless a query reads `osOwned` or `osPackage`, with one small
+exception: a static rpm scan filters file names during the rpmdb iteration the
+package listing already does, always. On a host whose managers have no
+resolver (macOS, FreeBSD, Alpine, Arch) the fields answer null without listing
+packages or running a command. Otherwise it is one
 command per scan on a connection that runs commands (one process, against one
 process per package for `rpm -qf` or `dpkg -S` per path). The static rpm read
 adds a scan of each package's directory table to the listing the scan already
@@ -151,6 +173,14 @@ measured.
 - On a static scan of a dpkg system, a package that ships Python metadata
   without naming or depending on a Python interpreter is undetermined, not
   owned.
+- `osOwned` true is ownership, not maintenance. A vendor's own deb or rpm that
+  bundles Python libraries (an agent under `/opt/<product>/embedded/...`) owns
+  them too and ships upstream versions without backports. A consumer applying
+  distribution backport semantics must check `osPackage.osProvided` (and the
+  package's source) first.
+- Libraries put there by a package manager without a resolver (Homebrew on
+  Linux, nix) read false, "not owned by the operating system package manager",
+  on a host whose system manager has a complete index.
 - apk and pacman systems read null until they implement `PythonOwnerResolver`.
   The interface takes the manager's own package list, so another manager adds
   one method and nothing else.

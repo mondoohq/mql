@@ -885,6 +885,7 @@ func TestRpmPurlVersion(t *testing.T) {
 }
 
 func TestRpmPythonMetadataOwners_Command(t *testing.T) {
+	// Measured: the amazonlinux:2023 output ends with the exit status line.
 	out := readFixture(t, "rpm-python-owners-amazonlinux2023.txt")
 	newPM := func(conn *ownerConn) *RpmPkgManager {
 		return &RpmPkgManager{conn: conn, staticChecked: true, static: false}
@@ -897,21 +898,40 @@ func TestRpmPythonMetadataOwners_Command(t *testing.T) {
 	assert.Equal(t, OwnershipComplete, idx.Completeness())
 	assert.Equal(t, []string{rpmPythonOwnersCmd}, conn.ran)
 
-	// grep exits 1 when nothing matches: no Python metadata is owned
+	// Measured: no owned Python metadata prints only the status line (grep
+	// matches it, so it exits 0).
 	conn = newOwnerConn(t)
-	conn.exit = 1
+	conn.out = "__mql_rpm_rc=0\n"
 	idx, err = newPM(conn).PythonMetadataOwners(nil)
 	require.NoError(t, err)
 	assert.Equal(t, OwnershipComplete, idx.Completeness())
 
-	// Synthetic: rpm's own failure shows on stderr (the pipe hides its exit
-	// status), here the message rpm 4.14+ prints without %{=NAME}.
-	conn = newOwnerConn(t)
-	conn.out = "python3-x\t/usr/lib/x.dist-info\n"
-	conn.stderr = "array iterator used with different sized arrays\n"
-	idx, err = newPM(conn).PythonMetadataOwners(nil)
-	require.Error(t, err)
-	assert.Equal(t, OwnershipUnavailable, idx.Completeness())
+	// Synthetic: rpm killed or failed. The pipe hides its exit status; the
+	// status line is the only evidence, and the partial output is dropped.
+	for name, outp := range map[string]string{
+		"status line missing": "python3-x\t/usr/lib/x.dist-info\n",
+		"rpm failed":          "python3-x\t/usr/lib/x.dist-info\n__mql_rpm_rc=1\n",
+		"rpm killed":          "python3-x\t/usr/lib/x.dist-info\n__mql_rpm_rc=137\n",
+		"empty output":        "",
+	} {
+		conn = newOwnerConn(t)
+		conn.out = outp
+		idx, err = newPM(conn).PythonMetadataOwners(nil)
+		require.Error(t, err, name)
+		assert.Equal(t, OwnershipUnavailable, idx.Completeness(), name)
+	}
+
+	// Synthetic: rpm's own failure also shows on stderr, here the message
+	// rpm 4.14+ prints without %{=NAME}, with a success status line. Empty
+	// stdout plus a warning is no answer either.
+	for _, outp := range []string{"python3-x\t/usr/lib/x.dist-info\n__mql_rpm_rc=0\n", "__mql_rpm_rc=0\n"} {
+		conn = newOwnerConn(t)
+		conn.out = outp
+		conn.stderr = "array iterator used with different sized arrays\n"
+		idx, err = newPM(conn).PythonMetadataOwners(nil)
+		require.Error(t, err)
+		assert.Equal(t, OwnershipUnavailable, idx.Completeness())
+	}
 }
 
 func TestRpmPythonMetadataOwners_Static(t *testing.T) {
@@ -930,8 +950,12 @@ func TestRpmPythonMetadataOwners_Static(t *testing.T) {
 		BaseNames:  []string{"six-1.16.0-py3.9.egg-info", "six.py"},
 		DirIndexes: []int32{0, 0},
 	})
-	// a header with mismatched tables must not panic or add anything
-	addRpmDBPythonOwners(owners, &rpmdb.PackageInfo{Name: "broken", DirNames: []string{"/a/"}, BaseNames: []string{"x.dist-info"}, DirIndexes: nil})
+	// Synthetic: malformed headers must not panic or add anything, and each
+	// reports itself so the caller can downgrade the index.
+	assert.False(t, addRpmDBPythonOwners(owners, &rpmdb.PackageInfo{Name: "broken", DirNames: []string{"/a/"}, BaseNames: []string{"x.dist-info"}, DirIndexes: nil}))
+	assert.False(t, addRpmDBPythonOwners(owners, &rpmdb.PackageInfo{Name: "neg", DirNames: []string{"/a/"}, BaseNames: []string{"x.dist-info"}, DirIndexes: []int32{-1}}))
+	assert.False(t, addRpmDBPythonOwners(owners, &rpmdb.PackageInfo{Name: "range", DirNames: []string{"/a/"}, BaseNames: []string{"x.dist-info"}, DirIndexes: []int32{5}}))
+	assert.True(t, addRpmDBPythonOwners(owners, &rpmdb.PackageInfo{Name: "nofiles"}), "a package without files is not malformed")
 
 	assert.Equal(t, 4, owners.Len())
 	owner, state := owners.Lookup("/usr/lib/python3.9/site-packages/PyJWT-2.4.0.dist-info/METADATA")

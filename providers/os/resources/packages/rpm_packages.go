@@ -690,7 +690,11 @@ func (rpm *RpmPkgManager) readRpmDB(path string) ([]Package, error) {
 	owners := NewPythonOwnership(OwnershipComplete)
 	for _, pkg := range pkgList {
 		resultList = append(resultList, newRpmPackageFromDB(rpm.platform, pkg, path))
-		addRpmDBPythonOwners(owners, pkg)
+		if !addRpmDBPythonOwners(owners, pkg) {
+			// a header whose file tables do not line up: its paths are
+			// unknown, so a missing path can no longer be called not owned
+			owners.Downgrade(OwnershipPartial)
+		}
 	}
 	if len(resultList) > 0 {
 		rpm.staticOwnersMu.Lock()
@@ -705,9 +709,12 @@ func (rpm *RpmPkgManager) readRpmDB(path string) ([]Package, error) {
 // InstalledFileNames, which would build a string for every file of every
 // package; a package without a dist-info or egg-info directory or file costs
 // one scan of its directory names and one of its base names.
-func addRpmDBPythonOwners(owners *PythonOwnership, pkg *rpmdb.PackageInfo) {
+func addRpmDBPythonOwners(owners *PythonOwnership, pkg *rpmdb.PackageInfo) (ok bool) {
+	if len(pkg.DirNames) == 0 && len(pkg.BaseNames) == 0 && len(pkg.DirIndexes) == 0 {
+		return true // a package without files
+	}
 	if len(pkg.DirNames) == 0 || len(pkg.DirIndexes) != len(pkg.BaseNames) {
-		return
+		return false
 	}
 	dirHit := make([]bool, len(pkg.DirNames))
 	for i, d := range pkg.DirNames {
@@ -715,9 +722,11 @@ func addRpmDBPythonOwners(owners *PythonOwnership, pkg *rpmdb.PackageInfo) {
 			dirHit[i] = true
 		}
 	}
+	ok = true
 	for i, b := range pkg.BaseNames {
 		idx := int(pkg.DirIndexes[i])
-		if idx >= len(pkg.DirNames) {
+		if idx < 0 || idx >= len(pkg.DirNames) {
+			ok = false
 			continue
 		}
 		if dirHit[idx] || strings.HasSuffix(b, ".dist-info") || strings.HasSuffix(b, ".egg-info") {
@@ -726,6 +735,7 @@ func addRpmDBPythonOwners(owners *PythonOwnership, pkg *rpmdb.PackageInfo) {
 			}
 		}
 	}
+	return ok
 }
 
 // PythonMetadataOwners implements PythonOwnerResolver. When rpm runs it asks
@@ -750,7 +760,11 @@ func (rpm *RpmPkgManager) PythonMetadataOwners(_ []Package) (*PythonOwnership, e
 	if stderr := strings.TrimSpace(readCommandOutput(cmd.Stderr)); stderr != "" || cmd.ExitStatus > 1 {
 		return UnavailablePythonOwnership(), fmt.Errorf("rpm file listing failed (exit %d): %s", cmd.ExitStatus, firstLine(stderr))
 	}
-	return ParseRpmPythonOwners(readCommandOutput(cmd.Stdout)), nil
+	idx, ok := ParseRpmPythonOwners(readCommandOutput(cmd.Stdout))
+	if !ok {
+		return UnavailablePythonOwnership(), errors.New("rpm did not report a successful exit, the file listing may be truncated")
+	}
+	return idx, nil
 }
 
 // staticAvailable is the update check when rpm cannot be run, so there is

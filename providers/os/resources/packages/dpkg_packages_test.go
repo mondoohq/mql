@@ -772,3 +772,30 @@ func TestDebPythonMetadataOwners_StaticFileLists(t *testing.T) {
 	_, state = idx.Lookup("/usr/lib/python3/dist-packages/hidden-1.dist-info/METADATA")
 	assert.Equal(t, OwnerUndetermined, state, "the list of a non-candidate is not read, and a partial index cannot say not owned")
 }
+
+// Measured: debian:12 with python3-requests installed and its
+// /var/lib/dpkg/info/python3-requests.list deleted, as images that strip file
+// lists do. dpkg -S exits 0, stdout lacks python3-requests, and stderr says
+// "files list file for package ... missing; assuming package has no files".
+func TestDebPythonMetadataOwners_StrippedFileLists(t *testing.T) {
+	conn := newOwnerConn(t)
+	conn.out = readFixture(t, "dpkg-python-owners-debian12-stripped-lists.txt")
+	conn.stderr = readFixture(t, "dpkg-python-owners-debian12-stripped-lists.stderr.txt")
+	idx, err := (&DebPkgManager{conn: conn}).PythonMetadataOwners(nil)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipPartial, idx.Completeness())
+
+	owner, state := idx.Lookup("/usr/lib/python3/dist-packages/six-1.16.0.egg-info/PKG-INFO")
+	assert.Equal(t, OwnerFound, state, "owners dpkg did find stay found")
+	assert.Equal(t, "python3-six", owner)
+	_, state = idx.Lookup("/usr/lib/python3/dist-packages/requests-2.28.1.egg-info/PKG-INFO")
+	assert.Equal(t, OwnerUndetermined, state, "the package whose list is gone is unknown, never not owned")
+
+	// Measured: only the no-match notices on stderr leave the index complete.
+	conn = newOwnerConn(t)
+	conn.out = readFixture(t, "dpkg-python-owners-debian12.txt")
+	conn.stderr = "dpkg-query: no path found matching pattern *.dist-info/METADATA\n"
+	idx, err = (&DebPkgManager{conn: conn}).PythonMetadataOwners(nil)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipComplete, idx.Completeness())
+}

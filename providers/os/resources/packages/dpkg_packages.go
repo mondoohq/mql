@@ -769,7 +769,14 @@ func (dpm *DebPkgManager) PythonMetadataOwners(pkgs []Package) (*PythonOwnership
 			// "nothing owned". Any other exit with no output is a failure
 			// (dpkg missing is 127) that falls through to the static read.
 			if strings.TrimSpace(out) != "" || cmd.ExitStatus == 0 || cmd.ExitStatus == 1 {
-				return ParseDpkgPythonOwners(out), nil
+				idx := ParseDpkgPythonOwners(out)
+				// stderr other than "no path found" means dpkg could not see
+				// every package (an image that stripped the file lists), so
+				// the owners it found are right but a missing one is unknown
+				if !dpkgStderrIsBenign(readCommandOutput(cmd.Stderr)) {
+					idx.Downgrade(OwnershipPartial)
+				}
+				return idx, nil
 			}
 		}
 		log.Debug().Err(err).Msg("mql[packages]> dpkg -S for python metadata failed, reading file lists")

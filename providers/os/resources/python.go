@@ -709,7 +709,7 @@ func (r *mqlPythonPackage) pythonOwner() (string, packages.OwnerState, error) {
 	if conn, ok := r.MqlRuntime.Connection.(shared.Connection); ok {
 		fs = conn.FileSystem()
 	}
-	owner, state := idx.Lookup(packages.PythonLookupPaths(fs, file.Path.Data)...)
+	owner, state := idx.Lookup(idx.LookupPaths(fs, file.Path.Data)...)
 	return owner, state, nil
 }
 
@@ -718,14 +718,24 @@ func (r *mqlPythonPackage) osOwned() (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	value, known := pythonOwnedFromState(state)
+	if !known {
+		r.OsOwned.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return value, nil
+}
+
+// pythonOwnedFromState maps a lookup answer to osOwned: true when an
+// operating system package owns the metadata, false only when the whole
+// database was read and none does, and unknown for anything else.
+func pythonOwnedFromState(state packages.OwnerState) (value, known bool) {
 	switch state {
 	case packages.OwnerFound:
-		return true, nil
+		return true, true
 	case packages.OwnerNone:
-		return false, nil
+		return false, true
 	}
-	r.OsOwned.State = plugin.StateIsSet | plugin.StateIsNull
-	return false, nil
+	return false, false
 }
 
 func (r *mqlPythonPackage) osPackage() (*mqlPackage, error) {

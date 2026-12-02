@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/spf13/afero"
 )
@@ -61,6 +62,17 @@ type PythonOwnership struct {
 	// reports them. A path can have several owners, for example a file shared
 	// by python3-jwt and python3-jwt+crypto.
 	owners map[string][]string
+
+	// noDistInfoDirs is set for an index whose source lists the METADATA file of
+	// a dist-info but not the directory (the dpkg command). A dist-info
+	// directory missing from it is then undetermined rather than not owned.
+	noDistInfoDirs bool
+
+	// links memoizes symlink resolution of the directories above metadata
+	// entries, so a scan reads each directory prefix once, not once per
+	// package. Guarded by linksMu.
+	linksMu sync.Mutex
+	links   map[string]string
 }
 
 // NewPythonOwnership returns an index with the given completeness and no
@@ -93,18 +105,35 @@ func (o *PythonOwnership) Add(path, owner string) {
 	o.owners[path] = append(o.owners[path], owner)
 }
 
-// Merge adds every entry of other and lowers the completeness to the lower of
-// the two, because a path one manager could not see may belong to it.
-func (o *PythonOwnership) Merge(other *PythonOwnership) {
-	if other == nil {
-		return
+// Downgrade lowers the completeness to c when that is lower than the current
+// one. A source that skipped part of what it read calls it, so that a path
+// missing from the index reads as undetermined.
+func (o *PythonOwnership) Downgrade(c Completeness) {
+	o.completeness = min(o.completeness, c)
+}
+
+// MergePythonOwnerships combines the indexes of several package managers into
+// one. A nil part is a manager that failed and counts as unavailable. The
+// result is as complete as its weakest part, because a path one manager could
+// not see may belong to it; no parts at all is unavailable.
+func MergePythonOwnerships(parts ...*PythonOwnership) *PythonOwnership {
+	if len(parts) == 0 {
+		return UnavailablePythonOwnership()
 	}
-	for p, names := range other.owners {
-		for _, n := range names {
-			o.Add(p, n)
+	merged := NewPythonOwnership(OwnershipComplete)
+	for _, part := range parts {
+		if part == nil {
+			part = UnavailablePythonOwnership()
 		}
+		for p, names := range part.owners {
+			for _, n := range names {
+				merged.Add(p, n)
+			}
+		}
+		merged.completeness = min(merged.completeness, part.completeness)
+		merged.noDistInfoDirs = merged.noDistInfoDirs || part.noDistInfoDirs
 	}
-	o.completeness = min(o.completeness, other.completeness)
+	return merged
 }
 
 // Len returns the number of paths with an owner.
@@ -128,10 +157,15 @@ func (o *PythonOwnership) Lookup(paths ...string) (string, OwnerState) {
 			return PrimaryOwner(names), OwnerFound
 		}
 	}
-	if o.completeness == OwnershipComplete {
-		return "", OwnerNone
+	if o.completeness != OwnershipComplete {
+		return "", OwnerUndetermined
 	}
-	return "", OwnerUndetermined
+	// the first path is the one asked about; a directory form there is
+	// what such an index cannot answer
+	if o.noDistInfoDirs && len(paths) > 0 && strings.HasSuffix(paths[0], ".dist-info") {
+		return "", OwnerUndetermined
+	}
+	return "", OwnerNone
 }
 
 // PrimaryOwner picks one owner out of several, deterministically: a name
@@ -167,20 +201,36 @@ type PythonOwnerResolver interface {
 }
 
 // rpmPythonOwnersCmd lists "NAME<TAB>/path" for every file and directory of
-// every installed package, narrowed to Python metadata. The "=" in %{=NAME} is
+// every installed package, narrowed to Python metadata, followed by a line
+// with rpm's own exit status. The pipe hides that status, and a killed or
+// failing rpm would otherwise leave truncated output that reads as a complete
+// answer; the caller requires the line rpmExitOKLine. The "=" in %{=NAME} is
 // required: without it rpm 4.14 and later prints a handful of lines and
 // reports "array iterator used with different sized arrays" on stderr while
-// exiting 0. grep exits 1 when nothing matches, which means no Python metadata
-// is owned. The single quotes keep \t and \n for rpm to interpret.
-const rpmPythonOwnersCmd = `rpm -qa --qf '[%{=NAME}\t%{FILENAMES}\n]' | grep -E '\.(dist|egg)-info(/|$)'`
+// exiting 0. grep matches the status line too, so it exits 1 only when it
+// printed nothing, which is no answer at all. The single quotes keep \t and \n
+// for rpm to interpret; the { } group is POSIX sh.
+const rpmPythonOwnersCmd = `{ rpm -qa --qf '[%{=NAME}\t%{FILENAMES}\n]'; echo "__mql_rpm_rc=$?"; } | grep -E '\.(dist|egg)-info(/|$)|^__mql_rpm_rc='`
 
-// ParseRpmPythonOwners reads the output of rpmPythonOwnersCmd. Lines that are
-// not "NAME<TAB>/absolute/path" are skipped.
-func ParseRpmPythonOwners(output string) *PythonOwnership {
-	idx := NewPythonOwnership(OwnershipComplete)
+const (
+	rpmExitPrefix = "__mql_rpm_rc="
+	rpmExitOKLine = rpmExitPrefix + "0"
+)
+
+// ParseRpmPythonOwners reads the output of rpmPythonOwnersCmd. ok is false
+// when the line reporting rpm's exit status is missing or not 0, in which case
+// the output may be truncated and must not be used. Lines that are not
+// "NAME<TAB>/absolute/path" are skipped.
+func ParseRpmPythonOwners(output string) (idx *PythonOwnership, ok bool) {
+	idx = NewPythonOwnership(OwnershipComplete)
 	for line := range strings.SplitSeq(output, "\n") {
-		name, path, ok := strings.Cut(strings.TrimRight(line, "\r"), "\t")
-		if !ok || !strings.HasPrefix(path, "/") || name == "" || strings.ContainsAny(name, " \t") {
+		line = strings.TrimRight(line, "\r")
+		if strings.HasPrefix(line, rpmExitPrefix) {
+			ok = line == rpmExitOKLine
+			continue
+		}
+		name, path, found := strings.Cut(line, "\t")
+		if !found || !strings.HasPrefix(path, "/") || name == "" || strings.ContainsAny(name, " \t") {
 			continue
 		}
 		if !IsPythonMetadataPath(path) {
@@ -188,7 +238,22 @@ func ParseRpmPythonOwners(output string) *PythonOwnership {
 		}
 		idx.Add(path, name)
 	}
-	return idx
+	return idx, ok
+}
+
+// dpkgStderrIsBenign reports whether everything dpkg wrote to stderr is the
+// notice for a pattern that matched nothing. Any other line, such as
+// "files list file for package 'x' missing; assuming package has no files"
+// on an image that stripped /var/lib/dpkg/info/*.list, means the listing may
+// miss owners, and the index is then partial.
+func dpkgStderrIsBenign(stderr string) bool {
+	for line := range strings.SplitSeq(stderr, "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" && !strings.HasPrefix(line, "dpkg-query: no path found matching pattern") {
+			return false
+		}
+	}
+	return true
 }
 
 // dpkgPythonOwnersCmd asks dpkg which packages own the metadata file of a
@@ -202,6 +267,7 @@ const dpkgPythonOwnersCmd = `dpkg -S '*.dist-info/METADATA' '*.egg-info/PKG-INFO
 // ... from: /path", is skipped. The qualifier is dropped to match List().
 func ParseDpkgPythonOwners(output string) *PythonOwnership {
 	idx := NewPythonOwnership(OwnershipComplete)
+	idx.noDistInfoDirs = true
 	for line := range strings.SplitSeq(output, "\n") {
 		owners, path, ok := strings.Cut(strings.TrimRight(line, "\r"), ": /")
 		if !ok {
@@ -263,40 +329,83 @@ func parseDpkgListPythonPaths(content string) []string {
 	return res
 }
 
-// PythonLookupPaths returns the forms of a Python metadata path to look up in
-// the index, most specific first: the path itself, the path with its
-// top-level directory resolved when that is a symlink (/lib to usr/lib on
-// merged-usr systems, where dpkg records only the /usr form), and, when the
-// connection cannot read links, /usr prefixed to a path under /lib or /lib64.
-// For a metadata file the directory that holds it follows, because the rpm
-// listing carries the directory as well as its files.
-func PythonLookupPaths(fs afero.Fs, path string) []string {
+// LookupPaths returns the forms of a Python metadata path to look up in the
+// index, most specific first: the path itself; the path with the symlinks of
+// its directory resolved, so a /lib that points at usr/lib or a linked
+// site-packages directory reaches the real path the package database records;
+// and, when the connection cannot read links, /usr prefixed to a path under
+// /lib or /lib64. For a metadata file the directory that holds it follows,
+// because the rpm listing carries the directory as well as its files. For a
+// dist-info or egg-info directory its METADATA and PKG-INFO follow, because
+// dpkg lists those files.
+//
+// Each directory prefix is resolved once per index, however many packages ask.
+func (o *PythonOwnership) LookupPaths(fs afero.Fs, path string) []string {
 	paths := []string{path}
 	add := func(p string) {
 		if p != "" && !slices.Contains(paths, p) {
 			paths = append(paths, p)
 		}
 	}
-	if top, rest, ok := strings.Cut(strings.TrimPrefix(path, "/"), "/"); ok && fs != nil {
-		topPath := "/" + top
-		resolved := ""
-		if lr, isLR := fs.(afero.LinkReader); isLR {
-			if target, err := lr.ReadlinkIfPossible(topPath); err == nil && target != "" {
-				if !strings.HasPrefix(target, "/") {
-					target = "/" + target
-				}
-				resolved = pathpkg.Clean(target) + "/" + rest
-			}
+	dir, base := pathpkg.Split(path)
+	dir = strings.TrimSuffix(dir, "/")
+	if lr, ok := fs.(afero.LinkReader); ok && fs != nil {
+		if real := o.realDir(lr, dir); real != dir {
+			add(real + "/" + base)
 		}
-		add(resolved)
-		if resolved == "" && (top == "lib" || top == "lib64") {
-			add("/usr" + path)
+	} else if strings.HasPrefix(path, "/lib/") || strings.HasPrefix(path, "/lib64/") {
+		add("/usr" + path)
+	}
+	if strings.HasSuffix(path, ".dist-info") || strings.HasSuffix(path, ".egg-info") {
+		for _, p := range slices.Clone(paths) {
+			add(p + "/METADATA")
+			add(p + "/PKG-INFO")
 		}
 	}
 	for _, p := range slices.Clone(paths) {
-		if dir := pathpkg.Dir(p); IsPythonMetadataPath(dir) {
-			add(dir)
+		if d := pathpkg.Dir(p); IsPythonMetadataPath(d) {
+			add(d)
 		}
 	}
 	return paths
+}
+
+// maxLinkDepth bounds symlink chains followed while resolving a directory.
+const maxLinkDepth = 8
+
+// realDir resolves the symlinks in the components of dir, reading each
+// distinct prefix once per index. A prefix that cannot be read is taken as
+// not a link.
+func (o *PythonOwnership) realDir(lr afero.LinkReader, dir string) string {
+	return o.resolveDir(lr, dir, 0)
+}
+
+func (o *PythonOwnership) resolveDir(lr afero.LinkReader, dir string, depth int) string {
+	if dir == "" || dir == "/" || depth > maxLinkDepth {
+		return dir
+	}
+	o.linksMu.Lock()
+	if v, ok := o.links[dir]; ok {
+		o.linksMu.Unlock()
+		return v
+	}
+	o.linksMu.Unlock()
+
+	// resolve the parent first, then look at this component
+	parent := o.resolveDir(lr, pathpkg.Dir(dir), depth)
+	cur := pathpkg.Join(parent, pathpkg.Base(dir))
+	if target, err := lr.ReadlinkIfPossible(cur); err == nil && target != "" {
+		if !strings.HasPrefix(target, "/") {
+			target = pathpkg.Join(parent, target)
+		}
+		cur = o.resolveDir(lr, pathpkg.Clean(target), depth+1)
+	}
+
+	o.linksMu.Lock()
+	if o.links == nil {
+		o.links = map[string]string{}
+	}
+	o.links[dir] = cur
+	o.linksMu.Unlock()
+	return cur
 }

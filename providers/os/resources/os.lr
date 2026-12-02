@@ -15168,20 +15168,27 @@ python.package @defaults("name version") {
   // operating system package owns it, as for a library installed with pip,
   // and when ownership cannot be determined (see osOwned). With several
   // owners, such as python3-jwt and python3-jwt+crypto, the one without a
-  // `+extra` suffix is returned, then the first by name.
+  // `+extra` suffix is returned, then the first by name. Read `osProvided`
+  // and `source` on the returned package to tell a distribution package from
+  // a vendor's.
   osPackage() package
   // Whether an operating system package owns this Python package
   //
-  // True when an rpm or dpkg package owns the metadata, which means the
-  // distribution built and maintains it and backports fixes without changing
-  // the upstream version. False when the package database was read in full
-  // and no package owns it, as for a library installed with pip. Null when
-  // that cannot be told: a package manager other than rpm and dpkg, a
-  // failed query, a package read from a requirements or lock file, and a
-  // container image or disk scan of a dpkg system, where only the file lists
-  // of packages that depend on Python are read. A file that pip overwrote
-  // inside an operating system package's metadata directory still reads as
-  // owned.
+  // True when an rpm or dpkg package lists the metadata among its files. That
+  // says who installed the library, not who maintains it: a package from the
+  // distribution usually backports security fixes without changing the
+  // upstream version, but a vendor's own deb or rpm that bundles its Python
+  // libraries (an agent under `/opt`) is owned too and carries upstream
+  // versions. Check `osPackage.osProvided` before assuming backports. False
+  // when the package database was read in full and no package owns the
+  // metadata, as for a library installed with pip, and for one that Homebrew
+  // or nix put on Linux. Null when that cannot be told: a host whose package
+  // manager is not rpm or dpkg, a failed query, a package read from a
+  // requirements or lock file, a dpkg listing that reported missing file
+  // lists, and a container image or disk scan of a dpkg system, where only
+  // the file lists of packages that depend on Python are read. A file that
+  // pip overwrote inside an operating system package's metadata directory
+  // still reads as owned.
   osOwned() bool
 }
 
