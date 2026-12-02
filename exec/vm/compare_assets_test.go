@@ -36,7 +36,8 @@ import (
 //	                       its credentials, for systems that need more than
 //	                       a host
 //	MQL_COMPARE_RECORDING  a recording to replay instead of connecting live:
-//	                       every asset in it
+//	                       every asset in it, through the providers it was
+//	                       recorded with, without reaching the system
 //	MQL_COMPARE_RECORD     a file to record what a live run reads, so that
 //	                       others can replay it with MQL_COMPARE_RECORDING
 //	MQL_COMPARE_DISCOVER   what to discover under each asset, as for a scan:
@@ -74,7 +75,17 @@ func TestCompareOnAssets(t *testing.T) {
 		var err error
 		rec, err = recording.NewWithFile(os.Getenv("MQL_COMPARE_RECORDING"), recording.RecordingOptions{})
 		require.NoError(t, err)
-		inv.Spec.Assets = rec.GetAssets()
+		// Each asset connects through the mock provider, which replays it
+		// with the providers it was recorded with: nothing is reached live.
+		for _, asset := range rec.GetAssets() {
+			replayed := asset.CloneVT()
+			replayed.Connections = []*inventory.Config{{Type: "mock"}}
+			// With an MRN the mock provider would fetch the asset from the
+			// platform; without one it finds it in the recording by its
+			// platform ids.
+			replayed.Mrn = ""
+			inv.Spec.Assets = append(inv.Spec.Assets, replayed)
+		}
 		require.NotEmpty(t, inv.Spec.Assets, "the recording has no assets")
 	case os.Getenv("MQL_COMPARE_INVENTORY") != "":
 		var err error
