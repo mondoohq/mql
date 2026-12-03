@@ -346,6 +346,7 @@ type mqlClaudeSessionInternal struct {
 	cacheEnvironmentID string
 	cacheAgentID       string
 	cacheVaultIDs      []string
+	cacheDeploymentID  string
 }
 
 func (r *mqlClaudeSession) agent() (*mqlClaudeAgent, error) {
@@ -551,6 +552,7 @@ func (r *mqlClaude) sessions() ([]any, error) {
 		session.cacheEnvironmentID = s.EnvironmentID
 		session.cacheAgentID = s.Agent.ID
 		session.cacheVaultIDs = s.VaultIDs
+		session.cacheDeploymentID = s.DeploymentID
 
 		res = append(res, mqlSession)
 	}

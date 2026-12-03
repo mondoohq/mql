@@ -26,6 +26,10 @@ claude @defaults("host") @root {
   environments() []claude.environment
   // Agent sessions
   sessions() []claude.session
+  // Deployments that run managed agents on a schedule or on demand
+  //
+  // Archived deployments included.
+  deployments() []claude.deployment
   // Uploaded files
   files() []claude.file
   // Registered skills
@@ -390,6 +394,10 @@ claude.session @defaults("id title status") {
   //
   // Null when the agent no longer appears in the agent list.
   agent() claude.agent
+  // Deployment the session was created from
+  //
+  // Null for a session not created from a deployment.
+  deployment() claude.deployment
   // Version of the agent definition the session runs
   //
   // A session keeps the definition it was created with, so this can trail
@@ -510,6 +518,112 @@ private claude.session.resource @defaults("type mountPath") {
   createdAt time
   // Last update timestamp
   updatedAt time
+}
+
+// Claude managed agent deployment
+//
+// Saved configuration that creates managed agent sessions on a cron
+// schedule or on demand: the pinned `agent` and `agentVersion`, the
+// `environment` sessions run in, the `vaults` supplying stored credentials,
+// the schedule (`cronExpression`, `timezone`, `upcomingRunsAt`), whether it
+// is paused and why, the spend ceiling stamped onto each session, and the
+// `runs` it produced.
+claude.deployment @defaults("id name status") {
+  // Deployment identifier
+  id string
+  // Deployment name
+  name string
+  // Description of what the deployment does
+  description string
+  // Agent the deployment runs
+  //
+  // Null when the agent no longer appears in the agent list.
+  agent() claude.agent
+  // Version of the agent definition the deployment is pinned to
+  agentVersion int
+  // Environment sessions run in
+  //
+  // Null when the environment no longer appears in the environment list.
+  environment() claude.environment
+  // Vaults supplying stored credentials to the sessions
+  vaults() []claude.vault
+  // Cron expression of the schedule
+  //
+  // Five-field POSIX cron expression, for example "0 9 * * 1-5". Null for a
+  // deployment that only runs on demand.
+  cronExpression string
+  // IANA time zone the schedule runs in
+  //
+  // Null for a deployment that only runs on demand.
+  timezone string
+  // Timestamp the most recent scheduled run started
+  //
+  // Null until a scheduled run has started. Runs started on demand do not
+  // change it.
+  lastRunAt time
+  // Timestamps of up to five upcoming scheduled runs
+  //
+  // Empty for a deployment that only runs on demand or is archived.
+  upcomingRunsAt []time
+  // Deployment status
+  //
+  // One of active or paused. An archived deployment reports active with
+  // `archivedAt` set.
+  status string
+  // Why the deployment is paused
+  //
+  // One of manual or error. Null unless `status` is paused.
+  pausedReason string
+  // Error that paused the deployment
+  //
+  // For example agent_archived_error, vault_not_found_error, or
+  // mcp_egress_blocked_error. Null unless `pausedReason` is error.
+  pausedErrorType string
+  // Spend ceiling of each session, in the currency's minor units
+  //
+  // List cost a session created from the deployment may accrue, for
+  // example 2500 for $25.00 in USD. Null when no budget is set.
+  budgetAmount int
+  // Currency of `budgetAmount`
+  //
+  // Null when no budget is set.
+  budgetCurrency string
+  // User-provided metadata key-value pairs
+  metadata map[string]string
+  // Deployment creation timestamp
+  createdAt time
+  // Last update timestamp
+  updatedAt time
+  // Archive timestamp
+  //
+  // Null unless the deployment is archived.
+  archivedAt time
+  // Runs the deployment produced, scheduled and on demand
+  runs() []claude.deployment.run
+}
+
+// Run of a Claude managed agent deployment
+claude.deployment.run @defaults("id triggerType createdAt") {
+  // Run identifier
+  id string
+  // Session the run created
+  //
+  // Null when the run failed to create a session, or when the session no
+  // longer appears in the session list.
+  session() claude.session
+  // What started the run
+  //
+  // One of schedule or manual.
+  triggerType string
+  // Error that kept the run from creating a session
+  //
+  // For example agent_archived_error, session_rate_limited_error, or
+  // session_creation_rejected_error. Null when the run created a session.
+  errorType string
+  // Version of the agent definition the run used
+  agentVersion int
+  // Timestamp the run was recorded
+  createdAt time
 }
 
 // Claude uploaded file
