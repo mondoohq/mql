@@ -1848,6 +1848,11 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
   completionTime() time
   // Status conditions (Complete, Failed, FailureTarget, SuccessCriteriaMet, Suspended)
   conditions() []dict
+  // CronJob that controls this Job
+  //
+  // Resolved from the Job's controller owner reference. Null for a Job created
+  // on its own or whose CronJob is gone.
+  cronJob() k8s.cronjob
 }
 
 // Kubernetes CronJob
@@ -2035,7 +2040,11 @@ private k8s.cronjob @defaults("namespace name schedule suspend created") @contex
   lastSuccessfulTime() time
   // Currently active jobs created by this CronJob (resolves status.active ObjectReferences)
   activeJobs() []k8s.job
-  // All jobs ever owned by this CronJob (filtered from k8s.jobs by ownerReference UID; subject to the CronJob's history limits)
+  // Jobs this CronJob controls
+  //
+  // Every Job whose controller owner reference names this CronJob, running and
+  // finished alike. Finished jobs are kept up to successfulJobsHistoryLimit and
+  // failedJobsHistoryLimit.
   jobs() []k8s.job
 }
 

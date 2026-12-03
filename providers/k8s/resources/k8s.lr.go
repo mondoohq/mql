@@ -2459,6 +2459,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.job.conditions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetConditions()).ToDataRes(types.Array(types.Dict))
 	},
+	"k8s.job.cronJob": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sJob).GetCronJob()).ToDataRes(types.Resource("k8s.cronjob"))
+	},
 	"k8s.job.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
@@ -9082,6 +9085,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.job.conditions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sJob).Conditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.job.cronJob": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sJob).CronJob, ok = plugin.RawToTValue[*mqlK8sCronjob](v.Value, v.Error)
 		return
 	},
 	"k8s.job.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -20586,6 +20593,7 @@ type mqlK8sJob struct {
 	StartTime                    plugin.TValue[*time.Time]
 	CompletionTime               plugin.TValue[*time.Time]
 	Conditions                   plugin.TValue[[]any]
+	CronJob                      plugin.TValue[*mqlK8sCronjob]
 	Context                      plugin.TValue[*mqlK8sContext]
 }
 
@@ -21137,6 +21145,22 @@ func (c *mqlK8sJob) GetCompletionTime() *plugin.TValue[*time.Time] {
 func (c *mqlK8sJob) GetConditions() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Conditions, func() ([]any, error) {
 		return c.conditions()
+	})
+}
+
+func (c *mqlK8sJob) GetCronJob() *plugin.TValue[*mqlK8sCronjob] {
+	return plugin.GetOrCompute[*mqlK8sCronjob](&c.CronJob, func() (*mqlK8sCronjob, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.job", c.__id, "cronJob")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sCronjob), nil
+			}
+		}
+
+		return c.cronJob()
 	})
 }
 

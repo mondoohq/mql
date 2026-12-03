@@ -261,40 +261,31 @@ func (k *mqlK8sCronjob) activeJobs() ([]any, error) {
 	return out, nil
 }
 
+// jobs returns the Jobs the CronJob controls, read from an index over the
+// already-fetched job list.
 func (k *mqlK8sCronjob) jobs() ([]any, error) {
 	cj, err := k.getCronJob()
 	if err != nil {
 		return nil, err
 	}
-
-	o, err := CreateResource(k.MqlRuntime, "k8s", map[string]*llx.RawData{})
+	root, err := k8sRoot(k.MqlRuntime)
 	if err != nil {
 		return nil, err
 	}
-	allJobs := o.(*mqlK8s).GetJobs()
-	if allJobs.Error != nil {
-		return nil, allJobs.Error
-	}
+	return controlledObjects(root, "jobs by controller", func() *plugin.TValue[[]any] { return root.GetJobs() },
+		jobObject, cronJobOwner, cj)
+}
 
-	cjUID := string(cj.UID)
-	out := []any{}
-	for i := range allJobs.Data {
-		j, ok := allJobs.Data[i].(*mqlK8sJob)
-		if !ok {
-			continue
-		}
-		typedJob, err := j.getJob()
-		if err != nil {
-			continue
-		}
-		for _, ownerRef := range typedJob.OwnerReferences {
-			if ownerRef.Kind == "CronJob" && string(ownerRef.UID) == cjUID {
-				out = append(out, j)
-				break
-			}
-		}
+func cronJobObject(item any) metav1.Object {
+	r, ok := item.(*mqlK8sCronjob)
+	if !ok {
+		return nil
 	}
-	return out, nil
+	cj, err := r.getCronJob()
+	if err != nil {
+		return nil
+	}
+	return cj
 }
 
 func (k *mqlK8sCronjob) ownerReferences() ([]any, error) {

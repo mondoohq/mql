@@ -8,7 +8,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/k8s/connection/manifest"
+	"go.mondoo.com/mql/providers/k8s/connection/shared"
 	batchv1 "k8s.io/api/batch/v1"
 	"k8s.io/utils/ptr"
 )
@@ -42,6 +45,38 @@ func TestJobCompletions(t *testing.T) {
 			}
 			assert.Equal(t, tt.want, got)
 			assert.Zero(t, job.Completions.State&plugin.StateIsNull)
+		})
+	}
+}
+
+// Synthetic: a Job resolves the CronJob that controls it, by UID when both
+// carry one, and null when nothing controls it.
+func TestJobCronJob(t *testing.T) {
+	runtime := manifestRuntime(t, manifest.WithManifestFile("testdata/job_cronjob.yaml"), map[string]string{shared.OPTION_NAMESPACE: ""})
+	cases := map[string]string{ // job -> controlling CronJob, empty for null
+		"nightly-1":                    "nightly",
+		"nightly-2":                    "nightly",
+		"no-uid-1":                     "no-uid",
+		"nightly-from-deleted-cronjob": "",
+		"other-cronjob-without-uid":    "",
+		"manual":                       "",
+	}
+	for name, want := range cases {
+		t.Run(name, func(t *testing.T) {
+			obj, err := NewResource(runtime, "k8s.job", map[string]*llx.RawData{
+				"name":      llx.StringData(name),
+				"namespace": llx.StringData("team-a"),
+			})
+			require.NoError(t, err)
+			cj := obj.(*mqlK8sJob).GetCronJob()
+			require.NoError(t, cj.Error)
+			if want == "" {
+				assert.Nil(t, cj.Data)
+				assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, cj.State)
+				return
+			}
+			require.NotNil(t, cj.Data)
+			assert.Equal(t, want, cj.Data.Name.Data)
 		})
 	}
 }

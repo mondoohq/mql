@@ -407,6 +407,7 @@ metadata:
       kind: CronJob
       name: weekly-cleanup
       uid: cj-uid-cleanup
+      controller: true
 spec:
   template:
     spec:
@@ -428,6 +429,7 @@ metadata:
       kind: CronJob
       name: weekly-cleanup
       uid: cj-uid-cleanup
+      controller: true
 spec:
   template:
     spec:
