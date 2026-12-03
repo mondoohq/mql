@@ -206,3 +206,72 @@ func deploymentPlacementOf(p together.EndpointDeploymentPlacementUnion) deployme
 func (r *mqlTogetherEndpointDeployment) id() (string, error) {
 	return r.Id.Data, nil
 }
+
+func (r *mqlTogetherEndpoint) analytics() (*mqlTogetherEndpointAnalytics, error) {
+	client := togetherConn(r.MqlRuntime).Client()
+
+	// Without a time range the API reports the last 24 hours.
+	resp, err := client.Endpoints.Analytics(context.Background(), r.Id.Data, together.EndpointAnalyticsParams{
+		ProjectID: together.Opt(r.cacheProjectID),
+	})
+	if err != nil {
+		return nil, classifyRefusal(err)
+	}
+	if resp == nil {
+		r.Analytics.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	obj, err := CreateResource(r.MqlRuntime, "together.endpointAnalytics", endpointAnalyticsArgs(r.Id.Data, resp))
+	if err != nil {
+		return nil, err
+	}
+	return obj.(*mqlTogetherEndpointAnalytics), nil
+}
+
+// endpointAnalyticsArgs maps the endpoint-wide metrics onto
+// together.endpointAnalytics. The API serializes counts as decimal strings; a
+// count it leaves out is null rather than zero.
+func endpointAnalyticsArgs(endpointID string, resp *together.EndpointAnalyticsResponse) map[string]*llx.RawData {
+	m := resp.Metrics
+	timeRange := resp.TimeRange
+	if !resp.JSON.TimeRange.Valid() {
+		timeRange = m.TimeRange
+	}
+	return map[string]*llx.RawData{
+		"__id":                 llx.StringData(endpointID + "/analytics"),
+		"startTime":            llx.TimeDataPtr(timeOrNil(timeRange.StartTime)),
+		"endTime":              llx.TimeDataPtr(timeOrNil(timeRange.EndTime)),
+		"totalRequests":        llx.IntDataPtr(parseCount(m.RequestMetrics.TotalRequests)),
+		"successfulRequests":   llx.IntDataPtr(parseCount(m.RequestMetrics.SuccessfulRequests)),
+		"failedRequests":       llx.IntDataPtr(parseCount(m.RequestMetrics.FailedRequests)),
+		"requestsPerSecond":    reportedFloat(m.RequestMetrics.RequestsPerSecond, m.RequestMetrics.JSON.RequestsPerSecond.Valid()),
+		"errorRate":            reportedFloat(m.ErrorMetrics.ErrorRate, m.ErrorMetrics.JSON.ErrorRate.Valid()),
+		"totalInputTokens":     llx.IntDataPtr(parseCount(m.TokenMetrics.TotalInputTokens)),
+		"totalOutputTokens":    llx.IntDataPtr(parseCount(m.TokenMetrics.TotalOutputTokens)),
+		"gpuUtilization":       reportedFloat(m.ResourceUtilization.GPUUtilization, m.ResourceUtilization.JSON.GPUUtilization.Valid()),
+		"gpuMemoryUtilization": reportedFloat(m.ResourceUtilization.GPUMemoryUtilization, m.ResourceUtilization.JSON.GPUMemoryUtilization.Valid()),
+	}
+}
+
+// parseCount reads a non-negative count the API serializes as a decimal
+// string. An absent or unreadable value is nil.
+func parseCount(s string) *int64 {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n < 0 {
+		return nil
+	}
+	return &n
+}
+
+// reportedFloat carries a metric through only when the API reported it.
+func reportedFloat(v float64, valid bool) *llx.RawData {
+	if !valid {
+		return llx.NilData
+	}
+	return llx.FloatData(v)
+}

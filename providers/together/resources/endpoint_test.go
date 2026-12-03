@@ -223,3 +223,82 @@ func TestEndpointTrafficSplitResolvesDeployments(t *testing.T) {
 	assert.Nil(t, deployment)
 	assertNull(t, gone.Deployment, "deployment")
 }
+
+// analyticsEndpointRoutes serves one endpoint of the whoami fixture's project
+// together with the given analytics body.
+func analyticsEndpointRoutes(analytics string) map[string]string {
+	return map[string]string{
+		"/v3/whoami": whoamiFixture,
+		"/v2/projects/proj-2222222222222222/endpoints": `{"data": [{
+		  "id": "endpoint-0000", "name": "example-project/example-endpoint",
+		  "projectId": "proj-2222222222222222", "endpointType": "ENDPOINT_TYPE_DEDICATED",
+		  "visibility": "VISIBILITY_PRIVATE", "deployments": [], "etag": "e1", "trafficSplit": []
+		}]}`,
+		"/v2/projects/proj-2222222222222222/endpoints/endpoint-0000/analytics": analytics,
+	}
+}
+
+func TestEndpointAnalytics(t *testing.T) {
+	// Synthetic: shaped like the documented analytics response; values invented.
+	r := newRoutedTogether(t, analyticsEndpointRoutes(`{
+	  "endpointId": "endpoint-0000",
+	  "timeRange": {"startTime": "2026-12-02T00:00:00Z", "endTime": "2026-12-03T00:00:00Z"},
+	  "metrics": {
+	    "endpointId": "endpoint-0000",
+	    "requestMetrics": {"totalRequests": "1200", "successfulRequests": "1188", "failedRequests": "12",
+	      "requestsPerSecond": 0.0139, "requestsByStatusCode": {"200": "1188", "500": "12"}},
+	    "errorMetrics": {"errorRate": 1.0, "errorsByType": {"500": "12"}},
+	    "tokenMetrics": {"totalInputTokens": "900000", "totalOutputTokens": "300000", "avgInputTokens": 750, "avgOutputTokens": 250},
+	    "resourceUtilization": {"gpuUtilization": 42.5, "gpuMemoryUtilization": 88.0}
+	  }
+	}`))
+
+	endpoints, err := r.endpoints()
+	require.NoError(t, err)
+	require.Len(t, endpoints, 1)
+	a, err := endpoints[0].(*mqlTogetherEndpoint).analytics()
+	require.NoError(t, err)
+	require.NotNil(t, a)
+
+	assert.Equal(t, time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC), *a.StartTime.Data)
+	assert.Equal(t, time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC), *a.EndTime.Data)
+	assert.Equal(t, int64(1200), a.TotalRequests.Data)
+	assert.Equal(t, int64(1188), a.SuccessfulRequests.Data)
+	assert.Equal(t, int64(12), a.FailedRequests.Data)
+	assert.Equal(t, 0.0139, a.RequestsPerSecond.Data)
+	assert.Equal(t, 1.0, a.ErrorRate.Data)
+	assert.Equal(t, int64(900000), a.TotalInputTokens.Data)
+	assert.Equal(t, int64(300000), a.TotalOutputTokens.Data)
+	assert.Equal(t, 42.5, a.GpuUtilization.Data)
+	assert.Equal(t, 88.0, a.GpuMemoryUtilization.Data)
+}
+
+func TestEndpointAnalyticsAbsentMetricsAreNull(t *testing.T) {
+	// Synthetic: an endpoint that has served nothing; the API leaves metrics out.
+	r := newRoutedTogether(t, analyticsEndpointRoutes(`{"endpointId": "endpoint-0000", "metrics": {"requestMetrics": {"totalRequests": "0"}}}`))
+
+	endpoints, err := r.endpoints()
+	require.NoError(t, err)
+	a, err := endpoints[0].(*mqlTogetherEndpoint).analytics()
+	require.NoError(t, err)
+	require.NotNil(t, a)
+
+	assert.Equal(t, int64(0), a.TotalRequests.Data, "a reported zero is a measured zero")
+	assertNull(t, a.FailedRequests, "failedRequests")
+	assertNull(t, a.ErrorRate, "errorRate")
+	assertNull(t, a.GpuUtilization, "gpuUtilization")
+	assertNull(t, a.StartTime, "startTime")
+}
+
+func TestParseCount(t *testing.T) {
+	// Synthetic: the API serializes int64 counts as decimal strings.
+	n := parseCount("1200")
+	require.NotNil(t, n)
+	assert.Equal(t, int64(1200), *n)
+	zero := parseCount("0")
+	require.NotNil(t, zero)
+	assert.Equal(t, int64(0), *zero)
+	for _, bad := range []string{"", " ", "-1", "1.5", "many"} {
+		assert.Nil(t, parseCount(bad), bad)
+	}
+}
