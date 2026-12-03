@@ -133,6 +133,8 @@ k8s @root {
   leases() []k8s.lease
   // Kubernetes CertificateSigningRequests
   certificateSigningRequests() []k8s.certificatesigningrequest
+  // Kubernetes ClusterTrustBundles
+  clusterTrustBundles() []k8s.clusterTrustBundle
   // Kubernetes APIServices (aggregation layer)
   apiServices() []k8s.apiservice
   // Kubernetes IngressClasses
@@ -5651,6 +5653,52 @@ private k8s.certificatesigningrequest @defaults("name signerName username create
   // only after an Approved condition is present and no Denied or Failed
   // condition exists.
   conditions []dict
+}
+
+// Kubernetes ClusterTrustBundle
+//
+// Cluster-scoped set of X.509 trust anchors that pods can mount through a
+// clusterTrustBundle projected volume, selected by name. The signerName field
+// names the signer the bundle belongs to (empty for a bundle not tied to a
+// signer), trustBundle holds the PEM-encoded anchors, and certificates parses
+// them so their expiry, key strength, and signature algorithm can be checked,
+// for example `k8s.clusterTrustBundles { certificates.none(isExpired) }`.
+private k8s.clusterTrustBundle @defaults("name signerName created") @context("k8s.context") {
+  // Mondoo ID for the Kubernetes object
+  id string
+  // Kubernetes object UID
+  uid string
+  // Kubernetes resource version
+  resourceVersion string
+  // Kubernetes labels
+  labels() map[string]string
+  // Kubernetes annotations
+  annotations() map[string]string
+  // Owner references describing the controllers and parent objects that own this object
+  ownerReferences() []k8s.ownerReference
+  // Server-side apply records describing which field managers own which fields
+  managedFields() []k8s.managedField
+  // Kubernetes object name
+  name string
+  // Kubernetes object type
+  kind string
+  // Kubernetes object creation timestamp
+  created time
+  // Full resource manifest
+  manifest() dict
+  // Name of the signer the bundle belongs to
+  //
+  // Empty for a bundle that is not associated with a signer. A bundle with a
+  // signerName can only be created or updated by a principal allowed to
+  // attest for that signer.
+  signerName string
+  // PEM-encoded trust anchors
+  trustBundle string
+  // Trust anchors parsed from trustBundle
+  //
+  // Blocks that are not certificates or that do not parse are skipped, so a
+  // single bad block does not hide the others.
+  certificates() []network.certificate
 }
 
 // Kubernetes APIService (aggregation layer)

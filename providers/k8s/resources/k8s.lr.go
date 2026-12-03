@@ -90,6 +90,7 @@ const (
 	ResourceK8sPoddisruptionbudget                       string = "k8s.poddisruptionbudget"
 	ResourceK8sLease                                     string = "k8s.lease"
 	ResourceK8sCertificatesigningrequest                 string = "k8s.certificatesigningrequest"
+	ResourceK8sClusterTrustBundle                        string = "k8s.clusterTrustBundle"
 	ResourceK8sApiservice                                string = "k8s.apiservice"
 	ResourceK8sIngressclass                              string = "k8s.ingressclass"
 	ResourceK8sOwnerReference                            string = "k8s.ownerReference"
@@ -402,6 +403,10 @@ func init() {
 			Init:   initK8sCertificatesigningrequest,
 			Create: createK8sCertificatesigningrequest,
 		},
+		"k8s.clusterTrustBundle": {
+			Init:   initK8sClusterTrustBundle,
+			Create: createK8sClusterTrustBundle,
+		},
 		"k8s.apiservice": {
 			Init:   initK8sApiservice,
 			Create: createK8sApiservice,
@@ -668,6 +673,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.certificateSigningRequests": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetCertificateSigningRequests()).ToDataRes(types.Array(types.Resource("k8s.certificatesigningrequest")))
+	},
+	"k8s.clusterTrustBundles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8s).GetClusterTrustBundles()).ToDataRes(types.Array(types.Resource("k8s.clusterTrustBundle")))
 	},
 	"k8s.apiServices": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetApiServices()).ToDataRes(types.Array(types.Resource("k8s.apiservice")))
@@ -5895,6 +5903,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.certificatesigningrequest.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCertificatesigningrequest).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
+	"k8s.clusterTrustBundle.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sClusterTrustBundle).GetId()).ToDataRes(types.String)
+	},
+	"k8s.clusterTrustBundle.uid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sClusterTrustBundle).GetUid()).ToDataRes(types.String)
+	},
+	"k8s.clusterTrustBundle.resourceVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sClusterTrustBundle).GetResourceVersion()).ToDataRes(types.String)
+	},
+	"k8s.clusterTrustBundle.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sClusterTrustBundle).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.clusterTrustBundle.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sClusterTrustBundle).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.clusterTrustBundle.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sClusterTrustBundle).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
+	},
+	"k8s.clusterTrustBundle.managedFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sClusterTrustBundle).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
+	},
+	"k8s.clusterTrustBundle.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sClusterTrustBundle).GetName()).ToDataRes(types.String)
+	},
+	"k8s.clusterTrustBundle.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sClusterTrustBundle).GetKind()).ToDataRes(types.String)
+	},
+	"k8s.clusterTrustBundle.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sClusterTrustBundle).GetCreated()).ToDataRes(types.Time)
+	},
+	"k8s.clusterTrustBundle.manifest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sClusterTrustBundle).GetManifest()).ToDataRes(types.Dict)
+	},
+	"k8s.clusterTrustBundle.signerName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sClusterTrustBundle).GetSignerName()).ToDataRes(types.String)
+	},
+	"k8s.clusterTrustBundle.trustBundle": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sClusterTrustBundle).GetTrustBundle()).ToDataRes(types.String)
+	},
+	"k8s.clusterTrustBundle.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sClusterTrustBundle).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"k8s.clusterTrustBundle.context": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sClusterTrustBundle).GetContext()).ToDataRes(types.Resource("k8s.context"))
+	},
 	"k8s.apiservice.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sApiservice).GetId()).ToDataRes(types.String)
 	},
@@ -6597,6 +6650,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.certificateSigningRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8s).CertificateSigningRequests, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.clusterTrustBundles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8s).ClusterTrustBundles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.apiServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13859,6 +13916,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sCertificatesigningrequest).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
 		return
 	},
+	"k8s.clusterTrustBundle.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sClusterTrustBundle).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.clusterTrustBundle.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sClusterTrustBundle).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.clusterTrustBundle.uid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sClusterTrustBundle).Uid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.clusterTrustBundle.resourceVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sClusterTrustBundle).ResourceVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.clusterTrustBundle.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sClusterTrustBundle).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.clusterTrustBundle.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sClusterTrustBundle).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.clusterTrustBundle.ownerReferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sClusterTrustBundle).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.clusterTrustBundle.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sClusterTrustBundle).ManagedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.clusterTrustBundle.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sClusterTrustBundle).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.clusterTrustBundle.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sClusterTrustBundle).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.clusterTrustBundle.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sClusterTrustBundle).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"k8s.clusterTrustBundle.manifest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sClusterTrustBundle).Manifest, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.clusterTrustBundle.signerName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sClusterTrustBundle).SignerName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.clusterTrustBundle.trustBundle": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sClusterTrustBundle).TrustBundle, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.clusterTrustBundle.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sClusterTrustBundle).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.clusterTrustBundle.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sClusterTrustBundle).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
+		return
+	},
 	"k8s.apiservice.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sApiservice).__id, ok = v.Value.(string)
 		return
@@ -14620,6 +14741,7 @@ type mqlK8s struct {
 	PodDisruptionBudgets              plugin.TValue[[]any]
 	Leases                            plugin.TValue[[]any]
 	CertificateSigningRequests        plugin.TValue[[]any]
+	ClusterTrustBundles               plugin.TValue[[]any]
 	ApiServices                       plugin.TValue[[]any]
 	IngressClasses                    plugin.TValue[[]any]
 	DeviceClasses                     plugin.TValue[[]any]
@@ -15480,6 +15602,22 @@ func (c *mqlK8s) GetCertificateSigningRequests() *plugin.TValue[[]any] {
 		}
 
 		return c.certificateSigningRequests()
+	})
+}
+
+func (c *mqlK8s) GetClusterTrustBundles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ClusterTrustBundles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s", c.__id, "clusterTrustBundles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clusterTrustBundles()
 	})
 }
 
@@ -32149,6 +32287,179 @@ func (c *mqlK8sCertificatesigningrequest) GetContext() *plugin.TValue[*mqlK8sCon
 	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
 		if c.MqlRuntime.HasRecording {
 			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.certificatesigningrequest", c.__id, "context")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sContext), nil
+			}
+		}
+
+		return c.context()
+	})
+}
+
+// mqlK8sClusterTrustBundle for the k8s.clusterTrustBundle resource
+type mqlK8sClusterTrustBundle struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlK8sClusterTrustBundleInternal
+	Id              plugin.TValue[string]
+	Uid             plugin.TValue[string]
+	ResourceVersion plugin.TValue[string]
+	Labels          plugin.TValue[map[string]any]
+	Annotations     plugin.TValue[map[string]any]
+	OwnerReferences plugin.TValue[[]any]
+	ManagedFields   plugin.TValue[[]any]
+	Name            plugin.TValue[string]
+	Kind            plugin.TValue[string]
+	Created         plugin.TValue[*time.Time]
+	Manifest        plugin.TValue[any]
+	SignerName      plugin.TValue[string]
+	TrustBundle     plugin.TValue[string]
+	Certificates    plugin.TValue[[]any]
+	Context         plugin.TValue[*mqlK8sContext]
+}
+
+// createK8sClusterTrustBundle creates a new instance of this resource
+func createK8sClusterTrustBundle(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sClusterTrustBundle{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.clusterTrustBundle", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sClusterTrustBundle) MqlName() string {
+	return "k8s.clusterTrustBundle"
+}
+
+func (c *mqlK8sClusterTrustBundle) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sClusterTrustBundle) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlK8sClusterTrustBundle) GetUid() *plugin.TValue[string] {
+	return &c.Uid
+}
+
+func (c *mqlK8sClusterTrustBundle) GetResourceVersion() *plugin.TValue[string] {
+	return &c.ResourceVersion
+}
+
+func (c *mqlK8sClusterTrustBundle) GetLabels() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Labels, func() (map[string]any, error) {
+		return c.labels()
+	})
+}
+
+func (c *mqlK8sClusterTrustBundle) GetAnnotations() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Annotations, func() (map[string]any, error) {
+		return c.annotations()
+	})
+}
+
+func (c *mqlK8sClusterTrustBundle) GetOwnerReferences() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OwnerReferences, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.clusterTrustBundle", c.__id, "ownerReferences")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ownerReferences()
+	})
+}
+
+func (c *mqlK8sClusterTrustBundle) GetManagedFields() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedFields, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.clusterTrustBundle", c.__id, "managedFields")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedFields()
+	})
+}
+
+func (c *mqlK8sClusterTrustBundle) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sClusterTrustBundle) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlK8sClusterTrustBundle) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlK8sClusterTrustBundle) GetManifest() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.Manifest, func() (any, error) {
+		return c.manifest()
+	})
+}
+
+func (c *mqlK8sClusterTrustBundle) GetSignerName() *plugin.TValue[string] {
+	return &c.SignerName
+}
+
+func (c *mqlK8sClusterTrustBundle) GetTrustBundle() *plugin.TValue[string] {
+	return &c.TrustBundle
+}
+
+func (c *mqlK8sClusterTrustBundle) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.clusterTrustBundle", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
+func (c *mqlK8sClusterTrustBundle) GetContext() *plugin.TValue[*mqlK8sContext] {
+	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.clusterTrustBundle", c.__id, "context")
 			if err != nil {
 				return nil, err
 			}
