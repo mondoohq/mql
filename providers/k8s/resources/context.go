@@ -188,6 +188,11 @@ func (x *mqlK8sHttproute) context() (*mqlK8sContext, error) {
 	return nil, nil
 }
 
+func (x *mqlK8sEvent) context() (*mqlK8sContext, error) {
+	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 func (x *mqlK8sIngress) context() (*mqlK8sContext, error) {
 	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil

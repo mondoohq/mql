@@ -101,6 +101,10 @@ func (k *mqlK8sNamespace) replicasets() ([]any, error) {
 	return filterByNamespace[*mqlK8sReplicaset](k.MqlRuntime, k.Name.Data, func(c *mqlK8s) *plugin.TValue[[]any] { return c.GetReplicasets() })
 }
 
+func (k *mqlK8sNamespace) events() ([]any, error) {
+	return filterByNamespace[*mqlK8sEvent](k.MqlRuntime, k.Name.Data, func(c *mqlK8s) *plugin.TValue[[]any] { return c.GetEvents() })
+}
+
 func (k *mqlK8sNamespace) jobs() ([]any, error) {
 	return filterByNamespace[*mqlK8sJob](k.MqlRuntime, k.Name.Data, func(c *mqlK8s) *plugin.TValue[[]any] { return c.GetJobs() })
 }
