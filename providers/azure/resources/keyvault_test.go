@@ -134,3 +134,47 @@ func TestKeyBundleExternalKeyID(t *testing.T) {
 	assert.Nil(t, keyBundleExternalKeyID(&azkeys.KeyBundle{Attributes: &azkeys.KeyAttributes{ExternalKey: &azkeys.ExternalKey{}}}))
 	assert.Nil(t, keyBundleExternalKeyID(&azkeys.KeyBundle{Attributes: &azkeys.KeyAttributes{ExternalKey: &azkeys.ExternalKey{ID: &empty}}}))
 }
+
+func TestDecodeKeyReleasePolicy(t *testing.T) {
+	// Measured: Premium vault in eastus, RSA-HSM key created with
+	// `az keyvault key create --exportable true --policy policy.json`,
+	// 2026-12-03. The bytes are the encodedPolicy `az keyvault key show` printed.
+	measured := []byte(`{"version":"1.0.0","anyOf":[{"authority":"https://sharedeus.eus.attest.azure.net","allOf":[{"claim":"x-ms-attestation-type","equals":"sevsnpvm"},{"claim":"x-ms-compliance-status","equals":"azure-compliant-cvm"}]}]}`)
+
+	t.Run("policy document", func(t *testing.T) {
+		doc, err := decodeKeyReleasePolicy(&azkeys.KeyReleasePolicy{EncodedPolicy: measured})
+		require.NoError(t, err)
+		assert.Equal(t, "1.0.0", doc["version"])
+		anyOf, ok := doc["anyOf"].([]any)
+		require.True(t, ok)
+		require.Len(t, anyOf, 1)
+		rule := anyOf[0].(map[string]any)
+		assert.Equal(t, "https://sharedeus.eus.attest.azure.net", rule["authority"])
+		allOf := rule["allOf"].([]any)
+		require.Len(t, allOf, 2)
+		assert.Equal(t, "sevsnpvm", allOf[0].(map[string]any)["equals"])
+	})
+
+	t.Run("no policy", func(t *testing.T) {
+		// Measured: the plain RSA key in the same vault returned releasePolicy null.
+		doc, err := decodeKeyReleasePolicy(nil)
+		require.NoError(t, err)
+		assert.Nil(t, doc)
+		assert.False(t, hasKeyReleasePolicy(nil))
+	})
+
+	t.Run("empty policy object", func(t *testing.T) {
+		// Synthetic: a policy object without a document; no target showed this.
+		p := &azkeys.KeyReleasePolicy{Immutable: new(false)}
+		doc, err := decodeKeyReleasePolicy(p)
+		require.NoError(t, err)
+		assert.Nil(t, doc)
+		assert.False(t, hasKeyReleasePolicy(p))
+	})
+
+	t.Run("not JSON", func(t *testing.T) {
+		// Synthetic: malformed input; no target showed this.
+		_, err := decodeKeyReleasePolicy(&azkeys.KeyReleasePolicy{EncodedPolicy: []byte("eyJ2ZXJzaW9uIjoi")})
+		assert.Error(t, err)
+	})
+}

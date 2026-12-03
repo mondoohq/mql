@@ -1,0 +1,94 @@
+{
+ "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/mqlv-azure-crypto-fields/providers/Microsoft.Network/vpnGateways/mqlv-vpngw/vpnConnections/mqlv-conn",
+ "name": "mqlv-conn",
+ "properties": {
+  "egressBytesTransferred": 0,
+  "enableInternetSecurity": false,
+  "ingressBytesTransferred": 0,
+  "provisioningState": "Succeeded",
+  "remoteVpnSite": {
+   "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/mqlv-azure-crypto-fields/providers/Microsoft.Network/vpnSites/mqlv-site"
+  },
+  "routingConfiguration": {
+   "associatedRouteTable": {
+    "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/mqlv-azure-crypto-fields/providers/Microsoft.Network/virtualHubs/mqlv-hub/hubRouteTables/defaultRouteTable"
+   },
+   "propagatedRouteTables": {
+    "ids": [
+     {
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/mqlv-azure-crypto-fields/providers/Microsoft.Network/virtualHubs/mqlv-hub/hubRouteTables/defaultRouteTable"
+     }
+    ],
+    "labels": [
+     "default"
+    ]
+   }
+  },
+  "vpnLinkConnections": [
+   {
+    "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/mqlv-azure-crypto-fields/providers/Microsoft.Network/vpnGateways/mqlv-vpngw/vpnConnections/mqlv-conn/vpnLinkConnections/mqlv-site",
+    "name": "mqlv-site",
+    "properties": {
+     "connectionBandwidth": 10,
+     "connectionStatusDetails": [],
+     "dpdTimeoutSeconds": 0,
+     "egressBytesTransferred": 0,
+     "enableBgp": false,
+     "enableRateLimiting": false,
+     "ingressBytesTransferred": 0,
+     "ipsecPolicies": [],
+     "packetCaptureDiagnosticState": "None",
+     "provisioningState": "Succeeded",
+     "routingWeight": 0,
+     "useLocalAzureIpAddress": false,
+     "usePolicyBasedTrafficSelectors": false,
+     "vpnConnectionProtocolType": "IKEv2",
+     "vpnGatewayCustomBgpAddresses": [],
+     "vpnLinkConnectionMode": "Default",
+     "vpnSiteLink": {
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/mqlv-azure-crypto-fields/providers/Microsoft.Network/vpnSites/mqlv-site/vpnSiteLinks/mqlv-site"
+     }
+    },
+    "type": "Microsoft.Network/vpnGateways/vpnConnections/vpnLinkConnections"
+   },
+   {
+    "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/mqlv-azure-crypto-fields/providers/Microsoft.Network/vpnGateways/mqlv-vpngw/vpnConnections/mqlv-conn/vpnLinkConnections/link2-conn",
+    "name": "link2-conn",
+    "properties": {
+     "connectionBandwidth": 10,
+     "connectionStatusDetails": [],
+     "dpdTimeoutSeconds": 45,
+     "egressBytesTransferred": 0,
+     "enableBgp": false,
+     "enableRateLimiting": false,
+     "ingressBytesTransferred": 0,
+     "ipsecPolicies": [
+      {
+       "dhGroup": "DHGroup14",
+       "ikeEncryption": "AES128",
+       "ikeIntegrity": "SHA256",
+       "ipsecEncryption": "AES256",
+       "ipsecIntegrity": "SHA256",
+       "pfsGroup": "None",
+       "saDataSizeKilobytes": 102400000,
+       "saLifeTimeSeconds": 28800
+      }
+     ],
+     "packetCaptureDiagnosticState": "None",
+     "provisioningState": "Succeeded",
+     "routingWeight": 0,
+     "useLocalAzureIpAddress": false,
+     "usePolicyBasedTrafficSelectors": false,
+     "vpnConnectionProtocolType": "IKEv1",
+     "vpnGatewayCustomBgpAddresses": [],
+     "vpnLinkConnectionMode": "ResponderOnly",
+     "vpnSiteLink": {
+      "id": "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/mqlv-azure-crypto-fields/providers/Microsoft.Network/vpnSites/mqlv-site/vpnSiteLinks/link2"
+     }
+    },
+    "type": "Microsoft.Network/vpnGateways/vpnConnections/vpnLinkConnections"
+   }
+  ]
+ },
+ "type": "Microsoft.Network/vpnGateways/vpnConnections"
+}

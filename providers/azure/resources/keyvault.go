@@ -4,8 +4,10 @@
 package resources
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
@@ -1152,6 +1154,79 @@ func keyBundleExternalKeyID(bundle *azkeys.KeyBundle) *string {
 		return nil
 	}
 	return id
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceKey) exportable() (bool, error) {
+	keyResp, err := a.fetchKeyDetails()
+	if err != nil {
+		return false, err
+	}
+	// A key is exportable only when created so; Key Vault omits the attribute
+	// for keys that are not.
+	if keyResp.Attributes == nil {
+		return false, nil
+	}
+	return convert.ToValue(keyResp.Attributes.Exportable), nil
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceKey) hsmPlatform() (string, error) {
+	keyResp, err := a.fetchKeyDetails()
+	if err != nil {
+		return "", err
+	}
+	if keyResp.Attributes == nil || keyResp.Attributes.HSMPlatform == nil || *keyResp.Attributes.HSMPlatform == "" {
+		a.HsmPlatform.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *keyResp.Attributes.HSMPlatform, nil
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceKey) releasePolicy() (map[string]any, error) {
+	keyResp, err := a.fetchKeyDetails()
+	if err != nil {
+		return nil, err
+	}
+	policy, err := decodeKeyReleasePolicy(keyResp.ReleasePolicy)
+	if err != nil {
+		return nil, llx.MalformedData(err)
+	}
+	if policy == nil {
+		a.ReleasePolicy.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return policy, nil
+}
+
+func (a *mqlAzureSubscriptionKeyVaultServiceKey) releasePolicyImmutable() (bool, error) {
+	keyResp, err := a.fetchKeyDetails()
+	if err != nil {
+		return false, err
+	}
+	if !hasKeyReleasePolicy(keyResp.ReleasePolicy) {
+		a.ReleasePolicyImmutable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return convert.ToValue(keyResp.ReleasePolicy.Immutable), nil
+}
+
+// hasKeyReleasePolicy reports whether a key carries a release policy. Key
+// Vault may return an empty policy object for a key without one.
+func hasKeyReleasePolicy(p *azkeys.KeyReleasePolicy) bool {
+	return p != nil && len(bytes.TrimSpace(p.EncodedPolicy)) > 0
+}
+
+// decodeKeyReleasePolicy parses the JSON policy document of a key release
+// policy. The SDK has already removed the base64url transport encoding, so
+// EncodedPolicy holds the JSON. Returns nil for a key without a policy.
+func decodeKeyReleasePolicy(p *azkeys.KeyReleasePolicy) (map[string]any, error) {
+	if !hasKeyReleasePolicy(p) {
+		return nil, nil
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(p.EncodedPolicy, &doc); err != nil {
+		return nil, fmt.Errorf("key release policy is not a JSON object: %w", err)
+	}
+	return doc, nil
 }
 
 func (a *mqlAzureSubscriptionKeyVaultServiceKey) keyOps() ([]any, error) {

@@ -6901,11 +6901,19 @@ func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnectionIpsecP
 }
 
 func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) ipsecPolicies() ([]any, error) {
-	res := []any{}
 	if a.cacheProperties == nil {
-		return res, nil
+		return []any{}, nil
 	}
-	for i, policy := range a.cacheProperties.IPSecPolicies {
+	return ipsecPolicyResources(a.MqlRuntime, a.Id.Data+"/ipsecPolicies", a.cacheProperties.IPSecPolicies)
+}
+
+// ipsecPolicyResources maps custom IPsec/IKE policies to ipsecPolicy
+// resources. Each policy's id is idPrefix plus its position, so policies of
+// different parents, and of the different lists of one parent, never share an
+// id.
+func ipsecPolicyResources(runtime *plugin.Runtime, idPrefix string, policies []*network.IPSecPolicy) ([]any, error) {
+	res := []any{}
+	for i, policy := range policies {
 		if policy == nil {
 			continue
 		}
@@ -6916,8 +6924,8 @@ func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) ipse
 		if policy.SaDataSizeKilobytes != nil {
 			saDataSizeKilobytes = int64(*policy.SaDataSizeKilobytes)
 		}
-		mqlPolicy, err := CreateResource(a.MqlRuntime, "azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy", map[string]*llx.RawData{
-			"id":                  llx.StringData(fmt.Sprintf("%s/ipsecPolicies/%d", a.Id.Data, i)),
+		mqlPolicy, err := CreateResource(runtime, "azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy", map[string]*llx.RawData{
+			"id":                  llx.StringData(fmt.Sprintf("%s/%d", idPrefix, i)),
 			"ikeEncryption":       llx.StringDataPtr((*string)(policy.IkeEncryption)),
 			"ikeIntegrity":        llx.StringDataPtr((*string)(policy.IkeIntegrity)),
 			"ipsecEncryption":     llx.StringDataPtr((*string)(policy.IPSecEncryption)),
@@ -6939,38 +6947,10 @@ func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnection) ipse
 // point-to-site VPN clients. Returns an empty list when the gateway has no
 // point-to-site configuration or uses Azure default cryptography.
 func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway) vpnClientIpsecPolicies() ([]any, error) {
-	res := []any{}
 	if a.cacheProperties == nil || a.cacheProperties.VPNClientConfiguration == nil {
-		return res, nil
+		return []any{}, nil
 	}
-	for i, policy := range a.cacheProperties.VPNClientConfiguration.VPNClientIPSecPolicies {
-		if policy == nil {
-			continue
-		}
-		var saLifeTimeSeconds, saDataSizeKilobytes int64
-		if policy.SaLifeTimeSeconds != nil {
-			saLifeTimeSeconds = int64(*policy.SaLifeTimeSeconds)
-		}
-		if policy.SaDataSizeKilobytes != nil {
-			saDataSizeKilobytes = int64(*policy.SaDataSizeKilobytes)
-		}
-		mqlPolicy, err := CreateResource(a.MqlRuntime, "azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy", map[string]*llx.RawData{
-			"id":                  llx.StringData(fmt.Sprintf("%s/vpnClientIpsecPolicies/%d", a.Id.Data, i)),
-			"ikeEncryption":       llx.StringDataPtr((*string)(policy.IkeEncryption)),
-			"ikeIntegrity":        llx.StringDataPtr((*string)(policy.IkeIntegrity)),
-			"ipsecEncryption":     llx.StringDataPtr((*string)(policy.IPSecEncryption)),
-			"ipsecIntegrity":      llx.StringDataPtr((*string)(policy.IPSecIntegrity)),
-			"dhGroup":             llx.StringDataPtr((*string)(policy.DhGroup)),
-			"pfsGroup":            llx.StringDataPtr((*string)(policy.PfsGroup)),
-			"saLifeTimeSeconds":   llx.IntData(saLifeTimeSeconds),
-			"saDataSizeKilobytes": llx.IntData(saDataSizeKilobytes),
-		})
-		if err != nil {
-			return nil, err
-		}
-		res = append(res, mqlPolicy)
-	}
-	return res, nil
+	return ipsecPolicyResources(a.MqlRuntime, a.Id.Data+"/vpnClientIpsecPolicies", a.cacheProperties.VPNClientConfiguration.VPNClientIPSecPolicies)
 }
 
 func (a *mqlAzureSubscriptionNetworkServiceVirtualNetworkGateway) gatewayDefaultSite() (*mqlAzureSubscriptionNetworkServiceLocalNetworkGateway, error) {
@@ -7423,4 +7403,18 @@ func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayListener) sslProfil
 		return nil, fmt.Errorf("application gateway SSL profile %q not found", a.SslProfileId.Data)
 	}
 	return r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslProfile), nil
+}
+
+// certificates decodes the PKCS #7 bundle the gateway returns in
+// publicCertData.
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslCertificate) certificates() ([]any, error) {
+	return azureCertificateResources(a.MqlRuntime, a.PublicCertData.Data)
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedRootCertificate) certificates() ([]any, error) {
+	return azureCertificateResources(a.MqlRuntime, a.Data.Data)
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate) certificates() ([]any, error) {
+	return azureCertificateResources(a.MqlRuntime, a.Data.Data)
 }

@@ -1,6 +1,8 @@
 // Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
+import network
+
 option provider = "go.mondoo.com/mql/providers/azure"
 option go_package = "go.mondoo.com/mql/providers/azure/resources"
 
@@ -3616,10 +3618,14 @@ private azure.subscription.networkService.virtualNetworkGateway.connection @defa
 // IPsec/IKE policy of a virtual network gateway
 //
 // Custom IPsec/IKE cryptographic policy applied to a
-// virtual network gateway. This covers both site-to-site connection
-// policies (from `virtualNetworkGateway.connections.ipsecPolicies`) and
+// virtual network gateway or a Virtual WAN VPN gateway. This covers
+// site-to-site connection policies (from
+// `virtualNetworkGateway.connections.ipsecPolicies`,
+// `vpnGateway.connections.ipsecPolicies` and
+// `vpnGateway.connections.vpnLinkConnections.ipsecPolicies`) and
 // point-to-site client policies (from
-// `virtualNetworkGateway.vpnClientIpsecPolicies`). Surfaces the key-exchange
+// `virtualNetworkGateway.vpnClientIpsecPolicies` and
+// `vpnServerConfiguration.vpnClientIpsecPolicies`). Surfaces the key-exchange
 // and data-channel algorithms, `ikeEncryption` and `ikeIntegrity` for IKE,
 // `ipsecEncryption` and `ipsecIntegrity` for IPsec, together with the
 // `dhGroup` and `pfsGroup` Diffie-Hellman groups and the
@@ -5319,6 +5325,13 @@ private azure.subscription.networkService.applicationGateway.sslCertificate @def
   hsmKey() azure.subscription.keyVaultService.key
   // Provisioning state of the certificate resource
   provisioningState string
+  // Certificates decoded from publicCertData
+  //
+  // The X.509 certificates the gateway presents to clients, decoded from the
+  // PKCS #7 bundle in `publicCertData`, with their subject, issuer, validity
+  // dates, key algorithm and signature algorithm. Empty when the gateway
+  // returns no public certificate data.
+  certificates() []network.certificate
 }
 
 // Azure Application Gateway backend HTTP settings
@@ -5416,6 +5429,12 @@ private azure.subscription.networkService.applicationGateway.trustedRootCertific
   keyVaultSecret() azure.subscription.keyVaultService.secret
   // Provisioning state of the trusted root certificate
   provisioningState string
+  // Certificates decoded from data
+  //
+  // The X.509 certificates in `data`, with their subject, issuer, validity
+  // dates, key algorithm and signature algorithm. Empty when the
+  // certificate is sourced from Key Vault.
+  certificates() []network.certificate
 }
 
 // Azure Application Gateway trusted client certificate
@@ -5438,6 +5457,12 @@ private azure.subscription.networkService.applicationGateway.trustedClientCertif
   validatedCertData string
   // Provisioning state of the trusted client certificate
   provisioningState string
+  // Certificates decoded from data
+  //
+  // The X.509 certificate authorities in `data` that client certificates are
+  // validated against, with their subject, issuer, validity dates, key
+  // algorithm and signature algorithm.
+  certificates() []network.certificate
 }
 
 // Azure Application Gateway WAF config
@@ -6629,6 +6654,63 @@ private azure.subscription.networkService.vpnGateway.connection @defaults("name 
   egressBytesTransferred int
   // On-premises VPN site the connection terminates
   remoteVpnSite() azure.subscription.networkService.vpnSite
+  // Whether policy-based traffic selectors are enabled
+  //
+  // Null when the connection's tunnels are configured per link; see
+  // `vpnLinkConnections`.
+  usePolicyBasedTrafficSelectors bool
+  // Dead-peer-detection timeout, in seconds
+  //
+  // Null when the connection's tunnels are configured per link; see
+  // `vpnLinkConnections`.
+  dpdTimeoutSeconds int
+  // Custom IPsec/IKE policies for the connection
+  //
+  // Empty when the connection uses the Azure default policies or configures
+  // its tunnels per link. A site with links negotiates per link, so the
+  // policies in effect are on `vpnLinkConnections`.
+  ipsecPolicies() []azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy
+  // Tunnels of the connection, one per link of the VPN site
+  vpnLinkConnections() []azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection
+}
+
+// Link connection of a Virtual WAN VPN gateway connection
+//
+// A single tunnel between a Virtual WAN VPN gateway and one link of an
+// on-premises VPN site. Each link negotiates its own tunnel, so
+// `ipsecPolicies`, `protocol`, `usePolicyBasedTrafficSelectors` and
+// `dpdTimeoutSeconds` decide the cryptography and liveness checks of that
+// tunnel. `ipsecPolicies` is empty when the link uses the Azure default
+// policies. A field Azure does not report for the link is null.
+private azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection @defaults("name connectionStatus protocol") {
+  // Link connection ID
+  id string
+  // Link connection name
+  name string
+  // Connection status (Connected, Connecting, NotConnected, Unknown)
+  connectionStatus string
+  // Which side initiates the tunnel (Default, InitiatorOnly, ResponderOnly)
+  connectionMode string
+  // Tunnel protocol used by the link (IKEv1, IKEv2)
+  protocol string
+  // Expected bandwidth in Mbps
+  bandwidthMbps int
+  // Whether BGP is enabled on the link
+  bgpEnabled bool
+  // Whether policy-based traffic selectors are enabled
+  usePolicyBasedTrafficSelectors bool
+  // Dead-peer-detection timeout, in seconds
+  dpdTimeoutSeconds int
+  // Routing weight of the link
+  routingWeight int
+  // Provisioning state of the link connection
+  provisioningState string
+  // Total ingress bytes transferred over the link
+  ingressBytesTransferred int
+  // Total egress bytes transferred over the link
+  egressBytesTransferred int
+  // Custom IPsec/IKE policies for the link; empty when the link uses the Azure default policies
+  ipsecPolicies() []azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy
 }
 
 // Azure point-to-site VPN server configuration
@@ -6659,6 +6741,19 @@ azure.subscription.networkService.vpnServerConfiguration @defaults("id name loca
   authenticationTypes []string
   // RADIUS server address used for point-to-site client authentication
   radiusServerAddress string
+  // Custom IPsec/IKE policies offered to point-to-site clients; empty when the configuration uses the Azure default policies
+  vpnClientIpsecPolicies() []azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy
+  // Root certificates that client certificates must chain to
+  //
+  // The X.509 certificates uploaded for certificate authentication, with
+  // their subject, issuer, validity dates, key algorithm and signature
+  // algorithm.
+  vpnClientRootCertificates() []network.certificate
+  // Revoked client certificates
+  //
+  // Thumbprints of the client certificates that may no longer connect,
+  // keyed by the name each revocation was given.
+  vpnClientRevokedCertificates map[string]string
 }
 
 // Azure Virtual WAN ExpressRoute gateway
@@ -11727,6 +11822,30 @@ private azure.subscription.keyVaultService.key @defaults("kid keyName") {
   versions() []azure.subscription.keyVaultService.key
   // Key rotation policy
   rotationPolicy() azure.subscription.keyVaultService.key.rotationPolicyObject
+  // Whether the private key can be exported
+  //
+  // True for a key created as exportable, which Key Vault releases to a
+  // caller that satisfies `releasePolicy`. Only Premium vaults and Managed
+  // HSM pools hold exportable keys.
+  exportable() bool
+  // Key release policy
+  //
+  // The decoded policy document that decides who may receive the key
+  // material: a `version` and `anyOf` rules naming the attestation
+  // `authority` and the claims (`allOf`, `anyOf`) a caller's attestation
+  // token must carry. Null when the key has no release policy.
+  releasePolicy() dict
+  // Whether the key release policy is immutable
+  //
+  // An immutable policy can never be changed or removed. Null when the key
+  // has no release policy.
+  releasePolicyImmutable() bool
+  // HSM platform that holds the key
+  //
+  // The platform Key Vault reports for the key material, for example `0` for
+  // a software-protected key and `2` for an HSM-protected key in a Premium
+  // vault. Null when the service does not report one.
+  hsmPlatform() string
 }
 
 // Azure Key Vault key rotation policy
