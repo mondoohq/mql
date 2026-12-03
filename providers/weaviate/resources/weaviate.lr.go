@@ -260,6 +260,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"weaviate.collection.vectorizers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWeaviateCollection).GetVectorizers()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"weaviate.collection.generativeModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetGenerativeModel()).ToDataRes(types.String)
+	},
+	"weaviate.collection.vectorizerModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetVectorizerModel()).ToDataRes(types.String)
+	},
+	"weaviate.collection.vectorizerModels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetVectorizerModels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"weaviate.collection.vectorIndexDistance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetVectorIndexDistance()).ToDataRes(types.String)
+	},
+	"weaviate.collection.vectorIndexQuantization": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetVectorIndexQuantization()).ToDataRes(types.String)
+	},
+	"weaviate.collection.vectorIndexDistances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetVectorIndexDistances()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"weaviate.collection.vectorIndexQuantizations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWeaviateCollection).GetVectorIndexQuantizations()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"weaviate.collection.objectTtlEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWeaviateCollection).GetObjectTtlEnabled()).ToDataRes(types.Bool)
 	},
@@ -568,6 +589,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"weaviate.collection.vectorizers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWeaviateCollection).Vectorizers, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.generativeModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).GenerativeModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.vectorizerModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).VectorizerModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.vectorizerModels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).VectorizerModels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.vectorIndexDistance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).VectorIndexDistance, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.vectorIndexQuantization": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).VectorIndexQuantization, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.vectorIndexDistances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).VectorIndexDistances, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"weaviate.collection.vectorIndexQuantizations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWeaviateCollection).VectorIndexQuantizations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"weaviate.collection.objectTtlEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1155,6 +1204,13 @@ type mqlWeaviateCollection struct {
 	RerankerModule              plugin.TValue[string]
 	ModuleEndpoints             plugin.TValue[map[string]any]
 	Vectorizers                 plugin.TValue[map[string]any]
+	GenerativeModel             plugin.TValue[string]
+	VectorizerModel             plugin.TValue[string]
+	VectorizerModels            plugin.TValue[map[string]any]
+	VectorIndexDistance         plugin.TValue[string]
+	VectorIndexQuantization     plugin.TValue[string]
+	VectorIndexDistances        plugin.TValue[map[string]any]
+	VectorIndexQuantizations    plugin.TValue[map[string]any]
 	ObjectTtlEnabled            plugin.TValue[bool]
 	ObjectTtlDefault            plugin.TValue[int64]
 	ObjectTtlDeleteOn           plugin.TValue[string]
@@ -1248,6 +1304,34 @@ func (c *mqlWeaviateCollection) GetModuleEndpoints() *plugin.TValue[map[string]a
 
 func (c *mqlWeaviateCollection) GetVectorizers() *plugin.TValue[map[string]any] {
 	return &c.Vectorizers
+}
+
+func (c *mqlWeaviateCollection) GetGenerativeModel() *plugin.TValue[string] {
+	return &c.GenerativeModel
+}
+
+func (c *mqlWeaviateCollection) GetVectorizerModel() *plugin.TValue[string] {
+	return &c.VectorizerModel
+}
+
+func (c *mqlWeaviateCollection) GetVectorizerModels() *plugin.TValue[map[string]any] {
+	return &c.VectorizerModels
+}
+
+func (c *mqlWeaviateCollection) GetVectorIndexDistance() *plugin.TValue[string] {
+	return &c.VectorIndexDistance
+}
+
+func (c *mqlWeaviateCollection) GetVectorIndexQuantization() *plugin.TValue[string] {
+	return &c.VectorIndexQuantization
+}
+
+func (c *mqlWeaviateCollection) GetVectorIndexDistances() *plugin.TValue[map[string]any] {
+	return &c.VectorIndexDistances
+}
+
+func (c *mqlWeaviateCollection) GetVectorIndexQuantizations() *plugin.TValue[map[string]any] {
+	return &c.VectorIndexQuantizations
 }
 
 func (c *mqlWeaviateCollection) GetObjectTtlEnabled() *plugin.TValue[bool] {

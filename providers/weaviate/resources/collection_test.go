@@ -231,3 +231,93 @@ func TestTenants(t *testing.T) {
 	assert.NotEqual(t, a.MqlID(), b.MqlID())
 	assert.Equal(t, "http://weaviate.test:8080/collection/Article/tenant/tenantA", a.MqlID())
 }
+
+// Measured: GET /v1/schema/Legacy and /v1/schema/Named on Weaviate 1.38.9 in
+// Docker, 2026-12-03, trimmed to the keys these fields read. Legacy was created
+// with a text2vec-openai vectorizer and BQ, Named with three named vectors.
+const (
+	measuredLegacyClass = `{"class": "Legacy", "vectorizer": "text2vec-openai", "moduleConfig": {"generative-openai": {"baseURL": "https://api.openai.com", "model": "gpt-4o-mini"}, "text2vec-openai": {"baseURL": "https://api.openai.com", "model": "text-embedding-3-small", "vectorizeClassName": true}}, "vectorIndexType": "hnsw", "vectorIndexConfig": {"distance": "l2-squared", "pq": {"enabled": false}, "bq": {"enabled": true}, "sq": {"enabled": false}, "rq": {"enabled": false}}}`
+	measuredNamedClass  = `{"class": "Named", "moduleConfig": {"generative-ollama": {"apiEndpoint": "http://ollama:11434", "model": "llama3.2"}}, "vectorConfig": {"body": {"vectorIndexConfig": {"distance": "cosine", "pq": {"enabled": false}, "bq": {"enabled": false}, "sq": {"enabled": false}, "rq": {"enabled": false}}, "vectorIndexType": "flat", "vectorizer": {"none": {}}}, "rq": {"vectorIndexConfig": {"distance": "cosine", "pq": {"enabled": false}, "bq": {"enabled": false}, "sq": {"enabled": false}, "rq": {"enabled": true}}, "vectorIndexType": "hnsw", "vectorizer": {"none": {}}}, "title": {"vectorIndexConfig": {"distance": "dot", "pq": {"enabled": false}, "bq": {"enabled": false}, "sq": {"enabled": true}, "rq": {"enabled": false}}, "vectorIndexType": "hnsw", "vectorizer": {"text2vec-openai": {"baseURL": "https://api.openai.com", "dimensions": 256, "model": "text-embedding-3-large", "vectorizeClassName": true}}}}}`
+)
+
+func TestCollectionModelsAndIndexMeasured(t *testing.T) {
+	t.Run("single vector", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, measuredLegacyClass))
+		assert.Equal(t, "gpt-4o-mini", args["generativeModel"].Value)
+		assert.Equal(t, "text-embedding-3-small", args["vectorizerModel"].Value)
+		assert.Equal(t, map[string]any{}, args["vectorizerModels"].Value)
+		assert.Equal(t, "l2-squared", args["vectorIndexDistance"].Value)
+		assert.Equal(t, "bq", args["vectorIndexQuantization"].Value)
+		assert.Equal(t, map[string]any{}, args["vectorIndexDistances"].Value)
+		assert.Equal(t, map[string]any{}, args["vectorIndexQuantizations"].Value)
+	})
+	t.Run("named vectors", func(t *testing.T) {
+		args := collectionArgs("http://weaviate.test:8080", decodeClass(t, measuredNamedClass))
+		assert.Equal(t, "llama3.2", args["generativeModel"].Value)
+		assert.Nil(t, args["vectorizerModel"].Value)
+		assert.Equal(t, map[string]any{"title": "text-embedding-3-large"}, args["vectorizerModels"].Value)
+		assert.Nil(t, args["vectorIndexDistance"].Value)
+		assert.Nil(t, args["vectorIndexQuantization"].Value)
+		assert.Equal(t, map[string]any{"body": "cosine", "rq": "cosine", "title": "dot"}, args["vectorIndexDistances"].Value)
+		assert.Equal(t, map[string]any{"body": "none", "rq": "rq", "title": "sq"}, args["vectorIndexQuantizations"].Value)
+	})
+}
+
+// Synthetic: module settings shaped after the keys the Weaviate modules read;
+// no target showed the Google, Hugging Face, or Azure spellings.
+func TestSettingsModel(t *testing.T) {
+	cases := []struct {
+		name     string
+		settings any
+		want     *string
+	}{
+		{"model", map[string]any{"model": "command-r"}, new("command-r")},
+		{"google modelId", map[string]any{"modelId": "gemini-2.0-flash"}, new("gemini-2.0-flash")},
+		{"ollama modelID", map[string]any{"modelID": "nomic-embed-text"}, new("nomic-embed-text")},
+		{"huggingface passage model", map[string]any{"passageModel": "sentence-transformers/x"}, new("sentence-transformers/x")},
+		{"model preferred over modelId", map[string]any{"modelId": "b", "model": "a"}, new("a")},
+		{"azure deployment is not a model", map[string]any{"deploymentId": "prod-gpt"}, nil},
+		{"blank model", map[string]any{"model": "  "}, nil},
+		{"non-string model", map[string]any{"model": 3}, nil},
+		{"no settings", nil, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, settingsModel(c.settings))
+		})
+	}
+}
+
+// Synthetic: no target showed these shapes.
+func TestModuleModel(t *testing.T) {
+	cfg := map[string]any{"generative-openai": map[string]any{"model": "gpt-4o"}}
+	assert.Equal(t, new("gpt-4o"), moduleModel(cfg, new("generative-openai")))
+	assert.Nil(t, moduleModel(cfg, new("generative-cohere")), "a module without an entry names no model")
+	assert.Nil(t, moduleModel(cfg, nil), "no module, no model")
+	assert.Nil(t, moduleModel(nil, new("generative-openai")))
+}
+
+// Synthetic: index configurations shaped after the server's hnsw, flat, and
+// dynamic user configs; no target showed a dynamic index (it needs async
+// indexing) or a configuration that is not an object.
+func TestIndexQuantization(t *testing.T) {
+	cases := []struct {
+		name string
+		cfg  any
+		want *string
+	}{
+		{"pq", map[string]any{"pq": map[string]any{"enabled": true}}, new("pq")},
+		{"none enabled", map[string]any{"pq": map[string]any{"enabled": false}, "bq": map[string]any{"enabled": false}}, new("none")},
+		{"no compression keys", map[string]any{"distance": "cosine"}, new("none")},
+		{"dynamic reads its hnsw stage", map[string]any{"distance": "cosine", "hnsw": map[string]any{"pq": map[string]any{"enabled": true}}, "flat": map[string]any{"bq": map[string]any{"enabled": true}}}, new("pq")},
+		{"no configuration", nil, nil},
+		{"not an object", "hnsw", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, indexQuantization(c.cfg))
+		})
+	}
+	assert.Nil(t, indexDistance(nil))
+	assert.Nil(t, indexDistance(map[string]any{"distance": ""}), "an empty distance is absent")
+}
