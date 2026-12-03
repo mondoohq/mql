@@ -44,3 +44,31 @@ func TestClusterTrustBundlesFromManifest(t *testing.T) {
 	assert.Equal(t, "", plain.SignerName.Data)
 	assert.NotEqual(t, signed.Id.Data, plain.Id.Data)
 }
+
+func TestClusterTrustBundlesFromPreV1Manifest(t *testing.T) {
+	runtime := newManifestRuntime(t, "./testdata/clustertrustbundle-v1beta1.yaml")
+	obj, err := CreateResource(runtime, "k8s", nil)
+	require.NoError(t, err)
+	list := obj.(*mqlK8s).GetClusterTrustBundles()
+	require.NoError(t, list.Error)
+	// Synthetic: beta-roots appears as v1beta1 and again as v1alpha1, and is
+	// listed once with the values of the first object.
+	require.Len(t, list.Data, 2)
+
+	byName := map[string]*mqlK8sClusterTrustBundle{}
+	for _, x := range list.Data {
+		b := x.(*mqlK8sClusterTrustBundle)
+		byName[b.Name.Data] = b
+	}
+
+	beta := byName["beta-roots"]
+	require.NotNil(t, beta)
+	assert.Equal(t, "ClusterTrustBundle", beta.Kind.Data)
+	assert.Equal(t, "example.com/mqlv-beta", beta.SignerName.Data)
+	assert.Len(t, parsePEMCertificates([]byte(beta.TrustBundle.Data)), 1)
+
+	alpha := byName["alpha-roots"]
+	require.NotNil(t, alpha)
+	assert.Equal(t, "example.com/mqlv-alpha", alpha.SignerName.Data)
+	assert.Len(t, parsePEMCertificates([]byte(alpha.TrustBundle.Data)), 1)
+}

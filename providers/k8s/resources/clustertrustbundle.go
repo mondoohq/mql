@@ -6,7 +6,6 @@ package resources
 import (
 	"bytes"
 	"encoding/pem"
-	"errors"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -20,13 +19,21 @@ type mqlK8sClusterTrustBundleInternal struct {
 	obj *certificatesv1.ClusterTrustBundle
 }
 
+// ClusterTrustBundle is GA (certificates.k8s.io/v1) since Kubernetes 1.37.
+// Earlier clusters serve it as v1beta1 (1.33 to 1.36) or v1alpha1 (1.26 to
+// 1.34) behind a feature gate, or not at all. The kind is looked up by its
+// plural name, which resolves to the version the cluster prefers, and every
+// version is decoded into the v1 type: the three versions share one wire
+// format.
+const clusterTrustBundleKind = "clustertrustbundles"
+
 func (k *mqlK8s) clusterTrustBundles() ([]any, error) {
-	return k8sOptionalResourceToMql(k.MqlRuntime, gvkString(certificatesv1.SchemeGroupVersion.WithKind("clustertrustbundles")), func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
+	list, err := k8sOptionalResourceToMql(k.MqlRuntime, clusterTrustBundleKind, func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
 		ts := obj.GetCreationTimestamp()
 
-		ctb, ok := resource.(*certificatesv1.ClusterTrustBundle)
-		if !ok {
-			return nil, errors.New("not a k8s clustertrustbundle")
+		ctb, err := decodeAdmissionObject[certificatesv1.ClusterTrustBundle](resource)
+		if err != nil {
+			return nil, err
 		}
 
 		r, err := CreateResource(k.MqlRuntime, "k8s.clusterTrustBundle", map[string]*llx.RawData{
@@ -45,6 +52,27 @@ func (k *mqlK8s) clusterTrustBundles() ([]any, error) {
 		r.(*mqlK8sClusterTrustBundle).obj = ctb
 		return r, nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return dedupeClusterTrustBundles(list), nil
+}
+
+// dedupeClusterTrustBundles keeps the first bundle of each name. A bundle is
+// cluster-scoped and its name is unique across the API versions, so a
+// manifest that holds the same bundle in two versions lists it once.
+func dedupeClusterTrustBundles(list []any) []any {
+	seen := make(map[string]struct{}, len(list))
+	out := make([]any, 0, len(list))
+	for _, x := range list {
+		b := x.(*mqlK8sClusterTrustBundle)
+		if _, ok := seen[b.Name.Data]; ok {
+			continue
+		}
+		seen[b.Name.Data] = struct{}{}
+		out = append(out, x)
+	}
+	return out
 }
 
 func (k *mqlK8sClusterTrustBundle) id() (string, error) {

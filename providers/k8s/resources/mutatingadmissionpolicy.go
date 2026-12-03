@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -26,7 +27,8 @@ const (
 	mutatingAdmissionPolicyBindingKind = "mutatingadmissionpolicybindings"
 )
 
-// decodeAdmissionObject returns resource as the v1 type T. A v1 object is
+// decodeAdmissionObject returns resource as the v1 type T. It serves every
+// kind whose older versions share the v1 wire format. A v1 object is
 // already typed; v1beta1 and v1alpha1 objects are not in the client scheme
 // and arrive unstructured.
 func decodeAdmissionObject[T any, PT interface {
@@ -38,7 +40,7 @@ func decodeAdmissionObject[T any, PT interface {
 	}
 	u, ok := resource.(*unstructured.Unstructured)
 	if !ok {
-		return nil, errors.New("unexpected object type for an admission policy")
+		return nil, fmt.Errorf("unexpected object type %T", resource)
 	}
 	out := PT(new(T))
 	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, out); err != nil {
