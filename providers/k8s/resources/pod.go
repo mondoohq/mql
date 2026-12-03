@@ -12,6 +12,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/k8s/connection/shared/resources"
+	"go.mondoo.com/mql/types"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -157,6 +158,9 @@ func (k *mqlK8sPod) containerStatuses() ([]any, error) {
 				"state":        llx.DictData(state),
 				"lastState":    llx.DictData(lastState),
 				"resources":    llx.DictData(statusResources),
+			}
+			for k, v := range containerStatusUserArgs(c.User) {
+				args[k] = v
 			}
 			mqlContainer, err := CreateResource(k.MqlRuntime, ResourceK8sContainerStatus, args)
 			if err != nil {
@@ -802,4 +806,26 @@ func (k *mqlK8sPod) deployment() (*mqlK8sDeployment, error) {
 	}
 	k.Deployment.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
+}
+
+// containerStatusUserArgs reads the identity the runtime reports for a
+// container's first process. A node that does not report it leaves the fields
+// null rather than 0, which would read as root.
+func containerStatusUserArgs(user *corev1.ContainerUser) map[string]*llx.RawData {
+	if user == nil || user.Linux == nil {
+		return map[string]*llx.RawData{
+			"userUid":                llx.NilData,
+			"userGid":                llx.NilData,
+			"userSupplementalGroups": llx.NilData,
+		}
+	}
+	groups := make([]any, 0, len(user.Linux.SupplementalGroups))
+	for _, g := range user.Linux.SupplementalGroups {
+		groups = append(groups, g)
+	}
+	return map[string]*llx.RawData{
+		"userUid":                llx.IntData(user.Linux.UID),
+		"userGid":                llx.IntData(user.Linux.GID),
+		"userSupplementalGroups": llx.ArrayData(groups, types.Int),
+	}
 }
