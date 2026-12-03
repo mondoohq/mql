@@ -1279,6 +1279,15 @@ claude.organization @defaults("id name") {
   // since midnight UTC seven days ago. Not available to organizations with
   // HIPAA readiness enabled.
   analyticsCost() []claude.organization.analyticsCostEntry
+  // Compliance review cases Anthropic sent about flagged messages
+  //
+  // Open and closed cases. Requires an admin API key with the
+  // read:compliance_review_cases scope.
+  complianceReviewCases() []claude.organization.complianceReviewCase
+  // Notices Anthropic sent about compliance review cases or the organization
+  complianceReviewNotices() []claude.organization.complianceReviewNotice
+  // Slack workspaces set up for Claude in Slack (Claude Tag)
+  slackWorkspaces() []claude.organization.slackWorkspace
 }
 
 // Claude organization OpenTelemetry destination
@@ -1452,6 +1461,168 @@ claude.organization.analyticsCostEntry @defaults("product model amount currency"
   currency string
   // Requests made
   requests int
+}
+
+// Claude compliance review case
+//
+// Case Anthropic opened about messages it flagged under its usage policy:
+// the `policyCategories` they were flagged for, the `enforcementAction`
+// Anthropic took, whether it is still waiting for a response (`status`),
+// and the `workspace` and `userProfiles` the messages came from. The
+// flagged messages themselves are not read.
+claude.organization.complianceReviewCase @defaults("id status policyCategories") {
+  // Case identifier
+  id string
+  // Whether Anthropic is still waiting for a response
+  //
+  // One of open or closed.
+  status string
+  // Why the case closed
+  //
+  // One of responded, window_ended, or ended_by_anthropic. Null while the
+  // case is open.
+  closeReason string
+  // Why the messages were flagged
+  //
+  // For example cyber, fraud, compromised_key, benign, or undetermined.
+  // New values can appear.
+  policyCategories []string
+  // Action Anthropic took before it sent the case
+  //
+  // Null when it took none.
+  enforcementAction string
+  // Workspace that sent the flagged messages
+  //
+  // Null when the messages have no workspace, and can be null for the
+  // default workspace.
+  workspace() claude.organization.workspace
+  // User profiles the flagged messages belong to
+  userProfiles() []claude.userProfile
+  // Number of flagged messages in the case
+  flaggedMessageCount int
+  // Timestamp Anthropic sent the case
+  //
+  // The time to respond starts here.
+  createdAt time
+  // Timestamp the case last changed
+  updatedAt time
+  // Notices Anthropic sent about this case
+  notices() []claude.organization.complianceReviewNotice
+}
+
+// Claude compliance review notice
+//
+// Message Anthropic sent about compliance review cases or the whole
+// organization: its `kind`, the `message` text, and the `respondBy`
+// deadline it asks for.
+claude.organization.complianceReviewNotice @defaults("id kind respondBy") {
+  // Notice identifier
+  id string
+  // Kind of notice
+  //
+  // One of response_requested, warning, or question. New values can
+  // appear.
+  kind string
+  // Text of the notice
+  message string
+  // Timestamp Anthropic asks for an answer by
+  //
+  // Null when there is no deadline.
+  respondBy time
+  // Timestamp Anthropic sent the notice
+  createdAt time
+  // Cases the notice is about
+  //
+  // Empty when the notice is about the whole organization.
+  cases() []claude.organization.complianceReviewCase
+}
+
+// Slack workspace set up for Claude in Slack
+//
+// Slack workspace where Claude in Slack (Claude Tag) is set up, with the
+// settings in effect there after the organization's Slack defaults: whether
+// Claude is `enabled`, the `model`, the `guestPolicy`, the `environment`
+// sessions run in, and the admin-written `instructions`. The `channels`
+// field lists the set-up channels.
+claude.organization.slackWorkspace @defaults("slackWorkspaceId enabled") {
+  // Workspace identifier
+  id string
+  // Slack's identifier for the workspace
+  //
+  // Starts with T, for example T0123ABCD.
+  slackWorkspaceId string
+  // Whether Claude answers in the workspace
+  //
+  // The value in effect, from the nearest settings level that sets it.
+  enabled bool
+  // Model Claude uses
+  //
+  // A model identifier or the name of a model line. Null when no settings
+  // level sets one and the product default applies.
+  model string
+  // What Claude does while a Slack guest is present
+  //
+  // One of allow, restrict, or channel_only.
+  guestPolicy string
+  // Environment Claude's sessions run in
+  //
+  // Null when no settings level sets one, or when sessions run on a
+  // self-hosted runner pool rather than an environment.
+  environment() claude.environment
+  // Instructions for Claude
+  //
+  // Admin-written text in effect, joined from every settings level that
+  // sets some, broadest first. Null when none is set.
+  instructions string
+  // Timestamp the workspace was set up
+  createdAt time
+  // Timestamp the workspace's record last changed
+  updatedAt time
+  // Channels set up for Claude in this workspace
+  channels() []claude.organization.slackWorkspace.channel
+}
+
+// Slack channel set up for Claude in Slack
+claude.organization.slackWorkspace.channel @defaults("slackChannelId enabled replyMode") {
+  // Channel identifier
+  id string
+  // Slack's identifier for the channel
+  //
+  // Starts with C or G, for example C0123ABCD.
+  slackChannelId string
+  // Whether Claude answers in the channel
+  //
+  // The value in effect, from the nearest settings level that sets it.
+  enabled bool
+  // Model Claude uses
+  //
+  // A model identifier or the name of a model line. Null when no settings
+  // level sets one and the product default applies.
+  model string
+  // What Claude does while a Slack guest is present
+  //
+  // One of allow, restrict, or channel_only.
+  guestPolicy string
+  // Environment Claude's sessions run in
+  //
+  // Null when no settings level sets one, or when sessions run on a
+  // self-hosted runner pool rather than an environment.
+  environment() claude.environment
+  // Instructions for Claude
+  //
+  // Admin-written text in effect, joined from every settings level that
+  // sets some, broadest first. Null when none is set.
+  instructions string
+  // How Claude takes part in the channel
+  //
+  // One of automatic, mention_only, always_awake, or thread. Null when the
+  // channel stores none, in which case Claude follows the mode chosen in
+  // Slack, or automatic.
+  replyMode string
+  // Timestamp the channel was set up
+  createdAt time
+  // Timestamp the channel's record last changed
+  updatedAt time
 }
 
 // Claude organization webhook endpoint
