@@ -5167,6 +5167,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.persistentvolumeclaim.conditions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPersistentvolumeclaim).GetConditions()).ToDataRes(types.Array(types.Dict))
 	},
+	"k8s.persistentvolumeclaim.pods": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPersistentvolumeclaim).GetPods()).ToDataRes(types.Array(types.Resource("k8s.pod")))
+	},
 	"k8s.persistentvolumeclaim.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPersistentvolumeclaim).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
@@ -13487,6 +13490,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.persistentvolumeclaim.conditions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sPersistentvolumeclaim).Conditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.persistentvolumeclaim.pods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPersistentvolumeclaim).Pods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.persistentvolumeclaim.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -31104,6 +31111,7 @@ type mqlK8sPersistentvolumeclaim struct {
 	Capacity          plugin.TValue[map[string]any]
 	BoundAccessModes  plugin.TValue[[]any]
 	Conditions        plugin.TValue[[]any]
+	Pods              plugin.TValue[[]any]
 	Context           plugin.TValue[*mqlK8sContext]
 }
 
@@ -31353,6 +31361,22 @@ func (c *mqlK8sPersistentvolumeclaim) GetBoundAccessModes() *plugin.TValue[[]any
 func (c *mqlK8sPersistentvolumeclaim) GetConditions() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Conditions, func() ([]any, error) {
 		return c.conditions()
+	})
+}
+
+func (c *mqlK8sPersistentvolumeclaim) GetPods() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Pods, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.persistentvolumeclaim", c.__id, "pods")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pods()
 	})
 }
 

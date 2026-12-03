@@ -1400,6 +1400,7 @@ k8s.persistentvolumeclaim.name 11.1.139
 k8s.persistentvolumeclaim.namespace 11.1.139
 k8s.persistentvolumeclaim.ownerReferences 13.2.2
 k8s.persistentvolumeclaim.phase 13.0.16
+k8s.persistentvolumeclaim.pods 14.4.2
 k8s.persistentvolumeclaim.resourceVersion 11.1.139
 k8s.persistentvolumeclaim.resources 13.0.16
 k8s.persistentvolumeclaim.selector 13.0.16
