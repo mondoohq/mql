@@ -3909,6 +3909,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"microsoft.keyCredential.lastSignInDateTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftKeyCredential).GetLastSignInDateTime()).ToDataRes(types.Time)
 	},
+	"microsoft.keyCredential.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMicrosoftKeyCredential).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
 	"microsoft.passwordCredential.keyId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMicrosoftPasswordCredential).GetKeyId()).ToDataRes(types.String)
 	},
@@ -11945,6 +11948,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"microsoft.keyCredential.lastSignInDateTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMicrosoftKeyCredential).LastSignInDateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"microsoft.keyCredential.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMicrosoftKeyCredential).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"microsoft.passwordCredential.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -27869,7 +27876,7 @@ func (c *mqlMicrosoftDomaindnsrecord) GetWeight() *plugin.TValue[int64] {
 type mqlMicrosoftApplication struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMicrosoftApplicationInternal it will be used here
+	mqlMicrosoftApplicationInternal
 	Id                                plugin.TValue[string]
 	AppId                             plugin.TValue[string]
 	Name                              plugin.TValue[string]
@@ -28239,7 +28246,7 @@ func (c *mqlMicrosoftApplicationRole) GetIsEnabled() *plugin.TValue[bool] {
 type mqlMicrosoftKeyCredential struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMicrosoftKeyCredentialInternal it will be used here
+	mqlMicrosoftKeyCredentialInternal
 	KeyId              plugin.TValue[string]
 	Description        plugin.TValue[string]
 	Thumbprint         plugin.TValue[string]
@@ -28249,6 +28256,7 @@ type mqlMicrosoftKeyCredential struct {
 	Expired            plugin.TValue[bool]
 	StartDateTime      plugin.TValue[*time.Time]
 	LastSignInDateTime plugin.TValue[*time.Time]
+	Certificate        plugin.TValue[plugin.Resource]
 }
 
 // createMicrosoftKeyCredential creates a new instance of this resource
@@ -28318,6 +28326,22 @@ func (c *mqlMicrosoftKeyCredential) GetStartDateTime() *plugin.TValue[*time.Time
 func (c *mqlMicrosoftKeyCredential) GetLastSignInDateTime() *plugin.TValue[*time.Time] {
 	return plugin.GetOrCompute[*time.Time](&c.LastSignInDateTime, func() (*time.Time, error) {
 		return c.lastSignInDateTime()
+	})
+}
+
+func (c *mqlMicrosoftKeyCredential) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("microsoft.keyCredential", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
 	})
 }
 

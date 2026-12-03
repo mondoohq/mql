@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: BUSL-1.1
 
 import core
+import network
 
 option provider = "go.mondoo.com/mql/providers/ms365"
 option go_package = "go.mondoo.com/mql/providers/ms365/resources"
@@ -3355,6 +3356,14 @@ private microsoft.keyCredential @defaults("thumbprint description expires keyId"
   // Requires the AuditLog.Read.All permission and a Microsoft Entra ID P1
   // or P2 license.
   lastSignInDateTime() time
+  // X.509 certificate of the credential
+  //
+  // The registered public certificate, so its public key algorithm and size,
+  // signing algorithm, subject, issuer, and validity can be audited. Null when
+  // the credential is not an AsymmetricX509Cert or Microsoft Graph returns no
+  // certificate data for it, as for the Sign half of a SAML signing
+  // certificate. Requires the Application.Read.All permission.
+  certificate() network.certificate
 }
 
 // Microsoft Entra AD Application secrets
