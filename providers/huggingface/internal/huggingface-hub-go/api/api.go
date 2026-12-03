@@ -12,7 +12,9 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"strconv"
 	"strings"
+	"time"
 
 	"go.mondoo.com/mql/providers/huggingface/internal/huggingface-hub-go/models"
 )
@@ -124,6 +126,39 @@ func setExpand(params url.Values, expand []string, full bool) {
 	}
 }
 
+// newAPIError reads an error response into a typed error, so callers decide
+// what the answer means from its status rather than from the message text. The
+// Hub sends a JSON body with an error field; the Inference Endpoints API does
+// too, but an unparseable body there is kept as the message when rawFallback
+// is set, as it may be the only explanation the API gave.
+func newAPIError(resp *http.Response, rawFallback bool) *models.APIError {
+	bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodySize))
+	apiErr := &models.APIError{
+		StatusCode: resp.StatusCode,
+		Code:       resp.Header.Get("X-Error-Code"),
+		RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After")),
+	}
+	var body struct {
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal(bodyBytes, &body); err == nil && body.Error != "" {
+		apiErr.Message = body.Error
+	} else if rawFallback && len(bodyBytes) > 0 {
+		apiErr.Message = strings.TrimSpace(string(bodyBytes))
+	}
+	return apiErr
+}
+
+// parseRetryAfter reads a Retry-After header given in seconds. The HTTP-date
+// form and anything unparseable read as no hint.
+func parseRetryAfter(v string) time.Duration {
+	secs, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || secs <= 0 {
+		return 0
+	}
+	return time.Duration(secs) * time.Second
+}
+
 // getPaged performs a GET against a relative endpoint or an absolute URL (as
 // returned by parseNextLink), decodes the body into result, and returns the
 // URL of the next page (empty when the response has no rel="next" link).
@@ -152,12 +187,7 @@ func (a *API) getPaged(ctx context.Context, endpointOrURL string, result any) (s
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodySize))
-		var apiErr models.Error
-		if err := json.Unmarshal(bodyBytes, &apiErr); err != nil {
-			return "", fmt.Errorf("request failed (status: %d)", resp.StatusCode)
-		}
-		return "", fmt.Errorf("API error: %s (status: %d)", apiErr.Error, resp.StatusCode)
+		return "", newAPIError(resp, false)
 	}
 
 	if result != nil {
@@ -203,12 +233,7 @@ func (a *API) request(ctx context.Context, method, endpoint string, body any, re
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodySize))
-		var apiErr models.Error
-		if err := json.Unmarshal(bodyBytes, &apiErr); err != nil {
-			return fmt.Errorf("request failed (status: %d)", resp.StatusCode)
-		}
-		return fmt.Errorf("API error: %s (status: %d)", apiErr.Error, resp.StatusCode)
+		return newAPIError(resp, false)
 	}
 
 	if result != nil {
@@ -457,8 +482,7 @@ func (a *API) getInferenceEndpointPage(ctx context.Context, u string) (*models.I
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodySize))
-		return nil, fmt.Errorf("API error: %s (status: %d)", string(bodyBytes), resp.StatusCode)
+		return nil, newAPIError(resp, true)
 	}
 
 	var page models.InferenceEndpointList
@@ -647,7 +671,7 @@ func (a *API) DownloadModelFile(ctx context.Context, modelID, filePath string) (
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		return nil, fmt.Errorf("download failed (status: %d)", resp.StatusCode)
+		return nil, newAPIError(resp, false)
 	}
 
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxFileDownloadSize))

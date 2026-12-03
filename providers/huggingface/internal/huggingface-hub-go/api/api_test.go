@@ -6,9 +6,12 @@ package api
 import (
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -152,10 +155,11 @@ func TestListModelsPropagatesError(t *testing.T) {
 
 	a := NewAPI(srv.URL, srv.Client(), "")
 	_, err := a.ListModels(context.Background(), models.NewModelListOptions())
-	require.Error(t, err)
-	// Error string must carry the "(status: 403)" suffix the resource layer
-	// matches on to degrade gracefully.
-	assert.Contains(t, err.Error(), "(status: 403)")
+	// The resource layer decides what the refusal means from the status.
+	var apiErr *models.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusForbidden, apiErr.StatusCode)
+	assert.Equal(t, "forbidden", apiErr.Message)
 }
 
 // Synthetic: two pages shaped after the Inference Endpoints v2 OpenAPI
@@ -293,7 +297,7 @@ func TestListOrgMemberTokensPagination(t *testing.T) {
 }
 
 // Synthetic: a server that refuses a plan-gated organization endpoint; no live
-// account was checked. The status suffix is what the resource layer reads.
+// account was checked. The status is what the resource layer reads.
 func TestOrgSettingsPropagateStatus(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/api/organizations/acme/settings/network-security", r.URL.Path)
@@ -304,8 +308,9 @@ func TestOrgSettingsPropagateStatus(t *testing.T) {
 
 	a := NewAPI(srv.URL, srv.Client(), "")
 	_, err := a.GetOrgNetworkSecurity(context.Background(), "acme")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "(status: 403)")
+	var apiErr *models.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusForbidden, apiErr.StatusCode)
 }
 
 // Synthetic: trusted publishers on a dataset; no live account was checked.
@@ -366,4 +371,57 @@ func TestListAllPagesStopsOnRepeatedLink(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 2, calls)
 	assert.Len(t, members, 2)
+}
+
+// Measured: unauthenticated GET https://huggingface.co/meta-llama/Llama-3.1-8B/resolve/main/config.json
+// and GET https://api.endpoints.huggingface.cloud/v2/endpoint/huggingface,
+// 2026-12-03. The Hub names the refusal in X-Error-Code; the Endpoints API
+// answers with its own body shape, whose code is a string.
+func TestNewAPIError(t *testing.T) {
+	gated := &http.Response{
+		StatusCode: http.StatusUnauthorized,
+		Header: http.Header{
+			"X-Error-Code":    []string{"GatedRepo"},
+			"X-Error-Message": []string{"Access to model meta-llama/Llama-3.1-8B is restricted."},
+		},
+		Body: io.NopCloser(strings.NewReader(`{"error":"Access to model meta-llama/Llama-3.1-8B is restricted. You must have access to it and be authenticated to access it. Please log in."}`)),
+	}
+	e := newAPIError(gated, false)
+	assert.Equal(t, http.StatusUnauthorized, e.StatusCode)
+	assert.Equal(t, "GatedRepo", e.Code)
+	assert.Contains(t, e.Message, "is restricted")
+	assert.Equal(t, time.Duration(0), e.RetryAfter)
+
+	endpoints := &http.Response{
+		StatusCode: http.StatusUnauthorized,
+		Header:     http.Header{},
+		Body:       io.NopCloser(strings.NewReader(`{"error":"401 Unauthorized","code":"UNAUTHORIZED"}`)),
+	}
+	e = newAPIError(endpoints, true)
+	assert.Equal(t, "401 Unauthorized", e.Message)
+	assert.Equal(t, "API error: 401 Unauthorized (status: 401)", e.Error())
+
+	// Synthetic: a rate-limited answer with a non-JSON body; no target showed
+	// a Retry-After header. The raw body is kept only where asked for.
+	limited := func() *http.Response {
+		return &http.Response{
+			StatusCode: http.StatusTooManyRequests,
+			Header:     http.Header{"Retry-After": []string{"12"}},
+			Body:       io.NopCloser(strings.NewReader("slow down")),
+		}
+	}
+	e = newAPIError(limited(), false)
+	assert.Equal(t, 12*time.Second, e.RetryAfter)
+	assert.Equal(t, "", e.Message)
+	assert.Equal(t, "request failed (status: 429)", e.Error())
+	assert.Equal(t, "slow down", newAPIError(limited(), true).Message)
+}
+
+// Synthetic: Retry-After forms; the HTTP-date form is not read.
+func TestParseRetryAfter(t *testing.T) {
+	assert.Equal(t, 30*time.Second, parseRetryAfter("30"))
+	assert.Equal(t, time.Duration(0), parseRetryAfter(""))
+	assert.Equal(t, time.Duration(0), parseRetryAfter("0"))
+	assert.Equal(t, time.Duration(0), parseRetryAfter("-5"))
+	assert.Equal(t, time.Duration(0), parseRetryAfter("Wed, 21 Oct 2026 07:28:00 GMT"))
 }

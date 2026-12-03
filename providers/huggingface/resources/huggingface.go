@@ -33,7 +33,8 @@ type mqlHuggingfaceInternal struct {
 func (r *mqlHuggingface) fetchWhoAmI() (*hfmodels.User, error) {
 	r.whoamiOnce.Do(func() {
 		client := hfConn(r.MqlRuntime).Client()
-		r.whoami, r.whoamiErr = client.WhoAmI(context.Background())
+		user, err := client.WhoAmI(context.Background())
+		r.whoami, r.whoamiErr = user, classifyHFError(err)
 	})
 	return r.whoami, r.whoamiErr
 }
@@ -123,7 +124,7 @@ func (r *mqlHuggingface) models() ([]any, error) {
 
 	modelList, err := client.ListModels(context.Background(), opts)
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 
 	models := make([]any, 0, len(modelList.Models))
@@ -183,7 +184,7 @@ func (r *mqlHuggingface) datasets() ([]any, error) {
 
 	datasetList, err := client.ListDatasets(context.Background(), opts)
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 
 	datasets := make([]any, 0, len(datasetList.Datasets))
@@ -229,7 +230,7 @@ func (r *mqlHuggingface) spaces() ([]any, error) {
 
 	spaceList, err := client.ListSpaces(context.Background(), opts)
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 
 	spaces := make([]any, 0, len(spaceList.Spaces))
@@ -272,11 +273,11 @@ func (r *mqlHuggingface) webhooks() ([]any, error) {
 	opts.Limit = 1000
 
 	webhookList, err := client.ListWebhooks(context.Background(), opts)
-	if isAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		if keepLegacyRefusal(err) {
+			return []any{}, nil
+		}
+		return nil, classifyHFError(err)
 	}
 
 	webhooks := make([]any, 0, len(webhookList))
@@ -358,18 +359,6 @@ func hfRoot(runtime *plugin.Runtime) (*mqlHuggingface, error) {
 	return hf.(*mqlHuggingface), nil
 }
 
-func isAccessDenied(err error) bool {
-	if err == nil {
-		return false
-	}
-	msg := err.Error()
-	return strings.Contains(msg, "(status: 401)") || strings.Contains(msg, "(status: 403)")
-}
-
-func isNotFound(err error) bool {
-	return err != nil && strings.Contains(err.Error(), "(status: 404)")
-}
-
 func (r *mqlHuggingface) inferenceEndpoints() ([]any, error) {
 	ns, err := r.resolveNamespace()
 	if err != nil {
@@ -379,11 +368,11 @@ func (r *mqlHuggingface) inferenceEndpoints() ([]any, error) {
 	client := hfConn(r.MqlRuntime).Client()
 
 	endpointList, err := client.ListInferenceEndpoints(context.Background(), ns)
-	if isAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		if keepLegacyRefusal(err) {
+			return []any{}, nil
+		}
+		return nil, classifyHFError(err)
 	}
 
 	endpoints := make([]any, 0, len(endpointList.Endpoints))
@@ -455,12 +444,12 @@ func (r *mqlHuggingfaceInferenceEndpoint) deployedModel() (*mqlHuggingfaceModel,
 	res, err := NewResource(r.MqlRuntime, "huggingface.model", map[string]*llx.RawData{
 		"id": llx.StringData(repo),
 	})
-	if isAccessDenied(err) || isNotFound(err) {
+	if isNotFound(err) || keepLegacyRefusal(err) {
 		r.DeployedModel.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 	return res.(*mqlHuggingfaceModel), nil
 }
@@ -579,7 +568,7 @@ func initHuggingfaceModel(runtime *plugin.Runtime, args map[string]*llx.RawData)
 	client := hfConn(runtime).Client()
 	detail, err := client.GetModelDetail(context.Background(), modelID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, classifyHFError(err)
 	}
 
 	createdAt := parseHFTime(detail.CreatedAt)
@@ -625,7 +614,8 @@ type mqlHuggingfaceModelInternal struct {
 func (r *mqlHuggingfaceModel) fetchDetail() (*hfmodels.ModelDetail, error) {
 	r.detailOnce.Do(func() {
 		client := hfConn(r.MqlRuntime).Client()
-		r.detail, r.detailErr = client.GetModelDetail(context.Background(), r.Id.Data)
+		detail, err := client.GetModelDetail(context.Background(), r.Id.Data)
+		r.detail, r.detailErr = detail, classifyHFError(err)
 	})
 	return r.detail, r.detailErr
 }
@@ -718,11 +708,11 @@ func (r *mqlHuggingfaceModel) cardData() (any, error) {
 func (r *mqlHuggingfaceModel) modelCard() (string, error) {
 	client := hfConn(r.MqlRuntime).Client()
 	data, err := client.DownloadModelFile(context.Background(), r.Id.Data, "README.md")
-	if isAccessDenied(err) || isNotFound(err) {
+	if isNotFound(err) || keepLegacyRefusal(err) {
 		return "", nil
 	}
 	if err != nil {
-		return "", err
+		return "", classifyHFError(err)
 	}
 	return string(data), nil
 }
@@ -730,11 +720,11 @@ func (r *mqlHuggingfaceModel) modelCard() (string, error) {
 func (r *mqlHuggingfaceModel) config() (any, error) {
 	client := hfConn(r.MqlRuntime).Client()
 	data, err := client.DownloadModelFile(context.Background(), r.Id.Data, "config.json")
-	if isAccessDenied(err) || isNotFound(err) {
+	if isNotFound(err) || keepLegacyRefusal(err) {
 		return map[string]any{}, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 
 	var cfg map[string]any
@@ -866,19 +856,20 @@ func (c *repoScanCache) get(runtime *plugin.Runtime, repoType hfmodels.RepoType,
 	return c.scan, c.err
 }
 
-// fetchRepoScan reads the Hub's scan verdict for one repository. A repository
-// the token cannot see, and one the Hub keeps no scan record for, both resolve
-// to nil so the field reads null: an empty result would report a repository
-// nobody could read as one with nothing wrong.
+// fetchRepoScan reads the Hub's scan verdict for one repository. One the Hub
+// keeps no scan record for resolves to nil so the field reads null: an empty
+// result would report a repository nobody scanned as one with nothing wrong. A
+// repository the token cannot see is a refusal; through v14 it also reads
+// null unless structured errors are on.
 func fetchRepoScan(runtime *plugin.Runtime, repoType hfmodels.RepoType, repoID string) (*mqlHuggingfaceRepositoryScan, error) {
 	client := hfConn(runtime).Client()
 
 	scan, err := client.GetRepoScan(context.Background(), repoType, repoID)
-	if isAccessDenied(err) || isNotFound(err) {
+	if isNotFound(err) || keepLegacyRefusal(err) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 
 	files := make([]any, 0, len(scan.FilesWithIssues))

@@ -48,8 +48,8 @@ func TestGetRepoScanPath(t *testing.T) {
 }
 
 // A repository the token cannot see answers 401, not 404. The error has to
-// carry the "(status: 401)" suffix the resource layer matches on to resolve the
-// field to null instead of reporting a clean scan.
+// carry the status the resource layer reads, so the field is never reported as
+// a clean scan.
 func TestGetRepoScanDeniedCarriesStatus(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
@@ -59,8 +59,9 @@ func TestGetRepoScanDeniedCarriesStatus(t *testing.T) {
 
 	a := NewAPI(srv.URL, srv.Client(), "")
 	_, err := a.GetRepoScan(context.Background(), models.RepoTypeModel, "acme/private")
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "(status: 401)")
+	var apiErr *models.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, http.StatusUnauthorized, apiErr.StatusCode)
 }
 
 // setExpand has to put every requested field on the wire under the repeated
