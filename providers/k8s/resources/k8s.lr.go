@@ -5528,6 +5528,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.accessReview.subject": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sAccessReview).GetSubject()).ToDataRes(types.String)
 	},
+	"k8s.accessReview.subjectKind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAccessReview).GetSubjectKind()).ToDataRes(types.String)
+	},
 	"k8s.accessReview.verb": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sAccessReview).GetVerb()).ToDataRes(types.String)
 	},
@@ -12816,6 +12819,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.accessReview.subject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sAccessReview).Subject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.accessReview.subjectKind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAccessReview).SubjectKind, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"k8s.accessReview.verb": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -30026,14 +30033,15 @@ type mqlK8sAccessReview struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlK8sAccessReviewInternal
-	Subject   plugin.TValue[string]
-	Verb      plugin.TValue[string]
-	Resource  plugin.TValue[string]
-	Group     plugin.TValue[string]
-	Namespace plugin.TValue[string]
-	Name      plugin.TValue[string]
-	Allowed   plugin.TValue[bool]
-	Reason    plugin.TValue[string]
+	Subject     plugin.TValue[string]
+	SubjectKind plugin.TValue[string]
+	Verb        plugin.TValue[string]
+	Resource    plugin.TValue[string]
+	Group       plugin.TValue[string]
+	Namespace   plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Allowed     plugin.TValue[bool]
+	Reason      plugin.TValue[string]
 }
 
 // createK8sAccessReview creates a new instance of this resource
@@ -30070,6 +30078,10 @@ func (c *mqlK8sAccessReview) MqlID() string {
 
 func (c *mqlK8sAccessReview) GetSubject() *plugin.TValue[string] {
 	return &c.Subject
+}
+
+func (c *mqlK8sAccessReview) GetSubjectKind() *plugin.TValue[string] {
+	return &c.SubjectKind
 }
 
 func (c *mqlK8sAccessReview) GetVerb() *plugin.TValue[string] {

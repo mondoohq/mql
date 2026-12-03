@@ -10,6 +10,7 @@ k8s.accessReview.namespace 13.3.1
 k8s.accessReview.reason 13.3.1
 k8s.accessReview.resource 13.3.1
 k8s.accessReview.subject 13.3.1
+k8s.accessReview.subjectKind 14.4.1
 k8s.accessReview.verb 13.3.1
 k8s.admission.mutatingwebhookconfiguration 13.0.16
 k8s.admission.mutatingwebhookconfiguration.annotations 13.0.16
