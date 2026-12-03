@@ -94,4 +94,99 @@ func TestResourceLimitRollups_Helpers(t *testing.T) {
 		assert.False(t, specHasCPULimit(spec))
 		assert.False(t, specHasMemoryLimit(spec))
 	})
+
+	// Measured: Deployment pod template on minikube, Kubernetes v1.37.0,
+	// 2026-12-03. The template kept limits {cpu: 100m, memory: 32Mi} and no
+	// requests; the pod it created had requests {cpu: 100m, memory: 32Mi}
+	// (kubectl get pod -o jsonpath), defaulted from the limits.
+	t.Run("limits without requests count as requests", func(t *testing.T) {
+		spec := &corev1.PodSpec{Containers: []corev1.Container{
+			{Name: "c", Resources: corev1.ResourceRequirements{Limits: corev1.ResourceList{
+				corev1.ResourceCPU: qty("100m"), corev1.ResourceMemory: qty("32Mi"),
+			}}},
+		}}
+		assert.True(t, specHasResourceRequests(spec))
+	})
+
+	// Measured: Deployment pod template on minikube, Kubernetes v1.37.0,
+	// 2026-12-03, with spec.resources.limits {cpu: 200m, memory: 64Mi} and two
+	// containers without resources. The pod it created had pod-level requests
+	// {cpu: 200m, memory: 64Mi}.
+	t.Run("pod-level limits on a measured template", func(t *testing.T) {
+		spec := &corev1.PodSpec{
+			Resources: &corev1.ResourceRequirements{Limits: corev1.ResourceList{
+				corev1.ResourceCPU: qty("200m"), corev1.ResourceMemory: qty("64Mi"),
+			}},
+			Containers: []corev1.Container{{Name: "c"}, {Name: "d"}},
+		}
+		assert.True(t, specHasResourceLimits(spec))
+		assert.True(t, specHasResourceRequests(spec))
+	})
+
+	// Synthetic: a request present for one resource, limit only for the other.
+	t.Run("request for cpu and limit only for memory", func(t *testing.T) {
+		spec := &corev1.PodSpec{Containers: []corev1.Container{
+			{Name: "a", Resources: corev1.ResourceRequirements{
+				Requests: corev1.ResourceList{corev1.ResourceCPU: qty("100m")},
+				Limits:   corev1.ResourceList{corev1.ResourceMemory: qty("256Mi")},
+			}},
+		}}
+		assert.True(t, specHasResourceRequests(spec))
+		assert.False(t, specHasResourceLimits(spec), "no cpu limit")
+	})
+
+	// Synthetic: an explicit zero request is not replaced by the limit.
+	t.Run("explicit zero request is not defaulted", func(t *testing.T) {
+		spec := &corev1.PodSpec{Containers: []corev1.Container{
+			{Name: "a", Resources: corev1.ResourceRequirements{
+				Limits:   bothLimits,
+				Requests: corev1.ResourceList{corev1.ResourceCPU: qty("0")},
+			}},
+		}}
+		assert.False(t, specHasResourceRequests(spec))
+	})
+
+	// Synthetic: pod-level resources (PodLevelResources, Kubernetes 1.32+)
+	// with containers that set none of their own.
+	t.Run("pod-level limits cover every container", func(t *testing.T) {
+		spec := &corev1.PodSpec{
+			Resources:      &corev1.ResourceRequirements{Limits: bothLimits},
+			InitContainers: []corev1.Container{{Name: "init"}},
+			Containers:     []corev1.Container{{Name: "a"}, {Name: "b"}},
+		}
+		assert.True(t, specHasCPULimit(spec))
+		assert.True(t, specHasMemoryLimit(spec))
+		assert.True(t, specHasResourceLimits(spec))
+		assert.True(t, specHasResourceRequests(spec), "pod-level limits default the pod-level requests")
+	})
+
+	t.Run("pod-level requests cover requests, not limits", func(t *testing.T) {
+		spec := &corev1.PodSpec{
+			Resources:  &corev1.ResourceRequirements{Requests: bothRequests},
+			Containers: []corev1.Container{{Name: "a"}},
+		}
+		assert.True(t, specHasResourceRequests(spec))
+		assert.False(t, specHasResourceLimits(spec))
+	})
+
+	t.Run("pod-level cpu limit with container memory limits", func(t *testing.T) {
+		spec := &corev1.PodSpec{
+			Resources: &corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceCPU: qty("1")}},
+			Containers: []corev1.Container{
+				{Name: "a", Resources: corev1.ResourceRequirements{Limits: corev1.ResourceList{corev1.ResourceMemory: qty("128Mi")}}},
+				{Name: "b"},
+			},
+		}
+		assert.True(t, specHasCPULimit(spec))
+		assert.False(t, specHasMemoryLimit(spec), "container b has no memory limit and the pod sets none")
+	})
+
+	t.Run("empty pod-level resources change nothing", func(t *testing.T) {
+		spec := &corev1.PodSpec{
+			Resources:  &corev1.ResourceRequirements{},
+			Containers: []corev1.Container{{Name: "a"}},
+		}
+		assert.False(t, specHasResourceLimits(spec))
+		assert.False(t, specHasResourceRequests(spec))
+	})
 }
