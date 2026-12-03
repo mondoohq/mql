@@ -1150,6 +1150,194 @@ claude.organization @defaults("id name") {
   pluginMarketplaces() []claude.organization.pluginMarketplace
   // Webhook endpoints that belong to the organization
   webhooks() []claude.organization.webhook
+  // OpenTelemetry destinations the organization exports telemetry to
+  telemetryDestinations() []claude.organization.telemetryDestination
+  // Token usage across every Claude product
+  //
+  // One entry per product, model, workspace, and managed agent with usage
+  // since midnight UTC seven days ago. Covers the Claude apps, Claude Code,
+  // Claude in Slack, and the Claude API alike. Not available to
+  // organizations with HIPAA readiness enabled.
+  analyticsUsage() []claude.organization.analyticsUsageEntry
+  // Cost across every Claude product
+  //
+  // One entry per product, model, workspace, and managed agent with cost
+  // since midnight UTC seven days ago. Not available to organizations with
+  // HIPAA readiness enabled.
+  analyticsCost() []claude.organization.analyticsCostEntry
+}
+
+// Claude organization OpenTelemetry destination
+//
+// OTLP/HTTP endpoint the organization exports traces to: the `endpointUrl`,
+// the names of the request headers sent with each delivery, whether it is
+// enabled (`state`) and why it was disabled, whether traces carry prompt and
+// response content (`tracesContentMode`), the `workspaces` it covers, and
+// the most recent delivery results.
+claude.organization.telemetryDestination @defaults("id displayName state") {
+  // Destination identifier
+  id string
+  // Display name
+  //
+  // Null when none was set.
+  displayName string
+  // Base URL of the OTLP/HTTP endpoint
+  //
+  // Userinfo, query, and fragment are removed.
+  endpointUrl string
+  // Names of the request headers sent with each delivery
+  //
+  // Header values are never returned.
+  headerNames []string
+  // Whether the destination receives deliveries
+  //
+  // One of enabled or disabled.
+  state string
+  // Why the destination was disabled
+  //
+  // One of caller, sustained_failure, invalid_address, or redirect. Null
+  // unless `state` is disabled.
+  disabledReason string
+  // Whether the destination receives traces
+  tracesEnabled bool
+  // What the exported spans contain
+  //
+  // One of metadata_only or content. With content, spans carry model
+  // prompts and responses and tool inputs and outputs.
+  tracesContentMode string
+  // Full URL traces are posted to
+  //
+  // Userinfo, query, and fragment are removed. Null when traces go to
+  // `endpointUrl` with /v1/traces appended.
+  tracesEndpointUrl string
+  // Most bytes of content one exported span can contain
+  //
+  // Null when only the API's maximum applies.
+  maxContentBytes int
+  // Which workspaces the destination covers
+  //
+  // One of all, include (only the listed workspaces), or exclude (every
+  // workspace but the listed ones).
+  workspaceScope string
+  // Workspaces the destination covers
+  //
+  // Every workspace of the organization for scope all, the listed ones for
+  // include, and every workspace but the listed ones for exclude.
+  workspaces() []claude.organization.workspace
+  // Message describing the most recent failed delivery
+  //
+  // For example timeout, TLS failure, or HTTP error (status 503). Null if
+  // no delivery has failed. A later successful delivery does not clear it.
+  lastError string
+  // Timestamp of the most recent failed delivery
+  lastErrorAt time
+  // Timestamp of the most recent successful delivery
+  lastSuccessAt time
+  // Creation timestamp
+  createdAt time
+  // Timestamp of the last change to the configuration or state
+  updatedAt time
+}
+
+// Claude organization token usage by product
+//
+// Token usage over one window for one combination of product, model,
+// workspace, and managed agent, from the usage and cost analytics report.
+// Read through `claude.organization.analyticsUsage`, or for one RBAC group
+// through `claude.organization.rbacGroup.analyticsUsage`.
+claude.organization.analyticsUsageEntry @defaults("product model totalTokens") {
+  // Window start timestamp
+  startingAt time
+  // Window end timestamp
+  endingAt time
+  // Product surface that produced the usage
+  //
+  // For example chat, claude_code, cowork, claude_tag, messages_api, or
+  // managed_agents_api. Null when the usage cannot be attributed to a
+  // product.
+  product string
+  // Model identifier
+  //
+  // Null when the usage is not attributed to a model, such as code
+  // execution.
+  model string
+  // Workspace the usage occurred in
+  //
+  // Null for the default workspace of a Claude Enterprise organization.
+  workspace() claude.organization.workspace
+  // Managed agent whose session incurred the usage
+  //
+  // Null for usage outside a managed agent session.
+  agent() claude.agent
+  // RBAC group the usage is attributed to
+  //
+  // Set on entries read through an RBAC group. A member in several groups
+  // counts toward each of them.
+  rbacGroup() claude.organization.rbacGroup
+  // Uncached input tokens consumed
+  uncachedInputTokens int
+  // Input tokens read from cache
+  cacheReadInputTokens int
+  // Input tokens written to a 5-minute prompt cache entry
+  cacheCreation5mInputTokens int
+  // Input tokens written to a 1-hour prompt cache entry
+  cacheCreation1hInputTokens int
+  // Output tokens produced
+  outputTokens int
+  // Total tokens across all token types
+  totalTokens int
+  // Requests made
+  //
+  // Code execution counts execution spans rather than HTTP requests.
+  requests int
+  // Web search requests made by the server-side web search tool
+  webSearchRequests int
+}
+
+// Claude organization cost by product
+//
+// Cost over one window for one combination of product, model, workspace,
+// and managed agent, from the usage and cost analytics report. Read through
+// `claude.organization.analyticsCost`, or for one RBAC group through
+// `claude.organization.rbacGroup.analyticsCost`.
+claude.organization.analyticsCostEntry @defaults("product model amount currency") {
+  // Window start timestamp
+  startingAt time
+  // Window end timestamp
+  endingAt time
+  // Product surface that produced the cost
+  //
+  // Null when the cost cannot be attributed to a product.
+  product string
+  // Model identifier
+  //
+  // Null when the cost is not attributed to a model.
+  model string
+  // Workspace the cost occurred in
+  //
+  // Null for the default workspace of a Claude Enterprise organization.
+  workspace() claude.organization.workspace
+  // Managed agent whose session incurred the cost
+  //
+  // Null for cost outside a managed agent session.
+  agent() claude.agent
+  // RBAC group the cost is attributed to
+  //
+  // Set on entries read through an RBAC group.
+  rbacGroup() claude.organization.rbacGroup
+  // Cost after discounts and before credits
+  //
+  // Decimal string in fractional minor units of `currency`, for example
+  // cents for USD: "150.5" is $1.505.
+  amount string
+  // Cost at list price, before discounts
+  //
+  // Decimal string in fractional minor units of `currency`.
+  listAmount string
+  // Currency code
+  currency string
+  // Requests made
+  requests int
 }
 
 // Claude organization webhook endpoint
@@ -1924,6 +2112,15 @@ claude.organization.rbacGroup @defaults("id name sourceType") {
   roles() []claude.organization.rbacRole
   // Members of the group
   members() []claude.organization.rbacGroup.member
+  // Token usage of the group's members across every Claude product
+  //
+  // Same window and breakdown as the organization's analyticsUsage, for
+  // usage by members who belonged to the group on the day it occurred.
+  analyticsUsage() []claude.organization.analyticsUsageEntry
+  // Cost of the group's members across every Claude product
+  //
+  // Same window and breakdown as the organization's analyticsCost.
+  analyticsCost() []claude.organization.analyticsCostEntry
   // Timestamp when the group was created
   createdAt time
   // Timestamp when the group was last updated
