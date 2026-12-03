@@ -121,6 +121,8 @@ vsphere.certificate.id 13.6.1
 vsphere.certificate.issuer 13.6.1
 vsphere.certificate.notAfter 13.6.1
 vsphere.certificate.notBefore 13.6.1
+vsphere.certificate.publicKeyAlgorithm 14.0.17
+vsphere.certificate.publicKeyBits 14.0.17
 vsphere.certificate.serialNumber 13.6.1
 vsphere.certificate.signatureAlgorithm 13.6.1
 vsphere.certificate.subject 13.6.1
@@ -275,6 +277,8 @@ vsphere.host.command.command 13.1.1
 vsphere.host.command.inventoryPath 13.1.1
 vsphere.host.command.result 13.1.1
 vsphere.host.cpuMhz 13.0.12
+vsphere.host.cryptoKey 14.0.17
+vsphere.host.cryptoState 14.0.17
 vsphere.host.datastores 13.0.12
 vsphere.host.dcuiTimeOut 13.4.3
 vsphere.host.distributedSwitch 9.0.0
@@ -392,6 +396,9 @@ vsphere.host.timezone.key 13.1.1
 vsphere.host.timezone.name 13.1.1
 vsphere.host.timezone.offset 13.1.1
 vsphere.host.tlsServerProfile 13.5.2
+vsphere.host.tpmSupported 14.0.17
+vsphere.host.tpmVersion 14.0.17
+vsphere.host.txtEnabled 14.0.17
 vsphere.host.vendor 13.0.12
 vsphere.host.vib 13.1.1
 vsphere.host.vib.acceptanceLevel 13.1.1
@@ -426,8 +433,20 @@ vsphere.identitysource.primaryUrl 13.0.12
 vsphere.identitysource.type 13.0.12
 vsphere.identitysource.userBaseDn 13.0.12
 vsphere.kmsCluster 13.0.12
+vsphere.kmsCluster.clientCertificateNotAfter 14.0.17
 vsphere.kmsCluster.clusterId 13.0.12
+vsphere.kmsCluster.kmsServers 14.0.17
 vsphere.kmsCluster.managementType 13.0.12
+vsphere.kmsCluster.overallStatus 14.0.17
+vsphere.kmsCluster.server 14.0.17
+vsphere.kmsCluster.server.address 14.0.17
+vsphere.kmsCluster.server.certificateNotAfter 14.0.17
+vsphere.kmsCluster.server.clientTrustsServer 14.0.17
+vsphere.kmsCluster.server.connectionStatus 14.0.17
+vsphere.kmsCluster.server.name 14.0.17
+vsphere.kmsCluster.server.port 14.0.17
+vsphere.kmsCluster.server.serverTrustsClient 14.0.17
+vsphere.kmsCluster.server.status 14.0.17
 vsphere.kmsCluster.serverCount 13.0.12
 vsphere.kmsCluster.servers 13.0.12
 vsphere.kmsCluster.useAsDefault 13.0.12
@@ -625,6 +644,10 @@ vsphere.vm.serialPort.connectedAtPowerOn 14.0.8
 vsphere.vm.serialPort.key 14.0.8
 vsphere.vm.serialPort.label 14.0.8
 vsphere.vm.serialPorts 14.0.8
+vsphere.vm.sevEnabled 14.0.17
+vsphere.vm.sevSnpEnabled 14.0.17
+vsphere.vm.sgxEnabled 14.0.17
+vsphere.vm.sgxRequireAttestation 14.0.17
 vsphere.vm.snapshot 13.1.1
 vsphere.vm.snapshot.createDate 13.1.1
 vsphere.vm.snapshot.current 13.1.1
@@ -638,6 +661,7 @@ vsphere.vm.snapshot.quiesced 13.1.1
 vsphere.vm.snapshots 13.1.1
 vsphere.vm.tagRefs 13.6.1
 vsphere.vm.tags 11.0.101
+vsphere.vm.tdxEnabled 14.0.17
 vsphere.vm.template 13.1.1
 vsphere.vm.toolsUpgradePolicy 14.0.8
 vsphere.vm.usbController 14.0.8
