@@ -1049,6 +1049,81 @@ func TestAdminNetworkPolicyHasCatchAllAllowAction(t *testing.T) {
 			rule("Allow", networksPeer("0.0.0.0/0", "::/0")),
 		}, true},
 		{"narrow deny before allow", []any{rule("Deny", networksPeer("10.0.0.0/8")), rule("Allow", everyNamespace)}, true},
+		// Synthetic: an earlier Deny of every namespace decides only the
+		// cluster's pods, not addresses outside the cluster.
+		{"deny every namespace before allow of every IPv4 address", []any{
+			rule("Deny", everyNamespace),
+			rule("Allow", networksPeer("0.0.0.0/0")),
+		}, true},
+		{"deny every namespace before allow of every IPv6 address", []any{
+			rule("Deny", everyNamespace),
+			rule("Allow", networksPeer("::/0")),
+		}, true},
+		{"deny every namespace before allow of every node", []any{
+			rule("Deny", everyNamespace),
+			rule("Allow", map[string]any{"nodes": map[string]any{}}),
+		}, true},
+		{"deny every namespace before allow of every namespace", []any{
+			rule("Deny", everyNamespace),
+			rule("Allow", everyNamespace),
+		}, false},
+		{"deny every IPv4 address before allow of every IPv4 address", []any{
+			rule("Deny", networksPeer("0.0.0.0/0")),
+			rule("Allow", networksPeer("0.0.0.0/0")),
+		}, false},
+		{"allow of one family", []any{rule("Allow", networksPeer("0.0.0.0/0"))}, true},
+		// Synthetic: ports in the portNumber and portRange shapes.
+		{"allow every namespace on every TCP port", []any{map[string]any{
+			"action": "Allow", "to": []any{everyNamespace},
+			"ports": []any{map[string]any{"portRange": map[string]any{"start": int64(1), "end": int64(65535)}}},
+		}}, true},
+		{"allow every namespace on every UDP port in two ranges", []any{map[string]any{
+			"action": "Allow", "to": []any{everyNamespace},
+			"ports": []any{
+				map[string]any{"portRange": map[string]any{"protocol": "UDP", "start": int64(1024), "end": int64(65535)}},
+				map[string]any{"portRange": map[string]any{"protocol": "UDP", "start": int64(1), "end": int64(1023)}},
+			},
+		}}, true},
+		{"allow every namespace on a partial port range", []any{map[string]any{
+			"action": "Allow", "to": []any{everyNamespace},
+			"ports": []any{map[string]any{"portRange": map[string]any{"start": int64(1), "end": int64(1023)}}},
+		}}, false},
+		{"allow every namespace on TCP and UDP halves", []any{map[string]any{
+			"action": "Allow", "to": []any{everyNamespace},
+			"ports": []any{
+				map[string]any{"portRange": map[string]any{"protocol": "TCP", "start": int64(1), "end": int64(32767)}},
+				map[string]any{"portRange": map[string]any{"protocol": "UDP", "start": int64(32768), "end": int64(65535)}},
+			},
+		}}, false},
+		{"deny on every port does not shadow allow", []any{
+			map[string]any{"action": "Deny", "ports": []any{map[string]any{"portRange": map[string]any{"start": int64(1), "end": int64(65535)}}}},
+			rule("Allow", everyNamespace),
+		}, true},
+		// Synthetic: Kubernetes sets kubernetes.io/metadata.name on every
+		// namespace.
+		{"allow namespaces where the name label exists", []any{rule("Allow", map[string]any{"namespaces": map[string]any{
+			"matchExpressions": []any{map[string]any{"key": "kubernetes.io/metadata.name", "operator": "Exists"}},
+		}})}, true},
+		{"allow pods of namespaces where the name label exists", []any{rule("Allow", map[string]any{"pods": map[string]any{
+			"namespaceSelector": map[string]any{"matchExpressions": []any{map[string]any{"key": "kubernetes.io/metadata.name", "operator": "Exists"}}},
+			"podSelector":       map[string]any{},
+		}})}, true},
+		{"allow namespaces where another label exists", []any{rule("Allow", map[string]any{"namespaces": map[string]any{
+			"matchExpressions": []any{map[string]any{"key": "team", "operator": "Exists"}},
+		}})}, false},
+		{"allow namespaces with the name label not in a list", []any{rule("Allow", map[string]any{"namespaces": map[string]any{
+			"matchExpressions": []any{map[string]any{"key": "kubernetes.io/metadata.name", "operator": "NotIn", "values": []any{"kube-system"}}},
+		}})}, false},
+		// Synthetic: networks of several Allow rules add up.
+		{"allow IPv4 halves across rules", []any{
+			rule("Allow", networksPeer("0.0.0.0/1")),
+			rule("Allow", networksPeer("128.0.0.0/1")),
+		}, true},
+		{"allow IPv4 half then deny every IPv4 address", []any{
+			rule("Allow", networksPeer("0.0.0.0/1")),
+			rule("Deny", networksPeer("0.0.0.0/0")),
+			rule("Allow", networksPeer("128.0.0.0/1")),
+		}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
