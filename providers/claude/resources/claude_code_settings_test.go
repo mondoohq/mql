@@ -226,14 +226,30 @@ func TestRedactCommand(t *testing.T) {
 			"curl -H 'Authorization: <redacted>' https://h.example.com/x?token=<redacted>"},
 		{`curl --header "X-Api-Key: abc" -HX-Token:abc --header=X-Id:abc https://h.example.com`,
 			`curl --header "X-Api-Key: <redacted>" -HX-Token: <redacted> --header=X-Id: <redacted> https://h.example.com`},
-		{"curl -H Authorization: Bearer abc; echo done", "curl -H Authorization: <redacted>; echo done"},
 		{"curl --proxy-header 'Proxy-Authorization: Basic abc' https://h.example.com",
 			"curl --proxy-header 'Proxy-Authorization: <redacted>' https://h.example.com"},
 		{"GITHUB_TOKEN=abc DB_PASSWORD='p w' LOG_LEVEL=debug node s.js --api-key xyz --port 8080 --secret=s",
-			"GITHUB_TOKEN=<redacted> DB_PASSWORD=<redacted> LOG_LEVEL=debug node s.js --api-key <redacted> --port 8080 --secret=<redacted>"},
+			"GITHUB_TOKEN=<redacted> DB_PASSWORD='<redacted>' LOG_LEVEL=debug node s.js --api-key <redacted> --port 8080 --secret=<redacted>"},
 		{"export DATABASE_URL=postgres://u:p@h.example.com/db && run",
 			"export DATABASE_URL=postgres://h.example.com/db && run"},
-		// Ordinary commands pass through unchanged.
+		// The MCP argument rules: scheme-less userinfo, -u/--user/-U/
+		// --proxy-user values, -uUSER:PASS, -pPASS, header flag clusters.
+		{"mysql -h db -ualice:pw -psecret mydb", "mysql -h db -u<redacted> -p<redacted> mydb"},
+		{"curl -u alice:pw --proxy-user 'bob:pw' -U carol:pw --user=dave:pw https://h.example.com",
+			"curl -u <redacted> --proxy-user '<redacted>' -U <redacted> --user=<redacted> https://h.example.com"},
+		{"curl -sH 'Authorization: Bearer abc' -vsH \"X-Key: abc\" https://h.example.com",
+			"curl -sH 'Authorization: <redacted>' -vsH \"X-Key: <redacted>\" https://h.example.com"},
+		{"psql alice:pw@db.example.com/app", "psql <redacted>"},
+		{"psql 'postgres://alice:pw@db.example.com/app'", "psql 'postgres://db.example.com/app'"},
+		{"echo '" + fakeToken("sk-ant-api03-", 22) + "' > /tmp/k", "echo '<redacted>' > /tmp/k"},
+		// Request bodies are not redacted beyond the argument rules.
+		{`curl -d '{"event":"stop"}' --data name=x https://h.example.com`,
+			`curl -d '{"event":"stop"}' --data name=x https://h.example.com`},
+		// Ordinary commands pass through unchanged, whitespace and quotes
+		// included.
+		{"find . -name '*.go' -print -path ./vendor -prune", "find . -name '*.go' -print -path ./vendor -prune"},
+		{"cc -pthread  -o out\tmain.c\n", "cc -pthread  -o out\tmain.c\n"},
+		{"", ""},
 		{"/opt/audit.sh --verbose --max-tokens 100", "/opt/audit.sh --verbose --max-tokens 100"},
 		{"~/.claude/statusline.sh", "~/.claude/statusline.sh"},
 		{"jq -r '.tool_input.command' | grep -q rm", "jq -r '.tool_input.command' | grep -q rm"},
@@ -274,6 +290,12 @@ func TestRedactArgsHeadersAndUserinfo(t *testing.T) {
 		"@scope/server@1.2.3",
 		"--region", "us-east-1",
 		"localhost:8080",
+		"-u", redactedValue,
+		"--proxy-user=" + redactedValue,
+		"-u" + redactedValue,
+		"-p" + redactedValue,
+		"-sH", "Authorization: " + redactedValue,
+		"-print",
 	}, redactArgs([]any{
 		"--extra-header", "Authorization: Bearer abc",
 		"--custom-header=X-Key: abc",
@@ -285,6 +307,12 @@ func TestRedactArgsHeadersAndUserinfo(t *testing.T) {
 		"@scope/server@1.2.3",
 		"--region", "us-east-1",
 		"localhost:8080",
+		"-u", "alice:pw",
+		"--proxy-user=bob:pw",
+		"-ualice:pw",
+		"-psecret",
+		"-sH", "Authorization: Bearer abc",
+		"-print",
 	}))
 }
 

@@ -76,25 +76,20 @@ var headerArgPattern = regexp.MustCompile(`^[A-Za-z0-9-]+:\s`)
 // scheme, as in user:pass@host.
 var userinfoPattern = regexp.MustCompile(`[^/\s]+:[^@\s]*@`)
 
-// commandHeaderPattern matches a header flag and its value in a command line:
-// -H 'Name: value', --header "Name: value", --header=Name:value, -HName:value.
-// An unquoted "Name: value" runs to the end of the shell command (;, &, | or
-// a newline), since where the value ends cannot be told.
-var commandHeaderPattern = regexp.MustCompile(
-	`(^|\s)(-H|--?[A-Za-z0-9_-]*(?i:header)[A-Za-z0-9_-]*)(=|\s+)?` +
-		`(?:'([^']*)'|"([^"]*)"|(\S+:[ \t]+[^;&|\n]*|\S+))`)
+// headerClusterPattern matches a cluster of short flags ending in H, as in
+// curl -sH 'Name: value', which takes a header like -H.
+var headerClusterPattern = regexp.MustCompile(`^-[A-Za-z]*H$`)
 
-// commandURLPattern matches a URL in a command line, up to whitespace or a
-// quote.
-var commandURLPattern = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s'"]*`)
+// attachedUserPattern matches user:password attached to -u, as in
+// curl -ualice:pw.
+var attachedUserPattern = regexp.MustCompile(`^-u\S*:`)
 
-// commandAssignPattern matches NAME=VALUE and --flag=VALUE in a command line.
-var commandAssignPattern = regexp.MustCompile(
-	`(^|\s)([A-Za-z_][A-Za-z0-9_]*|--?[A-Za-z0-9_-]+)=('[^']*'|"[^"]*"|\S*)`)
-
-// commandFlagPattern matches --flag VALUE in a command line.
-var commandFlagPattern = regexp.MustCompile(
-	`(^|\s)(--?[A-Za-z0-9_-]+)(\s+)('[^']*'|"[^"]*"|[^\s-]\S*)`)
+// pFlagWords are single-dash words starting with -p that are not a password
+// attached to -p: find primaries and compiler flags.
+var pFlagWords = map[string]bool{
+	"-print": true, "-print0": true, "-printf": true, "-prune": true,
+	"-perm": true, "-path": true, "-pthread": true,
+}
 
 // knownTokenPattern matches credentials whose vendor prefix identifies them
 // wherever they appear: Anthropic and OpenAI keys, GitHub, GitLab and Slack
@@ -168,40 +163,85 @@ func redactSettingsValue(v any) any {
 }
 
 // redactCommand redacts a free-text command line, such as a hook or status
-// line command: header values after a header flag, credentials in URLs, the
-// value of a credential variable or flag (TOKEN=VALUE, --token=VALUE,
-// --token VALUE), and any known token shape. The command is not parsed as a
-// shell would; it is split on whitespace and quotes, and fails closed.
+// line command, with the rules redactArgs applies to MCP server arguments.
+// This is best-effort: the command is split on whitespace, honoring simple
+// '...' and "..." quoting, not parsed as a shell would. A token the rules
+// leave alone is kept as written; a changed one keeps its quote character.
 func redactCommand(cmd string) string {
-	cmd = commandHeaderPattern.ReplaceAllStringFunc(cmd, func(m string) string {
-		g := commandHeaderPattern.FindStringSubmatch(m)
-		prefix, flag, sep := g[1], g[2], g[3]
+	var b strings.Builder
+	var r argRedactor
+	for _, t := range splitCommand(cmd) {
+		b.WriteString(t.gap)
+		if t.raw == "" {
+			continue
+		}
+		out := r.redact(t.value)
+		if out == t.value {
+			b.WriteString(t.raw)
+			continue
+		}
+		if q := strings.IndexAny(t.raw, `'"`); q >= 0 && strings.HasPrefix(out, t.raw[:q]) {
+			// Re-quote from where the original quoting began, when the
+			// unquoted prefix survived redaction.
+			quote := t.raw[q : q+1]
+			b.WriteString(out[:q] + quote + out[q:] + quote)
+			continue
+		}
+		b.WriteString(out)
+	}
+	return b.String()
+}
+
+// commandToken is one whitespace-separated word of a command line: the
+// whitespace before it, the word as written, and the word with its quotes
+// removed.
+type commandToken struct {
+	gap, raw, value string
+}
+
+// splitCommand splits a command line into words on whitespace outside '...'
+// and "..." quotes. An unterminated quote runs to the end. Trailing
+// whitespace becomes a token with an empty word.
+func splitCommand(cmd string) []commandToken {
+	var res []commandToken
+	var gap, raw, value strings.Builder
+	var quote rune
+	inWord := false
+	flush := func() {
+		res = append(res, commandToken{gap: gap.String(), raw: raw.String(), value: value.String()})
+		gap.Reset()
+		raw.Reset()
+		value.Reset()
+		inWord = false
+	}
+	for _, c := range cmd {
 		switch {
-		case strings.HasPrefix(m[len(prefix)+len(flag)+len(sep):], "'"):
-			return prefix + flag + sep + "'" + redactHeader(g[4]) + "'"
-		case strings.HasPrefix(m[len(prefix)+len(flag)+len(sep):], `"`):
-			return prefix + flag + sep + `"` + redactHeader(g[5]) + `"`
+		case quote != 0:
+			raw.WriteRune(c)
+			if c == quote {
+				quote = 0
+			} else {
+				value.WriteRune(c)
+			}
+		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
+			if inWord {
+				flush()
+			}
+			gap.WriteRune(c)
+		case c == '\'' || c == '"':
+			inWord = true
+			quote = c
+			raw.WriteRune(c)
 		default:
-			v := strings.TrimRight(g[6], " \t")
-			return prefix + flag + sep + redactHeader(v) + g[6][len(v):]
+			inWord = true
+			raw.WriteRune(c)
+			value.WriteRune(c)
 		}
-	})
-	cmd = commandURLPattern.ReplaceAllStringFunc(cmd, redactURL)
-	cmd = commandAssignPattern.ReplaceAllStringFunc(cmd, func(m string) string {
-		g := commandAssignPattern.FindStringSubmatch(m)
-		if !isSecretName(g[2]) {
-			return m
-		}
-		return g[1] + g[2] + "=" + redactedValue
-	})
-	cmd = commandFlagPattern.ReplaceAllStringFunc(cmd, func(m string) string {
-		g := commandFlagPattern.FindStringSubmatch(m)
-		if !isSecretFlag(g[2]) {
-			return m
-		}
-		return g[1] + g[2] + g[3] + redactedValue
-	})
-	return knownTokenPattern.ReplaceAllString(cmd, redactedValue)
+	}
+	if inWord || gap.Len() > 0 {
+		flush()
+	}
+	return res
 }
 
 // redactMapValues keeps the keys of an env or headers object and replaces
@@ -336,10 +376,22 @@ func isSecretFlag(flag string) bool {
 	return strings.HasPrefix(flag, "-") && isSecretName(flag)
 }
 
-// isHeaderFlag reports whether a command-line flag takes an HTTP header: -H
-// or any flag whose name contains "header".
+// isHeaderFlag reports whether a command-line flag takes an HTTP header: -H,
+// a short-flag cluster ending in H (-sH), or any flag whose name contains
+// "header".
 func isHeaderFlag(flag string) bool {
-	return flag == "-H" || (strings.HasPrefix(flag, "-") && strings.Contains(strings.ToLower(flag), "header"))
+	return headerClusterPattern.MatchString(flag) ||
+		(strings.HasPrefix(flag, "-") && strings.Contains(strings.ToLower(flag), "header"))
+}
+
+// isUserFlag reports whether a command-line flag takes user:password, as
+// curl's -u, --user, -U and --proxy-user do.
+func isUserFlag(flag string) bool {
+	switch flag {
+	case "-u", "--user", "-U", "--proxy-user":
+		return true
+	}
+	return false
 }
 
 // redactHeader keeps an HTTP header's name and replaces its value.
@@ -354,63 +406,77 @@ func redactHeader(h string) string {
 // redactArgs redacts an MCP server's command-line arguments: the value after
 // a credential flag (--token VALUE and --token=VALUE), header values after
 // -H or any flag naming a header (also attached, -HName: value) and in any
-// argument shaped like a header, credentials given as user:password@ without
-// a scheme, credential variables given as KEY=VALUE, credentials in
+// argument shaped like a header, the value after -u, --user, -U and
+// --proxy-user and attached to -u (-uUSER:PASS) and -p (-pPASS), credentials
+// given as user:password@ without a scheme, credential variables given as KEY=VALUE, credentials in
 // URLs (also as the VALUE of KEY=VALUE or --flag=VALUE), and any known token
 // shape. An argument containing "://" that does not parse as an absolute URL
 // is replaced whole. Every other argument is kept, so a policy
 // can still see the launcher and the package version it runs.
 func redactArgs(args []any) []any {
 	res := make([]any, len(args))
-	redactNext, headerNext := false, false
+	var r argRedactor
 	for i, a := range args {
 		s, ok := a.(string)
 		if !ok {
 			res[i] = redactSettingsValue(a)
-			redactNext, headerNext = false, false
+			r = argRedactor{}
 			continue
 		}
-		switch {
-		case redactNext:
-			res[i] = redactedValue
-			redactNext = false
-			continue
-		case headerNext:
-			res[i] = redactHeader(s)
-			headerNext = false
-			continue
-		}
-
-		name, value, hasValue := strings.Cut(s, "=")
-		switch {
-		case len(s) > 2 && strings.HasPrefix(s, "-H") && !strings.HasPrefix(s, "-H="):
-			// -HName: value, the header attached to the flag.
-			res[i] = "-H" + redactHeader(s[2:])
-		case hasValue && isHeaderFlag(name):
-			res[i] = name + "=" + redactHeader(value)
-		case hasValue && isSecretFlag(name):
-			res[i] = name + "=" + redactedValue
-		case isHeaderFlag(s):
-			res[i] = s
-			headerNext = true
-		case isSecretFlag(s):
-			res[i] = s
-			redactNext = true
-		case headerArgPattern.MatchString(s):
-			res[i] = redactHeader(s)
-		case isAbsoluteURL(s):
-			res[i] = redactURL(s)
-		case hasValue && !strings.HasPrefix(name, "-") && isSecretName(name):
-			res[i] = name + "=" + redactedValue
-		case hasValue && !strings.Contains(name, "://") && strings.Contains(value, "://"):
-			res[i] = name + "=" + redactURL(value)
-		case strings.Contains(s, "://"), userinfoPattern.MatchString(s):
-			res[i] = redactedValue
-		default:
-			res[i] = knownTokenPattern.ReplaceAllString(s, redactedValue)
-		}
+		res[i] = r.redact(s)
 	}
 	return res
+}
+
+// argRedactor redacts one argument at a time, remembering whether the
+// previous one was a flag whose value comes next.
+type argRedactor struct {
+	redactNext, headerNext bool
+}
+
+func (r *argRedactor) redact(s string) string {
+	switch {
+	case r.redactNext:
+		r.redactNext = false
+		return redactedValue
+	case r.headerNext:
+		r.headerNext = false
+		return redactHeader(s)
+	}
+
+	name, value, hasValue := strings.Cut(s, "=")
+	switch {
+	case len(s) > 2 && strings.HasPrefix(s, "-H") && !strings.HasPrefix(s, "-H="):
+		// -HName: value, the header attached to the flag.
+		return "-H" + redactHeader(s[2:])
+	case attachedUserPattern.MatchString(s):
+		return "-u" + redactedValue
+	case len(s) > 2 && strings.HasPrefix(s, "-p") && !pFlagWords[s]:
+		// -pVALUE, a password attached to the flag.
+		return "-p" + redactedValue
+	case hasValue && isHeaderFlag(name):
+		return name + "=" + redactHeader(value)
+	case hasValue && (isSecretFlag(name) || isUserFlag(name)):
+		return name + "=" + redactedValue
+	case isHeaderFlag(s):
+		r.headerNext = true
+		return s
+	case isSecretFlag(s), isUserFlag(s):
+		r.redactNext = true
+		return s
+	case headerArgPattern.MatchString(s):
+		return redactHeader(s)
+	case isAbsoluteURL(s):
+		return redactURL(s)
+	case hasValue && !strings.HasPrefix(name, "-") && isSecretName(name):
+		return name + "=" + redactedValue
+	case hasValue && !strings.Contains(name, "://") && strings.Contains(value, "://"):
+		return name + "=" + redactURL(value)
+	case strings.Contains(s, "://"), userinfoPattern.MatchString(s):
+		return redactedValue
+	default:
+		return knownTokenPattern.ReplaceAllString(s, redactedValue)
+	}
 }
 
 // claude.organization.claudeCodeManagedSettings
