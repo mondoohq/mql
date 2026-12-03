@@ -22,6 +22,9 @@ import (
 type mqlK8sNodeInternal struct {
 	lock sync.Mutex
 	obj  *corev1.Node
+
+	cloudOnce sync.Once
+	cloudInfo nodeCloud
 }
 
 func initK8sNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {

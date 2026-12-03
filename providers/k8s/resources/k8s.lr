@@ -390,7 +390,8 @@ private k8s.namespace @defaults("name created") @root {
 // the node's hostnames and IPs. The osImage, kernelVersion, kubeletVersion,
 // containerRuntimeVersion, operatingSystem, and architecture fields report the
 // node's software stack, and unschedulable reports whether the node is
-// cordoned.
+// cordoned. The cloudProvider, cloudAccount, region, zone, instanceId,
+// instanceType, and nodePool fields identify the machine in its cloud.
 private k8s.node @defaults("name labels['kubernetes.io/arch'] labels['kubernetes.io/os'] ") @context("k8s.context") @root {
   // Mondoo ID for the Kubernetes object
   id string
@@ -457,6 +458,55 @@ private k8s.node @defaults("name labels['kubernetes.io/arch'] labels['kubernetes
   allocatable() dict
   // Cloud-provider node identifier (e.g., aws:///us-east-1a/i-0123456789abcdef0)
   providerID() string
+  // Cloud provider that runs the node
+  //
+  // Read from the scheme of providerID: aws, gcp, azure, oci, digitalocean,
+  // hetzner, linode, vsphere, openstack, kind, or k3s. Null when the node has
+  // no providerID or its scheme is not one of these.
+  cloudProvider() string
+  // Cloud account that owns the node's machine
+  //
+  // The GCP project or the Azure subscription ID, read from providerID. Null
+  // on other clouds, whose providerID does not carry the account.
+  cloudAccount() string
+  // Cloud region of the node
+  //
+  // Read from the topology.kubernetes.io/region label, or the deprecated
+  // failure-domain.beta.kubernetes.io/region label. Without either, derived
+  // from providerID: the AWS availability zone (us-east-1a gives us-east-1),
+  // the GCE zone (us-central1-a gives us-central1), or the region of a
+  // regional OpenStack providerID. Null when none of these is present.
+  region() string
+  // Cloud availability zone of the node
+  //
+  // Read from the topology.kubernetes.io/zone label, or the deprecated
+  // failure-domain.beta.kubernetes.io/zone label. Without either, read from
+  // the zone in an AWS or GCE providerID. Null when none of these is present.
+  zone() string
+  // Cloud identifier of the node's machine
+  //
+  // Read from providerID, in the form the cloud's own inventory uses: the EC2
+  // instance ID on AWS (`i-0123456789abcdef0`, null for Fargate nodes), the
+  // instance name on GCP, the ARM resource ID of the virtual machine or scale
+  // set instance on Azure, the instance OCID on OCI, the droplet, server, or
+  // Linode ID on DigitalOcean, Hetzner Cloud, and Linode, the VM UUID on
+  // vSphere, and the server ID on OpenStack. Joins a node to the cloud's VM
+  // inventory, for example
+  // `k8s.nodes.where(cloudProvider == "aws") { name instanceId }`.
+  instanceId() string
+  // Machine type of the node
+  //
+  // Read from the node.kubernetes.io/instance-type label, or the deprecated
+  // beta.kubernetes.io/instance-type label, for example m5.large or
+  // n2-standard-4. Null when neither label is set.
+  instanceType() string
+  // Node pool the node belongs to
+  //
+  // Read from the label of the managed node pool or autoscaler that created
+  // the node: eks.amazonaws.com/nodegroup, cloud.google.com/gke-nodepool,
+  // kubernetes.azure.com/agentpool, doks.digitalocean.com/node-pool, or
+  // karpenter.sh/nodepool. Null when none of these labels is set.
+  nodePool() string
   // Whether the node is marked as unschedulable (cordoned)
   unschedulable() bool
   // CIDR range assigned to pods on this node (legacy single-CIDR field)

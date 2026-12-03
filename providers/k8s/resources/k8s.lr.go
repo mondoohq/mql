@@ -1020,6 +1020,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.node.providerID": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNode).GetProviderID()).ToDataRes(types.String)
 	},
+	"k8s.node.cloudProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNode).GetCloudProvider()).ToDataRes(types.String)
+	},
+	"k8s.node.cloudAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNode).GetCloudAccount()).ToDataRes(types.String)
+	},
+	"k8s.node.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNode).GetRegion()).ToDataRes(types.String)
+	},
+	"k8s.node.zone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNode).GetZone()).ToDataRes(types.String)
+	},
+	"k8s.node.instanceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNode).GetInstanceId()).ToDataRes(types.String)
+	},
+	"k8s.node.instanceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNode).GetInstanceType()).ToDataRes(types.String)
+	},
+	"k8s.node.nodePool": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNode).GetNodePool()).ToDataRes(types.String)
+	},
 	"k8s.node.unschedulable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNode).GetUnschedulable()).ToDataRes(types.Bool)
 	},
@@ -7994,6 +8015,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.node.providerID": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sNode).ProviderID, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.node.cloudProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNode).CloudProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.node.cloudAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNode).CloudAccount, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.node.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNode).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.node.zone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNode).Zone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.node.instanceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNode).InstanceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.node.instanceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNode).InstanceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.node.nodePool": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNode).NodePool, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"k8s.node.unschedulable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -18845,6 +18894,13 @@ type mqlK8sNode struct {
 	Capacity                         plugin.TValue[any]
 	Allocatable                      plugin.TValue[any]
 	ProviderID                       plugin.TValue[string]
+	CloudProvider                    plugin.TValue[string]
+	CloudAccount                     plugin.TValue[string]
+	Region                           plugin.TValue[string]
+	Zone                             plugin.TValue[string]
+	InstanceId                       plugin.TValue[string]
+	InstanceType                     plugin.TValue[string]
+	NodePool                         plugin.TValue[string]
 	Unschedulable                    plugin.TValue[bool]
 	PodCIDR                          plugin.TValue[string]
 	PodCIDRs                         plugin.TValue[[]any]
@@ -19063,6 +19119,48 @@ func (c *mqlK8sNode) GetAllocatable() *plugin.TValue[any] {
 func (c *mqlK8sNode) GetProviderID() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ProviderID, func() (string, error) {
 		return c.providerID()
+	})
+}
+
+func (c *mqlK8sNode) GetCloudProvider() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CloudProvider, func() (string, error) {
+		return c.cloudProvider()
+	})
+}
+
+func (c *mqlK8sNode) GetCloudAccount() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CloudAccount, func() (string, error) {
+		return c.cloudAccount()
+	})
+}
+
+func (c *mqlK8sNode) GetRegion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Region, func() (string, error) {
+		return c.region()
+	})
+}
+
+func (c *mqlK8sNode) GetZone() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Zone, func() (string, error) {
+		return c.zone()
+	})
+}
+
+func (c *mqlK8sNode) GetInstanceId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.InstanceId, func() (string, error) {
+		return c.instanceId()
+	})
+}
+
+func (c *mqlK8sNode) GetInstanceType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.InstanceType, func() (string, error) {
+		return c.instanceType()
+	})
+}
+
+func (c *mqlK8sNode) GetNodePool() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NodePool, func() (string, error) {
+		return c.nodePool()
 	})
 }
 
