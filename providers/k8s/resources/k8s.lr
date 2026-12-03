@@ -3646,8 +3646,10 @@ private k8s.rbac.subject @defaults("kind name namespace isClusterAdmin") {
 // computed from the rules of the granted roles. The verb and resource arguments
 // select the action, group narrows it to an API group (empty for the core
 // group), namespace restricts the check to one namespace (empty considers every
-// namespace), and name targets a specific object. For example,
-// `k8s.rbac.whoCan(verb: "list", resource: "secrets").subjects` lists every
+// namespace), and name targets a specific object. A RoleBinding grants only
+// inside its namespace, so it counts for a cluster-scoped resource such as
+// nodes only when the resource is the binding's own namespace object. For
+// example, `k8s.rbac.whoCan(verb: "list", resource: "secrets").subjects` lists every
 // subject that can read Secrets across the cluster. The result reflects RBAC
 // grants only and does not account for the node or webhook authorizers; pair it
 // with k8s.accessReview for an authoritative per-subject decision from the API
