@@ -258,6 +258,18 @@ private k8s.namespace @defaults("name created") @root {
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Pods in this namespace
   pods() []k8s.pod
   // Deployments in this namespace
@@ -370,6 +382,18 @@ private k8s.node @defaults("name labels['kubernetes.io/arch'] labels['kubernetes
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes resource version
   resourceVersion string
   // Plural name of the resource
@@ -610,6 +634,18 @@ private k8s.pod @defaults("namespace name created") @context("k8s.context") @roo
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -918,6 +954,18 @@ private k8s.deployment @defaults("namespace name desiredReplicas readyReplicas c
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -1110,6 +1158,18 @@ private k8s.daemonset @defaults("namespace name desiredNumberScheduled numberRea
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -1292,6 +1352,18 @@ private k8s.statefulset @defaults("namespace name desiredReplicas readyReplicas 
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -1491,6 +1563,18 @@ private k8s.replicaset @defaults("namespace name desiredReplicas readyReplicas c
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -1672,6 +1756,18 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -1869,6 +1965,18 @@ private k8s.cronjob @defaults("namespace name schedule suspend created") @contex
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -2457,6 +2565,18 @@ private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -2520,6 +2640,18 @@ private k8s.configmap @defaults("namespace name created") @context("k8s.context"
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -2561,6 +2693,18 @@ private k8s.service @defaults("namespace name created") @context("k8s.context") 
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -2742,6 +2886,18 @@ private k8s.ingress @defaults("namespace name created") @context("k8s.context") 
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -2800,6 +2956,18 @@ private k8s.serviceaccount @defaults("namespace name created") @context("k8s.con
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -2878,6 +3046,18 @@ private k8s.rbac.clusterrole @defaults("name created") @context("k8s.context") {
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object type
@@ -2957,6 +3137,18 @@ private k8s.rbac.clusterrolebinding @defaults("name created") @context("k8s.cont
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object type
@@ -3011,6 +3203,18 @@ private k8s.rbac.role @defaults("name namespace") @context("k8s.context") {
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -3069,6 +3273,18 @@ private k8s.rbac.rolebinding @defaults("name namespace created") @context("k8s.c
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -3194,6 +3410,18 @@ private k8s.networkpolicy @defaults("namespace name created") @context("k8s.cont
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -3441,6 +3669,18 @@ private k8s.customresource @defaults("name namespace created") @context("k8s.con
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -3476,6 +3716,18 @@ private k8s.persistentvolume @defaults("name capacity['storage'] phase storageCl
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object type
@@ -3547,6 +3799,18 @@ private k8s.runtimeclass @defaults("name handler created") @context("k8s.context
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object type
@@ -3686,6 +3950,18 @@ private k8s.storageclass @defaults("name provisioner") @context("k8s.context") {
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object type
@@ -3730,6 +4006,18 @@ private k8s.priorityclass @defaults("name value") @context("k8s.context") {
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object type
@@ -3772,6 +4060,18 @@ private k8s.horizontalpodautoscaler @defaults("namespace name minReplicas maxRep
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -3863,6 +4163,18 @@ private k8s.resourcequota @defaults("namespace name created") @context("k8s.cont
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -3915,6 +4227,18 @@ private k8s.limitrange @defaults("namespace name created") @context("k8s.context
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -3962,6 +4286,18 @@ private k8s.persistentvolumeclaim @defaults("namespace name phase capacity['stor
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -4048,6 +4384,18 @@ private k8s.endpointslice @defaults("namespace name addressType") @context("k8s.
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -4169,6 +4517,18 @@ private k8s.admission.validatingwebhookconfiguration @defaults("name") @context(
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object type
@@ -4235,6 +4595,18 @@ private k8s.gatewayclass @defaults("name controllerName created") @context("k8s.
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object type
@@ -4286,6 +4658,18 @@ private k8s.gateway @defaults("namespace name gatewayClassName created") @contex
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -4364,6 +4748,18 @@ private k8s.httproute @defaults("namespace name created") @context("k8s.context"
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -4425,6 +4821,18 @@ private k8s.grpcroute @defaults("namespace name created") @context("k8s.context"
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -4479,6 +4887,18 @@ private k8s.tlsroute @defaults("namespace name created") {
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -4543,6 +4963,18 @@ private k8s.tcproute @defaults("namespace name created") {
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -4601,6 +5033,18 @@ private k8s.udproute @defaults("namespace name created") {
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -4658,6 +5102,18 @@ private k8s.referencegrant @defaults("namespace name created") @context("k8s.con
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -4709,6 +5165,18 @@ private k8s.admission.mutatingwebhookconfiguration @defaults("name") @context("k
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object type
@@ -4757,6 +5225,18 @@ private k8s.admission.validatingadmissionpolicy @defaults("name failurePolicy") 
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object type
@@ -4807,6 +5287,18 @@ private k8s.admission.validatingadmissionpolicybinding @defaults("name policyNam
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object type
@@ -4850,6 +5342,18 @@ private k8s.poddisruptionbudget @defaults("namespace name created") @context("k8
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -4916,6 +5420,18 @@ private k8s.lease @defaults("namespace name holderIdentity created") @context("k
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -4965,6 +5481,18 @@ private k8s.certificatesigningrequest @defaults("name signerName username create
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object type
@@ -5024,6 +5552,18 @@ private k8s.apiservice @defaults("name group version created") @context("k8s.con
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object type
@@ -5083,6 +5623,18 @@ private k8s.ingressclass @defaults("name controller created") @context("k8s.cont
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object type
@@ -5235,6 +5787,18 @@ private k8s.deviceclass @defaults("name created") {
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object type
@@ -5287,6 +5851,18 @@ private k8s.resourceslice @defaults("name driver nodeName deviceCount") {
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object type
@@ -5354,6 +5930,18 @@ private k8s.resourceclaim @defaults("namespace name allocated created") {
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
@@ -5427,6 +6015,18 @@ private k8s.resourceclaimtemplate @defaults("namespace name created") {
   ownerReferences() []k8s.ownerReference
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
+  // Finalizers that must be removed before the object is deleted
+  finalizers() []string
+  // Time at which deletion of the object was requested
+  //
+  // Null unless the object is being deleted. An object that keeps a deletion
+  // timestamp is held back by its finalizers.
+  deletionTimestamp() time
+  // Generation of the object's desired state
+  //
+  // Incremented by the API server on each change to the desired state. 0 for
+  // kinds that do not track generations and for manifests that do not set it.
+  generation() int
   // Kubernetes object name
   name string
   // Kubernetes object namespace
