@@ -137,12 +137,16 @@ func (k *mqlK8sJob) completions() (int64, error) {
 		return 0, err
 	}
 	if j.Spec.Completions == nil {
-		// nil means "one per parallelism value"; mirror that so audits don't
-		// see a misleading 0.
-		if j.Spec.Parallelism != nil {
-			return int64(*j.Spec.Parallelism), nil
+		// The API server defaults a job with neither completions nor
+		// parallelism to one completion, so a manifest without both reads as
+		// the stored job does.
+		if j.Spec.Parallelism == nil {
+			return 1, nil
 		}
-		return 1, nil
+		// A work-queue job: any one pod's success completes it, there is no
+		// completion count.
+		k.Completions.State = plugin.StateIsSet | plugin.StateIsNull
+		return 0, nil
 	}
 	return int64(*j.Spec.Completions), nil
 }
