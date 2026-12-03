@@ -233,12 +233,6 @@ type RepoIDRef struct {
 	ID string `json:"id"`
 }
 
-// ResourceGroup is the organization resource group a repository belongs to.
-type ResourceGroup struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-}
-
 // ModelDetail is the full model response from GET /api/models/{id}.
 // Config intentionally shadows the embedded Model field with an untyped map
 // because the detail API returns richer JSON that is passed through as-is.

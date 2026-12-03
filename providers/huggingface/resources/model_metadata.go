@@ -6,7 +6,6 @@ package resources
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -230,28 +229,6 @@ func (r *mqlHuggingfaceModel) usedStorage() (int64, error) {
 		return 0, nil
 	}
 	return *used, nil
-}
-
-// cardLicense reads the license from model card front matter. Cards declare
-// it as a string or as a list of identifiers; a list is joined with ", "
-// rather than printed as a Go slice.
-func cardLicense(cd map[string]any) string {
-	switch v := cd["license"].(type) {
-	case string:
-		return v
-	case []any:
-		parts := make([]string, 0, len(v))
-		for _, item := range v {
-			if s, ok := item.(string); ok && s != "" {
-				parts = append(parts, s)
-			}
-		}
-		return strings.Join(parts, ", ")
-	case nil:
-		return ""
-	default:
-		return fmt.Sprintf("%v", v)
-	}
 }
 
 func int64Map(m map[string]int64) map[string]any {
