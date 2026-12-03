@@ -32,6 +32,11 @@ type mqlAlicloudPolardbClusterInternal struct {
 	clusterWhitelist []any
 	projectWhitelist []any
 	whitelistErr     error
+
+	tdeLock    sync.Mutex
+	tdeFetched bool
+	tde        *polardb.DescribeDBClusterTDEResponseBody
+	tdeErr     error
 }
 
 func polardbStr(s *string) string {
@@ -328,24 +333,125 @@ func (r *mqlAlicloudPolardbCluster) sslEnabled() (bool, error) {
 	return false, nil
 }
 
-func (r *mqlAlicloudPolardbCluster) tdeEnabled() (bool, error) {
+// fetchTDE loads DescribeDBClusterTDE once per cluster, so the TDE status, key
+// and key settings share a single call.
+func (r *mqlAlicloudPolardbCluster) fetchTDE() (*polardb.DescribeDBClusterTDEResponseBody, error) {
+	r.tdeLock.Lock()
+	defer r.tdeLock.Unlock()
+	if r.tdeFetched {
+		return r.tde, r.tdeErr
+	}
+	r.tdeFetched = true
+
 	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
 	client, err := conn.PolarDBClient(r.region)
 	if err != nil {
-		return false, err
+		r.tdeErr = err
+		return nil, err
 	}
-
 	dbClusterId := r.dbClusterId
 	resp, err := client.DescribeDBClusterTDE(&polardb.DescribeDBClusterTDERequest{
 		DBClusterId: &dbClusterId,
 	})
 	if err != nil {
+		r.tdeErr = err
+		return nil, err
+	}
+	if resp != nil {
+		r.tde = resp.Body
+	}
+	return r.tde, nil
+}
+
+func (r *mqlAlicloudPolardbCluster) tdeEnabled() (bool, error) {
+	tde, err := r.fetchTDE()
+	if err != nil {
 		return false, err
 	}
-	if resp == nil || resp.Body == nil || resp.Body.TDEStatus == nil {
+	if tde == nil || tde.TDEStatus == nil {
 		return false, nil
 	}
-	return strings.EqualFold(*resp.Body.TDEStatus, "Enabled"), nil
+	return strings.EqualFold(*tde.TDEStatus, "Enabled"), nil
+}
+
+// polardbTDEKeyLocation returns the region and id of the KMS key protecting a
+// cluster. The key lives in TDERegion when the API reports one and in the
+// cluster's own region otherwise. The key id is empty when TDE is off or the
+// cluster reports no key.
+func polardbTDEKeyLocation(tde *polardb.DescribeDBClusterTDEResponseBody, clusterRegion string) (string, string) {
+	if tde == nil || !strings.EqualFold(strings.TrimSpace(tea.StringValue(tde.TDEStatus)), "Enabled") {
+		return "", ""
+	}
+	keyID := strings.TrimSpace(tea.StringValue(tde.EncryptionKey))
+	if keyID == "" {
+		return "", ""
+	}
+	region := strings.TrimSpace(tea.StringValue(tde.TDERegion))
+	if region == "" {
+		region = clusterRegion
+	}
+	return region, keyID
+}
+
+func (r *mqlAlicloudPolardbCluster) tdeEncryptionKey() (*mqlAlicloudKmsKey, error) {
+	tde, err := r.fetchTDE()
+	if err != nil {
+		return nil, err
+	}
+	region, keyID := polardbTDEKeyLocation(tde, r.region)
+	if keyID == "" {
+		r.TdeEncryptionKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return resolveKmsKey(r.MqlRuntime, region, keyID)
+}
+
+// polardbOnOff decodes the TDE settings, which the API spells Enabled/Disabled
+// (AutomaticRotation) or ON/OFF (EncryptNewTables). A nil, empty, or
+// unrecognised value is nil: each setting is returned for some engines only.
+func polardbOnOff(v *string) *bool {
+	if v == nil {
+		return nil
+	}
+	switch strings.ToLower(strings.TrimSpace(*v)) {
+	case "enabled", "on":
+		return new(true)
+	case "disabled", "off":
+		return new(false)
+	}
+	return nil
+}
+
+func (r *mqlAlicloudPolardbCluster) tdeAutomaticRotation() (bool, error) {
+	tde, err := r.fetchTDE()
+	if err != nil {
+		return false, err
+	}
+	var v *bool
+	if tde != nil {
+		v = polardbOnOff(tde.AutomaticRotation)
+	}
+	if v == nil {
+		r.TdeAutomaticRotation.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *v, nil
+}
+
+func (r *mqlAlicloudPolardbCluster) tdeEncryptNewTables() (bool, error) {
+	tde, err := r.fetchTDE()
+	if err != nil {
+		return false, err
+	}
+	var v *bool
+	if tde != nil {
+		v = polardbOnOff(tde.EncryptNewTables)
+	}
+	if v == nil {
+		r.TdeEncryptNewTables.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *v, nil
 }
 
 func (r *mqlAlicloudPolardbCluster) accessWhitelist() ([]any, error) {

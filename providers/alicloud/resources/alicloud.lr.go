@@ -1788,6 +1788,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.ecs.instance.metadataHopLimit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudEcsInstance).GetMetadataHopLimit()).ToDataRes(types.Int)
 	},
+	"alicloud.ecs.instance.secureBootEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudEcsInstance).GetSecureBootEnabled()).ToDataRes(types.Bool)
+	},
 	"alicloud.ecs.instance.userData": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudEcsInstance).GetUserData()).ToDataRes(types.String)
 	},
@@ -3831,6 +3834,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"alicloud.rds.instance.sslExpireTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRdsInstance).GetSslExpireTime()).ToDataRes(types.Time)
 	},
+	"alicloud.rds.instance.tlsVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetTlsVersion()).ToDataRes(types.String)
+	},
+	"alicloud.rds.instance.forceEncryption": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetForceEncryption()).ToDataRes(types.Bool)
+	},
+	"alicloud.rds.instance.caType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetCaType()).ToDataRes(types.String)
+	},
+	"alicloud.rds.instance.clientCaEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetClientCaEnabled()).ToDataRes(types.Bool)
+	},
+	"alicloud.rds.instance.sslRequiresUpdate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRdsInstance).GetSslRequiresUpdate()).ToDataRes(types.Bool)
+	},
 	"alicloud.rds.instance.tdeEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRdsInstance).GetTdeEnabled()).ToDataRes(types.Bool)
 	},
@@ -4085,6 +4103,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.redis.instance.sslEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRedisInstance).GetSslEnabled()).ToDataRes(types.Bool)
+	},
+	"alicloud.redis.instance.sslExpireTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudRedisInstance).GetSslExpireTime()).ToDataRes(types.Time)
 	},
 	"alicloud.redis.instance.tdeEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudRedisInstance).GetTdeEnabled()).ToDataRes(types.Bool)
@@ -4406,6 +4427,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.polardb.cluster.tdeEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudPolardbCluster).GetTdeEnabled()).ToDataRes(types.Bool)
+	},
+	"alicloud.polardb.cluster.tdeEncryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbCluster).GetTdeEncryptionKey()).ToDataRes(types.Resource("alicloud.kms.key"))
+	},
+	"alicloud.polardb.cluster.tdeAutomaticRotation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbCluster).GetTdeAutomaticRotation()).ToDataRes(types.Bool)
+	},
+	"alicloud.polardb.cluster.tdeEncryptNewTables": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudPolardbCluster).GetTdeEncryptNewTables()).ToDataRes(types.Bool)
 	},
 	"alicloud.polardb.cluster.accessWhitelist": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudPolardbCluster).GetAccessWhitelist()).ToDataRes(types.Array(types.String))
@@ -6839,6 +6869,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"alicloud.waf.domain.certExpireTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudWafDomain).GetCertExpireTime()).ToDataRes(types.Time)
+	},
+	"alicloud.waf.domain.cipherSuite": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudWafDomain).GetCipherSuite()).ToDataRes(types.Int)
+	},
+	"alicloud.waf.domain.customCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAlicloudWafDomain).GetCustomCiphers()).ToDataRes(types.Array(types.String))
 	},
 	"alicloud.waf.defenseTemplate.regionId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAlicloudWafDefenseTemplate).GetRegionId()).ToDataRes(types.String)
@@ -10668,6 +10704,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudEcsInstance).MetadataHopLimit, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"alicloud.ecs.instance.secureBootEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudEcsInstance).SecureBootEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"alicloud.ecs.instance.userData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudEcsInstance).UserData, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -13548,6 +13588,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAlicloudRdsInstance).SslExpireTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"alicloud.rds.instance.tlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).TlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.forceEncryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).ForceEncryption, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.caType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).CaType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.clientCaEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).ClientCaEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.rds.instance.sslRequiresUpdate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRdsInstance).SslRequiresUpdate, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"alicloud.rds.instance.tdeEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudRdsInstance).TdeEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -13898,6 +13958,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.redis.instance.sslEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudRedisInstance).SslEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.redis.instance.sslExpireTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudRedisInstance).SslExpireTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"alicloud.redis.instance.tdeEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -14350,6 +14414,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.polardb.cluster.tdeEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudPolardbCluster).TdeEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.cluster.tdeEncryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbCluster).TdeEncryptionKey, ok = plugin.RawToTValue[*mqlAlicloudKmsKey](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.cluster.tdeAutomaticRotation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbCluster).TdeAutomaticRotation, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"alicloud.polardb.cluster.tdeEncryptNewTables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudPolardbCluster).TdeEncryptNewTables, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"alicloud.polardb.cluster.accessWhitelist": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -17826,6 +17902,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"alicloud.waf.domain.certExpireTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAlicloudWafDomain).CertExpireTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"alicloud.waf.domain.cipherSuite": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudWafDomain).CipherSuite, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"alicloud.waf.domain.customCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAlicloudWafDomain).CustomCiphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"alicloud.waf.defenseTemplate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -23999,6 +24083,7 @@ type mqlAlicloudEcsInstance struct {
 	MetadataEndpointEnabled plugin.TValue[bool]
 	MetadataHttpTokens      plugin.TValue[string]
 	MetadataHopLimit        plugin.TValue[int64]
+	SecureBootEnabled       plugin.TValue[bool]
 	UserData                plugin.TValue[string]
 }
 
@@ -24345,6 +24430,10 @@ func (c *mqlAlicloudEcsInstance) GetMetadataHttpTokens() *plugin.TValue[string] 
 
 func (c *mqlAlicloudEcsInstance) GetMetadataHopLimit() *plugin.TValue[int64] {
 	return &c.MetadataHopLimit
+}
+
+func (c *mqlAlicloudEcsInstance) GetSecureBootEnabled() *plugin.TValue[bool] {
+	return &c.SecureBootEnabled
 }
 
 func (c *mqlAlicloudEcsInstance) GetUserData() *plugin.TValue[string] {
@@ -30502,6 +30591,11 @@ type mqlAlicloudRdsInstance struct {
 	Tags                         plugin.TValue[map[string]any]
 	SslEnabled                   plugin.TValue[bool]
 	SslExpireTime                plugin.TValue[*time.Time]
+	TlsVersion                   plugin.TValue[string]
+	ForceEncryption              plugin.TValue[bool]
+	CaType                       plugin.TValue[string]
+	ClientCaEnabled              plugin.TValue[bool]
+	SslRequiresUpdate            plugin.TValue[bool]
 	TdeEnabled                   plugin.TValue[bool]
 	TdeMode                      plugin.TValue[string]
 	TdeEncryptionKey             plugin.TValue[*mqlAlicloudKmsKey]
@@ -30787,6 +30881,36 @@ func (c *mqlAlicloudRdsInstance) GetSslEnabled() *plugin.TValue[bool] {
 func (c *mqlAlicloudRdsInstance) GetSslExpireTime() *plugin.TValue[*time.Time] {
 	return plugin.GetOrCompute[*time.Time](&c.SslExpireTime, func() (*time.Time, error) {
 		return c.sslExpireTime()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetTlsVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TlsVersion, func() (string, error) {
+		return c.tlsVersion()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetForceEncryption() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ForceEncryption, func() (bool, error) {
+		return c.forceEncryption()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetCaType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CaType, func() (string, error) {
+		return c.caType()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetClientCaEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ClientCaEnabled, func() (bool, error) {
+		return c.clientCaEnabled()
+	})
+}
+
+func (c *mqlAlicloudRdsInstance) GetSslRequiresUpdate() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SslRequiresUpdate, func() (bool, error) {
+		return c.sslRequiresUpdate()
 	})
 }
 
@@ -31307,6 +31431,7 @@ type mqlAlicloudRedisInstance struct {
 	EndTime                     plugin.TValue[*time.Time]
 	Tags                        plugin.TValue[map[string]any]
 	SslEnabled                  plugin.TValue[bool]
+	SslExpireTime               plugin.TValue[*time.Time]
 	TdeEnabled                  plugin.TValue[bool]
 	SecurityIPList              plugin.TValue[[]any]
 	WhitelistAllowsAllAddresses plugin.TValue[bool]
@@ -31508,6 +31633,12 @@ func (c *mqlAlicloudRedisInstance) GetTags() *plugin.TValue[map[string]any] {
 func (c *mqlAlicloudRedisInstance) GetSslEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.SslEnabled, func() (bool, error) {
 		return c.sslEnabled()
+	})
+}
+
+func (c *mqlAlicloudRedisInstance) GetSslExpireTime() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.SslExpireTime, func() (*time.Time, error) {
+		return c.sslExpireTime()
 	})
 }
 
@@ -32288,6 +32419,9 @@ type mqlAlicloudPolardbCluster struct {
 	DbNodes                     plugin.TValue[[]any]
 	SslEnabled                  plugin.TValue[bool]
 	TdeEnabled                  plugin.TValue[bool]
+	TdeEncryptionKey            plugin.TValue[*mqlAlicloudKmsKey]
+	TdeAutomaticRotation        plugin.TValue[bool]
+	TdeEncryptNewTables         plugin.TValue[bool]
 	AccessWhitelist             plugin.TValue[[]any]
 	ProjectAccessWhitelist      plugin.TValue[[]any]
 	WhitelistAllowsAllAddresses plugin.TValue[bool]
@@ -32527,6 +32661,34 @@ func (c *mqlAlicloudPolardbCluster) GetSslEnabled() *plugin.TValue[bool] {
 func (c *mqlAlicloudPolardbCluster) GetTdeEnabled() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.TdeEnabled, func() (bool, error) {
 		return c.tdeEnabled()
+	})
+}
+
+func (c *mqlAlicloudPolardbCluster) GetTdeEncryptionKey() *plugin.TValue[*mqlAlicloudKmsKey] {
+	return plugin.GetOrCompute[*mqlAlicloudKmsKey](&c.TdeEncryptionKey, func() (*mqlAlicloudKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("alicloud.polardb.cluster", c.__id, "tdeEncryptionKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAlicloudKmsKey), nil
+			}
+		}
+
+		return c.tdeEncryptionKey()
+	})
+}
+
+func (c *mqlAlicloudPolardbCluster) GetTdeAutomaticRotation() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.TdeAutomaticRotation, func() (bool, error) {
+		return c.tdeAutomaticRotation()
+	})
+}
+
+func (c *mqlAlicloudPolardbCluster) GetTdeEncryptNewTables() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.TdeEncryptNewTables, func() (bool, error) {
+		return c.tdeEncryptNewTables()
 	})
 }
 
@@ -40765,6 +40927,8 @@ type mqlAlicloudWafDomain struct {
 	TlsVersion     plugin.TValue[string]
 	Tls13Enabled   plugin.TValue[bool]
 	CertExpireTime plugin.TValue[*time.Time]
+	CipherSuite    plugin.TValue[int64]
+	CustomCiphers  plugin.TValue[[]any]
 }
 
 // createAlicloudWafDomain creates a new instance of this resource
@@ -40857,6 +41021,18 @@ func (c *mqlAlicloudWafDomain) GetTls13Enabled() *plugin.TValue[bool] {
 func (c *mqlAlicloudWafDomain) GetCertExpireTime() *plugin.TValue[*time.Time] {
 	return plugin.GetOrCompute[*time.Time](&c.CertExpireTime, func() (*time.Time, error) {
 		return c.certExpireTime()
+	})
+}
+
+func (c *mqlAlicloudWafDomain) GetCipherSuite() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.CipherSuite, func() (int64, error) {
+		return c.cipherSuite()
+	})
+}
+
+func (c *mqlAlicloudWafDomain) GetCustomCiphers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CustomCiphers, func() ([]any, error) {
+		return c.customCiphers()
 	})
 }
 

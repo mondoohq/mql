@@ -6,6 +6,7 @@ package resources
 import (
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	rkvclient "github.com/alibabacloud-go/r-kvstore-20150101/v8/client"
@@ -60,6 +61,11 @@ type mqlAlicloudRedisInstanceInternal struct {
 	cacheRegion    string
 	cacheVpcID     string
 	cacheVswitchID string
+
+	sslLock    sync.Mutex
+	sslFetched bool
+	ssl        *rkvclient.DescribeInstanceSSLResponseBody
+	sslErr     error
 }
 
 func (r *mqlAlicloudRedis) instances() ([]any, error) {
@@ -248,21 +254,58 @@ func (r *mqlAlicloudRedisInstance) redisClient() (*rkvclient.Client, string, err
 	return client, r.InstanceId.Data, nil
 }
 
-func (r *mqlAlicloudRedisInstance) sslEnabled() (bool, error) {
+// fetchSSL loads DescribeInstanceSSL once per instance, so the TLS status and
+// the certificate expiry share a single call.
+func (r *mqlAlicloudRedisInstance) fetchSSL() (*rkvclient.DescribeInstanceSSLResponseBody, error) {
+	r.sslLock.Lock()
+	defer r.sslLock.Unlock()
+	if r.sslFetched {
+		return r.ssl, r.sslErr
+	}
+	r.sslFetched = true
+
 	client, id, err := r.redisClient()
 	if err != nil {
-		return false, err
+		r.sslErr = err
+		return nil, err
 	}
 	resp, err := client.DescribeInstanceSSL(&rkvclient.DescribeInstanceSSLRequest{
 		InstanceId: new(id),
 	})
 	if err != nil {
+		r.sslErr = err
+		return nil, err
+	}
+	if resp != nil {
+		r.ssl = resp.Body
+	}
+	return r.ssl, nil
+}
+
+func (r *mqlAlicloudRedisInstance) sslEnabled() (bool, error) {
+	ssl, err := r.fetchSSL()
+	if err != nil {
 		return false, err
 	}
-	if resp == nil || resp.Body == nil || resp.Body.SSLEnabled == nil {
+	if ssl == nil || ssl.SSLEnabled == nil {
 		return false, nil
 	}
-	return tea.StringValue(resp.Body.SSLEnabled) == "Enable", nil
+	return tea.StringValue(ssl.SSLEnabled) == "Enable", nil
+}
+
+func (r *mqlAlicloudRedisInstance) sslExpireTime() (*time.Time, error) {
+	ssl, err := r.fetchSSL()
+	if err != nil {
+		return nil, err
+	}
+	var t *time.Time
+	if ssl != nil {
+		t = redisParseTime(ssl.SSLExpiredTime)
+	}
+	if t == nil {
+		r.SslExpireTime.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return t, nil
 }
 
 func (r *mqlAlicloudRedisInstance) tdeEnabled() (bool, error) {
