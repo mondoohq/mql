@@ -332,19 +332,26 @@ func (k *mqlK8sReplicationcontroller) hasResourceRequests() (bool, error) {
 	return boolFromSpec(spec, err, specHasResourceRequests)
 }
 
+// podSecurityTemplate returns the pod template's annotations and spec; both
+// are nil when the controller has no template.
+func (k *mqlK8sReplicationcontroller) podSecurityTemplate() (map[string]string, *corev1.PodSpec, error) {
+	if k.obj.Spec.Template == nil {
+		return nil, nil, nil
+	}
+	spec, err := resources.GetPodSpec(k.obj)
+	return k.obj.Spec.Template.Annotations, spec, err
+}
+
 func (k *mqlK8sReplicationcontroller) podSecurityStandard() (string, error) {
-	spec, err := k.securitySpec()
-	return stringFromSpec(spec, err, specPodSecurityStandard)
+	return podSecurityStandardOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sReplicationcontroller) meetsPodSecurityBaseline() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityBaseline)
+	return meetsPodSecurityBaselineOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sReplicationcontroller) meetsPodSecurityRestricted() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityRestricted)
+	return meetsPodSecurityRestrictedOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sReplicationcontroller) usesSecretsAsEnv() (bool, error) {
