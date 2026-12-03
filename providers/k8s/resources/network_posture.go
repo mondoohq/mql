@@ -1692,15 +1692,25 @@ func adminNetworkPolicyCoverageArgs(u *unstructured.Unstructured) map[string]*ll
 	egressCovered := len(egressRules) > 0
 	defaultDenyIngress := adminNetworkPolicyHasCatchAllDenyAction(ingressRules, "from")
 	defaultDenyEgress := adminNetworkPolicyHasCatchAllDenyAction(egressRules, "to")
+	// Only an AdminNetworkPolicy Allow is final. A BaselineAdminNetworkPolicy
+	// is evaluated after NetworkPolicy, so its allows never override a
+	// NetworkPolicy default deny.
+	isBaseline := u.GetKind() == "BaselineAdminNetworkPolicy"
 	gaps := []string{}
 	if !ingressCovered {
 		gaps = append(gaps, "admin network policy ingress was not observed")
 	} else if !defaultDenyIngress {
+		if !isBaseline && adminNetworkPolicyHasCatchAllAllowAction(ingressRules, "from") {
+			gaps = append(gaps, "admin network policy ingress allows all traffic")
+		}
 		gaps = append(gaps, "admin network policy ingress does not define catch-all deny traffic")
 	}
 	if !egressCovered {
 		gaps = append(gaps, "admin network policy egress was not observed")
 	} else if !defaultDenyEgress {
+		if !isBaseline && adminNetworkPolicyHasCatchAllAllowAction(egressRules, "to") {
+			gaps = append(gaps, "admin network policy egress allows all traffic")
+		}
 		gaps = append(gaps, "admin network policy egress does not define catch-all deny traffic")
 	}
 
@@ -1746,6 +1756,47 @@ func adminNetworkPolicyHasCatchAllDenyAction(rules []any, peerField string) bool
 			strings.EqualFold(action, "Pass"):
 			if adminNetworkPolicyRuleHasCatchAllPeers(rule, peerField, false) {
 				return false
+			}
+		}
+	}
+	return false
+}
+
+// adminNetworkPolicyHasCatchAllAllowAction reports whether an AdminNetworkPolicy
+// Allow rule without ports and with peers that select every peer is reached
+// before a Deny or Pass decides the same traffic. Such an Allow is final and
+// overrides a NetworkPolicy default deny. A narrow Allow admits only its
+// peers, and a catch-all Pass hands the traffic to NetworkPolicy, so neither
+// opens the direction. A Deny or Pass that covers only the cluster's pods
+// (an empty namespaces selector) still lets a later Allow of every address
+// through.
+func adminNetworkPolicyHasCatchAllAllowAction(rules []any, peerField string) bool {
+	clusterDecided := false
+	for _, item := range rules {
+		rule, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if len(nestedSlice(rule, "ports")) > 0 {
+			continue
+		}
+		action := stringValue(rule["action"])
+		switch {
+		case strings.EqualFold(action, "Allow"):
+			if clusterDecided {
+				if adminNetworkPolicyRuleHasCatchAllPeers(rule, peerField, true) {
+					return true
+				}
+			} else if adminNetworkPolicyRuleHasCatchAllPeers(rule, peerField, false) {
+				return true
+			}
+		case strings.EqualFold(action, "Deny"),
+			strings.EqualFold(action, "Pass"):
+			if adminNetworkPolicyRuleHasCatchAllPeers(rule, peerField, true) {
+				return false
+			}
+			if adminNetworkPolicyRuleHasCatchAllPeers(rule, peerField, false) {
+				clusterDecided = true
 			}
 		}
 	}
@@ -2683,8 +2734,10 @@ func selectorHasLabelSelectorFields(selector map[string]any) bool {
 func coverageGapMarksDirectionUnsafe(policy map[string]*llx.RawData, scope, direction string) bool {
 	sources := []string{scope}
 	if scope == "primary" {
-		// Calico and Cilium policies apply to the primary interface.
-		sources = append(sources, "calico", "cilium")
+		// Calico, Cilium and AdminNetworkPolicy apply to the primary
+		// interface. A missing catch-all deny in an AdminNetworkPolicy does
+		// not open a direction: only a catch-all Allow overrides NetworkPolicy.
+		sources = append(sources, "calico", "cilium", "admin network policy")
 	}
 	for _, item := range rawStringArrayData(policy, "coverageGaps") {
 		gap := strings.ToLower(item)
@@ -2692,9 +2745,6 @@ func coverageGapMarksDirectionUnsafe(policy map[string]*llx.RawData, scope, dire
 			if strings.Contains(gap, source+" "+direction+" allows all traffic") {
 				return true
 			}
-		}
-		if strings.Contains(gap, direction+" does not define catch-all deny traffic") {
-			return true
 		}
 	}
 	return false
