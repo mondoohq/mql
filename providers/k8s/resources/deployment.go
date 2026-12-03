@@ -266,3 +266,30 @@ func (k *mqlK8sDeployment) ownerReferences() ([]any, error) {
 func (k *mqlK8sDeployment) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
 }
+
+func deploymentObject(item any) metav1.Object {
+	r, ok := item.(*mqlK8sDeployment)
+	if !ok {
+		return nil
+	}
+	d, err := r.getDeployment()
+	if err != nil {
+		return nil
+	}
+	return d
+}
+
+// replicaSets returns the ReplicaSets the Deployment controls, current and
+// old revisions alike.
+func (k *mqlK8sDeployment) replicaSets() ([]any, error) {
+	d, err := k.getDeployment()
+	if err != nil {
+		return nil, err
+	}
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return controlledObjects(root, "replicasets by controller", func() *plugin.TValue[[]any] { return root.GetReplicasets() },
+		replicaSetObject, deploymentOwner, d)
+}

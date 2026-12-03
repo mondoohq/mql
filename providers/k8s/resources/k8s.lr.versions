@@ -504,6 +504,7 @@ k8s.deployment.podSpec 9.0.0
 k8s.deployment.pods 13.0.16
 k8s.deployment.progressDeadlineSeconds 13.0.16
 k8s.deployment.readyReplicas 13.0.16
+k8s.deployment.replicaSets 14.4.2
 k8s.deployment.replicas 13.0.16
 k8s.deployment.resourceVersion 9.0.0
 k8s.deployment.revisionHistoryLimit 13.0.16
@@ -1568,6 +1569,7 @@ k8s.replicaset.containers 9.0.0
 k8s.replicaset.context 13.6.1
 k8s.replicaset.created 9.0.0
 k8s.replicaset.deletionTimestamp 14.4.2
+k8s.replicaset.deployment 14.4.2
 k8s.replicaset.desiredReplicas 13.0.16
 k8s.replicaset.dropsAllCapabilities 13.2.2
 k8s.replicaset.exposures 13.8.6

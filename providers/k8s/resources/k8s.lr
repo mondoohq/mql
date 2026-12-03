@@ -1036,6 +1036,12 @@ private k8s.deployment @defaults("namespace name desiredReplicas readyReplicas c
   // explaining the current state, and the lastUpdateTime and lastTransitionTime
   // timestamps.
   conditions() []dict
+  // ReplicaSets the Deployment controls
+  //
+  // One ReplicaSet per retained revision of the pod template, current and old
+  // alike, matched by the ReplicaSet's controller owner reference. The number
+  // of old revisions kept is bounded by revisionHistoryLimit.
+  replicaSets() []k8s.replicaset
 }
 
 // Kubernetes DaemonSet
@@ -1635,6 +1641,11 @@ private k8s.replicaset @defaults("namespace name desiredReplicas readyReplicas c
   // Each entry has type (currently only ReplicaFailure), status ("True",
   // "False", or "Unknown"), lastTransitionTime, reason, and message.
   conditions() []dict
+  // Deployment that controls this ReplicaSet
+  //
+  // Resolved from the ReplicaSet's controller owner reference. Null for a
+  // ReplicaSet created on its own or whose Deployment is gone.
+  deployment() k8s.deployment
 }
 
 // Kubernetes Job
