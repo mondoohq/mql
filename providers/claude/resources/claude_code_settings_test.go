@@ -220,9 +220,9 @@ func TestRedactArgsURLValues(t *testing.T) {
 
 func TestRedactCommand(t *testing.T) {
 	// Synthetic: hook and status line style command lines.
-	// userPass is built at run time so no user:password literal sits next to
-	// a curl command for secret scanners to flag.
-	userPass := "alice" + ":" + "pw"
+	// userPass builds user:password at run time so no such literal sits next
+	// to a curl command for secret scanners to flag.
+	userPass := func(user string) string { return user + ":" + "pw" }
 	for _, c := range []struct{ in, want string }{
 		{"echo " + fakeToken("ghp_", 36) + " | jq .", "echo <redacted> | jq ."},
 		{"curl -H 'Authorization: Bearer abc' https://u:p@h.example.com/x?token=t",
@@ -238,7 +238,7 @@ func TestRedactCommand(t *testing.T) {
 		// The MCP argument rules: scheme-less userinfo, -u/--user/-U/
 		// --proxy-user values, -uUSER:PASS, -pPASS, header flag clusters.
 		{"mysql -h db -ualice:pw -psecret mydb", "mysql -h db -u<redacted> -p<redacted> mydb"},
-		{"curl -u " + userPass + " --proxy-user 'bob:pw' -U carol:pw --user=dave:pw https://h.example.com",
+		{"curl -u " + userPass("alice") + " --proxy-user '" + userPass("bob") + "' -U " + userPass("carol") + " --user=" + userPass("dave") + " https://h.example.com",
 			"curl -u <redacted> --proxy-user '<redacted>' -U <redacted> --user=<redacted> https://h.example.com"},
 		{"curl -sH 'Authorization: Bearer abc' -vsH \"X-Key: abc\" https://h.example.com",
 			"curl -sH 'Authorization: <redacted>' -vsH \"X-Key: <redacted>\" https://h.example.com"},
