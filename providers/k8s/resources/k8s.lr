@@ -514,6 +514,26 @@ private k8s.node @defaults("name labels['kubernetes.io/arch'] labels['kubernetes
   // privileged or host-namespace workloads, for example
   // `k8s.nodes { name pods.where(runsPrivileged) { namespace name } }`.
   pods() []k8s.pod
+  // PersistentVolumes attached to or in use on the node
+  //
+  // CSI volumes listed in volumesAttached or volumesInUse, matched to the
+  // PersistentVolume whose csiDriver and csiVolumeHandle they name. Entries
+  // for in-tree volume plugins and for volumes with no matching
+  // PersistentVolume (an inline CSI volume, or a volume deleted while still
+  // attached) are left out; volumesAttached keeps the raw list. For example
+  // `k8s.nodes { name persistentVolumes { name claimName } }`.
+  persistentVolumes() []k8s.persistentvolume
+  // ResourceSlices that publish devices of this node
+  //
+  // Slices whose nodeName names this node. Slices that cover every node or
+  // select nodes by label are in no node's list.
+  resourceSlices() []k8s.resourceslice
+  // Heartbeat Lease the kubelet renews for this node
+  //
+  // The Lease in the kube-node-lease namespace named after the node. Its
+  // renewTime shows when the kubelet last reported in. Null when the node has
+  // no Lease, or when the asset does not cover the kube-node-lease namespace.
+  lease() k8s.lease
 }
 
 // Kubernetes node taint

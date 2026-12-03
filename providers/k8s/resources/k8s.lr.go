@@ -1068,6 +1068,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.node.pods": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNode).GetPods()).ToDataRes(types.Array(types.Resource("k8s.pod")))
 	},
+	"k8s.node.persistentVolumes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNode).GetPersistentVolumes()).ToDataRes(types.Array(types.Resource("k8s.persistentvolume")))
+	},
+	"k8s.node.resourceSlices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNode).GetResourceSlices()).ToDataRes(types.Array(types.Resource("k8s.resourceslice")))
+	},
+	"k8s.node.lease": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNode).GetLease()).ToDataRes(types.Resource("k8s.lease"))
+	},
 	"k8s.node.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNode).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
@@ -7998,6 +8007,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.node.pods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sNode).Pods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.node.persistentVolumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNode).PersistentVolumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.node.resourceSlices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNode).ResourceSlices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.node.lease": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNode).Lease, ok = plugin.RawToTValue[*mqlK8sLease](v.Value, v.Error)
 		return
 	},
 	"k8s.node.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -18721,6 +18742,9 @@ type mqlK8sNode struct {
 	SupportsUserNamespaces           plugin.TValue[bool]
 	SupportsSupplementalGroupsPolicy plugin.TValue[bool]
 	Pods                             plugin.TValue[[]any]
+	PersistentVolumes                plugin.TValue[[]any]
+	ResourceSlices                   plugin.TValue[[]any]
+	Lease                            plugin.TValue[*mqlK8sLease]
 	Context                          plugin.TValue[*mqlK8sContext]
 }
 
@@ -19026,6 +19050,54 @@ func (c *mqlK8sNode) GetPods() *plugin.TValue[[]any] {
 		}
 
 		return c.pods()
+	})
+}
+
+func (c *mqlK8sNode) GetPersistentVolumes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PersistentVolumes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.node", c.__id, "persistentVolumes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.persistentVolumes()
+	})
+}
+
+func (c *mqlK8sNode) GetResourceSlices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ResourceSlices, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.node", c.__id, "resourceSlices")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.resourceSlices()
+	})
+}
+
+func (c *mqlK8sNode) GetLease() *plugin.TValue[*mqlK8sLease] {
+	return plugin.GetOrCompute[*mqlK8sLease](&c.Lease, func() (*mqlK8sLease, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.node", c.__id, "lease")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sLease), nil
+			}
+		}
+
+		return c.lease()
 	})
 }
 
