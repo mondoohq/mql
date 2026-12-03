@@ -271,11 +271,27 @@ func specRestrictedCapabilities(spec *corev1.PodSpec) bool {
 
 func specMeetsPodSecurityRestricted(spec *corev1.PodSpec) bool {
 	return specMeetsPodSecurityBaseline(spec) &&
-		specHasSeccompProfile(spec) &&
 		specRestrictedVolumeTypes(spec) &&
-		!specAllowsPrivilegeEscalation(spec) &&
 		specRestrictedRunAsNonRoot(spec) &&
 		specRestrictedRunAsUser(spec) &&
+		specRestrictedLinuxControls(spec)
+}
+
+// specIsWindows reports whether the pod declares spec.os.name: windows.
+func specIsWindows(spec *corev1.PodSpec) bool {
+	return spec != nil && spec.OS != nil && spec.OS.Name == corev1.Windows
+}
+
+// specRestrictedLinuxControls evaluates the restricted controls that apply only
+// to Linux: seccomp, allowPrivilegeEscalation and capabilities. Since
+// Kubernetes 1.25 the upstream checks pass a pod that sets spec.os.name to
+// windows, where these fields do not exist.
+func specRestrictedLinuxControls(spec *corev1.PodSpec) bool {
+	if specIsWindows(spec) {
+		return true
+	}
+	return specHasSeccompProfile(spec) &&
+		!specAllowsPrivilegeEscalation(spec) &&
 		specRestrictedCapabilities(spec)
 }
 
