@@ -158,7 +158,13 @@ func routesByGateway(cluster *mqlK8s, kind string) (map[string][]any, error) {
 		ctx := clusterGatewayAttachmentContext(cluster)
 		idx := map[string][]any{}
 		for _, r := range routes {
-			candidates := routeRefs{namespace: r.route.namespace, parents: r.route.parentRefs}.gatewayKeys()
+			refs := routeRefs{namespace: r.route.namespace, parents: r.route.parentRefs}
+			candidates, err := refs.gatewayKeys(func(namespace, name string) (string, bool, error) {
+				return clusterListenerSetGateway(cluster, ctx, namespace, name)
+			})
+			if err != nil {
+				return nil, err
+			}
 			for _, key := range candidates {
 				gw, ok := byName[key]
 				if !ok {
