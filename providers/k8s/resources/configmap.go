@@ -45,7 +45,7 @@ func (k *mqlK8s) configmaps() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"data":            llx.MapData(convert.MapToInterfaceMap(cm.Data), types.String),
 		})
 		if err != nil {

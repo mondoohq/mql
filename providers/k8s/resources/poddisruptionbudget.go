@@ -65,7 +65,7 @@ func (k *mqlK8s) podDisruptionBudgets() ([]any, error) {
 			"name":                       llx.StringData(obj.GetName()),
 			"namespace":                  llx.StringData(obj.GetNamespace()),
 			"kind":                       llx.StringData(objT.GetKind()),
-			"created":                    llx.TimeData(ts.Time),
+			"created":                    creationTimestampData(ts),
 			"minAvailable":               llx.DictData(minAvailable),
 			"maxUnavailable":             llx.DictData(maxUnavailable),
 			"selector":                   llx.DictData(selector),

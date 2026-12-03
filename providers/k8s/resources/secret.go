@@ -39,7 +39,7 @@ func (k *mqlK8s) secrets() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"type":            llx.StringData(string(s.Type)),
 		})
 		if err != nil {

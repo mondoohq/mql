@@ -40,7 +40,7 @@ func (k *mqlK8s) priorityClasses() ([]any, error) {
 			"resourceVersion":  llx.StringData(obj.GetResourceVersion()),
 			"name":             llx.StringData(obj.GetName()),
 			"kind":             llx.StringData(objT.GetKind()),
-			"created":          llx.TimeData(ts.Time),
+			"created":          creationTimestampData(ts),
 			"value":            llx.IntData(int64(pc.Value)),
 			"globalDefault":    llx.BoolData(pc.GlobalDefault),
 			"preemptionPolicy": llx.StringData(preemptionPolicy),

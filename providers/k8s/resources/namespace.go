@@ -48,7 +48,7 @@ func (k *mqlK8s) namespaces() ([]any, error) {
 			"id":      llx.StringData(objIdFromK8sObj(&ns.ObjectMeta, objT)),
 			"uid":     llx.StringData(string(ns.UID)),
 			"name":    llx.StringData(ns.Name),
-			"created": llx.TimeData(ts.Time),
+			"created": creationTimestampData(ts),
 			"kind":    llx.StringData(ns.Kind),
 		})
 		if err != nil {

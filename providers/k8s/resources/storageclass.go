@@ -38,7 +38,7 @@ func (k *mqlK8s) storageClasses() ([]any, error) {
 			"resourceVersion":      llx.StringData(obj.GetResourceVersion()),
 			"name":                 llx.StringData(obj.GetName()),
 			"kind":                 llx.StringData(objT.GetKind()),
-			"created":              llx.TimeData(ts.Time),
+			"created":              creationTimestampData(ts),
 			"provisioner":          llx.StringData(sc.Provisioner),
 			"reclaimPolicy":        llx.StringDataPtr(reclaimPolicy),
 			"volumeBindingMode":    llx.StringDataPtr(volumeBindingMode),

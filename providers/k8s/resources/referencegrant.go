@@ -59,7 +59,7 @@ func (k *mqlK8s) referenceGrants() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"from":            llx.ArrayData(from, types.Dict),
 			"to":              llx.ArrayData(to, types.Dict),
 		})

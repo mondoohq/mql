@@ -52,7 +52,7 @@ func (k *mqlK8s) clusterroles() ([]any, error) {
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"rules":           llx.ArrayData(rules, types.Dict),
 			"aggregationRule": aggregationRuleData,
 		})

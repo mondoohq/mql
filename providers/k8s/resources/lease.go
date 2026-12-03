@@ -53,7 +53,7 @@ func (k *mqlK8s) leases() ([]any, error) {
 			"name":                 llx.StringData(obj.GetName()),
 			"namespace":            llx.StringData(obj.GetNamespace()),
 			"kind":                 llx.StringData(objT.GetKind()),
-			"created":              llx.TimeData(ts.Time),
+			"created":              creationTimestampData(ts),
 			"holderIdentity":       llx.StringDataPtr(l.Spec.HolderIdentity),
 			"leaseDurationSeconds": llx.IntDataPtr(l.Spec.LeaseDurationSeconds),
 			"acquireTime":          llx.TimeDataPtr(acquireTime),

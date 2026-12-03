@@ -46,7 +46,7 @@ func (k *mqlK8s) runtimeClasses() ([]any, error) {
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"handler":         llx.StringData(rc.Handler),
 			"overhead":        llx.MapData(overhead, types.String),
 			"scheduling":      llx.NilData,
