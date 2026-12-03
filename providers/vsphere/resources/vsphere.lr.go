@@ -29,6 +29,7 @@ const (
 	ResourceVsphereFolder                     string = "vsphere.folder"
 	ResourceVsphereIdentitysource             string = "vsphere.identitysource"
 	ResourceVsphereKmsCluster                 string = "vsphere.kmsCluster"
+	ResourceVsphereKmsClusterServer           string = "vsphere.kmsCluster.server"
 	ResourceVsphereRole                       string = "vsphere.role"
 	ResourceVsphereLicense                    string = "vsphere.license"
 	ResourceVsphereDatacenter                 string = "vsphere.datacenter"
@@ -157,6 +158,10 @@ func init() {
 		"vsphere.kmsCluster": {
 			// to override args, implement: initVsphereKmsCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createVsphereKmsCluster,
+		},
+		"vsphere.kmsCluster.server": {
+			// to override args, implement: initVsphereKmsClusterServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createVsphereKmsClusterServer,
 		},
 		"vsphere.role": {
 			// to override args, implement: initVsphereRole(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -753,6 +758,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vsphere.kmsCluster.servers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereKmsCluster).GetServers()).ToDataRes(types.Array(types.Dict))
 	},
+	"vsphere.kmsCluster.kmsServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsCluster).GetKmsServers()).ToDataRes(types.Array(types.Resource("vsphere.kmsCluster.server")))
+	},
+	"vsphere.kmsCluster.overallStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsCluster).GetOverallStatus()).ToDataRes(types.String)
+	},
+	"vsphere.kmsCluster.clientCertificateNotAfter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsCluster).GetClientCertificateNotAfter()).ToDataRes(types.Time)
+	},
+	"vsphere.kmsCluster.server.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsClusterServer).GetName()).ToDataRes(types.String)
+	},
+	"vsphere.kmsCluster.server.address": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsClusterServer).GetAddress()).ToDataRes(types.String)
+	},
+	"vsphere.kmsCluster.server.port": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsClusterServer).GetPort()).ToDataRes(types.Int)
+	},
+	"vsphere.kmsCluster.server.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsClusterServer).GetStatus()).ToDataRes(types.String)
+	},
+	"vsphere.kmsCluster.server.connectionStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsClusterServer).GetConnectionStatus()).ToDataRes(types.String)
+	},
+	"vsphere.kmsCluster.server.certificateNotAfter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsClusterServer).GetCertificateNotAfter()).ToDataRes(types.Time)
+	},
+	"vsphere.kmsCluster.server.clientTrustsServer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsClusterServer).GetClientTrustsServer()).ToDataRes(types.Bool)
+	},
+	"vsphere.kmsCluster.server.serverTrustsClient": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereKmsClusterServer).GetServerTrustsClient()).ToDataRes(types.Bool)
+	},
 	"vsphere.role.roleId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereRole).GetRoleId()).ToDataRes(types.Int)
 	},
@@ -1004,6 +1042,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vsphere.host.secureBootEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereHost).GetSecureBootEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.host.tpmSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereHost).GetTpmSupported()).ToDataRes(types.Bool)
+	},
+	"vsphere.host.tpmVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereHost).GetTpmVersion()).ToDataRes(types.String)
+	},
+	"vsphere.host.txtEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereHost).GetTxtEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.host.cryptoState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereHost).GetCryptoState()).ToDataRes(types.String)
+	},
+	"vsphere.host.cryptoKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereHost).GetCryptoKey()).ToDataRes(types.Resource("vsphere.encryptionKey"))
 	},
 	"vsphere.host.accountLockFailures": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereHost).GetAccountLockFailures()).ToDataRes(types.Int)
@@ -1487,6 +1540,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"vsphere.vm.vtpmPresent": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereVm).GetVtpmPresent()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.sevEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetSevEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.sevSnpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetSevSnpEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.tdxEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetTdxEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.sgxEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetSgxEnabled()).ToDataRes(types.Bool)
+	},
+	"vsphere.vm.sgxRequireAttestation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereVm).GetSgxRequireAttestation()).ToDataRes(types.Bool)
 	},
 	"vsphere.vm.numCpu": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereVm).GetNumCpu()).ToDataRes(types.Int)
@@ -2679,6 +2747,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"vsphere.certificate.signatureAlgorithm": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlVsphereCertificate).GetSignatureAlgorithm()).ToDataRes(types.String)
 	},
+	"vsphere.certificate.publicKeyAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereCertificate).GetPublicKeyAlgorithm()).ToDataRes(types.String)
+	},
+	"vsphere.certificate.publicKeyBits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlVsphereCertificate).GetPublicKeyBits()).ToDataRes(types.Int)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -3063,6 +3137,54 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVsphereKmsCluster).Servers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"vsphere.kmsCluster.kmsServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsCluster).KmsServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.overallStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsCluster).OverallStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.clientCertificateNotAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsCluster).ClientCertificateNotAfter, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.server.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).__id, ok = v.Value.(string)
+		return
+	},
+	"vsphere.kmsCluster.server.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.server.address": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).Address, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.server.port": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).Port, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.server.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.server.connectionStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).ConnectionStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.server.certificateNotAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).CertificateNotAfter, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.server.clientTrustsServer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).ClientTrustsServer, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.kmsCluster.server.serverTrustsClient": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereKmsClusterServer).ServerTrustsClient, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"vsphere.role.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereRole).__id, ok = v.Value.(string)
 		return
@@ -3425,6 +3547,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vsphere.host.secureBootEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereHost).SecureBootEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.host.tpmSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereHost).TpmSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.host.tpmVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereHost).TpmVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.host.txtEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereHost).TxtEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.host.cryptoState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereHost).CryptoState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.host.cryptoKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereHost).CryptoKey, ok = plugin.RawToTValue[*mqlVsphereEncryptionKey](v.Value, v.Error)
 		return
 	},
 	"vsphere.host.accountLockFailures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4141,6 +4283,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"vsphere.vm.vtpmPresent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlVsphereVm).VtpmPresent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.sevEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).SevEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.sevSnpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).SevSnpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.tdxEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).TdxEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.sgxEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).SgxEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"vsphere.vm.sgxRequireAttestation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereVm).SgxRequireAttestation, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"vsphere.vm.numCpu": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5915,6 +6077,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlVsphereCertificate).SignatureAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"vsphere.certificate.publicKeyAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereCertificate).PublicKeyAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"vsphere.certificate.publicKeyBits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlVsphereCertificate).PublicKeyBits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -7129,12 +7299,15 @@ func (c *mqlVsphereIdentitysource) GetAlternativeNames() *plugin.TValue[[]any] {
 type mqlVsphereKmsCluster struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlVsphereKmsClusterInternal it will be used here
-	ClusterId      plugin.TValue[string]
-	UseAsDefault   plugin.TValue[bool]
-	ManagementType plugin.TValue[string]
-	ServerCount    plugin.TValue[int64]
-	Servers        plugin.TValue[[]any]
+	mqlVsphereKmsClusterInternal
+	ClusterId                 plugin.TValue[string]
+	UseAsDefault              plugin.TValue[bool]
+	ManagementType            plugin.TValue[string]
+	ServerCount               plugin.TValue[int64]
+	Servers                   plugin.TValue[[]any]
+	KmsServers                plugin.TValue[[]any]
+	OverallStatus             plugin.TValue[string]
+	ClientCertificateNotAfter plugin.TValue[*time.Time]
 }
 
 // createVsphereKmsCluster creates a new instance of this resource
@@ -7192,6 +7365,123 @@ func (c *mqlVsphereKmsCluster) GetServerCount() *plugin.TValue[int64] {
 
 func (c *mqlVsphereKmsCluster) GetServers() *plugin.TValue[[]any] {
 	return &c.Servers
+}
+
+func (c *mqlVsphereKmsCluster) GetKmsServers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.KmsServers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere.kmsCluster", c.__id, "kmsServers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.kmsServers()
+	})
+}
+
+func (c *mqlVsphereKmsCluster) GetOverallStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OverallStatus, func() (string, error) {
+		return c.overallStatus()
+	})
+}
+
+func (c *mqlVsphereKmsCluster) GetClientCertificateNotAfter() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.ClientCertificateNotAfter, func() (*time.Time, error) {
+		return c.clientCertificateNotAfter()
+	})
+}
+
+// mqlVsphereKmsClusterServer for the vsphere.kmsCluster.server resource
+type mqlVsphereKmsClusterServer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlVsphereKmsClusterServerInternal
+	Name                plugin.TValue[string]
+	Address             plugin.TValue[string]
+	Port                plugin.TValue[int64]
+	Status              plugin.TValue[string]
+	ConnectionStatus    plugin.TValue[string]
+	CertificateNotAfter plugin.TValue[*time.Time]
+	ClientTrustsServer  plugin.TValue[bool]
+	ServerTrustsClient  plugin.TValue[bool]
+}
+
+// createVsphereKmsClusterServer creates a new instance of this resource
+func createVsphereKmsClusterServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlVsphereKmsClusterServer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("vsphere.kmsCluster.server", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlVsphereKmsClusterServer) MqlName() string {
+	return "vsphere.kmsCluster.server"
+}
+
+func (c *mqlVsphereKmsClusterServer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlVsphereKmsClusterServer) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlVsphereKmsClusterServer) GetAddress() *plugin.TValue[string] {
+	return &c.Address
+}
+
+func (c *mqlVsphereKmsClusterServer) GetPort() *plugin.TValue[int64] {
+	return &c.Port
+}
+
+func (c *mqlVsphereKmsClusterServer) GetStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Status, func() (string, error) {
+		return c.status()
+	})
+}
+
+func (c *mqlVsphereKmsClusterServer) GetConnectionStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ConnectionStatus, func() (string, error) {
+		return c.connectionStatus()
+	})
+}
+
+func (c *mqlVsphereKmsClusterServer) GetCertificateNotAfter() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.CertificateNotAfter, func() (*time.Time, error) {
+		return c.certificateNotAfter()
+	})
+}
+
+func (c *mqlVsphereKmsClusterServer) GetClientTrustsServer() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ClientTrustsServer, func() (bool, error) {
+		return c.clientTrustsServer()
+	})
+}
+
+func (c *mqlVsphereKmsClusterServer) GetServerTrustsClient() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ServerTrustsClient, func() (bool, error) {
+		return c.serverTrustsClient()
+	})
 }
 
 // mqlVsphereRole for the vsphere.role resource
@@ -7971,6 +8261,11 @@ type mqlVsphereHost struct {
 	FirewallIncomingBlocked     plugin.TValue[bool]
 	FirewallOutgoingBlocked     plugin.TValue[bool]
 	SecureBootEnabled           plugin.TValue[bool]
+	TpmSupported                plugin.TValue[bool]
+	TpmVersion                  plugin.TValue[string]
+	TxtEnabled                  plugin.TValue[bool]
+	CryptoState                 plugin.TValue[string]
+	CryptoKey                   plugin.TValue[*mqlVsphereEncryptionKey]
 	AccountLockFailures         plugin.TValue[int64]
 	AccountUnlockTime           plugin.TValue[int64]
 	EsxiShellInteractiveTimeOut plugin.TValue[int64]
@@ -8258,6 +8553,38 @@ func (c *mqlVsphereHost) GetFirewallOutgoingBlocked() *plugin.TValue[bool] {
 
 func (c *mqlVsphereHost) GetSecureBootEnabled() *plugin.TValue[bool] {
 	return &c.SecureBootEnabled
+}
+
+func (c *mqlVsphereHost) GetTpmSupported() *plugin.TValue[bool] {
+	return &c.TpmSupported
+}
+
+func (c *mqlVsphereHost) GetTpmVersion() *plugin.TValue[string] {
+	return &c.TpmVersion
+}
+
+func (c *mqlVsphereHost) GetTxtEnabled() *plugin.TValue[bool] {
+	return &c.TxtEnabled
+}
+
+func (c *mqlVsphereHost) GetCryptoState() *plugin.TValue[string] {
+	return &c.CryptoState
+}
+
+func (c *mqlVsphereHost) GetCryptoKey() *plugin.TValue[*mqlVsphereEncryptionKey] {
+	return plugin.GetOrCompute[*mqlVsphereEncryptionKey](&c.CryptoKey, func() (*mqlVsphereEncryptionKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("vsphere.host", c.__id, "cryptoKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlVsphereEncryptionKey), nil
+			}
+		}
+
+		return c.cryptoKey()
+	})
 }
 
 func (c *mqlVsphereHost) GetAccountLockFailures() *plugin.TValue[int64] {
@@ -9893,53 +10220,58 @@ type mqlVsphereVm struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlVsphereVmInternal
-	Moid                plugin.TValue[string]
-	Name                plugin.TValue[string]
-	InventoryPath       plugin.TValue[string]
-	Properties          plugin.TValue[any]
-	AdvancedSettings    plugin.TValue[map[string]any]
-	Tags                plugin.TValue[[]any]
-	TagRefs             plugin.TValue[[]any]
-	BootFirmware        plugin.TValue[string]
-	SecureBootEnabled   plugin.TValue[bool]
-	VbsEnabled          plugin.TValue[bool]
-	Encrypted           plugin.TValue[bool]
-	EncryptionKeyId     plugin.TValue[string]
-	KmsCluster          plugin.TValue[*mqlVsphereKmsCluster]
-	VtpmPresent         plugin.TValue[bool]
-	NumCpu              plugin.TValue[int64]
-	MemoryMB            plugin.TValue[int64]
-	CpuHotAddEnabled    plugin.TValue[bool]
-	MemoryHotAddEnabled plugin.TValue[bool]
-	PowerState          plugin.TValue[string]
-	Annotation          plugin.TValue[string]
-	CreateDate          plugin.TValue[*time.Time]
-	NumSnapshots        plugin.TValue[int64]
-	VmwareToolsRunning  plugin.TValue[bool]
-	VmwareToolsVersion  plugin.TValue[string]
-	GuestIpAddress      plugin.TValue[string]
-	GuestHostname       plugin.TValue[string]
-	Host                plugin.TValue[*mqlVsphereHost]
-	Datastores          plugin.TValue[[]any]
-	Snapshots           plugin.TValue[[]any]
-	Disks               plugin.TValue[[]any]
-	Cdroms              plugin.TValue[[]any]
-	NetworkAdapters     plugin.TValue[[]any]
-	CpuAllocation       plugin.TValue[*mqlVsphereVmCpuAllocation]
-	MemoryAllocation    plugin.TValue[*mqlVsphereVmMemoryAllocation]
-	InstanceUuid        plugin.TValue[string]
-	BiosUuid            plugin.TValue[string]
-	Template            plugin.TValue[bool]
-	HardwareVersion     plugin.TValue[string]
-	GuestId             plugin.TValue[string]
-	MigrateEncryption   plugin.TValue[string]
-	FtEncryptionMode    plugin.TValue[string]
-	LoggingEnabled      plugin.TValue[bool]
-	ToolsUpgradePolicy  plugin.TValue[string]
-	SerialPorts         plugin.TValue[[]any]
-	ParallelPorts       plugin.TValue[[]any]
-	UsbControllers      plugin.TValue[[]any]
-	Floppies            plugin.TValue[[]any]
+	Moid                  plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	InventoryPath         plugin.TValue[string]
+	Properties            plugin.TValue[any]
+	AdvancedSettings      plugin.TValue[map[string]any]
+	Tags                  plugin.TValue[[]any]
+	TagRefs               plugin.TValue[[]any]
+	BootFirmware          plugin.TValue[string]
+	SecureBootEnabled     plugin.TValue[bool]
+	VbsEnabled            plugin.TValue[bool]
+	Encrypted             plugin.TValue[bool]
+	EncryptionKeyId       plugin.TValue[string]
+	KmsCluster            plugin.TValue[*mqlVsphereKmsCluster]
+	VtpmPresent           plugin.TValue[bool]
+	SevEnabled            plugin.TValue[bool]
+	SevSnpEnabled         plugin.TValue[bool]
+	TdxEnabled            plugin.TValue[bool]
+	SgxEnabled            plugin.TValue[bool]
+	SgxRequireAttestation plugin.TValue[bool]
+	NumCpu                plugin.TValue[int64]
+	MemoryMB              plugin.TValue[int64]
+	CpuHotAddEnabled      plugin.TValue[bool]
+	MemoryHotAddEnabled   plugin.TValue[bool]
+	PowerState            plugin.TValue[string]
+	Annotation            plugin.TValue[string]
+	CreateDate            plugin.TValue[*time.Time]
+	NumSnapshots          plugin.TValue[int64]
+	VmwareToolsRunning    plugin.TValue[bool]
+	VmwareToolsVersion    plugin.TValue[string]
+	GuestIpAddress        plugin.TValue[string]
+	GuestHostname         plugin.TValue[string]
+	Host                  plugin.TValue[*mqlVsphereHost]
+	Datastores            plugin.TValue[[]any]
+	Snapshots             plugin.TValue[[]any]
+	Disks                 plugin.TValue[[]any]
+	Cdroms                plugin.TValue[[]any]
+	NetworkAdapters       plugin.TValue[[]any]
+	CpuAllocation         plugin.TValue[*mqlVsphereVmCpuAllocation]
+	MemoryAllocation      plugin.TValue[*mqlVsphereVmMemoryAllocation]
+	InstanceUuid          plugin.TValue[string]
+	BiosUuid              plugin.TValue[string]
+	Template              plugin.TValue[bool]
+	HardwareVersion       plugin.TValue[string]
+	GuestId               plugin.TValue[string]
+	MigrateEncryption     plugin.TValue[string]
+	FtEncryptionMode      plugin.TValue[string]
+	LoggingEnabled        plugin.TValue[bool]
+	ToolsUpgradePolicy    plugin.TValue[string]
+	SerialPorts           plugin.TValue[[]any]
+	ParallelPorts         plugin.TValue[[]any]
+	UsbControllers        plugin.TValue[[]any]
+	Floppies              plugin.TValue[[]any]
 }
 
 // createVsphereVm creates a new instance of this resource
@@ -10059,6 +10391,26 @@ func (c *mqlVsphereVm) GetKmsCluster() *plugin.TValue[*mqlVsphereKmsCluster] {
 
 func (c *mqlVsphereVm) GetVtpmPresent() *plugin.TValue[bool] {
 	return &c.VtpmPresent
+}
+
+func (c *mqlVsphereVm) GetSevEnabled() *plugin.TValue[bool] {
+	return &c.SevEnabled
+}
+
+func (c *mqlVsphereVm) GetSevSnpEnabled() *plugin.TValue[bool] {
+	return &c.SevSnpEnabled
+}
+
+func (c *mqlVsphereVm) GetTdxEnabled() *plugin.TValue[bool] {
+	return &c.TdxEnabled
+}
+
+func (c *mqlVsphereVm) GetSgxEnabled() *plugin.TValue[bool] {
+	return &c.SgxEnabled
+}
+
+func (c *mqlVsphereVm) GetSgxRequireAttestation() *plugin.TValue[bool] {
+	return &c.SgxRequireAttestation
 }
 
 func (c *mqlVsphereVm) GetNumCpu() *plugin.TValue[int64] {
@@ -14327,6 +14679,8 @@ type mqlVsphereCertificate struct {
 	SerialNumber       plugin.TValue[string]
 	Thumbprint         plugin.TValue[string]
 	SignatureAlgorithm plugin.TValue[string]
+	PublicKeyAlgorithm plugin.TValue[string]
+	PublicKeyBits      plugin.TValue[int64]
 }
 
 // createVsphereCertificate creates a new instance of this resource
@@ -14395,4 +14749,12 @@ func (c *mqlVsphereCertificate) GetThumbprint() *plugin.TValue[string] {
 
 func (c *mqlVsphereCertificate) GetSignatureAlgorithm() *plugin.TValue[string] {
 	return &c.SignatureAlgorithm
+}
+
+func (c *mqlVsphereCertificate) GetPublicKeyAlgorithm() *plugin.TValue[string] {
+	return &c.PublicKeyAlgorithm
+}
+
+func (c *mqlVsphereCertificate) GetPublicKeyBits() *plugin.TValue[int64] {
+	return &c.PublicKeyBits
 }
