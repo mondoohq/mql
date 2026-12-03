@@ -34,6 +34,10 @@ claude @defaults("host") @root {
   files() []claude.file
   // Registered skills
   skills() []claude.skill
+  // MCP tunnels that route MCP server traffic into private networks
+  //
+  // Archived tunnels included.
+  tunnels() []claude.tunnel
   // Secret vaults
   vaults() []claude.vault
   // Memory stores
@@ -220,6 +224,46 @@ claude.agent @defaults("id name") {
   archivedAt time
   // Object type
   type string
+  // Every version of the agent definition, newest first
+  //
+  // Sessions keep the version they were created with, so older versions
+  // can still be in use.
+  versions() []claude.agentVersion
+}
+
+// Version of a Claude managed agent definition
+//
+// The model, system prompt, MCP servers, and execution identity an agent
+// had at one `version`. Sessions pin a version.
+claude.agentVersion @defaults("version model createdAt") {
+  // Agent version number
+  version int
+  // Agent name at this version
+  name string
+  // Agent description at this version
+  description string
+  // Model identifier
+  model string
+  // System prompt
+  system string
+  // MCP servers the agent connects to, by name and URL
+  mcpServers map[string]string
+  // Kind of principal sessions run as
+  //
+  // One of aws_role or service_account. Null when unset.
+  executionIdentityType string
+  // IAM role sessions assume
+  //
+  // Null unless `executionIdentityType` is aws_role.
+  executionRoleArn string
+  // Timestamp the version was created
+  createdAt time
+  // Timestamp of the last update
+  updatedAt time
+  // Archive timestamp
+  //
+  // Null unless the agent was archived at this version.
+  archivedAt time
 }
 
 // Skill attached to a Claude agent
@@ -690,6 +734,69 @@ claude.skill @defaults("id displayTitle") {
   updatedAt time
   // Object type
   type string
+  // Versions of the skill
+  versions() []claude.skill.version
+}
+
+// Version of a Claude registered skill
+claude.skill.version @defaults("id name createdAt") {
+  // Version identifier
+  id string
+  // Skill slug
+  //
+  // Set from the SKILL.md frontmatter name of the first upload and the same
+  // for every version.
+  name string
+  // Description from the version's SKILL.md
+  description string
+  // Creation timestamp
+  createdAt time
+}
+
+// Claude MCP tunnel
+//
+// Tunnel that routes MCP server traffic to a private network. MCP server
+// URLs whose host is a subdomain of `domain` go through the tunnel. The
+// `certificates` field lists the client certificates the tunnel trusts.
+claude.tunnel @defaults("id displayName domain") {
+  // Tunnel identifier
+  id string
+  // Display name
+  //
+  // Null when none was set.
+  displayName string
+  // Anthropic-assigned hostname of the tunnel
+  //
+  // Globally unique and never reused, even after the tunnel is archived.
+  domain string
+  // Creation timestamp
+  createdAt time
+  // Archive timestamp
+  //
+  // Null unless the tunnel is archived.
+  archivedAt time
+  // Certificates registered on the tunnel
+  //
+  // Archived certificates included.
+  certificates() []claude.tunnel.certificate
+}
+
+// Certificate registered on a Claude MCP tunnel
+claude.tunnel.certificate @defaults("id fingerprint expiresAt") {
+  // Certificate identifier
+  id string
+  // Lowercase hex SHA-256 fingerprint of the certificate's DER encoding
+  fingerprint string
+  // Expiry timestamp
+  //
+  // Null when the certificate does not expire.
+  expiresAt time
+  // Registration timestamp
+  createdAt time
+  // Archive timestamp
+  //
+  // Null while the certificate is in the trusted set.
+  archivedAt time
 }
 
 // Claude secret vault
