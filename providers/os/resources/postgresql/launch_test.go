@@ -308,6 +308,12 @@ func TestOverlay(t *testing.T) {
 	assert.Equal(t, "*", got["listen_addresses"], "settings the command line does not give stay")
 	assert.Equal(t, "off", file["log_connections"], "the file's own map is not changed")
 	assert.Equal(t, file, Overlay(file, nil))
+
+	// Synthetic: the command line sets the old name of a setting the file sets
+	// under the new one; no target showed this.
+	file = map[string]string{"ssl_groups": "X25519MLKEM768:X25519"}
+	inst, _ = ParsePostmasterArgs([]string{"postgres", "-c", "ssl_ecdh_curve=prime256v1"})
+	assert.Equal(t, map[string]string{"ssl_ecdh_curve": "prime256v1"}, Overlay(file, &inst))
 }
 
 func TestRunningByPid(t *testing.T) {

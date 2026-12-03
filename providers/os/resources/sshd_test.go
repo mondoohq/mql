@@ -493,3 +493,150 @@ func TestSshdEffectiveOnAConnectionWithoutCommands(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, ciphers)
 }
+
+// Measured: debian:bookworm (OpenSSH_9.2), 2026-12-03, `sshd -T` with four
+// HostKey lines and restricted HostKeyAlgorithms and PubkeyAcceptedAlgorithms
+// in /etc/ssh/sshd_config.d/crypto.conf (only the lines this test reads).
+const bookwormRestrictedSshdT = `port 22
+hostkeyalgorithms ssh-ed25519,ecdsa-sha2-nistp384,rsa-sha2-512,ssh-dss
+pubkeyacceptedalgorithms ssh-ed25519,rsa-sha2-512
+hostkey /etc/ssh/weak_rsa_key
+hostkey /etc/ssh/legacy_dsa_key
+hostkey /etc/ssh/p384_key
+hostkey /etc/ssh/nopub_key
+`
+
+// Measured: the .pub files of the host keys above, debian:bookworm,
+// 2026-12-03. The expected values are what `ssh-keygen -lf` printed.
+const (
+	bookwormWeakRSAPub   = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAAAgQCoLD6eZsS1yipKcW0K/hNtCHoMwz6F6F1s0D/SVyukaruGeHX6QJgmEBfk9HPONBd0kWec1IRhgV8QoqfCswf7M2XhzocBnaxJI+7PjbemY4IwUNtUVsmqkdVz41xFJX8C2toXToI+W1VrUDXe3p4fx/peKvCMQJZR7t6nuZw2YQ== weak-rsa\n"
+	bookwormLegacyDSAPub = "ssh-dss AAAAB3NzaC1kc3MAAACBAPuTleleKhXtqBRQruoculDZJO0bvfw1TDFxioOpVndudMTWetqIiFNscIwo5KNrO4bxiWXvoNV6qfB8tq3KuQGQ9AnXlHljeQ4I2p8GdlX2VuVUGjuFeTX/G05T0wReRo483KqkL9PgamUo5XBGdCCA58D9xJ/rSsCmzfCiZKi1AAAAFQCPRmVTFta7EncfwT7NA2+6SQjHSQAAAIBPsXodZypuNEeKu84/0QKCkzGYqUC3VMKeVs8fr4pgUcpeF1K1ju8ujyJDCeNDP1yIWCgYLx7YZfWWrVyLkxaJHA+psAoyeoRzHvi37XJN+L+3v8aQvqrF+Tjs/AsOTXMyxz0o6LUC+gkKSTcxa6iBmNTtkoxzeuPeO4JjkPsHRQAAAIEA2vNxW9jpeFQidwx31HsotmP5rZWP9tpEwiX16Ngub2zdZ2fCHp60HenkTA7dGVnkDcUb8grYdr1T5kwheV5GVHUbn8kiqV64Z2MJHHj2MYrEyjlFHcB5DJQudPOgr6TW3DZLb6uCoqiYjoq7wXY8Nt6wPufuFSD1wkTNvRdww3k= legacy-dsa\n"
+	bookwormP384Pub      = "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBJ2W5872Wb5ieaAp2Rs1YDolGpsfBGy/Sr+NPG6ZSnAq0z49iS2x6+kIKrB+rpHCCeUkFsQGarJCtcn1Oox/HPmv+jehs94UU/uFOKt64RZ1GkqqGSajRR0zyQuxffXyrw== p384\n"
+	bookwormEd25519Pub   = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINv6p/Ml+XjvGXHP8q/YANM+h0rFAeiq8A4eZnk0PBib root@f42c73bfde5f\n"
+)
+
+func TestParseEffectiveSshdConfigRepeatedKeys(t *testing.T) {
+	// Measured: debian:bookworm, see bookwormRestrictedSshdT.
+	params := parseEffectiveSshdConfig(bookwormRestrictedSshdT)
+	assert.Equal(t, "/etc/ssh/weak_rsa_key,/etc/ssh/legacy_dsa_key,/etc/ssh/p384_key,/etc/ssh/nopub_key", params["hostkey"])
+	assert.Equal(t, "22", params["port"])
+}
+
+func TestSshdConfigEffectiveHostAndPubkeyAlgorithms(t *testing.T) {
+	// Measured: debian:bookworm, see bookwormRestrictedSshdT.
+	runtime := sshdEffectiveConfigMockRuntime(t, map[string]*mock.Command{
+		sshdEffectiveConfigCommand: {Command: sshdEffectiveConfigCommand, Stdout: bookwormRestrictedSshdT},
+	})
+	raw, err := CreateResource(runtime, ResourceSshdConfig, nil)
+	require.NoError(t, err)
+	config := raw.(*mqlSshdConfig)
+
+	hka := config.GetEffectiveHostkeyalgorithms()
+	require.NoError(t, hka.Error)
+	assert.Equal(t, []any{"ssh-ed25519", "ecdsa-sha2-nistp384", "rsa-sha2-512", "ssh-dss"}, hka.Data)
+
+	pka := config.GetEffectivePubkeyAcceptedAlgorithms()
+	require.NoError(t, pka.Error)
+	assert.Equal(t, []any{"ssh-ed25519", "rsa-sha2-512"}, pka.Data)
+
+	// Synthetic: OpenSSH before 8.5 prints pubkeyacceptedkeytypes; no target showed this.
+	runtime = sshdEffectiveConfigMockRuntime(t, map[string]*mock.Command{
+		sshdEffectiveConfigCommand: {Command: sshdEffectiveConfigCommand, Stdout: "pubkeyacceptedkeytypes ssh-ed25519,ssh-rsa\n"},
+	})
+	raw, err = CreateResource(runtime, ResourceSshdConfig, nil)
+	require.NoError(t, err)
+	pka = raw.(*mqlSshdConfig).GetEffectivePubkeyAcceptedAlgorithms()
+	require.NoError(t, pka.Error)
+	assert.Equal(t, []any{"ssh-ed25519", "ssh-rsa"}, pka.Data)
+}
+
+type hostKeyRow struct {
+	path, typ, fingerprint string
+	bits                   int64
+}
+
+func hostKeyRows(t *testing.T, config *mqlSshdConfig) []hostKeyRow {
+	t.Helper()
+	keys := config.GetHostPublicKeys()
+	require.NoError(t, keys.Error)
+	rows := []hostKeyRow{}
+	for _, k := range keys.Data {
+		key := k.(*mqlSshdConfigHostKey)
+		rows = append(rows, hostKeyRow{key.Path.Data, key.Type.Data, key.Fingerprint.Data, key.Bits.Data})
+	}
+	return rows
+}
+
+func TestSshdConfigHostPublicKeys(t *testing.T) {
+	weakRSA := hostKeyRow{"/etc/ssh/weak_rsa_key", "ssh-rsa", "SHA256:JJGl7liFQRf5I36UpKbtu96W5vowQNFcr+g9tYFc2n8", 1024}
+	legacyDSA := hostKeyRow{"/etc/ssh/legacy_dsa_key", "ssh-dss", "SHA256:VaHgCfSUP/SAu87yY6WwM3yAufyF6RnXtBBjooZYaoM", 1024}
+	p384 := hostKeyRow{"/etc/ssh/p384_key", "ecdsa-sha2-nistp384", "SHA256:VOIqqDwBsUukDZid4eiMIy7R+ThcTRqNXWBXQ9qP/LE", 384}
+	ed25519 := hostKeyRow{"/etc/ssh/ssh_host_ed25519_key", "ssh-ed25519", "SHA256:hUnfzhgr11g8oIqdyC1Mqpai0g/YZprB3dow64h92/8", 256}
+
+	pubFiles := func(extra map[string]string) map[string]*mock.MockFileData {
+		files := map[string]*mock.MockFileData{}
+		for p, c := range map[string]string{
+			"/etc/ssh/weak_rsa_key.pub":         bookwormWeakRSAPub,
+			"/etc/ssh/legacy_dsa_key.pub":       bookwormLegacyDSAPub,
+			"/etc/ssh/p384_key.pub":             bookwormP384Pub,
+			"/etc/ssh/ssh_host_ed25519_key.pub": bookwormEd25519Pub,
+			"/etc/ssh/ssh_host_garbage_key.pub": "not a key\n",
+		} {
+			files[p] = &mock.MockFileData{Path: p, Content: c}
+		}
+		for p, c := range extra {
+			files[p] = &mock.MockFileData{Path: p, Content: c}
+		}
+		return files
+	}
+
+	t.Run("hostkey lines of sshd -T", func(t *testing.T) {
+		// Measured: debian:bookworm as root; nopub_key has no .pub file and
+		// is left out, as in the live scan.
+		runtime := sshdMockRuntime(t, linuxPlatform, map[string]*mock.Command{
+			sshdEffectiveConfigCommand: {Command: sshdEffectiveConfigCommand, Stdout: bookwormRestrictedSshdT},
+		}, pubFiles(map[string]string{"/etc/ssh/sshd_config": "Port 22\n"}))
+		raw, err := CreateResource(runtime, ResourceSshdConfig, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []hostKeyRow{weakRSA, legacyDSA, p384}, hostKeyRows(t, raw.(*mqlSshdConfig)))
+	})
+
+	t.Run("configured HostKey when sshd -T fails", func(t *testing.T) {
+		// Measured: debian:bookworm, sshd -T as a non-root user exits 1
+		// because it cannot read the private keys.
+		runtime := sshdMockRuntime(t, linuxPlatform, map[string]*mock.Command{
+			sshdEffectiveConfigCommand: {Command: sshdEffectiveConfigCommand, Stderr: "sshd: no hostkeys available -- exiting.\n", ExitStatus: 1},
+		}, pubFiles(map[string]string{
+			"/etc/ssh/sshd_config": "HostKey /etc/ssh/p384_key\nHostKey /etc/ssh/legacy_dsa_key\n",
+		}))
+		raw, err := CreateResource(runtime, ResourceSshdConfig, nil)
+		require.NoError(t, err)
+		config := raw.(*mqlSshdConfig)
+		assert.Equal(t, []hostKeyRow{p384, legacyDSA}, hostKeyRows(t, config))
+		assert.Error(t, config.GetEffectiveHostkeyalgorithms().Error)
+	})
+
+	t.Run("OpenSSH defaults without sshd -T or HostKey", func(t *testing.T) {
+		// Measured: debian:bookworm's default configuration sets no HostKey and
+		// sshd -T lists rsa, ecdsa and ed25519; only the ed25519 .pub file is
+		// given here. The garbage .pub is synthetic and never read.
+		conn, err := mock.New(0, &inventory.Asset{Platform: linuxPlatform}, mock.WithData(&mock.TomlData{
+			Files: pubFiles(map[string]string{"/etc/ssh/sshd_config": "PermitRootLogin no\n"}),
+		}))
+		require.NoError(t, err)
+		runtime := &plugin.Runtime{Connection: &noCommandConnection{Connection: conn}, Resources: &syncx.Map[plugin.Resource]{}}
+		raw, err := CreateResource(runtime, ResourceSshdConfig, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []hostKeyRow{ed25519}, hostKeyRows(t, raw.(*mqlSshdConfig)))
+	})
+
+	t.Run("unreadable .pub content is left out", func(t *testing.T) {
+		// Synthetic: a .pub file holding no key; no target showed this.
+		runtime := sshdMockRuntime(t, linuxPlatform, map[string]*mock.Command{
+			sshdEffectiveConfigCommand: {Command: sshdEffectiveConfigCommand, Stdout: "hostkey /etc/ssh/ssh_host_garbage_key\nhostkey /etc/ssh/p384_key\n"},
+		}, pubFiles(map[string]string{"/etc/ssh/sshd_config": "Port 22\n"}))
+		raw, err := CreateResource(runtime, ResourceSshdConfig, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []hostKeyRow{p384}, hostKeyRows(t, raw.(*mqlSshdConfig)))
+	})
+}

@@ -21,6 +21,11 @@ extend-exclude = [
   "*.svg",
 ]
 
+[default]
+# OpenSSH SHA-256 key fingerprints, as `ssh-keygen -l` prints them: base64,
+# so any two letters in them can look like a misspelled word.
+extend-ignore-re = ["SHA256:[A-Za-z0-9+/]{43}"]
+
 # Words typos must not flag. Each maps to itself (i.e. "this spelling is fine").
 # Three groups: real technical terms/abbreviations, a company name, and
 # pre-existing misspellings that are baked into MQL schema field names or

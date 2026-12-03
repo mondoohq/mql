@@ -78,7 +78,9 @@ func Overlay(params map[string]string, inst *Instance) map[string]string {
 	if inst == nil {
 		return out
 	}
-	maps.Copy(out, inst.Settings)
+	for k, v := range inst.Settings {
+		SetParam(out, k, v)
+	}
 	return out
 }
 

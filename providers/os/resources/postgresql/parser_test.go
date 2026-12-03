@@ -300,6 +300,77 @@ func TestParseConf_MissingIncludeNestedInIncludeIfExists(t *testing.T) {
 	}
 }
 
+// Measured: postgres:18 (PostgreSQL 18.7), 2026-12-03. ssl_ecdh_curve is an
+// alias of ssl_groups there: `postgres -C ssl_groups` printed the value of
+// whichever of the two lines came last.
+func TestParseConf_SslGroupsAliasLastWins(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		want    map[string]string
+	}{
+		{
+			name:    "ssl_ecdh_curve after ssl_groups",
+			content: "ssl_groups = 'X25519'\nssl_ecdh_curve = 'secp384r1'\n",
+			want:    map[string]string{"ssl_ecdh_curve": "secp384r1"},
+		},
+		{
+			name:    "ssl_groups after ssl_ecdh_curve",
+			content: "ssl_ecdh_curve = 'secp384r1'\nssl_groups = 'X25519'\n",
+			want:    map[string]string{"ssl_groups": "X25519"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := ParseConf("/main.conf", mapReader(map[string]string{"/main.conf": tc.content}), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(cfg.Params, tc.want) {
+				t.Fatalf("Params = %v, want %v", cfg.Params, tc.want)
+			}
+		})
+	}
+}
+
+// Synthetic: postgresql.auto.conf (ALTER SYSTEM) sets the old name over a
+// file that sets the new one; no target showed this.
+func TestConfOverlay_SslGroupsAlias(t *testing.T) {
+	cfg := &Conf{Params: map[string]string{"ssl_groups": "X25519MLKEM768:X25519"}}
+	cfg.Overlay(&Conf{Params: map[string]string{"ssl_ecdh_curve": "prime256v1"}})
+	want := map[string]string{"ssl_ecdh_curve": "prime256v1"}
+	if !reflect.DeepEqual(cfg.Params, want) {
+		t.Fatalf("Params = %v, want %v", cfg.Params, want)
+	}
+}
+
+func TestSslGroups(t *testing.T) {
+	tests := []struct {
+		in   string
+		want []string
+	}{
+		// Measured: postgres:18 default (`postgres -C ssl_groups`), 2026-12-03.
+		{"X25519:prime256v1", []string{"X25519", "prime256v1"}},
+		// Measured: postgres:17 default (`postgres -C ssl_ecdh_curve`), 2026-12-03.
+		{"prime256v1", []string{"prime256v1"}},
+		// Measured: postgres:18 with OpenSSL 3.5.9 accepted this and negotiated
+		// X25519MLKEM768 with openssl s_client, 2026-12-03.
+		{"X25519MLKEM768:X25519:prime256v1", []string{"X25519MLKEM768", "X25519", "prime256v1"}},
+		// Synthetic: unset; no target showed this.
+		{"", nil},
+		// Synthetic: OpenSSL 3.5 tuple separators and the ? and * markers; no target showed this.
+		{"?X25519MLKEM768/*X25519:secp384r1", []string{"X25519MLKEM768", "X25519", "secp384r1"}},
+		// Synthetic: stray separators and spaces; no target showed this.
+		{" X25519 :: prime256v1 ", []string{"X25519", "prime256v1"}},
+	}
+	for _, tc := range tests {
+		got := SslGroups(tc.in)
+		if !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("SslGroups(%q) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
+
 func TestSplitListParam(t *testing.T) {
 	tests := []struct {
 		in   string
