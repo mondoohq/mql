@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -351,4 +352,159 @@ func indexPodsByNodeName(pods []any) (map[string][]any, error) {
 		index[nodeName.Data] = append(index[nodeName.Data], p)
 	}
 	return index, nil
+}
+
+// csiVolumeNamePrefix starts the unique name the attach/detach controller and
+// the kubelet report in node.status.volumesAttached and volumesInUse for a CSI
+// volume. The name is the CSI plugin name, a slash, then the driver name and
+// the volume handle joined by "^" (k8s.io/kubernetes pkg/volume/csi:
+// GetVolumeName), for example
+// "kubernetes.io/csi/ebs.csi.aws.com^vol-0123456789abcdef0".
+const csiVolumeNamePrefix = "kubernetes.io/csi/"
+
+// csiVolumeKey reduces a unique volume name to the "<driver>^<handle>" key the
+// PersistentVolume index uses. It returns false for in-tree plugin names, whose
+// suffix has a per-plugin format, and for malformed CSI names. Driver names
+// cannot hold "^", so the first one separates driver from handle.
+func csiVolumeKey(uniqueName string) (string, bool) {
+	rest, ok := strings.CutPrefix(uniqueName, csiVolumeNamePrefix)
+	if !ok {
+		return "", false
+	}
+	driver, handle, ok := strings.Cut(rest, "^")
+	if !ok || driver == "" || handle == "" {
+		return "", false
+	}
+	return driver + "^" + handle, true
+}
+
+// persistentVolumes returns the PersistentVolumes behind the node's attached
+// and in-use CSI volumes, attached ones first, each once.
+func (k *mqlK8sNode) persistentVolumes() ([]any, error) {
+	status := k.obj.Status
+	names := make([]string, 0, len(status.VolumesAttached)+len(status.VolumesInUse))
+	for _, v := range status.VolumesAttached {
+		names = append(names, string(v.Name))
+	}
+	for _, v := range status.VolumesInUse {
+		names = append(names, string(v))
+	}
+	if len(names) == 0 {
+		return []any{}, nil
+	}
+
+	cluster, err := k8sCluster(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	index, err := cluster.persistentVolumesByCSIHandle()
+	if err != nil {
+		return nil, err
+	}
+	return nodePersistentVolumes(names, index), nil
+}
+
+func nodePersistentVolumes(uniqueNames []string, index map[string]any) []any {
+	out := []any{}
+	seen := map[string]bool{}
+	for _, name := range uniqueNames {
+		key, ok := csiVolumeKey(name)
+		if !ok || seen[key] {
+			continue
+		}
+		seen[key] = true
+		if pv, ok := index[key]; ok {
+			out = append(out, pv)
+		}
+	}
+	return out
+}
+
+// persistentVolumesByCSIHandle indexes the cluster's CSI PersistentVolumes by
+// "<driver>^<volumeHandle>". PersistentVolumes with another source are left out.
+func (k *mqlK8s) persistentVolumesByCSIHandle() (map[string]any, error) {
+	return cachedIndex(k, "persistentVolumesByCSIHandle", func() (map[string]any, error) {
+		pvs := k.GetPersistentVolumes()
+		if pvs.Error != nil {
+			return nil, pvs.Error
+		}
+		index := map[string]any{}
+		for _, item := range pvs.Data {
+			pv, ok := item.(*mqlK8sPersistentvolume)
+			if !ok || pv.obj == nil || pv.obj.Spec.CSI == nil {
+				continue
+			}
+			csi := pv.obj.Spec.CSI
+			if csi.Driver == "" || csi.VolumeHandle == "" {
+				continue
+			}
+			key := csi.Driver + "^" + csi.VolumeHandle
+			if _, dup := index[key]; !dup {
+				index[key] = pv
+			}
+		}
+		return index, nil
+	})
+}
+
+// resourceSlices returns the ResourceSlices whose spec.nodeName names this
+// node, the reverse of resourceslice.node().
+func (k *mqlK8sNode) resourceSlices() ([]any, error) {
+	cluster, err := k8sCluster(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	index, err := cachedIndex(cluster, "resourceSlicesByNodeName", func() (map[string][]any, error) {
+		slices := cluster.GetResourceSlices()
+		if slices.Error != nil {
+			return nil, slices.Error
+		}
+		return groupBy(slices.Data, func(s *mqlK8sResourceslice) []string {
+			if s.NodeName.Data == "" {
+				return nil
+			}
+			return []string{s.NodeName.Data}
+		}), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if slices := index[k.Name.Data]; slices != nil {
+		return slices, nil
+	}
+	return []any{}, nil
+}
+
+// nodeLeaseNamespace holds the Lease each kubelet renews as its heartbeat.
+const nodeLeaseNamespace = "kube-node-lease"
+
+func (k *mqlK8sNode) lease() (*mqlK8sLease, error) {
+	cluster, err := k8sCluster(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	index, err := cachedIndex(cluster, "nodeLeasesByName", func() (map[string]*mqlK8sLease, error) {
+		leases := cluster.GetLeases()
+		if leases.Error != nil {
+			return nil, leases.Error
+		}
+		index := map[string]*mqlK8sLease{}
+		for _, item := range leases.Data {
+			l, ok := item.(*mqlK8sLease)
+			if !ok || l.Namespace.Data != nodeLeaseNamespace {
+				continue
+			}
+			index[l.Name.Data] = l
+		}
+		return index, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	l, ok := index[k.Name.Data]
+	if !ok {
+		k.Lease.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return l, nil
 }
