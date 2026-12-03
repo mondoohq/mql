@@ -2047,6 +2047,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.statefulset.persistentVolumeClaimRetentionPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetPersistentVolumeClaimRetentionPolicy()).ToDataRes(types.Dict)
 	},
+	"k8s.statefulset.volumeClaimTemplates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sStatefulset).GetVolumeClaimTemplates()).ToDataRes(types.Array(types.Resource("k8s.persistentvolumeclaim")))
+	},
 	"k8s.statefulset.minReadySeconds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetMinReadySeconds()).ToDataRes(types.Int)
 	},
@@ -9092,6 +9095,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.statefulset.persistentVolumeClaimRetentionPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sStatefulset).PersistentVolumeClaimRetentionPolicy, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.statefulset.volumeClaimTemplates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sStatefulset).VolumeClaimTemplates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.statefulset.minReadySeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -20915,6 +20922,7 @@ type mqlK8sStatefulset struct {
 	UpdateStrategy                       plugin.TValue[any]
 	RevisionHistoryLimit                 plugin.TValue[int64]
 	PersistentVolumeClaimRetentionPolicy plugin.TValue[any]
+	VolumeClaimTemplates                 plugin.TValue[[]any]
 	MinReadySeconds                      plugin.TValue[int64]
 	OrdinalsStart                        plugin.TValue[int64]
 	Replicas                             plugin.TValue[int64]
@@ -21410,6 +21418,22 @@ func (c *mqlK8sStatefulset) GetRevisionHistoryLimit() *plugin.TValue[int64] {
 func (c *mqlK8sStatefulset) GetPersistentVolumeClaimRetentionPolicy() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.PersistentVolumeClaimRetentionPolicy, func() (any, error) {
 		return c.persistentVolumeClaimRetentionPolicy()
+	})
+}
+
+func (c *mqlK8sStatefulset) GetVolumeClaimTemplates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VolumeClaimTemplates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.statefulset", c.__id, "volumeClaimTemplates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.volumeClaimTemplates()
 	})
 }
 
