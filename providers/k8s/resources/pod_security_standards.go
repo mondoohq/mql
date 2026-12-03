@@ -37,15 +37,17 @@ var baselineAllowedCapabilities = map[string]struct{}{
 }
 
 // allowedSELinuxTypes are the SELinux types permitted by baseline; an empty
-// type is also allowed. User and role must always be empty.
+// type is also allowed. User and role must always be empty. container_engine_t
+// was added in Kubernetes 1.31.
 var allowedSELinuxTypes = map[string]struct{}{
-	"container_t": {}, "container_init_t": {}, "container_kvm_t": {},
+	"container_t": {}, "container_init_t": {}, "container_kvm_t": {}, "container_engine_t": {},
 }
 
 // safeSysctls is the kubelet's safe sysctl set; baseline forbids any sysctl
 // outside it. It mirrors the Pod Security Standards "Sysctls" allowed values,
-// which gained the TCP keepalive and fin_timeout entries in Kubernetes 1.29 and
-// net.ipv4.tcp_rmem / net.ipv4.tcp_wmem in 1.32. Tuning TCP keepalives is
+// which gained the TCP keepalive and fin_timeout entries in Kubernetes 1.29,
+// net.ipv4.tcp_rmem / net.ipv4.tcp_wmem in 1.32, and
+// net.ipv4.tcp_slow_start_after_idle / net.ipv4.tcp_notsent_lowat in 1.37. Tuning TCP keepalives is
 // routine for long-lived connections, so a stale list here reports ordinary
 // workloads as baseline violations.
 var safeSysctls = map[string]struct{}{
@@ -61,6 +63,8 @@ var safeSysctls = map[string]struct{}{
 	"net.ipv4.tcp_keepalive_probes":       {},
 	"net.ipv4.tcp_rmem":                   {},
 	"net.ipv4.tcp_wmem":                   {},
+	"net.ipv4.tcp_slow_start_after_idle":  {},
+	"net.ipv4.tcp_notsent_lowat":          {},
 }
 
 // ---- baseline controls ----
@@ -114,7 +118,19 @@ func specBaselineSELinux(spec *corev1.PodSpec) bool {
 	return true
 }
 
+// specBaselineProcMount reports whether every container keeps the default
+// /proc masks. Since Kubernetes 1.35 baseline allows any procMount in a pod
+// with its own user namespace (hostUsers: false); restricted does not.
 func specBaselineProcMount(spec *corev1.PodSpec) bool {
+	if !specHostUsers(spec) {
+		return true
+	}
+	return specDefaultProcMount(spec)
+}
+
+// specDefaultProcMount reports whether no container sets a procMount other
+// than Default.
+func specDefaultProcMount(spec *corev1.PodSpec) bool {
 	for _, c := range allWorkloadContainers(spec) {
 		if c.SecurityContext != nil && c.SecurityContext.ProcMount != nil &&
 			*c.SecurityContext.ProcMount != corev1.DefaultProcMount {
@@ -138,6 +154,33 @@ func specBaselineAppArmor(spec *corev1.PodSpec) bool {
 	for _, c := range allWorkloadContainers(spec) {
 		if c.SecurityContext != nil && !appArmorAllowed(c.SecurityContext.AppArmorProfile) {
 			return false
+		}
+	}
+	return true
+}
+
+// probeOrHandlerHost reports whether an HTTP GET or TCP socket action sets a host.
+func probeOrHandlerHost(httpGet *corev1.HTTPGetAction, tcp *corev1.TCPSocketAction) bool {
+	return (httpGet != nil && httpGet.Host != "") || (tcp != nil && tcp.Host != "")
+}
+
+// specBaselineProbeHosts reports whether no probe or lifecycle handler targets
+// an explicit host. Baseline forbids the host field there since Kubernetes
+// 1.34, because it lets the kubelet send requests to arbitrary addresses.
+func specBaselineProbeHosts(spec *corev1.PodSpec) bool {
+	for _, c := range allWorkloadContainers(spec) {
+		for _, p := range []*corev1.Probe{c.LivenessProbe, c.ReadinessProbe, c.StartupProbe} {
+			if p != nil && probeOrHandlerHost(p.HTTPGet, p.TCPSocket) {
+				return false
+			}
+		}
+		if c.Lifecycle == nil {
+			continue
+		}
+		for _, h := range []*corev1.LifecycleHandler{c.Lifecycle.PostStart, c.Lifecycle.PreStop} {
+			if h != nil && probeOrHandlerHost(h.HTTPGet, h.TCPSocket) {
+				return false
+			}
 		}
 	}
 	return true
@@ -187,7 +230,8 @@ func specMeetsPodSecurityBaseline(spec *corev1.PodSpec) bool {
 		specBaselineProcMount(spec) &&
 		specBaselineAppArmor(spec) &&
 		specBaselineSysctls(spec) &&
-		specBaselineHostProcess(spec)
+		specBaselineHostProcess(spec) &&
+		specBaselineProbeHosts(spec)
 }
 
 // ---- restricted controls (evaluated on top of baseline) ----
@@ -198,8 +242,8 @@ func specMeetsPodSecurityBaseline(spec *corev1.PodSpec) bool {
 func restrictedAllowedVolume(v corev1.Volume) bool {
 	s := v.VolumeSource
 	return s.ConfigMap != nil || s.CSI != nil || s.DownwardAPI != nil ||
-		s.EmptyDir != nil || s.Ephemeral != nil || s.PersistentVolumeClaim != nil ||
-		s.Projected != nil || s.Secret != nil
+		s.EmptyDir != nil || s.Ephemeral != nil || s.Image != nil ||
+		s.PersistentVolumeClaim != nil || s.Projected != nil || s.Secret != nil
 }
 
 func specRestrictedVolumeTypes(spec *corev1.PodSpec) bool {
@@ -332,8 +376,12 @@ func specRestrictedCapabilities(spec *corev1.PodSpec) bool {
 func specMeetsPodSecurityRestricted(spec *corev1.PodSpec) bool {
 	return specMeetsPodSecurityBaseline(spec) &&
 		specRestrictedVolumeTypes(spec) &&
-		specRestrictedRunAsNonRoot(spec) &&
-		specRestrictedRunAsUser(spec) &&
+		// Since Kubernetes 1.35 a pod with its own user namespace
+		// (hostUsers: false) may run as UID 0, which maps to an unprivileged
+		// user on the node.
+		(!specHostUsers(spec) || specRestrictedRunAsNonRoot(spec)) &&
+		(!specHostUsers(spec) || specRestrictedRunAsUser(spec)) &&
+		specDefaultProcMount(spec) &&
 		specRestrictedLinuxControls(spec)
 }
 

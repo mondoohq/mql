@@ -375,3 +375,87 @@ func TestPodSecurityBaselineRejectsUnsafeSysctl(t *testing.T) {
 	assert.False(t, specBaselineSysctls(spec))
 	assert.Equal(t, "privileged", specPodSecurityStandard(spec))
 }
+
+// TestPodSecurityStandard_UpstreamControls covers the controls the upstream
+// PodSecurity policy added or relaxed between Kubernetes 1.31 and 1.37.
+// Verdicts measured with server-side dry-run Pod creates into namespaces
+// enforcing baseline and restricted at "latest" on a minikube Kubernetes
+// 1.37.0 apiserver, 2026-12-03.
+func TestPodSecurityStandard_UpstreamControls(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*corev1.PodSpec)
+		want   string
+	}{
+		// Measured: admitted by restricted (allowed since 1.31).
+		{"selinux type container_engine_t", func(s *corev1.PodSpec) {
+			s.SecurityContext.SELinuxOptions = &corev1.SELinuxOptions{Type: "container_engine_t"}
+		}, "restricted"},
+		// Measured: admitted by restricted (allowed since 1.37).
+		{"sysctls added in 1.37", func(s *corev1.PodSpec) {
+			s.SecurityContext.Sysctls = []corev1.Sysctl{
+				{Name: "net.ipv4.tcp_slow_start_after_idle", Value: "0"},
+				{Name: "net.ipv4.tcp_notsent_lowat", Value: "16384"},
+			}
+		}, "restricted"},
+		// Measured: admitted by restricted.
+		{"image volume", func(s *corev1.PodSpec) {
+			s.Volumes = []corev1.Volume{{Name: "img", VolumeSource: corev1.VolumeSource{
+				Image: &corev1.ImageVolumeSource{Reference: "registry.k8s.io/pause:3.10"},
+			}}}
+		}, "restricted"},
+		// Measured: denied by baseline, `probe or lifecycle host (container "app" uses probe or lifecycle host "10.0.0.1")`.
+		{"liveness httpGet host", func(s *corev1.PodSpec) {
+			s.Containers[0].LivenessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{
+				HTTPGet: &corev1.HTTPGetAction{Host: "10.0.0.1"},
+			}}
+		}, "privileged"},
+		// Measured: denied by baseline, `uses probe or lifecycle host "example.com"`.
+		{"readiness tcpSocket host", func(s *corev1.PodSpec) {
+			s.Containers[0].ReadinessProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{
+				TCPSocket: &corev1.TCPSocketAction{Host: "example.com"},
+			}}
+		}, "privileged"},
+		// Measured: denied by baseline, `uses probe or lifecycle host "10.0.0.1"`.
+		{"preStop httpGet host", func(s *corev1.PodSpec) {
+			s.Containers[0].Lifecycle = &corev1.Lifecycle{PreStop: &corev1.LifecycleHandler{
+				HTTPGet: &corev1.HTTPGetAction{Host: "10.0.0.1"},
+			}}
+		}, "privileged"},
+		// Synthetic: a probe without a host stays allowed; no target showed this.
+		{"startup httpGet without host", func(s *corev1.PodSpec) {
+			s.Containers[0].StartupProbe = &corev1.Probe{ProbeHandler: corev1.ProbeHandler{
+				HTTPGet: &corev1.HTTPGetAction{Path: "/healthz"},
+			}}
+		}, "restricted"},
+		// Measured: admitted by restricted; hostUsers: false relaxes runAsUser
+		// and runAsNonRoot (since 1.35).
+		{"user namespace running as root", func(s *corev1.PodSpec) {
+			s.HostUsers = new(false)
+			s.SecurityContext.RunAsUser = int64Ptr(0)
+			s.SecurityContext.RunAsNonRoot = new(false)
+			container(s).RunAsUser = int64Ptr(0)
+			container(s).RunAsNonRoot = new(false)
+		}, "restricted"},
+		// Measured: denied by restricted with `container "app" must not set
+		// runAsUser=0`; hostUsers: true keeps the host user namespace.
+		{"hostUsers true running as root", func(s *corev1.PodSpec) {
+			s.HostUsers = new(true)
+			container(s).RunAsUser = int64Ptr(0)
+		}, "baseline"},
+		// Measured: admitted by baseline, denied by restricted with
+		// `must not set securityContext.procMount to "Unmasked"`.
+		{"user namespace with unmasked procMount", func(s *corev1.PodSpec) {
+			s.HostUsers = new(false)
+			pm := corev1.UnmaskedProcMount
+			container(s).ProcMount = &pm
+		}, "baseline"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := restrictedSpec()
+			tc.mutate(spec)
+			assert.Equal(t, tc.want, specPodSecurityStandard(spec))
+		})
+	}
+}
