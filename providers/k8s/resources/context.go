@@ -283,6 +283,11 @@ func (x *mqlK8sReplicaset) context() (*mqlK8sContext, error) {
 	return nil, nil
 }
 
+func (x *mqlK8sReplicationcontroller) context() (*mqlK8sContext, error) {
+	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 func (x *mqlK8sResourcequota) context() (*mqlK8sContext, error) {
 	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil

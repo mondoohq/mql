@@ -47,6 +47,8 @@ k8s @root {
   statefulsets() []k8s.statefulset
   // Cluster ReplicaSets
   replicasets() []k8s.replicaset
+  // Cluster ReplicationControllers
+  replicationcontrollers() []k8s.replicationcontroller
   // Cluster Jobs
   jobs() []k8s.job
   // Cluster CronJobs
@@ -286,6 +288,8 @@ private k8s.namespace @defaults("name created") @root {
   daemonsets() []k8s.daemonset
   // ReplicaSets in this namespace
   replicasets() []k8s.replicaset
+  // ReplicationControllers in this namespace
+  replicationcontrollers() []k8s.replicationcontroller
   // Jobs in this namespace
   jobs() []k8s.job
   // CronJobs in this namespace
@@ -830,6 +834,8 @@ private k8s.pod @defaults("namespace name created") @context("k8s.context") @roo
   message() string
   // ReplicaSet that owns this pod (null if not owned by one)
   replicaSet() k8s.replicaset
+  // ReplicationController that owns this pod (null if not owned by one)
+  replicationController() k8s.replicationcontroller
   // StatefulSet that owns this pod (null if not owned by one)
   statefulSet() k8s.statefulset
   // DaemonSet that owns this pod (null if not owned by one)
@@ -1652,6 +1658,190 @@ private k8s.replicaset @defaults("namespace name desiredReplicas readyReplicas c
   // Resolved from the ReplicaSet's controller owner reference. Null for a
   // ReplicaSet created on its own or whose Deployment is gone.
   deployment() k8s.deployment
+}
+
+// Kubernetes ReplicationController
+//
+// Legacy controller, superseded by ReplicaSet and Deployment, that keeps a
+// fixed number of pod replicas running, selected by namespace and name. The
+// pod template is available through podSpec, containers, and initContainers,
+// with the same security, image, secret, and resource-limit checks as the
+// other workloads. The target count comes from desiredReplicas and selector,
+// and the observed state is reported by replicas, readyReplicas,
+// availableReplicas, fullyLabeledReplicas, and conditions. The pods field
+// returns the pods the controller selects. A ReplicationController still in
+// use is often a workload nobody has migrated in years.
+private k8s.replicationcontroller @defaults("namespace name desiredReplicas readyReplicas created") @context("k8s.context") {
+  // Name of the ServiceAccount the pods run as, empty when the template names none (they then run as the namespace's `default`)
+  serviceAccountName() string
+  // Whether an API token is automatically mounted for the ServiceAccount
+  automountServiceAccountToken() bool
+  // Whether the pod shares the host network namespace
+  hostNetwork() bool
+  // Whether the pod shares the host PID namespace
+  hostPID() bool
+  // Whether the pod shares the host IPC namespace
+  hostIPC() bool
+  // Whether the pod template shares the host user namespace
+  //
+  // True when containers run in the node's user namespace, so a process
+  // running as root inside a container is root on the node. False when the
+  // template requests its own user namespace, which maps container UIDs onto
+  // unprivileged host UIDs. Kubernetes leaves the field unset by default and
+  // treats unset as true, so this reports true for a template that never asks
+  // for the isolation.
+  hostUsers() bool
+  // Pod-level security context (runAsUser, runAsGroup, runAsNonRoot, fsGroup, seccompProfile, supplementalGroups, sysctls, windowsOptions)
+  securityContext() dict
+  // Whether any container runs in privileged mode, across regular, init, and ephemeral containers
+  runsPrivileged() bool
+  // Whether privilege escalation is possible for any container
+  //
+  // True when a container does not explicitly set allowPrivilegeEscalation to
+  // false, across regular, init, and ephemeral containers.
+  allowsPrivilegeEscalation() bool
+  // Whether any container may run as the root user
+  //
+  // True when a container is not guaranteed to run as a non-root user, after
+  // folding runAsNonRoot and runAsUser from both the pod and the container.
+  // Covers regular, init, and ephemeral containers.
+  runsAsRoot() bool
+  // Whether any container can write to its own root filesystem
+  //
+  // True when a container does not set readOnlyRootFilesystem to true, across
+  // regular, init, and ephemeral containers.
+  hasWritableRootFilesystem() bool
+  // Whether every container drops all Linux capabilities
+  //
+  // True only when each container drops the ALL capability, across regular,
+  // init, and ephemeral containers.
+  dropsAllCapabilities() bool
+  // Linux capabilities added to any container, deduplicated across all containers
+  addedCapabilities() []string
+  // Whether the pod shares the host network, PID, or IPC namespace
+  usesHostNamespaces() bool
+  // Whether the pod mounts a hostPath volume
+  usesHostPath() bool
+  // Volumes the pod template declares
+  volumes() []k8s.volume
+  // Whether any container effectively runs with the Unconfined seccomp profile
+  //
+  // Resolves the container-level seccomp profile, falling back to the pod-level
+  // default. True when any container ends up Unconfined (no syscall filtering).
+  usesUnconfinedSeccomp() bool
+  // Whether every container has a confining seccomp profile set
+  //
+  // True only when each container effectively uses RuntimeDefault or Localhost
+  // (container-level setting wins over the pod default). An unset or Unconfined
+  // profile on any container makes this false.
+  hasSeccompProfile() bool
+  // Whether any container runs with an Unconfined AppArmor profile
+  usesUnconfinedAppArmor() bool
+  // Whether the pod requests a sysctl outside the kubelet safe set
+  hasUnsafeSysctls() bool
+  // Whether any container sets procMount to Unmasked
+  usesUnmaskedProcMount() bool
+  // Whether a CPU limit bounds every regular and init container, set per container or at the pod level
+  hasCpuLimit() bool
+  // Whether a memory limit bounds every regular and init container, set per container or at the pod level
+  hasMemoryLimit() bool
+  // Whether CPU and memory limits bound every container, set per container or at the pod level
+  hasResourceLimits() bool
+  // Whether every container has CPU and memory requests, set directly, defaulted from its limits, or set at the pod level
+  hasResourceRequests() bool
+  // Highest Pod Security Standards level the workload satisfies
+  //
+  // One of "restricted", "baseline", or "privileged" (the level a PodSecurity
+  // admission controller would assign), computed from the pod template's
+  // securityContext, capabilities, volumes, and host settings.
+  podSecurityStandard() string
+  // Whether the workload satisfies the Pod Security Standards baseline profile
+  meetsPodSecurityBaseline() bool
+  // Whether the workload satisfies the Pod Security Standards restricted profile
+  meetsPodSecurityRestricted() bool
+  // Whether any container injects a Secret as an environment variable (secretKeyRef or envFrom)
+  usesSecretsAsEnv() bool
+  // Whether the workload mounts a Secret as a volume (including projected secret sources)
+  mountsSecretVolumes() bool
+  // Names of every Secret the workload references (env vars, mounted/projected volumes, and image-pull secrets)
+  consumedSecrets() []string
+  // Whether every container image is pinned by digest (immutable)
+  usesImageDigest() bool
+  // Whether any container image uses the mutable "latest" tag (explicitly or implicitly)
+  usesLatestTag() bool
+  // Distinct registry domains the container images are pulled from
+  imageRegistries() []string
+  // Whether every container uses imagePullPolicy Always (forces a registry re-pull, not a node cache)
+  usesAlwaysImagePullPolicy() bool
+  // Whether any container risks a stale or attacker-cached image: a mutable tag with a pull policy other than Always
+  risksStaleImage() bool
+  // Image references of all regular and init containers
+  containerImages() []string
+  // Image references that are not pinned by digest (mutable)
+  unpinnedImages() []string
+  // Mondoo ID for the Kubernetes object
+  id string
+  // Kubernetes object UID
+  uid string
+  // Kubernetes resource version
+  resourceVersion string
+  // Kubernetes labels
+  labels() map[string]string
+  // Kubernetes annotations
+  annotations() map[string]string
+  // Owner references describing the controllers and parent objects that own this object
+  ownerReferences() []k8s.ownerReference
+  // Server-side apply records describing which field managers own which fields
+  managedFields() []k8s.managedField
+  // Kubernetes object name
+  name string
+  // Kubernetes object namespace
+  namespace string
+  // Kubernetes object type
+  kind string
+  // Kubernetes object creation timestamp
+  created time
+  // Full resource manifest
+  manifest() dict
+  // Raw pod template spec
+  //
+  // Full pod template the ReplicationController stamps out, including containers,
+  // volumes, and pod-level security settings. The containers and
+  // initContainers fields expose the same containers with structured
+  // accessors.
+  podSpec() dict
+  // Init containers
+  initContainers() []k8s.initContainer
+  // Contained containers
+  containers() []k8s.container
+  // Pods backing this ReplicationController (label-selector match)
+  pods() []k8s.pod
+  // Network exposures that route to the pods backing this ReplicationController
+  exposures() []k8s.networkExposure
+  // Number of pods requested by the ReplicationController
+  desiredReplicas() int
+  // Label selector that identifies pods owned by this ReplicationController
+  //
+  // Exact label key/value pairs a pod must carry. When the manifest sets none,
+  // the API server uses the pod template's labels, and so does this field.
+  selector() map[string]string
+  // Minimum seconds a newly created pod must be ready without crashes to be considered available
+  minReadySeconds() int
+  // Total non-terminated pods observed by the controller
+  replicas() int
+  // Number of pods whose labels match the selector and have been fully labeled
+  fullyLabeledReplicas() int
+  // Number of ready pods
+  readyReplicas() int
+  // Number of pods available for at least minReadySeconds
+  availableReplicas() int
+  // Generation of the spec most recently observed by the controller
+  observedGeneration() int
+  // Latest observed status conditions of the ReplicationController
+  //
+  // Each entry has type (currently only ReplicaFailure), status ("True",
+  // "False", or "Unknown"), lastTransitionTime, reason, and message.
+  conditions() []dict
 }
 
 // Kubernetes Job
