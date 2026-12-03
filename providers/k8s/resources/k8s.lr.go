@@ -78,6 +78,7 @@ const (
 	ResourceK8sAdmissionValidatingwebhookconfiguration   string = "k8s.admission.validatingwebhookconfiguration"
 	ResourceK8sAdmissionWebhook                          string = "k8s.admission.webhook"
 	ResourceK8sApp                                       string = "k8s.app"
+	ResourceK8sAddon                                     string = "k8s.addon"
 	ResourceK8sGatewayclass                              string = "k8s.gatewayclass"
 	ResourceK8sGateway                                   string = "k8s.gateway"
 	ResourceK8sBackendTLSPolicy                          string = "k8s.backendTLSPolicy"
@@ -365,6 +366,10 @@ func init() {
 		"k8s.app": {
 			// to override args, implement: initK8sApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createK8sApp,
+		},
+		"k8s.addon": {
+			// to override args, implement: initK8sAddon(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createK8sAddon,
 		},
 		"k8s.gatewayclass": {
 			Init:   initK8sGatewayclass,
@@ -665,6 +670,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.apps": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetApps()).ToDataRes(types.Array(types.Resource("k8s.app")))
+	},
+	"k8s.addons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8s).GetAddons()).ToDataRes(types.Array(types.Resource("k8s.addon")))
 	},
 	"k8s.persistentVolumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetPersistentVolumes()).ToDataRes(types.Array(types.Resource("k8s.persistentvolume")))
@@ -5505,6 +5513,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.app.components": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sApp).GetComponents()).ToDataRes(types.Array(types.String))
 	},
+	"k8s.addon.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAddon).GetName()).ToDataRes(types.String)
+	},
+	"k8s.addon.category": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAddon).GetCategory()).ToDataRes(types.String)
+	},
+	"k8s.addon.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAddon).GetVersion()).ToDataRes(types.String)
+	},
+	"k8s.addon.namespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAddon).GetNamespace()).ToDataRes(types.String)
+	},
+	"k8s.addon.deployments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAddon).GetDeployments()).ToDataRes(types.Array(types.Resource("k8s.deployment")))
+	},
+	"k8s.addon.daemonsets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAddon).GetDaemonsets()).ToDataRes(types.Array(types.Resource("k8s.daemonset")))
+	},
+	"k8s.addon.statefulsets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAddon).GetStatefulsets()).ToDataRes(types.Array(types.Resource("k8s.statefulset")))
+	},
 	"k8s.gatewayclass.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sGatewayclass).GetId()).ToDataRes(types.String)
 	},
@@ -7506,6 +7535,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.apps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8s).Apps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.addons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8s).Addons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.persistentVolumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -14204,6 +14237,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sApp).Components, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.addon.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAddon).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.addon.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAddon).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.addon.category": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAddon).Category, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.addon.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAddon).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.addon.namespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAddon).Namespace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.addon.deployments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAddon).Deployments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.addon.daemonsets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAddon).Daemonsets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.addon.statefulsets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAddon).Statefulsets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.gatewayclass.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sGatewayclass).__id, ok = v.Value.(string)
 		return
@@ -16884,6 +16949,7 @@ type mqlK8s struct {
 	CustomResourceDefinitions         plugin.TValue[[]any]
 	ValidatingWebhookConfigurations   plugin.TValue[[]any]
 	Apps                              plugin.TValue[[]any]
+	Addons                            plugin.TValue[[]any]
 	PersistentVolumes                 plugin.TValue[[]any]
 	StorageClasses                    plugin.TValue[[]any]
 	CsiDrivers                        plugin.TValue[[]any]
@@ -17437,6 +17503,22 @@ func (c *mqlK8s) GetApps() *plugin.TValue[[]any] {
 		}
 
 		return c.apps()
+	})
+}
+
+func (c *mqlK8s) GetAddons() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Addons, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s", c.__id, "addons")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.addons()
 	})
 }
 
@@ -33249,6 +33331,80 @@ func (c *mqlK8sApp) GetPartOf() *plugin.TValue[string] {
 
 func (c *mqlK8sApp) GetComponents() *plugin.TValue[[]any] {
 	return &c.Components
+}
+
+// mqlK8sAddon for the k8s.addon resource
+type mqlK8sAddon struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlK8sAddonInternal it will be used here
+	Name         plugin.TValue[string]
+	Category     plugin.TValue[string]
+	Version      plugin.TValue[string]
+	Namespace    plugin.TValue[string]
+	Deployments  plugin.TValue[[]any]
+	Daemonsets   plugin.TValue[[]any]
+	Statefulsets plugin.TValue[[]any]
+}
+
+// createK8sAddon creates a new instance of this resource
+func createK8sAddon(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sAddon{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.addon", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sAddon) MqlName() string {
+	return "k8s.addon"
+}
+
+func (c *mqlK8sAddon) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sAddon) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sAddon) GetCategory() *plugin.TValue[string] {
+	return &c.Category
+}
+
+func (c *mqlK8sAddon) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlK8sAddon) GetNamespace() *plugin.TValue[string] {
+	return &c.Namespace
+}
+
+func (c *mqlK8sAddon) GetDeployments() *plugin.TValue[[]any] {
+	return &c.Deployments
+}
+
+func (c *mqlK8sAddon) GetDaemonsets() *plugin.TValue[[]any] {
+	return &c.Daemonsets
+}
+
+func (c *mqlK8sAddon) GetStatefulsets() *plugin.TValue[[]any] {
+	return &c.Statefulsets
 }
 
 // mqlK8sGatewayclass for the k8s.gatewayclass resource

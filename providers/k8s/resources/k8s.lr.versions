@@ -12,6 +12,15 @@ k8s.accessReview.resource 13.3.1
 k8s.accessReview.subject 13.3.1
 k8s.accessReview.subjectKind 14.4.1
 k8s.accessReview.verb 13.3.1
+k8s.addon 14.5.1
+k8s.addon.category 14.5.1
+k8s.addon.daemonsets 14.5.1
+k8s.addon.deployments 14.5.1
+k8s.addon.name 14.5.1
+k8s.addon.namespace 14.5.1
+k8s.addon.statefulsets 14.5.1
+k8s.addon.version 14.5.1
+k8s.addons 14.5.1
 k8s.admission.mutatingadmissionpolicy 14.4.2
 k8s.admission.mutatingadmissionpolicy.annotations 14.4.2
 k8s.admission.mutatingadmissionpolicy.bindings 14.4.2
