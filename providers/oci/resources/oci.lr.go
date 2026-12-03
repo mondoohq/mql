@@ -229,6 +229,7 @@ const (
 	ResourceOciContainerInstancesContainer                                     string = "oci.containerInstances.container"
 	ResourceOciContainerInstancesResourceConfig                                string = "oci.containerInstances.resourceConfig"
 	ResourceOciDatabase                                                        string = "oci.database"
+	ResourceOciDatabaseAutonomousDatabaseEncryptionKeyDetails                  string = "oci.database.autonomousDatabase.encryptionKeyDetails"
 	ResourceOciDatabaseAutonomousDatabaseConsoleUrls                           string = "oci.database.autonomousDatabase.consoleUrls"
 	ResourceOciDatabaseBackup                                                  string = "oci.database.backup"
 	ResourceOciDatabaseAutonomousDatabaseBackup                                string = "oci.database.autonomousDatabaseBackup"
@@ -1232,6 +1233,10 @@ func init() {
 		"oci.database": {
 			// to override args, implement: initOciDatabase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createOciDatabase,
+		},
+		"oci.database.autonomousDatabase.encryptionKeyDetails": {
+			// to override args, implement: initOciDatabaseAutonomousDatabaseEncryptionKeyDetails(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOciDatabaseAutonomousDatabaseEncryptionKeyDetails,
 		},
 		"oci.database.autonomousDatabase.consoleUrls": {
 			// to override args, implement: initOciDatabaseAutonomousDatabaseConsoleUrls(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -9178,6 +9183,66 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"oci.database.databases": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabase).GetDatabases()).ToDataRes(types.Array(types.Resource("oci.database.database")))
 	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetProvider()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.timeActivated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetTimeActivated()).ToDataRes(types.Time)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetKmsKey()).ToDataRes(types.Resource("oci.kms.key"))
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.kmsVault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetKmsVault()).ToDataRes(types.Resource("oci.kms.vault"))
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetOkvUri()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetOkvKmsKey()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvDirectoryName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetOkvDirectoryName()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvCertificateDirectoryName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetOkvCertificateDirectoryName()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvCertificateId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetOkvCertificateId()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.awsKeyArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetAwsKeyArn()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.awsServiceEndpointUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetAwsServiceEndpointUri()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.awsRoleArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetAwsRoleArn()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.awsExternalId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetAwsExternalId()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.azureVaultUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetAzureVaultUri()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.azureKeyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetAzureKeyName()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpProject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetGcpProject()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpLocation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetGcpLocation()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpKeyRing": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetGcpKeyRing()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpKeyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetGcpKeyName()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpKmsRestEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GetGcpKmsRestEndpoint()).ToDataRes(types.String)
+	},
 	"oci.database.autonomousDatabase.consoleUrls.sqlDevWebUrl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseAutonomousDatabaseConsoleUrls).GetSqlDevWebUrl()).ToDataRes(types.String)
 	},
@@ -9750,6 +9815,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"oci.database.autonomousDatabase.kmsVault": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseAutonomousDatabase).GetKmsVault()).ToDataRes(types.Resource("oci.kms.vault"))
+	},
+	"oci.database.autonomousDatabase.encryptionKeyProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetEncryptionKeyProvider()).ToDataRes(types.String)
+	},
+	"oci.database.autonomousDatabase.encryptionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetEncryptionKey()).ToDataRes(types.Resource("oci.database.autonomousDatabase.encryptionKeyDetails"))
+	},
+	"oci.database.autonomousDatabase.encryptionKeyHistory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOciDatabaseAutonomousDatabase).GetEncryptionKeyHistory()).ToDataRes(types.Array(types.Resource("oci.database.autonomousDatabase.encryptionKeyDetails")))
 	},
 	"oci.database.autonomousDatabase.subnet": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOciDatabaseAutonomousDatabase).GetSubnet()).ToDataRes(types.Resource("oci.network.subnet"))
@@ -25369,6 +25443,90 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOciDatabase).Databases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).__id, ok = v.Value.(string)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.timeActivated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).TimeActivated, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).KmsKey, ok = plugin.RawToTValue[*mqlOciKmsKey](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.kmsVault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).KmsVault, ok = plugin.RawToTValue[*mqlOciKmsVault](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).OkvUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).OkvKmsKey, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvDirectoryName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).OkvDirectoryName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvCertificateDirectoryName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).OkvCertificateDirectoryName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.okvCertificateId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).OkvCertificateId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.awsKeyArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).AwsKeyArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.awsServiceEndpointUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).AwsServiceEndpointUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.awsRoleArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).AwsRoleArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.awsExternalId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).AwsExternalId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.azureVaultUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).AzureVaultUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.azureKeyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).AzureKeyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpProject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GcpProject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpLocation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GcpLocation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpKeyRing": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GcpKeyRing, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpKeyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GcpKeyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyDetails.gcpKmsRestEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails).GcpKmsRestEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"oci.database.autonomousDatabase.consoleUrls.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciDatabaseAutonomousDatabaseConsoleUrls).__id, ok = v.Value.(string)
 		return
@@ -26163,6 +26321,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"oci.database.autonomousDatabase.kmsVault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOciDatabaseAutonomousDatabase).KmsVault, ok = plugin.RawToTValue[*mqlOciKmsVault](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).EncryptionKeyProvider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).EncryptionKey, ok = plugin.RawToTValue[*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails](v.Value, v.Error)
+		return
+	},
+	"oci.database.autonomousDatabase.encryptionKeyHistory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOciDatabaseAutonomousDatabase).EncryptionKeyHistory, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"oci.database.autonomousDatabase.subnet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -61218,6 +61388,169 @@ func (c *mqlOciDatabase) GetDatabases() *plugin.TValue[[]any] {
 	})
 }
 
+// mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails for the oci.database.autonomousDatabase.encryptionKeyDetails resource
+type mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetailsInternal
+	Provider                    plugin.TValue[string]
+	TimeActivated               plugin.TValue[*time.Time]
+	KmsKey                      plugin.TValue[*mqlOciKmsKey]
+	KmsVault                    plugin.TValue[*mqlOciKmsVault]
+	OkvUri                      plugin.TValue[string]
+	OkvKmsKey                   plugin.TValue[string]
+	OkvDirectoryName            plugin.TValue[string]
+	OkvCertificateDirectoryName plugin.TValue[string]
+	OkvCertificateId            plugin.TValue[string]
+	AwsKeyArn                   plugin.TValue[string]
+	AwsServiceEndpointUri       plugin.TValue[string]
+	AwsRoleArn                  plugin.TValue[string]
+	AwsExternalId               plugin.TValue[string]
+	AzureVaultUri               plugin.TValue[string]
+	AzureKeyName                plugin.TValue[string]
+	GcpProject                  plugin.TValue[string]
+	GcpLocation                 plugin.TValue[string]
+	GcpKeyRing                  plugin.TValue[string]
+	GcpKeyName                  plugin.TValue[string]
+	GcpKmsRestEndpoint          plugin.TValue[string]
+}
+
+// createOciDatabaseAutonomousDatabaseEncryptionKeyDetails creates a new instance of this resource
+func createOciDatabaseAutonomousDatabaseEncryptionKeyDetails(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("oci.database.autonomousDatabase.encryptionKeyDetails", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) MqlName() string {
+	return "oci.database.autonomousDatabase.encryptionKeyDetails"
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetTimeActivated() *plugin.TValue[*time.Time] {
+	return &c.TimeActivated
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetKmsKey() *plugin.TValue[*mqlOciKmsKey] {
+	return plugin.GetOrCompute[*mqlOciKmsKey](&c.KmsKey, func() (*mqlOciKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.autonomousDatabase.encryptionKeyDetails", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetKmsVault() *plugin.TValue[*mqlOciKmsVault] {
+	return plugin.GetOrCompute[*mqlOciKmsVault](&c.KmsVault, func() (*mqlOciKmsVault, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.autonomousDatabase.encryptionKeyDetails", c.__id, "kmsVault")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciKmsVault), nil
+			}
+		}
+
+		return c.kmsVault()
+	})
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetOkvUri() *plugin.TValue[string] {
+	return &c.OkvUri
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetOkvKmsKey() *plugin.TValue[string] {
+	return &c.OkvKmsKey
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetOkvDirectoryName() *plugin.TValue[string] {
+	return &c.OkvDirectoryName
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetOkvCertificateDirectoryName() *plugin.TValue[string] {
+	return &c.OkvCertificateDirectoryName
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetOkvCertificateId() *plugin.TValue[string] {
+	return &c.OkvCertificateId
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetAwsKeyArn() *plugin.TValue[string] {
+	return &c.AwsKeyArn
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetAwsServiceEndpointUri() *plugin.TValue[string] {
+	return &c.AwsServiceEndpointUri
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetAwsRoleArn() *plugin.TValue[string] {
+	return &c.AwsRoleArn
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetAwsExternalId() *plugin.TValue[string] {
+	return &c.AwsExternalId
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetAzureVaultUri() *plugin.TValue[string] {
+	return &c.AzureVaultUri
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetAzureKeyName() *plugin.TValue[string] {
+	return &c.AzureKeyName
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetGcpProject() *plugin.TValue[string] {
+	return &c.GcpProject
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetGcpLocation() *plugin.TValue[string] {
+	return &c.GcpLocation
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetGcpKeyRing() *plugin.TValue[string] {
+	return &c.GcpKeyRing
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetGcpKeyName() *plugin.TValue[string] {
+	return &c.GcpKeyName
+}
+
+func (c *mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails) GetGcpKmsRestEndpoint() *plugin.TValue[string] {
+	return &c.GcpKmsRestEndpoint
+}
+
 // mqlOciDatabaseAutonomousDatabaseConsoleUrls for the oci.database.autonomousDatabase.consoleUrls resource
 type mqlOciDatabaseAutonomousDatabaseConsoleUrls struct {
 	MqlRuntime *plugin.Runtime
@@ -62660,6 +62993,9 @@ type mqlOciDatabaseAutonomousDatabase struct {
 	LicenseModel                         plugin.TValue[string]
 	KmsKey                               plugin.TValue[*mqlOciKmsKey]
 	KmsVault                             plugin.TValue[*mqlOciKmsVault]
+	EncryptionKeyProvider                plugin.TValue[string]
+	EncryptionKey                        plugin.TValue[*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails]
+	EncryptionKeyHistory                 plugin.TValue[[]any]
 	Subnet                               plugin.TValue[*mqlOciNetworkSubnet]
 	SecurityGroups                       plugin.TValue[[]any]
 	PrivateEndpointIp                    plugin.TValue[string]
@@ -62924,6 +63260,42 @@ func (c *mqlOciDatabaseAutonomousDatabase) GetKmsVault() *plugin.TValue[*mqlOciK
 		}
 
 		return c.kmsVault()
+	})
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetEncryptionKeyProvider() *plugin.TValue[string] {
+	return &c.EncryptionKeyProvider
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetEncryptionKey() *plugin.TValue[*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails] {
+	return plugin.GetOrCompute[*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails](&c.EncryptionKey, func() (*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.autonomousDatabase", c.__id, "encryptionKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOciDatabaseAutonomousDatabaseEncryptionKeyDetails), nil
+			}
+		}
+
+		return c.encryptionKey()
+	})
+}
+
+func (c *mqlOciDatabaseAutonomousDatabase) GetEncryptionKeyHistory() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EncryptionKeyHistory, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("oci.database.autonomousDatabase", c.__id, "encryptionKeyHistory")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.encryptionKeyHistory()
 	})
 }
 

@@ -8880,6 +8880,61 @@ oci.database {
   databases() []oci.database.database
 }
 
+// Encryption key of an Autonomous Database
+//
+// A master encryption key protecting the database now or in the past.
+// `provider` says who holds the key; the other fields identify the key in
+// that provider and are null for every other provider:
+// OCI keys carry kmsKey and kmsVault, OKV keys the okv* fields, AWS keys the
+// aws* fields, Azure keys the azure* fields, and GCP keys the gcp* fields.
+// An ORACLE_MANAGED key carries no identifier.
+private oci.database.autonomousDatabase.encryptionKeyDetails @defaults("provider") {
+  // Key provider
+  //
+  // One of ORACLE_MANAGED, OCI, OKV, AWS, AZURE, or GCP.
+  provider string
+  // Time the key became active
+  //
+  // Set on entries of encryptionKeyHistory. Null on the current key.
+  timeActivated time
+  // OCI Vault key, for an OCI key
+  kmsKey() oci.kms.key
+  // OCI Vault holding the key, for an OCI key
+  kmsVault() oci.kms.vault
+  // Oracle Key Vault (OKV) server URI, for an OKV key
+  okvUri string
+  // Oracle Key Vault key identifier, for an OKV key
+  okvKmsKey string
+  // Oracle Key Vault wallet directory name, for an OKV key
+  okvDirectoryName string
+  // Oracle Key Vault certificate directory name, for an OKV key
+  okvCertificateDirectoryName string
+  // Oracle Key Vault certificate identifier, for an OKV key
+  okvCertificateId string
+  // AWS KMS key ARN, for an AWS key
+  awsKeyArn string
+  // AWS KMS service endpoint URI, for an AWS key
+  awsServiceEndpointUri string
+  // ARN of the AWS IAM role used to reach the key, for an AWS key
+  awsRoleArn string
+  // External ID used when assuming the AWS IAM role, for an AWS key
+  awsExternalId string
+  // Azure Key Vault URI, for an Azure key
+  azureVaultUri string
+  // Azure Key Vault key name, for an Azure key
+  azureKeyName string
+  // Google Cloud project holding the key, for a GCP key
+  gcpProject string
+  // Google Cloud KMS location, for a GCP key
+  gcpLocation string
+  // Google Cloud KMS key ring, for a GCP key
+  gcpKeyRing string
+  // Google Cloud KMS key name, for a GCP key
+  gcpKeyName string
+  // Google Cloud KMS REST endpoint, for a GCP key
+  gcpKmsRestEndpoint string
+}
+
 // Management and user interface URLs for an Autonomous Database
 //
 // The web consoles an Autonomous Database publishes, one field per interface.
@@ -9499,6 +9554,21 @@ private oci.database.autonomousDatabase @defaults("name") {
   kmsKey() oci.kms.key
   // KMS vault for encryption
   kmsVault() oci.kms.vault
+  // Provider of the master encryption key
+  //
+  // One of ORACLE_MANAGED, OCI, OKV, AWS, AZURE, or GCP. kmsKey is set only
+  // for OCI, so a null kmsKey alone does not mean the key is Oracle-managed:
+  // check this field for ORACLE_MANAGED instead. Null when OCI does not
+  // report the key.
+  encryptionKeyProvider string
+  // Master encryption key currently protecting the database
+  //
+  // The key's provider and its identifier in that provider, including keys
+  // held outside OCI in Oracle Key Vault, AWS KMS, Azure Key Vault, or Google
+  // Cloud KMS. Null when OCI does not report the key.
+  encryptionKey() oci.database.autonomousDatabase.encryptionKeyDetails
+  // Master encryption keys the database has used, including the current one, each with the time it became active
+  encryptionKeyHistory() []oci.database.autonomousDatabase.encryptionKeyDetails
   // Subnet for private endpoint
   subnet() oci.network.subnet
   // Network Security Groups attached to the autonomous database
