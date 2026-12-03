@@ -560,6 +560,17 @@ func serviceNetworkExposureArgs(svc *corev1.Service, publicNodeAddresses []strin
 			exposureReason = "privateLoadBalancerAddress"
 		}
 		classifications = append(classifications, sourceRangeClassifications...)
+		// A LoadBalancer Service also opens its NodePorts on every node, and
+		// neither the load balancer's scheme nor loadBalancerSourceRanges
+		// restrict that path. On a node with a public address, they are
+		// reachable from the Internet whatever the load balancer is.
+		if !internetExposed && len(publicNodeAddresses) > 0 && serviceAllocatesNodePorts(svc) {
+			addresses = sortedUniqueStrings(append(addresses, publicNodeAddresses...))
+			classifications = append(classifications, classifyAddresses(publicNodeAddresses)...)
+			internetExposed = true
+			exposureReason = "nodePortPublicNode"
+			confidence = "high"
+		}
 	case corev1.ServiceTypeNodePort:
 		addresses = sortedUniqueStrings(append(addresses, publicNodeAddresses...))
 		classifications = classifyAddresses(addresses)
@@ -608,6 +619,18 @@ func serviceNetworkExposureArgs(svc *corev1.Service, publicNodeAddresses []strin
 		networkClassifications: sortedUniqueStrings(classifications),
 		confidence:             confidence,
 	}))}
+}
+
+// serviceAllocatesNodePorts reports whether a LoadBalancer Service has
+// NodePorts: one is already allocated, or allocateLoadBalancerNodePorts is
+// unset or true, in which case the API server allocates them.
+func serviceAllocatesNodePorts(svc *corev1.Service) bool {
+	for _, port := range svc.Spec.Ports {
+		if port.NodePort != 0 {
+			return true
+		}
+	}
+	return svc.Spec.AllocateLoadBalancerNodePorts == nil || *svc.Spec.AllocateLoadBalancerNodePorts
 }
 
 func ingressNetworkExposureArgs(ing *networkingv1.Ingress) []map[string]*llx.RawData {
