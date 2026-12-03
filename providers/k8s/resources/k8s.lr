@@ -125,6 +125,8 @@ k8s @root {
   udpRoutes() []k8s.udproute
   // Kubernetes Gateway API ReferenceGrants
   referenceGrants() []k8s.referencegrant
+  // Kubernetes Gateway API BackendTLSPolicies
+  backendTLSPolicies() []k8s.backendTLSPolicy
   // Kubernetes Gateway API ListenerSets
   listenerSets() []k8s.listenerSet
   // Kubernetes admission mutating webhook configurations
@@ -5116,6 +5118,107 @@ private k8s.gateway @defaults("namespace name gatewayClassName created") @contex
   pods() []k8s.pod
   // Normalized network exposure records for this Gateway
   networkExposures() []k8s.networkExposure
+}
+
+// Kubernetes Gateway API BackendTLSPolicy
+//
+// Gateway API policy that makes a Gateway use TLS when it connects to a
+// backend, and says how the backend's certificate is validated, selected by
+// namespace and name. The targetRefs field lists the backends the policy
+// applies to, each resolved to its Service. The hostname field is the SNI
+// name sent to the backend and the name its certificate must match unless
+// subjectAltNames is set. The backend certificate is trusted through the CA
+// certificates in caCertificateRefs, or through the system trust store when
+// wellKnownCACertificates is System. The ancestorStatus field reports whether
+// each Gateway accepted the policy.
+private k8s.backendTLSPolicy @defaults("namespace name hostname") @context("k8s.context") {
+  // Mondoo ID for the Kubernetes object
+  id string
+  // Kubernetes object UID
+  uid string
+  // Kubernetes resource version
+  resourceVersion string
+  // Kubernetes labels
+  labels() map[string]string
+  // Kubernetes annotations
+  annotations() map[string]string
+  // Owner references describing the controllers and parent objects that own this object
+  ownerReferences() []k8s.ownerReference
+  // Server-side apply records describing which field managers own which fields
+  managedFields() []k8s.managedField
+  // Kubernetes object name
+  name string
+  // Kubernetes object namespace
+  namespace string
+  // Kubernetes object type
+  kind string
+  // Kubernetes object creation timestamp
+  created time
+  // Full resource manifest
+  manifest() dict
+  // Backends the policy applies to
+  targetRefs() []k8s.backendTLSPolicy.targetRef
+  // Server name sent in the TLS handshake (SNI) and matched against the backend certificate
+  hostname string
+  // Well-known CA set used to validate the backend certificate
+  //
+  // System when the Gateway trusts its platform's CA certificates. Null when
+  // unset, in which case caCertificateRefs must name the trusted CAs.
+  wellKnownCACertificates string
+  // References to the CA certificates that validate the backend certificate
+  caCertificateRefs() []k8s.backendTLSPolicy.caCertificateRef
+  // Subject alternative names the backend certificate must carry
+  //
+  // Each entry has keys `type` (Hostname or URI), `hostname`, and `uri`. When
+  // set, the certificate is matched against these names instead of hostname.
+  subjectAltNames []dict
+  // Implementation-specific TLS options
+  options map[string]string
+  // Acceptance status of the policy for each ancestor
+  //
+  // One entry per ancestor, usually a Gateway, with keys `ancestorRef`,
+  // `controllerName`, and `conditions` (each carrying `type`, `status`,
+  // `reason`, `message`, `lastTransitionTime`, and `observedGeneration`).
+  // Inspect the Accepted condition to confirm the Gateway applies the policy.
+  ancestorStatus []dict
+}
+
+// Backend a BackendTLSPolicy applies to
+private k8s.backendTLSPolicy.targetRef @defaults("kind name sectionName") {
+  // API group of the target (empty for the core group)
+  group string
+  // Kind of the target, usually Service
+  kind string
+  // Name of the target in the policy's namespace
+  name string
+  // Port name on the target the policy is limited to
+  //
+  // Null when the policy applies to every port of the target.
+  sectionName string
+  // Service the reference names
+  //
+  // Null when the target is not a core Service or the Service does not exist.
+  service() k8s.service
+}
+
+// CA certificate reference of a BackendTLSPolicy
+private k8s.backendTLSPolicy.caCertificateRef @defaults("kind name") {
+  // API group of the referenced object (empty for the core group)
+  group string
+  // Kind of the referenced object, usually ConfigMap
+  kind string
+  // Name of the referenced object in the policy's namespace
+  name string
+  // ConfigMap the reference names
+  //
+  // Null when the reference is not a core ConfigMap or the ConfigMap does not
+  // exist.
+  configMap() k8s.configmap
+  // CA certificates read from the ConfigMap's ca.crt key
+  //
+  // Empty when the reference is not a ConfigMap, the ConfigMap does not
+  // exist, or ca.crt holds no certificate that parses.
+  certificates() []network.certificate
 }
 
 // Kubernetes Gateway API ListenerSet
