@@ -12,6 +12,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
@@ -104,4 +105,54 @@ func (k *mqlK8sNetworkpolicy) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sNetworkpolicy) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+// pods returns the pods in the policy's namespace that its podSelector
+// selects. Pods are grouped by namespace once per scan, so only the
+// namespace's pods are matched.
+func (k *mqlK8sNetworkpolicy) pods() ([]any, error) {
+	if k.obj == nil {
+		return []any{}, nil
+	}
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "pods by namespace", func() (map[string][]any, error) {
+		pods := root.GetPods()
+		if pods.Error != nil {
+			return nil, pods.Error
+		}
+		return groupBy(pods.Data, func(p *mqlK8sPod) []string {
+			return []string{p.Namespace.Data}
+		}), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := []any{}
+	for _, item := range idx[k.obj.Namespace] {
+		pod, err := item.(*mqlK8sPod).getPod()
+		if err != nil {
+			continue
+		}
+		if networkPolicySelects(k.obj, pod.Labels) {
+			out = append(out, item)
+		}
+	}
+	return out, nil
+}
+
+// networkPolicySelects reports whether the policy's podSelector matches a
+// pod's labels. An empty podSelector selects every pod in the namespace; an
+// invalid one selects none.
+func networkPolicySelects(np *networkingv1.NetworkPolicy, podLabels map[string]string) bool {
+	if np == nil {
+		return false
+	}
+	sel, err := metav1.LabelSelectorAsSelector(&np.Spec.PodSelector)
+	if err != nil {
+		return false
+	}
+	return sel.Matches(labels.Set(podLabels))
 }

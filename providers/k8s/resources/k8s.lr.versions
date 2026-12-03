@@ -1273,6 +1273,7 @@ k8s.networkpolicy.name 9.0.0
 k8s.networkpolicy.namespace 9.0.0
 k8s.networkpolicy.ownerReferences 13.2.2
 k8s.networkpolicy.podSelector 13.0.16
+k8s.networkpolicy.pods 14.4.2
 k8s.networkpolicy.policyTypes 13.0.16
 k8s.networkpolicy.resourceVersion 9.0.0
 k8s.networkpolicy.spec 9.0.0
