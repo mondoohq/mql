@@ -197,16 +197,23 @@ func initNamespacedResource[T K8sNamespacedObject](
 		nameRaw = identifierName
 		namespaceRaw = identifierNamespace
 	}
-	if nameRaw != "" {
-		matchFn = func(nsR T) bool {
-			name := nsR.GetName().Data
-			namespace := nsR.GetNamespace().Data
-			return name == nameRaw && namespace == namespaceRaw
-		}
+	if matchFn == nil && nameRaw == "" {
+		return args, nil, fmt.Errorf("cannot use resource without specifying id or name/namespace")
 	}
 
-	if matchFn == nil {
-		return args, nil, fmt.Errorf("cannot use resource without specifying id or name/namespace")
+	if nameRaw != "" {
+		idx := k8s.objectIndex(nsResources, func(r plugin.Resource) (string, bool) {
+			o, ok := r.(T)
+			if !ok {
+				return "", false
+			}
+			return namespacedKey(o.GetNamespace().Data, o.GetName().Data), true
+		})
+		if found, ok := idx[namespacedKey(namespaceRaw, nameRaw)]; ok {
+			return args, found, nil
+		}
+		// the error message must stay "not found" — cnspec matches on this text
+		return args, nil, ErrResourceNotFound
 	}
 
 	for i := range nsResources.Data {
@@ -218,6 +225,11 @@ func initNamespacedResource[T K8sNamespacedObject](
 
 	// the error message must stay "not found" — cnspec matches on this text
 	return args, nil, ErrResourceNotFound
+}
+
+// namespacedKey identifies a namespaced object by namespace and name.
+func namespacedKey(namespace, name string) string {
+	return namespace + "/" + name
 }
 
 func initResource[T K8sObject](
@@ -265,14 +277,23 @@ func initResource[T K8sObject](
 	if nameRaw == "" {
 		nameRaw = identifierName
 	}
-	if nameRaw != "" {
-		matchFn = func(nsR T) bool {
-			return nsR.GetName().Data == nameRaw
-		}
+	if matchFn == nil && nameRaw == "" {
+		return args, *new(T), fmt.Errorf("cannot use resource without specifying id or name")
 	}
 
-	if matchFn == nil {
-		return args, *new(T), fmt.Errorf("cannot use resource without specifying id or name")
+	if nameRaw != "" {
+		idx := k8s.objectIndex(k8sResources, func(r plugin.Resource) (string, bool) {
+			o, ok := r.(T)
+			if !ok {
+				return "", false
+			}
+			return o.GetName().Data, true
+		})
+		if found, ok := idx[nameRaw]; ok {
+			return nil, found, nil
+		}
+		// the error message must stay "not found" — cnspec matches on this text
+		return nil, nil, ErrResourceNotFound
 	}
 
 	for i := range k8sResources.Data {
