@@ -106,6 +106,121 @@ func namedVectorizers(vectorConfig map[string]models.VectorConfig) map[string]an
 	return out
 }
 
+// modelSettingKeys are the module settings that name the model a module calls,
+// in the order they are preferred. Most modules use model; the Google modules
+// use modelId, Ollama and Google also accept modelID, and Hugging Face names a
+// passage model. Azure OpenAI names a deployment rather than a model and is
+// left out.
+var modelSettingKeys = []string{
+	"model",
+	"modelId",
+	"modelID",
+	"passageModel",
+}
+
+// settingsModel returns the model a module's settings name, or nil when they
+// name none.
+func settingsModel(settings any) *string {
+	cfg, ok := settings.(map[string]any)
+	if !ok {
+		return nil
+	}
+	for _, key := range modelSettingKeys {
+		if v, ok := cfg[key].(string); ok && strings.TrimSpace(v) != "" {
+			return &v
+		}
+	}
+	return nil
+}
+
+// moduleModel returns the model the named module's entry in a module-config
+// object names, or nil when the module is unset or names no model.
+func moduleModel(moduleConfig any, module *string) *string {
+	if module == nil {
+		return nil
+	}
+	modules, ok := moduleConfig.(map[string]any)
+	if !ok {
+		return nil
+	}
+	return settingsModel(modules[*module])
+}
+
+// namedVectorizerModels maps each named vector whose vectorizer names a model
+// to that model. A named vector's vectorizer setting is an object keyed by the
+// module name, holding that module's settings.
+func namedVectorizerModels(vectorConfig map[string]models.VectorConfig) map[string]any {
+	out := map[string]any{}
+	for name, cfg := range vectorConfig {
+		modules, ok := cfg.Vectorizer.(map[string]any)
+		if !ok {
+			continue
+		}
+		for _, module := range moduleNames(modules) {
+			if m := settingsModel(modules[module.(string)]); m != nil {
+				out[name] = *m
+				break
+			}
+		}
+	}
+	return out
+}
+
+// quantizationKinds are the vector compression settings a vector index can
+// enable. The server lets an index enable at most one.
+var quantizationKinds = []string{"pq", "bq", "sq", "rq"}
+
+// quantizationNone is reported for an index that compresses nothing.
+const quantizationNone = "none"
+
+// indexDistance returns the distance metric a vector index configuration
+// names, or nil when there is no configuration.
+func indexDistance(cfg any) *string {
+	m, ok := cfg.(map[string]any)
+	if !ok {
+		return nil
+	}
+	if v, ok := m["distance"].(string); ok && v != "" {
+		return &v
+	}
+	return nil
+}
+
+// indexQuantization returns the compression a vector index configuration
+// enables, quantizationNone when it enables none, or nil when there is no
+// configuration. A dynamic index holds the configuration of its HNSW stage
+// under "hnsw", which is where its compression is set.
+func indexQuantization(cfg any) *string {
+	m, ok := cfg.(map[string]any)
+	if !ok {
+		return nil
+	}
+	if hnsw, ok := m["hnsw"].(map[string]any); ok {
+		m = hnsw
+	}
+	for _, kind := range quantizationKinds {
+		if q, ok := m[kind].(map[string]any); ok {
+			if enabled, _ := q["enabled"].(bool); enabled {
+				return &kind
+			}
+		}
+	}
+	none := quantizationNone
+	return &none
+}
+
+// namedVectorIndexes maps each named vector to what read returns for its index
+// configuration. Vectors for which read returns nil are left out.
+func namedVectorIndexes(vectorConfig map[string]models.VectorConfig, read func(any) *string) map[string]any {
+	out := map[string]any{}
+	for name, cfg := range vectorConfig {
+		if v := read(cfg.VectorIndexConfig); v != nil {
+			out[name] = *v
+		}
+	}
+	return out
+}
+
 // collectionTTL is a collection's object time-to-live configuration, with the
 // values that are meaningless without a configuration left nil.
 type collectionTTL struct {
@@ -155,6 +270,11 @@ func collectionArgs(serverID string, class *models.Class) map[string]*llx.RawDat
 		deletionStrategy = nonEmpty(rc.DeletionStrategy)
 	}
 	ttl := objectTTL(class.ObjectTTLConfig)
+	generativeModule := moduleWithPrefix(class.ModuleConfig, generativeModulePrefix)
+	var vectorizer *string
+	if class.Vectorizer != "" && class.Vectorizer != vectorizerNone {
+		vectorizer = &class.Vectorizer
+	}
 
 	return map[string]*llx.RawData{
 		"__id":                        llx.StringData(collectionResourceID(serverID, class.Class)),
@@ -168,7 +288,14 @@ func collectionArgs(serverID string, class *models.Class) map[string]*llx.RawDat
 		"replicationFactor":           llx.IntData(replFactor),
 		"asyncReplicationEnabled":     llx.BoolData(asyncRepl),
 		"vectorIndexType":             llx.StringData(class.VectorIndexType),
-		"generativeModule":            llx.StringDataPtr(moduleWithPrefix(class.ModuleConfig, generativeModulePrefix)),
+		"generativeModule":            llx.StringDataPtr(generativeModule),
+		"generativeModel":             llx.StringDataPtr(moduleModel(class.ModuleConfig, generativeModule)),
+		"vectorizerModel":             llx.StringDataPtr(moduleModel(class.ModuleConfig, vectorizer)),
+		"vectorizerModels":            llx.MapData(namedVectorizerModels(class.VectorConfig), types.String),
+		"vectorIndexDistance":         llx.StringDataPtr(indexDistance(class.VectorIndexConfig)),
+		"vectorIndexQuantization":     llx.StringDataPtr(indexQuantization(class.VectorIndexConfig)),
+		"vectorIndexDistances":        llx.MapData(namedVectorIndexes(class.VectorConfig, indexDistance), types.String),
+		"vectorIndexQuantizations":    llx.MapData(namedVectorIndexes(class.VectorConfig, indexQuantization), types.String),
 		"rerankerModule":              llx.StringDataPtr(moduleWithPrefix(class.ModuleConfig, rerankerModulePrefix)),
 		"moduleEndpoints":             llx.MapData(moduleEndpoints(class.ModuleConfig), types.String),
 		"vectorizers":                 llx.MapData(namedVectorizers(class.VectorConfig), types.String),
