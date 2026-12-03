@@ -79,7 +79,7 @@ func (k *mqlK8s) apps() ([]any, error) {
 
 	for i := range rcs.Data {
 		r := rcs.Data[i].(*mqlK8sReplicationcontroller)
-		extractApp(apps, r.GetLabels().Data)
+		extractApp(apps, r.Namespace.Data, r.GetLabels().Data)
 	}
 
 	// fetch job resources
