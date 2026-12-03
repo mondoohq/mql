@@ -95,6 +95,8 @@ const (
 	ResourceK8sLease                                     string = "k8s.lease"
 	ResourceK8sEvent                                     string = "k8s.event"
 	ResourceK8sCertificatesigningrequest                 string = "k8s.certificatesigningrequest"
+	ResourceK8sCsiDriver                                 string = "k8s.csiDriver"
+	ResourceK8sCsiDriverTokenRequest                     string = "k8s.csiDriver.tokenRequest"
 	ResourceK8sClusterTrustBundle                        string = "k8s.clusterTrustBundle"
 	ResourceK8sApiservice                                string = "k8s.apiservice"
 	ResourceK8sIngressclass                              string = "k8s.ingressclass"
@@ -428,6 +430,14 @@ func init() {
 			Init:   initK8sCertificatesigningrequest,
 			Create: createK8sCertificatesigningrequest,
 		},
+		"k8s.csiDriver": {
+			Init:   initK8sCsiDriver,
+			Create: createK8sCsiDriver,
+		},
+		"k8s.csiDriver.tokenRequest": {
+			// to override args, implement: initK8sCsiDriverTokenRequest(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createK8sCsiDriverTokenRequest,
+		},
 		"k8s.clusterTrustBundle": {
 			Init:   initK8sClusterTrustBundle,
 			Create: createK8sClusterTrustBundle,
@@ -641,6 +651,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.storageClasses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetStorageClasses()).ToDataRes(types.Array(types.Resource("k8s.storageclass")))
+	},
+	"k8s.csiDrivers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8s).GetCsiDrivers()).ToDataRes(types.Array(types.Resource("k8s.csiDriver")))
 	},
 	"k8s.priorityClasses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetPriorityClasses()).ToDataRes(types.Array(types.Resource("k8s.priorityclass")))
@@ -6435,6 +6448,75 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.certificatesigningrequest.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCertificatesigningrequest).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
+	"k8s.csiDriver.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetId()).ToDataRes(types.String)
+	},
+	"k8s.csiDriver.uid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetUid()).ToDataRes(types.String)
+	},
+	"k8s.csiDriver.resourceVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetResourceVersion()).ToDataRes(types.String)
+	},
+	"k8s.csiDriver.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.csiDriver.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.csiDriver.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
+	},
+	"k8s.csiDriver.managedFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
+	},
+	"k8s.csiDriver.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetName()).ToDataRes(types.String)
+	},
+	"k8s.csiDriver.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetKind()).ToDataRes(types.String)
+	},
+	"k8s.csiDriver.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetCreated()).ToDataRes(types.Time)
+	},
+	"k8s.csiDriver.manifest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetManifest()).ToDataRes(types.Dict)
+	},
+	"k8s.csiDriver.attachRequired": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetAttachRequired()).ToDataRes(types.Bool)
+	},
+	"k8s.csiDriver.podInfoOnMount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetPodInfoOnMount()).ToDataRes(types.Bool)
+	},
+	"k8s.csiDriver.fsGroupPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetFsGroupPolicy()).ToDataRes(types.String)
+	},
+	"k8s.csiDriver.volumeLifecycleModes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetVolumeLifecycleModes()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.csiDriver.storageCapacity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetStorageCapacity()).ToDataRes(types.Bool)
+	},
+	"k8s.csiDriver.requiresRepublish": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetRequiresRepublish()).ToDataRes(types.Bool)
+	},
+	"k8s.csiDriver.seLinuxMount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetSeLinuxMount()).ToDataRes(types.Bool)
+	},
+	"k8s.csiDriver.serviceAccountTokenInSecrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetServiceAccountTokenInSecrets()).ToDataRes(types.Bool)
+	},
+	"k8s.csiDriver.tokenRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetTokenRequests()).ToDataRes(types.Array(types.Resource("k8s.csiDriver.tokenRequest")))
+	},
+	"k8s.csiDriver.context": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetContext()).ToDataRes(types.Resource("k8s.context"))
+	},
+	"k8s.csiDriver.tokenRequest.audience": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriverTokenRequest).GetAudience()).ToDataRes(types.String)
+	},
+	"k8s.csiDriver.tokenRequest.expirationSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriverTokenRequest).GetExpirationSeconds()).ToDataRes(types.Int)
+	},
 	"k8s.clusterTrustBundle.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sClusterTrustBundle).GetId()).ToDataRes(types.String)
 	},
@@ -7106,6 +7188,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.storageClasses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8s).StorageClasses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDrivers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8s).CsiDrivers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.priorityClasses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -15144,6 +15230,106 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sCertificatesigningrequest).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
 		return
 	},
+	"k8s.csiDriver.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.csiDriver.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.uid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).Uid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.resourceVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).ResourceVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.ownerReferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).ManagedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.manifest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).Manifest, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.attachRequired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).AttachRequired, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.podInfoOnMount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).PodInfoOnMount, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.fsGroupPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).FsGroupPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.volumeLifecycleModes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).VolumeLifecycleModes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.storageCapacity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).StorageCapacity, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.requiresRepublish": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).RequiresRepublish, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.seLinuxMount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).SeLinuxMount, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.serviceAccountTokenInSecrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).ServiceAccountTokenInSecrets, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.tokenRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).TokenRequests, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.tokenRequest.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriverTokenRequest).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.csiDriver.tokenRequest.audience": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriverTokenRequest).Audience, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.tokenRequest.expirationSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriverTokenRequest).ExpirationSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"k8s.clusterTrustBundle.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sClusterTrustBundle).__id, ok = v.Value.(string)
 		return
@@ -15950,6 +16136,7 @@ type mqlK8s struct {
 	Apps                              plugin.TValue[[]any]
 	PersistentVolumes                 plugin.TValue[[]any]
 	StorageClasses                    plugin.TValue[[]any]
+	CsiDrivers                        plugin.TValue[[]any]
 	PriorityClasses                   plugin.TValue[[]any]
 	HorizontalPodAutoscalers          plugin.TValue[[]any]
 	ResourceQuotas                    plugin.TValue[[]any]
@@ -16531,6 +16718,22 @@ func (c *mqlK8s) GetStorageClasses() *plugin.TValue[[]any] {
 		}
 
 		return c.storageClasses()
+	})
+}
+
+func (c *mqlK8s) GetCsiDrivers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CsiDrivers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s", c.__id, "csiDrivers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.csiDrivers()
 	})
 }
 
@@ -35280,6 +35483,258 @@ func (c *mqlK8sCertificatesigningrequest) GetContext() *plugin.TValue[*mqlK8sCon
 
 		return c.context()
 	})
+}
+
+// mqlK8sCsiDriver for the k8s.csiDriver resource
+type mqlK8sCsiDriver struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlK8sCsiDriverInternal
+	Id                           plugin.TValue[string]
+	Uid                          plugin.TValue[string]
+	ResourceVersion              plugin.TValue[string]
+	Labels                       plugin.TValue[map[string]any]
+	Annotations                  plugin.TValue[map[string]any]
+	OwnerReferences              plugin.TValue[[]any]
+	ManagedFields                plugin.TValue[[]any]
+	Name                         plugin.TValue[string]
+	Kind                         plugin.TValue[string]
+	Created                      plugin.TValue[*time.Time]
+	Manifest                     plugin.TValue[any]
+	AttachRequired               plugin.TValue[bool]
+	PodInfoOnMount               plugin.TValue[bool]
+	FsGroupPolicy                plugin.TValue[string]
+	VolumeLifecycleModes         plugin.TValue[[]any]
+	StorageCapacity              plugin.TValue[bool]
+	RequiresRepublish            plugin.TValue[bool]
+	SeLinuxMount                 plugin.TValue[bool]
+	ServiceAccountTokenInSecrets plugin.TValue[bool]
+	TokenRequests                plugin.TValue[[]any]
+	Context                      plugin.TValue[*mqlK8sContext]
+}
+
+// createK8sCsiDriver creates a new instance of this resource
+func createK8sCsiDriver(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sCsiDriver{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.csiDriver", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sCsiDriver) MqlName() string {
+	return "k8s.csiDriver"
+}
+
+func (c *mqlK8sCsiDriver) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sCsiDriver) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlK8sCsiDriver) GetUid() *plugin.TValue[string] {
+	return &c.Uid
+}
+
+func (c *mqlK8sCsiDriver) GetResourceVersion() *plugin.TValue[string] {
+	return &c.ResourceVersion
+}
+
+func (c *mqlK8sCsiDriver) GetLabels() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Labels, func() (map[string]any, error) {
+		return c.labels()
+	})
+}
+
+func (c *mqlK8sCsiDriver) GetAnnotations() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Annotations, func() (map[string]any, error) {
+		return c.annotations()
+	})
+}
+
+func (c *mqlK8sCsiDriver) GetOwnerReferences() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OwnerReferences, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.csiDriver", c.__id, "ownerReferences")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ownerReferences()
+	})
+}
+
+func (c *mqlK8sCsiDriver) GetManagedFields() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedFields, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.csiDriver", c.__id, "managedFields")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedFields()
+	})
+}
+
+func (c *mqlK8sCsiDriver) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sCsiDriver) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlK8sCsiDriver) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlK8sCsiDriver) GetManifest() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.Manifest, func() (any, error) {
+		return c.manifest()
+	})
+}
+
+func (c *mqlK8sCsiDriver) GetAttachRequired() *plugin.TValue[bool] {
+	return &c.AttachRequired
+}
+
+func (c *mqlK8sCsiDriver) GetPodInfoOnMount() *plugin.TValue[bool] {
+	return &c.PodInfoOnMount
+}
+
+func (c *mqlK8sCsiDriver) GetFsGroupPolicy() *plugin.TValue[string] {
+	return &c.FsGroupPolicy
+}
+
+func (c *mqlK8sCsiDriver) GetVolumeLifecycleModes() *plugin.TValue[[]any] {
+	return &c.VolumeLifecycleModes
+}
+
+func (c *mqlK8sCsiDriver) GetStorageCapacity() *plugin.TValue[bool] {
+	return &c.StorageCapacity
+}
+
+func (c *mqlK8sCsiDriver) GetRequiresRepublish() *plugin.TValue[bool] {
+	return &c.RequiresRepublish
+}
+
+func (c *mqlK8sCsiDriver) GetSeLinuxMount() *plugin.TValue[bool] {
+	return &c.SeLinuxMount
+}
+
+func (c *mqlK8sCsiDriver) GetServiceAccountTokenInSecrets() *plugin.TValue[bool] {
+	return &c.ServiceAccountTokenInSecrets
+}
+
+func (c *mqlK8sCsiDriver) GetTokenRequests() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TokenRequests, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.csiDriver", c.__id, "tokenRequests")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tokenRequests()
+	})
+}
+
+func (c *mqlK8sCsiDriver) GetContext() *plugin.TValue[*mqlK8sContext] {
+	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.csiDriver", c.__id, "context")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sContext), nil
+			}
+		}
+
+		return c.context()
+	})
+}
+
+// mqlK8sCsiDriverTokenRequest for the k8s.csiDriver.tokenRequest resource
+type mqlK8sCsiDriverTokenRequest struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlK8sCsiDriverTokenRequestInternal it will be used here
+	Audience          plugin.TValue[string]
+	ExpirationSeconds plugin.TValue[int64]
+}
+
+// createK8sCsiDriverTokenRequest creates a new instance of this resource
+func createK8sCsiDriverTokenRequest(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sCsiDriverTokenRequest{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.csiDriver.tokenRequest", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sCsiDriverTokenRequest) MqlName() string {
+	return "k8s.csiDriver.tokenRequest"
+}
+
+func (c *mqlK8sCsiDriverTokenRequest) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sCsiDriverTokenRequest) GetAudience() *plugin.TValue[string] {
+	return &c.Audience
+}
+
+func (c *mqlK8sCsiDriverTokenRequest) GetExpirationSeconds() *plugin.TValue[int64] {
+	return &c.ExpirationSeconds
 }
 
 // mqlK8sClusterTrustBundle for the k8s.clusterTrustBundle resource
