@@ -128,6 +128,10 @@ func (c *Client) GetModelDetail(ctx context.Context, modelID string) (*models.Mo
 	return c.api.GetModelDetail(ctx, modelID)
 }
 
+func (c *Client) GetModelExpanded(ctx context.Context, modelID string, expand []string) (*models.Model, error) {
+	return c.api.GetModelExpanded(ctx, modelID, expand)
+}
+
 func (c *Client) DownloadModelFile(ctx context.Context, modelID, filePath string) ([]byte, error) {
 	return c.api.DownloadModelFile(ctx, modelID, filePath)
 }

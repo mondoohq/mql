@@ -468,3 +468,21 @@ func TestListScheduledJobs(t *testing.T) {
 	assert.Equal(t, "@hourly", jobs[0].Schedule)
 	assert.Nil(t, jobs[0].Status.LastJob)
 }
+
+// Synthetic: the detail of a model that was not listed, asked for only the
+// fields the detail leaves out by default; no live account was checked.
+func TestGetModelExpanded(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/api/models/acme/llm", r.URL.Path)
+		assert.Equal(t, []string{"baseModels", "resourceGroup"}, r.URL.Query()["expand[]"])
+		assert.Empty(t, r.URL.Query().Get("full"))
+		_, _ = w.Write([]byte(`{"id":"acme/llm","baseModels":{"relation":"adapter","models":[{"id":"acme/base"}]}}`))
+	}))
+	defer srv.Close()
+
+	a := NewAPI(srv.URL, srv.Client(), "")
+	m, err := a.GetModelExpanded(context.Background(), "acme/llm", []string{"baseModels", "resourceGroup"})
+	require.NoError(t, err)
+	require.NotNil(t, m.BaseModels)
+	assert.Equal(t, "adapter", m.BaseModels.Relation)
+}
