@@ -309,14 +309,32 @@ func TestRbacSubjects_GroupBindings(t *testing.T) {
 	require.NotNil(t, app)
 	assert.True(t, app.GetIsClusterAdmin().Data, "isClusterAdmin through system:serviceaccounts:team-a")
 	assert.True(t, app.GetCanEscalatePrivileges().Data, "canEscalatePrivileges through system:authenticated")
-	// roleBindings/clusterRoleBindings still list only the bindings that name it
-	crbs := app.GetClusterRoleBindings()
-	require.NoError(t, crbs.Error)
-	assert.Empty(t, crbs.Data)
+	// The binding lists explain the predicates: they include group bindings.
+	assert.ElementsMatch(t, []string{"team-a-admins", "authenticated-binders"}, bindingNames(t, app.GetClusterRoleBindings()))
+	assert.ElementsMatch(t, []string{"named", "all-sa-secrets"}, bindingNames(t, app.GetRoleBindings()))
 
 	carol := subjects["User//carol"]
 	require.NotNil(t, carol)
 	assert.False(t, carol.GetIsClusterAdmin().Data, "isClusterAdmin")
 	assert.True(t, carol.GetCanEscalatePrivileges().Data, "canEscalatePrivileges through system:authenticated")
 	assert.False(t, carol.GetCanReadSecrets().Data, "canReadSecrets: system:serviceaccounts does not hold users")
+	assert.ElementsMatch(t, []string{"authenticated-binders"}, bindingNames(t, carol.GetClusterRoleBindings()))
+	assert.ElementsMatch(t, []string{"named"}, bindingNames(t, carol.GetRoleBindings()))
+}
+
+func bindingNames(t *testing.T, bindings *plugin.TValue[[]any]) []string {
+	t.Helper()
+	require.NoError(t, bindings.Error)
+	out := []string{}
+	for _, b := range bindings.Data {
+		switch b := b.(type) {
+		case *mqlK8sRbacRolebinding:
+			out = append(out, b.Name.Data)
+		case *mqlK8sRbacClusterrolebinding:
+			out = append(out, b.Name.Data)
+		default:
+			t.Fatalf("unexpected binding type %T", b)
+		}
+	}
+	return out
 }

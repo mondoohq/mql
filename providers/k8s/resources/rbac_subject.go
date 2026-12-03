@@ -89,15 +89,6 @@ func subjectMatches(s rbacv1.Subject, kind, namespace, name, fallbackNamespace s
 	return true
 }
 
-func anySubjectMatches(subjects []rbacv1.Subject, kind, namespace, name, fallbackNamespace string) bool {
-	for i := range subjects {
-		if subjectMatches(subjects[i], kind, namespace, name, fallbackNamespace) {
-			return true
-		}
-	}
-	return false
-}
-
 const (
 	rbacGroupAuthenticated   = "system:authenticated"
 	rbacGroupUnauthenticated = "system:unauthenticated"
@@ -237,7 +228,8 @@ func (k *mqlK8sRbacSubject) serviceAccount() (*mqlK8sServiceaccount, error) {
 	return r.(*mqlK8sServiceaccount), nil
 }
 
-// roleBindings returns the RoleBindings that name this subject.
+// roleBindings returns the RoleBindings that apply to this subject: those that
+// name it and those bound to a group it belongs to (see subjectGrantsTo).
 func (k *mqlK8sRbacSubject) roleBindings() ([]any, error) {
 	o, err := k.k8sParent()
 	if err != nil {
@@ -253,14 +245,15 @@ func (k *mqlK8sRbacSubject) roleBindings() ([]any, error) {
 		if !ok {
 			continue
 		}
-		if anySubjectMatches(rb.obj.Subjects, k.Kind.Data, k.Namespace.Data, k.Name.Data, rb.obj.Namespace) {
+		if anySubjectGrantsTo(rb.obj.Subjects, k.Kind.Data, k.Namespace.Data, k.Name.Data, rb.obj.Namespace) {
 			out = append(out, rb)
 		}
 	}
 	return out, nil
 }
 
-// clusterRoleBindings returns the ClusterRoleBindings that name this subject.
+// clusterRoleBindings returns the ClusterRoleBindings that apply to this
+// subject: those that name it and those bound to a group it belongs to.
 func (k *mqlK8sRbacSubject) clusterRoleBindings() ([]any, error) {
 	o, err := k.k8sParent()
 	if err != nil {
@@ -276,7 +269,7 @@ func (k *mqlK8sRbacSubject) clusterRoleBindings() ([]any, error) {
 		if !ok {
 			continue
 		}
-		if anySubjectMatches(crb.obj.Subjects, k.Kind.Data, k.Namespace.Data, k.Name.Data, "") {
+		if anySubjectGrantsTo(crb.obj.Subjects, k.Kind.Data, k.Namespace.Data, k.Name.Data, "") {
 			out = append(out, crb)
 		}
 	}
@@ -302,8 +295,8 @@ func (k *mqlK8sRbacSubject) scopedRules() ([]rbacv1.PolicyRule, []rbacv1.PolicyR
 
 // computeEffectiveRules collects the rules of every binding that applies to
 // this subject, including bindings to a group the subject is placed in (for
-// example system:serviceaccounts for a service account). roleBindings and
-// clusterRoleBindings list only the bindings that name the subject.
+// example system:serviceaccounts for a service account), the same bindings
+// roleBindings and clusterRoleBindings list.
 func (k *mqlK8sRbacSubject) computeEffectiveRules() ([]rbacv1.PolicyRule, []rbacv1.PolicyRule, error) {
 	o, err := k.k8sParent()
 	if err != nil {

@@ -3118,12 +3118,12 @@ private k8s.rbac.rolebinding @defaults("name namespace created") @context("k8s.c
 // The kind, name, and namespace fields identify the subject (namespace is set
 // only for service accounts), serviceAccount resolves a ServiceAccount subject
 // to its object, and roleBindings and clusterRoleBindings list the grants that
-// name the subject. The isClusterAdmin, canEscalatePrivileges, canReadSecrets,
-// and hasWildcardPermissions predicates summarize the most security-relevant
-// capabilities the bound roles confer, including roles bound to a group the
-// subject belongs to: system:authenticated for users and service accounts, and
+// apply to the subject: those that name it and those bound to a group it
+// belongs to (system:authenticated for users and service accounts, and
 // system:serviceaccounts and system:serviceaccounts:<namespace> for service
-// accounts. Enumerate every subject in the cluster
+// accounts). The isClusterAdmin, canEscalatePrivileges, canReadSecrets, and
+// hasWildcardPermissions predicates summarize the most security-relevant
+// capabilities the roles of those bindings confer. Enumerate every subject in the cluster
 // through k8s.rbacSubjects, or find the subjects allowed a specific action with
 // k8s.rbac.whoCan.
 private k8s.rbac.subject @defaults("kind name namespace isClusterAdmin") {
@@ -3135,9 +3135,13 @@ private k8s.rbac.subject @defaults("kind name namespace isClusterAdmin") {
   namespace string
   // ServiceAccount object for a service account subject (null for users and groups)
   serviceAccount() k8s.serviceaccount
-  // RoleBindings that name this subject
+  // RoleBindings that grant this subject a role
+  //
+  // Bindings that name the subject, and bindings to a group it belongs to.
   roleBindings() []k8s.rbac.rolebinding
-  // ClusterRoleBindings that name this subject
+  // ClusterRoleBindings that grant this subject a cluster role
+  //
+  // Bindings that name the subject, and bindings to a group it belongs to.
   clusterRoleBindings() []k8s.rbac.clusterrolebinding
   // Whether any bound role confers cluster-admin (wildcard verbs, API groups, and resources)
   isClusterAdmin() bool
