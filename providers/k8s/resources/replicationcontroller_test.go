@@ -163,3 +163,32 @@ func TestPodReplicationController(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, rc)
 }
+
+func TestReplicationControllerPodSecurityReadsTemplateAnnotations(t *testing.T) {
+	// Synthetic: a restricted pod template whose AppArmor annotation is
+	// unconfined; the verdict must come from the template's annotations.
+	rc := func(annotations map[string]string) *mqlK8sReplicationcontroller {
+		return &mqlK8sReplicationcontroller{mqlK8sReplicationcontrollerInternal: mqlK8sReplicationcontrollerInternal{
+			obj: &corev1.ReplicationController{Spec: corev1.ReplicationControllerSpec{Template: &corev1.PodTemplateSpec{
+				ObjectMeta: metav1.ObjectMeta{Annotations: annotations},
+				Spec:       *restrictedSpec(),
+			}}},
+		}}
+	}
+	level, err := rc(nil).podSecurityStandard()
+	require.NoError(t, err)
+	assert.Equal(t, "restricted", level)
+
+	unconfined := rc(map[string]string{"container.apparmor.security.beta.kubernetes.io/app": "unconfined"})
+	level, err = unconfined.podSecurityStandard()
+	require.NoError(t, err)
+	assert.Equal(t, "privileged", level)
+	baseline, err := unconfined.meetsPodSecurityBaseline()
+	require.NoError(t, err)
+	assert.False(t, baseline)
+
+	// Synthetic: a controller without a template keeps main's verdict for a nil spec.
+	empty := &mqlK8sReplicationcontroller{mqlK8sReplicationcontrollerInternal: mqlK8sReplicationcontrollerInternal{obj: &corev1.ReplicationController{}}}
+	_, err = empty.podSecurityStandard()
+	require.NoError(t, err)
+}

@@ -15,14 +15,17 @@ package resources
 // The controls are evaluated against the typed PodSpec and reuse the rollup
 // helpers in workload_security.go. Coverage follows the PSS control list at
 // https://kubernetes.io/docs/concepts/security/pod-security-standards/ with two
-// documented simplifications: AppArmor and seccomp are read from the typed
-// securityContext fields only (the deprecated alpha annotations are not parsed),
-// and Linux-only controls treat the absence of a field as "not set" rather than
-// inferring node defaults. A pod template with no containers cannot satisfy the
+// documented simplifications: seccomp is read from the typed securityContext
+// fields only (the alpha annotations stopped counting in Kubernetes 1.19), and
+// Linux-only controls treat the absence of a field as "not set" rather than
+// inferring node defaults. AppArmor is read from both the typed fields and the
+// container.apparmor.security.beta.kubernetes.io/* annotations on the pod or
+// pod template, as the upstream check still does. A pod template with no containers cannot satisfy the
 // restricted "must explicitly set" controls, so it resolves to "baseline".
 
 import (
 	"slices"
+	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 )
@@ -140,8 +143,30 @@ func specDefaultProcMount(spec *corev1.PodSpec) bool {
 	return true
 }
 
+// appArmorAllowed reports whether a typed AppArmor profile is unset or one of
+// the types baseline allows, RuntimeDefault or Localhost.
 func appArmorAllowed(p *corev1.AppArmorProfile) bool {
-	return p == nil || p.Type != corev1.AppArmorProfileTypeUnconfined
+	return p == nil || p.Type == corev1.AppArmorProfileTypeRuntimeDefault ||
+		p.Type == corev1.AppArmorProfileTypeLocalhost
+}
+
+// appArmorAnnotationPrefix is the key prefix of the beta per-container AppArmor
+// annotations, which the PodSecurity admission plugin still evaluates.
+const appArmorAnnotationPrefix = "container.apparmor.security.beta.kubernetes.io/"
+
+// appArmorAnnotationsAllowed reports whether every AppArmor annotation on the
+// pod (or pod template) names an allowed profile: empty, runtime/default, or a
+// localhost/ profile. Any other value, such as unconfined, fails baseline.
+func appArmorAnnotationsAllowed(annotations map[string]string) bool {
+	for k, v := range annotations {
+		if !strings.HasPrefix(k, appArmorAnnotationPrefix) {
+			continue
+		}
+		if v != "" && v != "runtime/default" && !strings.HasPrefix(v, "localhost/") {
+			return false
+		}
+	}
+	return true
 }
 
 func specBaselineAppArmor(spec *corev1.PodSpec) bool {
@@ -416,118 +441,187 @@ func specPodSecurityStandard(spec *corev1.PodSpec) string {
 	}
 }
 
-// stringFromSpec adapts a string-returning spec helper to the (value, error)
-// shape the generated resource accessors expect.
-func stringFromSpec(spec *corev1.PodSpec, err error, fn func(*corev1.PodSpec) string) (string, error) {
+// podSecurityStandardOf, meetsPodSecurityBaselineOf and
+// meetsPodSecurityRestrictedOf combine the pod spec controls with the AppArmor
+// annotations of the pod or pod template, in the (value, error) shape the
+// generated resource accessors expect. AppArmor is a baseline control, so a
+// forbidden annotation drops the level to privileged.
+func podSecurityStandardOf(annotations map[string]string, spec *corev1.PodSpec, err error) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fn(spec), nil
+	if !appArmorAnnotationsAllowed(annotations) {
+		return "privileged", nil
+	}
+	return specPodSecurityStandard(spec), nil
+}
+
+func meetsPodSecurityBaselineOf(annotations map[string]string, spec *corev1.PodSpec, err error) (bool, error) {
+	if err != nil {
+		return false, err
+	}
+	return appArmorAnnotationsAllowed(annotations) && specMeetsPodSecurityBaseline(spec), nil
+}
+
+func meetsPodSecurityRestrictedOf(annotations map[string]string, spec *corev1.PodSpec, err error) (bool, error) {
+	if err != nil {
+		return false, err
+	}
+	return appArmorAnnotationsAllowed(annotations) && specMeetsPodSecurityRestricted(spec), nil
 }
 
 // ---- per-kind wiring ----
 
+// podSecurityTemplate returns the annotations and spec PodSecurity evaluates
+// for the pod.
+func (k *mqlK8sPod) podSecurityTemplate() (map[string]string, *corev1.PodSpec, error) {
+	p, err := k.getPod()
+	if err != nil {
+		return nil, nil, err
+	}
+	return p.Annotations, &p.Spec, nil
+}
+
 func (k *mqlK8sPod) podSecurityStandard() (string, error) {
-	spec, err := k.podSpecTyped()
-	return stringFromSpec(spec, err, specPodSecurityStandard)
+	return podSecurityStandardOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sPod) meetsPodSecurityBaseline() (bool, error) {
-	spec, err := k.podSpecTyped()
-	return boolFromSpec(spec, err, specMeetsPodSecurityBaseline)
+	return meetsPodSecurityBaselineOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sPod) meetsPodSecurityRestricted() (bool, error) {
-	spec, err := k.podSpecTyped()
-	return boolFromSpec(spec, err, specMeetsPodSecurityRestricted)
+	return meetsPodSecurityRestrictedOf(k.podSecurityTemplate())
+}
+
+// podSecurityTemplate returns the annotations and spec PodSecurity evaluates
+// for the deployment.
+func (k *mqlK8sDeployment) podSecurityTemplate() (map[string]string, *corev1.PodSpec, error) {
+	d, err := k.getDeployment()
+	if err != nil {
+		return nil, nil, err
+	}
+	return d.Spec.Template.Annotations, &d.Spec.Template.Spec, nil
 }
 
 func (k *mqlK8sDeployment) podSecurityStandard() (string, error) {
-	spec, err := k.securitySpec()
-	return stringFromSpec(spec, err, specPodSecurityStandard)
+	return podSecurityStandardOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sDeployment) meetsPodSecurityBaseline() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityBaseline)
+	return meetsPodSecurityBaselineOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sDeployment) meetsPodSecurityRestricted() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityRestricted)
+	return meetsPodSecurityRestrictedOf(k.podSecurityTemplate())
+}
+
+// podSecurityTemplate returns the annotations and spec PodSecurity evaluates
+// for the daemonset.
+func (k *mqlK8sDaemonset) podSecurityTemplate() (map[string]string, *corev1.PodSpec, error) {
+	d, err := k.getDaemonSet()
+	if err != nil {
+		return nil, nil, err
+	}
+	return d.Spec.Template.Annotations, &d.Spec.Template.Spec, nil
 }
 
 func (k *mqlK8sDaemonset) podSecurityStandard() (string, error) {
-	spec, err := k.securitySpec()
-	return stringFromSpec(spec, err, specPodSecurityStandard)
+	return podSecurityStandardOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sDaemonset) meetsPodSecurityBaseline() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityBaseline)
+	return meetsPodSecurityBaselineOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sDaemonset) meetsPodSecurityRestricted() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityRestricted)
+	return meetsPodSecurityRestrictedOf(k.podSecurityTemplate())
+}
+
+// podSecurityTemplate returns the annotations and spec PodSecurity evaluates
+// for the statefulset.
+func (k *mqlK8sStatefulset) podSecurityTemplate() (map[string]string, *corev1.PodSpec, error) {
+	d, err := k.getStatefulSet()
+	if err != nil {
+		return nil, nil, err
+	}
+	return d.Spec.Template.Annotations, &d.Spec.Template.Spec, nil
 }
 
 func (k *mqlK8sStatefulset) podSecurityStandard() (string, error) {
-	spec, err := k.securitySpec()
-	return stringFromSpec(spec, err, specPodSecurityStandard)
+	return podSecurityStandardOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sStatefulset) meetsPodSecurityBaseline() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityBaseline)
+	return meetsPodSecurityBaselineOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sStatefulset) meetsPodSecurityRestricted() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityRestricted)
+	return meetsPodSecurityRestrictedOf(k.podSecurityTemplate())
+}
+
+// podSecurityTemplate returns the annotations and spec PodSecurity evaluates
+// for the replicaset.
+func (k *mqlK8sReplicaset) podSecurityTemplate() (map[string]string, *corev1.PodSpec, error) {
+	d, err := k.getReplicaSet()
+	if err != nil {
+		return nil, nil, err
+	}
+	return d.Spec.Template.Annotations, &d.Spec.Template.Spec, nil
 }
 
 func (k *mqlK8sReplicaset) podSecurityStandard() (string, error) {
-	spec, err := k.securitySpec()
-	return stringFromSpec(spec, err, specPodSecurityStandard)
+	return podSecurityStandardOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sReplicaset) meetsPodSecurityBaseline() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityBaseline)
+	return meetsPodSecurityBaselineOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sReplicaset) meetsPodSecurityRestricted() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityRestricted)
+	return meetsPodSecurityRestrictedOf(k.podSecurityTemplate())
+}
+
+// podSecurityTemplate returns the annotations and spec PodSecurity evaluates
+// for the job.
+func (k *mqlK8sJob) podSecurityTemplate() (map[string]string, *corev1.PodSpec, error) {
+	d, err := k.getJob()
+	if err != nil {
+		return nil, nil, err
+	}
+	return d.Spec.Template.Annotations, &d.Spec.Template.Spec, nil
 }
 
 func (k *mqlK8sJob) podSecurityStandard() (string, error) {
-	spec, err := k.securitySpec()
-	return stringFromSpec(spec, err, specPodSecurityStandard)
+	return podSecurityStandardOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sJob) meetsPodSecurityBaseline() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityBaseline)
+	return meetsPodSecurityBaselineOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sJob) meetsPodSecurityRestricted() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityRestricted)
+	return meetsPodSecurityRestrictedOf(k.podSecurityTemplate())
+}
+
+// podSecurityTemplate returns the annotations and spec PodSecurity evaluates
+// for the cronjob.
+func (k *mqlK8sCronjob) podSecurityTemplate() (map[string]string, *corev1.PodSpec, error) {
+	d, err := k.getCronJob()
+	if err != nil {
+		return nil, nil, err
+	}
+	return d.Spec.JobTemplate.Spec.Template.Annotations, &d.Spec.JobTemplate.Spec.Template.Spec, nil
 }
 
 func (k *mqlK8sCronjob) podSecurityStandard() (string, error) {
-	spec, err := k.securitySpec()
-	return stringFromSpec(spec, err, specPodSecurityStandard)
+	return podSecurityStandardOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sCronjob) meetsPodSecurityBaseline() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityBaseline)
+	return meetsPodSecurityBaselineOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sCronjob) meetsPodSecurityRestricted() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specMeetsPodSecurityRestricted)
+	return meetsPodSecurityRestrictedOf(k.podSecurityTemplate())
 }

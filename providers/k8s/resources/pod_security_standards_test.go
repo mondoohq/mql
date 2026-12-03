@@ -323,6 +323,67 @@ func TestPodSecurityStandard_Wiring(t *testing.T) {
 	})
 }
 
+// TestPodSecurityBaseline_AppArmor checks the AppArmor control against both
+// the beta container annotations of a pod or pod template and the typed
+// appArmorProfile fields. Verdicts measured with server-side dry-run creates of
+// Pods and of Deployments with the same pod template into namespaces enforcing
+// and warning at baseline and restricted ("latest") on a minikube Kubernetes
+// 1.37.0 apiserver, 2026-12-03.
+func TestPodSecurityBaseline_AppArmor(t *testing.T) {
+	const key = "container.apparmor.security.beta.kubernetes.io/app"
+	annotationCases := []struct {
+		name        string
+		annotations map[string]string
+		want        string
+	}{
+		// Measured: a Deployment template with this annotation would violate
+		// baseline, "annotation must not set AppArmor profile type to ...unconfined".
+		{"annotation unconfined", map[string]string{key: "unconfined"}, "privileged"},
+		// Measured: admitted by restricted.
+		{"annotation runtime/default", map[string]string{key: "runtime/default"}, "restricted"},
+		// Measured: admitted by restricted.
+		{"annotation localhost profile", map[string]string{key: "localhost/foo"}, "restricted"},
+		// Synthetic: an empty value is allowed upstream; no target showed this.
+		{"annotation empty", map[string]string{key: ""}, "restricted"},
+		// Synthetic: annotations outside the AppArmor prefix are ignored.
+		{"unrelated annotation", map[string]string{"example.com/profile": "unconfined"}, "restricted"},
+	}
+	for _, tc := range annotationCases {
+		t.Run(tc.name, func(t *testing.T) {
+			level, err := podSecurityStandardOf(tc.annotations, restrictedSpec(), nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, level)
+			baseline, err := meetsPodSecurityBaselineOf(tc.annotations, restrictedSpec(), nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want != "privileged", baseline, "meetsPodSecurityBaseline")
+			restricted, err := meetsPodSecurityRestrictedOf(tc.annotations, restrictedSpec(), nil)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want == "restricted", restricted, "meetsPodSecurityRestricted")
+		})
+	}
+
+	fieldCases := []struct {
+		name    string
+		profile corev1.AppArmorProfileType
+		want    string
+	}{
+		// Measured: denied by baseline, "pod must not set AppArmor profile type to Unconfined".
+		{"pod field Unconfined", corev1.AppArmorProfileTypeUnconfined, "privileged"},
+		// Synthetic: a type outside RuntimeDefault and Localhost fails upstream;
+		// the apiserver rejects it, so only a manifest can carry it.
+		{"pod field unknown type", "Bogus", "privileged"},
+		// Synthetic: the allowed types keep the spec restricted.
+		{"pod field RuntimeDefault", corev1.AppArmorProfileTypeRuntimeDefault, "restricted"},
+	}
+	for _, tc := range fieldCases {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := restrictedSpec()
+			spec.SecurityContext.AppArmorProfile = &corev1.AppArmorProfile{Type: tc.profile}
+			assert.Equal(t, tc.want, specPodSecurityStandard(spec))
+		})
+	}
+}
+
 // pssReader is the PSS accessor surface shared by every workload kind.
 type pssReader interface {
 	GetName() *plugin.TValue[string]
