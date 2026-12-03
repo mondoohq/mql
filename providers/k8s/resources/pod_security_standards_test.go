@@ -228,6 +228,56 @@ func TestPodSecurityRestricted_Controls(t *testing.T) {
 	}
 }
 
+// TestPodSecurityStandard_PodLevelValues checks that a forbidden pod-level
+// value fails its control even when every container overrides it, as the
+// PodSecurity admission plugin judges each level on its own. Verdicts measured
+// with server-side dry-run Pod creates into namespaces enforcing baseline and
+// restricted at "latest" on a minikube Kubernetes 1.37.0 apiserver, 2026-12-03.
+func TestPodSecurityStandard_PodLevelValues(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(*corev1.PodSpec)
+		want   string
+	}{
+		// Measured: denied by restricted, "pod must not set runAsUser=0".
+		{"pod runAsUser 0, container 1000", func(s *corev1.PodSpec) {
+			s.SecurityContext.RunAsUser = int64Ptr(0)
+		}, "baseline"},
+		// Measured: denied by restricted, "pod must not set securityContext.runAsNonRoot=false".
+		{"pod runAsNonRoot false, container true", func(s *corev1.PodSpec) {
+			s.SecurityContext.RunAsNonRoot = new(false)
+		}, "baseline"},
+		// Measured: denied by baseline, "pod must not set securityContext.seccompProfile.type to \"Unconfined\"".
+		{"pod seccomp Unconfined, container RuntimeDefault", func(s *corev1.PodSpec) {
+			s.SecurityContext.SeccompProfile.Type = corev1.SeccompProfileTypeUnconfined
+			container(s).SeccompProfile = &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault}
+		}, "privileged"},
+		// Measured: admitted by restricted; a container-level profile suffices.
+		{"no pod seccomp, container RuntimeDefault", func(s *corev1.PodSpec) {
+			s.SecurityContext.SeccompProfile = nil
+			container(s).SeccompProfile = &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault}
+		}, "restricted"},
+		// Measured: admitted by restricted; the container inherits runAsNonRoot=true.
+		{"pod runAsNonRoot true, container unset", func(s *corev1.PodSpec) {
+			s.SecurityContext.RunAsNonRoot = new(true)
+			container(s).RunAsNonRoot = nil
+		}, "restricted"},
+		// Synthetic: a pod-level seccomp type outside the allowed set fails
+		// baseline like Unconfined does; no target showed this.
+		{"pod seccomp unknown type", func(s *corev1.PodSpec) {
+			s.SecurityContext.SeccompProfile.Type = "Bogus"
+			container(s).SeccompProfile = &corev1.SeccompProfile{Type: corev1.SeccompProfileTypeRuntimeDefault}
+		}, "privileged"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := restrictedSpec()
+			tc.mutate(spec)
+			assert.Equal(t, tc.want, specPodSecurityStandard(spec))
+		})
+	}
+}
+
 // TestPodSecurityStandard_Wiring confirms each workload kind wires the computed
 // level to its own accessor, using the shared fixtures: hardened is restricted,
 // podlevelnonroot is baseline (no seccomp), and the privileged kinds are
