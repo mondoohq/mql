@@ -5756,6 +5756,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"apache2.conf.virtualHost.sslCertificateChainFile": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlApache2ConfVirtualHost).GetSslCertificateChainFile()).ToDataRes(types.String)
 	},
+	"apache2.conf.virtualHost.sslOpenSSLConfCmds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlApache2ConfVirtualHost).GetSslOpenSSLConfCmds()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"apache2.conf.virtualHost.certificate": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlApache2ConfVirtualHost).GetCertificate()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
@@ -6052,6 +6055,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"nginx.conf.server.sslPreferServerCiphers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNginxConfServer).GetSslPreferServerCiphers()).ToDataRes(types.Bool)
+	},
+	"nginx.conf.server.sslEcdhCurve": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNginxConfServer).GetSslEcdhCurve()).ToDataRes(types.String)
+	},
+	"nginx.conf.server.sslConfCommands": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNginxConfServer).GetSslConfCommands()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"nginx.conf.server.sslSessionTickets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNginxConfServer).GetSslSessionTickets()).ToDataRes(types.String)
@@ -27332,6 +27341,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlApache2ConfVirtualHost).SslCertificateChainFile, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"apache2.conf.virtualHost.sslOpenSSLConfCmds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlApache2ConfVirtualHost).SslOpenSSLConfCmds, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"apache2.conf.virtualHost.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlApache2ConfVirtualHost).Certificate, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -27770,6 +27783,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"nginx.conf.server.sslPreferServerCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNginxConfServer).SslPreferServerCiphers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nginx.conf.server.sslEcdhCurve": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNginxConfServer).SslEcdhCurve, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nginx.conf.server.sslConfCommands": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNginxConfServer).SslConfCommands, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"nginx.conf.server.sslSessionTickets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -64284,6 +64305,7 @@ type mqlApache2ConfVirtualHost struct {
 	SslCertificateFile      plugin.TValue[string]
 	SslCertificateKeyFile   plugin.TValue[string]
 	SslCertificateChainFile plugin.TValue[string]
+	SslOpenSSLConfCmds      plugin.TValue[map[string]any]
 	Certificate             plugin.TValue[[]any]
 	Redirects               plugin.TValue[[]any]
 	Params                  plugin.TValue[map[string]any]
@@ -64363,6 +64385,10 @@ func (c *mqlApache2ConfVirtualHost) GetSslCertificateKeyFile() *plugin.TValue[st
 
 func (c *mqlApache2ConfVirtualHost) GetSslCertificateChainFile() *plugin.TValue[string] {
 	return &c.SslCertificateChainFile
+}
+
+func (c *mqlApache2ConfVirtualHost) GetSslOpenSSLConfCmds() *plugin.TValue[map[string]any] {
+	return &c.SslOpenSSLConfCmds
 }
 
 func (c *mqlApache2ConfVirtualHost) GetCertificate() *plugin.TValue[[]any] {
@@ -65550,6 +65576,8 @@ type mqlNginxConfServer struct {
 	SslCertificate         plugin.TValue[string]
 	SslCertificateKey      plugin.TValue[string]
 	SslPreferServerCiphers plugin.TValue[bool]
+	SslEcdhCurve           plugin.TValue[string]
+	SslConfCommands        plugin.TValue[map[string]any]
 	SslSessionTickets      plugin.TValue[string]
 	SslSessionTimeout      plugin.TValue[string]
 	Certificate            plugin.TValue[[]any]
@@ -65629,6 +65657,14 @@ func (c *mqlNginxConfServer) GetSslCertificateKey() *plugin.TValue[string] {
 
 func (c *mqlNginxConfServer) GetSslPreferServerCiphers() *plugin.TValue[bool] {
 	return &c.SslPreferServerCiphers
+}
+
+func (c *mqlNginxConfServer) GetSslEcdhCurve() *plugin.TValue[string] {
+	return &c.SslEcdhCurve
+}
+
+func (c *mqlNginxConfServer) GetSslConfCommands() *plugin.TValue[map[string]any] {
+	return &c.SslConfCommands
 }
 
 func (c *mqlNginxConfServer) GetSslSessionTickets() *plugin.TValue[string] {
