@@ -24095,7 +24095,11 @@ claude.code @defaults("configPath") @maturity("preview") {
   //
   // Parsed from settings.json. Secret values (API keys, tokens, passwords,
   // header values, and env values inside MCP server definitions) are replaced
-  // with `<redacted>`; values that only reference a variable are kept.
+  // with `<redacted>`. Other env values are kept only when they are booleans,
+  // short numbers, or model, region or project settings. A URL in them keeps
+  // only its scheme and host, except in base URL, proxy, endpoint and host
+  // settings, which keep the path without credentials. Values that only
+  // reference a variable are kept.
   settings() dict
   // List of enabled plugin names
   enabledPlugins() []string
@@ -24164,7 +24168,8 @@ claude.code @defaults("configPath") @maturity("preview") {
   // Managed settings Claude Code applies
   //
   // The organization policy resolved across `managedSources`. Secret values
-  // are replaced with `<redacted>`. Null when no managed source is present.
+  // are replaced with `<redacted>`, following the same rules as `settings`.
+  // Null when no managed source is present.
   managedSettings() dict
   // Permission mode new sessions start in
   //
@@ -25815,8 +25820,11 @@ gemini @defaults("configPath") @maturity("preview") {
   // Full settings dictionary parsed from the Gemini configuration
   //
   // Secret values (API keys, tokens, passwords, header values, and env values
-  // inside MCP server definitions) are replaced with `<redacted>`; values that
-  // only reference a variable are kept.
+  // inside MCP server definitions) are replaced with `<redacted>`. Other env
+  // values are kept only when they are booleans, short numbers, or model, region
+  // or project settings. A URL in them keeps only its scheme and host, except
+  // in base URL, proxy, endpoint and host settings, which keep the path
+  // without credentials. Values that only reference a variable are kept.
   settings() dict
   // MCP servers the tool connects to
   //
@@ -26418,8 +26426,11 @@ zed @defaults("configPath") @maturity("preview") {
   // Full settings dictionary parsed from the Zed configuration
   //
   // Secret values (API keys, tokens, passwords, header values, and env values
-  // inside context server definitions) are replaced with `<redacted>`; values
-  // that only reference a variable are kept.
+  // inside context server definitions) are replaced with `<redacted>`. Other
+  // env values are kept only when they are booleans, short numbers, or model, region
+  // or project settings. A URL in them keeps only its scheme and host, except
+  // in base URL, proxy, endpoint and host settings, which keep the path
+  // without credentials. Values that only reference a variable are kept.
   settings() dict
   // Names of installed extensions
   extensions() []string
