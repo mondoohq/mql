@@ -243,12 +243,6 @@ func initNamespacedResource[T K8sNamespacedObject](
 		nameRaw, namespaceRaw = obj.name, obj.namespace
 		what = fmt.Sprintf("in namespace %q with name %q", namespaceRaw, nameRaw)
 	}
-	if matchFn == nil {
-		matchFn = func(nsR T) bool {
-			return nsR.GetName().Data == nameRaw && nsR.GetNamespace().Data == namespaceRaw
-		}
-	}
-
 	obj, err := CreateResource(runtime, "k8s", nil)
 	if err != nil {
 		return args, nil, err
@@ -258,6 +252,21 @@ func initNamespacedResource[T K8sNamespacedObject](
 	nsResources := r(k8s)
 	if nsResources.Error != nil {
 		return args, nil, nsResources.Error
+	}
+
+	// A lookup by name reads the list's index instead of scanning it.
+	if matchFn == nil {
+		idx := k8s.objectIndex(nsResources, func(r plugin.Resource) (string, bool) {
+			o, ok := r.(T)
+			if !ok {
+				return "", false
+			}
+			return namespacedKey(o.GetNamespace().Data, o.GetName().Data), true
+		})
+		if found, ok := idx[namespacedKey(namespaceRaw, nameRaw)]; ok {
+			return args, found, nil
+		}
+		return args, nil, fmt.Errorf("%s %s %w", resource, what, ErrResourceNotFound)
 	}
 
 	for i := range nsResources.Data {
@@ -270,6 +279,11 @@ func initNamespacedResource[T K8sNamespacedObject](
 	// The message ends in "not found" and wraps ErrResourceNotFound, which
 	// callers match with errors.Is.
 	return args, nil, fmt.Errorf("%s %s %w", resource, what, ErrResourceNotFound)
+}
+
+// namespacedKey identifies a namespaced object by namespace and name.
+func namespacedKey(namespace, name string) string {
+	return namespace + "/" + name
 }
 
 func initResource[T K8sObject](
@@ -304,12 +318,6 @@ func initResource[T K8sObject](
 		nameRaw = obj.name
 		what = fmt.Sprintf("with name %q", nameRaw)
 	}
-	if matchFn == nil {
-		matchFn = func(entry T) bool {
-			return entry.GetName().Data == nameRaw
-		}
-	}
-
 	obj, err := CreateResource(runtime, "k8s", nil)
 	if err != nil {
 		return args, nil, err
@@ -319,6 +327,21 @@ func initResource[T K8sObject](
 	k8sResources := r(k8s)
 	if k8sResources.Error != nil {
 		return nil, nil, k8sResources.Error
+	}
+
+	// A lookup by name reads the list's index instead of scanning it.
+	if matchFn == nil {
+		idx := k8s.objectIndex(k8sResources, func(r plugin.Resource) (string, bool) {
+			o, ok := r.(T)
+			if !ok {
+				return "", false
+			}
+			return o.GetName().Data, true
+		})
+		if found, ok := idx[nameRaw]; ok {
+			return nil, found, nil
+		}
+		return nil, nil, fmt.Errorf("%s %s %w", resource, what, ErrResourceNotFound)
 	}
 
 	for i := range k8sResources.Data {

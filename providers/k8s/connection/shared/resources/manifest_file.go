@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 
 	admissionv1 "k8s.io/api/admission/v1"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
@@ -67,6 +68,18 @@ func MergeManifestFiles(filenames []string) (io.Reader, error) {
 	}
 	return buf, nil
 }
+
+// clientScheme is the scheme built by ClientSchema, shared by the decoders
+// below. A scheme is safe for concurrent use once it is built, and building
+// one registers every type of every group again, so it is built once instead
+// of for every object decoded.
+var clientScheme = sync.OnceValue(ClientSchema)
+
+// manifestDecoder decodes manifest documents into the types clientScheme
+// knows.
+var manifestDecoder = sync.OnceValue(func() runtime.Decoder {
+	return serializer.NewCodecFactory(clientScheme()).UniversalDeserializer()
+})
 
 func ClientSchema() *runtime.Scheme {
 	scheme := runtime.NewScheme()
@@ -154,9 +167,7 @@ func CachedServerResources() ([]*metav1.APIResourceList, error) {
 }
 
 func ResourcesFromManifest(r io.Reader) ([]k8sRuntime.Object, error) {
-	scheme := ClientSchema()
-	codecs := serializer.NewCodecFactory(scheme)
-	uniDecoder := codecs.UniversalDeserializer()
+	uniDecoder := manifestDecoder()
 
 	decoder := yamlutil.NewYAMLOrJSONDecoder(r, 100)
 	var objs []k8sRuntime.Object
