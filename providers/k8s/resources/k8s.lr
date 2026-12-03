@@ -1438,6 +1438,15 @@ private k8s.statefulset @defaults("namespace name desiredReplicas readyReplicas 
   // "Retain", which keeps the PVC and its data, or "Delete", which removes the
   // PVC. Governs whether persistent data survives scaling or deletion.
   persistentVolumeClaimRetentionPolicy() dict
+  // Claim templates from which a PersistentVolumeClaim is created for each pod
+  //
+  // Each template is reported as a k8s.persistentvolumeclaim with the template's
+  // name, labels, annotations, accessModes, storageClassName, storageClass,
+  // volumeMode, resources, selector, and data source. The claim created for a pod
+  // is named `<template>-<statefulset>-<ordinal>` in the StatefulSet's namespace.
+  // A template has no uid, creation time, or status: uid is empty, created is
+  // null, and phase and capacity are empty.
+  volumeClaimTemplates() []k8s.persistentvolumeclaim
   // Minimum seconds a newly created pod must be ready without crashes to be considered available
   minReadySeconds() int
   // Starting ordinal for the StatefulSet's pod indices (defaults to 0)

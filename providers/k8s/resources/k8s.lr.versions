@@ -2122,6 +2122,7 @@ k8s.statefulset.usesSecretsAsEnv 13.3.1
 k8s.statefulset.usesUnconfinedAppArmor 13.4.1
 k8s.statefulset.usesUnconfinedSeccomp 13.3.1
 k8s.statefulset.usesUnmaskedProcMount 13.4.1
+k8s.statefulset.volumeClaimTemplates 14.4.2
 k8s.statefulset.volumes 13.10.1
 k8s.statefulsets 9.0.0
 k8s.storageClasses 11.1.139

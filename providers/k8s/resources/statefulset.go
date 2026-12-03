@@ -12,6 +12,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/k8s/connection/shared/resources"
 	appsv1 "k8s.io/api/apps/v1"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 )
@@ -180,6 +181,49 @@ func (k *mqlK8sStatefulset) persistentVolumeClaimRetentionPolicy() (map[string]a
 		return nil, err
 	}
 	return convert.JsonToDict(s.Spec.PersistentVolumeClaimRetentionPolicy)
+}
+
+func (k *mqlK8sStatefulset) volumeClaimTemplates() ([]any, error) {
+	s, err := k.getStatefulSet()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, 0, len(s.Spec.VolumeClaimTemplates))
+	for i := range s.Spec.VolumeClaimTemplates {
+		tmpl := volumeClaimTemplateObj(&s.Spec.VolumeClaimTemplates[i])
+		r, err := CreateResource(k.MqlRuntime, "k8s.persistentvolumeclaim", volumeClaimTemplateArgs(k.Id.Data, s.Namespace, tmpl))
+		if err != nil {
+			return nil, err
+		}
+		r.(*mqlK8sPersistentvolumeclaim).obj = tmpl
+		out = append(out, r)
+	}
+	return out, nil
+}
+
+// volumeClaimTemplateObj copies a StatefulSet claim template without its
+// status. The API server defaults status.phase to Pending on stored templates,
+// but a template is never bound, so it reports no status at all.
+func volumeClaimTemplateObj(tmpl *corev1.PersistentVolumeClaim) *corev1.PersistentVolumeClaim {
+	out := tmpl.DeepCopy()
+	out.Status = corev1.PersistentVolumeClaimStatus{}
+	return out
+}
+
+// volumeClaimTemplateArgs builds the k8s.persistentvolumeclaim arguments for a
+// StatefulSet claim template. The id is scoped to the StatefulSet so a template
+// never shares a cache entry with a real claim of the same name. A template has
+// no namespace of its own: the claims made from it live in the StatefulSet's.
+func volumeClaimTemplateArgs(statefulSetId, namespace string, tmpl *corev1.PersistentVolumeClaim) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"id":              llx.StringData(statefulSetId + "/volumeClaimTemplates/" + tmpl.Name),
+		"uid":             llx.StringData(string(tmpl.UID)),
+		"resourceVersion": llx.StringData(tmpl.ResourceVersion),
+		"name":            llx.StringData(tmpl.Name),
+		"namespace":       llx.StringData(namespace),
+		"kind":            llx.StringData("PersistentVolumeClaim"),
+		"created":         llx.TimeDataPtr(nil),
+	}
 }
 
 func (k *mqlK8sStatefulset) minReadySeconds() (int64, error) {
