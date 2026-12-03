@@ -208,7 +208,8 @@ url @defaults("string") @global {
 //
 // TLS posture of a network endpoint. Initialize with
 // `tls("host:port")` (an optional `domainName` enables SNI
-// testing). Surfaces every TLS / SSL version the endpoint accepts,
+// testing). Mail and directory ports that upgrade from cleartext
+// (SMTP, IMAP, POP3, LDAP) are upgraded first, see `starttls`. Surfaces every TLS / SSL version the endpoint accepts,
 // the cipher suites and extensions advertised, the version, cipher,
 // and key-exchange group a modern client actually negotiates, and the
 // served certificate chain (both the SNI-aware chain and the
@@ -216,11 +217,15 @@ url @defaults("string") @global {
 // versions, weak ciphers, expired certs, and missing OCSP / SCT
 // support.
 tls @defaults("socket domainName") @global {
-  init(target string)
+  init(target string, starttls? string)
   // Socket of this connection
   socket socket
   // An optional domain name to test
   domainName string
+  // Cleartext protocol the connection is upgraded with before the handshake
+  //
+  // One of `smtp`, `imap`, `pop3`, or `ldap` when the endpoint opens in cleartext and upgrades on request (STARTTLS), empty when it speaks TLS from the first byte. Without an explicit value it follows the port (25 and 587, 143, 110, 389) or the scheme of the connection. Set it at init to scan a port outside that convention, for example `tls("mail.example.com:2525", starttls: "smtp")`; the value `none` forces TLS from the first byte.
+  starttls(socket) string
   // Raw TLS/SSL handshake findings for this connection
   //
   // Dict with three keys: `versions`, `ciphers`, and `extensions`. Each

@@ -4,12 +4,102 @@
 package tlsshake
 
 import (
+	"crypto/tls"
 	"net"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/network/resources/tlsshake/starttls"
+	"go.mondoo.com/mql/providers/network/resources/tlsshake/starttls/starttlstest"
 )
+
+func startTLSTester(srv *starttlstest.Server, protocol string) *Tester {
+	tester := New("tcp", "mail.lab.test", "127.0.0.1", srv.Port())
+	tester.SetStartTLS(protocol)
+	return tester
+}
+
+// The scanner's own probes reach TLS behind the upgrade: versions and the
+// certificate come from the TLS server that follows the measured Postfix
+// exchange. The same server scanned without the upgrade shows no TLS, which
+// is what a scan of port 25 reported before.
+func TestTester_StartTLS_ProbesBehindTheUpgrade(t *testing.T) {
+	conf := &tls.Config{Certificates: []tls.Certificate{starttlstest.Certificate(t, "mail.lab.test")}}
+
+	srv := starttlstest.New(t, starttlstest.PostfixSMTP, conf)
+	tester := startTLSTester(srv, starttls.SMTP)
+	require.NoError(t, tester.Test(DefaultScanConfig()))
+	assert.True(t, tester.Findings.Versions["tls1.2"])
+	assert.True(t, tester.Findings.Versions["tls1.3"])
+	assert.False(t, tester.Findings.Versions["tls1.0"])
+	require.NotEmpty(t, tester.Findings.Certificates)
+	assert.Equal(t, "mail.lab.test", tester.Findings.Certificates[0].Subject.CommonName)
+	assert.Nil(t, tester.StartTLSError())
+	// Every probe is a connection of its own and each one ran the exchange
+	// (17 against this server with Go 1.27). The bound makes a change that
+	// multiplies the connections to a mail server visible.
+	assert.Positive(t, srv.Upgrades.Load())
+	assert.Less(t, srv.Upgrades.Load(), int64(40))
+
+	plain := starttlstest.New(t, starttlstest.PostfixSMTP, conf)
+	direct := startTLSTester(plain, starttls.None)
+	// The greeting is not a TLS record, so the probes fail.
+	assert.Error(t, direct.Test(DefaultScanConfig()))
+	for version, accepted := range direct.Findings.Versions {
+		assert.False(t, accepted, version)
+	}
+	assert.Zero(t, plain.Upgrades.Load())
+	assert.NotContains(t, plain.Received(), "EHLO")
+}
+
+// Measured: Postfix 3.10.6 with smtpd_tls_security_level = none. A server
+// that does not offer the upgrade is an endpoint without TLS, not a failed scan.
+func TestTester_StartTLS_NotOfferedIsNoTLS(t *testing.T) {
+	srv := starttlstest.New(t, starttlstest.PostfixSMTPWithoutTLS, nil)
+	tester := startTLSTester(srv, starttls.SMTP)
+	assert.ErrorIs(t, tester.Test(DefaultScanConfig()), ErrFailedToTlsResponse)
+	assert.Empty(t, tester.Findings.Versions)
+	assert.Nil(t, tester.StartTLSError())
+}
+
+// Synthetic: a server on the port that does not speak the protocol; no target
+// showed this. The scan reports the reply instead of calling it "no TLS".
+func TestTester_StartTLS_MalformedReplyIsReported(t *testing.T) {
+	srv := starttlstest.New(t, starttlstest.Script{{"", "SSH-2.0-OpenSSH_10.0\r\n"}}, nil)
+	tester := startTLSTester(srv, starttls.SMTP)
+	err := tester.Test(DefaultScanConfig())
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrFailedToTlsResponse)
+	assert.ErrorIs(t, tester.StartTLSError(), starttls.ErrMalformed)
+}
+
+// Synthetic: a server that accepts and never greets. The exchange gives up
+// after StartTLSTimeout instead of holding the probe.
+func TestDial_StartTLSGivesUpOnASilentServer(t *testing.T) {
+	old := StartTLSTimeout
+	StartTLSTimeout = 200 * time.Millisecond
+	defer func() { StartTLSTimeout = old }()
+
+	srv := starttlstest.New(t, starttlstest.Script{{"never sent\r\n", ""}}, nil)
+	start := time.Now()
+	_, err := Dial("tcp", srv.Addr(), time.Second, starttls.IMAP)
+	require.Error(t, err)
+	assert.Less(t, time.Since(start), 2*time.Second)
+}
+
+func TestDial_UpgradesBeforeReturning(t *testing.T) {
+	conf := &tls.Config{Certificates: []tls.Certificate{starttlstest.Certificate(t, "mail.lab.test")}}
+	srv := starttlstest.New(t, starttlstest.DovecotIMAP, conf)
+	conn, err := Dial("tcp", "127.0.0.1:"+strconv.Itoa(srv.Port()), time.Second, starttls.IMAP)
+	require.NoError(t, err)
+	defer conn.Close()
+	client := tls.Client(conn, &tls.Config{InsecureSkipVerify: true})
+	require.NoError(t, client.Handshake())
+	assert.Equal(t, tls.X25519MLKEM768, client.ConnectionState().CurveID)
+}
 
 func TestTlsshake_Tls12_MultipleHandshakes(t *testing.T) {
 	// This is a packet captured with wireshark that contains tls1.2 server response with multiple handshakes

@@ -22,6 +22,7 @@ import (
 	"go.mondoo.com/mql/providers/network/connection"
 	"go.mondoo.com/mql/providers/network/resources/certificates"
 	"go.mondoo.com/mql/providers/network/resources/tlsshake"
+	"go.mondoo.com/mql/providers/network/resources/tlsshake/starttls"
 	"go.mondoo.com/mql/types"
 )
 
@@ -51,6 +52,17 @@ func connTlsPort(conn *connection.HostConnection) int64 {
 }
 
 func initTls(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if v, ok := args["starttls"]; ok {
+		protocol, _ := v.Value.(string)
+		if !starttls.Valid(protocol) {
+			return nil, nil, errors.New("starttls must be one of: smtp, imap, pop3, ldap, none")
+		}
+		if protocol == "" {
+			// not a choice: let the port and the scheme decide
+			delete(args, "starttls")
+		}
+	}
+
 	// if the socket is set already, we have nothing else to do
 	if _, ok := args["socket"]; ok {
 		return args, nil, nil
@@ -129,7 +141,78 @@ type mqlTlsInternal struct {
 }
 
 func (s *mqlTls) id() (string, error) {
-	return "tls+" + s.Socket.Data.__id, nil
+	id := "tls+" + s.Socket.Data.__id
+	// An explicit upgrade protocol reaches a different endpoint on the same
+	// socket than the default does, so it is part of the identity.
+	if s.Starttls.State&plugin.StateIsSet != 0 && s.Starttls.Data != "" {
+		id += "+starttls=" + s.Starttls.Data
+	}
+	return id, nil
+}
+
+// starttls is the cleartext protocol this endpoint is upgraded with before
+// the handshake (ADR-202612012035). Without an explicit value it follows the
+// scheme of the connection when the socket is the connection's own endpoint,
+// and the port convention otherwise.
+func (s *mqlTls) starttls(socket *mqlSocket) (string, error) {
+	port := socket.Port.Data
+	if conn, ok := s.MqlRuntime.Connection.(*connection.HostConnection); ok && conn.Conf != nil &&
+		conn.Conf.Runtime != "" && socket.Address.Data == conn.Conf.Host && port == connTlsPort(conn) {
+		if protocol, known := starttls.ForScheme(conn.Conf.Runtime); known {
+			return protocol, nil
+		}
+	}
+	return starttls.ForPort(port), nil
+}
+
+// upgradeProtocol is the protocol to hand to the dialer: starttls with the
+// forced "none" folded into "".
+func (s *mqlTls) upgradeProtocol() (string, error) {
+	v := s.GetStarttls()
+	if v.Error != nil {
+		return "", v.Error
+	}
+	if v.Data == starttls.None {
+		return "", nil
+	}
+	return v.Data, nil
+}
+
+// serverNameFor returns the name tls.DialWithDialer would send as SNI: the
+// domain name, or the host when there is none (crypto/tls leaves an IP
+// address out of the ClientHello by itself).
+func serverNameFor(domainName, host string) string {
+	if domainName != "" {
+		return domainName
+	}
+	return host
+}
+
+// dialTLS connects, runs the cleartext upgrade if there is one, and completes
+// a Go standard library handshake. The timeout covers the handshake, as it
+// does in tls.DialWithDialer. Unlike that function it does not infer
+// ServerName from the address: see serverNameFor.
+func dialTLS(proto, addr, upgrade string, conf *tls.Config) (*tls.Conn, error) {
+	raw, err := tlsshake.Dial(proto, addr, DefaultDialerTimeout, upgrade)
+	if err != nil {
+		return nil, err
+	}
+	if DefaultDialerTimeout > 0 {
+		if err := raw.SetDeadline(time.Now().Add(DefaultDialerTimeout)); err != nil {
+			_ = raw.Close()
+			return nil, err
+		}
+	}
+	conn := tls.Client(raw, conf)
+	if err := conn.Handshake(); err != nil {
+		_ = raw.Close()
+		return nil, err
+	}
+	if err := raw.SetDeadline(time.Time{}); err != nil {
+		_ = raw.Close()
+		return nil, err
+	}
+	return conn, nil
 }
 
 // withChainRevocations returns known plus a determination for every certificate
@@ -404,18 +487,17 @@ func (s *mqlTls) extensions(params any) ([]any, error) {
 // returned as nonSniErr, and a server that refuses such clients with a TLS
 // alert, as Cloudflare does, presents no certificate to them at all, so that
 // case yields no non-SNI certificates and no error.
-func gatherTlsCertificates(proto, host, port, domainName string) (sniCerts, nonSniCerts []*x509.Certificate, nonSniErr, err error) {
+func gatherTlsCertificates(proto, host, port, domainName, upgrade string) (sniCerts, nonSniCerts []*x509.Certificate, nonSniErr, err error) {
 	isSNIcert := map[string]struct{}{}
-	dialer := &net.Dialer{Timeout: DefaultDialerTimeout}
 	addr := net.JoinHostPort(host, port)
 	log.Trace().
 		Str("address", addr).
 		Str("domain_name", domainName).
 		Dur("timeout", DefaultDialerTimeout).
 		Msg("network.tls> gathering tls certificates")
-	conn, err := tls.DialWithDialer(dialer, proto, addr, &tls.Config{
+	conn, err := dialTLS(proto, addr, upgrade, &tls.Config{
 		InsecureSkipVerify: true,
-		ServerName:         domainName,
+		ServerName:         serverNameFor(domainName, host),
 	})
 	if err != nil {
 		return nil, nil, nil, err
@@ -429,7 +511,7 @@ func gatherTlsCertificates(proto, host, port, domainName string) (sniCerts, nonS
 	}
 
 	nonSniCerts = []*x509.Certificate{}
-	potentialNonSniCerts, err := nonSniPeerCertificates(dialer, proto, addr)
+	potentialNonSniCerts, err := nonSniPeerCertificates(proto, addr, upgrade)
 	if err != nil {
 		// crypto/tls reports an alert the server sent as a "remote error".
 		var opErr *net.OpError
@@ -448,25 +530,13 @@ func gatherTlsCertificates(proto, host, port, domainName string) (sniCerts, nonS
 }
 
 // nonSniPeerCertificates returns the certificates the server presents to a
-// client that sends no SNI. It cannot use tls.DialWithDialer, which sets
-// ServerName from the address and so sends the host name as SNI; tls.Client
-// over a plain connection leaves it empty. The dialer's timeout covers the
-// handshake too, as it does in tls.DialWithDialer.
-func nonSniPeerCertificates(dialer *net.Dialer, proto, addr string) ([]*x509.Certificate, error) {
-	raw, err := dialer.Dial(proto, addr)
+// client that sends no SNI: the handshake runs with an empty ServerName.
+func nonSniPeerCertificates(proto, addr, upgrade string) ([]*x509.Certificate, error) {
+	conn, err := dialTLS(proto, addr, upgrade, &tls.Config{InsecureSkipVerify: true})
 	if err != nil {
 		return nil, err
 	}
-	defer raw.Close()
-	if dialer.Timeout > 0 {
-		if err := raw.SetDeadline(time.Now().Add(dialer.Timeout)); err != nil {
-			return nil, err
-		}
-	}
-	conn := tls.Client(raw, &tls.Config{InsecureSkipVerify: true})
-	if err := conn.Handshake(); err != nil {
-		return nil, err
-	}
+	defer conn.Close()
 	return conn.ConnectionState().PeerCertificates, nil
 }
 
@@ -483,7 +553,15 @@ func (s *mqlTls) unsafeTLSTest(socket *mqlSocket, domainName string) error {
 	port := socket.Port.Data
 	proto := socket.Protocol.Data
 
+	upgrade, err := s.upgradeProtocol()
+	if err != nil {
+		s.tlsEnabled = new(false)
+		s.Error = err
+		return err
+	}
+
 	s.tester = tlsshake.New(proto, domainName, host, int(port))
+	s.tester.SetStartTLS(upgrade)
 	if err := s.tester.Test(tlsshake.DefaultScanConfig()); err != nil {
 
 		log.Debug().
@@ -510,6 +588,9 @@ func (s *mqlTls) unsafeTLSTest(socket *mqlSocket, domainName string) error {
 		}
 
 		s.Error = err
+		if upgradeErr := s.tester.StartTLSError(); upgradeErr != nil {
+			s.Error = llx.MalformedData(upgradeErr)
+		}
 		return s.Error
 	}
 
@@ -559,7 +640,11 @@ func (s *mqlTls) populateCertificates(socket *mqlSocket, domainName string) erro
 	port := socket.Port.Data
 	proto := socket.Protocol.Data
 
-	certs, nonSniCerts, nonSniErr, err := gatherTlsCertificates(proto, host, strconv.FormatInt(port, 10), domainName)
+	upgrade, err := s.upgradeProtocol()
+	if err != nil {
+		return err
+	}
+	certs, nonSniCerts, nonSniErr, err := gatherTlsCertificates(proto, host, strconv.FormatInt(port, 10), domainName, upgrade)
 	if err != nil {
 		s.Certificates = plugin.TValue[[]any]{Error: err, State: plugin.StateIsSet}
 		s.NonSniCertificates = plugin.TValue[[]any]{Error: err, State: plugin.StateIsSet}
@@ -689,10 +774,12 @@ func (s *mqlTls) getConnectionState(socket *mqlSocket, domainName string) (*tls.
 	proto := socket.Protocol.Data
 	addr := net.JoinHostPort(host, strconv.FormatInt(port, 10))
 
-	conn, err := tls.DialWithDialer(
-		&net.Dialer{Timeout: DefaultDialerTimeout},
-		proto, addr,
-		&tls.Config{InsecureSkipVerify: true, ServerName: domainName},
+	upgrade, err := s.upgradeProtocol()
+	if err != nil {
+		return nil, err
+	}
+	conn, err := dialTLS(proto, addr, upgrade,
+		&tls.Config{InsecureSkipVerify: true, ServerName: serverNameFor(domainName, host)},
 	)
 
 	s.lock.Lock()

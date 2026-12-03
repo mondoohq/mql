@@ -1,0 +1,313 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package starttls_test
+
+import (
+	"crypto/tls"
+	"net"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/network/resources/tlsshake/starttls"
+	"go.mondoo.com/mql/providers/network/resources/tlsshake/starttls/starttlstest"
+)
+
+func dial(t *testing.T, srv *starttlstest.Server) net.Conn {
+	t.Helper()
+	conn, err := net.DialTimeout("tcp", srv.Addr(), 2*time.Second)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = conn.Close() })
+	require.NoError(t, conn.SetDeadline(time.Now().Add(3*time.Second)))
+	return conn
+}
+
+func serverConf(t *testing.T, curves ...tls.CurveID) *tls.Config {
+	return &tls.Config{
+		Certificates:     []tls.Certificate{starttlstest.Certificate(t, "mail.lab.test")},
+		CurvePreferences: curves,
+	}
+}
+
+// After the upgrade the same connection completes a TLS handshake, and the
+// group is the one the server allows. The server lines are the measured ones
+// (see starttlstest).
+func TestNegotiate_UpgradesAndHandsOverToTLS(t *testing.T) {
+	cases := []struct {
+		name     string
+		protocol string
+		script   starttlstest.Script
+		curves   []tls.CurveID
+		group    tls.CurveID
+	}{
+		// Measured: Postfix 3.10.6 with tls_eecdh_auto_curves including X25519MLKEM768.
+		{"postfix smtp, hybrid group", starttls.SMTP, starttlstest.PostfixSMTP, nil, tls.X25519MLKEM768},
+		// Measured: Postfix 3.10.6 with its default curves negotiated X25519.
+		{"postfix smtp, default curves", starttls.SMTP, starttlstest.PostfixSMTP, []tls.CurveID{tls.X25519}, tls.X25519},
+		// Measured: Dovecot 2.4.2 negotiated X25519MLKEM768 on 143 and 110.
+		{"dovecot imap", starttls.IMAP, starttlstest.DovecotIMAP, nil, tls.X25519MLKEM768},
+		{"dovecot pop3", starttls.POP3, starttlstest.DovecotPOP3, nil, tls.X25519MLKEM768},
+		// Measured: OpenLDAP 2.6.10 negotiated X25519MLKEM768 on 389.
+		{"openldap", starttls.LDAP, starttlstest.OpenLDAP, nil, tls.X25519MLKEM768},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := starttlstest.New(t, tc.script, serverConf(t, tc.curves...))
+			conn := dial(t, srv)
+
+			require.NoError(t, starttls.Negotiate(conn, tc.protocol))
+
+			client := tls.Client(conn, &tls.Config{InsecureSkipVerify: true})
+			require.NoError(t, client.Handshake())
+			cs := client.ConnectionState()
+			assert.Equal(t, tc.group, cs.CurveID)
+			assert.Equal(t, "mail.lab.test", cs.PeerCertificates[0].Subject.CommonName)
+		})
+	}
+}
+
+func TestNegotiate_ServerDoesNotOfferTheUpgrade(t *testing.T) {
+	cases := []struct {
+		name     string
+		protocol string
+		script   starttlstest.Script
+		// notSent must not appear in what the client sent
+		notSent string
+	}{
+		// Measured: Postfix 3.10.6 with smtpd_tls_security_level = none.
+		{"postfix without tls", starttls.SMTP, starttlstest.PostfixSMTPWithoutTLS, "STARTTLS"},
+		// Measured: OpenLDAP 2.6.10 without a certificate, resultCode 2.
+		{"openldap without tls", starttls.LDAP, starttlstest.OpenLDAPWithoutTLS, ""},
+		// Synthetic: a server that lists STARTTLS and then refuses it; no target showed this.
+		{"smtp 454 on the command", starttls.SMTP, starttlstest.Script{
+			{"", "220 mail ESMTP\r\n"},
+			{"EHLO mql.invalid\r\n", "250-mail\r\n250 STARTTLS\r\n"},
+			{"STARTTLS\r\n", "454 4.7.0 TLS not available due to temporary reason\r\n"},
+		}, ""},
+		// Synthetic: a server that refuses clients in its greeting; no target showed this.
+		{"smtp 554 greeting", starttls.SMTP, starttlstest.Script{{"", "554 5.7.1 no service\r\n"}}, "EHLO"},
+		// Synthetic: IMAP without STARTTLS in its capabilities; no target showed this.
+		{"imap without the capability", starttls.IMAP, starttlstest.Script{
+			{"", "* OK [CAPABILITY IMAP4rev1 LOGINDISABLED] ready\r\n"},
+		}, "STARTTLS"},
+		// Synthetic: IMAP that refuses the command; no target showed this.
+		{"imap BAD", starttls.IMAP, starttlstest.Script{
+			{"", "* OK [CAPABILITY IMAP4rev1 STARTTLS] ready\r\n"},
+			{"a2 STARTTLS\r\n", "a2 BAD TLS is not configured\r\n"},
+		}, ""},
+		// Synthetic: IMAP session that is already authenticated; no target showed this.
+		{"imap PREAUTH", starttls.IMAP, starttlstest.Script{{"", "* PREAUTH ready\r\n"}}, "STARTTLS"},
+		// Synthetic: POP3 capability list without STLS; no target showed this.
+		{"pop3 without the capability", starttls.POP3, starttlstest.Script{
+			{"", "+OK ready\r\n"},
+			{"CAPA\r\n", "+OK\r\nTOP\r\nUIDL\r\n.\r\n"},
+		}, "STLS"},
+		// Synthetic: POP3 that refuses the command; no target showed this.
+		{"pop3 -ERR", starttls.POP3, starttlstest.Script{
+			{"", "+OK ready\r\n"},
+			{"CAPA\r\n", "+OK\r\nSTLS\r\n.\r\n"},
+			{"STLS\r\n", "-ERR TLS is not configured\r\n"},
+		}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := starttlstest.New(t, tc.script, nil)
+			err := starttls.Negotiate(dial(t, srv), tc.protocol)
+			require.ErrorIs(t, err, starttls.ErrNotOffered)
+			if tc.notSent != "" {
+				assert.NotContains(t, srv.Received(), tc.notSent)
+			}
+		})
+	}
+}
+
+// Synthetic: shapes the protocols allow that the measured servers did not use.
+func TestNegotiate_AcceptsOtherValidReplies(t *testing.T) {
+	cases := []struct {
+		name     string
+		protocol string
+		script   starttlstest.Script
+	}{
+		{"smtp greeting over several lines", starttls.SMTP, starttlstest.Script{
+			{"", "220-mail ESMTP\r\n220-second line\r\n220 ready\r\n"},
+			{"EHLO mql.invalid\r\n", "250-mail\r\n250 starttls\r\n"},
+			{"STARTTLS\r\n", "220 go ahead\r\n"},
+		}},
+		{"imap capabilities only on request", starttls.IMAP, starttlstest.Script{
+			{"", "* OK ready\r\n"},
+			{"a1 CAPABILITY\r\n", "* CAPABILITY IMAP4rev1 STARTTLS\r\na1 OK done\r\n"},
+			{"a2 STARTTLS\r\n", "a2 OK begin\r\n"},
+		}},
+		{"pop3 without CAPA", starttls.POP3, starttlstest.Script{
+			{"", "+OK ready\r\n"},
+			{"CAPA\r\n", "-ERR unknown command\r\n"},
+			{"STLS\r\n", "+OK begin\r\n"},
+		}},
+		{"ldap response with a two-byte length", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "\x30\x82\x00\x0c\x02\x01\x01\x78\x07\x0a\x01\x00\x04\x00\x04\x00"},
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := starttlstest.New(t, tc.script, serverConf(t))
+			conn := dial(t, srv)
+			require.NoError(t, starttls.Negotiate(conn, tc.protocol))
+			require.NoError(t, tls.Client(conn, &tls.Config{InsecureSkipVerify: true}).Handshake())
+		})
+	}
+}
+
+// Synthetic: replies that are not valid for the protocol or exceed the bounds
+// of the reader. None of them may start a handshake.
+func TestNegotiate_RejectsMalformedReplies(t *testing.T) {
+	cases := []struct {
+		name     string
+		protocol string
+		script   starttlstest.Script
+	}{
+		{"cleartext after the smtp go-ahead", starttls.SMTP, starttlstest.Script{
+			{"", "220 mail ESMTP\r\n"},
+			{"EHLO mql.invalid\r\n", "250-mail\r\n250 STARTTLS\r\n"},
+			{"STARTTLS\r\n", "220 go ahead\r\n250 injected\r\n"},
+		}},
+		{"cleartext after the imap go-ahead", starttls.IMAP, starttlstest.Script{
+			{"", "* OK [CAPABILITY IMAP4rev1 STARTTLS] ready\r\n"},
+			{"a2 STARTTLS\r\n", "a2 OK begin\r\n* injected\r\n"},
+		}},
+		{"smtp line longer than the bound", starttls.SMTP, starttlstest.Script{
+			{"", "220 " + strings.Repeat("x", 5000) + "\r\n"},
+		}},
+		{"smtp reply longer than the bound", starttls.SMTP, starttlstest.Script{
+			{"", strings.Repeat("220-line\r\n", 100) + "220 ready\r\n"},
+		}},
+		{"smtp greeting that is not smtp", starttls.SMTP, starttlstest.Script{{"", "SSH-2.0-OpenSSH_10.0\r\n"}}},
+		{"imap greeting that is not imap", starttls.IMAP, starttlstest.Script{{"", "220 mail ESMTP\r\n"}}},
+		{"pop3 greeting that is not pop3", starttls.POP3, starttlstest.Script{{"", "220 mail ESMTP\r\n"}}},
+		{"pop3 capability list without an end", starttls.POP3, starttlstest.Script{
+			{"", "+OK ready\r\n"},
+			{"CAPA\r\n", "+OK\r\n" + strings.Repeat("X-CAP\r\n", 100)},
+		}},
+		{"ldap response for another message", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "\x30\x0c\x02\x01\x07\x78\x07\x0a\x01\x00\x04\x00\x04\x00"},
+		}},
+		{"ldap response that is not an extended response", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "\x30\x0c\x02\x01\x01\x61\x07\x0a\x01\x00\x04\x00\x04\x00"},
+		}},
+		{"ldap reply that is not ldap", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "HTTP/1.1 400 Bad Request\r\n\r\n"},
+		}},
+		{"ldap length beyond the bound", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "\x30\x82\xff\xff"},
+		}},
+		{"ldap element longer than the message", starttls.LDAP, starttlstest.Script{
+			{starttlstest.LDAPStartTLSRequest, "\x30\x05\x02\x01\x01\x78\x7f"},
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := starttlstest.New(t, tc.script, nil)
+			err := starttls.Negotiate(dial(t, srv), tc.protocol)
+			require.ErrorIs(t, err, starttls.ErrMalformed)
+		})
+	}
+}
+
+// Synthetic: a server that accepts and says nothing ends at the deadline of
+// the connection, not later.
+func TestNegotiate_SilentServerEndsAtTheDeadline(t *testing.T) {
+	srv := starttlstest.New(t, starttlstest.Script{{"never sent\r\n", ""}}, nil)
+	conn, err := net.DialTimeout("tcp", srv.Addr(), 2*time.Second)
+	require.NoError(t, err)
+	defer conn.Close()
+	require.NoError(t, conn.SetDeadline(time.Now().Add(200*time.Millisecond)))
+
+	start := time.Now()
+	err = starttls.Negotiate(conn, starttls.IMAP)
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, starttls.ErrNotOffered)
+	assert.NotErrorIs(t, err, starttls.ErrMalformed)
+	assert.Less(t, time.Since(start), 2*time.Second)
+}
+
+// Synthetic: the LDAP response arrives in two segments.
+func TestNegotiate_LDAPResponseInTwoSegments(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer ln.Close()
+	go func() {
+		c, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		defer c.Close()
+		buf := make([]byte, len(starttlstest.LDAPStartTLSRequest))
+		if _, err := c.Read(buf); err != nil {
+			return
+		}
+		resp := starttlstest.OpenLDAP[0].Reply
+		_, _ = c.Write([]byte(resp[:5]))
+		time.Sleep(50 * time.Millisecond)
+		_, _ = c.Write([]byte(resp[5:]))
+		time.Sleep(time.Second)
+	}()
+
+	conn, err := net.DialTimeout("tcp", ln.Addr().String(), 2*time.Second)
+	require.NoError(t, err)
+	defer conn.Close()
+	require.NoError(t, conn.SetDeadline(time.Now().Add(3*time.Second)))
+	require.NoError(t, starttls.Negotiate(conn, starttls.LDAP))
+}
+
+func TestNegotiate_NoneAndEmptySendNothing(t *testing.T) {
+	for _, protocol := range []string{"", starttls.None} {
+		srv := starttlstest.New(t, starttlstest.Script{{"never sent\r\n", ""}}, nil)
+		require.NoError(t, starttls.Negotiate(dial(t, srv), protocol))
+		assert.Empty(t, srv.Received())
+	}
+}
+
+func TestForPort(t *testing.T) {
+	want := map[int64]string{
+		25: starttls.SMTP, 587: starttls.SMTP, 143: starttls.IMAP, 110: starttls.POP3, 389: starttls.LDAP,
+		// TLS from the first byte
+		443: "", 465: "", 993: "", 995: "", 636: "", 8443: "",
+	}
+	for port, protocol := range want {
+		assert.Equal(t, protocol, starttls.ForPort(port), "port %d", port)
+	}
+}
+
+func TestForScheme(t *testing.T) {
+	cases := []struct {
+		scheme   string
+		protocol string
+		known    bool
+	}{
+		{"smtp", starttls.SMTP, true},
+		{"submission", starttls.SMTP, true},
+		{"imap", starttls.IMAP, true},
+		{"pop3", starttls.POP3, true},
+		{"ldap", starttls.LDAP, true},
+		{"https", "", true},
+		{"ldaps", "", true},
+		{"ssh", "", false},
+		{"", "", false},
+	}
+	for _, tc := range cases {
+		protocol, known := starttls.ForScheme(tc.scheme)
+		assert.Equal(t, tc.protocol, protocol, tc.scheme)
+		assert.Equal(t, tc.known, known, tc.scheme)
+	}
+}
+
+func TestValid(t *testing.T) {
+	for _, p := range []string{"", "none", "smtp", "imap", "pop3", "ldap"} {
+		assert.True(t, starttls.Valid(p), p)
+	}
+	for _, p := range []string{"SMTP", "ftp", "starttls", "true"} {
+		assert.False(t, starttls.Valid(p), p)
+	}
+}

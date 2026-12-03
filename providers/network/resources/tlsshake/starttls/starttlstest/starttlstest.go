@@ -1,0 +1,195 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+// Package starttlstest provides in-process servers that replay the cleartext
+// exchange of a mail or directory server and then speak TLS on the same
+// connection. Tests of the upgrade and of the code that dials through it use
+// it instead of a real server.
+package starttlstest
+
+import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"io"
+	"math/big"
+	"net"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// Step is one turn of the server: it waits for exactly the bytes in Expect
+// (nothing when empty, as for a greeting) and then writes Reply.
+type Step struct {
+	Expect string
+	Reply  string
+}
+
+// Script is the cleartext exchange of one connection.
+type Script []Step
+
+// The exchanges below were recorded on 2026-12-01 from servers installed from
+// Ubuntu 26.04 packages (OpenSSL 3.5.5). The client lines are the ones
+// package starttls sends.
+var (
+	// Measured: Postfix 3.10.6, smtpd_tls_security_level = may, port 25.
+	PostfixSMTP = Script{
+		{"", "220 localhost ESMTP Postfix (Ubuntu)\r\n"},
+		{"EHLO mql.invalid\r\n", "250-localhost\r\n250-PIPELINING\r\n250-SIZE 10240000\r\n250-VRFY\r\n250-ETRN\r\n" +
+			"250-STARTTLS\r\n250-ENHANCEDSTATUSCODES\r\n250-8BITMIME\r\n250-DSN\r\n250-SMTPUTF8\r\n250 CHUNKING\r\n"},
+		{"STARTTLS\r\n", "220 2.0.0 Ready to start TLS\r\n"},
+	}
+
+	// Measured: Postfix 3.10.6, smtpd_tls_security_level = none. The reply
+	// to EHLO is the one above without the STARTTLS line.
+	PostfixSMTPWithoutTLS = Script{
+		{"", "220 localhost ESMTP Postfix (Ubuntu)\r\n"},
+		{"EHLO mql.invalid\r\n", "250-localhost\r\n250-PIPELINING\r\n250-SIZE 10240000\r\n250-VRFY\r\n250-ETRN\r\n" +
+			"250-ENHANCEDSTATUSCODES\r\n250-8BITMIME\r\n250-DSN\r\n250-SMTPUTF8\r\n250 CHUNKING\r\n"},
+	}
+
+	// Measured: Dovecot 2.4.2, port 143. The greeting carries the
+	// capabilities, so no CAPABILITY command is needed.
+	DovecotIMAP = Script{
+		{"", "* OK [CAPABILITY IMAP4rev1 LOGIN-REFERRALS ID ENABLE IDLE SASL-IR LITERAL+ STARTTLS LOGINDISABLED] Dovecot ready.\r\n"},
+		{"a2 STARTTLS\r\n", "a2 OK Begin TLS negotiation now.\r\n"},
+	}
+
+	// Measured: Dovecot 2.4.2, port 110.
+	DovecotPOP3 = Script{
+		{"", "+OK Dovecot ready.\r\n"},
+		{"CAPA\r\n", "+OK\r\nCAPA\r\nTOP\r\nUIDL\r\nRESP-CODES\r\nPIPELINING\r\nAUTH-RESP-CODE\r\nSTLS\r\nSASL\r\n.\r\n"},
+		{"STLS\r\n", "+OK Begin TLS negotiation now.\r\n"},
+	}
+
+	// Measured: OpenLDAP 2.6.10 with a certificate, port 389. The response
+	// is an ExtendedResponse with resultCode 0 (14 bytes).
+	OpenLDAP = Script{
+		{LDAPStartTLSRequest, "\x30\x0c\x02\x01\x01\x78\x07\x0a\x01\x00\x04\x00\x04\x00"},
+	}
+
+	// Measured: OpenLDAP 2.6.10 without a certificate. resultCode 2 with the
+	// diagnostic message "unsupported extended operation" (44 bytes).
+	OpenLDAPWithoutTLS = Script{
+		{LDAPStartTLSRequest, "\x30\x2a\x02\x01\x01\x78\x25\x0a\x01\x02\x04\x00\x04\x1eunsupported extended operation"},
+	}
+)
+
+// LDAPStartTLSRequest is the 31-byte StartTLS extended request with message
+// id 1, as sent to the servers above.
+const LDAPStartTLSRequest = "\x30\x1d\x02\x01\x01\x77\x18\x80\x161.3.6.1.4.1.1466.20037"
+
+// Server is a running fake.
+type Server struct {
+	ln     net.Listener
+	script Script
+	conf   *tls.Config
+
+	// Upgrades counts the connections that completed the whole script.
+	Upgrades atomic.Int64
+	// Handshakes counts the TLS handshakes the server completed.
+	Handshakes atomic.Int64
+
+	mu       sync.Mutex
+	received bytes.Buffer
+}
+
+// New starts a server that runs script on every connection and then, when conf
+// is not nil, serves TLS with it on the same connection. It stops with the test.
+func New(t testing.TB, script Script, conf *tls.Config) *Server {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{ln: ln, script: script, conf: conf}
+	t.Cleanup(func() { _ = ln.Close() })
+	go s.serve()
+	return s
+}
+
+// Addr is the host:port the server listens on.
+func (s *Server) Addr() string { return s.ln.Addr().String() }
+
+// Port is the port the server listens on.
+func (s *Server) Port() int { return s.ln.Addr().(*net.TCPAddr).Port }
+
+// Received returns every cleartext byte clients sent so far.
+func (s *Server) Received() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.received.String()
+}
+
+func (s *Server) serve() {
+	for {
+		conn, err := s.ln.Accept()
+		if err != nil {
+			return
+		}
+		go s.handle(conn)
+	}
+}
+
+func (s *Server) handle(conn net.Conn) {
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(10 * time.Second))
+
+	for _, step := range s.script {
+		if step.Expect != "" {
+			got := make([]byte, len(step.Expect))
+			n, err := io.ReadFull(conn, got)
+			s.mu.Lock()
+			s.received.Write(got[:n])
+			s.mu.Unlock()
+			if err != nil || string(got) != step.Expect {
+				return
+			}
+		}
+		if _, err := io.WriteString(conn, step.Reply); err != nil {
+			return
+		}
+	}
+	s.Upgrades.Add(1)
+
+	if s.conf == nil {
+		// Hold the connection until the client gives up, as a server does
+		// that waits for the next command.
+		_, _ = io.Copy(io.Discard, conn)
+		return
+	}
+	tc := tls.Server(conn, s.conf)
+	if err := tc.Handshake(); err != nil {
+		return
+	}
+	s.Handshakes.Add(1)
+	_, _ = io.Copy(io.Discard, tc)
+}
+
+// Certificate returns a self-signed ECDSA P-256 server certificate for
+// commonName.
+func Certificate(t testing.TB, commonName string) tls.Certificate {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: commonName},
+		DNSNames:     []string{commonName},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+}
