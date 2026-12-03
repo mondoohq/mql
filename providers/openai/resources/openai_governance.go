@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -454,6 +455,38 @@ func (r *mqlOpenaiProject) modelPermissionModelIds() ([]any, error) {
 		return nil, nil
 	}
 	return convertStringSlice(perms.ModelIDs), nil
+}
+
+func (r *mqlOpenaiProject) modelPermissionModels() ([]any, error) {
+	perms, err := r.fetchModelPermissions()
+	if err != nil {
+		return nil, err
+	}
+	if perms == nil {
+		r.ModelPermissionModels.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	if len(perms.ModelIDs) == 0 {
+		return []any{}, nil
+	}
+	models, err := openaiModelList(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return modelsWithIds(models, perms.ModelIDs), nil
+}
+
+// modelsWithIds picks the models named by ids out of the account model list,
+// in the order of the list. An id the list does not contain is left out.
+func modelsWithIds(all []any, ids []string) []any {
+	res := []any{}
+	for _, item := range all {
+		m, ok := item.(*mqlOpenaiModel)
+		if ok && slices.Contains(ids, m.Id.Data) {
+			res = append(res, m)
+		}
+	}
+	return res
 }
 
 func (r *mqlOpenaiProject) dataRetentionType() (string, error) {

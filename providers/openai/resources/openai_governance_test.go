@@ -64,3 +64,18 @@ func TestEnabledServiceTierValuesMalformed(t *testing.T) {
 	_, _, err = enabledServiceTierValues(`{"tiers": []}`)
 	assert.Error(t, err)
 }
+
+// Synthetic: a model policy naming one listed model, one model the account
+// list does not contain, and one more listed model.
+func TestModelsWithIds(t *testing.T) {
+	gpt4o := newTestModel("gpt-4o")
+	mini := newTestModel("gpt-4o-mini")
+	o3 := newTestModel("o3")
+	all := []any{gpt4o, mini, o3}
+
+	assert.Equal(t, []any{gpt4o, o3}, modelsWithIds(all, []string{"o3", "retired-model", "gpt-4o"}))
+
+	none := modelsWithIds(all, []string{"retired-model"})
+	assert.NotNil(t, none, "a policy naming only unlisted models is an empty list, not null")
+	assert.Empty(t, none)
+}

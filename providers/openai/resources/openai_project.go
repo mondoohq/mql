@@ -422,3 +422,31 @@ func findProjectServiceAccount(runtime *plugin.Runtime, projectID, serviceAccoun
 	}
 	return nil, nil
 }
+
+// findProjectApiKey finds a project API key in its project's key list, so a
+// reference costs no call per referring object. A key is only listed under
+// its project; a project or key that no longer exists is reported as
+// (nil, nil) for the caller to null.
+func findProjectApiKey(runtime *plugin.Runtime, projectID, keyID string) (*mqlOpenaiProjectApiKey, error) {
+	if projectID == "" || keyID == "" {
+		return nil, nil
+	}
+	project, err := resolveProject(runtime, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if project == nil {
+		return nil, nil
+	}
+	keys := project.GetApiKeys()
+	if keys.Error != nil {
+		return nil, keys.Error
+	}
+	for i := range keys.Data {
+		k, ok := keys.Data[i].(*mqlOpenaiProjectApiKey)
+		if ok && k.Id.Data == keyID {
+			return k, nil
+		}
+	}
+	return nil, nil
+}

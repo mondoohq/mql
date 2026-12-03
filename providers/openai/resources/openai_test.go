@@ -255,9 +255,23 @@ func TestOpenaiModelBaseModel(t *testing.T) {
 		{"ft:", ""}, // degenerate, no base
 	}
 	for _, tc := range tests {
-		got, err := newTestModel(tc.id).baseModel()
+		m := newTestModel(tc.id)
+		got, err := m.baseModel()
 		assert.NoError(t, err)
 		assert.Equal(t, tc.want, got, tc.id)
+		// shipped behaviour: "" for a model that is not fine-tuned, so a
+		// `baseModel != ""` check keeps working
+		assert.False(t, m.BaseModel.IsNull(), tc.id)
+	}
+
+	// Synthetic: a model that is not fine-tuned, and a degenerate id, have no
+	// parent model, which is null.
+	for _, id := range []string{"gpt-4o", "ft:"} {
+		m := newTestModel(id)
+		parent, err := m.parentModel()
+		assert.NoError(t, err)
+		assert.Nil(t, parent)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, m.ParentModel.State, id)
 	}
 }
 
@@ -284,4 +298,19 @@ func TestBothPlanesOnADualKeyConnection(t *testing.T) {
 	adminClient, err := adminPlaneClient(conn, "openai.fineTuningJob.checkpoint.permissions")
 	require.NoError(t, err)
 	assert.NotNil(t, adminClient)
+}
+
+// Synthetic: fine-tuned id shapes, including degenerate ones that name no base
+// model and must not resolve to an empty model id.
+func TestFineTunedBaseModel(t *testing.T) {
+	for id, want := range map[string]string{
+		"ft:gpt-4o-mini:my-org:custom:abc123": "gpt-4o-mini",
+		"ft:gpt-4o-mini":                      "gpt-4o-mini",
+		"ft:":                                 "",
+		"ft::my-org:custom:abc123":            "",
+		"gpt-4o":                              "",
+		"":                                    "",
+	} {
+		assert.Equal(t, want, fineTunedBaseModel(id), id)
+	}
 }
