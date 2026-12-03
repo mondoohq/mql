@@ -189,3 +189,126 @@ func (k *mqlK8sPersistentvolume) ownerReferences() ([]any, error) {
 func (k *mqlK8sPersistentvolume) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
 }
+
+// persistentVolumeSourceType names the populated member of a
+// PersistentVolumeSource, by its JSON field name. A volume carries exactly one
+// source; an empty string means it declares none.
+func persistentVolumeSourceType(ps corev1.PersistentVolumeSource) string {
+	switch {
+	case ps.CSI != nil:
+		return "csi"
+	case ps.HostPath != nil:
+		return "hostPath"
+	case ps.Local != nil:
+		return "local"
+	case ps.NFS != nil:
+		return "nfs"
+	case ps.ISCSI != nil:
+		return "iscsi"
+	case ps.FC != nil:
+		return "fc"
+	case ps.RBD != nil:
+		return "rbd"
+	case ps.CephFS != nil:
+		return "cephfs"
+	case ps.Cinder != nil:
+		return "cinder"
+	case ps.Glusterfs != nil:
+		return "glusterfs"
+	case ps.AWSElasticBlockStore != nil:
+		return "awsElasticBlockStore"
+	case ps.GCEPersistentDisk != nil:
+		return "gcePersistentDisk"
+	case ps.AzureDisk != nil:
+		return "azureDisk"
+	case ps.AzureFile != nil:
+		return "azureFile"
+	case ps.VsphereVolume != nil:
+		return "vsphereVolume"
+	case ps.FlexVolume != nil:
+		return "flexVolume"
+	case ps.Flocker != nil:
+		return "flocker"
+	case ps.Quobyte != nil:
+		return "quobyte"
+	case ps.PhotonPersistentDisk != nil:
+		return "photonPersistentDisk"
+	case ps.PortworxVolume != nil:
+		return "portworxVolume"
+	case ps.ScaleIO != nil:
+		return "scaleIO"
+	case ps.StorageOS != nil:
+		return "storageos"
+	}
+	return ""
+}
+
+func (k *mqlK8sPersistentvolume) sourceType() (string, error) {
+	return persistentVolumeSourceType(k.obj.Spec.PersistentVolumeSource), nil
+}
+
+func (k *mqlK8sPersistentvolume) hostPath() (string, error) {
+	hp := k.obj.Spec.HostPath
+	if hp == nil {
+		k.HostPath.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return hp.Path, nil
+}
+
+func (k *mqlK8sPersistentvolume) hostPathType() (string, error) {
+	hp := k.obj.Spec.HostPath
+	if hp == nil {
+		k.HostPathType.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	if hp.Type == nil {
+		return "", nil
+	}
+	return string(*hp.Type), nil
+}
+
+func (k *mqlK8sPersistentvolume) localPath() (string, error) {
+	l := k.obj.Spec.Local
+	if l == nil {
+		k.LocalPath.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return l.Path, nil
+}
+
+func (k *mqlK8sPersistentvolume) nfsServer() (string, error) {
+	n := k.obj.Spec.NFS
+	if n == nil {
+		k.NfsServer.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return n.Server, nil
+}
+
+func (k *mqlK8sPersistentvolume) nfsPath() (string, error) {
+	n := k.obj.Spec.NFS
+	if n == nil {
+		k.NfsPath.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return n.Path, nil
+}
+
+func (k *mqlK8sPersistentvolume) csiDriver() (string, error) {
+	c := k.obj.Spec.CSI
+	if c == nil {
+		k.CsiDriver.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return c.Driver, nil
+}
+
+func (k *mqlK8sPersistentvolume) csiVolumeHandle() (string, error) {
+	c := k.obj.Spec.CSI
+	if c == nil {
+		k.CsiVolumeHandle.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return c.VolumeHandle, nil
+}

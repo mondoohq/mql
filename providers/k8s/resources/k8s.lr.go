@@ -4609,6 +4609,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.persistentvolume.mountOptions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPersistentvolume).GetMountOptions()).ToDataRes(types.Array(types.String))
 	},
+	"k8s.persistentvolume.sourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPersistentvolume).GetSourceType()).ToDataRes(types.String)
+	},
+	"k8s.persistentvolume.hostPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPersistentvolume).GetHostPath()).ToDataRes(types.String)
+	},
+	"k8s.persistentvolume.hostPathType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPersistentvolume).GetHostPathType()).ToDataRes(types.String)
+	},
+	"k8s.persistentvolume.localPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPersistentvolume).GetLocalPath()).ToDataRes(types.String)
+	},
+	"k8s.persistentvolume.nfsServer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPersistentvolume).GetNfsServer()).ToDataRes(types.String)
+	},
+	"k8s.persistentvolume.nfsPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPersistentvolume).GetNfsPath()).ToDataRes(types.String)
+	},
+	"k8s.persistentvolume.csiDriver": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPersistentvolume).GetCsiDriver()).ToDataRes(types.String)
+	},
+	"k8s.persistentvolume.csiVolumeHandle": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPersistentvolume).GetCsiVolumeHandle()).ToDataRes(types.String)
+	},
 	"k8s.persistentvolume.claimNamespace": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPersistentvolume).GetClaimNamespace()).ToDataRes(types.String)
 	},
@@ -12678,6 +12702,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.persistentvolume.mountOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sPersistentvolume).MountOptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.persistentvolume.sourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPersistentvolume).SourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.persistentvolume.hostPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPersistentvolume).HostPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.persistentvolume.hostPathType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPersistentvolume).HostPathType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.persistentvolume.localPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPersistentvolume).LocalPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.persistentvolume.nfsServer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPersistentvolume).NfsServer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.persistentvolume.nfsPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPersistentvolume).NfsPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.persistentvolume.csiDriver": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPersistentvolume).CsiDriver, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.persistentvolume.csiVolumeHandle": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPersistentvolume).CsiVolumeHandle, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"k8s.persistentvolume.claimNamespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -29246,6 +29302,14 @@ type mqlK8sPersistentvolume struct {
 	StorageClass                  plugin.TValue[*mqlK8sStorageclass]
 	VolumeMode                    plugin.TValue[string]
 	MountOptions                  plugin.TValue[[]any]
+	SourceType                    plugin.TValue[string]
+	HostPath                      plugin.TValue[string]
+	HostPathType                  plugin.TValue[string]
+	LocalPath                     plugin.TValue[string]
+	NfsServer                     plugin.TValue[string]
+	NfsPath                       plugin.TValue[string]
+	CsiDriver                     plugin.TValue[string]
+	CsiVolumeHandle               plugin.TValue[string]
 	ClaimNamespace                plugin.TValue[string]
 	ClaimName                     plugin.TValue[string]
 	Claim                         plugin.TValue[*mqlK8sPersistentvolumeclaim]
@@ -29446,6 +29510,54 @@ func (c *mqlK8sPersistentvolume) GetVolumeMode() *plugin.TValue[string] {
 func (c *mqlK8sPersistentvolume) GetMountOptions() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.MountOptions, func() ([]any, error) {
 		return c.mountOptions()
+	})
+}
+
+func (c *mqlK8sPersistentvolume) GetSourceType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SourceType, func() (string, error) {
+		return c.sourceType()
+	})
+}
+
+func (c *mqlK8sPersistentvolume) GetHostPath() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.HostPath, func() (string, error) {
+		return c.hostPath()
+	})
+}
+
+func (c *mqlK8sPersistentvolume) GetHostPathType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.HostPathType, func() (string, error) {
+		return c.hostPathType()
+	})
+}
+
+func (c *mqlK8sPersistentvolume) GetLocalPath() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LocalPath, func() (string, error) {
+		return c.localPath()
+	})
+}
+
+func (c *mqlK8sPersistentvolume) GetNfsServer() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NfsServer, func() (string, error) {
+		return c.nfsServer()
+	})
+}
+
+func (c *mqlK8sPersistentvolume) GetNfsPath() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.NfsPath, func() (string, error) {
+		return c.nfsPath()
+	})
+}
+
+func (c *mqlK8sPersistentvolume) GetCsiDriver() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CsiDriver, func() (string, error) {
+		return c.csiDriver()
+	})
+}
+
+func (c *mqlK8sPersistentvolume) GetCsiVolumeHandle() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.CsiVolumeHandle, func() (string, error) {
+		return c.csiVolumeHandle()
 	})
 }
 
