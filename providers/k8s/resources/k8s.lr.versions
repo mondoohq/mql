@@ -736,6 +736,7 @@ k8s.ingress 9.0.0
 k8s.ingress.annotations 9.0.0
 k8s.ingress.context 13.6.1
 k8s.ingress.created 9.0.0
+k8s.ingress.defaultBackend 14.4.2
 k8s.ingress.deletionTimestamp 14.4.2
 k8s.ingress.finalizers 14.4.2
 k8s.ingress.generation 14.4.2
@@ -800,10 +801,12 @@ k8s.ingressservicebackend.id 9.0.0
 k8s.ingressservicebackend.name 9.0.0
 k8s.ingressservicebackend.portName 9.0.0
 k8s.ingressservicebackend.portNumber 9.0.0
+k8s.ingressservicebackend.service 14.4.2
 k8s.ingresstls 9.0.0
 k8s.ingresstls.certificates 9.0.0
 k8s.ingresstls.hosts 9.0.0
 k8s.ingresstls.id 9.0.0
+k8s.ingresstls.secret 14.4.2
 k8s.initContainer 9.0.0
 k8s.initContainer.addedCapabilities 13.1.2
 k8s.initContainer.allowPrivilegeEscalation 13.1.2

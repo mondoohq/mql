@@ -1,0 +1,84 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package resources
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/k8s/connection/manifest"
+	"go.mondoo.com/mql/utils/syncx"
+)
+
+func ingressBackendsIngress(t *testing.T, name string) *mqlK8sIngress {
+	t.Helper()
+	conn, err := manifest.NewConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{}},
+	}, manifest.WithManifestFile("./testdata/ingress_backends.yaml"))
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	runtime.Connection = conn
+
+	r, err := NewResource(runtime, "k8s.ingress", map[string]*llx.RawData{
+		"name":      llx.StringData(name),
+		"namespace": llx.StringData("prod"),
+	})
+	require.NoError(t, err)
+	return r.(*mqlK8sIngress)
+}
+
+func TestIngressDefaultBackend(t *testing.T) {
+	// Measured: the fixture applied to minikube, Kubernetes v1.37.0, 2026-12-03.
+	ing := ingressBackendsIngress(t, "with-default")
+	db := ing.GetDefaultBackend()
+	require.NoError(t, db.Error)
+	require.NotNil(t, db.Data)
+	assert.Equal(t, "ingress:prod:with-default/defaultBackend/service", db.Data.Id.Data)
+
+	svcBackend := db.Data.GetService().Data
+	assert.Equal(t, "web-svc", svcBackend.Name.Data)
+	assert.Equal(t, "http", svcBackend.PortName.Data)
+	assert.Equal(t, int64(0), svcBackend.PortNumber.Data)
+
+	svc := svcBackend.GetService()
+	require.NoError(t, svc.Error)
+	require.NotNil(t, svc.Data)
+	assert.Equal(t, "web-svc", svc.Data.Name.Data)
+	assert.Equal(t, "prod", svc.Data.Namespace.Data)
+
+	// Measured: same cluster; an Ingress without spec.defaultBackend.
+	none := ingressBackendsIngress(t, "no-default").GetDefaultBackend()
+	require.NoError(t, none.Error)
+	assert.Nil(t, none.Data)
+	assert.True(t, none.IsNull())
+}
+
+func TestIngressServiceBackendService(t *testing.T) {
+	ing := ingressBackendsIngress(t, "with-default")
+	rules := ing.GetRules()
+	require.NoError(t, rules.Error)
+	require.Len(t, rules.Data, 1)
+	paths := rules.Data[0].(*mqlK8sIngressrule).GetHttpPaths().Data
+	require.Len(t, paths, 2)
+
+	// Measured: other-svc exists only in staging, so the prod Ingress's backend
+	// resolves to no Service rather than to the one in another namespace.
+	crossNs := paths[0].(*mqlK8sIngresshttprulepath).GetBackend().Data.GetService().Data
+	assert.Equal(t, "other-svc", crossNs.Name.Data)
+	svc := crossNs.GetService()
+	require.NoError(t, svc.Error)
+	assert.Nil(t, svc.Data)
+	assert.True(t, svc.IsNull())
+
+	// Measured: a resource backend names no Service.
+	res := paths[1].(*mqlK8sIngresshttprulepath).GetBackend().Data
+	assert.Equal(t, "StorageBucket", res.GetResourceRef().Data.Kind.Data)
+	svc = res.GetService().Data.GetService()
+	require.NoError(t, svc.Error)
+	assert.Nil(t, svc.Data)
+}

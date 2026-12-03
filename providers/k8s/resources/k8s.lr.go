@@ -3284,6 +3284,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.ingressservicebackend.portNumber": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sIngressservicebackend).GetPortNumber()).ToDataRes(types.Int)
 	},
+	"k8s.ingressservicebackend.service": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sIngressservicebackend).GetService()).ToDataRes(types.Resource("k8s.service"))
+	},
 	"k8s.ingressbackend.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sIngressbackend).GetId()).ToDataRes(types.String)
 	},
@@ -3322,6 +3325,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.ingresstls.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sIngresstls).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"k8s.ingresstls.secret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sIngresstls).GetSecret()).ToDataRes(types.Resource("k8s.secret"))
 	},
 	"k8s.ingress.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sIngress).GetId()).ToDataRes(types.String)
@@ -3367,6 +3373,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.ingress.manifest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sIngress).GetManifest()).ToDataRes(types.Dict)
+	},
+	"k8s.ingress.defaultBackend": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sIngress).GetDefaultBackend()).ToDataRes(types.Resource("k8s.ingressbackend"))
 	},
 	"k8s.ingress.rules": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sIngress).GetRules()).ToDataRes(types.Array(types.Resource("k8s.ingressrule")))
@@ -10073,6 +10082,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sIngressservicebackend).PortNumber, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"k8s.ingressservicebackend.service": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sIngressservicebackend).Service, ok = plugin.RawToTValue[*mqlK8sService](v.Value, v.Error)
+		return
+	},
 	"k8s.ingressbackend.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sIngressbackend).__id, ok = v.Value.(string)
 		return
@@ -10141,6 +10154,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sIngresstls).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.ingresstls.secret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sIngresstls).Secret, ok = plugin.RawToTValue[*mqlK8sSecret](v.Value, v.Error)
+		return
+	},
 	"k8s.ingress.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sIngress).__id, ok = v.Value.(string)
 		return
@@ -10203,6 +10220,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.ingress.manifest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sIngress).Manifest, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.ingress.defaultBackend": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sIngress).DefaultBackend, ok = plugin.RawToTValue[*mqlK8sIngressbackend](v.Value, v.Error)
 		return
 	},
 	"k8s.ingress.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -23023,11 +23044,12 @@ func (c *mqlK8sIngressresourceref) GetName() *plugin.TValue[string] {
 type mqlK8sIngressservicebackend struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlK8sIngressservicebackendInternal it will be used here
+	mqlK8sIngressservicebackendInternal
 	Id         plugin.TValue[string]
 	Name       plugin.TValue[string]
 	PortName   plugin.TValue[string]
 	PortNumber plugin.TValue[int64]
+	Service    plugin.TValue[*mqlK8sService]
 }
 
 // createK8sIngressservicebackend creates a new instance of this resource
@@ -23081,6 +23103,22 @@ func (c *mqlK8sIngressservicebackend) GetPortName() *plugin.TValue[string] {
 
 func (c *mqlK8sIngressservicebackend) GetPortNumber() *plugin.TValue[int64] {
 	return &c.PortNumber
+}
+
+func (c *mqlK8sIngressservicebackend) GetService() *plugin.TValue[*mqlK8sService] {
+	return plugin.GetOrCompute[*mqlK8sService](&c.Service, func() (*mqlK8sService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.ingressservicebackend", c.__id, "service")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sService), nil
+			}
+		}
+
+		return c.service()
+	})
 }
 
 // mqlK8sIngressbackend for the k8s.ingressbackend resource
@@ -23269,10 +23307,11 @@ func (c *mqlK8sIngressrule) GetHttpPaths() *plugin.TValue[[]any] {
 type mqlK8sIngresstls struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlK8sIngresstlsInternal it will be used here
+	mqlK8sIngresstlsInternal
 	Id           plugin.TValue[string]
 	Hosts        plugin.TValue[[]any]
 	Certificates plugin.TValue[[]any]
+	Secret       plugin.TValue[*mqlK8sSecret]
 }
 
 // createK8sIngresstls creates a new instance of this resource
@@ -23324,6 +23363,22 @@ func (c *mqlK8sIngresstls) GetCertificates() *plugin.TValue[[]any] {
 	return &c.Certificates
 }
 
+func (c *mqlK8sIngresstls) GetSecret() *plugin.TValue[*mqlK8sSecret] {
+	return plugin.GetOrCompute[*mqlK8sSecret](&c.Secret, func() (*mqlK8sSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.ingresstls", c.__id, "secret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sSecret), nil
+			}
+		}
+
+		return c.secret()
+	})
+}
+
 // mqlK8sIngress for the k8s.ingress resource
 type mqlK8sIngress struct {
 	MqlRuntime *plugin.Runtime
@@ -23344,6 +23399,7 @@ type mqlK8sIngress struct {
 	Kind                plugin.TValue[string]
 	Created             plugin.TValue[*time.Time]
 	Manifest            plugin.TValue[any]
+	DefaultBackend      plugin.TValue[*mqlK8sIngressbackend]
 	Rules               plugin.TValue[[]any]
 	Tls                 plugin.TValue[[]any]
 	TlsHosts            plugin.TValue[[]any]
@@ -23485,6 +23541,22 @@ func (c *mqlK8sIngress) GetCreated() *plugin.TValue[*time.Time] {
 func (c *mqlK8sIngress) GetManifest() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.Manifest, func() (any, error) {
 		return c.manifest()
+	})
+}
+
+func (c *mqlK8sIngress) GetDefaultBackend() *plugin.TValue[*mqlK8sIngressbackend] {
+	return plugin.GetOrCompute[*mqlK8sIngressbackend](&c.DefaultBackend, func() (*mqlK8sIngressbackend, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.ingress", c.__id, "defaultBackend")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sIngressbackend), nil
+			}
+		}
+
+		return c.defaultBackend()
 	})
 }
 

@@ -71,6 +71,11 @@ func TestGetTLSDegradesPerEntry(t *testing.T) {
 	entry := out[0].(*mqlK8sIngresstls)
 	assert.Equal(t, []any{"good.example.com"}, entry.Hosts.Data)
 	assert.Equal(t, []any{"cert"}, entry.Certificates.Data)
+
+	secret := entry.GetSecret()
+	require.NoError(t, secret.Error)
+	require.NotNil(t, secret.Data)
+	assert.Equal(t, "tls-good", secret.Data.Name.Data)
 }
 
 // TestGetTLSNoEntries keeps the empty case explicit: an Ingress without TLS
