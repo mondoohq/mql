@@ -286,7 +286,16 @@ func TestSupportedModelArgs(t *testing.T) {
 	  "contextLength": "131072",
 	  "createdAt": "2026-01-01T00:00:00Z",
 	  "description": "Instruction-tuned Llama 3.3",
-	  "pricing": {"input": 0.88, "output": 0.88}
+	  "pricing": {"input": 0.88, "output": 0.88, "cachedInput": 0.44},
+	  "status": "SUPPORTED_MODEL_STATUS_DEPRECATED",
+	  "capabilities": ["CAPABILITY_CHAT"],
+	  "features": ["FEATURE_TOOL_CALLING", "FEATURE_STRUCTURED_OUTPUT"],
+	  "inputModalities": ["MODALITY_TEXT", "MODALITY_IMAGE"],
+	  "outputModalities": ["MODALITY_TEXT"],
+	  "products": ["PRODUCT_SERVERLESS", "PRODUCT_DEDICATED"],
+	  "serverlessEndpoint": "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+	  "architecture": "LlamaForCausalLM",
+	  "tags": ["popular"]
 	}`)
 
 	args := supportedModelArgs(m)
@@ -301,6 +310,16 @@ func TestSupportedModelArgs(t *testing.T) {
 	assert.Equal(t, "Instruction-tuned Llama 3.3", args["description"].Value)
 	assert.Nil(t, args["license"].Value)
 	assert.Nil(t, args["link"].Value)
+	assert.Equal(t, 0.44, args["pricingCachedInput"].Value)
+	assert.Equal(t, "SUPPORTED_MODEL_STATUS_DEPRECATED", args["status"].Value)
+	assert.Equal(t, []any{"CAPABILITY_CHAT"}, args["capabilities"].Value)
+	assert.Equal(t, []any{"FEATURE_TOOL_CALLING", "FEATURE_STRUCTURED_OUTPUT"}, args["features"].Value)
+	assert.Equal(t, []any{"MODALITY_TEXT", "MODALITY_IMAGE"}, args["inputModalities"].Value)
+	assert.Equal(t, []any{"MODALITY_TEXT"}, args["outputModalities"].Value)
+	assert.Equal(t, []any{"PRODUCT_SERVERLESS", "PRODUCT_DEDICATED"}, args["products"].Value)
+	assert.Equal(t, "meta-llama/Llama-3.3-70B-Instruct-Turbo", args["serverlessEndpoint"].Value)
+	assert.Equal(t, "LlamaForCausalLM", args["architecture"].Value)
+	assert.Equal(t, []any{"popular"}, args["tags"].Value)
 }
 
 func TestSupportedModelArgsWithoutServerlessPricing(t *testing.T) {
@@ -311,8 +330,49 @@ func TestSupportedModelArgsWithoutServerlessPricing(t *testing.T) {
 	assert.Nil(t, args["pricingInput"].Value, "no price is not a free model")
 	assert.Nil(t, args["pricingOutput"].Value)
 	assert.Nil(t, args["contextLength"].Value)
+	assert.Nil(t, args["pricingCachedInput"].Value, "no cached-input price is not a free one")
+	assert.Nil(t, args["features"].Value, "an unreported feature list is not an empty one")
+	assert.Nil(t, args["tags"].Value)
+	assert.Nil(t, args["serverlessEndpoint"].Value)
+	assert.Nil(t, args["architecture"].Value)
+	assert.Equal(t, []any{}, args["capabilities"].Value)
 	_, hasDescription := args["description"]
 	assert.False(t, hasDescription, "an empty description falls back to the display name")
+}
+
+func TestModelBaseModelResolvesThroughTheCatalog(t *testing.T) {
+	// Synthetic: a catalog where one model derives from another listed one,
+	// one names a base outside the catalog, and one names itself.
+	r := newRoutedTogether(t, map[string]string{
+		"/v2/supported-models": `{"data": [
+		  {"id": "sm-base", "name": "example-org/Base-8B", "displayName": "Base 8B"},
+		  {"id": "sm-tuned", "name": "example-org/Base-8B-Instruct", "displayName": "Base 8B Instruct", "baseModelId": "sm-base"},
+		  {"id": "sm-orphan", "name": "example-org/Orphan-8B", "displayName": "Orphan 8B", "baseModelId": "sm-unlisted"},
+		  {"id": "sm-self", "name": "example-org/Self-8B", "displayName": "Self 8B", "baseModelId": "sm-self"}
+		]}`,
+	})
+
+	models, err := r.models()
+	require.NoError(t, err)
+	require.Len(t, models, 4)
+	byName := map[string]*mqlTogetherModel{}
+	for _, raw := range models {
+		m := raw.(*mqlTogetherModel)
+		byName[m.DisplayName.Data] = m
+	}
+
+	base, err := byName["Base 8B Instruct"].baseModel()
+	require.NoError(t, err)
+	require.NotNil(t, base)
+	assert.Equal(t, "example-org/Base-8B", base.Id.Data)
+
+	for _, name := range []string{"Base 8B", "Orphan 8B", "Self 8B"} {
+		m := byName[name]
+		got, err := m.baseModel()
+		require.NoError(t, err)
+		assert.Nil(t, got, name)
+		assertNull(t, m.BaseModel, name+" baseModel")
+	}
 }
 
 func TestFileProcessed(t *testing.T) {
