@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -31,9 +32,40 @@ func TestRouteRefsGatewayKeys(t *testing.T) {
 		{Name: "proxy", Group: group("example.com"), Kind: kind("Proxy")},
 		{Name: "service-parent", Group: group(""), Kind: kind("Service")},
 		{Name: ""},
+		{Name: "ls-shared", Kind: kind("ListenerSet")},
+		{Name: "ls-edge", Kind: kind("ListenerSet"), Group: group(""), Namespace: ns("infra")},
+		{Name: "ls-closed", Kind: kind("ListenerSet")},
+		{Name: "ls-other-group", Kind: kind("ListenerSet"), Group: group("example.com")},
 	}}
-	assert.Equal(t, []string{"team-a/edge", "infra/shared", "team-a/explicit", "team-a/empty-group"}, refs.gatewayKeys())
-	assert.Equal(t, []string{}, routeRefs{}.gatewayKeys())
+	// Synthetic: ListenerSets and the Gateway each one is attached to;
+	// ls-closed's Gateway does not accept it.
+	attached := map[string]string{"team-a/ls-shared": "infra/shared", "infra/ls-edge": "team-a/edge", "team-a/ls-other-group": "infra/other"}
+	var asked []string
+	resolve := func(namespace, name string) (string, bool, error) {
+		asked = append(asked, namespace+"/"+name)
+		key, ok := attached[namespace+"/"+name]
+		return key, ok, nil
+	}
+	got, err := refs.gatewayKeys(resolve)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"team-a/edge", "infra/shared", "team-a/explicit", "team-a/empty-group"}, got)
+	assert.Equal(t, []string{"team-a/ls-shared", "infra/ls-edge", "team-a/ls-closed"}, asked)
+
+	got, err = refs.gatewayKeys(nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"team-a/edge", "infra/shared", "team-a/explicit", "team-a/empty-group"}, got)
+
+	got, err = routeRefs{}.gatewayKeys(resolve)
+	require.NoError(t, err)
+	assert.Equal(t, []string{}, got)
+
+	lsOnly := routeRefs{namespace: "team-a", parents: []gatewayv1.ParentReference{{Name: "ls-shared", Kind: kind("ListenerSet")}}}
+	got, err = lsOnly.gatewayKeys(resolve)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"infra/shared"}, got)
+
+	_, err = lsOnly.gatewayKeys(func(string, string) (string, bool, error) { return "", false, errors.New("forbidden") })
+	assert.Error(t, err)
 }
 
 // Synthetic: backendRef defaults (core group, Service kind, namespace), other
@@ -64,14 +96,21 @@ func TestUnstructuredRouteRefs(t *testing.T) {
 		},
 	}}
 	refs := unstructuredRouteRefs(u)
-	assert.Equal(t, []string{"team-a/edge"}, refs.gatewayKeys())
+	assert.Equal(t, []string{"team-a/edge"}, mustGatewayKeys(t, refs))
 	assert.Equal(t, []string{"team-a/db"}, refs.serviceKeys())
 
-	assert.Empty(t, unstructuredRouteRefs(nil).gatewayKeys())
+	assert.Empty(t, mustGatewayKeys(t, unstructuredRouteRefs(nil)))
 	noSpec := &unstructured.Unstructured{Object: map[string]any{"metadata": map[string]any{"name": "x"}}}
 	assert.Empty(t, unstructuredRouteRefs(noSpec).serviceKeys())
 	badSpec := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"parentRefs": "not-a-list"}}}
-	assert.Empty(t, unstructuredRouteRefs(badSpec).gatewayKeys())
+	assert.Empty(t, mustGatewayKeys(t, unstructuredRouteRefs(badSpec)))
+}
+
+func mustGatewayKeys(t *testing.T, refs routeRefs) []string {
+	t.Helper()
+	keys, err := refs.gatewayKeys(nil)
+	require.NoError(t, err)
+	return keys
 }
 
 func namespacedNames(t *testing.T, list *plugin.TValue[[]any]) []string {
@@ -118,4 +157,19 @@ func TestRouteGatewaysAndBackendServices(t *testing.T) {
 	udp := route("k8s.udproute", "udp").(*mqlK8sUdproute)
 	assert.Equal(t, []string{"infra/shared"}, namespacedNames(t, udp.GetGateways()))
 	assert.Equal(t, []string{"team-b/api"}, namespacedNames(t, udp.GetBackendServices()))
+}
+
+// Synthetic: a route attached through ListenerSets resolves to the Gateway of
+// the one ListenerSet its Gateway accepts. The ListenerSet whose Gateway keeps
+// the default allowedListeners (None), and one that does not exist, add no
+// Gateway.
+func TestRouteGatewaysThroughListenerSet(t *testing.T) {
+	runtime := manifestRuntime(t, manifest.WithManifestFile("testdata/gateway_route_refs.yaml"), map[string]string{shared.OPTION_NAMESPACE: ""})
+	obj, err := NewResource(runtime, "k8s.httproute", map[string]*llx.RawData{
+		"name":      llx.StringData("via-listenerset"),
+		"namespace": llx.StringData("team-a"),
+	})
+	require.NoError(t, err)
+	hr := obj.(*mqlK8sHttproute)
+	assert.Equal(t, []string{"infra/open"}, namespacedNames(t, hr.GetGateways()))
 }

@@ -144,6 +144,29 @@ func TestGatewayPodsFollowsRouteAttachment(t *testing.T) {
 	assert.ElementsMatch(t, []string{"a-granted-1", "infra-web-1"}, mqlResourceNames(t, pods.Data))
 }
 
+// Synthetic: no live Gateway API controller was available; see the fixture
+// header for the routes and why each is or is not attached.
+func TestGatewayPodsThroughListenerSet(t *testing.T) {
+	conn, err := manifest.NewConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{}},
+	}, manifest.WithManifestFile("./testdata/gateway_listenerset_attachment.yaml"))
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}, Connection: conn}
+
+	pods := func(name string) []string {
+		gw, err := NewResource(runtime, "k8s.gateway", map[string]*llx.RawData{
+			"name":      llx.StringData(name),
+			"namespace": llx.StringData("infra"),
+		})
+		require.NoError(t, err)
+		list := gw.(*mqlK8sGateway).GetPods()
+		require.NoError(t, list.Error)
+		return mqlResourceNames(t, list.Data)
+	}
+	assert.Equal(t, []string{"a-open-1"}, pods("open"))
+	assert.Empty(t, pods("closed"))
+}
+
 func TestNetworkExposurePods(t *testing.T) {
 	k8sObj, err := NewResource(exposureRuntime(t), "k8s", nil)
 	require.NoError(t, err)

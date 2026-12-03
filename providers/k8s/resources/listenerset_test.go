@@ -75,6 +75,7 @@ func TestListenerSetGateway(t *testing.T) {
 func TestListenerSetParentGateway(t *testing.T) {
 	group := gatewayv1.Group(gatewayv1.GroupName)
 	otherGroup := gatewayv1.Group("example.com")
+	emptyGroup := gatewayv1.Group("")
 	gatewayKind := gatewayv1.Kind("Gateway")
 	otherKind := gatewayv1.Kind("Proxy")
 	infra := gatewayv1.Namespace("infra")
@@ -89,6 +90,7 @@ func TestListenerSetParentGateway(t *testing.T) {
 	}{
 		{"defaults", gatewayv1.ParentGatewayReference{Name: "gw"}, "apps", "gw", true},
 		{"explicit group, kind and namespace", gatewayv1.ParentGatewayReference{Group: &group, Kind: &gatewayKind, Name: "gw", Namespace: &infra}, "infra", "gw", true},
+		{"empty group", gatewayv1.ParentGatewayReference{Group: &emptyGroup, Name: "gw"}, "apps", "gw", true},
 		{"other group", gatewayv1.ParentGatewayReference{Group: &otherGroup, Name: "gw"}, "", "", false},
 		{"other kind", gatewayv1.ParentGatewayReference{Kind: &otherKind, Name: "gw"}, "", "", false},
 		{"no name", gatewayv1.ParentGatewayReference{}, "apps", "", false},
