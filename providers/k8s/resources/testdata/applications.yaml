@@ -1,0 +1,41 @@
+# Measured: minikube, Kubernetes v1.37.0, 2026-12-03. The same app (name redis,
+# instance cache) installed in two namespaces; labels copied from kubectl get -o json,
+# namespaces renamed to team-a and team-b.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: team-a
+  labels:
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/instance: cache
+    app.kubernetes.io/version: "7.2.4"
+    app.kubernetes.io/component: primary
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 0
+  selector: {matchLabels: {app: redis}}
+  template:
+    metadata: {labels: {app: redis}}
+    spec:
+      containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: team-b
+  labels:
+    app.kubernetes.io/name: redis
+    app.kubernetes.io/instance: cache
+    app.kubernetes.io/version: "7.4.1"
+    app.kubernetes.io/component: replica
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 0
+  selector: {matchLabels: {app: redis}}
+  template:
+    metadata: {labels: {app: redis}}
+    spec:
+      containers: [{name: c, image: registry.k8s.io/pause:3.10}]

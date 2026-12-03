@@ -130,6 +130,7 @@ k8s.app.components 11.1.75
 k8s.app.instance 11.1.75
 k8s.app.managedBy 11.1.75
 k8s.app.name 11.1.75
+k8s.app.namespace 14.4.2
 k8s.app.partOf 11.1.75
 k8s.app.version 11.1.75
 k8s.apps 11.1.75

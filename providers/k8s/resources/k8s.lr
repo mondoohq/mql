@@ -4187,13 +4187,18 @@ private k8s.admission.validatingwebhookconfiguration @defaults("name") @context(
 
 // Kubernetes Application
 //
-// Logical application reconstructed from the recommended app.kubernetes.io
-// labels shared across a group of objects. The name, version, and instance
-// fields identify the application, managedBy names the tool that operates it
-// (such as helm), partOf names a larger application it belongs to, and
-// components lists the architectural pieces (such as database, cache, or
-// frontend) discovered for it.
+// Logical application reconstructed from the recommended app.kubernetes.io labels
+//
+// Groups the workloads of one namespace that share the app.kubernetes.io/name
+// and app.kubernetes.io/instance labels. The namespace, name, and instance
+// fields identify the application, so the same application installed in two
+// namespaces is two apps. version is the application version, managedBy names
+// the tool that operates it (such as helm), partOf names a larger application
+// it belongs to, and components lists the architectural pieces (such as
+// database, cache, or frontend) discovered for it.
 private k8s.app {
+  // Namespace of the workloads that make up the application
+  namespace string
   // Application name
   name string
   // Application version
