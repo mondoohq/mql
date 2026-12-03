@@ -33,6 +33,11 @@ const (
 	ResourceMistralWebhook                  string = "mistral.webhook"
 	ResourceMistralTrigger                  string = "mistral.trigger"
 	ResourceMistralAgentAlias               string = "mistral.agent.alias"
+	ResourceMistralSkill                    string = "mistral.skill"
+	ResourceMistralSkillVersion             string = "mistral.skill.version"
+	ResourceMistralWorkflow                 string = "mistral.workflow"
+	ResourceMistralWorkflowDeployment       string = "mistral.workflow.deployment"
+	ResourceMistralWorkflowSchedule         string = "mistral.workflow.schedule"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -106,6 +111,26 @@ func init() {
 		"mistral.agent.alias": {
 			// to override args, implement: initMistralAgentAlias(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMistralAgentAlias,
+		},
+		"mistral.skill": {
+			// to override args, implement: initMistralSkill(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMistralSkill,
+		},
+		"mistral.skill.version": {
+			// to override args, implement: initMistralSkillVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMistralSkillVersion,
+		},
+		"mistral.workflow": {
+			// to override args, implement: initMistralWorkflow(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMistralWorkflow,
+		},
+		"mistral.workflow.deployment": {
+			// to override args, implement: initMistralWorkflowDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMistralWorkflowDeployment,
+		},
+		"mistral.workflow.schedule": {
+			// to override args, implement: initMistralWorkflowSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMistralWorkflowSchedule,
 		},
 	}
 }
@@ -207,6 +232,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mistral.triggers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMistral).GetTriggers()).ToDataRes(types.Array(types.Resource("mistral.trigger")))
+	},
+	"mistral.skills": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistral).GetSkills()).ToDataRes(types.Array(types.Resource("mistral.skill")))
+	},
+	"mistral.workflows": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistral).GetWorkflows()).ToDataRes(types.Array(types.Resource("mistral.workflow")))
+	},
+	"mistral.workflowDeployments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistral).GetWorkflowDeployments()).ToDataRes(types.Array(types.Resource("mistral.workflow.deployment")))
+	},
+	"mistral.workflowSchedules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistral).GetWorkflowSchedules()).ToDataRes(types.Array(types.Resource("mistral.workflow.schedule")))
 	},
 	"mistral.model.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMistralModel).GetId()).ToDataRes(types.String)
@@ -784,6 +821,129 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mistral.agent.alias.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMistralAgentAlias).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"mistral.skill.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralSkill).GetId()).ToDataRes(types.String)
+	},
+	"mistral.skill.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralSkill).GetName()).ToDataRes(types.String)
+	},
+	"mistral.skill.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralSkill).GetDescription()).ToDataRes(types.String)
+	},
+	"mistral.skill.sharingScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralSkill).GetSharingScope()).ToDataRes(types.String)
+	},
+	"mistral.skill.latestVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralSkill).GetLatestVersion()).ToDataRes(types.Int)
+	},
+	"mistral.skill.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralSkill).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"mistral.skill.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralSkill).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"mistral.skill.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralSkill).GetVersions()).ToDataRes(types.Array(types.Resource("mistral.skill.version")))
+	},
+	"mistral.skill.version.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralSkillVersion).GetVersion()).ToDataRes(types.Int)
+	},
+	"mistral.skill.version.notes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralSkillVersion).GetNotes()).ToDataRes(types.String)
+	},
+	"mistral.skill.version.aliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralSkillVersion).GetAliases()).ToDataRes(types.Array(types.String))
+	},
+	"mistral.skill.version.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralSkillVersion).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"mistral.workflow.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflow).GetId()).ToDataRes(types.String)
+	},
+	"mistral.workflow.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflow).GetName()).ToDataRes(types.String)
+	},
+	"mistral.workflow.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflow).GetDisplayName()).ToDataRes(types.String)
+	},
+	"mistral.workflow.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflow).GetDescription()).ToDataRes(types.String)
+	},
+	"mistral.workflow.archived": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflow).GetArchived()).ToDataRes(types.Bool)
+	},
+	"mistral.workflow.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflow).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"mistral.workflow.sharedNamespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflow).GetSharedNamespace()).ToDataRes(types.String)
+	},
+	"mistral.workflow.schedules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflow).GetSchedules()).ToDataRes(types.Array(types.Resource("mistral.workflow.schedule")))
+	},
+	"mistral.workflow.deployment.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowDeployment).GetId()).ToDataRes(types.String)
+	},
+	"mistral.workflow.deployment.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowDeployment).GetName()).ToDataRes(types.String)
+	},
+	"mistral.workflow.deployment.isActive": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowDeployment).GetIsActive()).ToDataRes(types.Bool)
+	},
+	"mistral.workflow.deployment.isHardened": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowDeployment).GetIsHardened()).ToDataRes(types.Bool)
+	},
+	"mistral.workflow.deployment.ownerId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowDeployment).GetOwnerId()).ToDataRes(types.String)
+	},
+	"mistral.workflow.deployment.workerCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowDeployment).GetWorkerCount()).ToDataRes(types.Int)
+	},
+	"mistral.workflow.deployment.activeWorkerCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowDeployment).GetActiveWorkerCount()).ToDataRes(types.Int)
+	},
+	"mistral.workflow.deployment.locations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowDeployment).GetLocations()).ToDataRes(types.Array(types.String))
+	},
+	"mistral.workflow.deployment.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowDeployment).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"mistral.workflow.deployment.lastHeartbeatAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowDeployment).GetLastHeartbeatAt()).ToDataRes(types.Time)
+	},
+	"mistral.workflow.deployment.schedules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowDeployment).GetSchedules()).ToDataRes(types.Array(types.Resource("mistral.workflow.schedule")))
+	},
+	"mistral.workflow.schedule.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowSchedule).GetId()).ToDataRes(types.String)
+	},
+	"mistral.workflow.schedule.workflow": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowSchedule).GetWorkflow()).ToDataRes(types.Resource("mistral.workflow"))
+	},
+	"mistral.workflow.schedule.deployment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowSchedule).GetDeployment()).ToDataRes(types.Resource("mistral.workflow.deployment"))
+	},
+	"mistral.workflow.schedule.paused": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowSchedule).GetPaused()).ToDataRes(types.Bool)
+	},
+	"mistral.workflow.schedule.cronExpressions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowSchedule).GetCronExpressions()).ToDataRes(types.Array(types.String))
+	},
+	"mistral.workflow.schedule.timeZone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowSchedule).GetTimeZone()).ToDataRes(types.String)
+	},
+	"mistral.workflow.schedule.startAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowSchedule).GetStartAt()).ToDataRes(types.Time)
+	},
+	"mistral.workflow.schedule.endAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowSchedule).GetEndAt()).ToDataRes(types.Time)
+	},
+	"mistral.workflow.schedule.remainingExecutions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowSchedule).GetRemainingExecutions()).ToDataRes(types.Int)
+	},
+	"mistral.workflow.schedule.creatorId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralWorkflowSchedule).GetCreatorId()).ToDataRes(types.String)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -838,6 +998,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mistral.triggers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMistral).Triggers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mistral.skills": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistral).Skills, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mistral.workflows": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistral).Workflows, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mistral.workflowDeployments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistral).WorkflowDeployments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mistral.workflowSchedules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistral).WorkflowSchedules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"mistral.model.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1672,6 +1848,190 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMistralAgentAlias).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"mistral.skill.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralSkill).__id, ok = v.Value.(string)
+		return
+	},
+	"mistral.skill.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralSkill).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.skill.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralSkill).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.skill.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralSkill).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.skill.sharingScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralSkill).SharingScope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.skill.latestVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralSkill).LatestVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mistral.skill.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralSkill).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mistral.skill.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralSkill).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mistral.skill.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralSkill).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mistral.skill.version.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralSkillVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"mistral.skill.version.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralSkillVersion).Version, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mistral.skill.version.notes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralSkillVersion).Notes, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.skill.version.aliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralSkillVersion).Aliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mistral.skill.version.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralSkillVersion).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflow).__id, ok = v.Value.(string)
+		return
+	},
+	"mistral.workflow.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflow).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflow).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflow).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflow).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.archived": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflow).Archived, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflow).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.sharedNamespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflow).SharedNamespace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.schedules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflow).Schedules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.deployment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowDeployment).__id, ok = v.Value.(string)
+		return
+	},
+	"mistral.workflow.deployment.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowDeployment).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.deployment.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowDeployment).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.deployment.isActive": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowDeployment).IsActive, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.deployment.isHardened": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowDeployment).IsHardened, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.deployment.ownerId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowDeployment).OwnerId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.deployment.workerCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowDeployment).WorkerCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.deployment.activeWorkerCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowDeployment).ActiveWorkerCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.deployment.locations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowDeployment).Locations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.deployment.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowDeployment).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.deployment.lastHeartbeatAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowDeployment).LastHeartbeatAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.deployment.schedules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowDeployment).Schedules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.schedule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowSchedule).__id, ok = v.Value.(string)
+		return
+	},
+	"mistral.workflow.schedule.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowSchedule).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.schedule.workflow": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowSchedule).Workflow, ok = plugin.RawToTValue[*mqlMistralWorkflow](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.schedule.deployment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowSchedule).Deployment, ok = plugin.RawToTValue[*mqlMistralWorkflowDeployment](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.schedule.paused": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowSchedule).Paused, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.schedule.cronExpressions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowSchedule).CronExpressions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.schedule.timeZone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowSchedule).TimeZone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.schedule.startAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowSchedule).StartAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.schedule.endAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowSchedule).EndAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.schedule.remainingExecutions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowSchedule).RemainingExecutions, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mistral.workflow.schedule.creatorId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralWorkflowSchedule).CreatorId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -1701,16 +2061,20 @@ type mqlMistral struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlMistralInternal it will be used here
-	OwnedBy        plugin.TValue[string]
-	Models         plugin.TValue[[]any]
-	FineTuningJobs plugin.TValue[[]any]
-	Files          plugin.TValue[[]any]
-	BatchJobs      plugin.TValue[[]any]
-	Connectors     plugin.TValue[[]any]
-	Libraries      plugin.TValue[[]any]
-	Agents         plugin.TValue[[]any]
-	Webhooks       plugin.TValue[[]any]
-	Triggers       plugin.TValue[[]any]
+	OwnedBy             plugin.TValue[string]
+	Models              plugin.TValue[[]any]
+	FineTuningJobs      plugin.TValue[[]any]
+	Files               plugin.TValue[[]any]
+	BatchJobs           plugin.TValue[[]any]
+	Connectors          plugin.TValue[[]any]
+	Libraries           plugin.TValue[[]any]
+	Agents              plugin.TValue[[]any]
+	Webhooks            plugin.TValue[[]any]
+	Triggers            plugin.TValue[[]any]
+	Skills              plugin.TValue[[]any]
+	Workflows           plugin.TValue[[]any]
+	WorkflowDeployments plugin.TValue[[]any]
+	WorkflowSchedules   plugin.TValue[[]any]
 }
 
 // createMistral creates a new instance of this resource
@@ -1897,6 +2261,70 @@ func (c *mqlMistral) GetTriggers() *plugin.TValue[[]any] {
 		}
 
 		return c.triggers()
+	})
+}
+
+func (c *mqlMistral) GetSkills() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Skills, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mistral", c.__id, "skills")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.skills()
+	})
+}
+
+func (c *mqlMistral) GetWorkflows() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Workflows, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mistral", c.__id, "workflows")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.workflows()
+	})
+}
+
+func (c *mqlMistral) GetWorkflowDeployments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WorkflowDeployments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mistral", c.__id, "workflowDeployments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.workflowDeployments()
+	})
+}
+
+func (c *mqlMistral) GetWorkflowSchedules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WorkflowSchedules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mistral", c.__id, "workflowSchedules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.workflowSchedules()
 	})
 }
 
@@ -3771,4 +4199,484 @@ func (c *mqlMistralAgentAlias) GetCreatedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlMistralAgentAlias) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+// mqlMistralSkill for the mistral.skill resource
+type mqlMistralSkill struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMistralSkillInternal it will be used here
+	Id            plugin.TValue[string]
+	Name          plugin.TValue[string]
+	Description   plugin.TValue[string]
+	SharingScope  plugin.TValue[string]
+	LatestVersion plugin.TValue[int64]
+	CreatedAt     plugin.TValue[*time.Time]
+	UpdatedAt     plugin.TValue[*time.Time]
+	Versions      plugin.TValue[[]any]
+}
+
+// createMistralSkill creates a new instance of this resource
+func createMistralSkill(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMistralSkill{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mistral.skill", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMistralSkill) MqlName() string {
+	return "mistral.skill"
+}
+
+func (c *mqlMistralSkill) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMistralSkill) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlMistralSkill) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMistralSkill) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlMistralSkill) GetSharingScope() *plugin.TValue[string] {
+	return &c.SharingScope
+}
+
+func (c *mqlMistralSkill) GetLatestVersion() *plugin.TValue[int64] {
+	return &c.LatestVersion
+}
+
+func (c *mqlMistralSkill) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlMistralSkill) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlMistralSkill) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mistral.skill", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
+// mqlMistralSkillVersion for the mistral.skill.version resource
+type mqlMistralSkillVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMistralSkillVersionInternal it will be used here
+	Version   plugin.TValue[int64]
+	Notes     plugin.TValue[string]
+	Aliases   plugin.TValue[[]any]
+	CreatedAt plugin.TValue[*time.Time]
+}
+
+// createMistralSkillVersion creates a new instance of this resource
+func createMistralSkillVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMistralSkillVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mistral.skill.version", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMistralSkillVersion) MqlName() string {
+	return "mistral.skill.version"
+}
+
+func (c *mqlMistralSkillVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMistralSkillVersion) GetVersion() *plugin.TValue[int64] {
+	return &c.Version
+}
+
+func (c *mqlMistralSkillVersion) GetNotes() *plugin.TValue[string] {
+	return &c.Notes
+}
+
+func (c *mqlMistralSkillVersion) GetAliases() *plugin.TValue[[]any] {
+	return &c.Aliases
+}
+
+func (c *mqlMistralSkillVersion) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+// mqlMistralWorkflow for the mistral.workflow resource
+type mqlMistralWorkflow struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMistralWorkflowInternal it will be used here
+	Id              plugin.TValue[string]
+	Name            plugin.TValue[string]
+	DisplayName     plugin.TValue[string]
+	Description     plugin.TValue[string]
+	Archived        plugin.TValue[bool]
+	Tags            plugin.TValue[[]any]
+	SharedNamespace plugin.TValue[string]
+	Schedules       plugin.TValue[[]any]
+}
+
+// createMistralWorkflow creates a new instance of this resource
+func createMistralWorkflow(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMistralWorkflow{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mistral.workflow", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMistralWorkflow) MqlName() string {
+	return "mistral.workflow"
+}
+
+func (c *mqlMistralWorkflow) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMistralWorkflow) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlMistralWorkflow) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMistralWorkflow) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlMistralWorkflow) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlMistralWorkflow) GetArchived() *plugin.TValue[bool] {
+	return &c.Archived
+}
+
+func (c *mqlMistralWorkflow) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlMistralWorkflow) GetSharedNamespace() *plugin.TValue[string] {
+	return &c.SharedNamespace
+}
+
+func (c *mqlMistralWorkflow) GetSchedules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Schedules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mistral.workflow", c.__id, "schedules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.schedules()
+	})
+}
+
+// mqlMistralWorkflowDeployment for the mistral.workflow.deployment resource
+type mqlMistralWorkflowDeployment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMistralWorkflowDeploymentInternal it will be used here
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	IsActive          plugin.TValue[bool]
+	IsHardened        plugin.TValue[bool]
+	OwnerId           plugin.TValue[string]
+	WorkerCount       plugin.TValue[int64]
+	ActiveWorkerCount plugin.TValue[int64]
+	Locations         plugin.TValue[[]any]
+	CreatedAt         plugin.TValue[*time.Time]
+	LastHeartbeatAt   plugin.TValue[*time.Time]
+	Schedules         plugin.TValue[[]any]
+}
+
+// createMistralWorkflowDeployment creates a new instance of this resource
+func createMistralWorkflowDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMistralWorkflowDeployment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mistral.workflow.deployment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMistralWorkflowDeployment) MqlName() string {
+	return "mistral.workflow.deployment"
+}
+
+func (c *mqlMistralWorkflowDeployment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMistralWorkflowDeployment) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlMistralWorkflowDeployment) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMistralWorkflowDeployment) GetIsActive() *plugin.TValue[bool] {
+	return &c.IsActive
+}
+
+func (c *mqlMistralWorkflowDeployment) GetIsHardened() *plugin.TValue[bool] {
+	return &c.IsHardened
+}
+
+func (c *mqlMistralWorkflowDeployment) GetOwnerId() *plugin.TValue[string] {
+	return &c.OwnerId
+}
+
+func (c *mqlMistralWorkflowDeployment) GetWorkerCount() *plugin.TValue[int64] {
+	return &c.WorkerCount
+}
+
+func (c *mqlMistralWorkflowDeployment) GetActiveWorkerCount() *plugin.TValue[int64] {
+	return &c.ActiveWorkerCount
+}
+
+func (c *mqlMistralWorkflowDeployment) GetLocations() *plugin.TValue[[]any] {
+	return &c.Locations
+}
+
+func (c *mqlMistralWorkflowDeployment) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlMistralWorkflowDeployment) GetLastHeartbeatAt() *plugin.TValue[*time.Time] {
+	return &c.LastHeartbeatAt
+}
+
+func (c *mqlMistralWorkflowDeployment) GetSchedules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Schedules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mistral.workflow.deployment", c.__id, "schedules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.schedules()
+	})
+}
+
+// mqlMistralWorkflowSchedule for the mistral.workflow.schedule resource
+type mqlMistralWorkflowSchedule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMistralWorkflowScheduleInternal
+	Id                  plugin.TValue[string]
+	Workflow            plugin.TValue[*mqlMistralWorkflow]
+	Deployment          plugin.TValue[*mqlMistralWorkflowDeployment]
+	Paused              plugin.TValue[bool]
+	CronExpressions     plugin.TValue[[]any]
+	TimeZone            plugin.TValue[string]
+	StartAt             plugin.TValue[*time.Time]
+	EndAt               plugin.TValue[*time.Time]
+	RemainingExecutions plugin.TValue[int64]
+	CreatorId           plugin.TValue[string]
+}
+
+// createMistralWorkflowSchedule creates a new instance of this resource
+func createMistralWorkflowSchedule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMistralWorkflowSchedule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mistral.workflow.schedule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMistralWorkflowSchedule) MqlName() string {
+	return "mistral.workflow.schedule"
+}
+
+func (c *mqlMistralWorkflowSchedule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMistralWorkflowSchedule) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlMistralWorkflowSchedule) GetWorkflow() *plugin.TValue[*mqlMistralWorkflow] {
+	return plugin.GetOrCompute[*mqlMistralWorkflow](&c.Workflow, func() (*mqlMistralWorkflow, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mistral.workflow.schedule", c.__id, "workflow")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMistralWorkflow), nil
+			}
+		}
+
+		return c.workflow()
+	})
+}
+
+func (c *mqlMistralWorkflowSchedule) GetDeployment() *plugin.TValue[*mqlMistralWorkflowDeployment] {
+	return plugin.GetOrCompute[*mqlMistralWorkflowDeployment](&c.Deployment, func() (*mqlMistralWorkflowDeployment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mistral.workflow.schedule", c.__id, "deployment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlMistralWorkflowDeployment), nil
+			}
+		}
+
+		return c.deployment()
+	})
+}
+
+func (c *mqlMistralWorkflowSchedule) GetPaused() *plugin.TValue[bool] {
+	return &c.Paused
+}
+
+func (c *mqlMistralWorkflowSchedule) GetCronExpressions() *plugin.TValue[[]any] {
+	return &c.CronExpressions
+}
+
+func (c *mqlMistralWorkflowSchedule) GetTimeZone() *plugin.TValue[string] {
+	return &c.TimeZone
+}
+
+func (c *mqlMistralWorkflowSchedule) GetStartAt() *plugin.TValue[*time.Time] {
+	return &c.StartAt
+}
+
+func (c *mqlMistralWorkflowSchedule) GetEndAt() *plugin.TValue[*time.Time] {
+	return &c.EndAt
+}
+
+func (c *mqlMistralWorkflowSchedule) GetRemainingExecutions() *plugin.TValue[int64] {
+	return &c.RemainingExecutions
+}
+
+func (c *mqlMistralWorkflowSchedule) GetCreatorId() *plugin.TValue[string] {
+	return &c.CreatorId
 }

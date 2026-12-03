@@ -1103,3 +1103,211 @@ func TestListAgents_DecodesConfigurationFields(t *testing.T) {
 	assert.Nil(t, got[2].OwnerID)
 	assert.Nil(t, got[2].Metadata)
 }
+
+// cursorQueryServer records each request's query and serves the pages given,
+// one per request, as raw JSON.
+type cursorQueryServer struct {
+	pages   []string
+	queries []map[string]string
+	paths   []string
+}
+
+func (s *cursorQueryServer) handler(t *testing.T) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		q := map[string]string{}
+		for k := range r.URL.Query() {
+			q[k] = r.URL.Query().Get(k)
+		}
+		s.queries = append(s.queries, q)
+		s.paths = append(s.paths, r.URL.Path)
+		i := len(s.queries) - 1
+		require.Less(t, i, len(s.pages), "walk requested more pages than served")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(s.pages[i]))
+	}
+}
+
+// Synthetic: field names and camel-case paging from the public client-python Skill and SkillsListRequest models; no live account was checked.
+func TestListSkills_CamelCasePagingAndFields(t *testing.T) {
+	srv := &cursorQueryServer{pages: []string{
+		`{"data": [{"id": "sk-1", "name": "review", "definition": {"description": "Use for code review"},
+		   "latestVersion": 3, "sharingScope": "workspace",
+		   "createdAt": "2026-01-02T03:04:05Z", "updatedAt": "2026-02-03T04:05:06Z"}],
+		  "nextPageToken": "t1"}`,
+		`{"data": [{"id": "sk-2", "name": "bare"}], "nextPageToken": ""}`,
+	}}
+	c := newTestClient(t, srv.handler(t))
+
+	got, err := c.ListSkills(context.Background())
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, []string{"/v2/skills", "/v2/skills"}, srv.paths)
+	assert.Equal(t, map[string]string{"pageSize": "50"}, srv.queries[0])
+	assert.Equal(t, map[string]string{"pageSize": "50", "pageToken": "t1"}, srv.queries[1])
+
+	s := got[0]
+	assert.Equal(t, "sk-1", s.ID)
+	assert.Equal(t, "review", s.Name)
+	require.NotNil(t, s.DefinitionDescription())
+	assert.Equal(t, "Use for code review", *s.DefinitionDescription())
+	require.NotNil(t, s.LatestVersion)
+	assert.Equal(t, int64(3), *s.LatestVersion)
+	require.NotNil(t, s.SharingScope)
+	assert.Equal(t, "workspace", *s.SharingScope)
+	require.NotNil(t, s.CreatedAt)
+	assert.Equal(t, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), s.CreatedAt.UTC())
+	require.NotNil(t, s.UpdatedAt)
+	assert.Equal(t, time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC), s.UpdatedAt.UTC())
+
+	bare := got[1]
+	assert.Nil(t, bare.DefinitionDescription())
+	assert.Nil(t, bare.LatestVersion)
+	assert.Nil(t, bare.SharingScope)
+	assert.Nil(t, bare.CreatedAt)
+}
+
+// Synthetic: field names from the client-python SkillVersion model.
+func TestListSkillVersions(t *testing.T) {
+	srv := &cursorQueryServer{pages: []string{
+		`{"data": [{"version": 1, "notes": "first", "aliases": ["stable"], "createdAt": "2026-01-02T03:04:05Z"},
+		           {"version": 2}]}`,
+	}}
+	c := newTestClient(t, srv.handler(t))
+
+	got, err := c.ListSkillVersions(context.Background(), "sk/1")
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, "/v2/skills/sk/1/versions", srv.paths[0])
+	assert.Equal(t, int64(1), got[0].Version)
+	require.NotNil(t, got[0].Notes)
+	assert.Equal(t, "first", *got[0].Notes)
+	assert.Equal(t, []string{"stable"}, got[0].Aliases)
+	require.NotNil(t, got[0].CreatedAt)
+	assert.Nil(t, got[1].Notes)
+	assert.Nil(t, got[1].CreatedAt)
+}
+
+// Synthetic: field names from the client-python WorkflowBasicDefinition and WorkflowListResponse models.
+func TestListWorkflows_FollowsNextCursor(t *testing.T) {
+	srv := &cursorQueryServer{pages: []string{
+		`{"workflows": [{"id": "wf-1", "name": "nightly", "display_name": "Nightly", "archived": false,
+		   "description": "runs nightly", "tags": ["ops"], "metadata": {"shared_namespace": null}}],
+		  "next_cursor": "c1"}`,
+		`{"workflows": [{"id": "wf-2", "name": "shared", "display_name": "Shared", "archived": true,
+		   "metadata": {"shared_namespace": "shared:tools"}}], "next_cursor": null}`,
+	}}
+	c := newTestClient(t, srv.handler(t))
+
+	got, err := c.ListWorkflows(context.Background())
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, map[string]string{"limit": "50"}, srv.queries[0])
+	assert.Equal(t, map[string]string{"limit": "50", "cursor": "c1"}, srv.queries[1])
+
+	w := got[0]
+	assert.Equal(t, "wf-1", w.ID)
+	assert.Equal(t, "nightly", w.Name)
+	assert.Equal(t, "Nightly", w.DisplayName)
+	require.NotNil(t, w.Description)
+	assert.Equal(t, "runs nightly", *w.Description)
+	assert.False(t, w.Archived)
+	assert.Equal(t, []string{"ops"}, w.Tags)
+	assert.Nil(t, w.SharedNamespace())
+
+	assert.True(t, got[1].Archived)
+	require.NotNil(t, got[1].SharedNamespace())
+	assert.Equal(t, "shared:tools", *got[1].SharedNamespace())
+	assert.Nil(t, got[1].Description)
+}
+
+// Synthetic: a server that hands back the same cursor forever.
+func TestListWorkflows_RepeatedCursorTerminates(t *testing.T) {
+	page := `{"workflows": [{"id": "wf-1", "name": "a", "display_name": "A", "archived": false}], "next_cursor": "same"}`
+	srv := &cursorQueryServer{pages: []string{page, page, page}}
+	c := newTestClient(t, srv.handler(t))
+
+	got, err := c.ListWorkflows(context.Background())
+	require.NoError(t, err)
+	assert.Len(t, srv.queries, 2)
+	assert.Len(t, got, 2)
+}
+
+// Synthetic: field names from the client-python DeploymentResponse and DeploymentListResponse models.
+func TestListWorkflowDeployments_IncludesInactiveAndDecodes(t *testing.T) {
+	srv := &cursorQueryServer{pages: []string{
+		`{"deployments": [{"id": "dep-1", "name": "prod", "is_active": true, "is_hardened": true, "owner": "user-1",
+		   "worker_count": 3, "active_worker_count": 2, "locations": ["k8s", "managed"],
+		   "created_at": "2026-01-02T03:04:05Z", "last_heartbeat": "2026-02-03T04:05:06Z",
+		   "updated_at": "2026-02-03T04:05:06Z"},
+		  {"id": "dep-2", "name": "admin", "is_active": false, "created_at": "2026-01-02T03:04:05Z",
+		   "last_heartbeat": "2026-01-02T03:04:05Z", "updated_at": "2026-01-02T03:04:05Z", "owner": null}],
+		  "next_cursor": null, "workspace_id": "ws-1"}`,
+	}}
+	c := newTestClient(t, srv.handler(t))
+
+	got, err := c.ListWorkflowDeployments(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, "/v1/workflows/deployments", srv.paths[0])
+	assert.Equal(t, map[string]string{"active_only": "false", "limit": "100"}, srv.queries[0])
+	require.Len(t, got, 2)
+
+	d := got[0]
+	assert.Equal(t, "dep-1", d.ID)
+	assert.Equal(t, "prod", d.Name)
+	assert.True(t, d.IsActive)
+	assert.True(t, d.IsHardened)
+	require.NotNil(t, d.Owner)
+	assert.Equal(t, "user-1", *d.Owner)
+	assert.Equal(t, int64(3), d.WorkerCount)
+	assert.Equal(t, int64(2), d.ActiveWorkerCount)
+	assert.Equal(t, []string{"k8s", "managed"}, d.Locations)
+	require.NotNil(t, d.CreatedAt)
+	assert.Equal(t, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), d.CreatedAt.UTC())
+	require.NotNil(t, d.LastHeartbeat)
+	assert.Equal(t, time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC), d.LastHeartbeat.UTC())
+
+	assert.False(t, got[1].IsHardened, "an absent is_hardened reads as the API default false")
+	assert.Nil(t, got[1].Owner, "an administrator-managed deployment has no owner")
+}
+
+// Synthetic: field names from the client-python ScheduleDefinitionOutput and WorkflowScheduleListResponse models.
+func TestListWorkflowSchedules_FollowsTokenAndDecodes(t *testing.T) {
+	srv := &cursorQueryServer{pages: []string{
+		`{"schedules": [{"schedule_id": "sch-1", "workflow_name": "nightly", "deployment_name": "prod",
+		   "paused": true, "cron_expressions": ["0 2 * * *"], "time_zone_name": "Europe/Paris",
+		   "start_at": "2026-01-02T03:04:05Z", "end_at": "2027-01-02T03:04:05Z",
+		   "remaining_executions": 0, "user_id": "user-1", "input": {"secret": "do-not-decode"}}],
+		  "next_page_token": "p2"}`,
+		`{"schedules": [{"schedule_id": "sch-2", "workflow_name": "adhoc", "paused": false,
+		   "deployment_name": null, "remaining_executions": null}]}`,
+	}}
+	c := newTestClient(t, srv.handler(t))
+
+	got, err := c.ListWorkflowSchedules(context.Background())
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Equal(t, map[string]string{"page_size": "50"}, srv.queries[0])
+	assert.Equal(t, map[string]string{"page_size": "50", "next_page_token": "p2"}, srv.queries[1])
+
+	s := got[0]
+	assert.Equal(t, "sch-1", s.ScheduleID)
+	assert.Equal(t, "nightly", s.WorkflowName)
+	require.NotNil(t, s.DeploymentName)
+	assert.Equal(t, "prod", *s.DeploymentName)
+	assert.True(t, s.Paused)
+	assert.Equal(t, []string{"0 2 * * *"}, s.CronExpressions)
+	require.NotNil(t, s.TimeZoneName)
+	assert.Equal(t, "Europe/Paris", *s.TimeZoneName)
+	require.NotNil(t, s.StartAt)
+	assert.Equal(t, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), s.StartAt.UTC())
+	require.NotNil(t, s.EndAt)
+	assert.Equal(t, time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC), s.EndAt.UTC())
+	require.NotNil(t, s.RemainingExecutions, "an exhausted schedule reports 0, not null")
+	assert.Equal(t, int64(0), *s.RemainingExecutions)
+	require.NotNil(t, s.UserID)
+	assert.Equal(t, "user-1", *s.UserID)
+
+	assert.Nil(t, got[1].DeploymentName)
+	assert.Nil(t, got[1].RemainingExecutions, "null means unlimited")
+	assert.Nil(t, got[1].StartAt)
+}

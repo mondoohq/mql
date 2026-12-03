@@ -11,8 +11,9 @@ option root = "mistral"
 //
 // Mistral AI workspace covering the available models, fine-tuning jobs,
 // uploaded files, batch inference jobs, document libraries, the remote
-// servers the models may call, agents, and the webhooks and triggers that
-// start work on incoming events, all reachable through a single
+// servers the models may call, agents, skills, workflows with their
+// deployments and schedules, and the webhooks and triggers that start work
+// on incoming events, all reachable through a single
 // API key. Backs AI security posture assessment and AI Bill of
 // Materials generation. API keys are scoped to one workspace, so add
 // each workspace as a separate asset to scan an entire organization.
@@ -37,6 +38,14 @@ mistral @defaults("ownedBy") @maturity("preview") @root {
   webhooks() []mistral.webhook
   // Triggers that start a workflow, agent, or app when a webhook receives an event
   triggers() []mistral.trigger
+  // Skills registered in this workspace
+  skills() []mistral.skill
+  // Workflows registered in this workspace, including shared workflows
+  workflows() []mistral.workflow
+  // Worker deployments that run workflows, including those with no live worker
+  workflowDeployments() []mistral.workflow.deployment
+  // Schedules that start workflows on a timetable
+  workflowSchedules() []mistral.workflow.schedule
 }
 
 // Mistral AI model
@@ -729,4 +738,144 @@ mistral.agent.alias @defaults("alias version") @maturity("preview") {
   createdAt time
   // Last update time
   updatedAt time
+}
+
+// Mistral AI skill
+//
+// Reusable set of instructions registered in the workspace that agents can
+// load, with its sharing scope, latest version number, the description
+// models read to decide when to use it, and every published version with
+// its aliases and release notes. For example,
+// `mistral.skills.where(sharingScope == "workspace")` lists the skills
+// shared with the whole workspace.
+mistral.skill @defaults("name sharingScope latestVersion") @maturity("preview") {
+  // Skill identifier
+  id string
+  // Skill name
+  name string
+  // Description models read to decide when to use the skill
+  description string
+  // Who can use the skill
+  //
+  // One of private or workspace.
+  sharingScope string
+  // Latest published version
+  latestVersion int
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Every published version of the skill
+  versions() []mistral.skill.version
+}
+
+// Published version of a Mistral AI skill
+mistral.skill.version @defaults("version aliases createdAt") @maturity("preview") {
+  // Version number
+  version int
+  // Release notes
+  notes string
+  // Aliases pointing to this version
+  aliases []string
+  // Publication time
+  createdAt time
+}
+
+// Mistral AI workflow
+//
+// Workflow registered in the workspace, with its name, display name,
+// description, tags, whether it is archived, the shared namespace it comes
+// from when another party publishes it, and the schedules that start it.
+// For example, `mistral.workflows.where(schedules.any(paused == false))`
+// lists workflows that run on a timetable.
+mistral.workflow @defaults("name displayName archived") @maturity("preview") {
+  // Workflow identifier
+  id string
+  // Workflow name, which schedules and deployments refer to
+  name string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Whether the workflow is archived
+  archived bool
+  // Tags
+  tags []string
+  // Namespace of a shared workflow
+  //
+  // Null for a workflow the workspace owns.
+  sharedNamespace string
+  // Schedules that start this workflow
+  schedules() []mistral.workflow.schedule
+}
+
+// Mistral AI workflow deployment
+//
+// Set of workers that runs workflows, with its owner, whether at least one
+// worker is live, whether it accepts registrations only from authorized
+// principals, its worker counts and locations, and the schedules that target
+// it. For example, `mistral.workflowDeployments.where(isHardened == false)`
+// lists deployments that accept workers from any principal.
+mistral.workflow.deployment @defaults("name isActive isHardened") @maturity("preview") {
+  // Deployment identifier
+  id string
+  // Deployment name
+  name string
+  // Whether at least one worker is live
+  isActive bool
+  // Whether the deployment accepts worker registrations only from authorized principals
+  isHardened bool
+  // Identifier of the user who owns the deployment
+  //
+  // Null when administrators manage the deployment.
+  ownerId string
+  // Number of workers registered to the deployment
+  workerCount int
+  // Number of workers currently live
+  activeWorkerCount int
+  // Location types the workers report
+  //
+  // Values include local, k8s, and managed.
+  locations []string
+  // Time the deployment was first registered
+  createdAt time
+  // Time a worker last registered with the deployment
+  lastHeartbeatAt time
+  // Schedules that target this deployment
+  schedules() []mistral.workflow.schedule
+}
+
+// Mistral AI workflow schedule
+//
+// Timetable that starts a workflow, with its cron expressions, time zone,
+// start and end times, whether it is paused, how many runs remain, who
+// created it, and the workflow and deployment it targets.
+mistral.workflow.schedule @defaults("id cronExpressions paused") @maturity("preview") {
+  // Schedule identifier
+  id string
+  // Workflow the schedule starts
+  //
+  // Null when the workflow is not in the workspace workflow list.
+  workflow() mistral.workflow
+  // Deployment the schedule targets
+  //
+  // Null when the schedule names no deployment or the deployment is not
+  // listed.
+  deployment() mistral.workflow.deployment
+  // Whether the schedule is paused
+  paused bool
+  // Cron expressions that set when the workflow runs
+  cronExpressions []string
+  // IANA time zone the cron expressions are read in
+  timeZone string
+  // Time after which the first run may start
+  startAt time
+  // Time after which no more runs start
+  endAt time
+  // Runs left before the schedule stops
+  //
+  // Null means unlimited; 0 means the limit is reached.
+  remainingExecutions int
+  // Identifier of the user who created the schedule
+  creatorId string
 }
