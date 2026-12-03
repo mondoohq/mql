@@ -1299,6 +1299,7 @@ k8s.namespaces 9.0.0
 k8s.networkExposure 13.3.2
 k8s.networkExposure.addresses 13.3.2
 k8s.networkExposure.confidence 13.3.2
+k8s.networkExposure.dnsNames 14.5.1
 k8s.networkExposure.exposureReason 13.3.2
 k8s.networkExposure.gateway 14.5.1
 k8s.networkExposure.grpcRoute 14.5.1

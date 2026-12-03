@@ -297,6 +297,102 @@ func TestNetworkExposureSourcesUnresolved(t *testing.T) {
 	}
 }
 
+// Synthetic: hostname annotation values covering the external-dns list
+// syntax; no live cluster.
+func TestExternalDNSHostnames(t *testing.T) {
+	tests := []struct {
+		name        string
+		annotations map[string]any
+		want        []string
+	}{
+		{"no annotations", nil, []string{}},
+		{"unrelated annotations", map[string]any{"mondoo.com/owner": "team-a"}, []string{}},
+		{
+			"several names, whitespace, blanks, case, trailing dot, duplicates",
+			map[string]any{externalDNSHostnameAnnotation: " b.example.com ,A.example.com,, a.example.com., b.exa mple.com"},
+			[]string{"a.example.com", "b.example.com"},
+		},
+		{
+			"internal-hostname is not public",
+			map[string]any{"external-dns.kubernetes.io/internal-hostname": "svc.example.com"},
+			[]string{},
+		},
+		{
+			"legacy alpha prefix",
+			map[string]any{legacyExternalDNSHostnameAnnotation: "old.example.com"},
+			[]string{"old.example.com"},
+		},
+		{
+			"current prefix wins over legacy",
+			map[string]any{externalDNSHostnameAnnotation: "new.example.com", legacyExternalDNSHostnameAnnotation: "old.example.com"},
+			[]string{"new.example.com"},
+		},
+		{"only separators", map[string]any{externalDNSHostnameAnnotation: " , ,"}, []string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, externalDNSHostnames(tt.annotations))
+		})
+	}
+}
+
+// Synthetic: the exposure fixtures annotate each source kind; no live
+// cluster. The Gateway carries a hostname annotation that external-dns does
+// not read from Gateways, and grpc-route sets both prefixes.
+func TestNetworkExposureDNSNames(t *testing.T) {
+	got := map[string][]any{}
+	collect := func(prefix string, runtime *plugin.Runtime) {
+		for _, item := range networkExposuresOf(t, runtime) {
+			e := item.(*mqlK8sNetworkExposure)
+			names := e.GetDnsNames()
+			require.NoError(t, names.Error)
+			require.NotNil(t, names.Data, e.SourceRef.Data)
+			got[prefix+e.SourceKind.Data+"/"+e.Name.Data] = names.Data
+		}
+	}
+	collect("", exposureRuntime(t))
+	conn, err := manifest.NewConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{}},
+	}, manifest.WithManifestFile("./testdata/gateway_route_backends.yaml"))
+	require.NoError(t, err)
+	collect("l4:", &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}, Connection: conn})
+
+	want := map[string][]any{
+		"Service/web-svc":       {"shop.example.com", "www.example.com"},
+		"Ingress/web-ing":       {"app.example.com"},
+		"Gateway/gw":            {},
+		"HTTPRoute/web-route":   {"route.example.com"},
+		"GRPCRoute/grpc-route":  {"grpc.example.com"},
+		"Pod/node-agent-1":      {"agent.example.com"},
+		"l4:TLSRoute/tls-route": {"tls.example.com"},
+		"l4:TCPRoute/tcp-route": {},
+		"l4:UDPRoute/udp-route": {"dns.example.com", "ns.example.com"},
+	}
+	for key, names := range want {
+		require.Contains(t, got, key)
+		assert.Equal(t, names, got[key], key)
+	}
+}
+
+// Synthetic: an exposure whose source object is gone, and an HBN inbound
+// exposure, publish no names.
+func TestNetworkExposureDNSNamesUnresolved(t *testing.T) {
+	runtime := exposureRuntime(t)
+	for _, kind := range []string{"Service", "Inbound"} {
+		exp, err := CreateResource(runtime, "k8s.networkExposure", networkExposureArgs(networkExposureInput{
+			id:         "test:dns:" + kind,
+			sourceKind: kind,
+			sourceRef:  networkSourceRef(kind, "prod", "deleted"),
+			namespace:  "prod",
+			name:       "deleted",
+		}))
+		require.NoError(t, err)
+		names := exp.(*mqlK8sNetworkExposure).GetDnsNames()
+		require.NoError(t, names.Error)
+		assert.Equal(t, []any{}, names.Data, kind)
+	}
+}
+
 func secretByName(t *testing.T, runtime *plugin.Runtime, name string) *mqlK8sSecret {
 	t.Helper()
 	s, err := NewResource(runtime, "k8s.secret", map[string]*llx.RawData{

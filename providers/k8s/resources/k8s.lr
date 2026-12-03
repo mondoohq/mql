@@ -4162,6 +4162,18 @@ private k8s.networkExposure @defaults("sourceKind namespace name internetExposed
   // through a load balancer, Ingress, Gateway, or external IP, and for pods
   // that are not scheduled yet.
   nodes() []k8s.node
+  // Public DNS names published for this exposure
+  //
+  // Names listed in the external-dns `hostname` annotation
+  // (external-dns.kubernetes.io/hostname, or the older
+  // external-dns.alpha.kubernetes.io/hostname) of the source Service, Ingress,
+  // pod, or Gateway API route, lowercased, deduplicated, and sorted. The
+  // `internal-hostname` annotation is left out because it publishes cluster
+  // addresses. Only names a DNS controller is told to publish in the cluster
+  // appear here: a record created elsewhere, for example in Route 53 outside
+  // the cluster, is not visible. Ingress rule hosts and route hostnames are in
+  // addresses. Empty for Gateway and HBN inbound exposures.
+  dnsNames() []string
 }
 
 // Normalized Kubernetes egress route

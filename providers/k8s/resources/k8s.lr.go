@@ -4433,6 +4433,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.networkExposure.nodes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNetworkExposure).GetNodes()).ToDataRes(types.Array(types.Resource("k8s.node")))
 	},
+	"k8s.networkExposure.dnsNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNetworkExposure).GetDnsNames()).ToDataRes(types.Array(types.String))
+	},
 	"k8s.egressRoute.sourceRef": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sEgressRoute).GetSourceRef()).ToDataRes(types.String)
 	},
@@ -12794,6 +12797,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.networkExposure.nodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sNetworkExposure).Nodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.networkExposure.dnsNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNetworkExposure).DnsNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.egressRoute.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -29686,6 +29693,7 @@ type mqlK8sNetworkExposure struct {
 	TcpRoute               plugin.TValue[*mqlK8sTcproute]
 	UdpRoute               plugin.TValue[*mqlK8sUdproute]
 	Nodes                  plugin.TValue[[]any]
+	DnsNames               plugin.TValue[[]any]
 }
 
 // createK8sNetworkExposure creates a new instance of this resource
@@ -29966,6 +29974,12 @@ func (c *mqlK8sNetworkExposure) GetNodes() *plugin.TValue[[]any] {
 		}
 
 		return c.nodes()
+	})
+}
+
+func (c *mqlK8sNetworkExposure) GetDnsNames() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DnsNames, func() ([]any, error) {
+		return c.dnsNames()
 	})
 }
 
