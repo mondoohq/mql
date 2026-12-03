@@ -58,6 +58,17 @@ func TestServicePods(t *testing.T) {
 	hp := headless.(*mqlK8sService).GetPods()
 	require.NoError(t, hp.Error)
 	assert.Empty(t, hp.Data)
+
+	// Synthetic: an ExternalName service's selector is ignored, so it has no
+	// pods even though app=web matches web-1 and web-2.
+	external, err := NewResource(runtime, "k8s.service", map[string]*llx.RawData{
+		"name":      llx.StringData("external-db"),
+		"namespace": llx.StringData("prod"),
+	})
+	require.NoError(t, err)
+	ep := external.(*mqlK8sService).GetPods()
+	require.NoError(t, ep.Error)
+	assert.Empty(t, ep.Data)
 }
 
 func TestPodServices(t *testing.T) {
@@ -70,6 +81,7 @@ func TestPodServices(t *testing.T) {
 	require.NoError(t, err)
 	svcs := pod.(*mqlK8sPod).GetServices()
 	require.NoError(t, svcs.Error)
+	// external-db selects app=web too, but is an ExternalName service.
 	assert.Equal(t, []string{"web-svc"}, mqlResourceNames(t, svcs.Data))
 
 	// A pod no service selects resolves to no services.

@@ -116,6 +116,19 @@ spec:
   ports:
     - port: 80
 ---
+# ExternalName service that still carries a selector matching the web pods.
+# Kubernetes ignores the selector for ExternalName and creates no endpoints.
+apiVersion: v1
+kind: Service
+metadata:
+  name: external-db
+  namespace: prod
+spec:
+  type: ExternalName
+  externalName: db.example.com
+  selector:
+    app: web
+---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
