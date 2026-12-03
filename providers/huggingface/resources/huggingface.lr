@@ -717,6 +717,7 @@ huggingface.inferenceEndpoint @defaults("name status") {
 huggingface.job @defaults("id stage") {
   // Job ID
   id string
+  // When the job was created
   createdAt time
   // When the job started running
   //
@@ -812,6 +813,7 @@ huggingface.job @defaults("id stage") {
 huggingface.scheduledJob @defaults("id schedule") {
   // Scheduled job ID
   id string
+  // When the scheduled job was created
   createdAt time
   // Schedule the jobs run on
   //
