@@ -229,7 +229,10 @@ func (k *mqlK8sIngress) pods() ([]any, error) {
 
 // pods returns the pods behind the gateway, resolved through the HTTPRoutes and
 // GRPCRoutes attached to it and the services their backend references route to.
-// Layer-4 routes (TCPRoute, TLSRoute, UDPRoute) are not folded in.
+// A route counts only when it is attached to the gateway (see
+// gatewayRoute.attachesTo), and a backend in another namespace only when a
+// ReferenceGrant permits it. Layer-4 routes (TCPRoute, TLSRoute, UDPRoute) are
+// not folded in.
 func (k *mqlK8sGateway) pods() ([]any, error) {
 	gw := k.obj
 	cluster, err := k8sCluster(k.MqlRuntime)
@@ -237,47 +240,69 @@ func (k *mqlK8sGateway) pods() ([]any, error) {
 		return nil, err
 	}
 
-	keys := map[serviceKey]struct{}{}
-
+	routes := []gatewayRoute{}
 	httpRoutes := cluster.GetHttpRoutes()
 	if httpRoutes.Error != nil {
 		return nil, httpRoutes.Error
 	}
 	for i := range httpRoutes.Data {
-		hr, ok := httpRoutes.Data[i].(*mqlK8sHttproute)
-		if !ok || hr.obj == nil {
-			continue
-		}
-		if !routeTargetsGateway(hr.obj.Spec.ParentRefs, hr.obj.Namespace, gw.Namespace, gw.Name) {
-			continue
-		}
-		for _, rule := range hr.obj.Spec.Rules {
-			for _, ref := range rule.BackendRefs {
-				addBackendServiceKey(keys, ref.BackendObjectReference, hr.obj.Namespace)
-			}
+		if hr, ok := httpRoutes.Data[i].(*mqlK8sHttproute); ok && hr.obj != nil {
+			routes = append(routes, gatewayRouteFromHTTPRoute(hr.obj))
 		}
 	}
-
 	grpcRoutes := cluster.GetGrpcRoutes()
 	if grpcRoutes.Error != nil {
 		return nil, grpcRoutes.Error
 	}
 	for i := range grpcRoutes.Data {
-		gr, ok := grpcRoutes.Data[i].(*mqlK8sGrpcroute)
-		if !ok || gr.obj == nil {
+		if gr, ok := grpcRoutes.Data[i].(*mqlK8sGrpcroute); ok && gr.obj != nil {
+			routes = append(routes, gatewayRouteFromGRPCRoute(gr.obj))
+		}
+	}
+
+	ctx := clusterGatewayAttachmentContext(cluster)
+	keys := map[serviceKey]struct{}{}
+	for _, route := range routes {
+		attached, err := route.attachesTo(gw, ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !attached {
 			continue
 		}
-		if !routeTargetsGateway(gr.obj.Spec.ParentRefs, gr.obj.Namespace, gw.Namespace, gw.Name) {
-			continue
-		}
-		for _, rule := range gr.obj.Spec.Rules {
-			for _, ref := range rule.BackendRefs {
-				addBackendServiceKey(keys, ref.BackendObjectReference, gr.obj.Namespace)
-			}
+		if err := route.backendServiceKeys(keys, ctx); err != nil {
+			return nil, err
 		}
 	}
 
 	return podsForServiceKeys(cluster, keys)
+}
+
+// clusterGatewayAttachmentContext reads namespace labels and ReferenceGrants
+// from the cluster's cached lists, fetching each list on first use.
+func clusterGatewayAttachmentContext(cluster *mqlK8s) gatewayAttachmentContext {
+	return gatewayAttachmentContext{
+		namespaceLabels: func(namespace string) (map[string]string, error) {
+			namespaces := cluster.GetNamespaces()
+			if namespaces.Error != nil {
+				return nil, namespaces.Error
+			}
+			return namespaceLabelsByName(namespaces.Data)[namespace], nil
+		},
+		referenceGrants: func() ([]*gatewayv1.ReferenceGrant, error) {
+			grants := cluster.GetReferenceGrants()
+			if grants.Error != nil {
+				return nil, grants.Error
+			}
+			out := make([]*gatewayv1.ReferenceGrant, 0, len(grants.Data))
+			for i := range grants.Data {
+				if g, ok := grants.Data[i].(*mqlK8sReferencegrant); ok && g.obj != nil {
+					out = append(out, g.obj)
+				}
+			}
+			return out, nil
+		},
+	}
 }
 
 // pods returns the pods behind a normalized network exposure by resolving its
@@ -354,31 +379,6 @@ func (k *mqlK8sNetworkExposure) pods() ([]any, error) {
 	// resolve, and a source object can have been deleted while the exposure
 	// record lingers.
 	return []any{}, nil
-}
-
-// routeTargetsGateway reports whether any of the route's parentRefs binds it to
-// the given Gateway, applying the Gateway API defaults for the optional kind,
-// group, and namespace fields.
-func routeTargetsGateway(parentRefs []gatewayv1.ParentReference, routeNamespace, gatewayNamespace, gatewayName string) bool {
-	for _, ref := range parentRefs {
-		if ref.Kind != nil && string(*ref.Kind) != "Gateway" {
-			continue
-		}
-		if ref.Group != nil && string(*ref.Group) != "" && string(*ref.Group) != "gateway.networking.k8s.io" {
-			continue
-		}
-		if string(ref.Name) != gatewayName {
-			continue
-		}
-		ns := routeNamespace
-		if ref.Namespace != nil {
-			ns = string(*ref.Namespace)
-		}
-		if ns == gatewayNamespace {
-			return true
-		}
-	}
-	return false
 }
 
 // addBackendServiceKey records a backend reference as a Service key when it

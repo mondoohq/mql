@@ -110,6 +110,28 @@ func TestGatewayPods(t *testing.T) {
 	assert.Equal(t, []string{"web-1", "web-2"}, mqlResourceNames(t, pods.Data))
 }
 
+// Synthetic: no live Gateway API controller was available; the fixture covers
+// a route from a namespace the listener does not admit, a route the controller
+// rejected, and cross-namespace backends with and without a ReferenceGrant.
+func TestGatewayPodsFollowsRouteAttachment(t *testing.T) {
+	conn, err := manifest.NewConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{}},
+	}, manifest.WithManifestFile("./testdata/gateway_attachment.yaml"))
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}, Connection: conn}
+
+	gw, err := NewResource(runtime, "k8s.gateway", map[string]*llx.RawData{
+		"name":      llx.StringData("edge"),
+		"namespace": llx.StringData("infra"),
+	})
+	require.NoError(t, err)
+	pods := gw.(*mqlK8sGateway).GetPods()
+	require.NoError(t, pods.Error)
+	// a-web-1 (route from team-a), infra-other-1 (route not accepted) and
+	// b-denied-1 (backend without a ReferenceGrant) are not reachable.
+	assert.ElementsMatch(t, []string{"a-granted-1", "infra-web-1"}, mqlResourceNames(t, pods.Data))
+}
+
 func TestNetworkExposurePods(t *testing.T) {
 	k8sObj, err := NewResource(exposureRuntime(t), "k8s", nil)
 	require.NoError(t, err)
