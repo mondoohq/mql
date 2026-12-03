@@ -3283,7 +3283,7 @@ private k8s.networkExposure @defaults("sourceKind namespace name internetExposed
   policyCoverage []string
   // Static-analysis confidence: high, medium, or low
   confidence string
-  // Pods behind this exposure, resolved through the source Service, Ingress, or Gateway
+  // Pods behind this exposure, resolved through the source Service, Ingress, Gateway, or route backends
   pods() []k8s.pod
 }
 

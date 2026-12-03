@@ -281,7 +281,8 @@ func (k *mqlK8sGateway) pods() ([]any, error) {
 }
 
 // pods returns the pods behind a normalized network exposure by resolving its
-// source object (Service, Ingress, or Gateway) to the workloads behind it.
+// source object (Service, Ingress, Gateway, or Gateway API route) to the
+// workloads behind it.
 func (k *mqlK8sNetworkExposure) pods() ([]any, error) {
 	cluster, err := k8sCluster(k.MqlRuntime)
 	if err != nil {
@@ -348,6 +349,8 @@ func (k *mqlK8sNetworkExposure) pods() ([]any, error) {
 				return []any{p}, nil
 			}
 		}
+	case "HTTPRoute", "GRPCRoute", "TLSRoute", "TCPRoute", "UDPRoute":
+		return gatewayRouteExposurePods(cluster, k.SourceKind.Data, ns, name)
 	}
 
 	// HBN and other non-Kubernetes sources have no in-cluster workload to
