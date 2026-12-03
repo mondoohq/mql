@@ -95,6 +95,8 @@ k8s @root {
   persistentVolumes() []k8s.persistentvolume
   // Kubernetes StorageClasses
   storageClasses() []k8s.storageclass
+  // Kubernetes CSIDrivers
+  csiDrivers() []k8s.csiDriver
   // Kubernetes PriorityClasses
   priorityClasses() []k8s.priorityclass
   // Kubernetes HorizontalPodAutoscalers
@@ -6166,6 +6168,98 @@ private k8s.certificatesigningrequest @defaults("name signerName username create
   // only after an Approved condition is present and no Denied or Failed
   // condition exists.
   conditions []dict
+}
+
+// Kubernetes CSIDriver
+//
+// Cluster-scoped registration of a Container Storage Interface driver that
+// tells Kubernetes how to call it, selected by the driver name, for example
+// `ebs.csi.aws.com`. The attachRequired, podInfoOnMount, requiresRepublish,
+// storageCapacity, and seLinuxMount fields describe how the kubelet and
+// scheduler interact with the driver, fsGroupPolicy says whether volume
+// ownership is changed to the pod's fsGroup, and volumeLifecycleModes lists
+// the persistent and inline ephemeral volume modes it supports. The
+// tokenRequests field lists the service account token audiences the kubelet
+// passes to the driver on mount, which is what a driver uses to act as the
+// pod's identity, for example
+// `k8s.csiDrivers { tokenRequests { audience != "" } }`.
+private k8s.csiDriver @defaults("name attachRequired fsGroupPolicy") @context("k8s.context") {
+  // Mondoo ID for the Kubernetes object
+  id string
+  // Kubernetes object UID
+  uid string
+  // Kubernetes resource version
+  resourceVersion string
+  // Kubernetes labels
+  labels() map[string]string
+  // Kubernetes annotations
+  annotations() map[string]string
+  // Owner references describing the controllers and parent objects that own this object
+  ownerReferences() []k8s.ownerReference
+  // Server-side apply records describing which field managers own which fields
+  managedFields() []k8s.managedField
+  // Driver name
+  name string
+  // Kubernetes object type
+  kind string
+  // Kubernetes object creation timestamp
+  created time
+  // Full resource manifest
+  manifest() dict
+  // Whether volumes need an attach operation before they are mounted
+  //
+  // The API server defaults this to true. Null in a manifest that omits it.
+  attachRequired bool
+  // Whether the kubelet passes pod details (name, namespace, UID, service account) to the driver on mount
+  //
+  // The API server defaults this to false. Null in a manifest that omits it.
+  podInfoOnMount bool
+  // Whether the driver's volumes are changed to the pod's fsGroup ownership
+  //
+  // One of ReadWriteOnceWithFSType (the API server default), File, or None.
+  // Null in a manifest that omits it.
+  fsGroupPolicy string
+  // Volume modes the driver supports
+  //
+  // Persistent for volumes backed by a PersistentVolume, Ephemeral for inline
+  // CSI volumes declared in the pod spec. The API server defaults this to
+  // Persistent only.
+  volumeLifecycleModes []string
+  // Whether the scheduler considers the storage capacity the driver reports
+  //
+  // The API server defaults this to false. Null in a manifest that omits it.
+  storageCapacity bool
+  // Whether the kubelet calls NodePublishVolume periodically, for example to refresh service account tokens
+  //
+  // The API server defaults this to false. Null in a manifest that omits it.
+  requiresRepublish bool
+  // Whether the driver supports the SELinux -o context mount option
+  //
+  // The API server defaults this to false. Null in a manifest that omits it.
+  seLinuxMount bool
+  // Whether the kubelet passes service account tokens in the secrets field of NodePublishVolume instead of the volume context
+  //
+  // False or null means the tokens travel in the volume context, where they
+  // can end up in driver and sidecar logs. Null when the field is unset,
+  // which is the default.
+  serviceAccountTokenInSecrets bool
+  // Service account token audiences the kubelet requests for the driver on mount
+  tokenRequests() []k8s.csiDriver.tokenRequest
+}
+
+// Service account token a CSIDriver receives on mount
+private k8s.csiDriver.tokenRequest @defaults("audience expirationSeconds") {
+  // Intended audience of the token
+  //
+  // An empty audience means the token is issued for the API server's own
+  // audiences, so the driver receives a token that can call the Kubernetes
+  // API as the pod's service account.
+  audience string
+  // Token lifetime in seconds
+  //
+  // Null when unset, in which case the token gets the API server's default
+  // lifetime.
+  expirationSeconds int
 }
 
 // Kubernetes ClusterTrustBundle
