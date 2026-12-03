@@ -12359,12 +12359,13 @@ ports {
 //
 // The sites the web servers on this host are configured to serve, one
 // `website` per host name on each listener, whatever software serves it:
-// nginx, Apache HTTP Server, HAProxy, or IIS. Each web server is read only
-// when it is installed or running, and a site is listed whether or not its
-// server is running. A web server whose configuration cannot be read is left
-// out, and the sites of the others are still listed. Configuration audits of
-// each web server stay on `nginx.conf`, `apache2.conf`, `haproxy.config`, and
-// `iis`.
+// nginx, Apache HTTP Server, HAProxy, Traefik, or IIS. Each web server is
+// read only when it is installed or running, and a site is listed whether or
+// not its server is running. A Traefik that runs in a container is read on
+// the container's own asset rather than on its host. A web server whose
+// configuration cannot be read is left out, and the sites of the others are
+// still listed. Configuration audits of each web server stay on `nginx.conf`,
+// `apache2.conf`, `haproxy.config`, and `iis`.
 websites {
   []website
 }
@@ -12380,14 +12381,16 @@ websites {
 private website @defaults("name port tls") {
   // Host name the site answers for, as configured
   //
-  // Lowercase, and can be a wildcard such as `*.example.com` or, for nginx
-  // and HAProxy, a regular expression starting with `~`. For HAProxy, a name
-  // its use_backend rules route on the Host header or the TLS server name: a
-  // domain match is both `example.com` and `*.example.com`, a prefix match is
-  // written `www.*`. Empty when the configuration names none: an IIS binding
-  // without a host name, an nginx server block named `_`, an Apache virtual
-  // host without ServerName or ServerAlias whose main configuration sets no
-  // ServerName either, or the HAProxy site taking the requests no rule routes.
+  // Lowercase, and can be a wildcard such as `*.example.com` or, for nginx,
+  // HAProxy and Traefik, a regular expression starting with `~`. For HAProxy,
+  // a name its use_backend rules route on the Host header or the TLS server
+  // name: a domain match is both `example.com` and `*.example.com`, a prefix
+  // match is written `www.*`. For Traefik, a name a router's Host or
+  // HostRegexp rule matches. Empty when the configuration names none: an IIS
+  // binding without a host name, an nginx server block named `_`, an Apache
+  // virtual host without ServerName or ServerAlias whose main configuration
+  // sets no ServerName either, or the HAProxy or Traefik site taking the
+  // requests no rule routes.
   name string
   // Local address the listener accepts connections on
   //
@@ -12401,22 +12404,29 @@ private website @defaults("name port tls") {
   tls bool
   // Web servers whose configuration declares the site
   //
-  // One or more of `nginx`, `apache2`, `haproxy`, and `iis`.
+  // One or more of `nginx`, `apache2`, `haproxy`, `traefik`, and `iis`.
   sources []string
   // Configuration file that declares the site
   //
-  // The file holding the nginx server block, the Apache virtual host, or the
-  // HAProxy frontend or listen section, the main Apache configuration file for
-  // a site the main server answers, or applicationHost.config for IIS.
+  // The file holding the nginx server block, the Apache virtual host, the
+  // HAProxy frontend or listen section, or the Traefik router, the main Apache
+  // configuration file for a site the main server answers, or
+  // applicationHost.config for IIS. For Traefik's dashboard and an entry point
+  // without routers, the static configuration file. Null for a Traefik router
+  // from Docker labels, and when Traefik's static configuration comes from
+  // command-line flags or environment variables.
   file() file
   // Certificates the site presents
   //
   // The leaf certificate of each certificate the configuration names for the
   // site, without the intermediates a chain file holds after it, so the
-  // fingerprints identify this site rather than its issuer. For HAProxy, the
-  // certificate the listener presents for the site's name: the ones naming
-  // it, else the ones whose wildcard covers it, else the listener's default
-  // certificate. Empty when the listener does not speak TLS. A certificate
+  // fingerprints identify this site rather than its issuer. For HAProxy and
+  // Traefik, the certificate the listener presents for the site's name: the
+  // ones naming it, else the ones whose wildcard covers it, else the default
+  // certificate. Traefik's come from its default TLS store, the certificates
+  // its ACME resolvers stored, and its default certificate, and are empty for
+  // a name only the certificate Traefik generates covers. Empty when the
+  // listener does not speak TLS. A certificate
   // file that exists but cannot be read, for example by a scan without root,
   // is an error.
   certificates() []network.certificate
@@ -12431,13 +12441,15 @@ private website @defaults("name port tls") {
   //
   // nginx's root for `location /` or the server block, Apache's DocumentRoot,
   // or the physical path of the IIS site's root application. Empty when the
-  // configuration sets none, and for HAProxy, which serves no files.
+  // configuration sets none, and for HAProxy and Traefik, which serve no
+  // files.
   documentRoot string
   // Upstream that requests for `/` are forwarded to
   //
   // The proxy_pass of nginx's `location /` or Apache's `ProxyPass /`, as
   // written, which can name an nginx upstream group or an Apache balancer, or
-  // the HAProxy backend that requests for the site's `/` reach. Set when this
+  // the HAProxy backend or Traefik service that requests for the site's `/`
+  // reach. Set when this
   // server is the edge in front of another server rather than the origin of
   // the content. Empty when the site serves `/` itself.
   proxyTarget string
@@ -12447,7 +12459,10 @@ private website @defaults("name port tls") {
   // else the first one on it. For Apache, the first virtual host on the
   // address and port, or the main server on a port no virtual host claims.
   // For IIS, a binding without a host name. For HAProxy, the unnamed site that
-  // takes the requests no use_backend rule routes.
+  // takes the requests no use_backend rule routes. For Traefik, the unnamed
+  // site of an entry point: the router for every host, such as
+  // PathPrefix(`/`), or the entry point itself when it redirects every request
+  // or no router listens on it.
   isDefault bool
 }
 

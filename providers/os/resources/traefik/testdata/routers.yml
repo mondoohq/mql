@@ -1,0 +1,36 @@
+http:
+  routers:
+    shop:
+      rule: "Host(`shop.example.com`) || Host(`www.shop.example.com`)"
+      entryPoints: [websecure]
+      service: shop
+    shop-api:
+      rule: "Host(`shop.example.com`) && PathPrefix(`/api`)"
+      entryPoints: [websecure]
+      service: shop-api
+    apps:
+      rule: "HostRegexp(`^[a-z]+\\.apps\\.example\\.com$`)"
+      entryPoints: [websecure]
+      service: shop
+    acme:
+      rule: "Host(`acme.example.com`)"
+      entryPoints: [websecure]
+      service: shop
+      tls:
+        certResolver: le
+    internal:
+      rule: "PathPrefix(`/`)"
+      entryPoints: [internal]
+      service: shop-api
+    everywhere:
+      rule: "Host(`all.example.com`)"
+      service: shop
+  services:
+    shop:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:9001"
+    shop-api:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:9002"

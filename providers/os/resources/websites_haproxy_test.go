@@ -128,8 +128,8 @@ frontend fe_disabled
 }
 
 var haproxyMeasuredCommands = map[string]string{
-	"pgrep -lx 'nginx|httpd|apache2|haproxy'": "19 haproxy\n",
-	"pgrep -x 'haproxy'":                      "19\n",
+	"pgrep -lx 'nginx|httpd|apache2|haproxy|traefik'": "19 haproxy\n",
+	"pgrep -x 'haproxy'":                              "19\n",
 }
 
 // Measured: debian:13 haproxy 3.0.11-1+deb13u5, 2026-12-03, the binary moved

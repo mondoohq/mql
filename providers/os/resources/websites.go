@@ -79,6 +79,7 @@ func websiteSources(conn shared.Connection) []websiteSource {
 		{name: "nginx", installed: nginxInstalled, processNames: []string{"nginx"}, read: nginxWebsites},
 		{name: "apache2", installed: apache2Installed, processNames: []string{"httpd", "apache2"}, read: apache2Websites},
 		{name: "haproxy", installed: haproxyInstalled, processNames: []string{"haproxy"}, read: haproxyWebsites},
+		{name: "traefik", installed: traefikInstalled, processNames: []string{"traefik"}, read: traefikWebsites},
 	}
 }
 

@@ -202,7 +202,7 @@ func TestWebsitesRockyHttpd(t *testing.T) {
 func TestWebsitesWithoutWebServerRunsOnlyPgrep(t *testing.T) {
 	runtime, conn := websitesRuntime(t, "", debianPlatform)
 	assert.Empty(t, listWebsites(t, runtime))
-	assert.Equal(t, []string{"pgrep -lx 'nginx|httpd|apache2|haproxy'"}, conn.commands)
+	assert.Equal(t, []string{"pgrep -lx 'nginx|httpd|apache2|haproxy|traefik'"}, conn.commands)
 }
 
 // Synthetic: names in the forms nginx's server_name accepts; no target
