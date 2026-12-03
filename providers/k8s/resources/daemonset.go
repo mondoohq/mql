@@ -116,7 +116,7 @@ func (k *mqlK8sDaemonset) pods() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return podsMatchingSelector(k.MqlRuntime, ds.Spec.Selector, ds.Namespace)
+	return workloadPods(k.MqlRuntime, ds.Spec.Selector, ds.Namespace, directOwners(ds.UID))
 }
 
 func (k *mqlK8sDaemonset) selector() (map[string]any, error) {
