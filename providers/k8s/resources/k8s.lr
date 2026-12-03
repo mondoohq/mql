@@ -123,6 +123,8 @@ k8s @root {
   udpRoutes() []k8s.udproute
   // Kubernetes Gateway API ReferenceGrants
   referenceGrants() []k8s.referencegrant
+  // Kubernetes Gateway API ListenerSets
+  listenerSets() []k8s.listenerSet
   // Kubernetes admission mutating webhook configurations
   mutatingWebhookConfigurations() []k8s.admission.mutatingwebhookconfiguration
   // Kubernetes built-in (CEL) ValidatingAdmissionPolicies
@@ -5068,6 +5070,66 @@ private k8s.gateway @defaults("namespace name gatewayClassName created") @contex
   pods() []k8s.pod
   // Normalized network exposure records for this Gateway
   networkExposures() []k8s.networkExposure
+}
+
+// Kubernetes Gateway API ListenerSet
+//
+// Gateway API object that adds listeners to a Gateway from outside the
+// Gateway's own spec, so teams can bring their own hostnames, ports, and TLS
+// certificates, selected by namespace and name. The gateway field is the
+// parent Gateway the listeners attach to, which accepts them only when its
+// allowedListeners setting selects the ListenerSet's namespace. The listeners
+// field defines the extra ports, protocols, hostnames, and TLS settings, and
+// listenerStatus and conditions report whether the Gateway accepted and
+// programmed them.
+private k8s.listenerSet @defaults("namespace name") @context("k8s.context") {
+  // Mondoo ID for the Kubernetes object
+  id string
+  // Kubernetes object UID
+  uid string
+  // Kubernetes resource version
+  resourceVersion string
+  // Kubernetes labels
+  labels() map[string]string
+  // Kubernetes annotations
+  annotations() map[string]string
+  // Owner references describing the controllers and parent objects that own this object
+  ownerReferences() []k8s.ownerReference
+  // Server-side apply records describing which field managers own which fields
+  managedFields() []k8s.managedField
+  // Kubernetes object name
+  name string
+  // Kubernetes object namespace
+  namespace string
+  // Kubernetes object type
+  kind string
+  // Kubernetes object creation timestamp
+  created time
+  // Full resource manifest
+  manifest() dict
+  // Gateway the listeners attach to
+  //
+  // Null when the parent is not a Gateway or the Gateway is not visible to
+  // the scan, such as a Gateway in another namespace on a namespace asset.
+  gateway() k8s.gateway
+  // Listeners the ListenerSet adds to its Gateway
+  //
+  // Each entry has keys name, hostname, port, protocol (HTTP, HTTPS, TLS,
+  // TCP, or UDP), tls (the certificate references and TLS mode),
+  // allowedRoutes (which route kinds and namespaces may attach), and filters.
+  listeners []dict
+  // Per-listener status reported by the controller
+  //
+  // Each entry has keys name (the listener the status corresponds to),
+  // supportedKinds (route kinds the listener accepts), attachedRoutes (the
+  // number of routes bound to the listener), and conditions.
+  listenerStatus []dict
+  // Status conditions (Accepted, Programmed)
+  //
+  // Each entry has keys type, status (True, False, or Unknown), reason,
+  // message, observedGeneration, and lastTransitionTime. Accepted is False
+  // with reason NotAllowed when the Gateway does not allow this ListenerSet.
+  conditions []dict
 }
 
 // Kubernetes Gateway API HTTPRoute

@@ -79,6 +79,7 @@ const (
 	ResourceK8sApp                                       string = "k8s.app"
 	ResourceK8sGatewayclass                              string = "k8s.gatewayclass"
 	ResourceK8sGateway                                   string = "k8s.gateway"
+	ResourceK8sListenerSet                               string = "k8s.listenerSet"
 	ResourceK8sHttproute                                 string = "k8s.httproute"
 	ResourceK8sGrpcroute                                 string = "k8s.grpcroute"
 	ResourceK8sTlsroute                                  string = "k8s.tlsroute"
@@ -360,6 +361,10 @@ func init() {
 		"k8s.gateway": {
 			Init:   initK8sGateway,
 			Create: createK8sGateway,
+		},
+		"k8s.listenerSet": {
+			Init:   initK8sListenerSet,
+			Create: createK8sListenerSet,
 		},
 		"k8s.httproute": {
 			Init:   initK8sHttproute,
@@ -668,6 +673,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.referenceGrants": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetReferenceGrants()).ToDataRes(types.Array(types.Resource("k8s.referencegrant")))
+	},
+	"k8s.listenerSets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8s).GetListenerSets()).ToDataRes(types.Array(types.Resource("k8s.listenerSet")))
 	},
 	"k8s.mutatingWebhookConfigurations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetMutatingWebhookConfigurations()).ToDataRes(types.Array(types.Resource("k8s.admission.mutatingwebhookconfiguration")))
@@ -5388,6 +5396,57 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.gateway.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sGateway).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
+	"k8s.listenerSet.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetId()).ToDataRes(types.String)
+	},
+	"k8s.listenerSet.uid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetUid()).ToDataRes(types.String)
+	},
+	"k8s.listenerSet.resourceVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetResourceVersion()).ToDataRes(types.String)
+	},
+	"k8s.listenerSet.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.listenerSet.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.listenerSet.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
+	},
+	"k8s.listenerSet.managedFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
+	},
+	"k8s.listenerSet.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetName()).ToDataRes(types.String)
+	},
+	"k8s.listenerSet.namespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetNamespace()).ToDataRes(types.String)
+	},
+	"k8s.listenerSet.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetKind()).ToDataRes(types.String)
+	},
+	"k8s.listenerSet.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetCreated()).ToDataRes(types.Time)
+	},
+	"k8s.listenerSet.manifest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetManifest()).ToDataRes(types.Dict)
+	},
+	"k8s.listenerSet.gateway": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetGateway()).ToDataRes(types.Resource("k8s.gateway"))
+	},
+	"k8s.listenerSet.listeners": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetListeners()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.listenerSet.listenerStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetListenerStatus()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.listenerSet.conditions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetConditions()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.listenerSet.context": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sListenerSet).GetContext()).ToDataRes(types.Resource("k8s.context"))
+	},
 	"k8s.httproute.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sHttproute).GetId()).ToDataRes(types.String)
 	},
@@ -6967,6 +7026,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.referenceGrants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8s).ReferenceGrants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8s).ListenerSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.mutatingWebhookConfigurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13509,6 +13572,78 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sGateway).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
 		return
 	},
+	"k8s.listenerSet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.listenerSet.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.uid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).Uid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.resourceVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).ResourceVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.ownerReferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).ManagedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.namespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).Namespace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.manifest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).Manifest, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.gateway": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).Gateway, ok = plugin.RawToTValue[*mqlK8sGateway](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.listeners": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).Listeners, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.listenerStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).ListenerStatus, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.conditions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).Conditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.listenerSet.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sListenerSet).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
+		return
+	},
 	"k8s.httproute.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sHttproute).__id, ok = v.Value.(string)
 		return
@@ -15517,6 +15652,7 @@ type mqlK8s struct {
 	TcpRoutes                         plugin.TValue[[]any]
 	UdpRoutes                         plugin.TValue[[]any]
 	ReferenceGrants                   plugin.TValue[[]any]
+	ListenerSets                      plugin.TValue[[]any]
 	MutatingWebhookConfigurations     plugin.TValue[[]any]
 	ValidatingAdmissionPolicies       plugin.TValue[[]any]
 	ValidatingAdmissionPolicyBindings plugin.TValue[[]any]
@@ -16305,6 +16441,22 @@ func (c *mqlK8s) GetReferenceGrants() *plugin.TValue[[]any] {
 		}
 
 		return c.referenceGrants()
+	})
+}
+
+func (c *mqlK8s) GetListenerSets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ListenerSets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s", c.__id, "listenerSets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.listenerSets()
 	})
 }
 
@@ -31405,6 +31557,189 @@ func (c *mqlK8sGateway) GetContext() *plugin.TValue[*mqlK8sContext] {
 	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
 		if c.MqlRuntime.HasRecording {
 			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.gateway", c.__id, "context")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sContext), nil
+			}
+		}
+
+		return c.context()
+	})
+}
+
+// mqlK8sListenerSet for the k8s.listenerSet resource
+type mqlK8sListenerSet struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlK8sListenerSetInternal
+	Id              plugin.TValue[string]
+	Uid             plugin.TValue[string]
+	ResourceVersion plugin.TValue[string]
+	Labels          plugin.TValue[map[string]any]
+	Annotations     plugin.TValue[map[string]any]
+	OwnerReferences plugin.TValue[[]any]
+	ManagedFields   plugin.TValue[[]any]
+	Name            plugin.TValue[string]
+	Namespace       plugin.TValue[string]
+	Kind            plugin.TValue[string]
+	Created         plugin.TValue[*time.Time]
+	Manifest        plugin.TValue[any]
+	Gateway         plugin.TValue[*mqlK8sGateway]
+	Listeners       plugin.TValue[[]any]
+	ListenerStatus  plugin.TValue[[]any]
+	Conditions      plugin.TValue[[]any]
+	Context         plugin.TValue[*mqlK8sContext]
+}
+
+// createK8sListenerSet creates a new instance of this resource
+func createK8sListenerSet(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sListenerSet{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.listenerSet", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sListenerSet) MqlName() string {
+	return "k8s.listenerSet"
+}
+
+func (c *mqlK8sListenerSet) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sListenerSet) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlK8sListenerSet) GetUid() *plugin.TValue[string] {
+	return &c.Uid
+}
+
+func (c *mqlK8sListenerSet) GetResourceVersion() *plugin.TValue[string] {
+	return &c.ResourceVersion
+}
+
+func (c *mqlK8sListenerSet) GetLabels() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Labels, func() (map[string]any, error) {
+		return c.labels()
+	})
+}
+
+func (c *mqlK8sListenerSet) GetAnnotations() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Annotations, func() (map[string]any, error) {
+		return c.annotations()
+	})
+}
+
+func (c *mqlK8sListenerSet) GetOwnerReferences() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OwnerReferences, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.listenerSet", c.__id, "ownerReferences")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ownerReferences()
+	})
+}
+
+func (c *mqlK8sListenerSet) GetManagedFields() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedFields, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.listenerSet", c.__id, "managedFields")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedFields()
+	})
+}
+
+func (c *mqlK8sListenerSet) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sListenerSet) GetNamespace() *plugin.TValue[string] {
+	return &c.Namespace
+}
+
+func (c *mqlK8sListenerSet) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlK8sListenerSet) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlK8sListenerSet) GetManifest() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.Manifest, func() (any, error) {
+		return c.manifest()
+	})
+}
+
+func (c *mqlK8sListenerSet) GetGateway() *plugin.TValue[*mqlK8sGateway] {
+	return plugin.GetOrCompute[*mqlK8sGateway](&c.Gateway, func() (*mqlK8sGateway, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.listenerSet", c.__id, "gateway")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sGateway), nil
+			}
+		}
+
+		return c.gateway()
+	})
+}
+
+func (c *mqlK8sListenerSet) GetListeners() *plugin.TValue[[]any] {
+	return &c.Listeners
+}
+
+func (c *mqlK8sListenerSet) GetListenerStatus() *plugin.TValue[[]any] {
+	return &c.ListenerStatus
+}
+
+func (c *mqlK8sListenerSet) GetConditions() *plugin.TValue[[]any] {
+	return &c.Conditions
+}
+
+func (c *mqlK8sListenerSet) GetContext() *plugin.TValue[*mqlK8sContext] {
+	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.listenerSet", c.__id, "context")
 			if err != nil {
 				return nil, err
 			}

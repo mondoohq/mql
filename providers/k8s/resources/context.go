@@ -208,6 +208,11 @@ func (x *mqlK8sJob) context() (*mqlK8sContext, error) {
 	return nil, nil
 }
 
+func (x *mqlK8sListenerSet) context() (*mqlK8sContext, error) {
+	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 func (x *mqlK8sLease) context() (*mqlK8sContext, error) {
 	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
