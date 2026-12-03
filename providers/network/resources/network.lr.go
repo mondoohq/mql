@@ -413,6 +413,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"tls.negotiatedGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTls).GetNegotiatedGroup()).ToDataRes(types.String)
 	},
+	"tls.supportedGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTls).GetSupportedGroups()).ToDataRes(types.Array(types.String))
+	},
 	"tls.negotiatedVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTls).GetNegotiatedVersion()).ToDataRes(types.String)
 	},
@@ -1290,6 +1293,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"tls.negotiatedGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTls).NegotiatedGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"tls.supportedGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTls).SupportedGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"tls.negotiatedVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2952,6 +2959,7 @@ type mqlTls struct {
 	CipherSuites             plugin.TValue[[]any]
 	Extensions               plugin.TValue[[]any]
 	NegotiatedGroup          plugin.TValue[string]
+	SupportedGroups          plugin.TValue[[]any]
 	NegotiatedVersion        plugin.TValue[string]
 	NegotiatedCipher         plugin.TValue[string]
 	Certificates             plugin.TValue[[]any]
@@ -3087,6 +3095,17 @@ func (c *mqlTls) GetNegotiatedGroup() *plugin.TValue[string] {
 		}
 
 		return c.negotiatedGroup(vargSocket.Data, vargDomainName.Data)
+	})
+}
+
+func (c *mqlTls) GetSupportedGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SupportedGroups, func() ([]any, error) {
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.supportedGroups(vargParams.Data)
 	})
 }
 
