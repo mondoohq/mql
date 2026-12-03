@@ -24608,7 +24608,8 @@ claude.desktop @defaults("configPath") @maturity("preview") {
   //
   // Skills the user added in their Claude settings. The app keeps a copy of
   // each under local-agent-mode-sessions/skills-plugin in its configuration
-  // directory. Skills in the Claude Code skills directory are not included.
+  // directory, one per session; each skill is listed once, from the newest
+  // session. Skills in the Claude Code skills directory are not included.
   skills() []claude.code.skill
 }
 

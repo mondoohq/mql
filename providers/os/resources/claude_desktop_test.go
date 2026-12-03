@@ -6,6 +6,7 @@ package resources
 import (
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
@@ -115,25 +116,35 @@ func TestReadClaudeDesktopExtensionsMissingAndMalformed(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// Measured: the skills-plugin/<id>/<id>/skills/<name>/SKILL.md layout and the
-// manifest.json beside it were observed on a macOS host. SKILL.md content is synthetic.
+// Measured: the skills-plugin/<id>/<id>/skills/<name>/SKILL.md layout, the
+// manifest.json beside it, and one account holding several session copies of
+// the same skills were observed on macOS hosts. SKILL.md content is synthetic.
 func TestClaudeDesktopSkills(t *testing.T) {
 	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
 	cfg := "/Users/a/Library/Application Support/Claude"
-	base := filepath.Join(cfg, "local-agent-mode-sessions", "skills-plugin", "org", "acct")
-	require.NoError(t, afs.WriteFile(filepath.Join(base, "manifest.json"), []byte(`{}`), 0o644))
-	require.NoError(t, afs.WriteFile(filepath.Join(base, "skills", "daily-qa", "SKILL.md"),
-		[]byte("---\nname: daily-qa\ndescription: run QA\n---\nbody\n"), 0o644))
+	plugin := filepath.Join(cfg, "local-agent-mode-sessions", "skills-plugin", "acct")
+	old, current := filepath.Join(plugin, "session-old"), filepath.Join(plugin, "session-new")
+	write := func(path, content string) {
+		require.NoError(t, afs.WriteFile(path, []byte(content), 0o644))
+	}
+	write(filepath.Join(old, "skills", "pdf", "SKILL.md"), "---\nname: pdf\ndescription: old\n---\n")
+	write(filepath.Join(current, "skills", "pdf", "SKILL.md"), "---\nname: pdf\ndescription: new\n---\n")
+	write(filepath.Join(current, "skills", "daily-qa", "SKILL.md"), "---\nname: daily-qa\ndescription: run QA\n---\n")
+	write(filepath.Join(old, "manifest.json"), "{}")
+	write(filepath.Join(current, "manifest.json"), "{}")
+	now := time.Now()
+	require.NoError(t, afs.Chtimes(filepath.Join(old, "manifest.json"), now, now.Add(-time.Hour)))
+	require.NoError(t, afs.Chtimes(filepath.Join(current, "manifest.json"), now, now))
 	// A skill directory without SKILL.md is skipped.
-	require.NoError(t, afs.MkdirAll(filepath.Join(base, "skills", "empty"), 0o755))
+	require.NoError(t, afs.MkdirAll(filepath.Join(current, "skills", "empty"), 0o755))
 
-	dirs := claudeDesktopSkillsDirs(afs, cfg)
-	assert.Equal(t, []string{filepath.Join(base, "skills")}, dirs)
+	skills := claudeDesktopSkills(afs, cfg)
+	got := map[string]string{}
+	for _, sk := range skills {
+		got[sk.name] = sk.description
+	}
+	assert.Equal(t, map[string]string{"pdf": "new", "daily-qa": "run QA"}, got, "one pdf, from the newest session")
+	assert.Len(t, skills, 2)
 
-	skills := collectSkillFiles(afs, dirs)
-	require.Len(t, skills, 1)
-	assert.Equal(t, "daily-qa", skills[0].name)
-	assert.Equal(t, "run QA", skills[0].description)
-
-	assert.Empty(t, claudeDesktopSkillsDirs(afs, "/nowhere"))
+	assert.Empty(t, claudeDesktopSkills(afs, "/nowhere"))
 }

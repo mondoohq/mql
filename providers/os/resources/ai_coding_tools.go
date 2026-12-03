@@ -326,8 +326,11 @@ func collectSkillFiles(afs *afero.Afero, skillsDirs []string) []skillInfo {
 // MQL resources of resourceType, keyed by source path so same-named skills from
 // different users are all reported.
 func readSkillsFromDirs(runtime *plugin.Runtime, skillsDirs []string, resourceType string) ([]any, error) {
-	skills := collectSkillFiles(connectionAfs(runtime), skillsDirs)
+	return newSkillResources(runtime, collectSkillFiles(connectionAfs(runtime), skillsDirs), resourceType)
+}
 
+// newSkillResources creates one resourceType resource per skill.
+func newSkillResources(runtime *plugin.Runtime, skills []skillInfo, resourceType string) ([]any, error) {
 	result := make([]any, 0, len(skills))
 	for _, skill := range skills {
 		allowedToolsAny := make([]any, len(skill.allowedTools))

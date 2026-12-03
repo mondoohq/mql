@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"time"
 
 	"github.com/spf13/afero"
 
@@ -333,28 +334,53 @@ func (r *mqlClaudeDesktopMcpServer) MqlAsset() (*inventory.Asset, error) {
 }
 
 func (r *mqlClaudeDesktop) skills() ([]any, error) {
-	dirs := claudeDesktopSkillsDirs(connectionAfs(r.MqlRuntime), r.ConfigPath.Data)
-	return readSkillsFromDirs(r.MqlRuntime, dirs, "claude.code.skill")
+	skills := claudeDesktopSkills(connectionAfs(r.MqlRuntime), r.ConfigPath.Data)
+	return newSkillResources(r.MqlRuntime, skills, "claude.code.skill")
 }
 
-// claudeDesktopSkillsDirs returns the skills directories the desktop app syncs
-// from the user's Claude account:
-// local-agent-mode-sessions/skills-plugin/<id>/<id>/skills.
-func claudeDesktopSkillsDirs(afs *afero.Afero, configPath string) []string {
+// claudeDesktopSkills reads the skills the desktop app syncs from the user's
+// Claude account: local-agent-mode-sessions/skills-plugin/<id>/<id>/skills.
+// The app keeps a copy per session, so the same skill can be on disk several
+// times. Each name is reported once, from the session whose manifest.json
+// changed last.
+func claudeDesktopSkills(afs *afero.Afero, configPath string) []skillInfo {
+	type session struct {
+		skillsDir string
+		modTime   time.Time
+	}
 	root := filepath.Join(configPath, "local-agent-mode-sessions", "skills-plugin")
 	outer, err := listSubdirsAfero(afs, root)
 	if err != nil {
 		return nil
 	}
-	var dirs []string
+	var sessions []session
 	for _, o := range outer {
 		inner, err := listSubdirsAfero(afs, o.path)
 		if err != nil {
 			continue
 		}
 		for _, i := range inner {
-			dirs = append(dirs, filepath.Join(i.path, "skills"))
+			s := session{skillsDir: filepath.Join(i.path, "skills")}
+			if fi, err := afs.Stat(filepath.Join(i.path, "manifest.json")); err == nil {
+				s.modTime = fi.ModTime()
+			}
+			sessions = append(sessions, s)
 		}
 	}
-	return dirs
+	sort.SliceStable(sessions, func(a, b int) bool { return sessions[a].modTime.After(sessions[b].modTime) })
+
+	dirs := make([]string, len(sessions))
+	for i, s := range sessions {
+		dirs[i] = s.skillsDir
+	}
+	seen := map[string]struct{}{}
+	var result []skillInfo
+	for _, sk := range collectSkillFiles(afs, dirs) {
+		if _, ok := seen[sk.name]; ok {
+			continue
+		}
+		seen[sk.name] = struct{}{}
+		result = append(result, sk)
+	}
+	return result
 }
