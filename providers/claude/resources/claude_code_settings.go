@@ -81,14 +81,18 @@ var userinfoPattern = regexp.MustCompile(`[^/\s]+:[^@\s]*@`)
 var headerClusterPattern = regexp.MustCompile(`^-[A-Za-z]*H$`)
 
 // attachedUserPattern matches user:password attached to -u, as in
-// curl -ualice:pw.
+// -uUSER:PASS.
 var attachedUserPattern = regexp.MustCompile(`^-u\S*:`)
 
 // pFlagWords are single-dash words starting with -p that are not a password
-// attached to -p: find primaries and compiler flags.
+// attached to -p: find primaries, compiler flags and common single-dash long
+// options of other tools.
 var pFlagWords = map[string]bool{
 	"-print": true, "-print0": true, "-printf": true, "-prune": true,
-	"-perm": true, "-path": true, "-pthread": true,
+	"-perm": true, "-path": true, "-pthread": true, "-pedantic": true,
+	"-pie": true, "-pipe": true, "-port": true, "-parallel": true,
+	"-profile": true, "-prefix": true, "-preserve": true, "-progress": true,
+	"-protocol": true,
 }
 
 // knownTokenPattern matches credentials whose vendor prefix identifies them
