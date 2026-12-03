@@ -13077,6 +13077,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.computeService.sslPolicy.enabledFeatures": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceSslPolicy).GetEnabledFeatures()).ToDataRes(types.Array(types.String))
 	},
+	"gcp.project.computeService.sslPolicy.postQuantumKeyExchange": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectComputeServiceSslPolicy).GetPostQuantumKeyExchange()).ToDataRes(types.String)
+	},
 	"gcp.project.computeService.sslPolicy.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectComputeServiceSslPolicy).GetRegion()).ToDataRes(types.Resource("gcp.project.computeService.region"))
 	},
@@ -35971,6 +35974,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.computeService.sslPolicy.enabledFeatures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectComputeServiceSslPolicy).EnabledFeatures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.computeService.sslPolicy.postQuantumKeyExchange": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectComputeServiceSslPolicy).PostQuantumKeyExchange, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.computeService.sslPolicy.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -83733,18 +83740,19 @@ type mqlGcpProjectComputeServiceSslPolicy struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlGcpProjectComputeServiceSslPolicyInternal
-	Id              plugin.TValue[string]
-	Name            plugin.TValue[string]
-	Description     plugin.TValue[string]
-	Profile         plugin.TValue[string]
-	MinTlsVersion   plugin.TValue[string]
-	WeakTls         plugin.TValue[bool]
-	CustomFeatures  plugin.TValue[[]any]
-	EnabledFeatures plugin.TValue[[]any]
-	Region          plugin.TValue[*mqlGcpProjectComputeServiceRegion]
-	SelfLink        plugin.TValue[string]
-	Warnings        plugin.TValue[[]any]
-	CreatedAt       plugin.TValue[*time.Time]
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Description            plugin.TValue[string]
+	Profile                plugin.TValue[string]
+	MinTlsVersion          plugin.TValue[string]
+	WeakTls                plugin.TValue[bool]
+	CustomFeatures         plugin.TValue[[]any]
+	EnabledFeatures        plugin.TValue[[]any]
+	PostQuantumKeyExchange plugin.TValue[string]
+	Region                 plugin.TValue[*mqlGcpProjectComputeServiceRegion]
+	SelfLink               plugin.TValue[string]
+	Warnings               plugin.TValue[[]any]
+	CreatedAt              plugin.TValue[*time.Time]
 }
 
 // createGcpProjectComputeServiceSslPolicy creates a new instance of this resource
@@ -83816,6 +83824,10 @@ func (c *mqlGcpProjectComputeServiceSslPolicy) GetCustomFeatures() *plugin.TValu
 
 func (c *mqlGcpProjectComputeServiceSslPolicy) GetEnabledFeatures() *plugin.TValue[[]any] {
 	return &c.EnabledFeatures
+}
+
+func (c *mqlGcpProjectComputeServiceSslPolicy) GetPostQuantumKeyExchange() *plugin.TValue[string] {
+	return &c.PostQuantumKeyExchange
 }
 
 func (c *mqlGcpProjectComputeServiceSslPolicy) GetRegion() *plugin.TValue[*mqlGcpProjectComputeServiceRegion] {

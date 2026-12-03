@@ -20972,6 +20972,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.frontDoorService.profile.customDomain.tlsCertificateType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain).GetTlsCertificateType()).ToDataRes(types.String)
 	},
+	"azure.subscription.frontDoorService.profile.customDomain.tlsCipherSuiteSetType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain).GetTlsCipherSuiteSetType()).ToDataRes(types.String)
+	},
+	"azure.subscription.frontDoorService.profile.customDomain.tlsCustomizedCipherSuitesTls12": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain).GetTlsCustomizedCipherSuitesTls12()).ToDataRes(types.Array(types.String))
+	},
+	"azure.subscription.frontDoorService.profile.customDomain.tlsCustomizedCipherSuitesTls13": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain).GetTlsCustomizedCipherSuitesTls13()).ToDataRes(types.Array(types.String))
+	},
+	"azure.subscription.frontDoorService.profile.customDomain.tlsServerGroupPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain).GetTlsServerGroupPolicy()).ToDataRes(types.String)
+	},
+	"azure.subscription.frontDoorService.profile.customDomain.tlsServerGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain).GetTlsServerGroups()).ToDataRes(types.Array(types.String))
+	},
 	"azure.subscription.frontDoorService.profile.customDomain.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
 	},
@@ -52113,6 +52128,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.frontDoorService.profile.customDomain.tlsCertificateType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain).TlsCertificateType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.frontDoorService.profile.customDomain.tlsCipherSuiteSetType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain).TlsCipherSuiteSetType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.frontDoorService.profile.customDomain.tlsCustomizedCipherSuitesTls12": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain).TlsCustomizedCipherSuitesTls12, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.frontDoorService.profile.customDomain.tlsCustomizedCipherSuitesTls13": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain).TlsCustomizedCipherSuitesTls13, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.frontDoorService.profile.customDomain.tlsServerGroupPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain).TlsServerGroupPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.frontDoorService.profile.customDomain.tlsServerGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain).TlsServerGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.frontDoorService.profile.customDomain.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -122395,14 +122430,19 @@ type mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAzureSubscriptionFrontDoorServiceProfileCustomDomainInternal
-	Id                 plugin.TValue[string]
-	Name               plugin.TValue[string]
-	HostName           plugin.TValue[string]
-	ValidationState    plugin.TValue[string]
-	ProvisioningState  plugin.TValue[string]
-	TlsMinimumVersion  plugin.TValue[string]
-	TlsCertificateType plugin.TValue[string]
-	SystemMetadata     plugin.TValue[*mqlAzureSubscriptionSystemData]
+	Id                             plugin.TValue[string]
+	Name                           plugin.TValue[string]
+	HostName                       plugin.TValue[string]
+	ValidationState                plugin.TValue[string]
+	ProvisioningState              plugin.TValue[string]
+	TlsMinimumVersion              plugin.TValue[string]
+	TlsCertificateType             plugin.TValue[string]
+	TlsCipherSuiteSetType          plugin.TValue[string]
+	TlsCustomizedCipherSuitesTls12 plugin.TValue[[]any]
+	TlsCustomizedCipherSuitesTls13 plugin.TValue[[]any]
+	TlsServerGroupPolicy           plugin.TValue[string]
+	TlsServerGroups                plugin.TValue[[]any]
+	SystemMetadata                 plugin.TValue[*mqlAzureSubscriptionSystemData]
 }
 
 // createAzureSubscriptionFrontDoorServiceProfileCustomDomain creates a new instance of this resource
@@ -122468,6 +122508,26 @@ func (c *mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain) GetTlsMinimumV
 
 func (c *mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain) GetTlsCertificateType() *plugin.TValue[string] {
 	return &c.TlsCertificateType
+}
+
+func (c *mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain) GetTlsCipherSuiteSetType() *plugin.TValue[string] {
+	return &c.TlsCipherSuiteSetType
+}
+
+func (c *mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain) GetTlsCustomizedCipherSuitesTls12() *plugin.TValue[[]any] {
+	return &c.TlsCustomizedCipherSuitesTls12
+}
+
+func (c *mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain) GetTlsCustomizedCipherSuitesTls13() *plugin.TValue[[]any] {
+	return &c.TlsCustomizedCipherSuitesTls13
+}
+
+func (c *mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain) GetTlsServerGroupPolicy() *plugin.TValue[string] {
+	return &c.TlsServerGroupPolicy
+}
+
+func (c *mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain) GetTlsServerGroups() *plugin.TValue[[]any] {
+	return &c.TlsServerGroups
 }
 
 func (c *mqlAzureSubscriptionFrontDoorServiceProfileCustomDomain) GetSystemMetadata() *plugin.TValue[*mqlAzureSubscriptionSystemData] {

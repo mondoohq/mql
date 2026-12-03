@@ -3315,7 +3315,12 @@ azure.subscription.frontDoorService.profile.customDomain.name 13.3.3
 azure.subscription.frontDoorService.profile.customDomain.provisioningState 13.3.3
 azure.subscription.frontDoorService.profile.customDomain.systemMetadata 13.22.1
 azure.subscription.frontDoorService.profile.customDomain.tlsCertificateType 13.5.1
+azure.subscription.frontDoorService.profile.customDomain.tlsCipherSuiteSetType 14.18.1
+azure.subscription.frontDoorService.profile.customDomain.tlsCustomizedCipherSuitesTls12 14.18.1
+azure.subscription.frontDoorService.profile.customDomain.tlsCustomizedCipherSuitesTls13 14.18.1
 azure.subscription.frontDoorService.profile.customDomain.tlsMinimumVersion 13.5.1
+azure.subscription.frontDoorService.profile.customDomain.tlsServerGroupPolicy 14.18.1
+azure.subscription.frontDoorService.profile.customDomain.tlsServerGroups 14.18.1
 azure.subscription.frontDoorService.profile.customDomain.validationState 13.3.3
 azure.subscription.frontDoorService.profile.customDomains 13.3.3
 azure.subscription.frontDoorService.profile.endpoint 13.3.3

@@ -18534,10 +18534,26 @@ private azure.subscription.frontDoorService.profile.customDomain @defaults("id n
   validationState string
   // Provisioning state
   provisioningState string
-  // Minimum TLS version configured for HTTPS on this domain ("TLS10", "TLS12", or empty if not set)
+  // Minimum TLS version configured for HTTPS on this domain ("TLS10", "TLS12", "TLS13", or empty if not set)
   tlsMinimumVersion string
   // Certificate source ("CustomerCertificate", "ManagedCertificate", or "AzureFirstPartyManagedCertificate")
   tlsCertificateType string
+  // Cipher suite set used for HTTPS
+  //
+  // One of `TLS10_2019`, `TLS12_2022`, `TLS12_2023`, or `Customized` (the suites in tlsCustomizedCipherSuitesTls12 and tlsCustomizedCipherSuitesTls13). Empty if not set.
+  tlsCipherSuiteSetType string
+  // TLS 1.2 cipher suites used when tlsCipherSuiteSetType is Customized
+  tlsCustomizedCipherSuitesTls12 []string
+  // TLS 1.3 cipher suites used when tlsCipherSuiteSetType is Customized
+  tlsCustomizedCipherSuitesTls13 []string
+  // Key exchange group policy used for HTTPS
+  //
+  // `Standard` or `Enhanced` (service-managed sets of key exchange groups), or `Custom` (the groups in tlsServerGroups). Empty if not set.
+  tlsServerGroupPolicy string
+  // Key exchange groups used when tlsServerGroupPolicy is Custom
+  //
+  // Groups such as X25519, prime256v1, secp384r1, and secp521r1, and the hybrid post-quantum groups X25519MLKEM768, SecP256r1MLKEM768, and SecP384r1MLKEM1024.
+  tlsServerGroups []string
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
 }

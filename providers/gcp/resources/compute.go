@@ -3920,16 +3920,17 @@ func (g *mqlGcpProjectComputeService) sslPolicies() ([]any, error) {
 				}
 
 				mqlPolicy, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.sslPolicy", map[string]*llx.RawData{
-					"id":              llx.StringData(strconv.FormatUint(policy.Id, 10)),
-					"name":            llx.StringData(policy.Name),
-					"description":     llx.StringData(policy.Description),
-					"profile":         llx.StringData(policy.Profile),
-					"minTlsVersion":   llx.StringData(policy.MinTlsVersion),
-					"customFeatures":  llx.ArrayData(convert.SliceAnyToInterface(policy.CustomFeatures), types.String),
-					"enabledFeatures": llx.ArrayData(convert.SliceAnyToInterface(policy.EnabledFeatures), types.String),
-					"selfLink":        llx.StringData(policy.SelfLink),
-					"warnings":        llx.ArrayData(warnings, types.Dict),
-					"createdAt":       llx.TimeDataPtr(parseTime(policy.CreationTimestamp)),
+					"id":                     llx.StringData(strconv.FormatUint(policy.Id, 10)),
+					"name":                   llx.StringData(policy.Name),
+					"description":            llx.StringData(policy.Description),
+					"profile":                llx.StringData(policy.Profile),
+					"minTlsVersion":          llx.StringData(policy.MinTlsVersion),
+					"customFeatures":         llx.ArrayData(convert.SliceAnyToInterface(policy.CustomFeatures), types.String),
+					"enabledFeatures":        llx.ArrayData(convert.SliceAnyToInterface(policy.EnabledFeatures), types.String),
+					"postQuantumKeyExchange": llx.StringData(policy.PostQuantumKeyExchange),
+					"selfLink":               llx.StringData(policy.SelfLink),
+					"warnings":               llx.ArrayData(warnings, types.Dict),
+					"createdAt":              llx.TimeDataPtr(parseTime(policy.CreationTimestamp)),
 				})
 				if err != nil {
 					return err
