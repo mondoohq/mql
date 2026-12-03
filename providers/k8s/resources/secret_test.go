@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	corev1 "k8s.io/api/core/v1"
 )
 
 func TestSecretManifestRedaction(t *testing.T) {
@@ -58,4 +59,28 @@ func TestRedactLastAppliedSecret(t *testing.T) {
 	assert.Equal(t, "<redacted>", redactLastAppliedSecret("null"))
 	assert.Equal(t, `{"kind":"Secret"}`, redactLastAppliedSecret(`{"kind":"Secret"}`))
 	assert.Equal(t, `{"data":{"a":"<redacted>","b":"<redacted>"}}`, redactLastAppliedSecret(`{"data":{"a":"eA==","b":"eQ=="}}`))
+}
+
+func TestK8sSecretImmutable(t *testing.T) {
+	cases := []struct {
+		name      string
+		immutable *bool
+		want      bool
+	}{
+		// Measured: minikube, Kubernetes v1.37.0, 2026-12-03 (immutable: true).
+		{"set true", boolPtr(true), true},
+		// Measured: minikube, Kubernetes v1.37.0, 2026-12-03 (immutable: false).
+		{"set false", boolPtr(false), false},
+		// Measured: minikube, Kubernetes v1.37.0, 2026-12-03 (field absent).
+		{"unset", nil, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &mqlK8sSecret{}
+			r.obj = &corev1.Secret{Immutable: tc.immutable}
+			got, err := r.immutable()
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
 }
