@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	together "github.com/togethercomputer/together-go"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/together/connection"
@@ -164,6 +166,95 @@ func TestIsAccessDenied(t *testing.T) {
 			assert.Equal(t, tt.want, isAccessDenied(tt.err))
 		})
 	}
+}
+
+// apiError builds the error the SDK returns for a request the API answered
+// with status and the given response headers.
+func apiError(status int, header http.Header) *together.Error {
+	req, _ := http.NewRequest(http.MethodGet, "https://api.together.xyz/v1/files", nil)
+	if header == nil {
+		header = http.Header{}
+	}
+	return &together.Error{
+		StatusCode: status,
+		Request:    req,
+		Response:   &http.Response{StatusCode: status, Header: header},
+	}
+}
+
+func TestRefusedList(t *testing.T) {
+	// Synthetic: refusals shaped like the SDK's API error; no live account
+	// refused a list call for this change.
+	forbidden := apiError(403, nil)
+	unauthenticated := apiError(401, nil)
+	serverErr := apiError(500, nil)
+	transport := errors.New("dial tcp: connection refused")
+
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+
+	t.Run("structured errors off keeps the v13 empty list", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+		for _, err := range []error{forbidden, unauthenticated} {
+			res, got := refusedList(err)
+			require.NoError(t, got)
+			assert.NotNil(t, res)
+			assert.Empty(t, res)
+		}
+		_, got := refusedList(serverErr)
+		assert.Same(t, serverErr, got)
+		_, got = refusedList(transport)
+		assert.Same(t, transport, got)
+	})
+
+	t.Run("structured errors on classifies the refusal", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		res, got := refusedList(forbidden)
+		assert.Nil(t, res)
+		assert.True(t, errors.Is(got, llx.ErrForbidden), "want Forbidden, got %v", got)
+
+		_, got = refusedList(unauthenticated)
+		assert.True(t, errors.Is(got, llx.ErrUnauthenticated), "want Unauthenticated, got %v", got)
+
+		_, got = refusedList(serverErr)
+		assert.Same(t, serverErr, got)
+		_, got = refusedList(transport)
+		assert.Same(t, transport, got)
+	})
+}
+
+func TestClassifyRefusal(t *testing.T) {
+	// Synthetic: status codes the API documents for refusals.
+	assert.True(t, errors.Is(classifyRefusal(apiError(401, nil)), llx.ErrUnauthenticated))
+	assert.True(t, errors.Is(classifyRefusal(apiError(403, nil)), llx.ErrForbidden))
+	assert.False(t, errors.Is(classifyRefusal(apiError(403, nil)), llx.ErrUnauthenticated))
+
+	limited := classifyRefusal(apiError(429, http.Header{"Retry-After": []string{"30"}}))
+	require.True(t, errors.Is(limited, llx.ErrTooManyRequests), "want TooManyRequests, got %v", limited)
+	var lerr *llx.Error
+	require.True(t, errors.As(limited, &lerr))
+	assert.Equal(t, 30*time.Second, lerr.RetryAfter)
+
+	notFound := apiError(404, nil)
+	assert.Same(t, notFound, classifyRefusal(notFound))
+	transport := errors.New("connection refused")
+	assert.Same(t, transport, classifyRefusal(transport))
+}
+
+func TestRetryAfter(t *testing.T) {
+	// Synthetic: both Retry-After forms RFC 9110 allows, and malformed values.
+	hdr := func(v string) *http.Response {
+		return &http.Response{Header: http.Header{"Retry-After": []string{v}}}
+	}
+	assert.Equal(t, 12*time.Second, retryAfter(hdr("12")))
+	assert.Equal(t, time.Duration(0), retryAfter(hdr("0")))
+	assert.Equal(t, time.Duration(0), retryAfter(hdr("-5")))
+	assert.Equal(t, time.Duration(0), retryAfter(hdr("soon")))
+	assert.Equal(t, time.Duration(0), retryAfter(hdr(time.Now().Add(-time.Hour).UTC().Format(http.TimeFormat))))
+	future := retryAfter(hdr(time.Now().Add(2 * time.Minute).UTC().Format(http.TimeFormat)))
+	assert.Greater(t, future, time.Minute)
+	assert.LessOrEqual(t, future, 2*time.Minute)
+	assert.Equal(t, time.Duration(0), retryAfter(&http.Response{Header: http.Header{}}))
+	assert.Equal(t, time.Duration(0), retryAfter(nil))
 }
 
 func TestParseContextLength(t *testing.T) {
