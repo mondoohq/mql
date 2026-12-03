@@ -138,6 +138,11 @@ func (x *mqlK8sCustomresource) context() (*mqlK8sContext, error) {
 	return nil, nil
 }
 
+func (x *mqlK8sCustomresourcedefinition) context() (*mqlK8sContext, error) {
+	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 func (x *mqlK8sDaemonset) context() (*mqlK8sContext, error) {
 	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil

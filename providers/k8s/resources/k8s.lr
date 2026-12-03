@@ -83,6 +83,8 @@ k8s @root {
   networkPolicyCoverages() []k8s.networkPolicyCoverage
   // Kubernetes custom resources
   customresources() []k8s.customresource
+  // Kubernetes CustomResourceDefinitions
+  customResourceDefinitions() []k8s.customresourcedefinition
   // Kubernetes admission webhook configurations
   validatingWebhookConfigurations() []k8s.admission.validatingwebhookconfiguration
   // Kubernetes applications
@@ -3446,6 +3448,102 @@ private k8s.customresource @defaults("name namespace created") @context("k8s.con
   created time
   // Full resource manifest
   manifest() dict
+}
+
+// Kubernetes CustomResourceDefinition
+//
+// Definition that adds a custom kind to the Kubernetes API, selected by name
+// (`<plural>.<group>`, for example `certificates.cert-manager.io`). The group,
+// names, and scope fields say what kind it serves and whether its objects are
+// namespaced, versions lists each served version with its storage and
+// deprecation state, and the conversion fields report how the API server
+// converts objects between versions, including the webhook service it calls
+// for the Webhook strategy. The instances field returns the objects of the
+// defined kind, for example
+// `k8s.customResourceDefinitions.where(conversionStrategy == "Webhook") { name conversionWebhookService.name }`.
+private k8s.customresourcedefinition @defaults("name group scope") @context("k8s.context") {
+  // Mondoo ID for the Kubernetes object
+  id string
+  // Kubernetes object UID
+  uid string
+  // Kubernetes resource version
+  resourceVersion string
+  // Kubernetes labels
+  labels() map[string]string
+  // Kubernetes annotations
+  annotations() map[string]string
+  // Owner references describing the controllers and parent objects that own this object
+  ownerReferences() []k8s.ownerReference
+  // Server-side apply records describing which field managers own which fields
+  managedFields() []k8s.managedField
+  // Kubernetes object name
+  name string
+  // Kubernetes object type
+  kind string
+  // Kubernetes object creation timestamp
+  created time
+  // Full resource manifest
+  manifest() dict
+  // API group the defined kind is served under, for example cert-manager.io
+  group string
+  // Names of the defined kind
+  //
+  // Keys: kind (the kind objects declare, for example Certificate), listKind,
+  // plural (the resource name in URLs), singular, shortNames, and categories
+  // (groups such as `all` that kubectl get expands).
+  names dict
+  // Whether objects of the defined kind are Namespaced or Cluster scoped
+  scope string
+  // Versions the definition declares, in the order declared
+  versions() []k8s.customresourcedefinition.version
+  // Versions that have ever been persisted to storage, as reported in status
+  //
+  // A version listed here can still exist in etcd even when no longer served,
+  // which matters before removing it from versions.
+  storedVersions []string
+  // Strategy used to convert objects between versions (None or Webhook)
+  conversionStrategy string
+  // Service the API server calls to convert objects, for the Webhook strategy
+  //
+  // Null when the strategy is None, when the webhook is configured by url, or
+  // when the service does not exist.
+  conversionWebhookService() k8s.service
+  // URL the API server calls to convert objects, when the webhook is configured by url instead of service (empty otherwise)
+  conversionWebhookUrl string
+  // Path on the conversion webhook service the API server calls (empty when unset or when the webhook does not use a service)
+  conversionWebhookServicePath string
+  // Port on the conversion webhook service the API server calls (443 when the service sets none, 0 when the webhook does not use a service)
+  conversionWebhookServicePort int
+  // ConversionReview versions the conversion webhook accepts, in order of preference
+  conversionReviewVersions []string
+  // Whether the API server keeps fields not declared in the schema instead of pruning them
+  preserveUnknownFields bool
+  // Status conditions (Established, NamesAccepted, NonStructuralSchema, Terminating, KubernetesAPIApprovalPolicyConformant)
+  conditions []dict
+  // Objects of the defined kind
+  instances() []k8s.customresource
+}
+
+// Version of a Kubernetes CustomResourceDefinition
+private k8s.customresourcedefinition.version @defaults("name served storage deprecated") {
+  // Version name, for example v1 or v1beta1
+  name string
+  // Whether the API server serves this version
+  served bool
+  // Whether objects are persisted in this version (exactly one version is the storage version)
+  storage bool
+  // Whether the version is marked deprecated
+  deprecated bool
+  // Warning the API server returns to clients that use this version (empty for the default warning or when not deprecated)
+  deprecationWarning string
+  // OpenAPI v3 schema that validates objects of this version; null when the version declares none
+  schema dict
+  // Subresources the version enables (status, scale); null when none
+  subresources dict
+  // Extra columns kubectl get prints for this version
+  additionalPrinterColumns []dict
+  // Field paths usable as field selectors for this version
+  selectableFields []string
 }
 
 // Kubernetes PersistentVolume

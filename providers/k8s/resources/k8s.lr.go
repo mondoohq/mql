@@ -59,6 +59,8 @@ const (
 	ResourceK8sEgressNat                                 string = "k8s.egressNat"
 	ResourceK8sNetworkPolicyCoverage                     string = "k8s.networkPolicyCoverage"
 	ResourceK8sCustomresource                            string = "k8s.customresource"
+	ResourceK8sCustomresourcedefinition                  string = "k8s.customresourcedefinition"
+	ResourceK8sCustomresourcedefinitionVersion           string = "k8s.customresourcedefinition.version"
 	ResourceK8sPersistentvolume                          string = "k8s.persistentvolume"
 	ResourceK8sRuntimeclass                              string = "k8s.runtimeclass"
 	ResourceK8sVolume                                    string = "k8s.volume"
@@ -275,6 +277,14 @@ func init() {
 		"k8s.customresource": {
 			// to override args, implement: initK8sCustomresource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createK8sCustomresource,
+		},
+		"k8s.customresourcedefinition": {
+			Init:   initK8sCustomresourcedefinition,
+			Create: createK8sCustomresourcedefinition,
+		},
+		"k8s.customresourcedefinition.version": {
+			// to override args, implement: initK8sCustomresourcedefinitionVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createK8sCustomresourcedefinitionVersion,
 		},
 		"k8s.persistentvolume": {
 			Init:   initK8sPersistentvolume,
@@ -583,6 +593,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.customresources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetCustomresources()).ToDataRes(types.Array(types.Resource("k8s.customresource")))
+	},
+	"k8s.customResourceDefinitions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8s).GetCustomResourceDefinitions()).ToDataRes(types.Array(types.Resource("k8s.customresourcedefinition")))
 	},
 	"k8s.validatingWebhookConfigurations": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetValidatingWebhookConfigurations()).ToDataRes(types.Array(types.Resource("k8s.admission.validatingwebhookconfiguration")))
@@ -3926,6 +3939,111 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.customresource.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCustomresource).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
+	"k8s.customresourcedefinition.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetId()).ToDataRes(types.String)
+	},
+	"k8s.customresourcedefinition.uid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetUid()).ToDataRes(types.String)
+	},
+	"k8s.customresourcedefinition.resourceVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetResourceVersion()).ToDataRes(types.String)
+	},
+	"k8s.customresourcedefinition.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.customresourcedefinition.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.customresourcedefinition.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
+	},
+	"k8s.customresourcedefinition.managedFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
+	},
+	"k8s.customresourcedefinition.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetName()).ToDataRes(types.String)
+	},
+	"k8s.customresourcedefinition.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetKind()).ToDataRes(types.String)
+	},
+	"k8s.customresourcedefinition.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetCreated()).ToDataRes(types.Time)
+	},
+	"k8s.customresourcedefinition.manifest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetManifest()).ToDataRes(types.Dict)
+	},
+	"k8s.customresourcedefinition.group": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetGroup()).ToDataRes(types.String)
+	},
+	"k8s.customresourcedefinition.names": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetNames()).ToDataRes(types.Dict)
+	},
+	"k8s.customresourcedefinition.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetScope()).ToDataRes(types.String)
+	},
+	"k8s.customresourcedefinition.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetVersions()).ToDataRes(types.Array(types.Resource("k8s.customresourcedefinition.version")))
+	},
+	"k8s.customresourcedefinition.storedVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetStoredVersions()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.customresourcedefinition.conversionStrategy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetConversionStrategy()).ToDataRes(types.String)
+	},
+	"k8s.customresourcedefinition.conversionWebhookService": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetConversionWebhookService()).ToDataRes(types.Resource("k8s.service"))
+	},
+	"k8s.customresourcedefinition.conversionWebhookUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetConversionWebhookUrl()).ToDataRes(types.String)
+	},
+	"k8s.customresourcedefinition.conversionWebhookServicePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetConversionWebhookServicePath()).ToDataRes(types.String)
+	},
+	"k8s.customresourcedefinition.conversionWebhookServicePort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetConversionWebhookServicePort()).ToDataRes(types.Int)
+	},
+	"k8s.customresourcedefinition.conversionReviewVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetConversionReviewVersions()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.customresourcedefinition.preserveUnknownFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetPreserveUnknownFields()).ToDataRes(types.Bool)
+	},
+	"k8s.customresourcedefinition.conditions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetConditions()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.customresourcedefinition.instances": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetInstances()).ToDataRes(types.Array(types.Resource("k8s.customresource")))
+	},
+	"k8s.customresourcedefinition.context": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinition).GetContext()).ToDataRes(types.Resource("k8s.context"))
+	},
+	"k8s.customresourcedefinition.version.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinitionVersion).GetName()).ToDataRes(types.String)
+	},
+	"k8s.customresourcedefinition.version.served": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinitionVersion).GetServed()).ToDataRes(types.Bool)
+	},
+	"k8s.customresourcedefinition.version.storage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinitionVersion).GetStorage()).ToDataRes(types.Bool)
+	},
+	"k8s.customresourcedefinition.version.deprecated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinitionVersion).GetDeprecated()).ToDataRes(types.Bool)
+	},
+	"k8s.customresourcedefinition.version.deprecationWarning": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinitionVersion).GetDeprecationWarning()).ToDataRes(types.String)
+	},
+	"k8s.customresourcedefinition.version.schema": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinitionVersion).GetSchema()).ToDataRes(types.Dict)
+	},
+	"k8s.customresourcedefinition.version.subresources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinitionVersion).GetSubresources()).ToDataRes(types.Dict)
+	},
+	"k8s.customresourcedefinition.version.additionalPrinterColumns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinitionVersion).GetAdditionalPrinterColumns()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.customresourcedefinition.version.selectableFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCustomresourcedefinitionVersion).GetSelectableFields()).ToDataRes(types.Array(types.String))
+	},
 	"k8s.persistentvolume.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPersistentvolume).GetId()).ToDataRes(types.String)
 	},
@@ -5923,6 +6041,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.customresources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8s).Customresources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.customResourceDefinitions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8s).CustomResourceDefinitions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.validatingWebhookConfigurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10549,6 +10671,154 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sCustomresource).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
 		return
 	},
+	"k8s.customresourcedefinition.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.customresourcedefinition.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.uid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).Uid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.resourceVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).ResourceVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.ownerReferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).ManagedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.manifest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).Manifest, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.group": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).Group, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.names": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).Names, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.storedVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).StoredVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.conversionStrategy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).ConversionStrategy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.conversionWebhookService": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).ConversionWebhookService, ok = plugin.RawToTValue[*mqlK8sService](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.conversionWebhookUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).ConversionWebhookUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.conversionWebhookServicePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).ConversionWebhookServicePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.conversionWebhookServicePort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).ConversionWebhookServicePort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.conversionReviewVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).ConversionReviewVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.preserveUnknownFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).PreserveUnknownFields, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.conditions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).Conditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.instances": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinition).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.version.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinitionVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.customresourcedefinition.version.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinitionVersion).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.version.served": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinitionVersion).Served, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.version.storage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinitionVersion).Storage, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.version.deprecated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinitionVersion).Deprecated, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.version.deprecationWarning": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinitionVersion).DeprecationWarning, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.version.schema": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinitionVersion).Schema, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.version.subresources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinitionVersion).Subresources, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.version.additionalPrinterColumns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinitionVersion).AdditionalPrinterColumns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.customresourcedefinition.version.selectableFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCustomresourcedefinitionVersion).SelectableFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.persistentvolume.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sPersistentvolume).__id, ok = v.Value.(string)
 		return
@@ -13261,6 +13531,7 @@ type mqlK8s struct {
 	EgressNats                        plugin.TValue[[]any]
 	NetworkPolicyCoverages            plugin.TValue[[]any]
 	Customresources                   plugin.TValue[[]any]
+	CustomResourceDefinitions         plugin.TValue[[]any]
 	ValidatingWebhookConfigurations   plugin.TValue[[]any]
 	Apps                              plugin.TValue[[]any]
 	PersistentVolumes                 plugin.TValue[[]any]
@@ -13745,6 +14016,22 @@ func (c *mqlK8s) GetCustomresources() *plugin.TValue[[]any] {
 		}
 
 		return c.customresources()
+	})
+}
+
+func (c *mqlK8s) GetCustomResourceDefinitions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CustomResourceDefinitions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s", c.__id, "customResourceDefinitions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.customResourceDefinitions()
 	})
 }
 
@@ -24500,6 +24787,342 @@ func (c *mqlK8sCustomresource) GetContext() *plugin.TValue[*mqlK8sContext] {
 
 		return c.context()
 	})
+}
+
+// mqlK8sCustomresourcedefinition for the k8s.customresourcedefinition resource
+type mqlK8sCustomresourcedefinition struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlK8sCustomresourcedefinitionInternal
+	Id                           plugin.TValue[string]
+	Uid                          plugin.TValue[string]
+	ResourceVersion              plugin.TValue[string]
+	Labels                       plugin.TValue[map[string]any]
+	Annotations                  plugin.TValue[map[string]any]
+	OwnerReferences              plugin.TValue[[]any]
+	ManagedFields                plugin.TValue[[]any]
+	Name                         plugin.TValue[string]
+	Kind                         plugin.TValue[string]
+	Created                      plugin.TValue[*time.Time]
+	Manifest                     plugin.TValue[any]
+	Group                        plugin.TValue[string]
+	Names                        plugin.TValue[any]
+	Scope                        plugin.TValue[string]
+	Versions                     plugin.TValue[[]any]
+	StoredVersions               plugin.TValue[[]any]
+	ConversionStrategy           plugin.TValue[string]
+	ConversionWebhookService     plugin.TValue[*mqlK8sService]
+	ConversionWebhookUrl         plugin.TValue[string]
+	ConversionWebhookServicePath plugin.TValue[string]
+	ConversionWebhookServicePort plugin.TValue[int64]
+	ConversionReviewVersions     plugin.TValue[[]any]
+	PreserveUnknownFields        plugin.TValue[bool]
+	Conditions                   plugin.TValue[[]any]
+	Instances                    plugin.TValue[[]any]
+	Context                      plugin.TValue[*mqlK8sContext]
+}
+
+// createK8sCustomresourcedefinition creates a new instance of this resource
+func createK8sCustomresourcedefinition(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sCustomresourcedefinition{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.customresourcedefinition", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sCustomresourcedefinition) MqlName() string {
+	return "k8s.customresourcedefinition"
+}
+
+func (c *mqlK8sCustomresourcedefinition) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetUid() *plugin.TValue[string] {
+	return &c.Uid
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetResourceVersion() *plugin.TValue[string] {
+	return &c.ResourceVersion
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetLabels() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Labels, func() (map[string]any, error) {
+		return c.labels()
+	})
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetAnnotations() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Annotations, func() (map[string]any, error) {
+		return c.annotations()
+	})
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetOwnerReferences() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OwnerReferences, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.customresourcedefinition", c.__id, "ownerReferences")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ownerReferences()
+	})
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetManagedFields() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedFields, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.customresourcedefinition", c.__id, "managedFields")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedFields()
+	})
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetManifest() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.Manifest, func() (any, error) {
+		return c.manifest()
+	})
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetGroup() *plugin.TValue[string] {
+	return &c.Group
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetNames() *plugin.TValue[any] {
+	return &c.Names
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetScope() *plugin.TValue[string] {
+	return &c.Scope
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.customresourcedefinition", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetStoredVersions() *plugin.TValue[[]any] {
+	return &c.StoredVersions
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetConversionStrategy() *plugin.TValue[string] {
+	return &c.ConversionStrategy
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetConversionWebhookService() *plugin.TValue[*mqlK8sService] {
+	return plugin.GetOrCompute[*mqlK8sService](&c.ConversionWebhookService, func() (*mqlK8sService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.customresourcedefinition", c.__id, "conversionWebhookService")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sService), nil
+			}
+		}
+
+		return c.conversionWebhookService()
+	})
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetConversionWebhookUrl() *plugin.TValue[string] {
+	return &c.ConversionWebhookUrl
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetConversionWebhookServicePath() *plugin.TValue[string] {
+	return &c.ConversionWebhookServicePath
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetConversionWebhookServicePort() *plugin.TValue[int64] {
+	return &c.ConversionWebhookServicePort
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetConversionReviewVersions() *plugin.TValue[[]any] {
+	return &c.ConversionReviewVersions
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetPreserveUnknownFields() *plugin.TValue[bool] {
+	return &c.PreserveUnknownFields
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetConditions() *plugin.TValue[[]any] {
+	return &c.Conditions
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetInstances() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Instances, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.customresourcedefinition", c.__id, "instances")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instances()
+	})
+}
+
+func (c *mqlK8sCustomresourcedefinition) GetContext() *plugin.TValue[*mqlK8sContext] {
+	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.customresourcedefinition", c.__id, "context")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sContext), nil
+			}
+		}
+
+		return c.context()
+	})
+}
+
+// mqlK8sCustomresourcedefinitionVersion for the k8s.customresourcedefinition.version resource
+type mqlK8sCustomresourcedefinitionVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlK8sCustomresourcedefinitionVersionInternal it will be used here
+	Name                     plugin.TValue[string]
+	Served                   plugin.TValue[bool]
+	Storage                  plugin.TValue[bool]
+	Deprecated               plugin.TValue[bool]
+	DeprecationWarning       plugin.TValue[string]
+	Schema                   plugin.TValue[any]
+	Subresources             plugin.TValue[any]
+	AdditionalPrinterColumns plugin.TValue[[]any]
+	SelectableFields         plugin.TValue[[]any]
+}
+
+// createK8sCustomresourcedefinitionVersion creates a new instance of this resource
+func createK8sCustomresourcedefinitionVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sCustomresourcedefinitionVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.customresourcedefinition.version", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sCustomresourcedefinitionVersion) MqlName() string {
+	return "k8s.customresourcedefinition.version"
+}
+
+func (c *mqlK8sCustomresourcedefinitionVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sCustomresourcedefinitionVersion) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sCustomresourcedefinitionVersion) GetServed() *plugin.TValue[bool] {
+	return &c.Served
+}
+
+func (c *mqlK8sCustomresourcedefinitionVersion) GetStorage() *plugin.TValue[bool] {
+	return &c.Storage
+}
+
+func (c *mqlK8sCustomresourcedefinitionVersion) GetDeprecated() *plugin.TValue[bool] {
+	return &c.Deprecated
+}
+
+func (c *mqlK8sCustomresourcedefinitionVersion) GetDeprecationWarning() *plugin.TValue[string] {
+	return &c.DeprecationWarning
+}
+
+func (c *mqlK8sCustomresourcedefinitionVersion) GetSchema() *plugin.TValue[any] {
+	return &c.Schema
+}
+
+func (c *mqlK8sCustomresourcedefinitionVersion) GetSubresources() *plugin.TValue[any] {
+	return &c.Subresources
+}
+
+func (c *mqlK8sCustomresourcedefinitionVersion) GetAdditionalPrinterColumns() *plugin.TValue[[]any] {
+	return &c.AdditionalPrinterColumns
+}
+
+func (c *mqlK8sCustomresourcedefinitionVersion) GetSelectableFields() *plugin.TValue[[]any] {
+	return &c.SelectableFields
 }
 
 // mqlK8sPersistentvolume for the k8s.persistentvolume resource
