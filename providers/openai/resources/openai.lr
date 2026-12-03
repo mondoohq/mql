@@ -1306,9 +1306,12 @@ openai.auditLog @defaults("id type effectiveAt") @maturity("preview") {
 //
 // One UTC day of API usage for one combination of usage type, project,
 // member, API key, and model. The `usageType` field names the usage report
-// the entry comes from, `requests` counts the model requests, and the token
-// fields carry consumption for the usage types billed in tokens. The
-// `apiKey`, `user`, and `project` fields say who used the API and from where.
+// the entry comes from, `requests` counts the model requests, and the token,
+// image, character, second, byte and session fields carry consumption in the
+// unit each usage type is billed in. The `apiKey`, `user`, and `project`
+// fields say who used the API and from where, and `apiSource` separates
+// usage the Agents API incurred from the rest. Completions entries also
+// carry `batch` and `serviceTier`.
 openai.usageEntry @defaults("startingAt usageType model requests") @maturity("preview") {
   // Bucket start timestamp
   startingAt time
@@ -1316,26 +1319,85 @@ openai.usageEntry @defaults("startingAt usageType model requests") @maturity("pr
   endingAt time
   // Usage report the entry comes from
   //
-  // One of completions, embeddings, moderations, images, audio_speeches, or
-  // audio_transcriptions.
+  // One of completions, embeddings, moderations, images, audio_speeches,
+  // audio_transcriptions, vector_stores, code_interpreter_sessions,
+  // file_search_calls, or web_search_calls.
   usageType string
   // Model identifier
+  //
+  // Empty for usage types not tied to a model: vector_stores,
+  // code_interpreter_sessions, and file_search_calls.
   model string
+  // Whether the usage came through the Agents API
+  //
+  // One of agents_api or unlabeled, where unlabeled covers every request
+  // without published source attribution. Reported for completions and
+  // web_search_calls, null for other usage types.
+  apiSource string
+  // Whether the requests ran through the Batch API
+  //
+  // Reported for completions only, null for other usage types.
+  batch bool
+  // Service tier the requests were billed at
+  //
+  // Reported for completions only, null for other usage types.
+  serviceTier string
   // Number of requests made to the model
+  //
+  // Null for vector_stores, code_interpreter_sessions, and
+  // file_search_calls, which are not billed per model request.
   requests int
+  // Number of search calls
+  //
+  // Reported for file_search_calls and web_search_calls, null for other
+  // usage types.
+  toolCalls int
   // Input tokens consumed, cached input tokens included
   //
   // Null for usage types not measured in tokens: images, audio_speeches,
-  // and audio_transcriptions.
+  // audio_transcriptions, vector_stores, code_interpreter_sessions,
+  // file_search_calls, and web_search_calls.
   inputTokens int
   // Input tokens read from cache
   //
   // Reported for completions only, null for other usage types.
   cachedInputTokens int
+  // Input tokens written to the prompt cache
+  //
+  // Reported for completions only, null for other usage types.
+  cacheWriteInputTokens int
+  // Uncached audio input tokens
+  //
+  // Reported for completions only, null for other usage types.
+  inputAudioTokens int
   // Output tokens produced
   //
   // Reported for completions only, null for other usage types.
   outputTokens int
+  // Audio output tokens produced
+  //
+  // Reported for completions only, null for other usage types.
+  outputAudioTokens int
+  // Number of images processed
+  //
+  // Reported for images only, null for other usage types.
+  images int
+  // Number of characters processed
+  //
+  // Reported for audio_speeches only, null for other usage types.
+  characters int
+  // Number of seconds processed
+  //
+  // Reported for audio_transcriptions only, null for other usage types.
+  seconds int
+  // Vector storage used, in bytes
+  //
+  // Reported for vector_stores only, null for other usage types.
+  usageBytes int
+  // Number of code interpreter sessions
+  //
+  // Reported for code_interpreter_sessions only, null for other usage types.
+  sessions int
   // Project the usage is attributed to
   //
   // Null when the project no longer exists.
@@ -1353,9 +1415,11 @@ openai.usageEntry @defaults("startingAt usageType model requests") @maturity("pr
 
 // OpenAI cost report entry
 //
-// One UTC day of cost for one project and line item, such as a model's input
-// or output tokens. The `amount` field is in the unit named by `currency`,
-// and `quantity` with `quantityUnit` gives the amount billed for.
+// One UTC day of cost for one project, line item, API key and API source,
+// such as a model's input or output tokens. The `amount` field is in the unit
+// named by `currency`, and `quantity` with `quantityUnit` gives the amount
+// billed for. The `apiKey` field names the key the cost was incurred with,
+// and `apiSource` separates cost the Agents API incurred from the rest.
 openai.costEntry @defaults("startingAt lineItem amount currency") @maturity("preview") {
   // Bucket start timestamp
   startingAt time
@@ -1387,6 +1451,15 @@ openai.costEntry @defaults("startingAt lineItem amount currency") @maturity("pre
   // Null for costs not attributed to a project, and when the project no
   // longer exists.
   project() openai.project
+  // API key the cost was incurred with
+  //
+  // Null for costs not attributed to a key, and for a key since deleted.
+  apiKey() openai.project.apiKey
+  // Whether the cost came from the Agents API
+  //
+  // One of agents_api or unlabeled, where unlabeled covers every cost
+  // without published source attribution.
+  apiSource string
 }
 
 // OpenAI agent

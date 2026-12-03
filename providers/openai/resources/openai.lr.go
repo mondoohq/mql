@@ -1282,8 +1282,20 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.usageEntry.model": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiUsageEntry).GetModel()).ToDataRes(types.String)
 	},
+	"openai.usageEntry.apiSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiUsageEntry).GetApiSource()).ToDataRes(types.String)
+	},
+	"openai.usageEntry.batch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiUsageEntry).GetBatch()).ToDataRes(types.Bool)
+	},
+	"openai.usageEntry.serviceTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiUsageEntry).GetServiceTier()).ToDataRes(types.String)
+	},
 	"openai.usageEntry.requests": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiUsageEntry).GetRequests()).ToDataRes(types.Int)
+	},
+	"openai.usageEntry.toolCalls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiUsageEntry).GetToolCalls()).ToDataRes(types.Int)
 	},
 	"openai.usageEntry.inputTokens": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiUsageEntry).GetInputTokens()).ToDataRes(types.Int)
@@ -1291,8 +1303,32 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.usageEntry.cachedInputTokens": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiUsageEntry).GetCachedInputTokens()).ToDataRes(types.Int)
 	},
+	"openai.usageEntry.cacheWriteInputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiUsageEntry).GetCacheWriteInputTokens()).ToDataRes(types.Int)
+	},
+	"openai.usageEntry.inputAudioTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiUsageEntry).GetInputAudioTokens()).ToDataRes(types.Int)
+	},
 	"openai.usageEntry.outputTokens": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiUsageEntry).GetOutputTokens()).ToDataRes(types.Int)
+	},
+	"openai.usageEntry.outputAudioTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiUsageEntry).GetOutputAudioTokens()).ToDataRes(types.Int)
+	},
+	"openai.usageEntry.images": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiUsageEntry).GetImages()).ToDataRes(types.Int)
+	},
+	"openai.usageEntry.characters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiUsageEntry).GetCharacters()).ToDataRes(types.Int)
+	},
+	"openai.usageEntry.seconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiUsageEntry).GetSeconds()).ToDataRes(types.Int)
+	},
+	"openai.usageEntry.usageBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiUsageEntry).GetUsageBytes()).ToDataRes(types.Int)
+	},
+	"openai.usageEntry.sessions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiUsageEntry).GetSessions()).ToDataRes(types.Int)
 	},
 	"openai.usageEntry.project": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiUsageEntry).GetProject()).ToDataRes(types.Resource("openai.project"))
@@ -1326,6 +1362,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.costEntry.project": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiCostEntry).GetProject()).ToDataRes(types.Resource("openai.project"))
+	},
+	"openai.costEntry.apiKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCostEntry).GetApiKey()).ToDataRes(types.Resource("openai.project.apiKey"))
+	},
+	"openai.costEntry.apiSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiCostEntry).GetApiSource()).ToDataRes(types.String)
 	},
 	"openai.agent.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiAgent).GetId()).ToDataRes(types.String)
@@ -3171,8 +3213,24 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenaiUsageEntry).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"openai.usageEntry.apiSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiUsageEntry).ApiSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.usageEntry.batch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiUsageEntry).Batch, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"openai.usageEntry.serviceTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiUsageEntry).ServiceTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"openai.usageEntry.requests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiUsageEntry).Requests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.usageEntry.toolCalls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiUsageEntry).ToolCalls, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"openai.usageEntry.inputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3183,8 +3241,40 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenaiUsageEntry).CachedInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"openai.usageEntry.cacheWriteInputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiUsageEntry).CacheWriteInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.usageEntry.inputAudioTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiUsageEntry).InputAudioTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"openai.usageEntry.outputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiUsageEntry).OutputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.usageEntry.outputAudioTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiUsageEntry).OutputAudioTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.usageEntry.images": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiUsageEntry).Images, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.usageEntry.characters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiUsageEntry).Characters, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.usageEntry.seconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiUsageEntry).Seconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.usageEntry.usageBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiUsageEntry).UsageBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"openai.usageEntry.sessions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiUsageEntry).Sessions, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"openai.usageEntry.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3233,6 +3323,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.costEntry.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiCostEntry).Project, ok = plugin.RawToTValue[*mqlOpenaiProject](v.Value, v.Error)
+		return
+	},
+	"openai.costEntry.apiKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCostEntry).ApiKey, ok = plugin.RawToTValue[*mqlOpenaiProjectApiKey](v.Value, v.Error)
+		return
+	},
+	"openai.costEntry.apiSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiCostEntry).ApiSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"openai.agent.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -7497,17 +7595,29 @@ type mqlOpenaiUsageEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOpenaiUsageEntryInternal
-	StartingAt        plugin.TValue[*time.Time]
-	EndingAt          plugin.TValue[*time.Time]
-	UsageType         plugin.TValue[string]
-	Model             plugin.TValue[string]
-	Requests          plugin.TValue[int64]
-	InputTokens       plugin.TValue[int64]
-	CachedInputTokens plugin.TValue[int64]
-	OutputTokens      plugin.TValue[int64]
-	Project           plugin.TValue[*mqlOpenaiProject]
-	ApiKey            plugin.TValue[*mqlOpenaiProjectApiKey]
-	User              plugin.TValue[*mqlOpenaiOrganizationUser]
+	StartingAt            plugin.TValue[*time.Time]
+	EndingAt              plugin.TValue[*time.Time]
+	UsageType             plugin.TValue[string]
+	Model                 plugin.TValue[string]
+	ApiSource             plugin.TValue[string]
+	Batch                 plugin.TValue[bool]
+	ServiceTier           plugin.TValue[string]
+	Requests              plugin.TValue[int64]
+	ToolCalls             plugin.TValue[int64]
+	InputTokens           plugin.TValue[int64]
+	CachedInputTokens     plugin.TValue[int64]
+	CacheWriteInputTokens plugin.TValue[int64]
+	InputAudioTokens      plugin.TValue[int64]
+	OutputTokens          plugin.TValue[int64]
+	OutputAudioTokens     plugin.TValue[int64]
+	Images                plugin.TValue[int64]
+	Characters            plugin.TValue[int64]
+	Seconds               plugin.TValue[int64]
+	UsageBytes            plugin.TValue[int64]
+	Sessions              plugin.TValue[int64]
+	Project               plugin.TValue[*mqlOpenaiProject]
+	ApiKey                plugin.TValue[*mqlOpenaiProjectApiKey]
+	User                  plugin.TValue[*mqlOpenaiOrganizationUser]
 }
 
 // createOpenaiUsageEntry creates a new instance of this resource
@@ -7558,8 +7668,24 @@ func (c *mqlOpenaiUsageEntry) GetModel() *plugin.TValue[string] {
 	return &c.Model
 }
 
+func (c *mqlOpenaiUsageEntry) GetApiSource() *plugin.TValue[string] {
+	return &c.ApiSource
+}
+
+func (c *mqlOpenaiUsageEntry) GetBatch() *plugin.TValue[bool] {
+	return &c.Batch
+}
+
+func (c *mqlOpenaiUsageEntry) GetServiceTier() *plugin.TValue[string] {
+	return &c.ServiceTier
+}
+
 func (c *mqlOpenaiUsageEntry) GetRequests() *plugin.TValue[int64] {
 	return &c.Requests
+}
+
+func (c *mqlOpenaiUsageEntry) GetToolCalls() *plugin.TValue[int64] {
+	return &c.ToolCalls
 }
 
 func (c *mqlOpenaiUsageEntry) GetInputTokens() *plugin.TValue[int64] {
@@ -7570,8 +7696,40 @@ func (c *mqlOpenaiUsageEntry) GetCachedInputTokens() *plugin.TValue[int64] {
 	return &c.CachedInputTokens
 }
 
+func (c *mqlOpenaiUsageEntry) GetCacheWriteInputTokens() *plugin.TValue[int64] {
+	return &c.CacheWriteInputTokens
+}
+
+func (c *mqlOpenaiUsageEntry) GetInputAudioTokens() *plugin.TValue[int64] {
+	return &c.InputAudioTokens
+}
+
 func (c *mqlOpenaiUsageEntry) GetOutputTokens() *plugin.TValue[int64] {
 	return &c.OutputTokens
+}
+
+func (c *mqlOpenaiUsageEntry) GetOutputAudioTokens() *plugin.TValue[int64] {
+	return &c.OutputAudioTokens
+}
+
+func (c *mqlOpenaiUsageEntry) GetImages() *plugin.TValue[int64] {
+	return &c.Images
+}
+
+func (c *mqlOpenaiUsageEntry) GetCharacters() *plugin.TValue[int64] {
+	return &c.Characters
+}
+
+func (c *mqlOpenaiUsageEntry) GetSeconds() *plugin.TValue[int64] {
+	return &c.Seconds
+}
+
+func (c *mqlOpenaiUsageEntry) GetUsageBytes() *plugin.TValue[int64] {
+	return &c.UsageBytes
+}
+
+func (c *mqlOpenaiUsageEntry) GetSessions() *plugin.TValue[int64] {
+	return &c.Sessions
 }
 
 func (c *mqlOpenaiUsageEntry) GetProject() *plugin.TValue[*mqlOpenaiProject] {
@@ -7635,6 +7793,8 @@ type mqlOpenaiCostEntry struct {
 	Quantity     plugin.TValue[float64]
 	QuantityUnit plugin.TValue[string]
 	Project      plugin.TValue[*mqlOpenaiProject]
+	ApiKey       plugin.TValue[*mqlOpenaiProjectApiKey]
+	ApiSource    plugin.TValue[string]
 }
 
 // createOpenaiCostEntry creates a new instance of this resource
@@ -7711,6 +7871,26 @@ func (c *mqlOpenaiCostEntry) GetProject() *plugin.TValue[*mqlOpenaiProject] {
 
 		return c.project()
 	})
+}
+
+func (c *mqlOpenaiCostEntry) GetApiKey() *plugin.TValue[*mqlOpenaiProjectApiKey] {
+	return plugin.GetOrCompute[*mqlOpenaiProjectApiKey](&c.ApiKey, func() (*mqlOpenaiProjectApiKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.costEntry", c.__id, "apiKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiProjectApiKey), nil
+			}
+		}
+
+		return c.apiKey()
+	})
+}
+
+func (c *mqlOpenaiCostEntry) GetApiSource() *plugin.TValue[string] {
+	return &c.ApiSource
 }
 
 // mqlOpenaiAgent for the openai.agent resource
