@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -593,30 +594,13 @@ func TestSiteCertificatesFor(t *testing.T) {
 
 // Measured: the certificate of api.pem on the haproxy host of
 // TestWebsitesHaproxyOutsideDefaultPaths, generated with openssl 3.5 on
-// debian:13, 2026-12-03 (certificate only, no key). Synthetic: the bundle
+// debian:13, 2026-12-03 (certificate only, no key), in
+// testdata/websites_haproxy_api.pem. Synthetic: the bundle
 // holds another block first, and a bundle without a certificate.
 func TestCertificateServerNames(t *testing.T) {
-	const apiCert = `-----BEGIN CERTIFICATE-----
-MIIDRDCCAiygAwIBAgIUZrlJELdZA9oGWRvJzRN7hmtGyK0wDQYJKoZIhvcNAQEL
-BQAwGjEYMBYGA1UEAwwPYXBpLmV4YW1wbGUuY29tMB4XDTI2MTIwMzE2MDYxN1oX
-DTI3MTIwMzE2MDYxN1owGjEYMBYGA1UEAwwPYXBpLmV4YW1wbGUuY29tMIIBIjAN
-BgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArKxWZ7Np2Fvb13dpm+aCMJNt4Qec
-flHClWBAQ/CF8cFn9bA/bR5StIGVS3fiKaJ2OUNOHjvn38wasq2OAztcvNtHHtVx
-9Cy9ZyGpwZHJ2YaQuF5E9GrnKnjx3jr2L5TNj/2D22EdmOKSendI+v4gp9MMIR2p
-FfPHcgGhdZmdIPw9xJ/TwuBXUTmwixEwvbs4W6csheDShYUmxkuYx9VZV1vl9PJP
-VazRTI0nfsWicVB+wp00mOglE1COdXhq6k9skzH545oSy7b1/hzuSy13v54foHFO
-XD3Ana6bdMAMyVXVBMmruBJNldHGrZn5M/IzOTQS9LVmB4bCpcH5MJayGQIDAQAB
-o4GBMH8wHQYDVR0OBBYEFIgAyVbmS2cxbssWALDa7ndy1QLZMB8GA1UdIwQYMBaA
-FIgAyVbmS2cxbssWALDa7ndy1QLZMA8GA1UdEwEB/wQFMAMBAf8wLAYDVR0RBCUw
-I4IPYXBpLmV4YW1wbGUuY29tghBhcGkyLmV4YW1wbGUuY29tMA0GCSqGSIb3DQEB
-CwUAA4IBAQB7e6opmWHPQROJtOK0CdlPblyjoVgQugv1haC5YodhL/IDCunNJq/P
-0k8numlcdlV+Gi2atDWGsFqIavnivkBp7RgEJzyAEWc0OHAAcDSLoZtjOH0OHLsz
-kH4HRBBhdt2IoVtu7DP7gUFeMZ7zIGLWPHdqMtXSN5NRUtqb2yDjqkkcVwKfZgzl
-WhMDWHYMxp/3c/v88f0eTvOlsFjIDrC2GWWGVzEj5hwdUb9qDwPKZt+GaYHeAA3l
-wMRSLCLzzPkgU/DZFDLZ7oDl659FKi1NmqGb5ZO4qvod6my7bpbUccYYeOdvr5W9
-MdDCUnxCTmh8lVS1IBrZUchFXDr2WrWb
------END CERTIFICATE-----
-`
+	data, err := os.ReadFile(filepath.Join("testdata", "websites_haproxy_api.pem"))
+	require.NoError(t, err)
+	apiCert := string(data)
 	assert.Equal(t, []string{"api.example.com", "api2.example.com"}, certificateServerNames([]byte(apiCert)))
 	assert.Equal(t, []string{"api.example.com", "api2.example.com"}, certificateServerNames([]byte("-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n-----END EC PARAMETERS-----\n"+apiCert)))
 	assert.Nil(t, certificateServerNames([]byte("-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n-----END EC PARAMETERS-----\n")))
