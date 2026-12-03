@@ -163,7 +163,29 @@ func (k *mqlK8sPersistentvolume) claim() (*mqlK8sPersistentvolumeclaim, error) {
 		}
 		return nil, err
 	}
-	return r.(*mqlK8sPersistentvolumeclaim), nil
+	pvc := r.(*mqlK8sPersistentvolumeclaim)
+	// A Released volume keeps the claimRef of the claim it served. When a
+	// claim of the same name is created again, it is a different object and
+	// binds another volume.
+	if pvc.obj != nil && !claimRefMatches(k.obj.Spec.ClaimRef, pvc.obj) {
+		k.Claim.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pvc, nil
+}
+
+// claimRefMatches reports whether a volume's claimRef points at the claim, the
+// way the Kubernetes volume binder decides it: same namespace and name, and the
+// same UID when both sides carry one. A claimRef without a UID pre-binds the
+// volume to whichever claim has that name; manifests usually carry no UIDs.
+func claimRefMatches(ref *corev1.ObjectReference, pvc *corev1.PersistentVolumeClaim) bool {
+	if ref == nil || pvc == nil {
+		return false
+	}
+	if ref.Name != pvc.Name || ref.Namespace != pvc.Namespace {
+		return false
+	}
+	return ref.UID == "" || pvc.UID == "" || ref.UID == pvc.UID
 }
 
 func (k *mqlK8sPersistentvolume) nodeAffinity() (map[string]any, error) {

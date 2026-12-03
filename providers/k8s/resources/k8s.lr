@@ -4236,11 +4236,23 @@ private k8s.persistentvolume @defaults("name capacity['storage'] phase storageCl
   csiDriver() string
   // Volume identifier the CSI driver uses (null for every source type other than csi)
   csiVolumeHandle() string
-  // Namespace of the PVC bound to this volume (null if unbound)
+  // Namespace of the PVC in the volume's claimRef
+  //
+  // Null if the volume has no claimRef. A Released volume keeps the claimRef
+  // of the claim it served after that claim is deleted, so a value does not
+  // mean the volume is bound.
   claimNamespace() string
-  // Name of the PVC bound to this volume (null if unbound)
+  // Name of the PVC in the volume's claimRef
+  //
+  // Null if the volume has no claimRef. A Released volume keeps the claimRef
+  // of the claim it served after that claim is deleted, so a value does not
+  // mean the volume is bound.
   claimName() string
-  // The PVC bound to this volume (null if unbound)
+  // The PVC bound to this volume
+  //
+  // Null if the volume has no claimRef, if that claim no longer exists, or if
+  // a claim of the same name exists but has a different UID than the claimRef
+  // records (a claim recreated after the original was deleted).
   claim() k8s.persistentvolumeclaim
   // Node-affinity constraints that gate where this volume can be attached
   //
@@ -4802,7 +4814,10 @@ private k8s.persistentvolumeclaim @defaults("namespace name phase capacity['stor
   storageClass() k8s.storageclass
   // Name of the PV the claim is bound to (empty until bound)
   volumeName() string
-  // The PV the claim is bound to (null if unbound)
+  // The PV the claim is bound to
+  //
+  // Null if volumeName is empty, if that PV does not exist, or if the PV's
+  // claimRef names a different claim (the claim is then Pending).
   volume() k8s.persistentvolume
   // Volume mode (Filesystem or Block)
   volumeMode() string

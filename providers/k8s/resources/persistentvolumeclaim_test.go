@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/k8s/connection/manifest"
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
 	corev1 "k8s.io/api/core/v1"
@@ -61,6 +62,40 @@ func TestPersistentVolumeClaimPods(t *testing.T) {
 				got = append(got, pod.Name.Data)
 			}
 			assert.ElementsMatch(t, tc.want, got)
+		})
+	}
+}
+
+// Synthetic: a claim whose volume points back at it, a pre-bound claim whose
+// volume has a claimRef without a UID, and two claims that name a volume bound
+// to another claim (another name, and the same name in another namespace).
+func TestPersistentVolumeClaimVolume(t *testing.T) {
+	runtime := manifestRuntime(t, manifest.WithManifestFile("testdata/persistentvolume_claims.yaml"), map[string]string{shared.OPTION_NAMESPACE: ""})
+	cases := []struct {
+		namespace, name string
+		wantVolume      string // empty: null
+	}{
+		{"apps", "data-web-0", "pv-web"},
+		{"apps", "data-db-0", "pv-prebound"},
+		{"apps", "data-stray", ""},
+		{"other", "data-web-0", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.namespace+"/"+tc.name, func(t *testing.T) {
+			obj, err := NewResource(runtime, "k8s.persistentvolumeclaim", map[string]*llx.RawData{
+				"name":      llx.StringData(tc.name),
+				"namespace": llx.StringData(tc.namespace),
+			})
+			require.NoError(t, err)
+			vol := obj.(*mqlK8sPersistentvolumeclaim).GetVolume()
+			require.NoError(t, vol.Error)
+			if tc.wantVolume == "" {
+				assert.Nil(t, vol.Data)
+				assert.NotZero(t, vol.State&plugin.StateIsNull)
+				return
+			}
+			require.NotNil(t, vol.Data)
+			assert.Equal(t, tc.wantVolume, vol.Data.Name.Data)
 		})
 	}
 }

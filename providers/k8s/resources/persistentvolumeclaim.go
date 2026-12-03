@@ -133,7 +133,14 @@ func (k *mqlK8sPersistentvolumeclaim) volume() (*mqlK8sPersistentvolume, error) 
 		}
 		return nil, err
 	}
-	return r.(*mqlK8sPersistentvolume), nil
+	pv := r.(*mqlK8sPersistentvolume)
+	// A claim can name a volume that is bound to another claim; the claim
+	// then stays Pending and the volume is not its own.
+	if pv.obj != nil && pv.obj.Spec.ClaimRef != nil && !claimRefMatches(pv.obj.Spec.ClaimRef, k.obj) {
+		k.Volume.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pv, nil
 }
 
 func (k *mqlK8sPersistentvolumeclaim) volumeMode() (string, error) {

@@ -1,0 +1,118 @@
+# pv-released served the first data-web-0 (uid-web-old), which was deleted.
+# The StatefulSet recreated data-web-0 (uid-web-new), which bound pv-web.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-released
+  uid: pv-uid-released
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    kind: PersistentVolumeClaim
+    name: data-web-0
+    namespace: apps
+    uid: uid-web-old
+  hostPath:
+    path: /tmp/pv-released
+status:
+  phase: Released
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-web
+  uid: pv-uid-web
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes: [ReadWriteOnce]
+  claimRef:
+    kind: PersistentVolumeClaim
+    name: data-web-0
+    namespace: apps
+    uid: uid-web-new
+  hostPath:
+    path: /tmp/pv-web
+status:
+  phase: Bound
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data-web-0
+  namespace: apps
+  uid: uid-web-new
+spec:
+  accessModes: [ReadWriteOnce]
+  volumeName: pv-web
+  resources:
+    requests:
+      storage: 1Gi
+status:
+  phase: Bound
+---
+# pv-prebound is pre-bound to data-db-0: its claimRef carries no UID yet.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-prebound
+  uid: pv-uid-prebound
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes: [ReadWriteOnce]
+  claimRef:
+    name: data-db-0
+    namespace: apps
+  hostPath:
+    path: /tmp/pv-prebound
+status:
+  phase: Available
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data-db-0
+  namespace: apps
+  uid: uid-db
+spec:
+  accessModes: [ReadWriteOnce]
+  volumeName: pv-prebound
+  resources:
+    requests:
+      storage: 1Gi
+---
+# data-stray names pv-web, which is bound to data-web-0, so it stays Pending.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data-stray
+  namespace: apps
+  uid: uid-stray
+spec:
+  accessModes: [ReadWriteOnce]
+  volumeName: pv-web
+  resources:
+    requests:
+      storage: 1Gi
+status:
+  phase: Pending
+---
+# data-web-0 in another namespace has the same name, but is not the claim.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: data-web-0
+  namespace: other
+  uid: uid-other-web
+spec:
+  accessModes: [ReadWriteOnce]
+  volumeName: pv-web
+  resources:
+    requests:
+      storage: 1Gi
+status:
+  phase: Pending
