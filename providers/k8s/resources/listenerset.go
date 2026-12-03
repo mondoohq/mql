@@ -51,7 +51,7 @@ func (k *mqlK8s) listenerSets() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"listeners":       llx.ArrayData(listeners, types.Dict),
 			"listenerStatus":  llx.ArrayData(listenerStatus, types.Dict),
 			"conditions":      llx.ArrayData(conditions, types.Dict),

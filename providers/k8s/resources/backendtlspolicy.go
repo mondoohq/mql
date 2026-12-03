@@ -59,7 +59,7 @@ func (k *mqlK8s) backendTLSPolicies() ([]any, error) {
 			"name":                    llx.StringData(obj.GetName()),
 			"namespace":               llx.StringData(obj.GetNamespace()),
 			"kind":                    llx.StringData(objT.GetKind()),
-			"created":                 llx.TimeData(ts.Time),
+			"created":                 creationTimestampData(ts),
 			"hostname":                llx.StringData(string(p.Spec.Validation.Hostname)),
 			"wellKnownCACertificates": llx.StringDataPtr(wellKnown),
 			"subjectAltNames":         llx.ArrayData(sans, types.Dict),

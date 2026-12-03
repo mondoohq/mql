@@ -54,7 +54,7 @@ func (k *mqlK8s) events() ([]any, error) {
 			"name":                llx.StringData(obj.GetName()),
 			"namespace":           llx.StringData(obj.GetNamespace()),
 			"kind":                llx.StringData(objT.GetKind()),
-			"created":             llx.TimeData(ts.Time),
+			"created":             creationTimestampData(ts),
 			"involvedObject":      llx.DictData(involved),
 			"reason":              llx.StringData(ev.Reason),
 			"message":             llx.StringData(ev.Message),

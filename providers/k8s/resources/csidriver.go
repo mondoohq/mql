@@ -45,7 +45,7 @@ func (k *mqlK8s) csiDrivers() ([]any, error) {
 			"resourceVersion":              llx.StringData(obj.GetResourceVersion()),
 			"name":                         llx.StringData(obj.GetName()),
 			"kind":                         llx.StringData(objT.GetKind()),
-			"created":                      llx.TimeData(ts.Time),
+			"created":                      creationTimestampData(ts),
 			"attachRequired":               llx.BoolDataPtr(d.Spec.AttachRequired),
 			"podInfoOnMount":               llx.BoolDataPtr(d.Spec.PodInfoOnMount),
 			"fsGroupPolicy":                llx.StringDataPtr(fsGroupPolicy),

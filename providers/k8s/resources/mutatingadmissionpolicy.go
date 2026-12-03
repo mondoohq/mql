@@ -70,7 +70,7 @@ func (k *mqlK8s) mutatingAdmissionPolicies() ([]any, error) {
 			"resourceVersion":    llx.StringData(obj.GetResourceVersion()),
 			"name":               llx.StringData(obj.GetName()),
 			"kind":               llx.StringData(objT.GetKind()),
-			"created":            llx.TimeData(ts.Time),
+			"created":            creationTimestampData(ts),
 			"failurePolicy":      llx.StringData(failurePolicy),
 			"reinvocationPolicy": llx.StringData(string(p.Spec.ReinvocationPolicy)),
 		})
@@ -177,7 +177,7 @@ func (k *mqlK8s) mutatingAdmissionPolicyBindings() ([]any, error) {
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"policyName":      llx.StringData(b.Spec.PolicyName),
 		})
 		if err != nil {
