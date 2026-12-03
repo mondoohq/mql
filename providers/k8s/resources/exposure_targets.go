@@ -238,9 +238,9 @@ func (k *mqlK8sIngress) pods() ([]any, error) {
 // pods returns the pods behind the gateway, resolved through the HTTPRoutes and
 // GRPCRoutes attached to it and the services their backend references route to.
 // A route counts only when it is attached to the gateway, directly or through
-// a ListenerSet the gateway accepts (see gatewayRoute.attachesTo), and a backend in another namespace only when a
-// ReferenceGrant permits it. Layer-4 routes (TCPRoute, TLSRoute, UDPRoute) are
-// not folded in.
+// a ListenerSet the gateway accepts (see gatewayRoute.attachesTo), and a
+// backend in another namespace only when a ReferenceGrant permits it. Layer-4
+// routes (TCPRoute, TLSRoute, UDPRoute) are not folded in.
 func (k *mqlK8sGateway) pods() ([]any, error) {
 	gw := k.obj
 	cluster, err := k8sCluster(k.MqlRuntime)
