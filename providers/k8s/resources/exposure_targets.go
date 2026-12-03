@@ -6,6 +6,7 @@ package resources
 import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
@@ -27,16 +28,23 @@ func k8sCluster(runtime *plugin.Runtime) (*mqlK8s, error) {
 }
 
 // pods returns the pods selected by the service's label selector. Selectorless
-// services (including ExternalName) select no pods.
+// services select no pods, and neither do ExternalName services: Kubernetes
+// ignores their selector and creates no endpoints for them.
 func (k *mqlK8sService) pods() ([]any, error) {
 	svc, err := k.getService()
 	if err != nil {
 		return nil, err
 	}
-	if len(svc.Spec.Selector) == 0 {
+	if !serviceSelectsPods(svc) {
 		return []any{}, nil
 	}
 	return podsMatchingSelector(k.MqlRuntime, &metav1.LabelSelector{MatchLabels: svc.Spec.Selector}, svc.Namespace)
+}
+
+// serviceSelectsPods reports whether the service's selector picks its
+// endpoints. The selector is ignored for ExternalName services.
+func serviceSelectsPods(svc *corev1.Service) bool {
+	return len(svc.Spec.Selector) > 0 && svc.Spec.Type != corev1.ServiceTypeExternalName
 }
 
 // services returns the services in the pod's namespace whose label selector
@@ -66,7 +74,7 @@ func (k *mqlK8sPod) services() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if svc.Namespace != pod.Namespace || len(svc.Spec.Selector) == 0 {
+		if svc.Namespace != pod.Namespace || !serviceSelectsPods(svc) {
 			continue
 		}
 		if labels.SelectorFromSet(svc.Spec.Selector).Matches(podLabels) {
