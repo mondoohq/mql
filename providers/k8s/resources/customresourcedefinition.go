@@ -94,7 +94,7 @@ func (k *mqlK8s) customResourceDefinitions() ([]any, error) {
 			"resourceVersion":              llx.StringData(obj.GetResourceVersion()),
 			"name":                         llx.StringData(obj.GetName()),
 			"kind":                         llx.StringData(objT.GetKind()),
-			"created":                      llx.TimeData(ts.Time),
+			"created":                      creationTimestampData(ts),
 			"group":                        llx.StringData(crd.Spec.Group),
 			"names":                        llx.DictData(names),
 			"scope":                        llx.StringData(string(crd.Spec.Scope)),

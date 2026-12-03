@@ -35,7 +35,7 @@ func (k *mqlK8s) clusterTrustBundles() ([]any, error) {
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"signerName":      llx.StringData(ctb.Spec.SignerName),
 			"trustBundle":     llx.StringData(ctb.Spec.TrustBundle),
 		})

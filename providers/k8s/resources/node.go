@@ -160,8 +160,8 @@ func (k *mqlK8sNode) conditions() ([]any, error) {
 			"__id":               llx.StringData(fmt.Sprintf("%s/condition/%s", uid, c.Type)),
 			"type":               llx.StringData(string(c.Type)),
 			"status":             llx.StringData(string(c.Status)),
-			"lastHeartbeatTime":  llx.TimeData(c.LastHeartbeatTime.Time),
-			"lastTransitionTime": llx.TimeData(c.LastTransitionTime.Time),
+			"lastHeartbeatTime":  llx.TimeDataPtr(optionalTime(c.LastHeartbeatTime.Time)),
+			"lastTransitionTime": llx.TimeDataPtr(optionalTime(c.LastTransitionTime.Time)),
 			"reason":             llx.StringData(c.Reason),
 			"message":            llx.StringData(c.Message),
 		})
