@@ -1310,6 +1310,7 @@ k8s.networkExposure.name 13.3.2
 k8s.networkExposure.namespace 13.3.2
 k8s.networkExposure.network 13.3.2
 k8s.networkExposure.networkClassifications 13.3.2
+k8s.networkExposure.nodes 14.5.1
 k8s.networkExposure.owner 13.3.2
 k8s.networkExposure.pod 14.5.1
 k8s.networkExposure.pods 13.3.3
@@ -1382,6 +1383,7 @@ k8s.node.containerRuntimeVersion 13.0.16
 k8s.node.context 13.6.1
 k8s.node.created 11.1.42
 k8s.node.deletionTimestamp 14.4.2
+k8s.node.exposures 14.5.1
 k8s.node.finalizers 14.4.2
 k8s.node.generation 14.4.2
 k8s.node.id 9.0.0

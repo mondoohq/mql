@@ -218,3 +218,95 @@ func TestPodHostExposureArgs(t *testing.T) {
 		assert.Equal(t, true, args[0]["internetExposed"].Value)
 	})
 }
+
+func nodeNames(t *testing.T, items []any) []string {
+	t.Helper()
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		out = append(out, it.(*mqlK8sNode).Name.Data)
+	}
+	return out
+}
+
+// Synthetic: fixture network_exposure_coverage.yaml, no live cluster.
+func TestNetworkExposureNodes(t *testing.T) {
+	k8sObj, err := NewResource(coverageRuntime(t), "k8s", nil)
+	require.NoError(t, err)
+	byRef := exposureBySourceRef(t, k8sObj.(*mqlK8s))
+
+	for _, tc := range []struct {
+		ref    string
+		reason string
+		nodes  []string
+	}{
+		// Published on every public node, never on the private one.
+		{"Service:prod:np-svc", "nodePortPublicNode", []string{"node-pub", "node-pub-dns"}},
+		// A private load balancer whose NodePorts are open on the public nodes.
+		{"Service:prod:lb-internal-svc", "nodePortPublicNode", []string{"node-pub", "node-pub-dns"}},
+		// The public load balancer address is what makes it public, not a node.
+		{"Service:prod:lb-svc", "publicLoadBalancerAddress", []string{}},
+		{"Service:prod:eip-svc", "externalIP", []string{}},
+		{"Ingress:prod:ing", "publicIngressAddress", []string{}},
+		// Host exposures are published on the pod's own node, public or not.
+		{"Pod:prod:hostport-pub", "hostPortPublicNode", []string{"node-pub"}},
+		{"Pod:prod:hostnet-pub", "hostNetworkPublicNode", []string{"node-pub"}},
+		{"Pod:prod:hostport-priv", "hostPortPrivateNode", []string{"node-priv"}},
+		{"Pod:prod:hostport-unsched", "hostPortNodeUnknown", []string{}},
+	} {
+		t.Run(tc.ref, func(t *testing.T) {
+			e := byRef[tc.ref]
+			require.NotNil(t, e)
+			require.Equal(t, tc.reason, e.ExposureReason.Data)
+			nodes := e.GetNodes()
+			require.NoError(t, nodes.Error)
+			assert.Equal(t, tc.nodes, nodeNames(t, nodes.Data))
+		})
+	}
+}
+
+// Synthetic: fixture network_exposure_coverage.yaml, no live cluster.
+func TestNodeExposures(t *testing.T) {
+	runtime := coverageRuntime(t)
+	_, err := NewResource(runtime, "k8s", nil)
+	require.NoError(t, err)
+
+	for _, tc := range []struct {
+		node string
+		refs []string
+	}{
+		{"node-pub", []string{"Service:prod:lb-internal-svc", "Service:prod:np-svc", "Pod:prod:hostport-pub", "Pod:prod:hostnet-pub"}},
+		{"node-pub-dns", []string{"Service:prod:lb-internal-svc", "Service:prod:np-svc"}},
+		{"node-priv", []string{"Pod:prod:hostport-priv"}},
+	} {
+		t.Run(tc.node, func(t *testing.T) {
+			node, err := NewResource(runtime, "k8s.node", map[string]*llx.RawData{"name": llx.StringData(tc.node)})
+			require.NoError(t, err)
+			exps := node.(*mqlK8sNode).GetExposures()
+			require.NoError(t, exps.Error)
+			refs := []string{}
+			for _, e := range exps.Data {
+				refs = append(refs, e.(*mqlK8sNetworkExposure).SourceRef.Data)
+			}
+			assert.ElementsMatch(t, tc.refs, refs)
+		})
+	}
+}
+
+func TestExposureNodeSourceFor(t *testing.T) {
+	for _, tc := range []struct {
+		kind, reason string
+		want         exposureNodeSource
+	}{
+		{"Service", "nodePortPublicNode", exposureNodesPublic},
+		{"Service", "nodePortPublicExternalIP", exposureNodesNone},
+		{"Service", "nodePortNoPublicNodeObserved", exposureNodesNone},
+		{"Service", "publicLoadBalancerAddress", exposureNodesNone},
+		{"Pod", "hostNetworkPublicNode", exposureNodesPod},
+		{"Pod", "hostPortPrivateNode", exposureNodesPod},
+		{"Pod", "hostPortNodeUnknown", exposureNodesNone},
+		// The reason alone is not enough: only Services and Pods use node addresses.
+		{"Ingress", "nodePortPublicNode", exposureNodesNone},
+	} {
+		assert.Equal(t, tc.want, exposureNodeSourceFor(tc.kind, tc.reason), "%s/%s", tc.kind, tc.reason)
+	}
+}
