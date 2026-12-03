@@ -149,6 +149,11 @@ aws.apigateway.deployment.region 13.39.2
 aws.apigateway.deployment.restApiId 13.39.2
 aws.apigateway.domainName 14.21.1
 aws.apigateway.domainName.arn 14.21.1
+aws.apigateway.domainName.basePathMapping 14.21.1
+aws.apigateway.domainName.basePathMapping.basePath 14.21.1
+aws.apigateway.domainName.basePathMapping.restApi 14.21.1
+aws.apigateway.domainName.basePathMapping.stage 14.21.1
+aws.apigateway.domainName.basePathMappings 14.21.1
 aws.apigateway.domainName.certificate 14.21.1
 aws.apigateway.domainName.certificateName 14.21.1
 aws.apigateway.domainName.certificateUploadDate 14.21.1
