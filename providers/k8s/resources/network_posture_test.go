@@ -558,6 +558,13 @@ func TestNetworkPolicyRulesAllowAll(t *testing.T) {
 			ipBlock("0.0.0.0/0", "0.0.0.0/1", "128.0.0.0/1"), ipBlock("::/0"),
 		}, true},
 		{"excepts that empty the only family", nil, []networkingv1.NetworkPolicyPeer{ipBlock("0.0.0.0/0", "0.0.0.0/1", "128.0.0.0/1")}, false},
+		{"an except applies only to its own block", nil, []networkingv1.NetworkPolicyPeer{ipBlock("0.0.0.0/0", "10.0.0.0/8"), ipBlock("10.0.0.0/8")}, true},
+		{"a block emptied by its excepts does not empty another", nil, []networkingv1.NetworkPolicyPeer{
+			ipBlock("0.0.0.0/0", "0.0.0.0/1", "128.0.0.0/1"), ipBlock("0.0.0.0/0"),
+		}, true},
+		{"halves each emptied by their own excepts", nil, []networkingv1.NetworkPolicyPeer{
+			ipBlock("0.0.0.0/1", "0.0.0.0/2", "64.0.0.0/2"), ipBlock("128.0.0.0/1"),
+		}, false},
 		{"one v4 half", nil, []networkingv1.NetworkPolicyPeer{ipBlock("0.0.0.0/1")}, false},
 		{"private range", nil, []networkingv1.NetworkPolicyPeer{ipBlock("10.0.0.0/8")}, false},
 		{"every pod in every namespace is not every address", nil, []networkingv1.NetworkPolicyPeer{{PodSelector: &all, NamespaceSelector: &all}}, false},

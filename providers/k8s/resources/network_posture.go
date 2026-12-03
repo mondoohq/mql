@@ -3240,39 +3240,39 @@ func networkPolicyPeersAllowAll(peers []networkingv1.NetworkPolicyPeer) bool {
 	if len(peers) == 0 {
 		return true
 	}
-	var cidrs, excepts []string
+	blocks := []ipBlockPeer{}
 	for _, peer := range peers {
 		if peer.IPBlock == nil {
 			continue
 		}
-		cidrs = append(cidrs, peer.IPBlock.CIDR)
-		excepts = append(excepts, peer.IPBlock.Except...)
+		blocks = append(blocks, ipBlockPeer{cidr: peer.IPBlock.CIDR, except: peer.IPBlock.Except})
 	}
-	return ipBlocksAllowAll(cidrs, excepts)
+	return ipBlocksAllowAll(blocks)
 }
 
-// ipBlocksAllowAll reports whether ipBlock CIDRs hold every IPv4 or every IPv6
-// address. Their except entries do not change that: 0.0.0.0/0 except
-// 169.254.169.254/32 blocks one destination and admits every other, so the
-// direction is not default-deny. Only excepts that themselves hold every
-// address of that family leave nothing admitted in it.
-func ipBlocksAllowAll(cidrs, excepts []string) bool {
-	byFamily := func(in []string, v6 bool) []string {
-		out := []string{}
-		for _, c := range in {
-			if strings.Contains(c, ":") == v6 {
-				out = append(out, c)
-			}
+// ipBlockPeer is the ipBlock of one NetworkPolicy peer.
+type ipBlockPeer struct {
+	cidr   string
+	except []string
+}
+
+// ipBlocksAllowAll reports whether the CIDRs of a rule's ipBlocks, taken
+// together, hold every IPv4 or every IPv6 address. A block's except entries do
+// not change that: 0.0.0.0/0 except 169.254.169.254/32 blocks one destination
+// and admits every other, so the direction is not default-deny. An except
+// applies only to its own block, and only a block whose excepts take out all
+// of its CIDR admits nothing and is left out.
+func ipBlocksAllowAll(blocks []ipBlockPeer) bool {
+	admitted := []string{}
+	for _, block := range blocks {
+		cidr, _ := netx.ParseAddressSet([]string{block.cidr}, netx.ParseOptions{})
+		except, _ := netx.ParseAddressSet(block.except, netx.ParseOptions{})
+		if cidr.Subtract(except).IsEmpty() {
+			continue
 		}
-		return out
+		admitted = append(admitted, block.cidr)
 	}
-	for _, v6 := range []bool{false, true} {
-		if networksContainAllAddresses(byFamily(cidrs, v6), false) &&
-			!networksContainAllAddresses(byFamily(excepts, v6), false) {
-			return true
-		}
-	}
-	return false
+	return networksContainAllAddresses(admitted, false)
 }
 
 func unstructuredNetworkPolicyRulesAllowAll(rules []any) bool {
@@ -3309,7 +3309,7 @@ func unstructuredNetworkPolicyPeersAllowAll(value any) bool {
 	if !ok {
 		return false
 	}
-	var cidrs, excepts []string
+	blocks := []ipBlockPeer{}
 	for _, item := range peers {
 		peer, ok := item.(map[string]any)
 		if !ok {
@@ -3319,10 +3319,9 @@ func unstructuredNetworkPolicyPeersAllowAll(value any) bool {
 		if ipBlock == nil {
 			continue
 		}
-		cidrs = append(cidrs, stringValue(ipBlock["cidr"]))
-		excepts = append(excepts, stringSlice(ipBlock["except"])...)
+		blocks = append(blocks, ipBlockPeer{cidr: stringValue(ipBlock["cidr"]), except: stringSlice(ipBlock["except"])})
 	}
-	return ipBlocksAllowAll(cidrs, excepts)
+	return ipBlocksAllowAll(blocks)
 }
 
 func classifyAddresses(addresses []string) []string {
