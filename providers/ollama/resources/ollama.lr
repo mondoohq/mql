@@ -246,6 +246,53 @@ ollama.model @defaults("name family parameterSize") {
   messages() []ollama.model.message
   // Structured GGUF metadata extracted from the model's configuration
   info() ollama.model.info
+  // Prompt format the server applies to the model
+  //
+  // One of renderer_parser, renderer, parser, harmony, go_template,
+  // gguf_chat_template, or none. A value of none means the server sends the
+  // request text without a chat format. Null on instances that do not report
+  // it.
+  templateSource() string
+  // Values the think request option accepts for the model
+  //
+  // Each value as a request spells it: true and false switch reasoning on and
+  // off, and levels such as low, medium, and high set its effort. A list
+  // holding only false means reasoning cannot be turned on. Null when the
+  // server reports no reasoning control for the model.
+  thinkingValues() []string
+  // Think value the server applies when a request sets none
+  //
+  // For example true, false, or medium. Null when the server reports no
+  // reasoning control for the model.
+  thinkingDefault() string
+  // GGUF metadata of the model's vision projector
+  //
+  // Keys and values of the projector file that turns images into input for
+  // the model, for example `clip.vision.image_size`. Null for a model without
+  // a projector.
+  projectorInfo() dict
+  // Manifests published under the model's tag
+  //
+  // A tag can carry one manifest per runner and weight format. Exactly one of
+  // them is selected on this instance. Empty on instances that do not report
+  // them.
+  manifests() []ollama.model.manifest
+}
+
+// Manifest published under an Ollama model tag
+private ollama.model.manifest @defaults("runner format selected") {
+  // Content digest (SHA-256) of the manifest
+  digest string
+  // Inference engine the manifest targets
+  //
+  // For example llamacpp or mlx.
+  runner string
+  // Weight format of the manifest
+  //
+  // For example gguf or safetensors.
+  format string
+  // Whether this instance uses this manifest for the model
+  selected bool
 }
 
 // Conversation message baked into an Ollama model

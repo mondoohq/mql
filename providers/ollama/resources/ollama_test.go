@@ -582,3 +582,128 @@ func TestOptionalString(t *testing.T) {
 	got = optionalString("llamacpp")
 	assert.Equal(t, "llamacpp", got.Value)
 }
+
+func TestModelShowDescriptors(t *testing.T) {
+	tests := []struct {
+		name               string
+		body               string
+		wantTemplateSource *string
+		wantThinkValues    []any
+		wantThinkDefault   *string
+		wantProjector      map[string]any
+		wantManifests      []api.ManifestSummary
+	}{
+		{
+			// Synthetic: a reasoning model with effort levels, a vision
+			// projector, and two manifests under one tag; no live server was
+			// checked.
+			name: "all reported",
+			body: `{
+				"template_source": "renderer_parser",
+				"thinking": {"values": [false, "low", "medium", "high"], "default": "medium"},
+				"projector_info": {"general.architecture": "clip", "clip.vision.image_size": 896},
+				"manifests": [
+					{"digest": "sha256:aaa", "runner": "llamacpp", "format": "gguf", "selected": true},
+					{"digest": "sha256:bbb", "runner": "mlx", "format": "safetensors"}
+				]
+			}`,
+			wantTemplateSource: new("renderer_parser"),
+			wantThinkValues:    []any{"false", "low", "medium", "high"},
+			wantThinkDefault:   new("medium"),
+			wantProjector:      map[string]any{"general.architecture": "clip", "clip.vision.image_size": float64(896)},
+			wantManifests: []api.ManifestSummary{
+				{Digest: "sha256:aaa", Runner: "llamacpp", Format: "gguf", Selected: true},
+				{Digest: "sha256:bbb", Runner: "mlx", Format: "safetensors"},
+			},
+		},
+		{
+			// Synthetic: a model whose reasoning cannot be turned on; no live
+			// server was checked.
+			name:               "reasoning off only",
+			body:               `{"template_source": "renderer", "thinking": {"values": [false], "default": false}}`,
+			wantTemplateSource: new("renderer"),
+			wantThinkValues:    []any{"false"},
+			wantThinkDefault:   new("false"),
+		},
+		{
+			// Synthetic: a server older than these fields answers without
+			// any of them; no live server was checked.
+			name: "absent",
+			body: `{}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "/api/show", r.URL.Path)
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			defer srv.Close()
+
+			model := &mqlOllamaModel{MqlRuntime: testRuntime(t, srv)}
+			model.Name = plugin.TValue[string]{Data: "qwen3:0.6b", State: plugin.StateIsSet}
+
+			src, err := model.templateSource()
+			require.NoError(t, err)
+			if tt.wantTemplateSource == nil {
+				assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, model.TemplateSource.State)
+			} else {
+				assert.Equal(t, *tt.wantTemplateSource, src)
+			}
+
+			values, err := model.thinkingValues()
+			require.NoError(t, err)
+			if tt.wantThinkValues == nil {
+				assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, model.ThinkingValues.State)
+			} else {
+				assert.Equal(t, tt.wantThinkValues, values)
+			}
+
+			def, err := model.thinkingDefault()
+			require.NoError(t, err)
+			if tt.wantThinkDefault == nil {
+				assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, model.ThinkingDefault.State)
+			} else {
+				assert.Equal(t, *tt.wantThinkDefault, def)
+			}
+
+			proj, err := model.projectorInfo()
+			require.NoError(t, err)
+			if tt.wantProjector == nil {
+				assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, model.ProjectorInfo.State)
+			} else {
+				assert.Equal(t, tt.wantProjector, proj)
+			}
+
+			mfs, err := model.manifests()
+			require.NoError(t, err)
+			require.NotNil(t, mfs, "a model without manifests has an empty list, not null")
+			require.Len(t, mfs, len(tt.wantManifests))
+			for i, want := range tt.wantManifests {
+				got := mfs[i].(*mqlOllamaModelManifest)
+				assert.Equal(t, want.Digest, got.Digest.Data)
+				assert.Equal(t, want.Runner, got.Runner.Data)
+				assert.Equal(t, want.Format, got.Format.Data)
+				assert.Equal(t, want.Selected, got.Selected.Data)
+				assert.Equal(t, "qwen3:0.6b/manifest/"+want.Digest, got.MqlID())
+			}
+		})
+	}
+}
+
+func TestModelManifestArgsWithoutDigest(t *testing.T) {
+	// Synthetic: two manifests the server sent without a digest must not share
+	// one resource; no live server was checked.
+	a := modelManifestArgs("m:latest", 0, api.ManifestSummary{Runner: "llamacpp"})
+	b := modelManifestArgs("m:latest", 1, api.ManifestSummary{Runner: "mlx"})
+	assert.Equal(t, "m:latest/manifest/0", a["__id"].Value)
+	assert.NotEqual(t, a["__id"].Value, b["__id"].Value)
+}
+
+func TestThinkValueString(t *testing.T) {
+	// Synthetic: the server sends booleans for on/off and strings for levels.
+	assert.Equal(t, "true", thinkValueString(true))
+	assert.Equal(t, "false", thinkValueString(false))
+	assert.Equal(t, "high", thinkValueString("high"))
+}

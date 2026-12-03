@@ -16,12 +16,13 @@ import (
 
 // The MQL type names exposed as public consts for ease of reference.
 const (
-	ResourceOllama             string = "ollama"
-	ResourceOllamaAccount      string = "ollama.account"
-	ResourceOllamaModel        string = "ollama.model"
-	ResourceOllamaModelMessage string = "ollama.model.message"
-	ResourceOllamaModelInfo    string = "ollama.model.info"
-	ResourceOllamaRunningModel string = "ollama.runningModel"
+	ResourceOllama              string = "ollama"
+	ResourceOllamaAccount       string = "ollama.account"
+	ResourceOllamaModel         string = "ollama.model"
+	ResourceOllamaModelManifest string = "ollama.model.manifest"
+	ResourceOllamaModelMessage  string = "ollama.model.message"
+	ResourceOllamaModelInfo     string = "ollama.model.info"
+	ResourceOllamaRunningModel  string = "ollama.runningModel"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -39,6 +40,10 @@ func init() {
 		"ollama.model": {
 			Init:   initOllamaModel,
 			Create: createOllamaModel,
+		},
+		"ollama.model.manifest": {
+			// to override args, implement: initOllamaModelManifest(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOllamaModelManifest,
 		},
 		"ollama.model.message": {
 			// to override args, implement: initOllamaModelMessage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -260,6 +265,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"ollama.model.info": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllamaModel).GetInfo()).ToDataRes(types.Resource("ollama.model.info"))
+	},
+	"ollama.model.templateSource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModel).GetTemplateSource()).ToDataRes(types.String)
+	},
+	"ollama.model.thinkingValues": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModel).GetThinkingValues()).ToDataRes(types.Array(types.String))
+	},
+	"ollama.model.thinkingDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModel).GetThinkingDefault()).ToDataRes(types.String)
+	},
+	"ollama.model.projectorInfo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModel).GetProjectorInfo()).ToDataRes(types.Dict)
+	},
+	"ollama.model.manifests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModel).GetManifests()).ToDataRes(types.Array(types.Resource("ollama.model.manifest")))
+	},
+	"ollama.model.manifest.digest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModelManifest).GetDigest()).ToDataRes(types.String)
+	},
+	"ollama.model.manifest.runner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModelManifest).GetRunner()).ToDataRes(types.String)
+	},
+	"ollama.model.manifest.format": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModelManifest).GetFormat()).ToDataRes(types.String)
+	},
+	"ollama.model.manifest.selected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOllamaModelManifest).GetSelected()).ToDataRes(types.Bool)
 	},
 	"ollama.model.message.role": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOllamaModelMessage).GetRole()).ToDataRes(types.String)
@@ -560,6 +592,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ollama.model.info": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOllamaModel).Info, ok = plugin.RawToTValue[*mqlOllamaModelInfo](v.Value, v.Error)
+		return
+	},
+	"ollama.model.templateSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModel).TemplateSource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.model.thinkingValues": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModel).ThinkingValues, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ollama.model.thinkingDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModel).ThinkingDefault, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.model.projectorInfo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModel).ProjectorInfo, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"ollama.model.manifests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModel).Manifests, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"ollama.model.manifest.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModelManifest).__id, ok = v.Value.(string)
+		return
+	},
+	"ollama.model.manifest.digest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModelManifest).Digest, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.model.manifest.runner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModelManifest).Runner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.model.manifest.format": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModelManifest).Format, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"ollama.model.manifest.selected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOllamaModelManifest).Selected, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"ollama.model.message.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -980,6 +1052,11 @@ type mqlOllamaModel struct {
 	Requires          plugin.TValue[string]
 	Messages          plugin.TValue[[]any]
 	Info              plugin.TValue[*mqlOllamaModelInfo]
+	TemplateSource    plugin.TValue[string]
+	ThinkingValues    plugin.TValue[[]any]
+	ThinkingDefault   plugin.TValue[string]
+	ProjectorInfo     plugin.TValue[any]
+	Manifests         plugin.TValue[[]any]
 }
 
 // createOllamaModel creates a new instance of this resource
@@ -1177,6 +1254,105 @@ func (c *mqlOllamaModel) GetInfo() *plugin.TValue[*mqlOllamaModelInfo] {
 
 		return c.info()
 	})
+}
+
+func (c *mqlOllamaModel) GetTemplateSource() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.TemplateSource, func() (string, error) {
+		return c.templateSource()
+	})
+}
+
+func (c *mqlOllamaModel) GetThinkingValues() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ThinkingValues, func() ([]any, error) {
+		return c.thinkingValues()
+	})
+}
+
+func (c *mqlOllamaModel) GetThinkingDefault() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ThinkingDefault, func() (string, error) {
+		return c.thinkingDefault()
+	})
+}
+
+func (c *mqlOllamaModel) GetProjectorInfo() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.ProjectorInfo, func() (any, error) {
+		return c.projectorInfo()
+	})
+}
+
+func (c *mqlOllamaModel) GetManifests() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Manifests, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ollama.model", c.__id, "manifests")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.manifests()
+	})
+}
+
+// mqlOllamaModelManifest for the ollama.model.manifest resource
+type mqlOllamaModelManifest struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOllamaModelManifestInternal it will be used here
+	Digest   plugin.TValue[string]
+	Runner   plugin.TValue[string]
+	Format   plugin.TValue[string]
+	Selected plugin.TValue[bool]
+}
+
+// createOllamaModelManifest creates a new instance of this resource
+func createOllamaModelManifest(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOllamaModelManifest{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("ollama.model.manifest", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOllamaModelManifest) MqlName() string {
+	return "ollama.model.manifest"
+}
+
+func (c *mqlOllamaModelManifest) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOllamaModelManifest) GetDigest() *plugin.TValue[string] {
+	return &c.Digest
+}
+
+func (c *mqlOllamaModelManifest) GetRunner() *plugin.TValue[string] {
+	return &c.Runner
+}
+
+func (c *mqlOllamaModelManifest) GetFormat() *plugin.TValue[string] {
+	return &c.Format
+}
+
+func (c *mqlOllamaModelManifest) GetSelected() *plugin.TValue[bool] {
+	return &c.Selected
 }
 
 // mqlOllamaModelMessage for the ollama.model.message resource
