@@ -1899,17 +1899,19 @@ func cniPolicyAllowsAll(spec map[string]any, source, direction string) bool {
 
 // ciliumAllowRuleAllowsAll reports whether a Cilium allow rule admits every
 // peer on every port: its entities include all, or world (every address
-// outside the cluster, the same as 0.0.0.0/0), and no port, ICMP, requires
-// or authentication clause narrows it. An empty rule ({}) admits nothing: it
-// only puts the endpoint into default deny.
+// outside the cluster, the same as 0.0.0.0/0); or its CIDR or CIDRSet peers
+// together hold every IPv4 or every IPv6 address (see ciliumRuleCIDRsAllowAll);
+// and no port, ICMP, requires or authentication clause narrows it. An empty
+// rule ({}) admits nothing: it only puts the endpoint into default deny.
 func ciliumAllowRuleAllowsAll(rule map[string]any, direction string) bool {
-	entitiesField := "fromEntities"
+	prefix := "from"
 	if direction == "egress" {
-		entitiesField = "toEntities"
+		prefix = "to"
 	}
-	if !slices.ContainsFunc(stringSlice(rule[entitiesField]), func(entity string) bool {
+	allEntities := slices.ContainsFunc(stringSlice(rule[prefix+"Entities"]), func(entity string) bool {
 		return entity == "all" || entity == "world"
-	}) {
+	})
+	if !allEntities && !ciliumRuleCIDRsAllowAll(rule, prefix) {
 		return false
 	}
 	for _, field := range []string{"toPorts", "icmps", "fromRequires", "toRequires", "authentication"} {
@@ -1918,6 +1920,34 @@ func ciliumAllowRuleAllowsAll(rule map[string]any, direction string) bool {
 		}
 	}
 	return true
+}
+
+// ciliumRuleCIDRsAllowAll reports whether a rule's <prefix>CIDR and
+// <prefix>CIDRSet entries together hold every IPv4 or every IPv6 address. As
+// with a NetworkPolicy ipBlock, a CIDRSet's except entries apply only to its
+// own cidr: they block some destinations and admit the rest, and only a
+// CIDRSet whose excepts take out all of its cidr admits nothing.
+func ciliumRuleCIDRsAllowAll(rule map[string]any, prefix string) bool {
+	admitted := slices.Clone(stringSlice(rule[prefix+"CIDR"]))
+	for _, item := range nestedSlice(rule, prefix+"CIDRSet") {
+		set, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		cidr := stringValue(set["cidr"])
+		if cidr == "" {
+			// A CIDRSet that names a CiliumCIDRGroup instead of a cidr is
+			// left out; its prefixes are not read here.
+			continue
+		}
+		block, _ := netx.ParseAddressSet([]string{cidr}, netx.ParseOptions{})
+		except, _ := netx.ParseAddressSet(stringSlice(set["except"]), netx.ParseOptions{})
+		if block.Subtract(except).IsEmpty() {
+			continue
+		}
+		admitted = append(admitted, cidr)
+	}
+	return networksContainAllAddresses(admitted, false)
 }
 
 func cniRuleFieldConstrainDeny(key string, value any, source, direction string) bool {

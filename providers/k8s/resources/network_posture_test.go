@@ -1773,6 +1773,27 @@ func TestCiliumAllowRuleAllowsAll(t *testing.T) {
 			"toPorts":    []any{map[string]any{"ports": []any{map[string]any{"port": "443"}}}},
 		}, false},
 		{"ingress field read for egress", map[string]any{"fromEntities": []any{"all"}}, false},
+		{"CIDR 0.0.0.0/0", map[string]any{"toCIDR": []any{"0.0.0.0/0"}}, true},
+		{"CIDR ::/0", map[string]any{"toCIDR": []any{"::/0"}}, true},
+		{"CIDR private range", map[string]any{"toCIDR": []any{"10.0.0.0/8"}}, false},
+		{"CIDRs that together hold every IPv4 address", map[string]any{"toCIDR": []any{"0.0.0.0/1", "128.0.0.0/1"}}, true},
+		{"CIDRSet without except", map[string]any{"toCIDRSet": []any{map[string]any{"cidr": "0.0.0.0/0"}}}, true},
+		{"CIDRSet except one address", map[string]any{"toCIDRSet": []any{map[string]any{
+			"cidr": "0.0.0.0/0", "except": []any{"169.254.169.254/32"},
+		}}}, true},
+		{"CIDRSet whose except empties it", map[string]any{"toCIDRSet": []any{map[string]any{
+			"cidr": "0.0.0.0/0", "except": []any{"0.0.0.0/1", "128.0.0.0/1"},
+		}}}, false},
+		{"except of one CIDRSet does not empty another", map[string]any{"toCIDRSet": []any{
+			map[string]any{"cidr": "0.0.0.0/0", "except": []any{"0.0.0.0/0"}},
+			map[string]any{"cidr": "::/0"},
+		}}, true},
+		{"CIDRSet naming a CIDR group", map[string]any{"toCIDRSet": []any{map[string]any{"cidrGroupRef": "all"}}}, false},
+		{"CIDR 0.0.0.0/0 on one port", map[string]any{
+			"toCIDR":  []any{"0.0.0.0/0"},
+			"toPorts": []any{map[string]any{"ports": []any{map[string]any{"port": "443"}}}},
+		}, false},
+		{"ingress CIDR read for egress", map[string]any{"fromCIDR": []any{"0.0.0.0/0"}}, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
