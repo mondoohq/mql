@@ -11950,7 +11950,8 @@ private aws.eventbridge.eventBus @defaults("arn name") {
   //
   // Set when an AWS service created and manages the event bus, for example
   // `events.amazonaws.com`. Null for event buses the account created itself.
-  managedBy string  // Customer managed KMS key that encrypts events on the event bus
+  managedBy string
+  // Customer managed KMS key that encrypts events on the event bus
   //
   // Null when the event bus uses an AWS owned key.
   kmsKey() aws.kms.key
@@ -12078,7 +12079,8 @@ private aws.eventbridge.connection @defaults("arn name authorizationType connect
   // `InvocationHttpParameters`. Each entry is reported as
   // `{key, isValueSecret: bool, valuePresent: bool, value: string?}`;
   // `value` is omitted entirely when `isValueSecret` is true.
-  invocationHttpParameters() dict  // Customer managed KMS key that encrypts the connection's authorization parameters
+  invocationHttpParameters() dict
+  // Customer managed KMS key that encrypts the connection's authorization parameters
   //
   // Null when the connection uses an AWS owned key.
   kmsKey() aws.kms.key
@@ -12158,7 +12160,8 @@ private aws.eventbridge.archive @defaults("arn archiveName state retentionDays")
   // Description of the archive
   description() string
   // Event pattern used to filter events recorded into the archive (JSON; empty when no filter is set)
-  eventPattern() string  // Customer managed KMS key that encrypts the archived events
+  eventPattern() string
+  // Customer managed KMS key that encrypts the archived events
   //
   // Null when the archive uses an AWS owned key.
   kmsKey() aws.kms.key
@@ -33020,7 +33023,8 @@ private aws.transfer.connector @defaults("arn connectorId status") {
   // List of egress IP addresses assigned to the connector when egress type is SERVICE_MANAGED
   serviceManagedEgressIpAddresses() []string
   // Tags for the connector
-  tags() map[string]string  // Algorithm that encrypts the AS2 messages the connector sends
+  tags() map[string]string
+  // Algorithm that encrypts the AS2 messages the connector sends
   //
   // One of AES128_CBC, AES192_CBC, AES256_CBC, DES_EDE3_CBC, or NONE. NONE is
   // only accepted for an HTTPS partner URL. Null for SFTP connectors.
