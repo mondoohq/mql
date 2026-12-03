@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/openai/openai-go/v3"
 	"go.mondoo.com/mql/llx"
@@ -21,7 +22,19 @@ func mapModel(m openai.Model) map[string]*llx.RawData {
 		"id":        llx.StringData(m.ID),
 		"createdAt": llx.TimeDataPtr(unixToNullableTime(m.Created)),
 		"ownedBy":   llx.StringData(m.OwnedBy),
+		// a shutdown that has not been announced is null on the wire
+		"shutdownDate": llx.TimeDataPtr(modelShutdownDate(m)),
 	}
+}
+
+// modelShutdownDate returns the announced shutdown date, or nil when none
+// has been announced.
+func modelShutdownDate(m openai.Model) *time.Time {
+	if !m.JSON.ShutdownDate.Valid() || m.ShutdownDate.IsZero() {
+		return nil
+	}
+	d := m.ShutdownDate
+	return &d
 }
 
 func (r *mqlOpenai) models() ([]any, error) {

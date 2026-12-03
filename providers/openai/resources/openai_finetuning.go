@@ -15,6 +15,7 @@ import (
 type mqlOpenaiFineTuningJobInternal struct {
 	cacheTrainingFileID   string
 	cacheValidationFileID string
+	cacheResultFileIDs    []string
 }
 
 // mapFineTuningJob builds the resource args for an openai.fineTuningJob. Both
@@ -41,6 +42,8 @@ func mapFineTuningJob(j openai.FineTuningJob) map[string]*llx.RawData {
 		}
 	}
 
+	wandb := fineTuningJobWandb(j)
+
 	return map[string]*llx.RawData{
 		"__id":            llx.StringData(j.ID),
 		"id":              llx.StringData(j.ID),
@@ -54,7 +57,26 @@ func mapFineTuningJob(j openai.FineTuningJob) map[string]*llx.RawData {
 		"organizationId":  llx.StringData(j.OrganizationID),
 		"hyperparameters": llx.DictData(hyperparams),
 		"error":           llx.DictData(errInfo),
+		"method":          llx.StringDataPtr(emptyToNil(j.Method.Type)),
+		"metadata":        stringMapData(j.Metadata),
+		"estimatedFinish": llx.TimeDataPtr(unixToNullableTime(j.EstimatedFinish)),
+		"wandbProject":    llx.StringDataPtr(emptyToNil(wandb.Project)),
+		"wandbEntity":     llx.StringDataPtr(emptyToNil(wandb.Entity)),
 	}
+}
+
+// fineTuningJobWandb returns the Weights and Biases integration of a job, or
+// the zero value when it has none. wandb is the only integration type the
+// API offers, and a job reports metrics to one run, so the first entry is the
+// one in use. The API key the integration authenticates with is registered
+// with the organization, not returned here.
+func fineTuningJobWandb(j openai.FineTuningJob) openai.FineTuningJobWandbIntegration {
+	for _, in := range j.Integrations {
+		if in.Type == "wandb" {
+			return in.Wandb
+		}
+	}
+	return openai.FineTuningJobWandbIntegration{}
 }
 
 // newFineTuningJob creates the resource and caches the file IDs needed by the
@@ -67,6 +89,7 @@ func newFineTuningJob(runtime *plugin.Runtime, j openai.FineTuningJob) (*mqlOpen
 	job := res.(*mqlOpenaiFineTuningJob)
 	job.cacheTrainingFileID = j.TrainingFile
 	job.cacheValidationFileID = j.ValidationFile
+	job.cacheResultFileIDs = j.ResultFiles
 	return job, nil
 }
 
@@ -313,4 +336,22 @@ func (r *mqlOpenaiFineTuningJob) outputModel() (*mqlOpenaiModel, error) {
 		return nil, nil
 	}
 	return m, nil
+}
+
+func (r *mqlOpenaiFineTuningJob) resultFiles() ([]any, error) {
+	res := []any{}
+	for _, id := range r.cacheResultFileIDs {
+		if id == "" {
+			continue
+		}
+		f, err := resolveFile(r.MqlRuntime, id)
+		if err != nil {
+			return nil, err
+		}
+		if f == nil {
+			continue
+		}
+		res = append(res, f)
+	}
+	return res, nil
 }

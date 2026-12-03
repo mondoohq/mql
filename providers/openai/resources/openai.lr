@@ -82,6 +82,8 @@ openai @defaults("organization") @maturity("preview") @root {
   externalKeys() []openai.externalKey
   // External identity providers whose tokens the organization accepts in place of API keys (requires admin API key)
   workloadIdentityProviders() []openai.workloadIdentityProvider
+  // Customer-managed cloud storage connected to the organization's projects (requires admin API key)
+  externalStorageConfigurations() []openai.externalStorage
   // Code interpreter containers
   containers() []openai.container
   // Batch jobs submitted to the Batch API
@@ -338,6 +340,10 @@ openai.model @defaults("id ownedBy") @maturity("preview") {
   // Null for a base model, and for a fine-tuned model whose job is not among
   // the fine-tuning jobs the project key can list.
   fineTuningJob() openai.fineTuningJob
+  // Date the model shuts down
+  //
+  // Null when no shutdown has been announced.
+  shutdownDate time
 }
 
 // OpenAI batch job
@@ -408,6 +414,47 @@ openai.batch @defaults("id endpoint status") @maturity("preview") {
   requestCounts dict
   // User-defined metadata
   metadata dict
+  // Input tokens consumed by the batch
+  //
+  // Null when the batch reports no usage, which is the case for batches
+  // created before usage was reported.
+  inputTokens int
+  // Input tokens read from cache
+  //
+  // Null when the batch reports no usage.
+  cachedInputTokens int
+  // Output tokens produced by the batch
+  //
+  // Null when the batch reports no usage.
+  outputTokens int
+  // Output tokens spent on reasoning
+  //
+  // Null when the batch reports no usage.
+  reasoningOutputTokens int
+  // Total tokens consumed by the batch
+  //
+  // Null when the batch reports no usage.
+  totalTokens int
+  // Validation errors that stopped the batch
+  //
+  // Empty when the batch passed validation.
+  errors []openai.batch.error
+}
+
+// Validation error of an OpenAI batch
+openai.batch.error @defaults("code line message") @maturity("preview") {
+  // Machine-readable error code
+  code string
+  // Human-readable explanation of the error
+  message string
+  // Line of the input file the error was found on
+  //
+  // Null when the error is not tied to a line.
+  line int
+  // Parameter that caused the error
+  //
+  // Null when the error is not tied to a parameter.
+  param string
 }
 
 // OpenAI skill
@@ -457,6 +504,10 @@ openai.file @defaults("id filename purpose") @maturity("preview") {
   //
   // One of uploaded, processed, or error.
   status string
+  // Point the file expires and is deleted at
+  //
+  // Null when the file does not expire.
+  expiresAt time
 }
 
 // OpenAI fine-tuning job
@@ -512,6 +563,30 @@ openai.fineTuningJob @defaults("id model status") @maturity("preview") {
   error dict
   // Checkpoints produced by this job
   checkpoints() []openai.fineTuningJob.checkpoint
+  // Fine-tuning method
+  //
+  // One of supervised, dpo, or reinforcement. Null when the job reports no
+  // method.
+  method string
+  // User-provided metadata key-value pairs
+  metadata map[string]string
+  // Estimated point the job finishes at
+  //
+  // Null when the job is not running or no estimate is available.
+  estimatedFinish time
+  // Weights and Biases project the job reports metrics to
+  //
+  // Null when the job has no Weights and Biases integration.
+  wandbProject string
+  // Weights and Biases entity the run is created under
+  //
+  // Null when the job has no Weights and Biases integration, and when the
+  // integration uses the default entity of the API key registered with it.
+  wandbEntity string
+  // Result files of the job
+  //
+  // Files the job no longer lists are left out.
+  resultFiles() []openai.file
 }
 
 // OpenAI fine-tuning checkpoint
@@ -1782,4 +1857,89 @@ openai.automation @defaults("name type status") @maturity("preview") {
   //
   // Null for every other environment type.
   workspaceDirectory string
+}
+
+// OpenAI customer-managed external storage
+//
+// Cloud storage in the customer's own AWS, Azure, Google Cloud, or Oracle
+// Cloud account that a project stores its data in. The `provider` field names
+// the cloud, `geography` the data residency region, and `status` whether the
+// last validation succeeded. The location fields that apply to the cloud are
+// set next to `region`: `bucket`, `accountId` and `roleArn` for aws;
+// `accountName`, `container`, `resourceGroup`, `subscriptionId` and
+// `tenantId` for azure; `bucket`, `audience` and the `workloadIdentity*`
+// fields for gcp; and `bucket` and `tenancyOcid` for oci.
+openai.externalStorage @defaults("id provider status geography") @maturity("preview") {
+  // External storage configuration identifier
+  id string
+  // Cloud holding the storage
+  //
+  // One of aws, azure, gcp, or oci.
+  provider string
+  // Validation status
+  //
+  // One of pending, validated, degraded, or unhealthy.
+  status string
+  // Data residency geography the storage serves
+  geography string
+  // Project storing its data here
+  //
+  // Null when the project no longer exists.
+  project() openai.project
+  // Bucket holding the data
+  //
+  // Set when provider is aws, gcp, or oci.
+  bucket string
+  // Cloud region of the bucket or storage account
+  region string
+  // AWS account holding the bucket
+  //
+  // Set when provider is aws.
+  accountId string
+  // ARN of the IAM role assumed to reach the bucket
+  //
+  // Set when provider is aws.
+  roleArn string
+  // Azure storage account name
+  //
+  // Set when provider is azure.
+  accountName string
+  // Azure blob container
+  //
+  // Set when provider is azure.
+  container string
+  // Azure resource group holding the storage account
+  //
+  // Set when provider is azure.
+  resourceGroup string
+  // Azure subscription holding the storage account
+  //
+  // Set when provider is azure.
+  subscriptionId string
+  // Microsoft Entra tenant of the storage account
+  //
+  // Set when provider is azure.
+  tenantId string
+  // Audience of the workload identity federation token
+  //
+  // Set when provider is gcp.
+  audience string
+  // Google Cloud project number holding the workload identity pool
+  //
+  // Set when provider is gcp.
+  workloadIdentityProjectNumber string
+  // Workload identity pool used to reach the bucket
+  //
+  // Set when provider is gcp.
+  workloadIdentityPoolId string
+  // Workload identity pool provider used to reach the bucket
+  //
+  // Set when provider is gcp.
+  workloadIdentityProviderId string
+  // OCID of the Oracle Cloud tenancy holding the bucket
+  //
+  // Set when provider is oci.
+  tenancyOcid string
+  // Creation timestamp
+  createdAt time
 }
