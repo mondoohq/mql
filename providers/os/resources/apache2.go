@@ -872,7 +872,7 @@ func (s *mqlApache2Conf) parse(file *mqlFile) error {
 		}
 		s.Modules = plugin.TValue[[]any]{Data: modules, State: plugin.StateIsSet}
 
-		vhosts, err := apacheVHosts2Resources(cfg.VHosts, s.MqlRuntime, s.__id)
+		vhosts, err := apacheVHosts2Resources(cfg.VHosts, cfg.SSLOpenSSLConfCmds, s.MqlRuntime, s.__id)
 		if err != nil {
 			return err
 		}
@@ -1375,7 +1375,10 @@ func apacheModules2Resources(modules []apache2.Module, runtime *plugin.Runtime, 
 	return res, nil
 }
 
-func apacheVHosts2Resources(vhosts []apache2.VirtualHost, runtime *plugin.Runtime, ownerID string) ([]any, error) {
+// apacheVHosts2Resources creates the virtual host resources. serverConfCmds
+// are the server-level SSLOpenSSLConfCmd directives every virtual host
+// inherits.
+func apacheVHosts2Resources(vhosts []apache2.VirtualHost, serverConfCmds []apache2.SSLConfCmd, runtime *plugin.Runtime, ownerID string) ([]any, error) {
 	res := make([]any, len(vhosts))
 	for i, vh := range vhosts {
 		aliases := convert.SliceAnyToInterface(vh.ServerAliases)
@@ -1402,6 +1405,7 @@ func apacheVHosts2Resources(vhosts []apache2.VirtualHost, runtime *plugin.Runtim
 			"sslCertificateFile":      llx.StringData(vh.SSLCertificateFile),
 			"sslCertificateKeyFile":   llx.StringData(vh.SSLCertificateKeyFile),
 			"sslCertificateChainFile": llx.StringData(vh.SSLCertificateChainFile),
+			"sslOpenSSLConfCmds":      llx.MapData(apacheEffectiveConfCmds(serverConfCmds, vh.SSLOpenSSLConfCmds), types.String),
 			"redirects":               llx.ArrayData(redirects, types.Dict),
 			"params":                  llx.MapData(vh.Params, types.String),
 		})
@@ -1412,6 +1416,21 @@ func apacheVHosts2Resources(vhosts []apache2.VirtualHost, runtime *plugin.Runtim
 		res[i] = obj
 	}
 	return res, nil
+}
+
+// apacheEffectiveConfCmds returns the OpenSSL configuration commands a virtual
+// host runs with. mod_ssl appends the virtual host's SSLOpenSSLConfCmd
+// directives to the server-level ones and applies them in that order, so a
+// command the virtual host sets replaces the server-level value and the
+// server-level commands it does not set still apply.
+func apacheEffectiveConfCmds(server, vhost []apache2.SSLConfCmd) map[string]any {
+	cmds := make([]opensslConfCmd, 0, len(server)+len(vhost))
+	for _, list := range [][]apache2.SSLConfCmd{server, vhost} {
+		for _, c := range list {
+			cmds = append(cmds, opensslConfCmd{Name: c.Name, Value: c.Value})
+		}
+	}
+	return opensslConfCmdMap(cmds)
 }
 
 // mqlApache2ConfVirtualHostInternal keeps what websites reads from a virtual

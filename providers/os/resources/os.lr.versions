@@ -316,6 +316,7 @@ apache2.conf.virtualHost.sslCertificateFile 13.16.10
 apache2.conf.virtualHost.sslCertificateKeyFile 13.16.10
 apache2.conf.virtualHost.sslCipherSuite 13.16.10
 apache2.conf.virtualHost.sslHonorCipherOrder 13.16.10
+apache2.conf.virtualHost.sslOpenSSLConfCmds 14.52.1
 apache2.conf.virtualHost.sslProtocol 13.16.10
 apache2.conf.virtualHosts 11.8.14
 apache2.version 11.8.14
@@ -4395,6 +4396,8 @@ nginx.conf.server.ssl 13.14.1
 nginx.conf.server.sslCertificate 13.16.10
 nginx.conf.server.sslCertificateKey 13.16.10
 nginx.conf.server.sslCiphers 13.16.10
+nginx.conf.server.sslConfCommands 14.52.1
+nginx.conf.server.sslEcdhCurve 14.52.1
 nginx.conf.server.sslPreferServerCiphers 13.16.10
 nginx.conf.server.sslProtocols 13.16.10
 nginx.conf.server.sslSessionTickets 13.16.10

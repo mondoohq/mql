@@ -2774,6 +2774,20 @@ private apache2.conf.virtualHost @defaults("address serverName ssl") {
   sslCertificateKeyFile string
   // Path to the certificate chain (SSLCertificateChainFile, deprecated in favor of full chain in SSLCertificateFile)
   sslCertificateChainFile string
+  // OpenSSL configuration commands from SSLOpenSSLConfCmd directives (command name -> value)
+  //
+  // The server-level commands followed by the virtual host's own, which is
+  // the order httpd applies them in, so a command the virtual host sets
+  // replaces the server-level value and the others still apply. A command
+  // given twice keeps its last value. Names match case-insensitively, and
+  // Curves, OpenSSL's other name for the Groups command, is reported as
+  // Groups. `sslOpenSSLConfCmds["Groups"]` holds the key exchange groups the
+  // virtual host offers when set, for example "X25519MLKEM768:X25519" for
+  // hybrid post-quantum key exchange; when unset, OpenSSL's default list
+  // applies, which includes X25519MLKEM768 from OpenSSL 3.5. For virtual
+  // hosts that share an address, the first one's commands decide the groups
+  // offered, whatever server name the client sends.
+  sslOpenSSLConfCmds map[string]string
   // X.509 certificates parsed from sslCertificateFile
   //
   // Empty when the file does not exist. A file that exists but cannot be
@@ -3202,6 +3216,27 @@ private nginx.conf.server @defaults("serverName ssl") {
   // From the server block, else the http or stream block. False when
   // neither sets it, which is the nginx default.
   sslPreferServerCiphers bool
+  // ssl_ecdh_curve directive value (e.g., "X25519:prime256v1")
+  //
+  // From the server block, else the http or stream block. "auto" when
+  // neither sets it, which is the nginx default and leaves the key exchange
+  // groups to OpenSSL's default list, which includes X25519MLKEM768 from
+  // OpenSSL 3.5. A Groups command in sslConfCommands takes precedence over this
+  // value. For servers that share a listen address, the default server's
+  // value decides the groups offered, whatever server name the client sends.
+  sslEcdhCurve string
+  // OpenSSL configuration commands from ssl_conf_command directives (command name -> value)
+  //
+  // From the server block when it has any ssl_conf_command, else the http or
+  // stream block's: nginx does not merge the two lists. A command given
+  // twice keeps its last value, as OpenSSL applies them in order. Names
+  // match case-insensitively, and Curves, OpenSSL's other name for the
+  // Groups command, is reported as Groups. `sslConfCommands["Groups"]`
+  // holds the key exchange groups the server offers when set, for example
+  // "X25519MLKEM768:X25519" for hybrid post-quantum key exchange. For servers
+  // that share a listen address, the default server's commands decide the
+  // groups offered.
+  sslConfCommands map[string]string
   // ssl_session_tickets directive value ("on" or "off")
   //
   // From the server block, else the http or stream block. "on" when neither
