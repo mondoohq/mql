@@ -3335,6 +3335,15 @@ private k8s.ingress @defaults("namespace name created") @context("k8s.context") 
   // entry carries `ip` and `hostname` (whichever the controller assigned), plus
   // a `ports` list whose entries hold the exposed port number and protocol.
   loadBalancerIngress() []dict
+  // Services that receive the ingress's traffic from outside the cluster
+  //
+  // Services in any namespace whose load-balancer ip or hostname, or one of
+  // whose externalIPs, equals an address in loadBalancerIngress. Ingress
+  // controllers publish the address of the Service in front of them in the
+  // Ingress status, so this is usually the controller's LoadBalancer Service,
+  // for example `ingress-nginx-controller` in the `ingress-nginx` namespace.
+  // Empty when the Ingress reports no addresses.
+  controllerServices() []k8s.service
   // Pods behind the ingress, resolved through its backend services
   pods() []k8s.pod
   // Normalized network exposure records for this Ingress
@@ -5445,6 +5454,16 @@ private k8s.gateway @defaults("namespace name gatewayClassName created") @contex
   // message, observedGeneration, and lastTransitionTime, reporting whether the
   // Gateway is accepted and programmed by its controller.
   conditions []dict
+  // Services that implement the gateway's data plane
+  //
+  // Services in the Gateway's namespace labelled
+  // `gateway.networking.k8s.io/gateway-name` with the Gateway's name, which
+  // Gateway API implementations set on the Services they create for a
+  // Gateway, and Services in any namespace whose load-balancer ip or hostname,
+  // or one of whose externalIPs, equals a value in statusAddresses. These are
+  // the Services in front of the proxy pods that receive the Gateway's
+  // traffic, not the backends its routes send traffic to (see pods).
+  services() []k8s.service
   // Pods behind the gateway, resolved through the HTTPRoutes and GRPCRoutes attached to it, directly or through a ListenerSet, and their backend services
   pods() []k8s.pod
   // Normalized network exposure records for this Gateway

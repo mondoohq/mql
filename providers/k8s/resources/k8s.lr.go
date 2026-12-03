@@ -3774,6 +3774,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.ingress.loadBalancerIngress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sIngress).GetLoadBalancerIngress()).ToDataRes(types.Array(types.Dict))
 	},
+	"k8s.ingress.controllerServices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sIngress).GetControllerServices()).ToDataRes(types.Array(types.Resource("k8s.service")))
+	},
 	"k8s.ingress.pods": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sIngress).GetPods()).ToDataRes(types.Array(types.Resource("k8s.pod")))
 	},
@@ -5630,6 +5633,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.gateway.conditions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sGateway).GetConditions()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.gateway.services": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGateway).GetServices()).ToDataRes(types.Array(types.Resource("k8s.service")))
 	},
 	"k8s.gateway.pods": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sGateway).GetPods()).ToDataRes(types.Array(types.Resource("k8s.pod")))
@@ -11768,6 +11774,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sIngress).LoadBalancerIngress, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.ingress.controllerServices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sIngress).ControllerServices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.ingress.pods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sIngress).Pods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -14378,6 +14388,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.gateway.conditions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sGateway).Conditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.gateway.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGateway).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.gateway.pods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -27095,6 +27109,7 @@ type mqlK8sIngress struct {
 	IngressClassName    plugin.TValue[string]
 	IngressClass        plugin.TValue[*mqlK8sIngressclass]
 	LoadBalancerIngress plugin.TValue[[]any]
+	ControllerServices  plugin.TValue[[]any]
 	Pods                plugin.TValue[[]any]
 	NetworkExposures    plugin.TValue[[]any]
 	Context             plugin.TValue[*mqlK8sContext]
@@ -27300,6 +27315,22 @@ func (c *mqlK8sIngress) GetIngressClass() *plugin.TValue[*mqlK8sIngressclass] {
 func (c *mqlK8sIngress) GetLoadBalancerIngress() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.LoadBalancerIngress, func() ([]any, error) {
 		return c.loadBalancerIngress()
+	})
+}
+
+func (c *mqlK8sIngress) GetControllerServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ControllerServices, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.ingress", c.__id, "controllerServices")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.controllerServices()
 	})
 }
 
@@ -33466,6 +33497,7 @@ type mqlK8sGateway struct {
 	StatusAddresses   plugin.TValue[[]any]
 	ListenerStatus    plugin.TValue[[]any]
 	Conditions        plugin.TValue[[]any]
+	Services          plugin.TValue[[]any]
 	Pods              plugin.TValue[[]any]
 	NetworkExposures  plugin.TValue[[]any]
 	Context           plugin.TValue[*mqlK8sContext]
@@ -33646,6 +33678,22 @@ func (c *mqlK8sGateway) GetListenerStatus() *plugin.TValue[[]any] {
 
 func (c *mqlK8sGateway) GetConditions() *plugin.TValue[[]any] {
 	return &c.Conditions
+}
+
+func (c *mqlK8sGateway) GetServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Services, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.gateway", c.__id, "services")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.services()
+	})
 }
 
 func (c *mqlK8sGateway) GetPods() *plugin.TValue[[]any] {

@@ -585,3 +585,16 @@ func (k *mqlK8sIngress) ownerReferences() ([]any, error) {
 func (k *mqlK8sIngress) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
 }
+
+// controllerServices returns the Services, in any namespace, that are reached
+// at an address published in the Ingress's status. Ingress controllers publish
+// the address of the Service in front of them there, so these are the Services
+// that carry the Ingress's traffic. An Ingress without status addresses has
+// none.
+func (k *mqlK8sIngress) controllerServices() ([]any, error) {
+	ing, err := k.getIngress()
+	if err != nil {
+		return nil, err
+	}
+	return servicesByExternalAddress(k.MqlRuntime, ingressStatusAddresses(ing))
+}
