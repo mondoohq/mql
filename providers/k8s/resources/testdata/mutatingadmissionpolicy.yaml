@@ -1,6 +1,7 @@
 # Measured: the first three objects were applied to minikube (Kubernetes v1.37.0,
 # 2026-12-03), where the policy labelled new ConfigMaps in mqlv-map.
-# Synthetic: the v1beta1 policy and binding at the end; no v1beta1 server was available.
+# Synthetic: the v1beta1 policy and binding, and the policy without a
+# failurePolicy at the end; no v1beta1 server was available.
 apiVersion: admissionregistration.k8s.io/v1
 kind: MutatingAdmissionPolicy
 metadata:
@@ -53,3 +54,13 @@ metadata:
   name: beta-sidecar
 spec:
   policyName: beta-sidecar
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: default-failure-policy
+spec:
+  mutations:
+  - patchType: JSONPatch
+    jsonPatch:
+      expression: '[]'

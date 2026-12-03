@@ -15,20 +15,32 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
+// ValidatingAdmissionPolicy is GA (admissionregistration.k8s.io/v1) since
+// Kubernetes 1.30; earlier clusters serve it as v1beta1 or v1alpha1, or not at
+// all. As for MutatingAdmissionPolicy, the kinds are looked up by their plural
+// name, which resolves to the version the cluster prefers, every version is
+// decoded into the v1 types, and a cluster that serves none of them has no
+// such policies.
+const (
+	validatingAdmissionPolicyKind        = "validatingadmissionpolicies"
+	validatingAdmissionPolicyBindingKind = "validatingadmissionpolicybindings"
+)
+
 type mqlK8sAdmissionValidatingadmissionpolicyInternal struct {
 	obj *admissionregistrationv1.ValidatingAdmissionPolicy
 }
 
 func (k *mqlK8s) validatingAdmissionPolicies() ([]any, error) {
-	return k8sResourceToMql(k.MqlRuntime, gvkString(admissionregistrationv1.SchemeGroupVersion.WithKind("ValidatingAdmissionPolicy")), func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
+	return k8sOptionalResourceToMql(k.MqlRuntime, validatingAdmissionPolicyKind, func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
 		ts := obj.GetCreationTimestamp()
 
-		vap, ok := resource.(*admissionregistrationv1.ValidatingAdmissionPolicy)
-		if !ok {
-			return nil, errors.New("not a k8s validatingadmissionpolicy")
+		vap, err := decodeAdmissionObject[admissionregistrationv1.ValidatingAdmissionPolicy](resource)
+		if err != nil {
+			return nil, err
 		}
 
-		failurePolicy := ""
+		// The API server defaults an unset failurePolicy to Fail.
+		failurePolicy := string(admissionregistrationv1.Fail)
 		if vap.Spec.FailurePolicy != nil {
 			failurePolicy = string(*vap.Spec.FailurePolicy)
 		}
@@ -133,12 +145,12 @@ type mqlK8sAdmissionValidatingadmissionpolicybindingInternal struct {
 }
 
 func (k *mqlK8s) validatingAdmissionPolicyBindings() ([]any, error) {
-	return k8sResourceToMql(k.MqlRuntime, gvkString(admissionregistrationv1.SchemeGroupVersion.WithKind("ValidatingAdmissionPolicyBinding")), func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
+	return k8sOptionalResourceToMql(k.MqlRuntime, validatingAdmissionPolicyBindingKind, func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
 		ts := obj.GetCreationTimestamp()
 
-		vapb, ok := resource.(*admissionregistrationv1.ValidatingAdmissionPolicyBinding)
-		if !ok {
-			return nil, errors.New("not a k8s validatingadmissionpolicybinding")
+		vapb, err := decodeAdmissionObject[admissionregistrationv1.ValidatingAdmissionPolicyBinding](resource)
+		if err != nil {
+			return nil, err
 		}
 
 		validationActions := make([]any, 0, len(vapb.Spec.ValidationActions))
