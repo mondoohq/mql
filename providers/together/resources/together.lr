@@ -71,6 +71,14 @@ together @defaults("organization") @maturity("preview") @root {
   volumes() []together.volume
   // Hardware instance types available to dedicated endpoint deployments
   instanceTypes() []together.instanceType
+  // Billed usage of the organization in the current month
+  //
+  // One entry per product and pricing dimension in each daily window of
+  // the current billing month (UTC), through the end of yesterday. The
+  // organization is always the one that owns the API key. Use
+  // `together.usage.where(productName == /Fine-tuning/)` to isolate a
+  // product line.
+  usage() []together.usageLineItem
 }
 
 // Together AI model
@@ -131,6 +139,58 @@ together.model @defaults("id type organization contextLength") @maturity("previe
   // Description from the model catalog, or the display name when the
   // catalog carries none.
   description() string
+  // Catalog recommendation status
+  //
+  // One of SUPPORTED_MODEL_STATUS_RECOMMENDED,
+  // SUPPORTED_MODEL_STATUS_SUPPORTED, SUPPORTED_MODEL_STATUS_DEPRECATED,
+  // or SUPPORTED_MODEL_STATUS_HIDDEN. Use
+  // `together.batches.where(model.status == "SUPPORTED_MODEL_STATUS_DEPRECATED")`
+  // to find workloads still on a deprecated model.
+  status string
+  // High-level tasks the model supports
+  //
+  // Any of CAPABILITY_CHAT, CAPABILITY_EMBEDDING, CAPABILITY_RERANKING,
+  // CAPABILITY_IMAGE_GENERATION, or CAPABILITY_VIDEO_GENERATION.
+  capabilities []string
+  // Advanced features the model exposes
+  //
+  // Any of FEATURE_TOOL_CALLING, FEATURE_STRUCTURED_OUTPUT, or
+  // FEATURE_REASONING. Null when the catalog reports no features.
+  features []string
+  // Input modalities the model accepts
+  //
+  // Any of MODALITY_TEXT, MODALITY_IMAGE, MODALITY_AUDIO, or MODALITY_VIDEO.
+  inputModalities []string
+  // Output modalities the model produces
+  //
+  // Any of MODALITY_TEXT, MODALITY_IMAGE, MODALITY_AUDIO, or MODALITY_VIDEO.
+  outputModalities []string
+  // Product surfaces the model is offered on
+  //
+  // Any of PRODUCT_SERVERLESS, PRODUCT_DEDICATED, PRODUCT_FINE_TUNING, or
+  // PRODUCT_RESERVED.
+  products []string
+  // Serverless endpoint name for inference
+  //
+  // Null when the model is not offered on serverless inference.
+  serverlessEndpoint string
+  // Catalog model this model is derived from
+  //
+  // Null when the catalog links no base model, or when the base model is
+  // not itself in the catalog.
+  baseModel() together.model
+  // Model architecture from the weights metadata (e.g., "LlamaForCausalLM")
+  //
+  // Null when the catalog reports no architecture.
+  architecture string
+  // Searchable catalog tags
+  //
+  // Null when the catalog reports no tags.
+  tags []string
+  // Serverless price in USD per one million cached input tokens
+  //
+  // Null when the model has no cached-input price.
+  pricingCachedInput float
 }
 
 // Together AI fine-tuning job
@@ -212,7 +272,11 @@ together.fineTune @defaults("id status model") @maturity("preview") {
   createdAt time
   // Last update time
   updatedAt time
-  // Total estimated price
+  // Total price of the job in nanodollars
+  //
+  // Billed price in billionths of a US dollar: divide by 1000000000 for
+  // USD. Use `together.fineTunes.where(totalPrice > 100000000000)` to
+  // find jobs that cost more than 100 USD.
   totalPrice int
   // Number of tokens processed
   tokenCount int
@@ -938,6 +1002,35 @@ together.volume @defaults("id name type") @maturity("preview") {
   createdAt time
   // Last update time
   updatedAt time
+}
+
+// Billed usage line item of a Together AI organization
+//
+// Cost, quantity, and unit price of one product in one daily billing
+// window, with the pricing dimensions that set its rate.
+private together.usageLineItem @defaults("date productName cost") @maturity("preview") {
+  // Day the window covers (UTC, YYYY-MM-DD)
+  date string
+  // Window start
+  startTime time
+  // Window end, exclusive
+  endTime time
+  // Billed product (e.g., "Serverless Inference - Input Tokens")
+  productName string
+  // Cost of the line item in USD
+  //
+  // Null when the reported cost is not a number.
+  cost float
+  // Usage in the product's own unit, such as tokens or GPU-hours
+  //
+  // Null when the reported quantity is not a number.
+  quantity float
+  // Price in USD per unit of quantity
+  //
+  // Null when the reported unit price is not a number.
+  unitPrice float
+  // Dimensions that determine the rate, varying by product
+  pricingDimensions map[string]string
 }
 
 // Together AI project

@@ -175,6 +175,9 @@ func (r *mqlTogether) models() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		model := mqlModel.(*mqlTogetherModel)
+		model.cacheCatalogID = m.ID
+		model.cacheBaseModelID = m.BaseModelID
 		res = append(res, mqlModel)
 	}
 
@@ -198,6 +201,20 @@ func supportedModelArgs(m together.SupportedModel) map[string]*llx.RawData {
 		"created":       llx.TimeDataPtr(timeOrNil(m.CreatedAt)),
 		"pricingInput":  llx.NilData,
 		"pricingOutput": llx.NilData,
+
+		"pricingCachedInput": llx.NilData,
+		"status":             llx.StringData(string(m.Status)),
+		"capabilities":       llx.ArrayData(stringsToAny(m.Capabilities), types.String),
+		"features":           reportedStrings(m.Features, m.JSON.Features),
+		"inputModalities":    llx.ArrayData(stringsToAny(m.InputModalities), types.String),
+		"outputModalities":   llx.ArrayData(stringsToAny(m.OutputModalities), types.String),
+		"products":           llx.ArrayData(stringsToAny(m.Products), types.String),
+		"serverlessEndpoint": llx.StringDataPtr(nonEmpty(m.ServerlessEndpoint)),
+		"architecture":       llx.StringDataPtr(nonEmpty(m.Architecture)),
+		"tags":               reportedStrings(m.Tags, m.JSON.Tags),
+	}
+	if m.Pricing.JSON.CachedInput.Valid() {
+		args["pricingCachedInput"] = llx.FloatData(m.Pricing.CachedInput)
 	}
 	if m.Pricing.JSON.Input.Valid() {
 		args["pricingInput"] = llx.FloatData(m.Pricing.Input)
@@ -209,6 +226,59 @@ func supportedModelArgs(m together.SupportedModel) map[string]*llx.RawData {
 		args["description"] = llx.StringData(m.Description)
 	}
 	return args
+}
+
+// mqlTogetherModelInternal keeps the catalog identifiers of the model: its own
+// catalog ID and the ID of the model it derives from. The model's id field is
+// its inference name, so baseModel resolves through these instead.
+type mqlTogetherModelInternal struct {
+	cacheCatalogID   string
+	cacheBaseModelID string
+}
+
+func (r *mqlTogetherModel) baseModel() (*mqlTogetherModel, error) {
+	if r.cacheBaseModelID != "" && r.cacheBaseModelID != r.cacheCatalogID {
+		root, err := togetherRoot(r.MqlRuntime)
+		if err != nil {
+			return nil, err
+		}
+		models := root.GetModels()
+		if models.Error != nil {
+			return nil, models.Error
+		}
+		if m := selectCatalogModel(models.Data, r.cacheBaseModelID); m != nil {
+			return m, nil
+		}
+	}
+	r.BaseModel.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+// selectCatalogModel finds the catalog model with the given catalog ID.
+func selectCatalogModel(models []any, catalogID string) *mqlTogetherModel {
+	for _, raw := range models {
+		if m, ok := raw.(*mqlTogetherModel); ok && m.cacheCatalogID == catalogID {
+			return m
+		}
+	}
+	return nil
+}
+
+func stringsToAny(v []string) []any {
+	res := make([]any, 0, len(v))
+	for _, s := range v {
+		res = append(res, s)
+	}
+	return res
+}
+
+// reportedStrings is reportedBool for an optional string list: a list the
+// response leaves out is null, a reported one (even empty) is the list.
+func reportedStrings(v []string, field respjson.Field) *llx.RawData {
+	if !field.Valid() {
+		return llx.NilData
+	}
+	return llx.ArrayData(stringsToAny(v), types.String)
 }
 
 // parseContextLength reads the catalog's context length, which the API
