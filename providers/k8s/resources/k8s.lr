@@ -2908,16 +2908,22 @@ private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   // Secret certificates
   certificates() []network.certificate
   // Pods that reference this Secret through volumes, env, envFrom, or imagePullSecrets
+  //
+  // Volumes count when they mount the Secret (secret or projected) or name it
+  // as a credential of a CSI or in-tree storage driver.
   usedBy() []k8s.pod
   // Whether this is a service account token Secret (type kubernetes.io/service-account-token)
   isServiceAccountToken() bool
   // Whether this is an image-pull Secret (type kubernetes.io/dockercfg or kubernetes.io/dockerconfigjson)
   isImagePullSecret() bool
-  // Whether no pod and no service account reference this Secret
+  // Whether nothing in the cluster references this Secret
   //
-  // True when no pod consumes the Secret through a volume, environment
-  // variable, or image-pull reference, and no service account lists it among
-  // its tokens or image-pull secrets. A signal for orphaned credentials.
+  // True when no pod and no workload pod template (Deployment, StatefulSet,
+  // DaemonSet, ReplicaSet, Job, CronJob, or ReplicationController) consumes
+  // the Secret through a volume, environment variable, or image-pull
+  // reference, no Ingress uses it as a TLS certificate, no PersistentVolume
+  // names it as a storage driver credential, and no service account lists it
+  // among its tokens or image-pull secrets. A signal for orphaned credentials.
   isUnused() bool
   // Whether the secret holds a TLS certificate that has expired
   hasExpiredCertificate() bool

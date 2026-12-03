@@ -61,6 +61,38 @@ func TestRedactLastAppliedSecret(t *testing.T) {
 	assert.Equal(t, `{"data":{"a":"<redacted>","b":"<redacted>"}}`, redactLastAppliedSecret(`{"data":{"a":"eA==","b":"eQ=="}}`))
 }
 
+func TestPodSpecReferencesSecret_Volumes(t *testing.T) {
+	// Synthetic: one pod volume per secret-bearing volume source.
+	local := &corev1.LocalObjectReference{Name: "creds"}
+	tests := []struct {
+		name string
+		src  corev1.VolumeSource
+		want bool
+	}{
+		{"secret", corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: "creds"}}, true},
+		{"projected", corev1.VolumeSource{Projected: &corev1.ProjectedVolumeSource{Sources: []corev1.VolumeProjection{{Secret: &corev1.SecretProjection{LocalObjectReference: *local}}}}}, true},
+		{"csi nodePublishSecretRef", corev1.VolumeSource{CSI: &corev1.CSIVolumeSource{Driver: "secrets-store.csi.k8s.io", NodePublishSecretRef: local}}, true},
+		{"csi without secret", corev1.VolumeSource{CSI: &corev1.CSIVolumeSource{Driver: "secrets-store.csi.k8s.io"}}, false},
+		{"azureFile", corev1.VolumeSource{AzureFile: &corev1.AzureFileVolumeSource{SecretName: "creds"}}, true},
+		{"cephfs", corev1.VolumeSource{CephFS: &corev1.CephFSVolumeSource{SecretRef: local}}, true},
+		{"cinder", corev1.VolumeSource{Cinder: &corev1.CinderVolumeSource{SecretRef: local}}, true},
+		{"flexVolume", corev1.VolumeSource{FlexVolume: &corev1.FlexVolumeSource{SecretRef: local}}, true},
+		{"iscsi", corev1.VolumeSource{ISCSI: &corev1.ISCSIVolumeSource{SecretRef: local}}, true},
+		{"rbd", corev1.VolumeSource{RBD: &corev1.RBDVolumeSource{SecretRef: local}}, true},
+		{"scaleIO", corev1.VolumeSource{ScaleIO: &corev1.ScaleIOVolumeSource{SecretRef: local}}, true},
+		{"storageos", corev1.VolumeSource{StorageOS: &corev1.StorageOSVolumeSource{SecretRef: local}}, true},
+		{"other secret", corev1.VolumeSource{Secret: &corev1.SecretVolumeSource{SecretName: "other"}}, false},
+		{"emptyDir", corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			spec := &corev1.PodSpec{Volumes: []corev1.Volume{{Name: "v", VolumeSource: tt.src}}}
+			assert.Equal(t, tt.want, podSpecReferencesSecret(spec, "creds"))
+		})
+	}
+	assert.False(t, podSpecReferencesSecret(nil, "creds"))
+}
+
 func TestK8sSecretImmutable(t *testing.T) {
 	cases := []struct {
 		name      string

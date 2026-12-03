@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	corev1 "k8s.io/api/core/v1"
 )
 
 // Synthetic: a throwaway self-signed P-256 CA generated for this test.
@@ -42,4 +43,61 @@ func TestParsePEMCertificates(t *testing.T) {
 	t.Run("empty input", func(t *testing.T) {
 		assert.Empty(t, parsePEMCertificates(nil))
 	})
+}
+
+func TestSecretIsUnused_References(t *testing.T) {
+	// Synthetic: see testdata/secret-references.yaml. The Deployment scaled to
+	// zero, CronJob volume, Ingress TLS and pod CSI cases were also checked on
+	// minikube.
+	k8sObj, err := NewResource(newManifestRuntime(t, "./testdata/secret-references.yaml"), "k8s", nil)
+	require.NoError(t, err)
+	secrets := k8sObj.(*mqlK8s).GetSecrets()
+	require.NoError(t, secrets.Error)
+	got := map[string]bool{}
+	for i := range secrets.Data {
+		s := secrets.Data[i].(*mqlK8sSecret)
+		unused := s.GetIsUnused()
+		require.NoError(t, unused.Error, s.Name.Data)
+		got[s.Namespace.Data+"/"+s.Name.Data] = unused.Data
+	}
+	assert.Equal(t, map[string]bool{
+		"app/deploy-env":         false, // env of a Deployment with replicas: 0
+		"app/cron-volume":        false, // volume of a CronJob between runs
+		"app/sts-projected":      false, // projected volume of a StatefulSet with replicas: 0
+		"app/rc-env":             false, // envFrom of a ReplicationController with replicas: 0
+		"app/ingress-tls":        false, // Ingress spec.tls[].secretName
+		"app/csi-credentials":    false, // pod CSI volume nodePublishSecretRef
+		"storage/pv-credentials": false, // PersistentVolume CSI nodeStageSecretRef
+		"app/orphan":             true,
+		"app/other-ns":           true, // referenced only by a workload in another namespace
+	}, got)
+}
+
+func TestPersistentVolumeReferencesSecret(t *testing.T) {
+	// Synthetic: PersistentVolume secret references of each driver shape.
+	ref := func(ns string) *corev1.SecretReference { return &corev1.SecretReference{Name: "creds", Namespace: ns} }
+	pv := func(src corev1.PersistentVolumeSource) *corev1.PersistentVolume {
+		return &corev1.PersistentVolume{Spec: corev1.PersistentVolumeSpec{PersistentVolumeSource: src}}
+	}
+	azureNs := "storage"
+	tests := []struct {
+		name string
+		pv   *corev1.PersistentVolume
+		want bool
+	}{
+		{"csi controller publish", pv(corev1.PersistentVolumeSource{CSI: &corev1.CSIPersistentVolumeSource{ControllerPublishSecretRef: ref("storage")}}), true},
+		{"csi node expand", pv(corev1.PersistentVolumeSource{CSI: &corev1.CSIPersistentVolumeSource{NodeExpandSecretRef: ref("storage")}}), true},
+		{"csi other namespace", pv(corev1.PersistentVolumeSource{CSI: &corev1.CSIPersistentVolumeSource{NodePublishSecretRef: ref("kube-system")}}), false},
+		{"csi no secret", pv(corev1.PersistentVolumeSource{CSI: &corev1.CSIPersistentVolumeSource{Driver: "x"}}), false},
+		{"rbd without namespace", pv(corev1.PersistentVolumeSource{RBD: &corev1.RBDPersistentVolumeSource{SecretRef: ref("")}}), true},
+		{"cephfs", pv(corev1.PersistentVolumeSource{CephFS: &corev1.CephFSPersistentVolumeSource{SecretRef: ref("storage")}}), true},
+		{"azure file with namespace", pv(corev1.PersistentVolumeSource{AzureFile: &corev1.AzureFilePersistentVolumeSource{SecretName: "creds", SecretNamespace: &azureNs}}), true},
+		{"azure file other name", pv(corev1.PersistentVolumeSource{AzureFile: &corev1.AzureFilePersistentVolumeSource{SecretName: "x", SecretNamespace: &azureNs}}), false},
+		{"hostPath", pv(corev1.PersistentVolumeSource{HostPath: &corev1.HostPathVolumeSource{Path: "/data"}}), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, persistentVolumeReferencesSecret(tt.pv, "storage", "creds"))
+		})
+	}
 }
