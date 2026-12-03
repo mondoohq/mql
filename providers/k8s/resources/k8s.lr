@@ -4972,9 +4972,88 @@ private k8s.admission.validatingwebhookconfiguration @defaults("name") @context(
   // matchPolicy (Exact or Equivalent), namespaceSelector and objectSelector
   // (which objects it applies to), sideEffects, timeoutSeconds,
   // admissionReviewVersions, and matchConditions (CEL guards).
+  //
+  // The registeredWebhooks field reports the same webhooks as
+  // k8s.admission.webhook entries.
   webhooks() []dict
+  // Validating webhooks registered by this configuration
+  //
+  // One entry per webhook with its endpoint (url, or service with servicePath and
+  // servicePort), the rules and selectors that decide when it is called, and its
+  // failure, match, and timeout policies.
+  registeredWebhooks() []k8s.admission.webhook
   // Whether any webhook is fail-open (failurePolicy: Ignore), so admission proceeds when the webhook errors or is unreachable
   failsOpen() bool
+}
+
+// Kubernetes admission webhook
+//
+// One webhook registered by a k8s.admission.validatingwebhookconfiguration or
+// k8s.admission.mutatingwebhookconfiguration, selected by its name within the
+// configuration. The API server sends matching requests either to url or to
+// service (with servicePath and servicePort), and hasCaBundle reports whether
+// the configuration pins the CA that signs the endpoint's certificate. Which
+// requests are sent is decided by rules, namespaceSelector, objectSelector,
+// matchPolicy, and matchConditions; failurePolicy decides whether a request is
+// admitted when the webhook fails. Fields the API server defaults report that
+// default when a manifest leaves them unset.
+private k8s.admission.webhook @defaults("name failurePolicy") {
+  // Webhook name, unique within its configuration (for example `pod-policy.example.com`)
+  name string
+  // URL the API server calls, when the webhook is configured by url instead of service (empty otherwise)
+  url string
+  // In-cluster Service the API server calls
+  //
+  // Null when the webhook is configured by url or when the Service does not
+  // exist. A webhook with an empty url and a null service points at a missing
+  // Service.
+  service() k8s.service
+  // Path on the Service the API server calls (empty when unset or when the webhook does not use a service)
+  servicePath string
+  // Port on the Service the API server calls (443 when the service sets none, 0 when the webhook does not use a service)
+  servicePort int
+  // Whether the configuration carries a CA bundle for verifying the webhook's serving certificate
+  //
+  // False means the API server verifies the endpoint against its own system
+  // trust roots.
+  hasCaBundle bool
+  // Operations and resources that trigger the webhook
+  //
+  // Each entry is a dict with operations (CREATE, UPDATE, DELETE, CONNECT, or
+  // `*`), apiGroups, apiVersions, resources (including subresources such as
+  // `pods/exec`), and scope (Cluster, Namespaced, or `*`).
+  rules []dict
+  // How a call error or timeout is handled (Fail or Ignore; Fail when unset)
+  //
+  // Ignore admits the request when the webhook cannot be reached, so the
+  // webhook can be bypassed by making it fail.
+  failurePolicy string
+  // How rules match requests for other versions of a resource (Exact or Equivalent; Equivalent when unset)
+  matchPolicy string
+  // Label selector on the object's namespace that limits which requests are sent
+  //
+  // A dict with matchLabels and matchExpressions keys. Empty matches every
+  // namespace.
+  namespaceSelector dict
+  // Label selector on the object that limits which requests are sent
+  //
+  // A dict with matchLabels and matchExpressions keys. Empty matches every
+  // object.
+  objectSelector dict
+  // Whether calling the webhook has side effects outside the request (None, NoneOnDryRun, Some, or Unknown)
+  sideEffects string
+  // Seconds the API server waits for the webhook before applying failurePolicy (10 when unset)
+  timeoutSeconds int
+  // AdmissionReview versions the webhook accepts, in order of preference
+  admissionReviewVersions []string
+  // CEL conditions that must all be true for a request to be sent
+  //
+  // Each entry is a dict with name and expression keys.
+  matchConditions []dict
+  // Whether a mutating webhook is called again after later mutations (Never or IfNeeded; Never when unset)
+  //
+  // Null for validating webhooks.
+  reinvocationPolicy string
 }
 
 // Kubernetes Application
@@ -5686,7 +5765,16 @@ private k8s.admission.mutatingwebhookconfiguration @defaults("name") @context("k
   // IfNeeded), namespaceSelector and objectSelector (which objects it applies
   // to), sideEffects, timeoutSeconds, admissionReviewVersions, and
   // matchConditions (CEL guards).
+  //
+  // The registeredWebhooks field reports the same webhooks as
+  // k8s.admission.webhook entries.
   webhooks() []dict
+  // Mutating webhooks registered by this configuration
+  //
+  // One entry per webhook with its endpoint (url, or service with servicePath and
+  // servicePort), the rules and selectors that decide when it is called, and its
+  // failure, match, and reinvocation policies.
+  registeredWebhooks() []k8s.admission.webhook
   // Whether any webhook is fail-open (failurePolicy: Ignore), so admission proceeds when the webhook errors or is unreachable
   failsOpen() bool
 }
