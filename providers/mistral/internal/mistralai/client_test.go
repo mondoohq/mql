@@ -925,3 +925,181 @@ func TestListBatchJobs_DecodesAgentID(t *testing.T) {
 	assert.Equal(t, "ag_0001", *jobs[0].AgentID)
 	assert.Nil(t, jobs[0].Model)
 }
+
+// Synthetic: tool fields from the public client-python ConnectorTool model; no live account was checked.
+const connectorWithToolsJSON = `{
+  "id": "conn-1", "name": "github", "description": "", "protocol": "mcp", "visibility": "private", "owner_type": "user",
+  "tools": [
+    {"id": "tool-1", "name": "create_issue", "description": "Create an issue", "visibility": "shared_org",
+     "active": true, "system_prompt": "Only file bugs", "execution_config": {"type": "remote", "timeout": 30},
+     "jsonschema": {"type": "object"},
+     "created_at": "2026-01-02T03:04:05Z", "modified_at": "2026-02-03T04:05:06Z"},
+    {"id": "tool-2", "name": "search", "description": "Search", "visibility": "private",
+     "execution_config": null, "created_at": "2026-01-02T03:04:05Z", "modified_at": "2026-01-02T03:04:05Z"}
+  ]
+}`
+
+func TestGetConnector_DecodesTools(t *testing.T) {
+	var path string
+	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(connectorWithToolsJSON))
+	}))
+
+	got, err := c.GetConnector(context.Background(), "conn-1")
+	require.NoError(t, err)
+	assert.Equal(t, "/v1/connectors/conn-1", path)
+	require.NotNil(t, got.Tools)
+	tools := *got.Tools
+	require.Len(t, tools, 2)
+
+	tool := tools[0]
+	assert.Equal(t, "tool-1", tool.ID)
+	assert.Equal(t, "create_issue", tool.Name)
+	assert.Equal(t, "Create an issue", tool.Description)
+	assert.Equal(t, "shared_org", tool.Visibility)
+	require.NotNil(t, tool.Active)
+	assert.True(t, *tool.Active)
+	require.NotNil(t, tool.SystemPrompt)
+	assert.Equal(t, "Only file bugs", *tool.SystemPrompt)
+	require.NotNil(t, tool.ExecutionType())
+	assert.Equal(t, "remote", *tool.ExecutionType())
+	require.NotNil(t, tool.CreatedAt)
+	assert.Equal(t, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), tool.CreatedAt.UTC())
+	require.NotNil(t, tool.ModifiedAt)
+	assert.Equal(t, time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC), tool.ModifiedAt.UTC())
+
+	assert.Nil(t, tools[1].Active, "an unstated active flag must stay null")
+	assert.Nil(t, tools[1].SystemPrompt)
+	assert.Nil(t, tools[1].ExecutionType())
+}
+
+// Synthetic: a listing that omits the tool list and one that carries an empty list.
+func TestListConnectors_ToolsAbsentIsDistinctFromEmpty(t *testing.T) {
+	c := staticJSONClient(t, `{"items": [
+	  {"id": "a", "name": "a", "description": "", "protocol": "mcp", "visibility": "private", "owner_type": "user"},
+	  {"id": "b", "name": "b", "description": "", "protocol": "mcp", "visibility": "private", "owner_type": "user", "tools": []}
+	], "pagination": {"page_size": 100, "next_cursor": null}}`)
+
+	got, err := c.ListConnectors(context.Background())
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	assert.Nil(t, got[0].Tools, "an absent tool list must not read as no tools")
+	require.NotNil(t, got[1].Tools)
+	assert.Empty(t, *got[1].Tools)
+}
+
+// Synthetic: field names from the client-python CredentialsResponse, AuthenticationConfiguration and CredentialsStatus models.
+func TestListConnectorCredentials(t *testing.T) {
+	var path string
+	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"credentials": [
+		  {"name": "default", "title": "Org token", "authentication_type": "bearer", "scope": "org",
+		   "is_default": true, "creator_id": "user-1",
+		   "status": {"status_type": "invalid", "last_checked_at": "2026-02-03T04:05:06Z",
+		              "error_http_code": 401, "error_message": "oauth expired"}},
+		  {"name": "fresh", "authentication_type": "oauth2", "scope": "org", "status": null}
+		], "connector_preset_credentials_for_auth": ["bearer"]}`))
+	}))
+
+	got, err := c.ListConnectorCredentials(context.Background(), "conn-1", CredentialScopeOrganization)
+	require.NoError(t, err)
+	assert.Equal(t, "/v1/connectors/conn-1/organization/credentials", path)
+	require.Len(t, got, 2)
+
+	cred := got[0]
+	assert.Equal(t, "default", cred.Name)
+	require.NotNil(t, cred.Title)
+	assert.Equal(t, "Org token", *cred.Title)
+	assert.Equal(t, "bearer", cred.AuthenticationType)
+	assert.Equal(t, "org", cred.Scope)
+	assert.True(t, cred.IsDefault)
+	require.NotNil(t, cred.CreatorID)
+	assert.Equal(t, "user-1", *cred.CreatorID)
+	require.NotNil(t, cred.Status)
+	assert.Equal(t, "invalid", cred.Status.StatusType)
+	require.NotNil(t, cred.Status.LastCheckedAt)
+	assert.Equal(t, time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC), cred.Status.LastCheckedAt.UTC())
+	require.NotNil(t, cred.Status.ErrorMessage)
+	assert.Equal(t, "oauth expired", *cred.Status.ErrorMessage)
+
+	assert.False(t, got[1].IsDefault)
+	assert.Nil(t, got[1].Status, "a credential never checked has no status")
+	assert.Nil(t, got[1].Title)
+}
+
+// Synthetic: field names from the client-python AgentAliasResponse model.
+func TestListAgentAliases(t *testing.T) {
+	var path string
+	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"alias": "prod", "version": 4, "created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-02-03T04:05:06Z"}]`))
+	}))
+
+	got, err := c.ListAgentAliases(context.Background(), "ag-1")
+	require.NoError(t, err)
+	assert.Equal(t, "/v1/agents/ag-1/aliases", path)
+	require.Len(t, got, 1)
+	assert.Equal(t, "prod", got[0].Alias)
+	assert.Equal(t, int64(4), got[0].Version)
+	require.NotNil(t, got[0].CreatedAt)
+	assert.Equal(t, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), got[0].CreatedAt.UTC())
+	require.NotNil(t, got[0].UpdatedAt)
+	assert.Equal(t, time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC), got[0].UpdatedAt.UTC())
+}
+
+// Synthetic: field names from the client-python Agent and CompletionArgs models.
+func TestListAgents_DecodesConfigurationFields(t *testing.T) {
+	c := staticJSONClient(t, `{"data": [
+	  {"id": "ag-1", "name": "a", "model": "mistral-large-latest", "version": 3, "versions": [1, 2, 3],
+	   "deployment_chat": true, "source": "api", "owner_id": "user-1", "version_message": "tighten tools",
+	   "metadata": {"team": "sec", "tier": 2},
+	   "completion_args": {"temperature": 0.2, "max_tokens": 512, "tool_choice": "required", "reasoning_effort": "high", "top_p": 0.9},
+	   "created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-01-02T03:04:05Z"},
+	  {"id": "ag-2", "name": "b", "model": "m", "version": 1, "versions": [1], "deployment_chat": false, "source": "console",
+	   "completion_args": {"temperature": 0, "tool_choice": "auto"},
+	   "created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-01-02T03:04:05Z"},
+	  {"id": "ag-3", "name": "c", "model": "m", "version": 1, "versions": [1], "deployment_chat": false, "source": "api",
+	   "created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-01-02T03:04:05Z"}
+	], "next_page_token": null}`)
+
+	got, err := c.ListAgents(context.Background())
+	require.NoError(t, err)
+	require.Len(t, got, 3)
+
+	a := got[0]
+	args := a.Args()
+	require.NotNil(t, args.Temperature)
+	assert.Equal(t, 0.2, *args.Temperature)
+	require.NotNil(t, args.MaxTokens)
+	assert.Equal(t, int64(512), *args.MaxTokens)
+	require.NotNil(t, args.ToolChoice)
+	assert.Equal(t, "required", *args.ToolChoice)
+	require.NotNil(t, args.ReasoningEffort)
+	assert.Equal(t, "high", *args.ReasoningEffort)
+	assert.True(t, a.DeploymentChat)
+	assert.Equal(t, "api", a.Source)
+	require.NotNil(t, a.OwnerID)
+	assert.Equal(t, "user-1", *a.OwnerID)
+	require.NotNil(t, a.VersionMessage)
+	assert.Equal(t, "tighten tools", *a.VersionMessage)
+	assert.Equal(t, []int64{1, 2, 3}, a.Versions)
+	assert.Equal(t, map[string]any{"team": "sec", "tier": float64(2)}, a.Metadata)
+
+	b := got[1].Args()
+	require.NotNil(t, b.Temperature, "an explicit temperature of 0 must not read as unset")
+	assert.Equal(t, 0.0, *b.Temperature)
+	assert.Nil(t, b.MaxTokens)
+	assert.Nil(t, b.ReasoningEffort)
+	assert.False(t, got[1].DeploymentChat)
+
+	none := got[2].Args()
+	assert.Nil(t, none.Temperature)
+	assert.Nil(t, none.ToolChoice)
+	assert.Nil(t, got[2].OwnerID)
+	assert.Nil(t, got[2].Metadata)
+}

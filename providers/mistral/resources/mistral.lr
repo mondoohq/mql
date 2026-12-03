@@ -405,6 +405,80 @@ mistral.connector @defaults("name visibility server") @maturity("preview") {
   createdAt time
   // Last modification time
   modifiedAt time
+  // Tools the connector exposes to models
+  tools() []mistral.connector.tool
+  // Credentials configured on the connector for the organization and the workspace
+  //
+  // Metadata only: name, authentication type, scope, and the result of the
+  // last check. Credential values are never read. A scope the key may not
+  // read is left out; the field fails only when both scopes are refused.
+  credentials() []mistral.connector.credential
+}
+
+// Tool a Mistral AI connector exposes
+//
+// Tool of a connector, with whether it is switched on, who may call it, the
+// system prompt attached to it, and how it is executed. For example,
+// `mistral.connectors.all(tools.all(active == false || visibility != "shared_global"))`
+// checks that no active tool is shared beyond the organization.
+mistral.connector.tool @defaults("name active visibility") @maturity("preview") {
+  // Tool identifier
+  id string
+  // Tool name
+  name string
+  // Tool description
+  description string
+  // Whether the tool is switched on
+  //
+  // Null when the connector does not state it.
+  active bool
+  // Who may call the tool
+  //
+  // One of private, shared_workspace, shared_org, or shared_global.
+  visibility string
+  // System prompt attached to the tool
+  systemPrompt string
+  // How the tool is executed
+  executionType string
+  // Tool creation time
+  createdAt time
+  // Last modification time
+  modifiedAt time
+}
+
+// Credential configured on a Mistral AI connector
+//
+// Metadata of a set of credentials a connector uses at the organization or
+// workspace level: its name, authentication type, whether it is the default,
+// who created it, and the result of the last check. For example,
+// `mistral.connectors.where(credentials.any(status == "invalid"))` finds
+// connectors with broken credentials. Credential values are never read.
+mistral.connector.credential @defaults("name scope authenticationType status") @maturity("preview") {
+  // Credential name
+  name string
+  // Display title
+  title string
+  // Authentication type
+  //
+  // Values include oauth2, bearer, none, github_app, and slack_app.
+  authenticationType string
+  // Level the credential is configured at
+  //
+  // One of org or workspace.
+  scope string
+  // Whether this is the default credential at its scope
+  isDefault bool
+  // Identifier of the user who created the credential
+  creatorId string
+  // Result of the last credential check
+  //
+  // One of valid, invalid, or error. Null when the credential was never
+  // checked.
+  status string
+  // Time of the last credential check
+  statusCheckedAt time
+  // Reason the last check failed, such as "oauth expired" or "MCP server unreachable"
+  statusError string
 }
 
 // Document library in a Mistral AI workspace
@@ -505,6 +579,34 @@ mistral.agent @defaults("id name modelName") @maturity("preview") {
   createdAt time
   // Last update time
   updatedAt time
+  // Sampling temperature the agent fixes
+  //
+  // Null when the agent leaves it to the model default.
+  temperature float
+  // Maximum number of tokens the agent generates per completion
+  maxTokens int
+  // How the agent picks tools
+  //
+  // One of auto, none, any, or required. Null when the agent sets none.
+  toolChoice string
+  // Reasoning effort the agent asks for
+  //
+  // Values include none, minimal, low, medium, high, xhigh, and max.
+  reasoningEffort string
+  // Whether the agent is published to Le Chat
+  publishedToChat bool
+  // Identifier of the user who owns the agent
+  ownerId string
+  // Where the agent was created
+  source string
+  // Custom metadata attached to the agent
+  metadata dict
+  // Every version number of the agent configuration
+  versions []int
+  // Message describing the reported version
+  versionMessage string
+  // Named aliases that point at versions of the agent
+  aliases() []mistral.agent.alias
 }
 
 // Tool an agent may call
@@ -615,4 +717,16 @@ mistral.trigger @defaults("title handler actionType") @maturity("preview") {
   //
   // One of workspace or user.
   ownerType string
+}
+
+// Version alias of a Mistral AI agent
+mistral.agent.alias @defaults("alias version") @maturity("preview") {
+  // Alias name
+  alias string
+  // Agent version the alias points at
+  version int
+  // Alias creation time
+  createdAt time
+  // Last update time
+  updatedAt time
 }

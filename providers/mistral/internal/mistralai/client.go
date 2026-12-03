@@ -279,6 +279,42 @@ func (c *Client) ListLibraryAccesses(ctx context.Context, libraryID string) ([]L
 	return resp.Data, nil
 }
 
+// GetConnector returns one connector by id.
+func (c *Client) GetConnector(ctx context.Context, connectorID string) (*Connector, error) {
+	var res Connector
+	if err := c.request(ctx, http.MethodGet, "/v1/connectors/"+url.PathEscape(connectorID), &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+// Credential scopes a connector's credentials can be listed at.
+const (
+	CredentialScopeOrganization = "organization"
+	CredentialScopeWorkspace    = "workspace"
+)
+
+// ListConnectorCredentials returns the metadata of the credentials configured
+// on a connector at one scope. The endpoint is not paginated.
+func (c *Client) ListConnectorCredentials(ctx context.Context, connectorID, scope string) ([]ConnectorCredential, error) {
+	var resp connectorCredentialList
+	endpoint := "/v1/connectors/" + url.PathEscape(connectorID) + "/" + url.PathEscape(scope) + "/credentials"
+	if err := c.request(ctx, http.MethodGet, endpoint, &resp); err != nil {
+		return nil, err
+	}
+	return resp.Credentials, nil
+}
+
+// ListAgentAliases returns every version alias of an agent. The endpoint is
+// not paginated and returns a bare array.
+func (c *Client) ListAgentAliases(ctx context.Context, agentID string) ([]AgentAlias, error) {
+	var res []AgentAlias
+	if err := c.request(ctx, http.MethodGet, "/v1/agents/"+url.PathEscape(agentID)+"/aliases", &res); err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
 func IsAccessDenied(err error) bool {
 	if err == nil {
 		return false

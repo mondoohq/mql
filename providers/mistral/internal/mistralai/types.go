@@ -159,6 +159,62 @@ type Connector struct {
 	SupportedAuthMethods  []ConnectorAuthMethod  `json:"supported_auth_methods"`
 	CreatedAt             *time.Time             `json:"created_at"`
 	ModifiedAt            *time.Time             `json:"modified_at"`
+	// Tools is nil when the payload does not carry the tool list, which is
+	// distinct from a connector with no tools.
+	Tools *[]ConnectorTool `json:"tools"`
+}
+
+// ConnectorTool is a tool a connector exposes, as the connector payload
+// reports it. Its JSON schema is left undecoded.
+type ConnectorTool struct {
+	ID              string                  `json:"id"`
+	Name            string                  `json:"name"`
+	Description     string                  `json:"description"`
+	Visibility      string                  `json:"visibility"`
+	Active          *bool                   `json:"active"`
+	SystemPrompt    *string                 `json:"system_prompt"`
+	ExecutionConfig *ConnectorToolExecution `json:"execution_config"`
+	CreatedAt       *time.Time              `json:"created_at"`
+	ModifiedAt      *time.Time              `json:"modified_at"`
+}
+
+// ConnectorToolExecution decodes only the execution type; the rest of the
+// execution configuration is untyped in the API.
+type ConnectorToolExecution struct {
+	Type string `json:"type"`
+}
+
+// ExecutionType returns how the tool is executed, or nil when the tool
+// reports no execution configuration.
+func (t ConnectorTool) ExecutionType() *string {
+	if t.ExecutionConfig == nil || t.ExecutionConfig.Type == "" {
+		return nil
+	}
+	return &t.ExecutionConfig.Type
+}
+
+// ConnectorCredential describes a set of credentials configured on a
+// connector. Only metadata is decoded: the API does not return credential
+// values here and none would be read.
+type ConnectorCredential struct {
+	Name               string            `json:"name"`
+	Title              *string           `json:"title"`
+	AuthenticationType string            `json:"authentication_type"`
+	Scope              string            `json:"scope"`
+	IsDefault          bool              `json:"is_default"`
+	CreatorID          *string           `json:"creator_id"`
+	Status             *CredentialStatus `json:"status"`
+}
+
+// CredentialStatus is the result of the last check of a credential.
+type CredentialStatus struct {
+	StatusType    string     `json:"status_type"`
+	LastCheckedAt *time.Time `json:"last_checked_at"`
+	ErrorMessage  *string    `json:"error_message"`
+}
+
+type connectorCredentialList struct {
+	Credentials []ConnectorCredential `json:"credentials"`
 }
 
 // ConnectionPreference is one level's preference on a connector. Only the
@@ -269,6 +325,41 @@ type Agent struct {
 	Handoffs     []string          `json:"handoffs"`
 	CreatedAt    *time.Time        `json:"created_at"`
 	UpdatedAt    *time.Time        `json:"updated_at"`
+
+	CompletionArgs *CompletionArgs `json:"completion_args"`
+	DeploymentChat bool            `json:"deployment_chat"`
+	Source         string          `json:"source"`
+	OwnerID        *string         `json:"owner_id"`
+	Metadata       map[string]any  `json:"metadata"`
+	Versions       []int64         `json:"versions"`
+	VersionMessage *string         `json:"version_message"`
+}
+
+// CompletionArgs decodes the sampling settings an agent fixes for its
+// completions. Stop sequences, prediction, and response format are left
+// undecoded.
+type CompletionArgs struct {
+	Temperature     *float64 `json:"temperature"`
+	MaxTokens       *int64   `json:"max_tokens"`
+	ToolChoice      *string  `json:"tool_choice"`
+	ReasoningEffort *string  `json:"reasoning_effort"`
+}
+
+// Args returns the agent's completion arguments, never nil, so a caller can
+// read each setting as null when the agent sets none.
+func (a Agent) Args() CompletionArgs {
+	if a.CompletionArgs == nil {
+		return CompletionArgs{}
+	}
+	return *a.CompletionArgs
+}
+
+// AgentAlias names a version of an agent.
+type AgentAlias struct {
+	Alias     string     `json:"alias"`
+	Version   int64      `json:"version"`
+	CreatedAt *time.Time `json:"created_at"`
+	UpdatedAt *time.Time `json:"updated_at"`
 }
 
 // AgentTool is one entry of an agent's tool list. The API returns a union
