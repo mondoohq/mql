@@ -138,15 +138,25 @@ func (a *mqlAzureSubscriptionNetworkServiceVpnGateway) connections() ([]any, err
 }
 
 type mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionInternal struct {
-	cacheRemoteVpnSiteId *string
+	cacheRemoteVpnSiteId    *string
+	cacheIpsecPolicies      []*network.IPSecPolicy
+	cacheVpnLinkConnections []*network.VPNSiteLinkConnection
 }
 
 func azureVpnConnectionToMql(runtime *plugin.Runtime, c *network.VPNConnection) (*mqlAzureSubscriptionNetworkServiceVpnGatewayConnection, error) {
 	var connectionStatus, protocol string
-	var bandwidthMbps, routingWeight, ingress, egress int64
-	var bgpEnabled, internetSecurity bool
+	var bandwidthMbps, routingWeight, ingress, egress, dpdTimeout int64
+	var bgpEnabled, internetSecurity, policyBasedSelectors bool
 	var remoteVpnSiteId *string
+	var ipsecPolicies []*network.IPSecPolicy
+	var linkConnections []*network.VPNSiteLinkConnection
 	if p := c.Properties; p != nil {
+		if p.DpdTimeoutSeconds != nil {
+			dpdTimeout = int64(*p.DpdTimeoutSeconds)
+		}
+		policyBasedSelectors = convert.ToValue(p.UsePolicyBasedTrafficSelectors)
+		ipsecPolicies = p.IPSecPolicies
+		linkConnections = p.VPNLinkConnections
 		if p.ConnectionStatus != nil {
 			connectionStatus = string(*p.ConnectionStatus)
 		}
@@ -173,24 +183,120 @@ func azureVpnConnectionToMql(runtime *plugin.Runtime, c *network.VPNConnection) 
 	}
 	mqlConn, err := CreateResource(runtime, "azure.subscription.networkService.vpnGateway.connection",
 		map[string]*llx.RawData{
-			"id":                      llx.StringDataPtr(c.ID),
-			"name":                    llx.StringDataPtr(c.Name),
-			"etag":                    llx.StringDataPtr(c.Etag),
-			"connectionStatus":        llx.StringData(connectionStatus),
-			"bandwidthMbps":           llx.IntData(bandwidthMbps),
-			"bgpEnabled":              llx.BoolData(bgpEnabled),
-			"internetSecurityEnabled": llx.BoolData(internetSecurity),
-			"routingWeight":           llx.IntData(routingWeight),
-			"protocol":                llx.StringData(protocol),
-			"ingressBytesTransferred": llx.IntData(ingress),
-			"egressBytesTransferred":  llx.IntData(egress),
+			"id":                             llx.StringDataPtr(c.ID),
+			"name":                           llx.StringDataPtr(c.Name),
+			"etag":                           llx.StringDataPtr(c.Etag),
+			"connectionStatus":               llx.StringData(connectionStatus),
+			"bandwidthMbps":                  llx.IntData(bandwidthMbps),
+			"bgpEnabled":                     llx.BoolData(bgpEnabled),
+			"internetSecurityEnabled":        llx.BoolData(internetSecurity),
+			"routingWeight":                  llx.IntData(routingWeight),
+			"protocol":                       llx.StringData(protocol),
+			"ingressBytesTransferred":        llx.IntData(ingress),
+			"egressBytesTransferred":         llx.IntData(egress),
+			"usePolicyBasedTrafficSelectors": llx.BoolData(policyBasedSelectors),
+			"dpdTimeoutSeconds":              llx.IntData(dpdTimeout),
 		})
 	if err != nil {
 		return nil, err
 	}
 	res := mqlConn.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnection)
 	res.cacheRemoteVpnSiteId = remoteVpnSiteId
+	res.cacheIpsecPolicies = ipsecPolicies
+	res.cacheVpnLinkConnections = linkConnections
 	return res, nil
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceVpnGatewayConnection) ipsecPolicies() ([]any, error) {
+	return ipsecPolicyResources(a.MqlRuntime, a.Id.Data+"/ipsecPolicies", a.cacheIpsecPolicies)
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceVpnGatewayConnection) vpnLinkConnections() ([]any, error) {
+	res := []any{}
+	for _, lc := range a.cacheVpnLinkConnections {
+		if lc == nil {
+			continue
+		}
+		mqlLc, err := azureVpnLinkConnectionToMql(a.MqlRuntime, lc)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlLc)
+	}
+	return res, nil
+}
+
+type mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnectionInternal struct {
+	cacheIpsecPolicies []*network.IPSecPolicy
+}
+
+func azureVpnLinkConnectionToMql(runtime *plugin.Runtime, lc *network.VPNSiteLinkConnection) (*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection, error) {
+	var connectionStatus, connectionMode, protocol, provisioningState string
+	var bandwidthMbps, routingWeight, ingress, egress, dpdTimeout int64
+	var bgpEnabled, policyBasedSelectors bool
+	var ipsecPolicies []*network.IPSecPolicy
+	if p := lc.Properties; p != nil {
+		if p.ConnectionStatus != nil {
+			connectionStatus = string(*p.ConnectionStatus)
+		}
+		if p.VPNLinkConnectionMode != nil {
+			connectionMode = string(*p.VPNLinkConnectionMode)
+		}
+		if p.VPNConnectionProtocolType != nil {
+			protocol = string(*p.VPNConnectionProtocolType)
+		}
+		if p.ProvisioningState != nil {
+			provisioningState = string(*p.ProvisioningState)
+		}
+		if p.ConnectionBandwidth != nil {
+			bandwidthMbps = int64(*p.ConnectionBandwidth)
+		}
+		if p.RoutingWeight != nil {
+			routingWeight = int64(*p.RoutingWeight)
+		}
+		if p.IngressBytesTransferred != nil {
+			ingress = *p.IngressBytesTransferred
+		}
+		if p.EgressBytesTransferred != nil {
+			egress = *p.EgressBytesTransferred
+		}
+		if p.DpdTimeoutSeconds != nil {
+			dpdTimeout = int64(*p.DpdTimeoutSeconds)
+		}
+		bgpEnabled = convert.ToValue(p.EnableBgp)
+		policyBasedSelectors = convert.ToValue(p.UsePolicyBasedTrafficSelectors)
+		ipsecPolicies = p.IPSecPolicies
+	}
+	r, err := CreateResource(runtime, "azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection",
+		map[string]*llx.RawData{
+			"id":                             llx.StringDataPtr(lc.ID),
+			"name":                           llx.StringDataPtr(lc.Name),
+			"connectionStatus":               llx.StringData(connectionStatus),
+			"connectionMode":                 llx.StringData(connectionMode),
+			"protocol":                       llx.StringData(protocol),
+			"bandwidthMbps":                  llx.IntData(bandwidthMbps),
+			"bgpEnabled":                     llx.BoolData(bgpEnabled),
+			"usePolicyBasedTrafficSelectors": llx.BoolData(policyBasedSelectors),
+			"dpdTimeoutSeconds":              llx.IntData(dpdTimeout),
+			"routingWeight":                  llx.IntData(routingWeight),
+			"provisioningState":              llx.StringData(provisioningState),
+			"ingressBytesTransferred":        llx.IntData(ingress),
+			"egressBytesTransferred":         llx.IntData(egress),
+		})
+	if err != nil {
+		return nil, err
+	}
+	res := r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection)
+	res.cacheIpsecPolicies = ipsecPolicies
+	return res, nil
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) id() (string, error) {
+	return a.Id.Data, nil
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) ipsecPolicies() ([]any, error) {
+	return ipsecPolicyResources(a.MqlRuntime, a.Id.Data+"/ipsecPolicies", a.cacheIpsecPolicies)
 }
 
 func (a *mqlAzureSubscriptionNetworkServiceVpnGatewayConnection) id() (string, error) {
@@ -237,8 +343,10 @@ func (a *mqlAzureSubscriptionNetworkService) vpnServerConfigurations() ([]any, e
 			}
 			vpnProtocols := []any{}
 			authTypes := []any{}
+			revoked := map[string]any{}
 			var radiusServerAddress, provisioningState string
 			if p := cfg.Properties; p != nil {
+				revoked = vpnClientRevokedCertificateThumbprints(p.VPNClientRevokedCertificates)
 				// ProvisioningState is *string here (unlike the *ProvisioningState
 				// enum on the other resources), but use the same nil-check + deref
 				// shape for consistency.
@@ -259,28 +367,72 @@ func (a *mqlAzureSubscriptionNetworkService) vpnServerConfigurations() ([]any, e
 			}
 			mqlCfg, err := CreateResource(a.MqlRuntime, "azure.subscription.networkService.vpnServerConfiguration",
 				map[string]*llx.RawData{
-					"id":                  llx.StringDataPtr(cfg.ID),
-					"name":                llx.StringDataPtr(cfg.Name),
-					"location":            llx.StringDataPtr(cfg.Location),
-					"tags":                llx.MapData(convert.PtrMapStrToInterface(cfg.Tags), types.String),
-					"type":                llx.StringDataPtr(cfg.Type),
-					"etag":                llx.StringDataPtr(cfg.Etag),
-					"provisioningState":   llx.StringData(provisioningState),
-					"vpnProtocols":        llx.ArrayData(vpnProtocols, types.String),
-					"authenticationTypes": llx.ArrayData(authTypes, types.String),
-					"radiusServerAddress": llx.StringData(radiusServerAddress),
+					"id":                           llx.StringDataPtr(cfg.ID),
+					"name":                         llx.StringDataPtr(cfg.Name),
+					"location":                     llx.StringDataPtr(cfg.Location),
+					"tags":                         llx.MapData(convert.PtrMapStrToInterface(cfg.Tags), types.String),
+					"type":                         llx.StringDataPtr(cfg.Type),
+					"etag":                         llx.StringDataPtr(cfg.Etag),
+					"provisioningState":            llx.StringData(provisioningState),
+					"vpnProtocols":                 llx.ArrayData(vpnProtocols, types.String),
+					"authenticationTypes":          llx.ArrayData(authTypes, types.String),
+					"radiusServerAddress":          llx.StringData(radiusServerAddress),
+					"vpnClientRevokedCertificates": llx.MapData(revoked, types.String),
 				})
 			if err != nil {
 				return nil, err
 			}
+			mqlCfg.(*mqlAzureSubscriptionNetworkServiceVpnServerConfiguration).cacheProperties = cfg.Properties
 			res = append(res, mqlCfg)
 		}
 	}
 	return res, nil
 }
 
+type mqlAzureSubscriptionNetworkServiceVpnServerConfigurationInternal struct {
+	cacheProperties *network.VPNServerConfigurationProperties
+}
+
 func (a *mqlAzureSubscriptionNetworkServiceVpnServerConfiguration) id() (string, error) {
 	return a.Id.Data, nil
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceVpnServerConfiguration) vpnClientIpsecPolicies() ([]any, error) {
+	if a.cacheProperties == nil {
+		return []any{}, nil
+	}
+	return ipsecPolicyResources(a.MqlRuntime, a.Id.Data+"/vpnClientIpsecPolicies", a.cacheProperties.VPNClientIPSecPolicies)
+}
+
+func (a *mqlAzureSubscriptionNetworkServiceVpnServerConfiguration) vpnClientRootCertificates() ([]any, error) {
+	res := []any{}
+	if a.cacheProperties == nil {
+		return res, nil
+	}
+	for _, rc := range a.cacheProperties.VPNClientRootCertificates {
+		if rc == nil {
+			continue
+		}
+		certs, err := azureCertificateResources(a.MqlRuntime, convert.ToValue(rc.PublicCertData))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, certs...)
+	}
+	return res, nil
+}
+
+// vpnClientRevokedCertificateThumbprints maps each revoked client certificate's
+// name to its thumbprint.
+func vpnClientRevokedCertificateThumbprints(certs []*network.VPNServerConfigVPNClientRevokedCertificate) map[string]any {
+	res := map[string]any{}
+	for _, c := range certs {
+		if c == nil || c.Name == nil {
+			continue
+		}
+		res[*c.Name] = convert.ToValue(c.Thumbprint)
+	}
+	return res
 }
 
 // -----------------------------------------------------------------------------

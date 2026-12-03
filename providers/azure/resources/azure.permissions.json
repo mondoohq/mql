@@ -1,7 +1,7 @@
 {
   "provider": "azure",
-  "version": "14.18.0",
-  "generated_at": "2026-12-03T11:56:20Z",
+  "version": "14.19.0",
+  "generated_at": "2026-12-03T14:41:18Z",
   "permissions": [
     "Microsoft.Advisor/recommendations/read",
     "Microsoft.ApiManagement/service/apis/policies/read",

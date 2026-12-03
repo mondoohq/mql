@@ -80,3 +80,19 @@ func TestExpressRouteGatewayScaleBounds(t *testing.T) {
 		assert.Equal(t, int64(4), max)
 	})
 }
+
+func TestVpnClientRevokedCertificateThumbprints(t *testing.T) {
+	// Measured: `az network vpn-server-config show` for a configuration with one
+	// revoked client certificate, eastus, 2026-12-03.
+	got := vpnClientRevokedCertificateThumbprints([]*network.VPNServerConfigVPNClientRevokedCertificate{
+		{Name: new("leaf"), Thumbprint: new("8187b247f4051ab0c30b56adbaef053785157991")},
+		// Synthetic: entries without a name cannot be keyed and are skipped; no
+		// target showed this.
+		{Thumbprint: new("ffff")},
+		nil,
+	})
+	assert.Equal(t, map[string]any{"leaf": "8187b247f4051ab0c30b56adbaef053785157991"}, got)
+
+	// Measured: a configuration without revocations returned no list.
+	assert.Empty(t, vpnClientRevokedCertificateThumbprints(nil))
+}

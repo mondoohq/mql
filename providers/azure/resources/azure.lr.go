@@ -162,6 +162,7 @@ const (
 	ResourceAzureSubscriptionNetworkServiceSecurityPerimeterAssociation                                 string = "azure.subscription.networkService.securityPerimeter.association"
 	ResourceAzureSubscriptionNetworkServiceVpnGateway                                                   string = "azure.subscription.networkService.vpnGateway"
 	ResourceAzureSubscriptionNetworkServiceVpnGatewayConnection                                         string = "azure.subscription.networkService.vpnGateway.connection"
+	ResourceAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection                        string = "azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection"
 	ResourceAzureSubscriptionNetworkServiceVpnServerConfiguration                                       string = "azure.subscription.networkService.vpnServerConfiguration"
 	ResourceAzureSubscriptionNetworkServiceExpressRouteGateway                                          string = "azure.subscription.networkService.expressRouteGateway"
 	ResourceAzureSubscriptionNetworkServiceExpressRouteGatewayConnection                                string = "azure.subscription.networkService.expressRouteGateway.connection"
@@ -1251,6 +1252,10 @@ func init() {
 		"azure.subscription.networkService.vpnGateway.connection": {
 			// to override args, implement: initAzureSubscriptionNetworkServiceVpnGatewayConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAzureSubscriptionNetworkServiceVpnGatewayConnection,
+		},
+		"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection": {
+			// to override args, implement: initAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection,
 		},
 		"azure.subscription.networkService.vpnServerConfiguration": {
 			// to override args, implement: initAzureSubscriptionNetworkServiceVpnServerConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -8342,6 +8347,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.networkService.applicationGateway.sslCertificate.provisioningState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslCertificate).GetProvisioningState()).ToDataRes(types.String)
 	},
+	"azure.subscription.networkService.applicationGateway.sslCertificate.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslCertificate).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"azure.subscription.networkService.applicationGateway.backendHttpSettings.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings).GetId()).ToDataRes(types.String)
 	},
@@ -8435,6 +8443,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.networkService.applicationGateway.trustedRootCertificate.provisioningState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedRootCertificate).GetProvisioningState()).ToDataRes(types.String)
 	},
+	"azure.subscription.networkService.applicationGateway.trustedRootCertificate.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedRootCertificate).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"azure.subscription.networkService.applicationGateway.trustedClientCertificate.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate).GetId()).ToDataRes(types.String)
 	},
@@ -8452,6 +8463,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.networkService.applicationGateway.trustedClientCertificate.provisioningState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate).GetProvisioningState()).ToDataRes(types.String)
+	},
+	"azure.subscription.networkService.applicationGateway.trustedClientCertificate.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"azure.subscription.networkService.wafConfig.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceWafConfig).GetId()).ToDataRes(types.String)
@@ -9527,6 +9541,60 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.networkService.vpnGateway.connection.remoteVpnSite": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnection).GetRemoteVpnSite()).ToDataRes(types.Resource("azure.subscription.networkService.vpnSite"))
 	},
+	"azure.subscription.networkService.vpnGateway.connection.usePolicyBasedTrafficSelectors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnection).GetUsePolicyBasedTrafficSelectors()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.networkService.vpnGateway.connection.dpdTimeoutSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnection).GetDpdTimeoutSeconds()).ToDataRes(types.Int)
+	},
+	"azure.subscription.networkService.vpnGateway.connection.ipsecPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnection).GetIpsecPolicies()).ToDataRes(types.Array(types.Resource("azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy")))
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnections": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnection).GetVpnLinkConnections()).ToDataRes(types.Array(types.Resource("azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection")))
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.connectionStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).GetConnectionStatus()).ToDataRes(types.String)
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.connectionMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).GetConnectionMode()).ToDataRes(types.String)
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).GetProtocol()).ToDataRes(types.String)
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.bandwidthMbps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).GetBandwidthMbps()).ToDataRes(types.Int)
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.bgpEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).GetBgpEnabled()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.usePolicyBasedTrafficSelectors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).GetUsePolicyBasedTrafficSelectors()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.dpdTimeoutSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).GetDpdTimeoutSeconds()).ToDataRes(types.Int)
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.routingWeight": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).GetRoutingWeight()).ToDataRes(types.Int)
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.provisioningState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).GetProvisioningState()).ToDataRes(types.String)
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.ingressBytesTransferred": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).GetIngressBytesTransferred()).ToDataRes(types.Int)
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.egressBytesTransferred": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).GetEgressBytesTransferred()).ToDataRes(types.Int)
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.ipsecPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).GetIpsecPolicies()).ToDataRes(types.Array(types.Resource("azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy")))
+	},
 	"azure.subscription.networkService.vpnServerConfiguration.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceVpnServerConfiguration).GetId()).ToDataRes(types.String)
 	},
@@ -9556,6 +9624,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.networkService.vpnServerConfiguration.radiusServerAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceVpnServerConfiguration).GetRadiusServerAddress()).ToDataRes(types.String)
+	},
+	"azure.subscription.networkService.vpnServerConfiguration.vpnClientIpsecPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnServerConfiguration).GetVpnClientIpsecPolicies()).ToDataRes(types.Array(types.Resource("azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy")))
+	},
+	"azure.subscription.networkService.vpnServerConfiguration.vpnClientRootCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnServerConfiguration).GetVpnClientRootCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
+	"azure.subscription.networkService.vpnServerConfiguration.vpnClientRevokedCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionNetworkServiceVpnServerConfiguration).GetVpnClientRevokedCertificates()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"azure.subscription.networkService.expressRouteGateway.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionNetworkServiceExpressRouteGateway).GetId()).ToDataRes(types.String)
@@ -14653,6 +14730,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.keyVaultService.key.rotationPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceKey).GetRotationPolicy()).ToDataRes(types.Resource("azure.subscription.keyVaultService.key.rotationPolicyObject"))
+	},
+	"azure.subscription.keyVaultService.key.exportable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceKey).GetExportable()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.keyVaultService.key.releasePolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceKey).GetReleasePolicy()).ToDataRes(types.Dict)
+	},
+	"azure.subscription.keyVaultService.key.releasePolicyImmutable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceKey).GetReleasePolicyImmutable()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.keyVaultService.key.hsmPlatform": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionKeyVaultServiceKey).GetHsmPlatform()).ToDataRes(types.String)
 	},
 	"azure.subscription.keyVaultService.key.rotationPolicyObject.lifetimeActions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionKeyVaultServiceKeyRotationPolicyObject).GetLifetimeActions()).ToDataRes(types.Array(types.Dict))
@@ -33754,6 +33843,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslCertificate).ProvisioningState, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.networkService.applicationGateway.sslCertificate.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewaySslCertificate).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.networkService.applicationGateway.backendHttpSettings.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings).__id, ok = v.Value.(string)
 		return
@@ -33890,6 +33983,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedRootCertificate).ProvisioningState, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.networkService.applicationGateway.trustedRootCertificate.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedRootCertificate).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.networkService.applicationGateway.trustedClientCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate).__id, ok = v.Value.(string)
 		return
@@ -33916,6 +34013,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.networkService.applicationGateway.trustedClientCertificate.provisioningState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate).ProvisioningState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.applicationGateway.trustedClientCertificate.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.networkService.wafConfig.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -35474,6 +35575,82 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnection).RemoteVpnSite, ok = plugin.RawToTValue[*mqlAzureSubscriptionNetworkServiceVpnSite](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.networkService.vpnGateway.connection.usePolicyBasedTrafficSelectors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnection).UsePolicyBasedTrafficSelectors, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.dpdTimeoutSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnection).DpdTimeoutSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.ipsecPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnection).IpsecPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnections": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnection).VpnLinkConnections, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.connectionStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).ConnectionStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.connectionMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).ConnectionMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.bandwidthMbps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).BandwidthMbps, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.bgpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).BgpEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.usePolicyBasedTrafficSelectors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).UsePolicyBasedTrafficSelectors, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.dpdTimeoutSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).DpdTimeoutSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.routingWeight": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).RoutingWeight, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.provisioningState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).ProvisioningState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.ingressBytesTransferred": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).IngressBytesTransferred, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.egressBytesTransferred": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).EgressBytesTransferred, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection.ipsecPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection).IpsecPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.networkService.vpnServerConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionNetworkServiceVpnServerConfiguration).__id, ok = v.Value.(string)
 		return
@@ -35516,6 +35693,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.networkService.vpnServerConfiguration.radiusServerAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionNetworkServiceVpnServerConfiguration).RadiusServerAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnServerConfiguration.vpnClientIpsecPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnServerConfiguration).VpnClientIpsecPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnServerConfiguration.vpnClientRootCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnServerConfiguration).VpnClientRootCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.networkService.vpnServerConfiguration.vpnClientRevokedCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionNetworkServiceVpnServerConfiguration).VpnClientRevokedCertificates, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.networkService.expressRouteGateway.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -42868,6 +43057,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.keyVaultService.key.rotationPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionKeyVaultServiceKey).RotationPolicy, ok = plugin.RawToTValue[*mqlAzureSubscriptionKeyVaultServiceKeyRotationPolicyObject](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.key.exportable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceKey).Exportable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.key.releasePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceKey).ReleasePolicy, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.key.releasePolicyImmutable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceKey).ReleasePolicyImmutable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.keyVaultService.key.hsmPlatform": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionKeyVaultServiceKey).HsmPlatform, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.keyVaultService.key.rotationPolicyObject.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -77356,6 +77561,7 @@ type mqlAzureSubscriptionNetworkServiceApplicationGatewaySslCertificate struct {
 	PublicCertData    plugin.TValue[string]
 	HsmKey            plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKey]
 	ProvisioningState plugin.TValue[string]
+	Certificates      plugin.TValue[[]any]
 }
 
 // createAzureSubscriptionNetworkServiceApplicationGatewaySslCertificate creates a new instance of this resource
@@ -77441,6 +77647,22 @@ func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslCertificate) Get
 
 func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslCertificate) GetProvisioningState() *plugin.TValue[string] {
 	return &c.ProvisioningState
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewaySslCertificate) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService.applicationGateway.sslCertificate", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
 }
 
 // mqlAzureSubscriptionNetworkServiceApplicationGatewayBackendHttpSettings for the azure.subscription.networkService.applicationGateway.backendHttpSettings resource
@@ -77671,6 +77893,7 @@ type mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedRootCertificate 
 	Data              plugin.TValue[string]
 	KeyVaultSecret    plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceSecret]
 	ProvisioningState plugin.TValue[string]
+	Certificates      plugin.TValue[[]any]
 }
 
 // createAzureSubscriptionNetworkServiceApplicationGatewayTrustedRootCertificate creates a new instance of this resource
@@ -77742,6 +77965,22 @@ func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedRootCertific
 	return &c.ProvisioningState
 }
 
+func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedRootCertificate) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService.applicationGateway.trustedRootCertificate", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
+}
+
 // mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate for the azure.subscription.networkService.applicationGateway.trustedClientCertificate resource
 type mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate struct {
 	MqlRuntime *plugin.Runtime
@@ -77753,6 +77992,7 @@ type mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificat
 	ClientCertIssuerDN plugin.TValue[string]
 	ValidatedCertData  plugin.TValue[string]
 	ProvisioningState  plugin.TValue[string]
+	Certificates       plugin.TValue[[]any]
 }
 
 // createAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate creates a new instance of this resource
@@ -77814,6 +78054,22 @@ func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertif
 
 func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate) GetProvisioningState() *plugin.TValue[string] {
 	return &c.ProvisioningState
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceApplicationGatewayTrustedClientCertificate) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService.applicationGateway.trustedClientCertificate", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
+	})
 }
 
 // mqlAzureSubscriptionNetworkServiceWafConfig for the azure.subscription.networkService.wafConfig resource
@@ -81166,18 +81422,22 @@ type mqlAzureSubscriptionNetworkServiceVpnGatewayConnection struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionInternal
-	Id                      plugin.TValue[string]
-	Name                    plugin.TValue[string]
-	Etag                    plugin.TValue[string]
-	ConnectionStatus        plugin.TValue[string]
-	BandwidthMbps           plugin.TValue[int64]
-	BgpEnabled              plugin.TValue[bool]
-	InternetSecurityEnabled plugin.TValue[bool]
-	RoutingWeight           plugin.TValue[int64]
-	Protocol                plugin.TValue[string]
-	IngressBytesTransferred plugin.TValue[int64]
-	EgressBytesTransferred  plugin.TValue[int64]
-	RemoteVpnSite           plugin.TValue[*mqlAzureSubscriptionNetworkServiceVpnSite]
+	Id                             plugin.TValue[string]
+	Name                           plugin.TValue[string]
+	Etag                           plugin.TValue[string]
+	ConnectionStatus               plugin.TValue[string]
+	BandwidthMbps                  plugin.TValue[int64]
+	BgpEnabled                     plugin.TValue[bool]
+	InternetSecurityEnabled        plugin.TValue[bool]
+	RoutingWeight                  plugin.TValue[int64]
+	Protocol                       plugin.TValue[string]
+	IngressBytesTransferred        plugin.TValue[int64]
+	EgressBytesTransferred         plugin.TValue[int64]
+	RemoteVpnSite                  plugin.TValue[*mqlAzureSubscriptionNetworkServiceVpnSite]
+	UsePolicyBasedTrafficSelectors plugin.TValue[bool]
+	DpdTimeoutSeconds              plugin.TValue[int64]
+	IpsecPolicies                  plugin.TValue[[]any]
+	VpnLinkConnections             plugin.TValue[[]any]
 }
 
 // createAzureSubscriptionNetworkServiceVpnGatewayConnection creates a new instance of this resource
@@ -81277,21 +81537,190 @@ func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnection) GetRemoteVpnSit
 	})
 }
 
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnection) GetUsePolicyBasedTrafficSelectors() *plugin.TValue[bool] {
+	return &c.UsePolicyBasedTrafficSelectors
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnection) GetDpdTimeoutSeconds() *plugin.TValue[int64] {
+	return &c.DpdTimeoutSeconds
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnection) GetIpsecPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IpsecPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService.vpnGateway.connection", c.__id, "ipsecPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ipsecPolicies()
+	})
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnection) GetVpnLinkConnections() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VpnLinkConnections, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService.vpnGateway.connection", c.__id, "vpnLinkConnections")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpnLinkConnections()
+	})
+}
+
+// mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection for the azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection resource
+type mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnectionInternal
+	Id                             plugin.TValue[string]
+	Name                           plugin.TValue[string]
+	ConnectionStatus               plugin.TValue[string]
+	ConnectionMode                 plugin.TValue[string]
+	Protocol                       plugin.TValue[string]
+	BandwidthMbps                  plugin.TValue[int64]
+	BgpEnabled                     plugin.TValue[bool]
+	UsePolicyBasedTrafficSelectors plugin.TValue[bool]
+	DpdTimeoutSeconds              plugin.TValue[int64]
+	RoutingWeight                  plugin.TValue[int64]
+	ProvisioningState              plugin.TValue[string]
+	IngressBytesTransferred        plugin.TValue[int64]
+	EgressBytesTransferred         plugin.TValue[int64]
+	IpsecPolicies                  plugin.TValue[[]any]
+}
+
+// createAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection creates a new instance of this resource
+func createAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) MqlName() string {
+	return "azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection"
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) GetConnectionStatus() *plugin.TValue[string] {
+	return &c.ConnectionStatus
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) GetConnectionMode() *plugin.TValue[string] {
+	return &c.ConnectionMode
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) GetBandwidthMbps() *plugin.TValue[int64] {
+	return &c.BandwidthMbps
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) GetBgpEnabled() *plugin.TValue[bool] {
+	return &c.BgpEnabled
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) GetUsePolicyBasedTrafficSelectors() *plugin.TValue[bool] {
+	return &c.UsePolicyBasedTrafficSelectors
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) GetDpdTimeoutSeconds() *plugin.TValue[int64] {
+	return &c.DpdTimeoutSeconds
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) GetRoutingWeight() *plugin.TValue[int64] {
+	return &c.RoutingWeight
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) GetProvisioningState() *plugin.TValue[string] {
+	return &c.ProvisioningState
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) GetIngressBytesTransferred() *plugin.TValue[int64] {
+	return &c.IngressBytesTransferred
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) GetEgressBytesTransferred() *plugin.TValue[int64] {
+	return &c.EgressBytesTransferred
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection) GetIpsecPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.IpsecPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection", c.__id, "ipsecPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ipsecPolicies()
+	})
+}
+
 // mqlAzureSubscriptionNetworkServiceVpnServerConfiguration for the azure.subscription.networkService.vpnServerConfiguration resource
 type mqlAzureSubscriptionNetworkServiceVpnServerConfiguration struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAzureSubscriptionNetworkServiceVpnServerConfigurationInternal it will be used here
-	Id                  plugin.TValue[string]
-	Name                plugin.TValue[string]
-	Location            plugin.TValue[string]
-	Tags                plugin.TValue[map[string]any]
-	Type                plugin.TValue[string]
-	Etag                plugin.TValue[string]
-	ProvisioningState   plugin.TValue[string]
-	VpnProtocols        plugin.TValue[[]any]
-	AuthenticationTypes plugin.TValue[[]any]
-	RadiusServerAddress plugin.TValue[string]
+	mqlAzureSubscriptionNetworkServiceVpnServerConfigurationInternal
+	Id                           plugin.TValue[string]
+	Name                         plugin.TValue[string]
+	Location                     plugin.TValue[string]
+	Tags                         plugin.TValue[map[string]any]
+	Type                         plugin.TValue[string]
+	Etag                         plugin.TValue[string]
+	ProvisioningState            plugin.TValue[string]
+	VpnProtocols                 plugin.TValue[[]any]
+	AuthenticationTypes          plugin.TValue[[]any]
+	RadiusServerAddress          plugin.TValue[string]
+	VpnClientIpsecPolicies       plugin.TValue[[]any]
+	VpnClientRootCertificates    plugin.TValue[[]any]
+	VpnClientRevokedCertificates plugin.TValue[map[string]any]
 }
 
 // createAzureSubscriptionNetworkServiceVpnServerConfiguration creates a new instance of this resource
@@ -81369,6 +81798,42 @@ func (c *mqlAzureSubscriptionNetworkServiceVpnServerConfiguration) GetAuthentica
 
 func (c *mqlAzureSubscriptionNetworkServiceVpnServerConfiguration) GetRadiusServerAddress() *plugin.TValue[string] {
 	return &c.RadiusServerAddress
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnServerConfiguration) GetVpnClientIpsecPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VpnClientIpsecPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService.vpnServerConfiguration", c.__id, "vpnClientIpsecPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpnClientIpsecPolicies()
+	})
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnServerConfiguration) GetVpnClientRootCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.VpnClientRootCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.networkService.vpnServerConfiguration", c.__id, "vpnClientRootCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.vpnClientRootCertificates()
+	})
+}
+
+func (c *mqlAzureSubscriptionNetworkServiceVpnServerConfiguration) GetVpnClientRevokedCertificates() *plugin.TValue[map[string]any] {
+	return &c.VpnClientRevokedCertificates
 }
 
 // mqlAzureSubscriptionNetworkServiceExpressRouteGateway for the azure.subscription.networkService.expressRouteGateway resource
@@ -98808,24 +99273,28 @@ type mqlAzureSubscriptionKeyVaultServiceKey struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAzureSubscriptionKeyVaultServiceKeyInternal
-	Kid            plugin.TValue[string]
-	Tags           plugin.TValue[map[string]any]
-	Managed        plugin.TValue[bool]
-	Enabled        plugin.TValue[bool]
-	NotBefore      plugin.TValue[*time.Time]
-	Expires        plugin.TValue[*time.Time]
-	Created        plugin.TValue[*time.Time]
-	Updated        plugin.TValue[*time.Time]
-	RecoveryLevel  plugin.TValue[string]
-	KeyType        plugin.TValue[string]
-	KeySize        plugin.TValue[int64]
-	CurveName      plugin.TValue[string]
-	ExternalKeyId  plugin.TValue[string]
-	KeyOps         plugin.TValue[[]any]
-	KeyName        plugin.TValue[string]
-	Version        plugin.TValue[string]
-	Versions       plugin.TValue[[]any]
-	RotationPolicy plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKeyRotationPolicyObject]
+	Kid                    plugin.TValue[string]
+	Tags                   plugin.TValue[map[string]any]
+	Managed                plugin.TValue[bool]
+	Enabled                plugin.TValue[bool]
+	NotBefore              plugin.TValue[*time.Time]
+	Expires                plugin.TValue[*time.Time]
+	Created                plugin.TValue[*time.Time]
+	Updated                plugin.TValue[*time.Time]
+	RecoveryLevel          plugin.TValue[string]
+	KeyType                plugin.TValue[string]
+	KeySize                plugin.TValue[int64]
+	CurveName              plugin.TValue[string]
+	ExternalKeyId          plugin.TValue[string]
+	KeyOps                 plugin.TValue[[]any]
+	KeyName                plugin.TValue[string]
+	Version                plugin.TValue[string]
+	Versions               plugin.TValue[[]any]
+	RotationPolicy         plugin.TValue[*mqlAzureSubscriptionKeyVaultServiceKeyRotationPolicyObject]
+	Exportable             plugin.TValue[bool]
+	ReleasePolicy          plugin.TValue[any]
+	ReleasePolicyImmutable plugin.TValue[bool]
+	HsmPlatform            plugin.TValue[string]
 }
 
 // createAzureSubscriptionKeyVaultServiceKey creates a new instance of this resource
@@ -98972,6 +99441,30 @@ func (c *mqlAzureSubscriptionKeyVaultServiceKey) GetRotationPolicy() *plugin.TVa
 		}
 
 		return c.rotationPolicy()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceKey) GetExportable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Exportable, func() (bool, error) {
+		return c.exportable()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceKey) GetReleasePolicy() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.ReleasePolicy, func() (any, error) {
+		return c.releasePolicy()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceKey) GetReleasePolicyImmutable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ReleasePolicyImmutable, func() (bool, error) {
+		return c.releasePolicyImmutable()
+	})
+}
+
+func (c *mqlAzureSubscriptionKeyVaultServiceKey) GetHsmPlatform() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.HsmPlatform, func() (string, error) {
+		return c.hsmPlatform()
 	})
 }
 
