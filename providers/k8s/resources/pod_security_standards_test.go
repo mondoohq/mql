@@ -73,6 +73,28 @@ func TestPodSecurityStandard_Levels(t *testing.T) {
 	})
 }
 
+// TestPodSecurityRestricted_WindowsPods checks that the Linux-only restricted
+// controls (seccomp, allowPrivilegeEscalation, capabilities) do not apply to a
+// pod with spec.os.name: windows, while runAsNonRoot still does. Verdicts
+// measured with server-side dry-run Pod creates into namespaces enforcing
+// baseline and restricted at "latest" on a minikube Kubernetes 1.37.0
+// apiserver, 2026-12-03.
+func TestPodSecurityRestricted_WindowsPods(t *testing.T) {
+	minimal := func(os corev1.OSName, podNonRoot *bool) *corev1.PodSpec {
+		return &corev1.PodSpec{
+			OS:              &corev1.PodOS{Name: os},
+			SecurityContext: &corev1.PodSecurityContext{RunAsNonRoot: podNonRoot},
+			Containers:      []corev1.Container{{Name: "app", SecurityContext: &corev1.SecurityContext{}}},
+		}
+	}
+	// Measured: admitted by restricted.
+	assert.Equal(t, "restricted", specPodSecurityStandard(minimal(corev1.Windows, new(true))), "windows pod")
+	// Measured: denied by restricted, "pod or container "app" must set securityContext.runAsNonRoot=true".
+	assert.Equal(t, "baseline", specPodSecurityStandard(minimal(corev1.Windows, nil)), "windows pod without runAsNonRoot")
+	// Measured: denied by restricted for allowPrivilegeEscalation, capabilities and seccompProfile.
+	assert.Equal(t, "baseline", specPodSecurityStandard(minimal(corev1.Linux, new(true))), "linux pod")
+}
+
 // TestPodSecurityBaseline_Controls checks that each baseline control, violated
 // in isolation, drops the spec below baseline.
 func TestPodSecurityBaseline_Controls(t *testing.T) {
