@@ -43,6 +43,9 @@ func TestCredentialKey(t *testing.T) {
 		a := &rest.Config{Host: "https://h", TLSClientConfig: rest.TLSClientConfig{CertData: []byte("cert-a")}}
 		b := &rest.Config{Host: "https://h", TLSClientConfig: rest.TLSClientConfig{CertData: []byte("cert-b")}}
 		assert.NotEqual(t, CredentialKey(a), CredentialKey(b))
+		keyA := &rest.Config{Host: "https://h", TLSClientConfig: rest.TLSClientConfig{CertData: []byte("cert"), KeyData: []byte("key-a")}}
+		keyB := &rest.Config{Host: "https://h", TLSClientConfig: rest.TLSClientConfig{CertData: []byte("cert"), KeyData: []byte("key-b")}}
+		assert.NotEqual(t, CredentialKey(keyA), CredentialKey(keyB), "the private key alone differs")
 		imp := &rest.Config{Host: "https://h", TLSClientConfig: a.TLSClientConfig, Impersonate: rest.ImpersonationConfig{UserName: "jane"}}
 		assert.NotEqual(t, CredentialKey(a), CredentialKey(imp))
 	})

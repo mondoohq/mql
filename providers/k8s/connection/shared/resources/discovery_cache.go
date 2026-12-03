@@ -63,6 +63,7 @@ func CredentialKey(config *rest.Config, extra ...string) string {
 		CertFile        string
 		CertData        []byte
 		KeyFile         string
+		KeyData         []byte
 		Exec            any
 		AuthProvider    any
 		Impersonate     rest.ImpersonationConfig
@@ -76,6 +77,7 @@ func CredentialKey(config *rest.Config, extra ...string) string {
 		CertFile:        config.CertFile,
 		CertData:        config.CertData,
 		KeyFile:         config.KeyFile,
+		KeyData:         config.KeyData,
 		Impersonate:     config.Impersonate,
 		Extra:           extra,
 	}
