@@ -32959,7 +32959,9 @@ private aws.transfer.connector @defaults("arn connectorId status") {
   // Error message when status is ERRORED
   errorMessage() string
   // Name of the security policy attached to the connector
-  securityPolicyName() string
+  //
+  // Deprecated in favor of securityPolicy, whose name field carries this value.
+  securityPolicyName() @maturity("deprecated") string
   // Security policy attached to the connector (null when the connector reports none)
   securityPolicy() aws.transfer.securityPolicy
   // IAM role that grants the connector permissions to invoke AWS APIs
@@ -33050,8 +33052,10 @@ private aws.transfer.server @defaults("arn serverId endpointType protocols") {
   state string
   // IP address type for the server: IPV4, DUALSTACK
   ipAddressType() string
-  // Security policy name (e.g., TransferSecurityPolicy-2024-01)
-  securityPolicyName() string
+  // Security policy name
+  //
+  // Deprecated in favor of securityPolicy, whose name field carries this value, for example TransferSecurityPolicy-2024-01.
+  securityPolicyName() @maturity("deprecated") string
   // Security policy attached to the server (null when the server reports none)
   securityPolicy() aws.transfer.securityPolicy
   // Number of users associated with the server
