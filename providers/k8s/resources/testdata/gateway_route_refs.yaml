@@ -1,0 +1,128 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: edge
+  namespace: team-a
+spec:
+  gatewayClassName: example
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: shared
+  namespace: infra
+spec:
+  gatewayClassName: example
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: team-a
+spec:
+  ports:
+    - port: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: team-b
+spec:
+  ports:
+    - port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: web
+  namespace: team-a
+spec:
+  parentRefs:
+    - name: edge
+    - name: edge
+      sectionName: http
+    - name: shared
+      namespace: infra
+    - name: missing
+    - group: example.com
+      kind: Proxy
+      name: edge
+  rules:
+    - backendRefs:
+        - name: web
+          port: 80
+        - name: api
+          namespace: team-b
+          port: 80
+    - backendRefs:
+        - name: web
+          port: 80
+        - group: example.com
+          kind: Bucket
+          name: web
+        - name: gone
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: GRPCRoute
+metadata:
+  name: grpc
+  namespace: team-a
+spec:
+  parentRefs:
+    - name: shared
+      namespace: infra
+  rules:
+    - backendRefs:
+        - name: web
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TLSRoute
+metadata:
+  name: tls
+  namespace: team-a
+spec:
+  parentRefs:
+    - name: edge
+  rules:
+    - backendRefs:
+        - name: web
+          port: 443
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: TCPRoute
+metadata:
+  name: tcp
+  namespace: team-a
+spec:
+  parentRefs:
+    - name: edge
+  rules:
+    - backendRefs:
+        - name: web
+          port: 5432
+---
+apiVersion: gateway.networking.k8s.io/v1alpha2
+kind: UDPRoute
+metadata:
+  name: udp
+  namespace: team-a
+spec:
+  parentRefs:
+    - name: shared
+      namespace: infra
+  rules:
+    - backendRefs:
+        - name: api
+          namespace: team-b
+          port: 53
