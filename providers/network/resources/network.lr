@@ -365,7 +365,13 @@ certificate @defaults("serial subject.commonName subject.dn") @global {
   expiresIn() time
   // Signature
   signature() string
-  // Signature algorithm ID
+  // Signature algorithm
+  //
+  // The algorithm the issuer signed the certificate with, for example
+  // `SHA256-RSA`, `ECDSA-SHA384`, `Ed25519`, `Ed448`, `ML-DSA-65`,
+  // `SLH-DSA-SHA2-128s`, or a composite ML-DSA algorithm from RFC 10073 such as
+  // `MLDSA65-ECDSA-P256-SHA512`. An algorithm that is not recognized is
+  // reported as its dotted OID.
   signingAlgorithm() string
   // Whether the certificate is a certificate authority (CA) certificate
   isCA() bool
@@ -412,10 +418,32 @@ certificate @defaults("serial subject.commonName subject.dn") @global {
   isVerified() bool
   // SAN extension value params
   sanExtension() pkix.sanExtension
-  // Public key algorithm (e.g., RSA, ECDSA, Ed25519, ML-DSA)
+  // Public key algorithm
+  //
+  // One of `RSA`, `DSA`, `ECDSA`, `Ed25519`, `Ed448`, `X25519`, `X448`,
+  // `ML-DSA`, an ML-KEM parameter set (`ML-KEM-512`, `ML-KEM-768`,
+  // `ML-KEM-1024`), an SLH-DSA parameter set (for example `SLH-DSA-SHA2-128s`
+  // or `SLH-DSA-SHAKE-256f`), or a composite ML-DSA algorithm from RFC 10073
+  // (for example `MLDSA65-ECDSA-P256-SHA512`). The ML-DSA parameter set is
+  // told apart by publicKeyBits. An algorithm that is not recognized is
+  // reported as its dotted OID.
   publicKeyAlgorithm() string
-  // Public key size in bits (e.g., 2048, 256, 384)
+  // Public key size in bits
+  //
+  // The modulus size for RSA (2048, 4096) and the curve size for ECDSA (256,
+  // 384, 521). For EdDSA, X25519, X448, ML-DSA, ML-KEM, SLH-DSA and composite
+  // keys, the size of the encoded public key: 256 for Ed25519 and X25519, 456
+  // for Ed448, 448 for X448, 10496, 15616 or 20736 for ML-DSA-44, -65 or -87,
+  // 6400, 9472 or 12544 for ML-KEM-512, -768 or -1024, and 256, 384 or 512 for
+  // SLH-DSA at security category 1, 3 or 5. 0 for DSA keys and for an
+  // algorithm that is not recognized.
   publicKeyBits() int
+  // Elliptic curve of the public key
+  //
+  // `P-224`, `P-256`, `P-384` or `P-521` for ECDSA keys, and `Ed25519`,
+  // `Ed448`, `X25519` or `X448` for keys whose algorithm fixes the curve. Null
+  // for RSA, DSA, ML-DSA, ML-KEM, SLH-DSA and composite keys.
+  publicKeyCurve() string
   // Whether the certificate has expired
   isExpired() bool
   // Whether Signed Certificate Timestamps (SCTs) are present (Certificate Transparency)
