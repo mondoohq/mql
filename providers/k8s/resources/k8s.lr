@@ -3330,7 +3330,7 @@ private k8s.serviceaccount @defaults("namespace name created") @context("k8s.con
   // to: system:serviceaccounts, system:serviceaccounts:<namespace>, or
   // system:authenticated.
   clusterRoleBindings() []k8s.rbac.clusterrolebinding
-  // Whether any bound role confers cluster-admin (wildcard verbs, API groups, and resources)
+  // Whether any bound role confers cluster-admin (wildcard verbs, API groups, and resources, not limited by resourceNames)
   isClusterAdmin() bool
   // Whether any bound role allows RBAC privilege escalation (escalate/bind/impersonate)
   canEscalatePrivileges() bool
@@ -3418,7 +3418,7 @@ private k8s.rbac.clusterrole @defaults("name created") @context("k8s.context") {
   allowsPrivilegeEscalation() bool
   // Whether any rule grants read access (get, list, or watch) to Secrets
   canReadSecrets() bool
-  // Whether any rule grants unrestricted access (wildcard verbs, API groups, and resources), i.e. cluster-admin
+  // Whether any rule grants unrestricted access (wildcard verbs, API groups, and resources, not limited by resourceNames), i.e. cluster-admin
   grantsClusterAdmin() bool
   // Rule controlling how this ClusterRole aggregates others
   //
@@ -3502,7 +3502,7 @@ private k8s.rbac.clusterrolebinding @defaults("name created") @context("k8s.cont
   roleRef dict
   // ServiceAccounts referenced as subjects (entries where kind == "ServiceAccount" resolved to typed resources)
   serviceAccounts() []k8s.serviceaccount
-  // Whether the granted ClusterRole confers cluster-admin (wildcard verbs, API groups, and resources)
+  // Whether the granted ClusterRole confers cluster-admin (wildcard verbs, API groups, and resources, not limited by resourceNames)
   grantsClusterAdmin() bool
   // Whether the granted ClusterRole has any wildcard rule
   hasWildcardRule() bool
@@ -3577,7 +3577,7 @@ private k8s.rbac.role @defaults("name namespace") @context("k8s.context") {
   allowsPrivilegeEscalation() bool
   // Whether any rule grants read access (get, list, or watch) to Secrets
   canReadSecrets() bool
-  // Whether any rule grants unrestricted access (wildcard verbs, API groups, and resources), i.e. cluster-admin
+  // Whether any rule grants unrestricted access (wildcard verbs, API groups, and resources, not limited by resourceNames), i.e. cluster-admin
   grantsClusterAdmin() bool
   // RoleBindings in this namespace that reference this Role via roleRef
   boundBy() []k8s.rbac.rolebinding
@@ -3641,7 +3641,7 @@ private k8s.rbac.rolebinding @defaults("name namespace created") @context("k8s.c
   roleRef dict
   // ServiceAccounts referenced as subjects (entries where kind == "ServiceAccount" resolved to typed resources)
   serviceAccounts() []k8s.serviceaccount
-  // Whether the granted role confers cluster-admin (wildcard verbs, API groups, and resources)
+  // Whether the granted role confers cluster-admin (wildcard verbs, API groups, and resources, not limited by resourceNames)
   grantsClusterAdmin() bool
   // Whether the granted role has any wildcard rule
   hasWildcardRule() bool
@@ -3688,7 +3688,7 @@ private k8s.rbac.subject @defaults("kind name namespace isClusterAdmin") {
   //
   // Bindings that name the subject, and bindings to a group it belongs to.
   clusterRoleBindings() []k8s.rbac.clusterrolebinding
-  // Whether any bound role confers cluster-admin (wildcard verbs, API groups, and resources)
+  // Whether any bound role confers cluster-admin (wildcard verbs, API groups, and resources, not limited by resourceNames)
   isClusterAdmin() bool
   // Whether any bound role allows RBAC privilege escalation (escalate, bind, or impersonate)
   canEscalatePrivileges() bool

@@ -163,3 +163,29 @@ func TestRbacRuleGrants_SubresourceWildcard(t *testing.T) {
 	assert.False(t, rbacRuleGrants(rule, "certificates.k8s.io", "certificatesigningrequests/approval", "delete", ""))
 	assert.False(t, rbacRuleGrants(rule, "", "pods/approval", "update", ""))
 }
+
+func TestRbacGrantsClusterAdmin(t *testing.T) {
+	// Synthetic: rule shapes around the built-in cluster-admin rule.
+	all := []string{"*"}
+	tests := []struct {
+		name string
+		rule rbacv1.PolicyRule
+		want bool
+	}{
+		{"cluster-admin", rbacv1.PolicyRule{Verbs: all, APIGroups: all, Resources: all}, true},
+		{"restricted to named objects", rbacv1.PolicyRule{Verbs: all, APIGroups: all, Resources: all, ResourceNames: []string{"my-config"}}, false},
+		{"restricted to an empty-string name", rbacv1.PolicyRule{Verbs: all, APIGroups: all, Resources: all, ResourceNames: []string{""}}, false},
+		{"core group only", rbacv1.PolicyRule{Verbs: all, APIGroups: []string{""}, Resources: all}, false},
+		{"read verbs only", rbacv1.PolicyRule{Verbs: []string{"get", "list"}, APIGroups: all, Resources: all}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, rbacGrantsClusterAdmin([]rbacv1.PolicyRule{tt.rule}))
+		})
+	}
+	// a name-restricted wildcard rule next to a real one still counts
+	assert.True(t, rbacGrantsClusterAdmin([]rbacv1.PolicyRule{
+		{Verbs: all, APIGroups: all, Resources: all, ResourceNames: []string{"x"}},
+		{Verbs: all, APIGroups: all, Resources: all},
+	}))
+}
