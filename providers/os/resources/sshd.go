@@ -461,6 +461,15 @@ func (s *mqlSshdConfig) kexs(params map[string]any) ([]any, error) {
 	return parseConfigEntrySlice(rawkexs)
 }
 
+// sshdRepeatedKeywords are the sshd -T keywords printed once per value.
+// Any other keyword printed twice keeps its last value.
+var sshdRepeatedKeywords = map[string]bool{
+	"hostkey":         true,
+	"hostcertificate": true,
+	"listenaddress":   true,
+	"port":            true,
+}
+
 func parseEffectiveSshdConfig(input string) map[string]string {
 	res := map[string]string{}
 	lines := strings.Split(input, "\n")
@@ -476,7 +485,7 @@ func parseEffectiveSshdConfig(input string) map[string]string {
 		// sshd -T prints one line per value of a repeated keyword such as
 		// hostkey or listenaddress; keep them all, comma-separated as the
 		// sshd_config parser keeps them.
-		if prev, seen := res[key]; seen && prev != "" && value != "" {
+		if prev, seen := res[key]; seen && sshdRepeatedKeywords[key] && prev != "" && value != "" {
 			value = prev + "," + value
 		}
 		res[key] = value

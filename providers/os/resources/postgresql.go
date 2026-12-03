@@ -843,6 +843,8 @@ func (s *mqlPostgresqlConf) sslGroups(params map[string]any) ([]any, error) {
 	}
 
 	// params holds at most one of the two names: the one written last.
+	// Neither set yields an empty list, not null: the file was read and the
+	// server uses its built-in default, as with an unset sslCiphers.
 	groups := postgresql.SslGroups(paramString(params, "ssl_groups", "ssl_ecdh_curve"))
 	out := make([]any, len(groups))
 	for i, g := range groups {

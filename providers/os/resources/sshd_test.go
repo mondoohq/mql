@@ -520,6 +520,10 @@ func TestParseEffectiveSshdConfigRepeatedKeys(t *testing.T) {
 	params := parseEffectiveSshdConfig(bookwormRestrictedSshdT)
 	assert.Equal(t, "/etc/ssh/weak_rsa_key,/etc/ssh/legacy_dsa_key,/etc/ssh/p384_key,/etc/ssh/nopub_key", params["hostkey"])
 	assert.Equal(t, "22", params["port"])
+
+	// Synthetic: a single-valued keyword printed twice keeps the last value; no target showed this.
+	params = parseEffectiveSshdConfig("ciphers aes128-ctr\nciphers aes256-gcm@openssh.com\n")
+	assert.Equal(t, "aes256-gcm@openssh.com", params["ciphers"])
 }
 
 func TestSshdConfigEffectiveHostAndPubkeyAlgorithms(t *testing.T) {
