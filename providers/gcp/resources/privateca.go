@@ -39,12 +39,13 @@ func extractCaPoolName(resourcePath string) string {
 
 // getCaPoolByName resolves a CA pool resource name
 // (projects/{project}/locations/{location}/caPools/{pool}) against the pools
-// listed for its project. A project number in the name is listed under
-// defaultProject, the project of the resource holding the reference, since
-// the pool list is keyed by project ID. Returns nil when the name is empty,
-// malformed, or no listed pool matches.
+// listed for its project. The number of defaultProject, the project of the
+// resource holding the reference, is listed under its ID, since the pool list
+// is keyed by project ID. Returns nil when the name is empty, malformed, names
+// another project by number, or no listed pool matches.
 func getCaPoolByName(runtime *plugin.Runtime, name, defaultProject string) (*mqlGcpProjectCertificateAuthorityServiceCaPool, error) {
-	project := projectOfResourceName(name, "caPools", defaultProject)
+	projectNumber := projectNumberOf(runtime, defaultProject)
+	project := projectOfResourceName(name, "caPools", defaultProject, projectNumber)
 	if project == "" {
 		return nil, nil
 	}
@@ -60,7 +61,7 @@ func getCaPoolByName(runtime *plugin.Runtime, name, defaultProject string) (*mql
 	}
 	for _, p := range pools.Data {
 		pool := p.(*mqlGcpProjectCertificateAuthorityServiceCaPool)
-		if sameLocationScopedName(pool.ResourcePath.Data, name) {
+		if sameLocationScopedName(pool.ResourcePath.Data, name, defaultProject, projectNumber) {
 			return pool, nil
 		}
 	}

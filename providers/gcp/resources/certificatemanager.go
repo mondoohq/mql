@@ -203,7 +203,7 @@ func (g *mqlGcpProjectCertificateManagerServiceCertificate) certificates() ([]an
 // reports it, through the owning project's cached certificate map list.
 // Returns nil for an empty reference or a map the list does not hold.
 func certificateMapByRef(runtime *plugin.Runtime, ref, defaultProject string) (*mqlGcpProjectCertificateManagerServiceCertificateMap, error) {
-	res, err := resolveLocationScopedRef(ref, "certificateMaps", defaultProject,
+	res, err := resolveLocationScopedRef(ref, "certificateMaps", defaultProject, projectNumberOf(runtime, defaultProject),
 		func(projectId string) ([]any, error) {
 			obj, err := CreateResource(runtime, "gcp.project.certificateManagerService", map[string]*llx.RawData{
 				"projectId": llx.StringData(projectId),

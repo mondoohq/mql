@@ -252,43 +252,78 @@ func TestRedactSecretFieldsLeavesCleanMessagesAlone(t *testing.T) {
 	assert.Same(t, empty, redactSecretFields(empty))
 }
 
-func TestProjectOfResourceName(t *testing.T) {
-	tests := []struct {
-		name, kind, def, want string
-	}{
-		// Synthetic: CA pool and worker pool names as the APIs return them.
-		{"projects/p1/locations/us-central1/caPools/pool", "caPools", "p0", "p1"},
-		{"projects/p1/locations/us-central1/workerPools/wp", "workerPools", "", "p1"},
-		// Synthetic: a project number is listed under the referencing project.
-		{"projects/123456789/locations/us-central1/workerPools/wp", "workerPools", "p0", "p0"},
-		{"projects/123456789/locations/us-central1/workerPools/wp", "workerPools", "", "123456789"},
-		// Synthetic: wrong kind, extra segments, empty value.
-		{"projects/p1/locations/us-central1/caPools/pool", "workerPools", "p0", ""},
-		{"projects/p1/locations/us-central1/caPools/pool/certificateAuthorities/ca", "caPools", "p0", ""},
-		{"", "caPools", "p0", ""},
-	}
-	for _, tt := range tests {
-		assert.Equal(t, tt.want, projectOfResourceName(tt.name, tt.kind, tt.def), tt.name)
+// numberOf returns a project number lookup that always answers number and
+// counts how often it was asked.
+func numberOf(number string, calls *int) func() string {
+	return func() string {
+		if calls != nil {
+			*calls++
+		}
+		return number
 	}
 }
 
+func TestProjectOfResourceName(t *testing.T) {
+	tests := []struct {
+		name, kind, def, number, want string
+	}{
+		// Synthetic: CA pool and worker pool names as the APIs return them.
+		{"projects/p1/locations/us-central1/caPools/pool", "caPools", "p0", "123456789", "p1"},
+		{"projects/p1/locations/us-central1/workerPools/wp", "workerPools", "", "", "p1"},
+		// Synthetic: the referencing project's own number is listed under its ID.
+		{"projects/123456789/locations/us-central1/workerPools/wp", "workerPools", "p0", "123456789", "p0"},
+		// Synthetic: another project's number cannot be listed, and neither can
+		// a number when the referencing project's number is unknown.
+		{"projects/987654321/locations/us-central1/workerPools/wp", "workerPools", "p0", "123456789", ""},
+		{"projects/123456789/locations/us-central1/workerPools/wp", "workerPools", "p0", "", ""},
+		{"projects/123456789/locations/us-central1/workerPools/wp", "workerPools", "", "123456789", ""},
+		// Synthetic: wrong kind, extra segments, empty value.
+		{"projects/p1/locations/us-central1/caPools/pool", "workerPools", "p0", "123456789", ""},
+		{"projects/p1/locations/us-central1/caPools/pool/certificateAuthorities/ca", "caPools", "p0", "123456789", ""},
+		{"", "caPools", "p0", "123456789", ""},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, projectOfResourceName(tt.name, tt.kind, tt.def, numberOf(tt.number, nil)), tt.name)
+	}
+
+	// Synthetic: a name carrying a project ID never asks for the number.
+	calls := 0
+	projectOfResourceName("projects/p1/locations/l/caPools/a", "caPools", "p0", numberOf("1", &calls))
+	assert.Equal(t, 0, calls)
+}
+
 func TestSameLocationScopedName(t *testing.T) {
+	num := numberOf("123456789012", nil)
 	// Synthetic: identical names.
-	assert.True(t, sameLocationScopedName("projects/p1/locations/l/caPools/a", "projects/p1/locations/l/caPools/a"))
+	assert.True(t, sameLocationScopedName("projects/p1/locations/l/caPools/a", "projects/p1/locations/l/caPools/a", "p1", num))
 	// Measured: live Cloud Run function and Cloud Build worker pool, 2026-11-23
 	// (identifiers replaced). The function's buildConfig names the pool under
 	// the project ID, ListWorkerPools returns it under the project number.
 	assert.True(t, sameLocationScopedName(
 		"projects/123456789012/locations/us-central1/workerPools/wp",
-		"projects/p1/locations/us-central1/workerPools/wp"))
+		"projects/p1/locations/us-central1/workerPools/wp", "p1", num))
+	// Synthetic: another project's number with the same location, kind and
+	// name is a different resource.
+	assert.False(t, sameLocationScopedName(
+		"projects/987654321098/locations/us-central1/workerPools/wp",
+		"projects/p1/locations/us-central1/workerPools/wp", "p1", num))
+	// Synthetic: the scanned project's number does not stand for another
+	// project's ID.
+	assert.False(t, sameLocationScopedName(
+		"projects/123456789012/locations/us-central1/workerPools/wp",
+		"projects/p2/locations/us-central1/workerPools/wp", "p1", num))
+	// Synthetic: an unknown number matches nothing but itself.
+	assert.False(t, sameLocationScopedName(
+		"projects/123456789012/locations/us-central1/workerPools/wp",
+		"projects/p1/locations/us-central1/workerPools/wp", "p1", numberOf("", nil)))
 	// Synthetic: two different project IDs never match.
-	assert.False(t, sameLocationScopedName("projects/p2/locations/l/caPools/a", "projects/p1/locations/l/caPools/a"))
+	assert.False(t, sameLocationScopedName("projects/p2/locations/l/caPools/a", "projects/p1/locations/l/caPools/a", "p1", num))
 	// Synthetic: location, kind, or name differ.
-	assert.False(t, sameLocationScopedName("projects/123/locations/l2/caPools/a", "projects/p1/locations/l/caPools/a"))
-	assert.False(t, sameLocationScopedName("projects/123/locations/l/workerPools/a", "projects/p1/locations/l/caPools/a"))
-	assert.False(t, sameLocationScopedName("projects/123/locations/l/caPools/b", "projects/p1/locations/l/caPools/a"))
+	assert.False(t, sameLocationScopedName("projects/123456789012/locations/l2/caPools/a", "projects/p1/locations/l/caPools/a", "p1", num))
+	assert.False(t, sameLocationScopedName("projects/123456789012/locations/l/workerPools/a", "projects/p1/locations/l/caPools/a", "p1", num))
+	assert.False(t, sameLocationScopedName("projects/123456789012/locations/l/caPools/b", "projects/p1/locations/l/caPools/a", "p1", num))
 	// Synthetic: empty names never match.
-	assert.False(t, sameLocationScopedName("", ""))
+	assert.False(t, sameLocationScopedName("", "", "p1", num))
 }
 
 func TestJoinPem(t *testing.T) {
@@ -326,37 +361,53 @@ func TestResolveLocationScopedRef(t *testing.T) {
 		return items, nil
 	}
 	nameOf := func(item any) string { return item.(string) }
+	num := numberOf("123", nil)
 
 	// Measured shape: the URL form a target HTTPS proxy reports.
-	got, err := resolveLocationScopedRef("//networksecurity.googleapis.com/projects/p1/locations/global/serverTlsPolicies/b", "serverTlsPolicies", "p1", list, nameOf)
+	got, err := resolveLocationScopedRef("//networksecurity.googleapis.com/projects/p1/locations/global/serverTlsPolicies/b", "serverTlsPolicies", "p1", num, list, nameOf)
 	require.NoError(t, err)
 	assert.Equal(t, items[1], got)
 	assert.Equal(t, []string{"p1"}, listed)
 
-	// Synthetic: a reference by project number lists the default project and
-	// still matches the item named by project ID.
+	// Synthetic: a reference by the scanned project's own number lists that
+	// project and matches the item named by project ID.
 	listed = nil
-	got, err = resolveLocationScopedRef("projects/123/locations/global/serverTlsPolicies/a", "serverTlsPolicies", "p1", list, nameOf)
+	got, err = resolveLocationScopedRef("projects/123/locations/global/serverTlsPolicies/a", "serverTlsPolicies", "p1", num, list, nameOf)
 	require.NoError(t, err)
 	assert.Equal(t, items[0], got)
 	assert.Equal(t, []string{"p1"}, listed)
 
+	// Synthetic: another project's number naming the same location, kind and
+	// name is not the scanned project's policy; nothing is listed.
+	listed = nil
+	got, err = resolveLocationScopedRef("projects/999/locations/global/serverTlsPolicies/a", "serverTlsPolicies", "p1", num, list, nameOf)
+	require.NoError(t, err)
+	assert.Nil(t, got)
+	assert.Empty(t, listed)
+
+	// Synthetic: another project's ID lists that project, and the scanned
+	// project's same-named policy does not match it.
+	got, err = resolveLocationScopedRef("projects/p2/locations/global/serverTlsPolicies/a", "serverTlsPolicies", "p1", num, list, nameOf)
+	require.NoError(t, err)
+	assert.Nil(t, got)
+	assert.Equal(t, []string{"p2"}, listed)
+
 	// Synthetic: a name the list does not hold, a different kind, and an empty
 	// reference resolve to nil; the last two list nothing.
 	listed = nil
-	got, err = resolveLocationScopedRef("projects/p1/locations/global/serverTlsPolicies/c", "serverTlsPolicies", "p1", list, nameOf)
+	got, err = resolveLocationScopedRef("projects/p1/locations/global/serverTlsPolicies/c", "serverTlsPolicies", "p1", num, list, nameOf)
 	require.NoError(t, err)
 	assert.Nil(t, got)
-	got, err = resolveLocationScopedRef("projects/p1/locations/global/clientTlsPolicies/a", "serverTlsPolicies", "p1", list, nameOf)
+	got, err = resolveLocationScopedRef("projects/p1/locations/global/clientTlsPolicies/a", "serverTlsPolicies", "p1", num, list, nameOf)
 	require.NoError(t, err)
 	assert.Nil(t, got)
-	got, err = resolveLocationScopedRef("", "serverTlsPolicies", "p1", list, nameOf)
+	got, err = resolveLocationScopedRef("", "serverTlsPolicies", "p1", num, list, nameOf)
 	require.NoError(t, err)
 	assert.Nil(t, got)
 	assert.Equal(t, []string{"p1"}, listed)
 
 	// Synthetic: a list error is returned, not folded into nil.
-	_, err = resolveLocationScopedRef("projects/p1/locations/global/serverTlsPolicies/a", "serverTlsPolicies", "p1",
+	_, err = resolveLocationScopedRef("projects/p1/locations/global/serverTlsPolicies/a", "serverTlsPolicies", "p1", num,
 		func(string) ([]any, error) { return nil, assert.AnError }, nameOf)
 	assert.ErrorIs(t, err, assert.AnError)
 }
