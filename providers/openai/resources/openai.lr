@@ -334,11 +334,10 @@ openai.model @defaults("id ownedBy") @maturity("preview") {
   ownedBy string
   // Whether this is a fine-tuned model
   isFineTuned() bool
-  // Base model identifier for fine-tuned models
+  // Base model identifier for fine-tuned models, empty for base models
   //
   // Extracted from the fine-tuned model ID. For example, a model with
   // id "ft:gpt-4o-mini:my-org:custom:abc123" has baseModel "gpt-4o-mini".
-  // Null for a model that is not fine-tuned.
   baseModel() string
   // Model this fine-tuned model was trained from
   //

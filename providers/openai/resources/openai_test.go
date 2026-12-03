@@ -249,25 +249,25 @@ func TestOpenaiModelBaseModel(t *testing.T) {
 		id   string
 		want string
 	}{
+		{"gpt-4o", ""}, // base model, not fine-tuned
 		{"ft:gpt-4o-mini:my-org:custom:abc123", "gpt-4o-mini"}, // full fine-tuned form
 		{"ft:gpt-3.5-turbo:acme::xyz", "gpt-3.5-turbo"},        // base name unaffected by later colons
+		{"ft:", ""}, // degenerate, no base
 	}
 	for _, tc := range tests {
 		m := newTestModel(tc.id)
 		got, err := m.baseModel()
 		assert.NoError(t, err)
 		assert.Equal(t, tc.want, got, tc.id)
+		// shipped behaviour: "" for a model that is not fine-tuned, so a
+		// `baseModel != ""` check keeps working
 		assert.False(t, m.BaseModel.IsNull(), tc.id)
 	}
 
 	// Synthetic: a model that is not fine-tuned, and a degenerate id, have no
-	// base model, which is null rather than an empty identifier.
+	// parent model, which is null.
 	for _, id := range []string{"gpt-4o", "ft:"} {
 		m := newTestModel(id)
-		_, err := m.baseModel()
-		assert.NoError(t, err)
-		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, m.BaseModel.State, id)
-
 		parent, err := m.parentModel()
 		assert.NoError(t, err)
 		assert.Nil(t, parent)

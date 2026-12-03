@@ -114,14 +114,7 @@ func fineTunedBaseModel(id string) string {
 }
 
 func (r *mqlOpenaiModel) baseModel() (string, error) {
-	base := fineTunedBaseModel(r.Id.Data)
-	if base == "" {
-		// a model that is not fine-tuned has no base model, which is null
-		// rather than an empty identifier
-		r.BaseModel.State = plugin.StateIsSet | plugin.StateIsNull
-		return "", nil
-	}
-	return base, nil
+	return fineTunedBaseModel(r.Id.Data), nil
 }
 
 func (r *mqlOpenaiModel) parentModel() (*mqlOpenaiModel, error) {
