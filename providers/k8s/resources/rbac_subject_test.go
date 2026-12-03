@@ -258,6 +258,63 @@ func TestRbacWhoCan_ResourceName(t *testing.T) {
 		}))
 }
 
+func TestRbacWhoCan_ClusterScoped(t *testing.T) {
+	// Synthetic: see testdata/rbac-whocan-cluster-scoped.yaml. The live case
+	// (a RoleBinding to a ClusterRole that lists nodes) was checked on minikube.
+	runtime := newManifestRuntime(t, "./testdata/rbac-whocan-cluster-scoped.yaml")
+	query := func(verb, group, resource, namespace, name string) []string {
+		return whoCanKeys(t, runtime, map[string]*llx.RawData{
+			"verb":      llx.StringData(verb),
+			"group":     llx.StringData(group),
+			"resource":  llx.StringData(resource),
+			"namespace": llx.StringData(namespace),
+			"name":      llx.StringData(name),
+		})
+	}
+	carol, sa := "User//carol", "ServiceAccount/team-a/ns-sa"
+
+	// cluster-scoped: the RoleBinding never grants these
+	assert.ElementsMatch(t, []string{carol}, query("list", "", "nodes", "", ""))
+	assert.ElementsMatch(t, []string{carol}, query("get", "", "nodes", "", "worker-1"))
+	assert.ElementsMatch(t, []string{carol}, query("get", "", "nodes/proxy", "", ""))
+	assert.ElementsMatch(t, []string{carol}, query("get", "rbac.authorization.k8s.io", "clusterroles", "", ""))
+
+	// a namespace object is authorized inside itself
+	assert.ElementsMatch(t, []string{carol, sa}, query("get", "", "namespaces", "", ""))
+	assert.ElementsMatch(t, []string{carol, sa}, query("get", "", "namespaces", "", "team-a"))
+	assert.ElementsMatch(t, []string{carol}, query("get", "", "namespaces", "", "team-b"))
+
+	// namespaced resources keep counting the RoleBinding
+	assert.ElementsMatch(t, []string{carol, sa}, query("list", "", "configmaps", "", ""))
+	assert.ElementsMatch(t, []string{carol, sa}, query("list", "", "configmaps", "team-a", ""))
+}
+
+func TestIsClusterScopedResource(t *testing.T) {
+	// Synthetic: scopes as the built-in API server reports them.
+	runtime := newManifestRuntime(t, "./testdata/rbac-whocan-cluster-scoped.yaml")
+	for _, tt := range []struct {
+		group, resource string
+		want            bool
+	}{
+		{"", "nodes", true},
+		{"", "nodes/proxy", true},
+		{"", "persistentvolumes", true},
+		{"", "namespaces", true},
+		{"storage.k8s.io", "storageclasses", true},
+		{"authorization.k8s.io", "subjectaccessreviews", true},
+		{"", "pods", false},
+		{"", "pods/exec", false},
+		{"", "secrets", false},
+		{"apps", "deployments", false},
+		{"", "*", false},
+		{"*", "nodes", false},
+		{"example.com", "widgets", false},
+		{"", "", false},
+	} {
+		assert.Equal(t, tt.want, isClusterScopedResource(runtime, tt.group, tt.resource), tt.group+"/"+tt.resource)
+	}
+}
+
 func TestSubjectGrantsTo(t *testing.T) {
 	group := func(name string) rbacv1.Subject { return rbacv1.Subject{Kind: "Group", Name: name} }
 	user := func(name string) rbacv1.Subject { return rbacv1.Subject{Kind: "User", Name: name} }

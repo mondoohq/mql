@@ -1,0 +1,50 @@
+# Copyright Mondoo, Inc. 2024, 2026
+# SPDX-License-Identifier: BUSL-1.1
+#
+# The same cluster-scoped grants bound once through a ClusterRoleBinding (carol)
+# and once through a RoleBinding (ns-sa in team-a). Only the ClusterRoleBinding
+# reaches nodes; the RoleBinding reaches only the team-a namespace object.
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: node-and-namespace-reader
+rules:
+  - apiGroups: [""]
+    resources: ["nodes", "nodes/proxy", "namespaces", "configmaps"]
+    verbs: ["get", "list"]
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles"]
+    verbs: ["get"]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ns-sa
+  namespace: team-a
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: carol-reader
+subjects:
+  - kind: User
+    apiGroup: rbac.authorization.k8s.io
+    name: carol
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: node-and-namespace-reader
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ns-sa-reader
+  namespace: team-a
+subjects:
+  - kind: ServiceAccount
+    name: ns-sa
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: node-and-namespace-reader

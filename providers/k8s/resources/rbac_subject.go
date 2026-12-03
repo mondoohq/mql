@@ -458,6 +458,13 @@ func (k *mqlK8sRbacWhoCan) subjects() ([]any, error) {
 		}
 	}
 
+	// A RoleBinding grants only inside its namespace, so it can never grant
+	// an action on a cluster-scoped resource such as nodes. The one exception
+	// is a namespace object itself: the API server authorizes a request for
+	// namespaces/<name> in namespace <name>.
+	clusterScoped := isClusterScopedResource(k.MqlRuntime, group, resource)
+	baseResource, _, _ := strings.Cut(resource, "/")
+
 	rbs := parent.GetRolebindings()
 	if rbs.Error != nil {
 		return nil, rbs.Error
@@ -469,6 +476,13 @@ func (k *mqlK8sRbacWhoCan) subjects() ([]any, error) {
 		}
 		if queryNamespace != "" && rb.obj.Namespace != queryNamespace {
 			continue
+		}
+		if clusterScoped {
+			ownNamespace := group == "" && baseResource == "namespaces" &&
+				(resourceName == "" || resourceName == rb.obj.Namespace)
+			if !ownNamespace {
+				continue
+			}
 		}
 		rules, err := rb.referencedRules()
 		if err != nil {
@@ -489,4 +503,68 @@ func (k *mqlK8sRbacWhoCan) subjects() ([]any, error) {
 	}
 
 	return out, nil
+}
+
+// builtinClusterScopedResources lists the cluster-scoped resources of the
+// built-in API groups, keyed by "<group>/<resource>". It answers when the
+// connection's API resource index does not list the resource.
+var builtinClusterScopedResources = map[string]struct{}{
+	"/nodes":                                 {},
+	"/namespaces":                            {},
+	"/persistentvolumes":                     {},
+	"/componentstatuses":                     {},
+	"rbac.authorization.k8s.io/clusterroles": {},
+	"rbac.authorization.k8s.io/clusterrolebindings":                  {},
+	"storage.k8s.io/storageclasses":                                  {},
+	"storage.k8s.io/csidrivers":                                      {},
+	"storage.k8s.io/csinodes":                                        {},
+	"storage.k8s.io/volumeattachments":                               {},
+	"storage.k8s.io/volumeattributesclasses":                         {},
+	"apiextensions.k8s.io/customresourcedefinitions":                 {},
+	"apiregistration.k8s.io/apiservices":                             {},
+	"admissionregistration.k8s.io/validatingwebhookconfigurations":   {},
+	"admissionregistration.k8s.io/mutatingwebhookconfigurations":     {},
+	"admissionregistration.k8s.io/validatingadmissionpolicies":       {},
+	"admissionregistration.k8s.io/validatingadmissionpolicybindings": {},
+	"admissionregistration.k8s.io/mutatingadmissionpolicies":         {},
+	"admissionregistration.k8s.io/mutatingadmissionpolicybindings":   {},
+	"certificates.k8s.io/certificatesigningrequests":                 {},
+	"certificates.k8s.io/clustertrustbundles":                        {},
+	"networking.k8s.io/ingressclasses":                               {},
+	"networking.k8s.io/ipaddresses":                                  {},
+	"networking.k8s.io/servicecidrs":                                 {},
+	"node.k8s.io/runtimeclasses":                                     {},
+	"scheduling.k8s.io/priorityclasses":                              {},
+	"flowcontrol.apiserver.k8s.io/flowschemas":                       {},
+	"flowcontrol.apiserver.k8s.io/prioritylevelconfigurations":       {},
+	"resource.k8s.io/deviceclasses":                                  {},
+	"resource.k8s.io/resourceslices":                                 {},
+	"authentication.k8s.io/tokenreviews":                             {},
+	"authentication.k8s.io/selfsubjectreviews":                       {},
+	"authorization.k8s.io/subjectaccessreviews":                      {},
+	"authorization.k8s.io/selfsubjectaccessreviews":                  {},
+	"authorization.k8s.io/selfsubjectrulesreviews":                   {},
+}
+
+// isClusterScopedResource reports whether (group, resource) names a
+// cluster-scoped resource. A "<resource>/<subresource>" form takes the scope
+// of its resource. The connection's API resource index answers first, so CRDs
+// count; the built-in list covers what the index does not hold. A wildcard
+// group or resource covers namespaced resources too and is never cluster-scoped.
+func isClusterScopedResource(runtime *plugin.Runtime, group, resource string) bool {
+	base, _, _ := strings.Cut(resource, "/")
+	if base == "" || base == "*" || group == "*" {
+		return false
+	}
+	if conn, err := k8sProvider(runtime.Connection); err == nil {
+		if index, err := conn.SupportedResourceTypes(); err == nil && index != nil {
+			for _, r := range index.Resources() {
+				if r.Resource.Name == base && r.GroupVersion.Group == group {
+					return !r.Resource.Namespaced
+				}
+			}
+		}
+	}
+	_, ok := builtinClusterScopedResources[group+"/"+base]
+	return ok
 }
