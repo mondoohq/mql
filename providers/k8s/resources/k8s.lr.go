@@ -29,6 +29,7 @@ const (
 	ResourceK8sDaemonset                                 string = "k8s.daemonset"
 	ResourceK8sStatefulset                               string = "k8s.statefulset"
 	ResourceK8sReplicaset                                string = "k8s.replicaset"
+	ResourceK8sReplicationcontroller                     string = "k8s.replicationcontroller"
 	ResourceK8sJob                                       string = "k8s.job"
 	ResourceK8sCronjob                                   string = "k8s.cronjob"
 	ResourceK8sContainer                                 string = "k8s.container"
@@ -155,6 +156,10 @@ func init() {
 		"k8s.replicaset": {
 			Init:   initK8sReplicaset,
 			Create: createK8sReplicaset,
+		},
+		"k8s.replicationcontroller": {
+			Init:   initK8sReplicationcontroller,
+			Create: createK8sReplicationcontroller,
 		},
 		"k8s.job": {
 			Init:   initK8sJob,
@@ -530,6 +535,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.replicasets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetReplicasets()).ToDataRes(types.Array(types.Resource("k8s.replicaset")))
 	},
+	"k8s.replicationcontrollers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8s).GetReplicationcontrollers()).ToDataRes(types.Array(types.Resource("k8s.replicationcontroller")))
+	},
 	"k8s.jobs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetJobs()).ToDataRes(types.Array(types.Resource("k8s.job")))
 	},
@@ -769,6 +777,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.namespace.replicasets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNamespace).GetReplicasets()).ToDataRes(types.Array(types.Resource("k8s.replicaset")))
+	},
+	"k8s.namespace.replicationcontrollers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNamespace).GetReplicationcontrollers()).ToDataRes(types.Array(types.Resource("k8s.replicationcontroller")))
 	},
 	"k8s.namespace.jobs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNamespace).GetJobs()).ToDataRes(types.Array(types.Resource("k8s.job")))
@@ -1279,6 +1290,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.pod.replicaSet": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPod).GetReplicaSet()).ToDataRes(types.Resource("k8s.replicaset"))
+	},
+	"k8s.pod.replicationController": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPod).GetReplicationController()).ToDataRes(types.Resource("k8s.replicationcontroller"))
 	},
 	"k8s.pod.statefulSet": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPod).GetStatefulSet()).ToDataRes(types.Resource("k8s.statefulset"))
@@ -2137,6 +2151,201 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.replicaset.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetContext()).ToDataRes(types.Resource("k8s.context"))
+	},
+	"k8s.replicationcontroller.serviceAccountName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetServiceAccountName()).ToDataRes(types.String)
+	},
+	"k8s.replicationcontroller.automountServiceAccountToken": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetAutomountServiceAccountToken()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.hostNetwork": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetHostNetwork()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.hostPID": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetHostPID()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.hostIPC": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetHostIPC()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.hostUsers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetHostUsers()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.securityContext": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetSecurityContext()).ToDataRes(types.Dict)
+	},
+	"k8s.replicationcontroller.runsPrivileged": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetRunsPrivileged()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.allowsPrivilegeEscalation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetAllowsPrivilegeEscalation()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.runsAsRoot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetRunsAsRoot()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.hasWritableRootFilesystem": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetHasWritableRootFilesystem()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.dropsAllCapabilities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetDropsAllCapabilities()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.addedCapabilities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetAddedCapabilities()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.replicationcontroller.usesHostNamespaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetUsesHostNamespaces()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.usesHostPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetUsesHostPath()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.volumes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetVolumes()).ToDataRes(types.Array(types.Resource("k8s.volume")))
+	},
+	"k8s.replicationcontroller.usesUnconfinedSeccomp": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetUsesUnconfinedSeccomp()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.hasSeccompProfile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetHasSeccompProfile()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.usesUnconfinedAppArmor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetUsesUnconfinedAppArmor()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.hasUnsafeSysctls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetHasUnsafeSysctls()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.usesUnmaskedProcMount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetUsesUnmaskedProcMount()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.hasCpuLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetHasCpuLimit()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.hasMemoryLimit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetHasMemoryLimit()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.hasResourceLimits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetHasResourceLimits()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.hasResourceRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetHasResourceRequests()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.podSecurityStandard": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetPodSecurityStandard()).ToDataRes(types.String)
+	},
+	"k8s.replicationcontroller.meetsPodSecurityBaseline": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetMeetsPodSecurityBaseline()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.meetsPodSecurityRestricted": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetMeetsPodSecurityRestricted()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.usesSecretsAsEnv": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetUsesSecretsAsEnv()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.mountsSecretVolumes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetMountsSecretVolumes()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.consumedSecrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetConsumedSecrets()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.replicationcontroller.usesImageDigest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetUsesImageDigest()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.usesLatestTag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetUsesLatestTag()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.imageRegistries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetImageRegistries()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.replicationcontroller.usesAlwaysImagePullPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetUsesAlwaysImagePullPolicy()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.risksStaleImage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetRisksStaleImage()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.containerImages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetContainerImages()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.replicationcontroller.unpinnedImages": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetUnpinnedImages()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.replicationcontroller.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetId()).ToDataRes(types.String)
+	},
+	"k8s.replicationcontroller.uid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetUid()).ToDataRes(types.String)
+	},
+	"k8s.replicationcontroller.resourceVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetResourceVersion()).ToDataRes(types.String)
+	},
+	"k8s.replicationcontroller.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.replicationcontroller.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.replicationcontroller.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
+	},
+	"k8s.replicationcontroller.managedFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
+	},
+	"k8s.replicationcontroller.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetName()).ToDataRes(types.String)
+	},
+	"k8s.replicationcontroller.namespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetNamespace()).ToDataRes(types.String)
+	},
+	"k8s.replicationcontroller.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetKind()).ToDataRes(types.String)
+	},
+	"k8s.replicationcontroller.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetCreated()).ToDataRes(types.Time)
+	},
+	"k8s.replicationcontroller.manifest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetManifest()).ToDataRes(types.Dict)
+	},
+	"k8s.replicationcontroller.podSpec": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetPodSpec()).ToDataRes(types.Dict)
+	},
+	"k8s.replicationcontroller.initContainers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetInitContainers()).ToDataRes(types.Array(types.Resource("k8s.initContainer")))
+	},
+	"k8s.replicationcontroller.containers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetContainers()).ToDataRes(types.Array(types.Resource("k8s.container")))
+	},
+	"k8s.replicationcontroller.pods": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetPods()).ToDataRes(types.Array(types.Resource("k8s.pod")))
+	},
+	"k8s.replicationcontroller.exposures": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetExposures()).ToDataRes(types.Array(types.Resource("k8s.networkExposure")))
+	},
+	"k8s.replicationcontroller.desiredReplicas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetDesiredReplicas()).ToDataRes(types.Int)
+	},
+	"k8s.replicationcontroller.selector": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetSelector()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.replicationcontroller.minReadySeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetMinReadySeconds()).ToDataRes(types.Int)
+	},
+	"k8s.replicationcontroller.replicas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetReplicas()).ToDataRes(types.Int)
+	},
+	"k8s.replicationcontroller.fullyLabeledReplicas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetFullyLabeledReplicas()).ToDataRes(types.Int)
+	},
+	"k8s.replicationcontroller.readyReplicas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetReadyReplicas()).ToDataRes(types.Int)
+	},
+	"k8s.replicationcontroller.availableReplicas": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetAvailableReplicas()).ToDataRes(types.Int)
+	},
+	"k8s.replicationcontroller.observedGeneration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetObservedGeneration()).ToDataRes(types.Int)
+	},
+	"k8s.replicationcontroller.conditions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetConditions()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.replicationcontroller.context": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
 	"k8s.job.serviceAccountName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetServiceAccountName()).ToDataRes(types.String)
@@ -5853,6 +6062,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8s).Replicasets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.replicationcontrollers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8s).Replicationcontrollers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.jobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8s).Jobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -6183,6 +6396,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.namespace.replicasets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sNamespace).Replicasets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.namespace.replicationcontrollers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNamespace).Replicationcontrollers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.namespace.jobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6883,6 +7100,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.pod.replicaSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sPod).ReplicaSet, ok = plugin.RawToTValue[*mqlK8sReplicaset](v.Value, v.Error)
+		return
+	},
+	"k8s.pod.replicationController": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPod).ReplicationController, ok = plugin.RawToTValue[*mqlK8sReplicationcontroller](v.Value, v.Error)
 		return
 	},
 	"k8s.pod.statefulSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8043,6 +8264,270 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.replicaset.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sReplicaset).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.replicationcontroller.serviceAccountName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).ServiceAccountName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.automountServiceAccountToken": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).AutomountServiceAccountToken, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.hostNetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).HostNetwork, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.hostPID": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).HostPID, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.hostIPC": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).HostIPC, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.hostUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).HostUsers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.securityContext": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).SecurityContext, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.runsPrivileged": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).RunsPrivileged, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.allowsPrivilegeEscalation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).AllowsPrivilegeEscalation, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.runsAsRoot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).RunsAsRoot, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.hasWritableRootFilesystem": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).HasWritableRootFilesystem, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.dropsAllCapabilities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).DropsAllCapabilities, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.addedCapabilities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).AddedCapabilities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.usesHostNamespaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).UsesHostNamespaces, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.usesHostPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).UsesHostPath, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.volumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.usesUnconfinedSeccomp": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).UsesUnconfinedSeccomp, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.hasSeccompProfile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).HasSeccompProfile, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.usesUnconfinedAppArmor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).UsesUnconfinedAppArmor, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.hasUnsafeSysctls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).HasUnsafeSysctls, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.usesUnmaskedProcMount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).UsesUnmaskedProcMount, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.hasCpuLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).HasCpuLimit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.hasMemoryLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).HasMemoryLimit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.hasResourceLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).HasResourceLimits, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.hasResourceRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).HasResourceRequests, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.podSecurityStandard": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).PodSecurityStandard, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.meetsPodSecurityBaseline": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).MeetsPodSecurityBaseline, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.meetsPodSecurityRestricted": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).MeetsPodSecurityRestricted, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.usesSecretsAsEnv": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).UsesSecretsAsEnv, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.mountsSecretVolumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).MountsSecretVolumes, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.consumedSecrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).ConsumedSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.usesImageDigest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).UsesImageDigest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.usesLatestTag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).UsesLatestTag, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.imageRegistries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).ImageRegistries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.usesAlwaysImagePullPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).UsesAlwaysImagePullPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.risksStaleImage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).RisksStaleImage, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.containerImages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).ContainerImages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.unpinnedImages": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).UnpinnedImages, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.uid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Uid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.resourceVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).ResourceVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.ownerReferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).ManagedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.namespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Namespace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.manifest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Manifest, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.podSpec": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).PodSpec, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.initContainers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).InitContainers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.containers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Containers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.pods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Pods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.exposures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Exposures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.desiredReplicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).DesiredReplicas, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.selector": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Selector, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.minReadySeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).MinReadySeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.replicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Replicas, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.fullyLabeledReplicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).FullyLabeledReplicas, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.readyReplicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).ReadyReplicas, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.availableReplicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).AvailableReplicas, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.observedGeneration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).ObservedGeneration, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.conditions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Conditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
 		return
 	},
 	"k8s.job.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13243,6 +13728,7 @@ type mqlK8s struct {
 	Daemonsets                        plugin.TValue[[]any]
 	Statefulsets                      plugin.TValue[[]any]
 	Replicasets                       plugin.TValue[[]any]
+	Replicationcontrollers            plugin.TValue[[]any]
 	Jobs                              plugin.TValue[[]any]
 	Cronjobs                          plugin.TValue[[]any]
 	Secrets                           plugin.TValue[[]any]
@@ -13457,6 +13943,22 @@ func (c *mqlK8s) GetReplicasets() *plugin.TValue[[]any] {
 		}
 
 		return c.replicasets()
+	})
+}
+
+func (c *mqlK8s) GetReplicationcontrollers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Replicationcontrollers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s", c.__id, "replicationcontrollers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.replicationcontrollers()
 	})
 }
 
@@ -14448,6 +14950,7 @@ type mqlK8sNamespace struct {
 	Statefulsets              plugin.TValue[[]any]
 	Daemonsets                plugin.TValue[[]any]
 	Replicasets               plugin.TValue[[]any]
+	Replicationcontrollers    plugin.TValue[[]any]
 	Jobs                      plugin.TValue[[]any]
 	Cronjobs                  plugin.TValue[[]any]
 	Services                  plugin.TValue[[]any]
@@ -14659,6 +15162,22 @@ func (c *mqlK8sNamespace) GetReplicasets() *plugin.TValue[[]any] {
 		}
 
 		return c.replicasets()
+	})
+}
+
+func (c *mqlK8sNamespace) GetReplicationcontrollers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Replicationcontrollers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.namespace", c.__id, "replicationcontrollers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.replicationcontrollers()
 	})
 }
 
@@ -15601,6 +16120,7 @@ type mqlK8sPod struct {
 	Reason                        plugin.TValue[string]
 	Message                       plugin.TValue[string]
 	ReplicaSet                    plugin.TValue[*mqlK8sReplicaset]
+	ReplicationController         plugin.TValue[*mqlK8sReplicationcontroller]
 	StatefulSet                   plugin.TValue[*mqlK8sStatefulset]
 	DaemonSet                     plugin.TValue[*mqlK8sDaemonset]
 	Job                           plugin.TValue[*mqlK8sJob]
@@ -16360,6 +16880,22 @@ func (c *mqlK8sPod) GetReplicaSet() *plugin.TValue[*mqlK8sReplicaset] {
 		}
 
 		return c.replicaSet()
+	})
+}
+
+func (c *mqlK8sPod) GetReplicationController() *plugin.TValue[*mqlK8sReplicationcontroller] {
+	return plugin.GetOrCompute[*mqlK8sReplicationcontroller](&c.ReplicationController, func() (*mqlK8sReplicationcontroller, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.pod", c.__id, "replicationController")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sReplicationcontroller), nil
+			}
+		}
+
+		return c.replicationController()
 	})
 }
 
@@ -18838,6 +19374,571 @@ func (c *mqlK8sReplicaset) GetContext() *plugin.TValue[*mqlK8sContext] {
 	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
 		if c.MqlRuntime.HasRecording {
 			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicaset", c.__id, "context")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sContext), nil
+			}
+		}
+
+		return c.context()
+	})
+}
+
+// mqlK8sReplicationcontroller for the k8s.replicationcontroller resource
+type mqlK8sReplicationcontroller struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlK8sReplicationcontrollerInternal
+	ServiceAccountName           plugin.TValue[string]
+	AutomountServiceAccountToken plugin.TValue[bool]
+	HostNetwork                  plugin.TValue[bool]
+	HostPID                      plugin.TValue[bool]
+	HostIPC                      plugin.TValue[bool]
+	HostUsers                    plugin.TValue[bool]
+	SecurityContext              plugin.TValue[any]
+	RunsPrivileged               plugin.TValue[bool]
+	AllowsPrivilegeEscalation    plugin.TValue[bool]
+	RunsAsRoot                   plugin.TValue[bool]
+	HasWritableRootFilesystem    plugin.TValue[bool]
+	DropsAllCapabilities         plugin.TValue[bool]
+	AddedCapabilities            plugin.TValue[[]any]
+	UsesHostNamespaces           plugin.TValue[bool]
+	UsesHostPath                 plugin.TValue[bool]
+	Volumes                      plugin.TValue[[]any]
+	UsesUnconfinedSeccomp        plugin.TValue[bool]
+	HasSeccompProfile            plugin.TValue[bool]
+	UsesUnconfinedAppArmor       plugin.TValue[bool]
+	HasUnsafeSysctls             plugin.TValue[bool]
+	UsesUnmaskedProcMount        plugin.TValue[bool]
+	HasCpuLimit                  plugin.TValue[bool]
+	HasMemoryLimit               plugin.TValue[bool]
+	HasResourceLimits            plugin.TValue[bool]
+	HasResourceRequests          plugin.TValue[bool]
+	PodSecurityStandard          plugin.TValue[string]
+	MeetsPodSecurityBaseline     plugin.TValue[bool]
+	MeetsPodSecurityRestricted   plugin.TValue[bool]
+	UsesSecretsAsEnv             plugin.TValue[bool]
+	MountsSecretVolumes          plugin.TValue[bool]
+	ConsumedSecrets              plugin.TValue[[]any]
+	UsesImageDigest              plugin.TValue[bool]
+	UsesLatestTag                plugin.TValue[bool]
+	ImageRegistries              plugin.TValue[[]any]
+	UsesAlwaysImagePullPolicy    plugin.TValue[bool]
+	RisksStaleImage              plugin.TValue[bool]
+	ContainerImages              plugin.TValue[[]any]
+	UnpinnedImages               plugin.TValue[[]any]
+	Id                           plugin.TValue[string]
+	Uid                          plugin.TValue[string]
+	ResourceVersion              plugin.TValue[string]
+	Labels                       plugin.TValue[map[string]any]
+	Annotations                  plugin.TValue[map[string]any]
+	OwnerReferences              plugin.TValue[[]any]
+	ManagedFields                plugin.TValue[[]any]
+	Name                         plugin.TValue[string]
+	Namespace                    plugin.TValue[string]
+	Kind                         plugin.TValue[string]
+	Created                      plugin.TValue[*time.Time]
+	Manifest                     plugin.TValue[any]
+	PodSpec                      plugin.TValue[any]
+	InitContainers               plugin.TValue[[]any]
+	Containers                   plugin.TValue[[]any]
+	Pods                         plugin.TValue[[]any]
+	Exposures                    plugin.TValue[[]any]
+	DesiredReplicas              plugin.TValue[int64]
+	Selector                     plugin.TValue[map[string]any]
+	MinReadySeconds              plugin.TValue[int64]
+	Replicas                     plugin.TValue[int64]
+	FullyLabeledReplicas         plugin.TValue[int64]
+	ReadyReplicas                plugin.TValue[int64]
+	AvailableReplicas            plugin.TValue[int64]
+	ObservedGeneration           plugin.TValue[int64]
+	Conditions                   plugin.TValue[[]any]
+	Context                      plugin.TValue[*mqlK8sContext]
+}
+
+// createK8sReplicationcontroller creates a new instance of this resource
+func createK8sReplicationcontroller(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sReplicationcontroller{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.replicationcontroller", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sReplicationcontroller) MqlName() string {
+	return "k8s.replicationcontroller"
+}
+
+func (c *mqlK8sReplicationcontroller) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sReplicationcontroller) GetServiceAccountName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ServiceAccountName, func() (string, error) {
+		return c.serviceAccountName()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetAutomountServiceAccountToken() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AutomountServiceAccountToken, func() (bool, error) {
+		return c.automountServiceAccountToken()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetHostNetwork() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HostNetwork, func() (bool, error) {
+		return c.hostNetwork()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetHostPID() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HostPID, func() (bool, error) {
+		return c.hostPID()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetHostIPC() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HostIPC, func() (bool, error) {
+		return c.hostIPC()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetHostUsers() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HostUsers, func() (bool, error) {
+		return c.hostUsers()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetSecurityContext() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.SecurityContext, func() (any, error) {
+		return c.securityContext()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetRunsPrivileged() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.RunsPrivileged, func() (bool, error) {
+		return c.runsPrivileged()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetAllowsPrivilegeEscalation() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AllowsPrivilegeEscalation, func() (bool, error) {
+		return c.allowsPrivilegeEscalation()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetRunsAsRoot() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.RunsAsRoot, func() (bool, error) {
+		return c.runsAsRoot()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetHasWritableRootFilesystem() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWritableRootFilesystem, func() (bool, error) {
+		return c.hasWritableRootFilesystem()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetDropsAllCapabilities() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.DropsAllCapabilities, func() (bool, error) {
+		return c.dropsAllCapabilities()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetAddedCapabilities() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AddedCapabilities, func() ([]any, error) {
+		return c.addedCapabilities()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetUsesHostNamespaces() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UsesHostNamespaces, func() (bool, error) {
+		return c.usesHostNamespaces()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetUsesHostPath() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UsesHostPath, func() (bool, error) {
+		return c.usesHostPath()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetVolumes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Volumes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicationcontroller", c.__id, "volumes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.volumes()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetUsesUnconfinedSeccomp() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UsesUnconfinedSeccomp, func() (bool, error) {
+		return c.usesUnconfinedSeccomp()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetHasSeccompProfile() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasSeccompProfile, func() (bool, error) {
+		return c.hasSeccompProfile()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetUsesUnconfinedAppArmor() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UsesUnconfinedAppArmor, func() (bool, error) {
+		return c.usesUnconfinedAppArmor()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetHasUnsafeSysctls() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasUnsafeSysctls, func() (bool, error) {
+		return c.hasUnsafeSysctls()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetUsesUnmaskedProcMount() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UsesUnmaskedProcMount, func() (bool, error) {
+		return c.usesUnmaskedProcMount()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetHasCpuLimit() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasCpuLimit, func() (bool, error) {
+		return c.hasCpuLimit()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetHasMemoryLimit() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasMemoryLimit, func() (bool, error) {
+		return c.hasMemoryLimit()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetHasResourceLimits() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasResourceLimits, func() (bool, error) {
+		return c.hasResourceLimits()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetHasResourceRequests() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasResourceRequests, func() (bool, error) {
+		return c.hasResourceRequests()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetPodSecurityStandard() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PodSecurityStandard, func() (string, error) {
+		return c.podSecurityStandard()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetMeetsPodSecurityBaseline() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.MeetsPodSecurityBaseline, func() (bool, error) {
+		return c.meetsPodSecurityBaseline()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetMeetsPodSecurityRestricted() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.MeetsPodSecurityRestricted, func() (bool, error) {
+		return c.meetsPodSecurityRestricted()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetUsesSecretsAsEnv() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UsesSecretsAsEnv, func() (bool, error) {
+		return c.usesSecretsAsEnv()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetMountsSecretVolumes() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.MountsSecretVolumes, func() (bool, error) {
+		return c.mountsSecretVolumes()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetConsumedSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConsumedSecrets, func() ([]any, error) {
+		return c.consumedSecrets()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetUsesImageDigest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UsesImageDigest, func() (bool, error) {
+		return c.usesImageDigest()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetUsesLatestTag() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UsesLatestTag, func() (bool, error) {
+		return c.usesLatestTag()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetImageRegistries() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ImageRegistries, func() ([]any, error) {
+		return c.imageRegistries()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetUsesAlwaysImagePullPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UsesAlwaysImagePullPolicy, func() (bool, error) {
+		return c.usesAlwaysImagePullPolicy()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetRisksStaleImage() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.RisksStaleImage, func() (bool, error) {
+		return c.risksStaleImage()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetContainerImages() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ContainerImages, func() ([]any, error) {
+		return c.containerImages()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetUnpinnedImages() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UnpinnedImages, func() ([]any, error) {
+		return c.unpinnedImages()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlK8sReplicationcontroller) GetUid() *plugin.TValue[string] {
+	return &c.Uid
+}
+
+func (c *mqlK8sReplicationcontroller) GetResourceVersion() *plugin.TValue[string] {
+	return &c.ResourceVersion
+}
+
+func (c *mqlK8sReplicationcontroller) GetLabels() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Labels, func() (map[string]any, error) {
+		return c.labels()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetAnnotations() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Annotations, func() (map[string]any, error) {
+		return c.annotations()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetOwnerReferences() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OwnerReferences, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicationcontroller", c.__id, "ownerReferences")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ownerReferences()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetManagedFields() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedFields, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicationcontroller", c.__id, "managedFields")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedFields()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sReplicationcontroller) GetNamespace() *plugin.TValue[string] {
+	return &c.Namespace
+}
+
+func (c *mqlK8sReplicationcontroller) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlK8sReplicationcontroller) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlK8sReplicationcontroller) GetManifest() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.Manifest, func() (any, error) {
+		return c.manifest()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetPodSpec() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.PodSpec, func() (any, error) {
+		return c.podSpec()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetInitContainers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InitContainers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicationcontroller", c.__id, "initContainers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.initContainers()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetContainers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Containers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicationcontroller", c.__id, "containers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.containers()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetPods() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Pods, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicationcontroller", c.__id, "pods")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pods()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetExposures() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Exposures, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicationcontroller", c.__id, "exposures")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.exposures()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetDesiredReplicas() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.DesiredReplicas, func() (int64, error) {
+		return c.desiredReplicas()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetSelector() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Selector, func() (map[string]any, error) {
+		return c.selector()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetMinReadySeconds() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.MinReadySeconds, func() (int64, error) {
+		return c.minReadySeconds()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetReplicas() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.Replicas, func() (int64, error) {
+		return c.replicas()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetFullyLabeledReplicas() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.FullyLabeledReplicas, func() (int64, error) {
+		return c.fullyLabeledReplicas()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetReadyReplicas() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ReadyReplicas, func() (int64, error) {
+		return c.readyReplicas()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetAvailableReplicas() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.AvailableReplicas, func() (int64, error) {
+		return c.availableReplicas()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetObservedGeneration() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ObservedGeneration, func() (int64, error) {
+		return c.observedGeneration()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetConditions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Conditions, func() ([]any, error) {
+		return c.conditions()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetContext() *plugin.TValue[*mqlK8sContext] {
+	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicationcontroller", c.__id, "context")
 			if err != nil {
 				return nil, err
 			}

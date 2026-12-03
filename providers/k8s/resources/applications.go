@@ -71,6 +71,17 @@ func (k *mqlK8s) apps() ([]any, error) {
 		extractApp(apps, r.GetLabels().Data)
 	}
 
+	// fetch replicationcontroller resources
+	rcs := k.GetReplicationcontrollers()
+	if rcs.Error != nil {
+		return nil, rcs.Error
+	}
+
+	for i := range rcs.Data {
+		r := rcs.Data[i].(*mqlK8sReplicationcontroller)
+		extractApp(apps, r.GetLabels().Data)
+	}
+
 	// fetch job resources
 	jobs := k.GetJobs()
 	if jobs.Error != nil {
