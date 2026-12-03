@@ -96,11 +96,29 @@ func TestClassifyError(t *testing.T) {
 	}
 }
 
-// enableStructuredErrors turns structured errors on for one test.
+// enableStructuredErrors turns structured errors on for one test and restores
+// the features that were active before it.
 func enableStructuredErrors(t *testing.T) {
 	t.Helper()
+	saved := activeFeatures()
 	plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
-	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+	t.Cleanup(func() { plugin.ReadFeatures(saved) })
+}
+
+// activeFeatures returns the features currently active. ReadFeatures ignores an
+// empty set, so when none is active the result holds the unused feature 0,
+// which restores "no feature active".
+func activeFeatures() []byte {
+	out := []byte{}
+	for f := 1; f < 256; f++ {
+		if plugin.FeatureActive(mql.Feature(f)) {
+			out = append(out, byte(f))
+		}
+	}
+	if len(out) == 0 {
+		out = append(out, 0)
+	}
+	return out
 }
 
 // refusingServer answers every request but the metadata probe with status.
