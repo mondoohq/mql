@@ -861,6 +861,7 @@ k8s.gateway.networkExposures 13.3.2
 k8s.gateway.ownerReferences 13.2.2
 k8s.gateway.pods 13.3.3
 k8s.gateway.resourceVersion 13.0.16
+k8s.gateway.services 14.5.1
 k8s.gateway.statusAddresses 13.0.16
 k8s.gateway.tcpRoutes 14.5.1
 k8s.gateway.tlsRoutes 14.5.1
@@ -976,6 +977,7 @@ k8s.httproute.uid 13.0.16
 k8s.ingress 9.0.0
 k8s.ingress.annotations 9.0.0
 k8s.ingress.context 13.6.1
+k8s.ingress.controllerServices 14.5.1
 k8s.ingress.created 9.0.0
 k8s.ingress.defaultBackend 14.4.2
 k8s.ingress.deletionTimestamp 14.4.2

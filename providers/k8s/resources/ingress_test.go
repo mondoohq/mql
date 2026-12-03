@@ -12,6 +12,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/k8s/connection/manifest"
+	"go.mondoo.com/mql/providers/k8s/connection/shared"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -81,4 +82,23 @@ func TestIngressServiceBackendService(t *testing.T) {
 	svc = res.GetService().Data.GetService()
 	require.NoError(t, svc.Error)
 	assert.Nil(t, svc.Data)
+}
+
+// Synthetic: an ingress controller publishes its Service's address in the
+// Ingress status; the Service lives in the controller's own namespace.
+func TestIngressControllerServices(t *testing.T) {
+	runtime := manifestRuntime(t, manifest.WithManifestFile("testdata/load_balancer_services.yaml"), map[string]string{shared.OPTION_NAMESPACE: ""})
+	controllerServices := func(name string) *plugin.TValue[[]any] {
+		obj, err := NewResource(runtime, "k8s.ingress", map[string]*llx.RawData{
+			"name":      llx.StringData(name),
+			"namespace": llx.StringData("app"),
+		})
+		require.NoError(t, err)
+		return obj.(*mqlK8sIngress).GetControllerServices()
+	}
+
+	assert.Equal(t, []string{"ingress-nginx/ingress-nginx-controller"}, namespacedNames(t, controllerServices("web")))
+	assert.Equal(t, []string{"ingress-system/ingress-lb"}, namespacedNames(t, controllerServices("by-hostname")))
+	assert.Equal(t, []string{"metal/ingress-metal"}, namespacedNames(t, controllerServices("by-external-ip")))
+	assert.Equal(t, []string{}, namespacedNames(t, controllerServices("pending")))
 }
