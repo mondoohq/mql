@@ -1565,6 +1565,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.deployment.conditions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDeployment).GetConditions()).ToDataRes(types.Array(types.Dict))
 	},
+	"k8s.deployment.replicaSets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDeployment).GetReplicaSets()).ToDataRes(types.Array(types.Resource("k8s.replicaset")))
+	},
 	"k8s.deployment.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDeployment).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
@@ -2221,6 +2224,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.replicaset.conditions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetConditions()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.replicaset.deployment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicaset).GetDeployment()).ToDataRes(types.Resource("k8s.deployment"))
 	},
 	"k8s.replicaset.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetContext()).ToDataRes(types.Resource("k8s.context"))
@@ -7876,6 +7882,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sDeployment).Conditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.deployment.replicaSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDeployment).ReplicaSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.deployment.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sDeployment).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
 		return
@@ -8762,6 +8772,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.replicaset.conditions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sReplicaset).Conditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicaset.deployment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicaset).Deployment, ok = plugin.RawToTValue[*mqlK8sDeployment](v.Value, v.Error)
 		return
 	},
 	"k8s.replicaset.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -18090,6 +18104,7 @@ type mqlK8sDeployment struct {
 	ObservedGeneration           plugin.TValue[int64]
 	CollisionCount               plugin.TValue[int64]
 	Conditions                   plugin.TValue[[]any]
+	ReplicaSets                  plugin.TValue[[]any]
 	Context                      plugin.TValue[*mqlK8sContext]
 }
 
@@ -18621,6 +18636,22 @@ func (c *mqlK8sDeployment) GetCollisionCount() *plugin.TValue[int64] {
 func (c *mqlK8sDeployment) GetConditions() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Conditions, func() ([]any, error) {
 		return c.conditions()
+	})
+}
+
+func (c *mqlK8sDeployment) GetReplicaSets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ReplicaSets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.deployment", c.__id, "replicaSets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.replicaSets()
 	})
 }
 
@@ -19989,6 +20020,7 @@ type mqlK8sReplicaset struct {
 	AvailableReplicas            plugin.TValue[int64]
 	ObservedGeneration           plugin.TValue[int64]
 	Conditions                   plugin.TValue[[]any]
+	Deployment                   plugin.TValue[*mqlK8sDeployment]
 	Context                      plugin.TValue[*mqlK8sContext]
 }
 
@@ -20484,6 +20516,22 @@ func (c *mqlK8sReplicaset) GetObservedGeneration() *plugin.TValue[int64] {
 func (c *mqlK8sReplicaset) GetConditions() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Conditions, func() ([]any, error) {
 		return c.conditions()
+	})
+}
+
+func (c *mqlK8sReplicaset) GetDeployment() *plugin.TValue[*mqlK8sDeployment] {
+	return plugin.GetOrCompute[*mqlK8sDeployment](&c.Deployment, func() (*mqlK8sDeployment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicaset", c.__id, "deployment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sDeployment), nil
+			}
+		}
+
+		return c.deployment()
 	})
 }
 
