@@ -1753,16 +1753,19 @@ func adminNetworkPolicyHasCatchAllDenyAction(rules []any, peerField string) bool
 }
 
 // adminNetworkPolicyRuleHasCatchAllPeers reports whether a rule's peers match
-// every peer: no peers at all, an empty namespaces, pods or nodes selector, or
-// networks that together, across all of the rule's peers, hold every IPv4 or
-// every IPv6 address. strict reads the networks never wider than written (see
-// networksContainAllAddresses).
+// every peer: no peers at all, or networks that together, across all of the
+// rule's peers, hold every IPv4 or every IPv6 address, or an empty
+// namespaces, pods or nodes selector. strict, the reading for a deny, requires
+// every IPv4 and every IPv6 address and reads the networks never wider than
+// written (see networksContainAllAddresses). It does not count selectors: an
+// empty namespaces or pods selector covers only the cluster's pods and an
+// empty nodes selector only its nodes, not addresses outside the cluster.
 func adminNetworkPolicyRuleHasCatchAllPeers(rule map[string]any, peerField string, strict bool) bool {
 	peers := nestedSlice(rule, peerField)
 	if len(peers) == 0 {
 		return true
 	}
-	if slices.ContainsFunc(peers, adminNetworkPolicyPeerSelectsAll) {
+	if !strict && slices.ContainsFunc(peers, adminNetworkPolicyPeerSelectsAll) {
 		return true
 	}
 	var networks []string
@@ -1798,10 +1801,11 @@ func adminNetworkPolicyPeerSelectsAll(peer any) bool {
 }
 
 // networksContainAllAddresses reports whether CIDRs, taken together, hold every
-// IPv4 or every IPv6 address, as netx judges them. With strict, each entry is
-// read never wider than written: a CIDR with host bits set, an IPv4-mapped
-// IPv6 prefix, or anything that is not a CIDR is dropped, and each family is
-// judged on its own entries.
+// IPv4 or every IPv6 address, as netx judges them. With strict, they must hold
+// every IPv4 and every IPv6 address, since a deny of one family leaves the
+// other open, and each entry is read never wider than written: a CIDR with
+// host bits set, an IPv4-mapped IPv6 prefix, or anything that is not a CIDR is
+// dropped, and each family is judged on its own entries.
 func networksContainAllAddresses(cidrs []string, strict bool) bool {
 	if !strict {
 		set, _ := netx.ParseAddressSet(cidrs, netx.ParseOptions{})
@@ -1821,7 +1825,7 @@ func networksContainAllAddresses(cidrs []string, strict bool) bool {
 	}
 	set4, _ := netx.ParseAddressSet(v4, netx.ParseOptions{})
 	set6, _ := netx.ParseAddressSet(v6, netx.ParseOptions{})
-	return set4.ContainsAllAddresses() || set6.ContainsAllAddresses()
+	return set4.ContainsAllAddresses() && set6.ContainsAllAddresses()
 }
 
 func cniPolicyCoverageArgs(u *unstructured.Unstructured, source string) map[string]*llx.RawData {
@@ -2051,17 +2055,11 @@ func cniRuleFieldConstrainDeny(key string, value any, source, direction string) 
 		"toCIDRSet", "fromCIDRSet", "toFQDNs", "toServices", "fromRequires", "toRequires":
 		return !fieldIsEmpty(value)
 	case "toEntities", "fromEntities":
+		// Only the entity all denies every peer. world is only the
+		// addresses outside the cluster, so a deny of world leaves the
+		// cluster's endpoints, hosts and nodes open.
 		values := stringSlice(value)
-		if len(values) == 0 {
-			return false
-		}
-		for _, entity := range values {
-			if entity == "all" || entity == "world" {
-				continue
-			}
-			return true
-		}
-		return false
+		return len(values) > 0 && !slices.Contains(values, "all")
 	default:
 		return !fieldIsEmpty(value)
 	}
