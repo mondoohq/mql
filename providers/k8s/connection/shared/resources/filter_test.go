@@ -125,3 +125,41 @@ func TestFilterResourceByName(t *testing.T) {
 		})
 	}
 }
+
+// TestFilterResourceSkipsCustomResourceOfAnotherGroup pins that a custom
+// resource whose kind shares a name with the requested type, but belongs to
+// another API group, is not returned as that type.
+func TestFilterResourceSkipsCustomResourceOfAnotherGroup(t *testing.T) {
+	// Synthetic: Istio's Gateway and a Gateway API Gateway of the same name.
+	groupObject := func(group, name string) runtime.Object {
+		u := &unstructured.Unstructured{Object: map[string]any{}}
+		u.SetGroupVersionKind(schema.GroupVersionKind{Group: group, Version: "v1", Kind: "Gateway"})
+		u.SetName(name)
+		u.SetNamespace("prod")
+		return u
+	}
+	objs := []runtime.Object{
+		groupObject("gateway.networking.k8s.io", "public"),
+		groupObject("networking.istio.io", "istio"),
+	}
+
+	tests := []struct {
+		name     string
+		group    string
+		expected []string
+	}{
+		{"gateway api", "gateway.networking.k8s.io", []string{"public"}},
+		{"istio", "networking.istio.io", []string{"istio"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			resType := &ApiResource{
+				Resource:     metav1.APIResource{Kind: "Gateway", Name: "gateways", Namespaced: true},
+				GroupVersion: schema.GroupVersion{Group: tt.group, Version: "v1"},
+			}
+			res, err := FilterResource(resType, objs, "", "prod")
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, names(res))
+		})
+	}
+}

@@ -1,0 +1,80 @@
+# Synthetic: a Gateway API Gateway and an Istio networking.istio.io Gateway
+# of the same name in one namespace, each owning a Deployment. Only the
+# Gateway API kind is discovered and related as a k8s-gateway asset.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prod
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: public
+  namespace: prod
+  uid: 6f1c2a4e-0000-4000-8000-000000000001
+  labels:
+    team: edge
+spec:
+  gatewayClassName: istio
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+---
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: public
+  namespace: prod
+  uid: 6f1c2a4e-0000-4000-8000-000000000002
+spec:
+  selector:
+    istio: ingressgateway
+---
+# The data plane a Gateway API controller deployed for the Gateway.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: public-istio
+  namespace: prod
+  ownerReferences:
+    - apiVersion: gateway.networking.k8s.io/v1
+      kind: Gateway
+      name: public
+      uid: 6f1c2a4e-0000-4000-8000-000000000001
+spec:
+  selector:
+    matchLabels:
+      app: public-istio
+  template:
+    metadata:
+      labels:
+        app: public-istio
+    spec:
+      containers:
+        - name: istio-proxy
+          image: istio/proxyv2:1.24.0
+---
+# A Deployment owned by the Istio Gateway, which is not a modeled kind.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: legacy
+  namespace: prod
+  ownerReferences:
+    - apiVersion: networking.istio.io/v1
+      kind: Gateway
+      name: public
+      uid: 6f1c2a4e-0000-4000-8000-000000000002
+spec:
+  selector:
+    matchLabels:
+      app: legacy
+  template:
+    metadata:
+      labels:
+        app: legacy
+    spec:
+      containers:
+        - name: proxy
+          image: istio/proxyv2:1.24.0

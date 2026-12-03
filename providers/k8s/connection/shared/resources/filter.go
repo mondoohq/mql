@@ -6,6 +6,7 @@ package resources
 import (
 	"github.com/rs/zerolog/log"
 	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
@@ -20,15 +21,23 @@ func FilterResource(resType *ApiResource, resourceObjects []runtime.Object, name
 	}
 
 	// filter root resources
-	roots := filterResource(resourceObjects, resType.Resource.Kind, name, namespace)
+	roots := filterResource(resourceObjects, resType.Resource.Kind, resType.GroupVersion.Group, name, namespace)
 	return roots, nil
 }
 
-func filterResource(resources []runtime.Object, kind string, name string, namespace string) []runtime.Object {
+func filterResource(resources []runtime.Object, kind string, group string, name string, namespace string) []runtime.Object {
 	filtered := []runtime.Object{}
 
 	for i := range resources {
 		res := resources[i]
+
+		// A custom resource of another API group can share the kind's name
+		// (Istio's networking.istio.io Gateway beside the Gateway API Gateway).
+		// It is not an object of this type, and returning it would make the
+		// conversion of the whole list fail.
+		if _, ok := res.(*unstructured.Unstructured); ok && res.GetObjectKind().GroupVersionKind().Group != group {
+			continue
+		}
 
 		if res.GetObjectKind().GroupVersionKind().Kind == kind {
 			if len(name) > 0 || len(namespace) > 0 {

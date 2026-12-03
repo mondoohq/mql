@@ -843,3 +843,77 @@ func TestDiscoverLegacyLabelsImagesAcrossNamespaces(t *testing.T) {
 		assert.Equal(t, map[string]string{"my.company.com/team": "alpha"}, a.Labels)
 	}
 }
+
+// discoverGatewayManifest runs discovery over the gateway fixture.
+func discoverGatewayManifest(t *testing.T, options map[string]string, targets ...string) *inventory.Inventory {
+	t.Helper()
+	cfg := &inventory.Config{Type: "k8s", Options: options, Discover: &inventory.Discovery{Targets: targets}}
+	asset := &inventory.Asset{Connections: []*inventory.Config{cfg}}
+	conn, err := manifest.NewConnection(0, asset, manifest.WithManifestFile("testdata/gateway_discovery.yaml"))
+	require.NoError(t, err)
+	inv, err := Discover(newDiscoveryTestRuntime(conn), mql.Features{})
+	require.NoError(t, err)
+	return inv
+}
+
+func assetsByName(inv *inventory.Inventory, platform string) map[string]*inventory.Asset {
+	out := map[string]*inventory.Asset{}
+	for _, a := range inv.Spec.Assets {
+		if a.GetPlatform().GetName() == platform {
+			out[a.Name] = a
+		}
+	}
+	return out
+}
+
+func TestDiscoverGateways(t *testing.T) {
+	// Synthetic: testdata/gateway_discovery.yaml.
+	inv := discoverGatewayManifest(t, map[string]string{}, DiscoveryGateways, DiscoveryDeployments)
+
+	gateways := assetsByName(inv, "k8s-gateway")
+	require.Len(t, gateways, 1, "only the Gateway API Gateway is discovered, not the Istio one")
+	gw := gateways["prod/public"]
+	require.NotNil(t, gw)
+	assert.Equal(t, "Kubernetes Gateway", gw.Platform.Title)
+	assert.Equal(t, []string{"k8s", "k8s-gateway"}, gw.Platform.Family)
+	require.Len(t, gw.PlatformIds, 1)
+	assert.True(t, strings.HasSuffix(gw.PlatformIds[0], "/namespace/prod/gateways/name/public"), gw.PlatformIds[0])
+	assert.Equal(t, "edge", gw.Labels["team"])
+	assert.Equal(t, "public", gw.Labels["k8s.mondoo.com/name"])
+	assert.Equal(t, "prod", gw.Labels["k8s.mondoo.com/namespace"])
+
+	deployments := assetsByName(inv, "k8s-deployment")
+	require.Contains(t, deployments, "prod/public-istio")
+	assert.Contains(t, relatedPlatformIDs(deployments["prod/public-istio"]), gw.PlatformIds[0],
+		"the data plane Deployment is related to the Gateway that owns it")
+
+	require.Contains(t, deployments, "prod/legacy")
+	for _, r := range deployments["prod/legacy"].RelatedAssets {
+		assert.NotEqual(t, "k8s-gateway", r.GetPlatform().GetName(),
+			"an Istio Gateway owner must not be related as a Gateway API Gateway")
+	}
+}
+
+func TestDiscoverGatewaysInAuto(t *testing.T) {
+	inv := discoverGatewayManifest(t, map[string]string{}, DiscoveryAuto)
+	assert.Contains(t, assetsByName(inv, "k8s-gateway"), "prod/public")
+}
+
+func TestDiscoverGatewaysAppliesFilters(t *testing.T) {
+	t.Run("resource filter for another kind", func(t *testing.T) {
+		inv := discoverGatewayManifest(t, map[string]string{"k8s-resources": "deployment:prod:legacy"}, DiscoveryGateways)
+		assert.Empty(t, assetsByName(inv, "k8s-gateway"))
+	})
+	t.Run("resource filter naming the gateway", func(t *testing.T) {
+		inv := discoverGatewayManifest(t, map[string]string{"k8s-resources": "gateway:prod:public"}, DiscoveryGateways)
+		assert.Contains(t, assetsByName(inv, "k8s-gateway"), "prod/public")
+	})
+	t.Run("excluded namespace", func(t *testing.T) {
+		inv := discoverGatewayManifest(t, map[string]string{shared.OPTION_NAMESPACE_EXCLUDE: "prod"}, DiscoveryGateways)
+		assert.Empty(t, assetsByName(inv, "k8s-gateway"))
+	})
+	t.Run("object label selector", func(t *testing.T) {
+		inv := discoverGatewayManifest(t, map[string]string{shared.OPTION_OBJECT_LABEL_SELECTOR: "team=core"}, DiscoveryGateways)
+		assert.Empty(t, assetsByName(inv, "k8s-gateway"))
+	})
+}

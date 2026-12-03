@@ -65,6 +65,7 @@ Examples:
 				resources.DiscoveryCronJobs,
 				resources.DiscoveryDaemonSets,
 				resources.DiscoveryDeployments,
+				resources.DiscoveryGateways,
 				resources.DiscoveryIngresses,
 				resources.DiscoveryJobs,
 				resources.DiscoveryNamespaces,
