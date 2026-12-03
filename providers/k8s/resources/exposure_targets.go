@@ -219,18 +219,8 @@ func (k *mqlK8sIngress) pods() ([]any, error) {
 	}
 
 	keys := map[serviceKey]struct{}{}
-	if ing.Spec.DefaultBackend != nil && ing.Spec.DefaultBackend.Service != nil {
-		keys[serviceKey{ing.Namespace, ing.Spec.DefaultBackend.Service.Name}] = struct{}{}
-	}
-	for _, rule := range ing.Spec.Rules {
-		if rule.HTTP == nil {
-			continue
-		}
-		for _, path := range rule.HTTP.Paths {
-			if path.Backend.Service != nil {
-				keys[serviceKey{ing.Namespace, path.Backend.Service.Name}] = struct{}{}
-			}
-		}
+	for _, name := range ingressServiceNames(ing) {
+		keys[serviceKey{ing.Namespace, name}] = struct{}{}
 	}
 	return podsForServiceKeys(cluster, keys)
 }
