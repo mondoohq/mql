@@ -450,6 +450,21 @@ huggingface.dataset @defaults("id") {
   // Empty on a dataset that is not gated, and when the credential cannot read
   // the requests.
   accessRequests() []huggingface.accessRequest
+  // License declared in the dataset card
+  //
+  // For example mit or apache-2.0. A card that lists several licenses gives
+  // them joined with a comma. Empty when the card declares none.
+  license string
+  // Parsed YAML front matter of the dataset card
+  cardData dict
+  // ID of the organization resource group the dataset belongs to
+  //
+  // Null when the dataset is in no resource group.
+  resourceGroupId string
+  // Name of the organization resource group the dataset belongs to
+  //
+  // Null when the dataset is in no resource group.
+  resourceGroupName string
 }
 
 // Hugging Face Space application
@@ -493,6 +508,41 @@ huggingface.space @defaults("id") {
   //
   // Empty when the credential cannot read the repository settings.
   trustedPublishers() []huggingface.trustedPublisher
+  // License declared in the Space README
+  //
+  // For example mit or apache-2.0. A card that lists several licenses gives
+  // them joined with a comma. Empty when the card declares none.
+  license string
+  // Parsed YAML front matter of the Space README
+  cardData dict
+  // ID of the organization resource group the Space belongs to
+  //
+  // Null when the Space is in no resource group.
+  resourceGroupId string
+  // Name of the organization resource group the Space belongs to
+  //
+  // Null when the Space is in no resource group.
+  resourceGroupName string
+  // Secrets set on the Space
+  //
+  // Names, descriptions, and update times only; secret values are never
+  // exposed. Reading them needs write access to the Space.
+  secrets() []huggingface.space.secret
+}
+
+// Secret of a Hugging Face Space
+//
+// One secret environment variable set on a Space: its name, the description
+// the owner gave it, and when it was last changed. The value is never exposed.
+private huggingface.space.secret @defaults("name") {
+  // Name of the secret environment variable
+  name string
+  // Description the owner gave the secret
+  //
+  // Null when the owner gave none.
+  description string
+  // When the secret was last changed
+  updatedAt time
 }
 
 // Trusted publisher of a Hugging Face repository
@@ -605,6 +655,16 @@ private huggingface.space.runtimeStatus @defaults("stage currentHardware") {
   devMode bool
   // Domains the Space answers on
   domains []huggingface.space.domain
+  // Price in US dollars per minute of the hardware the Space is running on
+  //
+  // Null while the Space is not running, or when the Hub lists no price for
+  // the flavor.
+  currentHardwareCostPerMinute() float
+  // Price in US dollars per minute of the hardware the Space is configured to use
+  //
+  // Null when no flavor has been requested, or when the Hub lists no price for
+  // the flavor.
+  requestedHardwareCostPerMinute() float
 }
 
 // Domain a Hugging Face Space answers on

@@ -28,6 +28,10 @@ type mqlHuggingfaceInternal struct {
 	whoami     *hfmodels.User
 	whoamiOnce sync.Once
 	whoamiErr  error
+
+	hardwarePrices map[string]float64
+	hardwareOnce   sync.Once
+	hardwareErr    error
 }
 
 func (r *mqlHuggingface) fetchWhoAmI() (*hfmodels.User, error) {
@@ -191,22 +195,26 @@ func (r *mqlHuggingface) datasets() ([]any, error) {
 	datasets := make([]any, 0, len(datasetList.Datasets))
 	for _, d := range datasetList.Datasets {
 		res, err := CreateResource(r.MqlRuntime, "huggingface.dataset", map[string]*llx.RawData{
-			"__id":             llx.StringData("huggingface.dataset/" + d.ID),
-			"id":               llx.StringData(d.ID),
-			"name":             llx.StringData(d.Name),
-			"description":      llx.StringData(d.Description),
-			"tags":             llx.ArrayData(stringsToInterface(d.Tags), types.String),
-			"author":           llx.StringData(d.Author),
-			"downloads":        llx.IntData(int64(d.Downloads)),
-			"downloadsAllTime": llx.IntData(int64(d.DownloadsAllTime)),
-			"likes":            llx.IntData(int64(d.Likes)),
-			"private":          llx.BoolData(d.Private),
-			"gated":            llx.BoolData(d.Gated.IsGated),
-			"gatedMode":        llx.StringDataPtr(gatedModeValue(d.Gated)),
-			"disabled":         llx.BoolData(d.Disabled),
-			"createdAt":        llx.TimeDataPtr(parseHFTime(d.CreatedAt)),
-			"lastModified":     llx.TimeDataPtr(parseHFTime(d.LastModified)),
-			"sha":              llx.StringData(d.Sha),
+			"__id":              llx.StringData("huggingface.dataset/" + d.ID),
+			"id":                llx.StringData(d.ID),
+			"name":              llx.StringData(d.Name),
+			"description":       llx.StringData(d.Description),
+			"tags":              llx.ArrayData(stringsToInterface(d.Tags), types.String),
+			"author":            llx.StringData(d.Author),
+			"downloads":         llx.IntData(int64(d.Downloads)),
+			"downloadsAllTime":  llx.IntData(int64(d.DownloadsAllTime)),
+			"likes":             llx.IntData(int64(d.Likes)),
+			"private":           llx.BoolData(d.Private),
+			"gated":             llx.BoolData(d.Gated.IsGated),
+			"gatedMode":         llx.StringDataPtr(gatedModeValue(d.Gated)),
+			"disabled":          llx.BoolData(d.Disabled),
+			"createdAt":         llx.TimeDataPtr(parseHFTime(d.CreatedAt)),
+			"lastModified":      llx.TimeDataPtr(parseHFTime(d.LastModified)),
+			"sha":               llx.StringData(d.Sha),
+			"license":           llx.StringData(cardLicense(d.CardData)),
+			"cardData":          cardDataArg(d.CardData),
+			"resourceGroupId":   resourceGroupIDArg(d.ResourceGroup),
+			"resourceGroupName": resourceGroupNameArg(d.ResourceGroup),
 		})
 		if err != nil {
 			return nil, err
@@ -237,21 +245,25 @@ func (r *mqlHuggingface) spaces() ([]any, error) {
 	spaces := make([]any, 0, len(spaceList.Spaces))
 	for _, sp := range spaceList.Spaces {
 		res, err := CreateResource(r.MqlRuntime, "huggingface.space", map[string]*llx.RawData{
-			"__id":         llx.StringData("huggingface.space/" + sp.ID),
-			"id":           llx.StringData(sp.ID),
-			"name":         llx.StringData(sp.Name),
-			"description":  llx.StringData(sp.Description),
-			"tags":         llx.ArrayData(stringsToInterface(sp.Tags), types.String),
-			"author":       llx.StringData(sp.Author),
-			"likes":        llx.IntData(int64(sp.Likes)),
-			"private":      llx.BoolData(sp.Private),
-			"sdk":          llx.StringData(sp.SDK),
-			"region":       llx.StringData(sp.Region),
-			"subdomain":    llx.StringData(sp.Subdomain),
-			"disabled":     llx.BoolData(sp.Disabled),
-			"createdAt":    llx.TimeDataPtr(parseHFTime(sp.CreatedAt)),
-			"lastModified": llx.TimeDataPtr(parseHFTime(sp.LastModified)),
-			"sha":          llx.StringData(sp.Sha),
+			"__id":              llx.StringData("huggingface.space/" + sp.ID),
+			"id":                llx.StringData(sp.ID),
+			"name":              llx.StringData(sp.Name),
+			"description":       llx.StringData(sp.Description),
+			"tags":              llx.ArrayData(stringsToInterface(sp.Tags), types.String),
+			"author":            llx.StringData(sp.Author),
+			"likes":             llx.IntData(int64(sp.Likes)),
+			"private":           llx.BoolData(sp.Private),
+			"sdk":               llx.StringData(sp.SDK),
+			"region":            llx.StringData(sp.Region),
+			"subdomain":         llx.StringData(sp.Subdomain),
+			"disabled":          llx.BoolData(sp.Disabled),
+			"createdAt":         llx.TimeDataPtr(parseHFTime(sp.CreatedAt)),
+			"lastModified":      llx.TimeDataPtr(parseHFTime(sp.LastModified)),
+			"sha":               llx.StringData(sp.Sha),
+			"license":           llx.StringData(cardLicense(sp.CardData)),
+			"cardData":          cardDataArg(sp.CardData),
+			"resourceGroupId":   resourceGroupIDArg(sp.ResourceGroup),
+			"resourceGroupName": resourceGroupNameArg(sp.ResourceGroup),
 		})
 		if err != nil {
 			return nil, err
@@ -840,7 +852,7 @@ func (r *mqlHuggingfaceSpace) runtime() (*mqlHuggingfaceSpaceRuntimeStatus, erro
 		domains = append(domains, dres)
 	}
 
-	res, err := CreateResource(r.MqlRuntime, "huggingface.space.runtimeStatus", map[string]*llx.RawData{
+	rres, err := CreateResource(r.MqlRuntime, "huggingface.space.runtimeStatus", map[string]*llx.RawData{
 		"__id":  llx.StringData("huggingface.space.runtimeStatus/" + r.Id.Data),
 		"stage": llx.StringData(rt.Stage),
 		// Hardware, replica counts, the sleep timeout and developer mode are
@@ -858,7 +870,10 @@ func (r *mqlHuggingfaceSpace) runtime() (*mqlHuggingfaceSpaceRuntimeStatus, erro
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlHuggingfaceSpaceRuntimeStatus), nil
+	res := rres.(*mqlHuggingfaceSpaceRuntimeStatus)
+	res.currentFlavor = rt.Hardware.Current
+	res.requestedFlavor = rt.Hardware.Requested
+	return res, nil
 }
 
 // --- repository security scan ---

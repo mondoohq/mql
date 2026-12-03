@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -616,6 +617,40 @@ func (a *API) ListJobs(ctx context.Context, namespace string) ([]models.Job, err
 // ListScheduledJobs returns every scheduled job in a namespace.
 func (a *API) ListScheduledJobs(ctx context.Context, namespace string) ([]models.ScheduledJob, error) {
 	return listAllPages[models.ScheduledJob](ctx, a, fmt.Sprintf("scheduled-jobs/%s", url.PathEscape(namespace)))
+}
+
+// ListSpaceSecrets returns the secrets of a Space, sorted by name. The Hub
+// answers with an object keyed by secret name and never sends values. Reading
+// it needs write access to the Space.
+func (a *API) ListSpaceSecrets(ctx context.Context, spaceID string) ([]models.SpaceSecret, error) {
+	var byName map[string]models.SpaceSecret
+	if err := a.request(ctx, http.MethodGet, fmt.Sprintf("spaces/%s/secrets", escapeRepoID(spaceID)), nil, &byName); err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(byName))
+	for name := range byName {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	res := make([]models.SpaceSecret, 0, len(names))
+	for _, name := range names {
+		secret := byName[name]
+		if secret.Key == "" {
+			secret.Key = name
+		}
+		res = append(res, secret)
+	}
+	return res, nil
+}
+
+// ListSpaceHardware returns the hardware flavors Spaces can run on, with their
+// price.
+func (a *API) ListSpaceHardware(ctx context.Context) ([]models.SpaceHardwareFlavor, error) {
+	var flavors []models.SpaceHardwareFlavor
+	if err := a.request(ctx, http.MethodGet, "spaces/hardware", nil, &flavors); err != nil {
+		return nil, err
+	}
+	return flavors, nil
 }
 
 func (a *API) WhoAmI(ctx context.Context) (*models.User, error) {

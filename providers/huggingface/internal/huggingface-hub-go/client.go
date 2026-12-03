@@ -120,6 +120,14 @@ func (c *Client) ListScheduledJobs(ctx context.Context, namespace string) ([]mod
 	return c.api.ListScheduledJobs(ctx, namespace)
 }
 
+func (c *Client) ListSpaceSecrets(ctx context.Context, spaceID string) ([]models.SpaceSecret, error) {
+	return c.api.ListSpaceSecrets(ctx, spaceID)
+}
+
+func (c *Client) ListSpaceHardware(ctx context.Context) ([]models.SpaceHardwareFlavor, error) {
+	return c.api.ListSpaceHardware(ctx)
+}
+
 func (c *Client) WhoAmI(ctx context.Context) (*models.User, error) {
 	return c.api.WhoAmI(ctx)
 }
