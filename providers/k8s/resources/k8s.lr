@@ -2850,6 +2850,11 @@ private k8s.serviceaccount @defaults("namespace name created") @context("k8s.con
   // Resolves each entry of imagePullSecrets to the Secret in the account's
   // namespace. Entries whose Secret no longer exists are omitted.
   imagePullSecretRefs() []k8s.secret
+  // Pods in the account's namespace that run as this service account
+  //
+  // A pod that names no service account runs as `default`, so the `default`
+  // account of a namespace lists those pods as well.
+  pods() []k8s.pod
 }
 
 // Kubernetes ClusterRole

@@ -49,3 +49,41 @@ func TestServiceAccountAutomountDefault(t *testing.T) {
 		})
 	}
 }
+
+// Synthetic: pods map to the account they run as, the unnamed account is
+// `default`, the deprecated serviceAccount field counts, and an account of the
+// same name in another namespace gets none of them.
+func TestServiceAccountPods(t *testing.T) {
+	conn, err := manifest.NewConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{Options: map[string]string{}}},
+	}, manifest.WithManifestFile("testdata/serviceaccount_pods.yaml"))
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	runtime.Connection = conn
+
+	cases := []struct {
+		namespace, name string
+		want            []string
+	}{
+		{"team-a", "app", []string{"runs-as-app", "legacy-field"}},
+		{"team-a", "default", []string{"names-no-account"}},
+		{"team-a", "idle", []string{}},
+		{"team-b", "app", []string{"same-name-other-namespace"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.namespace+"/"+tc.name, func(t *testing.T) {
+			obj, err := NewResource(runtime, "k8s.serviceaccount", map[string]*llx.RawData{
+				"name":      llx.StringData(tc.name),
+				"namespace": llx.StringData(tc.namespace),
+			})
+			require.NoError(t, err)
+			pods := obj.(*mqlK8sServiceaccount).GetPods()
+			require.NoError(t, pods.Error)
+			got := []string{}
+			for _, p := range pods.Data {
+				got = append(got, p.(*mqlK8sPod).Name.Data)
+			}
+			assert.ElementsMatch(t, tc.want, got)
+		})
+	}
+}

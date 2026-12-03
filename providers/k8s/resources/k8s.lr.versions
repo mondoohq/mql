@@ -1671,6 +1671,7 @@ k8s.serviceaccount.manifest 9.0.0
 k8s.serviceaccount.name 9.0.0
 k8s.serviceaccount.namespace 9.0.0
 k8s.serviceaccount.ownerReferences 13.2.2
+k8s.serviceaccount.pods 14.4.2
 k8s.serviceaccount.resourceVersion 9.0.0
 k8s.serviceaccount.roleBindings 13.3.1
 k8s.serviceaccount.secretRefs 13.10.1
