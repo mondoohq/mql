@@ -323,7 +323,6 @@ func ecsInstanceRamRoleName(runtime *plugin.Runtime, region, instanceID string) 
 	return "", nil
 }
 
-// newMqlEcsInstance maps one DescribeInstances item to a resource.
 // ecsSecureBootEnabled reads EnableSecureBoot from an instance's security
 // options. Nil when the instance reports no security options or leaves the
 // flag out, so the field reads null rather than claiming Secure Boot is off.
@@ -334,6 +333,7 @@ func ecsSecureBootEnabled(opts *ecsclient.DescribeInstancesResponseBodyInstances
 	return opts.EnableSecureBoot
 }
 
+// newMqlEcsInstance maps one DescribeInstances item to a resource.
 func newMqlEcsInstance(runtime *plugin.Runtime, region string, inst *ecsclient.DescribeInstancesResponseBodyInstancesInstance) (*mqlAlicloudEcsInstance, error) {
 	var vpcId, vswitchId *string
 	var privateIps []string

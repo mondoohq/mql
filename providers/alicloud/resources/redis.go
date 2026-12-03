@@ -298,10 +298,11 @@ func (r *mqlAlicloudRedisInstance) sslExpireTime() (*time.Time, error) {
 	if err != nil {
 		return nil, err
 	}
-	var t *time.Time
-	if ssl != nil {
-		t = redisParseTime(ssl.SSLExpiredTime)
+	if ssl == nil {
+		r.SslExpireTime.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
+	t := redisParseTime(ssl.SSLExpiredTime)
 	if t == nil {
 		r.SslExpireTime.State = plugin.StateIsSet | plugin.StateIsNull
 	}
