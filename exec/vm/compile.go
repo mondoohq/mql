@@ -218,8 +218,8 @@ func (c *compiler) typeOf(ref uint64) types.Type {
 
 // nullTypeOf is the type the classic executor gives a null in place of a
 // step's value. It is the step's type, except for a block called on a value
-// that is not there: that is a null of the value's type, or for a list of
-// its elements' type.
+// that is not there: that is a null block, or for a list a null of its
+// elements' type.
 func (c *compiler) nullTypeOf(ref uint64) types.Type {
 	chunk, err := c.chunk(ref)
 	if err != nil {
@@ -236,9 +236,8 @@ func (c *compiler) nullTypeOf(ref uint64) types.Type {
 	if f := chunk.Function; f != nil && chunk.Id == "{}" && f.Binding != 0 {
 		if bt := c.typeOf(f.Binding); bt.IsArray() {
 			return bt.Child()
-		} else {
-			return bt
 		}
+		return types.Block
 	}
 	return c.typeOf(ref)
 }
