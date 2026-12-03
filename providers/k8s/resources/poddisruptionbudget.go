@@ -13,6 +13,7 @@ import (
 	"go.mondoo.com/mql/types"
 	policyv1 "k8s.io/api/policy/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/util/intstr"
 )
@@ -111,4 +112,50 @@ func (k *mqlK8sPoddisruptionbudget) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sPoddisruptionbudget) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+// disruptionBudgetsSelecting returns the PodDisruptionBudgets in namespace
+// whose selector matches podLabels. Budgets are indexed by namespace once per
+// scan, so only the namespace's budgets are matched.
+func disruptionBudgetsSelecting(runtime *plugin.Runtime, namespace string, podLabels map[string]string) ([]any, error) {
+	root, err := k8sRoot(runtime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "poddisruptionbudgets by namespace", func() (map[string][]any, error) {
+		pdbs := root.GetPodDisruptionBudgets()
+		if pdbs.Error != nil {
+			return nil, pdbs.Error
+		}
+		return groupBy(pdbs.Data, func(p *mqlK8sPoddisruptionbudget) []string {
+			if p.obj == nil {
+				return nil
+			}
+			return []string{p.obj.Namespace}
+		}), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := []any{}
+	for _, item := range idx[namespace] {
+		if pdbSelects(item.(*mqlK8sPoddisruptionbudget).obj, podLabels) {
+			out = append(out, item)
+		}
+	}
+	return out, nil
+}
+
+// pdbSelects reports whether a PodDisruptionBudget's selector matches a pod's
+// labels. In policy/v1 a missing selector selects no pods and an empty one
+// selects every pod in the namespace.
+func pdbSelects(pdb *policyv1.PodDisruptionBudget, podLabels map[string]string) bool {
+	if pdb == nil || pdb.Spec.Selector == nil {
+		return false
+	}
+	sel, err := metav1.LabelSelectorAsSelector(pdb.Spec.Selector)
+	if err != nil {
+		return false
+	}
+	return sel.Matches(labels.Set(podLabels))
 }

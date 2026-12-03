@@ -202,6 +202,22 @@ func (k *mqlK8sReplicaset) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
 }
 
+func (k *mqlK8sReplicaset) horizontalPodAutoscalers() ([]any, error) {
+	w, err := k.getReplicaSet()
+	if err != nil {
+		return nil, err
+	}
+	return autoscalersTargeting(k.MqlRuntime, "ReplicaSet", w.Namespace, w.Name)
+}
+
+func (k *mqlK8sReplicaset) podDisruptionBudgets() ([]any, error) {
+	w, err := k.getReplicaSet()
+	if err != nil {
+		return nil, err
+	}
+	return disruptionBudgetsSelecting(k.MqlRuntime, w.Namespace, w.Spec.Template.Labels)
+}
+
 // deploymentOwner is the controller kind that manages ReplicaSets.
 var deploymentOwner = ownerKind{group: "apps", kind: "Deployment"}
 

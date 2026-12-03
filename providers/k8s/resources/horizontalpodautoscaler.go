@@ -205,3 +205,36 @@ func (k *mqlK8sHorizontalpodautoscaler) ownerReferences() ([]any, error) {
 func (k *mqlK8sHorizontalpodautoscaler) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
 }
+
+// autoscalersTargeting returns the HorizontalPodAutoscalers in namespace whose
+// scaleTargetRef names the given kind and name, read from an index over the
+// already-fetched autoscaler list.
+func autoscalersTargeting(runtime *plugin.Runtime, kind, namespace, name string) ([]any, error) {
+	root, err := k8sRoot(runtime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "horizontalpodautoscalers by scale target", func() (map[string][]any, error) {
+		hpas := root.GetHorizontalPodAutoscalers()
+		if hpas.Error != nil {
+			return nil, hpas.Error
+		}
+		return groupBy(hpas.Data, autoscalerTargetKeys), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return indexLookup(idx, scaleTargetKey(namespace, kind, name)), nil
+}
+
+func autoscalerTargetKeys(h *mqlK8sHorizontalpodautoscaler) []string {
+	if h.obj == nil || h.obj.Spec.ScaleTargetRef.Name == "" {
+		return nil
+	}
+	ref := h.obj.Spec.ScaleTargetRef
+	return []string{scaleTargetKey(h.obj.Namespace, ref.Kind, ref.Name)}
+}
+
+func scaleTargetKey(namespace, kind, name string) string {
+	return namespace + "/" + kind + "/" + name
+}

@@ -562,6 +562,7 @@ k8s.deployment.hasResourceRequests 13.3.1
 k8s.deployment.hasSeccompProfile 13.3.1
 k8s.deployment.hasUnsafeSysctls 13.4.1
 k8s.deployment.hasWritableRootFilesystem 13.2.2
+k8s.deployment.horizontalPodAutoscalers 14.4.2
 k8s.deployment.hostIPC 13.2.2
 k8s.deployment.hostNetwork 13.2.2
 k8s.deployment.hostPID 13.2.2
@@ -582,6 +583,7 @@ k8s.deployment.namespace 9.0.0
 k8s.deployment.observedGeneration 13.0.16
 k8s.deployment.ownerReferences 13.2.2
 k8s.deployment.paused 13.0.16
+k8s.deployment.podDisruptionBudgets 14.4.2
 k8s.deployment.podSecurityStandard 13.3.1
 k8s.deployment.podSpec 9.0.0
 k8s.deployment.pods 13.0.16
@@ -1732,6 +1734,7 @@ k8s.replicaset.hasResourceRequests 13.3.1
 k8s.replicaset.hasSeccompProfile 13.3.1
 k8s.replicaset.hasUnsafeSysctls 13.4.1
 k8s.replicaset.hasWritableRootFilesystem 13.2.2
+k8s.replicaset.horizontalPodAutoscalers 14.4.2
 k8s.replicaset.hostIPC 13.2.2
 k8s.replicaset.hostNetwork 13.2.2
 k8s.replicaset.hostPID 13.2.2
@@ -1751,6 +1754,7 @@ k8s.replicaset.name 9.0.0
 k8s.replicaset.namespace 9.0.0
 k8s.replicaset.observedGeneration 13.0.16
 k8s.replicaset.ownerReferences 13.2.2
+k8s.replicaset.podDisruptionBudgets 14.4.2
 k8s.replicaset.podSecurityStandard 13.3.1
 k8s.replicaset.podSpec 9.0.0
 k8s.replicaset.pods 13.0.16
@@ -2100,6 +2104,7 @@ k8s.statefulset.hasResourceRequests 13.3.1
 k8s.statefulset.hasSeccompProfile 13.3.1
 k8s.statefulset.hasUnsafeSysctls 13.4.1
 k8s.statefulset.hasWritableRootFilesystem 13.2.2
+k8s.statefulset.horizontalPodAutoscalers 14.4.2
 k8s.statefulset.hostIPC 13.2.2
 k8s.statefulset.hostNetwork 13.2.2
 k8s.statefulset.hostPID 13.2.2
@@ -2121,6 +2126,7 @@ k8s.statefulset.observedGeneration 13.0.16
 k8s.statefulset.ordinalsStart 13.0.16
 k8s.statefulset.ownerReferences 13.2.2
 k8s.statefulset.persistentVolumeClaimRetentionPolicy 13.0.16
+k8s.statefulset.podDisruptionBudgets 14.4.2
 k8s.statefulset.podManagementPolicy 13.0.16
 k8s.statefulset.podSecurityStandard 13.3.1
 k8s.statefulset.podSpec 9.0.0

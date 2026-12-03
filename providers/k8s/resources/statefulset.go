@@ -336,3 +336,19 @@ func (k *mqlK8sStatefulset) ownerReferences() ([]any, error) {
 func (k *mqlK8sStatefulset) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
 }
+
+func (k *mqlK8sStatefulset) horizontalPodAutoscalers() ([]any, error) {
+	w, err := k.getStatefulSet()
+	if err != nil {
+		return nil, err
+	}
+	return autoscalersTargeting(k.MqlRuntime, "StatefulSet", w.Namespace, w.Name)
+}
+
+func (k *mqlK8sStatefulset) podDisruptionBudgets() ([]any, error) {
+	w, err := k.getStatefulSet()
+	if err != nil {
+		return nil, err
+	}
+	return disruptionBudgetsSelecting(k.MqlRuntime, w.Namespace, w.Spec.Template.Labels)
+}
