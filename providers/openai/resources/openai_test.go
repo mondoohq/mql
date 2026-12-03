@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/stretchr/testify/assert"
@@ -370,6 +371,21 @@ func TestClassifyError(t *testing.T) {
 	forbidden := classifyError(wrap(&openai.Error{StatusCode: http.StatusForbidden}))
 	assert.True(t, errors.Is(forbidden, llx.ErrForbidden))
 	assert.False(t, errors.Is(forbidden, llx.ErrUnauthenticated))
+
+	// A rate limit carries the Retry-After delay when it is given in seconds.
+	limited := classifyError(wrap(&openai.Error{
+		StatusCode: http.StatusTooManyRequests,
+		Response:   &http.Response{Header: http.Header{"Retry-After": []string{"7"}}},
+	}))
+	assert.True(t, errors.Is(limited, llx.ErrTooManyRequests))
+	var classified *llx.Error
+	require.True(t, errors.As(limited, &classified))
+	assert.Equal(t, 7*time.Second, classified.RetryAfter)
+
+	noDelay := classifyError(wrap(&openai.Error{StatusCode: http.StatusTooManyRequests}))
+	assert.True(t, errors.Is(noDelay, llx.ErrTooManyRequests))
+	require.True(t, errors.As(noDelay, &classified))
+	assert.Zero(t, classified.RetryAfter)
 
 	// A server error and a transport error carry no refusal, so they keep no kind.
 	for _, err := range []error{
