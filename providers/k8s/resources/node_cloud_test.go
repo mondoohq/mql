@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/k8s/connection/shared/distro"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -236,4 +237,25 @@ func TestNodeCloudFieldsNullWhenUnknown(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "default-pool", v)
 	assert.Zero(t, node.NodePool.State&plugin.StateIsNull)
+}
+
+func TestNodeCloudPlatformIdUsesClusterAccount(t *testing.T) {
+	newNode := func(d *distro.Result) *mqlK8sNode {
+		node := &mqlK8sNode{MqlRuntime: &plugin.Runtime{Connection: &distroConnection{runtime: "k8s-cluster", distro: d}}}
+		node.obj = &corev1.Node{Spec: corev1.NodeSpec{ProviderID: "aws:///eu-central-1a/i-0123456789abcdef0"}}
+		return node
+	}
+
+	// Synthetic: an EC2 node of an EKS cluster whose account is known.
+	node := newNode(&distro.Result{Name: distro.EKS, Identity: distro.Identity{Account: "111122223333"}})
+	v, err := node.cloudPlatformId()
+	require.NoError(t, err)
+	assert.Equal(t, "//platformid.api.mondoo.app/runtime/aws/ec2/v1/accounts/111122223333/regions/eu-central-1/instances/i-0123456789abcdef0", v)
+	assert.Zero(t, node.CloudPlatformId.State&plugin.StateIsNull)
+
+	// Synthetic: the same node in a cluster not known to be EKS has no account.
+	node = newNode(&distro.Result{Name: distro.Unknown, Identity: distro.Identity{Account: "111122223333"}})
+	_, err = node.cloudPlatformId()
+	require.NoError(t, err)
+	assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, node.CloudPlatformId.State)
 }

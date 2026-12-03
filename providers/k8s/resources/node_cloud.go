@@ -221,3 +221,15 @@ func (k *mqlK8sNode) instanceType() (string, error) {
 func (k *mqlK8sNode) nodePool() (string, error) {
 	return nodeCloudValue(&k.NodePool, k.cloud().nodePool)
 }
+
+func (k *mqlK8sNode) cloudPlatformId() (string, error) {
+	var awsAccount string
+	if k.cloud().provider == "aws" {
+		conn, err := k8sProvider(k.MqlRuntime.Connection)
+		if err != nil {
+			return "", err
+		}
+		awsAccount = awsAccountOf(conn.Distro())
+	}
+	return nodeCloudValue(&k.CloudPlatformId, nodeCloudPlatformID(k.obj.Spec.ProviderID, k.obj.GetLabels(), awsAccount))
+}

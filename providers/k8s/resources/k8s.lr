@@ -206,6 +206,19 @@ k8s.distro @defaults("name source") {
   region() string
   // AWS account ID, GCP project ID, or Azure subscription ID, empty when unknown
   account() string
+  // Platform ID of the managed cluster in its cloud
+  //
+  // The ID the aws or gcp provider reports for the same EKS or GKE cluster
+  // when it scans the cloud account, so the cluster asset and the cloud's
+  // cluster asset link. Built from clusterName, region, and account: for EKS,
+  // `//platformid.api.mondoo.app/runtime/aws/eks/v1/accounts/<account>/regions/<region>/cluster/<clusterName>`,
+  // for GKE,
+  // `//platformid.api.mondoo.app/runtime/gcp/gke/v1/projects/<project>/regions/<location>/cluster/<clusterName>`.
+  // Null when any of the three is unknown, and for every other distribution.
+  // AKS clusters are not linked yet: the Azure ID of the managed cluster
+  // names its resource group, which neither the Kubernetes API nor the
+  // kubeconfig carries.
+  cloudPlatformId() string
   // Where clusterName, region, and account came from
   //
   // One of kubeconfig, certificate, metadata, or nodes. Empty when none is known.
@@ -507,6 +520,17 @@ private k8s.node @defaults("name labels['kubernetes.io/arch'] labels['kubernetes
   // kubernetes.azure.com/agentpool, doks.digitalocean.com/node-pool, or
   // karpenter.sh/nodepool. Null when none of these labels is set.
   nodePool() string
+  // Platform ID of the node's machine in its cloud
+  //
+  // The ID the aws, gcp, or azure provider reports for the same virtual
+  // machine when it scans the cloud account, so the node and the cloud's VM
+  // asset link. Built from providerID: on GCP from the project, zone, and
+  // instance name; on Azure from the ARM resource ID of the virtual machine;
+  // on AWS from the instance ID, its region, and the cluster's account, which
+  // only an EKS cluster with a known account provides. Null on other clouds,
+  // for Azure scale set instances (the azure provider does not scan them as
+  // separate assets), for Fargate nodes, and whenever a part is unknown.
+  cloudPlatformId() string
   // Whether the node is marked as unschedulable (cordoned)
   unschedulable() bool
   // CIDR range assigned to pods on this node (legacy single-CIDR field)

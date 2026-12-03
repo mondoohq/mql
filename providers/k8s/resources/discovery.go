@@ -145,6 +145,20 @@ func Discover(runtime *plugin.Runtime, features mql.Features) (*inventory.Invent
 	return in, nil
 }
 
+// clusterPlatformIDs returns the cluster asset's platform IDs: its own,
+// which stays first, then the ID the cloud provider's scan gives the same
+// managed cluster (clusterCloudPlatformID), when known, so the two link.
+func clusterPlatformIDs(conn shared.Connection, assetID string) []string {
+	ids := []string{assetID}
+	if conn.Runtime() != "k8s-cluster" {
+		return ids
+	}
+	if cloudID := clusterCloudPlatformID(conn.Distro()); cloudID != "" {
+		ids = append(ids, cloudID)
+	}
+	return ids
+}
+
 // addDistroMetadata records the cluster's distribution on every asset
 // discovered through the API, so that policies can select the cluster, its
 // namespaces and its workloads by it (asset.platformMetadata), and annotates
@@ -220,7 +234,7 @@ func discoverLegacy(runtime *plugin.Runtime, conn shared.Connection, invConfig *
 		assetId, err := conn.AssetId()
 		if err == nil {
 			root := &inventory.Asset{
-				PlatformIds: []string{assetId},
+				PlatformIds: clusterPlatformIDs(conn, assetId),
 				Name:        conn.Name(),
 				Platform:    conn.Platform(),
 				Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery())}, // pass-in the parent connection config
@@ -325,7 +339,7 @@ func discoverClusterStage(runtime *plugin.Runtime, conn shared.Connection, invCo
 		assetId, err := conn.AssetId()
 		if err == nil {
 			root := &inventory.Asset{
-				PlatformIds: []string{assetId},
+				PlatformIds: clusterPlatformIDs(conn, assetId),
 				Name:        conn.Name(),
 				Platform:    conn.Platform(),
 				Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery())}, // pass-in the parent connection config

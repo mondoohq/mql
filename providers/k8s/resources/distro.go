@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/k8s/connection/shared/distro"
 )
 
@@ -93,4 +94,16 @@ func evidenceDict(ev map[string]distro.Evidence) map[string]any {
 		}
 	}
 	return res
+}
+
+func (k *mqlK8sDistro) cloudPlatformId() (string, error) {
+	r, err := k.result()
+	if err != nil {
+		return "", err
+	}
+	id := clusterCloudPlatformID(r)
+	if id == "" {
+		k.CloudPlatformId.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return id, nil
 }

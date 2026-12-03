@@ -118,6 +118,8 @@ type namespaceDiscoveryConnection struct {
 	// classified Forbidden the API connection returns under structured errors.
 	refusedPodNamespaces map[string]bool
 	namespaceGetCalls    []string
+	// distro is what Distro returns, an unknown distribution when nil.
+	distro *distro.Result
 }
 
 func (c *namespaceDiscoveryConnection) Name() string {
@@ -155,6 +157,9 @@ func (c *namespaceDiscoveryConnection) ServerVersion() *version.Info {
 }
 
 func (c *namespaceDiscoveryConnection) Distro() *distro.Result {
+	if c.distro != nil {
+		return c.distro
+	}
 	return &distro.Result{Name: distro.Unknown}
 }
 
@@ -950,4 +955,31 @@ func TestDiscoverGatewaysAppliesFilters(t *testing.T) {
 		inv := discoverGatewayManifest(t, map[string]string{shared.OPTION_OBJECT_LABEL_SELECTOR: "team=core"}, DiscoveryGateways)
 		assert.Empty(t, assetsByName(inv, "k8s-gateway"))
 	})
+}
+
+func TestDiscoverAddsClusterCloudPlatformID(t *testing.T) {
+	clusterID := shared.NewPlatformId("cluster-uid")
+	clusterAsset := func(inv *inventory.Inventory) *inventory.Asset {
+		for _, a := range inv.Spec.Assets {
+			if a.GetPlatform().GetName() == "k8s-cluster" {
+				return a
+			}
+		}
+		return nil
+	}
+	// Synthetic: an EKS identity as `aws eks update-kubeconfig` gives it.
+	eks := &distro.Result{Name: distro.EKS, Identity: distro.Identity{ClusterName: "prod", Region: "eu-central-1", Account: "111122223333"}}
+	for _, staged := range []bool{false, true} {
+		cluster := clusterAsset(discoverClusterWithDistro(t, staged, eks, DiscoveryAuto))
+		require.NotNil(t, cluster, "staged=%v", staged)
+		// the cluster's own ID stays first: it is the asset's identity
+		assert.Equal(t, []string{
+			clusterID,
+			"//platformid.api.mondoo.app/runtime/aws/eks/v1/accounts/111122223333/regions/eu-central-1/cluster/prod",
+		}, cluster.PlatformIds, "staged=%v", staged)
+
+		cluster = clusterAsset(discoverClusterWithDistro(t, staged, &distro.Result{Name: distro.AKS}, DiscoveryAuto))
+		require.NotNil(t, cluster, "staged=%v", staged)
+		assert.Equal(t, []string{clusterID}, cluster.PlatformIds, "staged=%v: no cloud ID, only its own", staged)
+	}
 }

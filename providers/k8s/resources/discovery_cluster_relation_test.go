@@ -13,6 +13,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
+	"go.mondoo.com/mql/providers/k8s/connection/shared/distro"
 	"go.mondoo.com/mql/utils/syncx"
 	corev1 "k8s.io/api/core/v1"
 )
@@ -20,6 +21,13 @@ import (
 // discoverForClusterRelation runs discovery on a fake cluster with two
 // namespaces and returns the inventory.
 func discoverForClusterRelation(t *testing.T, staged bool, targets ...string) *inventory.Inventory {
+	t.Helper()
+	return discoverClusterWithDistro(t, staged, nil, targets...)
+}
+
+// discoverClusterWithDistro is discoverForClusterRelation on a cluster whose
+// distribution detection returns d.
+func discoverClusterWithDistro(t *testing.T, staged bool, d *distro.Result, targets ...string) *inventory.Inventory {
 	t.Helper()
 	cfg := &inventory.Config{Type: "k8s", Options: map[string]string{}, Discover: &inventory.Discovery{Targets: targets}}
 	if staged {
@@ -30,6 +38,7 @@ func discoverForClusterRelation(t *testing.T, staged bool, targets ...string) *i
 		Connection: plugin.NewConnection(1, asset),
 		asset:      asset,
 		namespaces: []corev1.Namespace{newTestNamespace("team-a", "uid-team-a"), newTestNamespace("team-b", "uid-team-b")},
+		distro:     d,
 	}
 	rt := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}, Connection: conn}
 	rt.CreateResource = func(runtime *plugin.Runtime, name string, args map[string]*llx.RawData) (plugin.Resource, error) {

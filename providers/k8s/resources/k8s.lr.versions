@@ -696,6 +696,7 @@ k8s.deviceclass.selectsAllDevices 13.9.2
 k8s.deviceclass.uid 13.9.2
 k8s.distro 14.1.3
 k8s.distro.account 14.1.3
+k8s.distro.cloudPlatformId 14.5.1
 k8s.distro.clusterName 14.1.3
 k8s.distro.evidence 14.1.3
 k8s.distro.identitySource 14.1.3
@@ -1358,6 +1359,7 @@ k8s.node.annotations 9.0.0
 k8s.node.architecture 13.0.16
 k8s.node.capacity 11.1.138
 k8s.node.cloudAccount 14.5.1
+k8s.node.cloudPlatformId 14.5.1
 k8s.node.cloudProvider 14.5.1
 k8s.node.conditions 11.1.138
 k8s.node.containerRuntimeVersion 13.0.16
