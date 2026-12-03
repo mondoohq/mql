@@ -32,6 +32,15 @@ type mqlK8sIngressInternal struct {
 	objId   string
 }
 
+type mqlK8sIngressservicebackendInternal struct {
+	// namespace is the Ingress's namespace, where the backend Service lives.
+	namespace string
+}
+
+type mqlK8sIngresstlsInternal struct {
+	tlsSecret *mqlK8sSecret
+}
+
 func (k *mqlK8sIngress) getIngress() (*networkingv1.Ingress, error) {
 	if k.ingress != nil {
 		return k.ingress, nil
@@ -189,6 +198,52 @@ func (k *mqlK8sIngress) tls() ([]any, error) {
 	return tls, nil
 }
 
+func (k *mqlK8sIngress) defaultBackend() (*mqlK8sIngressbackend, error) {
+	ing, err := k.getIngress()
+	if err != nil {
+		return nil, err
+	}
+	if ing.Spec.DefaultBackend == nil {
+		k.DefaultBackend.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	r, err := buildIngressBackend(*ing.Spec.DefaultBackend, ing.Namespace, k.objId+"/defaultBackend", k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	return r.(*mqlK8sIngressbackend), nil
+}
+
+// service resolves the backend Service in the Ingress's namespace. A backend
+// that names no Service (a resource backend) or a Service that does not exist
+// is null.
+func (k *mqlK8sIngressservicebackend) service() (*mqlK8sService, error) {
+	if k.Name.Data == "" {
+		k.Service.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	r, err := NewResource(k.MqlRuntime, "k8s.service", map[string]*llx.RawData{
+		"name":      llx.StringData(k.Name.Data),
+		"namespace": llx.StringData(k.namespace),
+	})
+	if err != nil {
+		if errors.Is(err, ErrResourceNotFound) {
+			k.Service.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		return nil, err
+	}
+	return r.(*mqlK8sService), nil
+}
+
+func (k *mqlK8sIngresstls) secret() (*mqlK8sSecret, error) {
+	if k.tlsSecret == nil {
+		k.Secret.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return k.tlsSecret, nil
+}
+
 func (k *mqlK8sIngress) manifest() (map[string]any, error) {
 	manifest, err := convert.JsonToDict(k.obj)
 	if err != nil {
@@ -300,7 +355,7 @@ func buildRules(ingress *networkingv1.Ingress, objId string, runtime *plugin.Run
 		if rule.HTTP != nil {
 			for i, path := range rule.HTTP.Paths {
 				pathId := fmt.Sprintf("%s/path%d", ruleId, i)
-				ingresshttprulepath, err := buildIngressHttpRulePaths(path, pathId, runtime)
+				ingresshttprulepath, err := buildIngressHttpRulePaths(path, ingress.Namespace, pathId, runtime)
 				if err != nil {
 					return nil, err
 				}
@@ -323,14 +378,14 @@ func buildRules(ingress *networkingv1.Ingress, objId string, runtime *plugin.Run
 	return k8sIngressRules, nil
 }
 
-func buildIngressHttpRulePaths(path networkingv1.HTTPIngressPath, id string, runtime *plugin.Runtime) (plugin.Resource, error) {
+func buildIngressHttpRulePaths(path networkingv1.HTTPIngressPath, namespace, id string, runtime *plugin.Runtime) (plugin.Resource, error) {
 	pathType := ""
 
 	if path.PathType != nil {
 		pathType = string(*path.PathType)
 	}
 
-	ingressbackend, err := buildIngressBackend(path.Backend, id, runtime)
+	ingressbackend, err := buildIngressBackend(path.Backend, namespace, id, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -348,8 +403,8 @@ func buildIngressHttpRulePaths(path networkingv1.HTTPIngressPath, id string, run
 	return ingresshttprulepath, nil
 }
 
-func buildIngressBackend(networkingIngressBackend networkingv1.IngressBackend, id string, runtime *plugin.Runtime) (plugin.Resource, error) {
-	ingressservicebackend, err := buildIngressServiceBackend(networkingIngressBackend.Service, id, runtime)
+func buildIngressBackend(networkingIngressBackend networkingv1.IngressBackend, namespace, id string, runtime *plugin.Runtime) (plugin.Resource, error) {
+	ingressservicebackend, err := buildIngressServiceBackend(networkingIngressBackend.Service, namespace, id, runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -379,7 +434,7 @@ func buildIngressBackend(networkingIngressBackend networkingv1.IngressBackend, i
 	return ingressbackend, nil
 }
 
-func buildIngressServiceBackend(networkingIngressServiceBackend *networkingv1.IngressServiceBackend, id string, runtime *plugin.Runtime) (plugin.Resource, error) {
+func buildIngressServiceBackend(networkingIngressServiceBackend *networkingv1.IngressServiceBackend, namespace, id string, runtime *plugin.Runtime) (plugin.Resource, error) {
 	ingressServiceBackendName := ""
 	portName := ""
 	var portNumber int64
@@ -399,6 +454,7 @@ func buildIngressServiceBackend(networkingIngressServiceBackend *networkingv1.In
 	if err != nil {
 		return nil, fmt.Errorf("error creating k8s.ingresservicebackend: %s", err)
 	}
+	ingressservicebackend.(*mqlK8sIngressservicebackend).namespace = namespace
 	return ingressservicebackend, nil
 }
 
@@ -514,6 +570,7 @@ func getTLS(ingress *networkingv1.Ingress, objId string, runtime *plugin.Runtime
 				return nil, fmt.Errorf("error creating k8s.ingresstls: %s", err)
 			}
 
+			ingressTls.(*mqlK8sIngresstls).tlsSecret = secret
 			tlsData = append(tlsData, ingressTls)
 		}
 	}

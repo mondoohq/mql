@@ -3038,6 +3038,8 @@ private k8s.ingressservicebackend @defaults("name") {
   portName string
   // Kubernetes service port number
   portNumber int
+  // The Service traffic is forwarded to, in the Ingress's namespace (null when it does not exist)
+  service() k8s.service
 }
 
 // Kubernetes Ingress backend
@@ -3092,6 +3094,8 @@ private k8s.ingresstls {
   hosts []string
   // Certificates data from the TLS Secret
   certificates []network.certificate
+  // The Secret holding the TLS certificate and key
+  secret() k8s.secret
 }
 
 // Kubernetes Ingress
@@ -3139,6 +3143,13 @@ private k8s.ingress @defaults("namespace name created") @context("k8s.context") 
   created time
   // Full resource manifest
   manifest() dict
+  // Backend for requests that match no rule
+  //
+  // Receives traffic whose host and path match no entry in rules. Either a
+  // service backend (name and port of a Service in the Ingress's namespace) or
+  // a resource backend. Null when the Ingress sets none, in which case the
+  // ingress controller applies its own default.
+  defaultBackend() k8s.ingressbackend
   // Ingress rules
   rules []k8s.ingressrule
   // Ingress TLS data
