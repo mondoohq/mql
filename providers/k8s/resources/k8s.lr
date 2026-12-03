@@ -21,7 +21,7 @@ option root = "k8s"
 // (Secrets, ConfigMaps, service accounts, roles, bindings, and the
 // distinct subjects with their effective permissions); storage,
 // scheduling, and quota policy; and admission control, including
-// webhook and CEL-based validating policies. The serverVersion field
+// webhook and CEL-based validating and mutating policies. The serverVersion field
 // reports the control-plane version and apiResources lists the resource
 // types the API server advertises through discovery.
 k8s @root {
@@ -131,6 +131,10 @@ k8s @root {
   validatingAdmissionPolicies() []k8s.admission.validatingadmissionpolicy
   // Kubernetes built-in (CEL) ValidatingAdmissionPolicyBindings
   validatingAdmissionPolicyBindings() []k8s.admission.validatingadmissionpolicybinding
+  // Kubernetes built-in (CEL) MutatingAdmissionPolicies
+  mutatingAdmissionPolicies() []k8s.admission.mutatingadmissionpolicy
+  // Kubernetes built-in (CEL) MutatingAdmissionPolicyBindings
+  mutatingAdmissionPolicyBindings() []k8s.admission.mutatingadmissionpolicybinding
   // Kubernetes PodDisruptionBudgets
   podDisruptionBudgets() []k8s.poddisruptionbudget
   // Kubernetes coordination Leases
@@ -5731,6 +5735,101 @@ private k8s.admission.validatingadmissionpolicybinding @defaults("name policyNam
   policy() k8s.admission.validatingadmissionpolicy
   // Enforcement actions applied to validation failures (Deny, Warn, Audit)
   validationActions []string
+  // Parameter resource reference used to configure the policy (name, namespace, selector, parameterNotFoundAction); null when unset
+  paramRef() dict
+  // Additional resource matching constraints, intersected with the policy's matchConstraints; null when unset
+  matchResources() dict
+}
+
+// Kubernetes MutatingAdmissionPolicy
+//
+// Built-in, CEL-based admission policy that changes matching objects
+// in-process without an external webhook, selected by name. The mutations
+// field holds the changes it applies, each an ApplyConfiguration or JSONPatch
+// CEL expression, failurePolicy controls how evaluation errors are handled,
+// reinvocationPolicy whether it runs again after other mutations,
+// matchConstraints scopes the resources the policy targets, and
+// matchConditions and variables supply the guards and reusable expressions. A
+// policy is inert until a k8s.admission.mutatingadmissionpolicybinding
+// activates it; bindings reaches the bindings that reference this policy by
+// name.
+private k8s.admission.mutatingadmissionpolicy @defaults("name failurePolicy") @context("k8s.context") {
+  // Mondoo ID for the Kubernetes object
+  id string
+  // Kubernetes object UID
+  uid string
+  // Kubernetes resource version
+  resourceVersion string
+  // Kubernetes labels
+  labels() map[string]string
+  // Kubernetes annotations
+  annotations() map[string]string
+  // Owner references describing the controllers and parent objects that own this object
+  ownerReferences() []k8s.ownerReference
+  // Server-side apply records describing which field managers own which fields
+  managedFields() []k8s.managedField
+  // Kubernetes object name
+  name string
+  // Kubernetes object type
+  kind string
+  // Kubernetes object creation timestamp
+  created time
+  // Full resource manifest
+  manifest() dict
+  // How CEL evaluation failures are handled (Ignore or Fail; defaults to Fail)
+  failurePolicy string
+  // Whether the policy runs again when a later mutation changes the object (Never or IfNeeded)
+  reinvocationPolicy string
+  // Mutations applied to matching objects, in order
+  //
+  // Each entry has patchType (ApplyConfiguration or JSONPatch) and the CEL
+  // expression under applyConfiguration or jsonPatch that produces the change.
+  mutations() []dict
+  // CEL match conditions that gate whether the policy is evaluated for a request
+  matchConditions() []dict
+  // Resource matching constraints (resourceRules, excludeResourceRules, namespaceSelector, objectSelector, matchPolicy)
+  matchConstraints() dict
+  // Named CEL variables available to the policy's expressions
+  variables() []dict
+  // Kind of resource used to parameterize the policy (apiVersion, kind); null when the policy takes no parameters
+  paramKind() dict
+  // Bindings that activate this policy (filtered by spec.policyName)
+  bindings() []k8s.admission.mutatingadmissionpolicybinding
+}
+
+// Kubernetes MutatingAdmissionPolicyBinding
+//
+// Binding that activates a k8s.admission.mutatingadmissionpolicy, selected by
+// name. The policyName field and the policy reference identify the bound
+// policy, matchResources narrows the policy's scope, and paramRef supplies the
+// parameter resource the policy consumes.
+private k8s.admission.mutatingadmissionpolicybinding @defaults("name policyName") @context("k8s.context") {
+  // Mondoo ID for the Kubernetes object
+  id string
+  // Kubernetes object UID
+  uid string
+  // Kubernetes resource version
+  resourceVersion string
+  // Kubernetes labels
+  labels() map[string]string
+  // Kubernetes annotations
+  annotations() map[string]string
+  // Owner references describing the controllers and parent objects that own this object
+  ownerReferences() []k8s.ownerReference
+  // Server-side apply records describing which field managers own which fields
+  managedFields() []k8s.managedField
+  // Kubernetes object name
+  name string
+  // Kubernetes object type
+  kind string
+  // Kubernetes object creation timestamp
+  created time
+  // Full resource manifest
+  manifest() dict
+  // Name of the MutatingAdmissionPolicy this binding activates
+  policyName string
+  // The MutatingAdmissionPolicy this binding activates (null if the referenced policy does not exist)
+  policy() k8s.admission.mutatingadmissionpolicy
   // Parameter resource reference used to configure the policy (name, namespace, selector, parameterNotFoundAction); null when unset
   paramRef() dict
   // Additional resource matching constraints, intersected with the policy's matchConstraints; null when unset
