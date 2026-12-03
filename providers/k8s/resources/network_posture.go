@@ -504,23 +504,16 @@ func (k *mqlK8sEgressRoute) id() (string, error)           { return k.__id, nil 
 func (k *mqlK8sEgressNat) id() (string, error)             { return k.__id, nil }
 func (k *mqlK8sNetworkPolicyCoverage) id() (string, error) { return k.__id, nil }
 
+// publicNodeAddresses is every public node address in the cluster, the set the
+// NodePort classification publishes a Service on.
 func (k *mqlK8s) publicNodeAddresses() ([]string, error) {
-	nodes := k.GetNodes()
-	if nodes.Error != nil {
-		return nil, nodes.Error
+	byName, err := k.nodePublicAddressesByName()
+	if err != nil {
+		return nil, err
 	}
-
 	addresses := []string{}
-	for _, item := range nodes.Data {
-		node, ok := item.(*mqlK8sNode)
-		if !ok {
-			continue
-		}
-		for _, addr := range node.obj.Status.Addresses {
-			if (addr.Type == corev1.NodeExternalIP || addr.Type == corev1.NodeExternalDNS) && addressIsPublicNodeAddress(addr.Address) {
-				addresses = append(addresses, addr.Address)
-			}
-		}
+	for _, addrs := range byName {
+		addresses = append(addresses, addrs...)
 	}
 	return sortedUniqueStrings(addresses), nil
 }

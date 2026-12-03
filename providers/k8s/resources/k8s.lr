@@ -534,6 +534,15 @@ private k8s.node @defaults("name labels['kubernetes.io/arch'] labels['kubernetes
   // renewTime shows when the kubelet last reported in. Null when the node has
   // no Lease, or when the asset does not cover the kube-node-lease namespace.
   lease() k8s.lease
+  // Network exposures published on the node's addresses
+  //
+  // NodePort and LoadBalancer Services that are reachable from the Internet
+  // through this node's public ExternalIP or ExternalDNS address (exposure
+  // reason nodePortPublicNode), and pods scheduled on this node that use the
+  // host network or a hostPort. Find the nodes that make workloads reachable
+  // from the Internet, for example
+  // `k8s.nodes.where(exposures.any(internetExposed)) { name addresses }`.
+  exposures() []k8s.networkExposure
 }
 
 // Kubernetes node taint
@@ -4006,6 +4015,15 @@ private k8s.networkExposure @defaults("sourceKind namespace name internetExposed
   // Null when the exposure comes from another kind or the route no longer
   // exists.
   udpRoute() k8s.udproute
+  // Nodes whose addresses publish this exposure
+  //
+  // For a Service with exposure reason nodePortPublicNode, the nodes with a
+  // public ExternalIP or ExternalDNS address, whose NodePorts make the Service
+  // reachable from the Internet. For a pod on the host network or with a
+  // hostPort, the node the pod runs on. Empty for exposures published only
+  // through a load balancer, Ingress, Gateway, or external IP, and for pods
+  // that are not scheduled yet.
+  nodes() []k8s.node
 }
 
 // Normalized Kubernetes egress route
