@@ -3235,6 +3235,42 @@ private k8s.service @defaults("namespace name created") @context("k8s.context") 
   routesToPublicEndpoint() bool
   // Normalized network exposure records for this Service
   networkExposures() []k8s.networkExposure
+  // Ingresses that send traffic to this Service
+  //
+  // Ingresses whose rules or defaultBackend name this Service. An Ingress
+  // routes only to Services in its own namespace, so all of them are in the
+  // Service's namespace.
+  ingresses() []k8s.ingress
+  // HTTPRoutes that send traffic to this Service
+  //
+  // HTTPRoutes with a backendRef in their rules that names this Service. A route
+  // in another namespace counts only when a ReferenceGrant in the Service's
+  // namespace allows HTTPRoutes from the route's namespace to refer to it.
+  httpRoutes() []k8s.httproute
+  // GRPCRoutes that send traffic to this Service
+  //
+  // GRPCRoutes with a backendRef in their rules that names this Service. A route
+  // in another namespace counts only when a ReferenceGrant in the Service's
+  // namespace allows GRPCRoutes from the route's namespace to refer to it.
+  grpcRoutes() []k8s.grpcroute
+  // TLSRoutes that send traffic to this Service
+  //
+  // TLSRoutes with a backendRef in their rules that names this Service. A route
+  // in another namespace counts only when a ReferenceGrant in the Service's
+  // namespace allows TLSRoutes from the route's namespace to refer to it.
+  tlsRoutes() []k8s.tlsroute
+  // TCPRoutes that send traffic to this Service
+  //
+  // TCPRoutes with a backendRef in their rules that names this Service. A route
+  // in another namespace counts only when a ReferenceGrant in the Service's
+  // namespace allows TCPRoutes from the route's namespace to refer to it.
+  tcpRoutes() []k8s.tcproute
+  // UDPRoutes that send traffic to this Service
+  //
+  // UDPRoutes with a backendRef in their rules that names this Service. A route
+  // in another namespace counts only when a ReferenceGrant in the Service's
+  // namespace allows UDPRoutes from the route's namespace to refer to it.
+  udpRoutes() []k8s.udproute
 }
 
 // Kubernetes Ingress resource backend
@@ -5450,6 +5486,10 @@ private k8s.gatewayclass @defaults("name controllerName created") @context("k8s.
   // reports whether the controller named in controllerName has adopted this
   // class.
   conditions []dict
+  // Gateways of this class
+  //
+  // Gateways whose gatewayClassName names this GatewayClass.
+  gateways() []k8s.gateway
 }
 
 // Kubernetes Gateway API Gateway
@@ -5540,6 +5580,51 @@ private k8s.gateway @defaults("namespace name gatewayClassName created") @contex
   pods() []k8s.pod
   // Normalized network exposure records for this Gateway
   networkExposures() []k8s.networkExposure
+  // HTTPRoutes attached to this Gateway
+  //
+  // HTTPRoutes with a parentRef that names this Gateway and that the Gateway
+  // admits. When the Gateway's controller recorded an Accepted condition for
+  // the parentRef in the route's status, that condition decides. Otherwise a
+  // listener selected by the parentRef's sectionName and port must admit the
+  // route: its allowedRoutes permit the route's namespace and kind, and its
+  // hostname, when set, matches one of the route's hostnames.
+  httpRoutes() []k8s.httproute
+  // GRPCRoutes attached to this Gateway
+  //
+  // GRPCRoutes with a parentRef that names this Gateway and that the Gateway
+  // admits. When the Gateway's controller recorded an Accepted condition for
+  // the parentRef in the route's status, that condition decides. Otherwise a
+  // listener selected by the parentRef's sectionName and port must admit the
+  // route: its allowedRoutes permit the route's namespace and kind, and its
+  // hostname, when set, matches one of the route's hostnames.
+  grpcRoutes() []k8s.grpcroute
+  // TLSRoutes attached to this Gateway
+  //
+  // TLSRoutes with a parentRef that names this Gateway and that the Gateway
+  // admits. When the Gateway's controller recorded an Accepted condition for
+  // the parentRef in the route's status, that condition decides. Otherwise a
+  // listener selected by the parentRef's sectionName and port must admit the
+  // route: its allowedRoutes permit the route's namespace and kind, and its
+  // hostname, when set, matches one of the route's hostnames.
+  tlsRoutes() []k8s.tlsroute
+  // TCPRoutes attached to this Gateway
+  //
+  // TCPRoutes with a parentRef that names this Gateway and that the Gateway
+  // admits. When the Gateway's controller recorded an Accepted condition for
+  // the parentRef in the route's status, that condition decides. Otherwise a
+  // listener selected by the parentRef's sectionName and port must admit the
+  // route: its allowedRoutes permit the route's namespace and kind, and its
+  // hostname, when set, matches one of the route's hostnames.
+  tcpRoutes() []k8s.tcproute
+  // UDPRoutes attached to this Gateway
+  //
+  // UDPRoutes with a parentRef that names this Gateway and that the Gateway
+  // admits. When the Gateway's controller recorded an Accepted condition for
+  // the parentRef in the route's status, that condition decides. Otherwise a
+  // listener selected by the parentRef's sectionName and port must admit the
+  // route: its allowedRoutes permit the route's namespace and kind, and its
+  // hostname, when set, matches one of the route's hostnames.
+  udpRoutes() []k8s.udproute
 }
 
 // Kubernetes Gateway API BackendTLSPolicy
@@ -7071,6 +7156,12 @@ private k8s.ingressclass @defaults("name controller created") @context("k8s.cont
   // its name, scope is either Cluster or Namespace, and namespace names the
   // namespace of the referent when scope is Namespace.
   parameters dict
+  // Ingresses that name this class
+  //
+  // Ingresses whose ingressClassName is the name of this IngressClass.
+  // Ingresses that select a class through the kubernetes.io/ingress.class
+  // annotation, or that leave it to the default class, are not included.
+  ingresses() []k8s.ingress
 }
 
 // Kubernetes owner reference

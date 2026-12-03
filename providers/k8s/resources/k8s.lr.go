@@ -3660,6 +3660,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.service.networkExposures": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sService).GetNetworkExposures()).ToDataRes(types.Array(types.Resource("k8s.networkExposure")))
 	},
+	"k8s.service.ingresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sService).GetIngresses()).ToDataRes(types.Array(types.Resource("k8s.ingress")))
+	},
+	"k8s.service.httpRoutes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sService).GetHttpRoutes()).ToDataRes(types.Array(types.Resource("k8s.httproute")))
+	},
+	"k8s.service.grpcRoutes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sService).GetGrpcRoutes()).ToDataRes(types.Array(types.Resource("k8s.grpcroute")))
+	},
+	"k8s.service.tlsRoutes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sService).GetTlsRoutes()).ToDataRes(types.Array(types.Resource("k8s.tlsroute")))
+	},
+	"k8s.service.tcpRoutes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sService).GetTcpRoutes()).ToDataRes(types.Array(types.Resource("k8s.tcproute")))
+	},
+	"k8s.service.udpRoutes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sService).GetUdpRoutes()).ToDataRes(types.Array(types.Resource("k8s.udproute")))
+	},
 	"k8s.service.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sService).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
@@ -5595,6 +5613,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.gatewayclass.conditions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sGatewayclass).GetConditions()).ToDataRes(types.Array(types.Dict))
 	},
+	"k8s.gatewayclass.gateways": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGatewayclass).GetGateways()).ToDataRes(types.Array(types.Resource("k8s.gateway")))
+	},
 	"k8s.gatewayclass.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sGatewayclass).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
@@ -5672,6 +5693,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.gateway.networkExposures": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sGateway).GetNetworkExposures()).ToDataRes(types.Array(types.Resource("k8s.networkExposure")))
+	},
+	"k8s.gateway.httpRoutes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGateway).GetHttpRoutes()).ToDataRes(types.Array(types.Resource("k8s.httproute")))
+	},
+	"k8s.gateway.grpcRoutes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGateway).GetGrpcRoutes()).ToDataRes(types.Array(types.Resource("k8s.grpcroute")))
+	},
+	"k8s.gateway.tlsRoutes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGateway).GetTlsRoutes()).ToDataRes(types.Array(types.Resource("k8s.tlsroute")))
+	},
+	"k8s.gateway.tcpRoutes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGateway).GetTcpRoutes()).ToDataRes(types.Array(types.Resource("k8s.tcproute")))
+	},
+	"k8s.gateway.udpRoutes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sGateway).GetUdpRoutes()).ToDataRes(types.Array(types.Resource("k8s.udproute")))
 	},
 	"k8s.gateway.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sGateway).GetContext()).ToDataRes(types.Resource("k8s.context"))
@@ -7049,6 +7085,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.ingressclass.parameters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sIngressclass).GetParameters()).ToDataRes(types.Dict)
+	},
+	"k8s.ingressclass.ingresses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sIngressclass).GetIngresses()).ToDataRes(types.Array(types.Resource("k8s.ingress")))
 	},
 	"k8s.ingressclass.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sIngressclass).GetContext()).ToDataRes(types.Resource("k8s.context"))
@@ -11624,6 +11663,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sService).NetworkExposures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.service.ingresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sService).Ingresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.service.httpRoutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sService).HttpRoutes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.service.grpcRoutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sService).GrpcRoutes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.service.tlsRoutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sService).TlsRoutes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.service.tcpRoutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sService).TcpRoutes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.service.udpRoutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sService).UdpRoutes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.service.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sService).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
 		return
@@ -14364,6 +14427,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sGatewayclass).Conditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.gatewayclass.gateways": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGatewayclass).Gateways, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.gatewayclass.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sGatewayclass).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
 		return
@@ -14470,6 +14537,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.gateway.networkExposures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sGateway).NetworkExposures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.gateway.httpRoutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGateway).HttpRoutes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.gateway.grpcRoutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGateway).GrpcRoutes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.gateway.tlsRoutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGateway).TlsRoutes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.gateway.tcpRoutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGateway).TcpRoutes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.gateway.udpRoutes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sGateway).UdpRoutes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.gateway.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -16402,6 +16489,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.ingressclass.parameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sIngressclass).Parameters, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.ingressclass.ingresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sIngressclass).Ingresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.ingressclass.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -26467,6 +26558,12 @@ type mqlK8sService struct {
 	ExternalEndpoints             plugin.TValue[[]any]
 	RoutesToPublicEndpoint        plugin.TValue[bool]
 	NetworkExposures              plugin.TValue[[]any]
+	Ingresses                     plugin.TValue[[]any]
+	HttpRoutes                    plugin.TValue[[]any]
+	GrpcRoutes                    plugin.TValue[[]any]
+	TlsRoutes                     plugin.TValue[[]any]
+	TcpRoutes                     plugin.TValue[[]any]
+	UdpRoutes                     plugin.TValue[[]any]
 	Context                       plugin.TValue[*mqlK8sContext]
 }
 
@@ -26786,6 +26883,102 @@ func (c *mqlK8sService) GetNetworkExposures() *plugin.TValue[[]any] {
 		}
 
 		return c.networkExposures()
+	})
+}
+
+func (c *mqlK8sService) GetIngresses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ingresses, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.service", c.__id, "ingresses")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ingresses()
+	})
+}
+
+func (c *mqlK8sService) GetHttpRoutes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HttpRoutes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.service", c.__id, "httpRoutes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.httpRoutes()
+	})
+}
+
+func (c *mqlK8sService) GetGrpcRoutes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.GrpcRoutes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.service", c.__id, "grpcRoutes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.grpcRoutes()
+	})
+}
+
+func (c *mqlK8sService) GetTlsRoutes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsRoutes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.service", c.__id, "tlsRoutes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsRoutes()
+	})
+}
+
+func (c *mqlK8sService) GetTcpRoutes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TcpRoutes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.service", c.__id, "tcpRoutes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tcpRoutes()
+	})
+}
+
+func (c *mqlK8sService) GetUdpRoutes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UdpRoutes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.service", c.__id, "udpRoutes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.udpRoutes()
 	})
 }
 
@@ -33442,6 +33635,7 @@ type mqlK8sGatewayclass struct {
 	Description       plugin.TValue[string]
 	ParametersRef     plugin.TValue[any]
 	Conditions        plugin.TValue[[]any]
+	Gateways          plugin.TValue[[]any]
 	Context           plugin.TValue[*mqlK8sContext]
 }
 
@@ -33590,6 +33784,22 @@ func (c *mqlK8sGatewayclass) GetConditions() *plugin.TValue[[]any] {
 	return &c.Conditions
 }
 
+func (c *mqlK8sGatewayclass) GetGateways() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Gateways, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.gatewayclass", c.__id, "gateways")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.gateways()
+	})
+}
+
 func (c *mqlK8sGatewayclass) GetContext() *plugin.TValue[*mqlK8sContext] {
 	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
 		if c.MqlRuntime.HasRecording {
@@ -33636,6 +33846,11 @@ type mqlK8sGateway struct {
 	Conditions        plugin.TValue[[]any]
 	Pods              plugin.TValue[[]any]
 	NetworkExposures  plugin.TValue[[]any]
+	HttpRoutes        plugin.TValue[[]any]
+	GrpcRoutes        plugin.TValue[[]any]
+	TlsRoutes         plugin.TValue[[]any]
+	TcpRoutes         plugin.TValue[[]any]
+	UdpRoutes         plugin.TValue[[]any]
 	Context           plugin.TValue[*mqlK8sContext]
 }
 
@@ -33845,6 +34060,86 @@ func (c *mqlK8sGateway) GetNetworkExposures() *plugin.TValue[[]any] {
 		}
 
 		return c.networkExposures()
+	})
+}
+
+func (c *mqlK8sGateway) GetHttpRoutes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HttpRoutes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.gateway", c.__id, "httpRoutes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.httpRoutes()
+	})
+}
+
+func (c *mqlK8sGateway) GetGrpcRoutes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.GrpcRoutes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.gateway", c.__id, "grpcRoutes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.grpcRoutes()
+	})
+}
+
+func (c *mqlK8sGateway) GetTlsRoutes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TlsRoutes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.gateway", c.__id, "tlsRoutes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tlsRoutes()
+	})
+}
+
+func (c *mqlK8sGateway) GetTcpRoutes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TcpRoutes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.gateway", c.__id, "tcpRoutes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tcpRoutes()
+	})
+}
+
+func (c *mqlK8sGateway) GetUdpRoutes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UdpRoutes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.gateway", c.__id, "udpRoutes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.udpRoutes()
 	})
 }
 
@@ -38404,6 +38699,7 @@ type mqlK8sIngressclass struct {
 	Manifest          plugin.TValue[any]
 	Controller        plugin.TValue[string]
 	Parameters        plugin.TValue[any]
+	Ingresses         plugin.TValue[[]any]
 	Context           plugin.TValue[*mqlK8sContext]
 }
 
@@ -38542,6 +38838,22 @@ func (c *mqlK8sIngressclass) GetController() *plugin.TValue[string] {
 
 func (c *mqlK8sIngressclass) GetParameters() *plugin.TValue[any] {
 	return &c.Parameters
+}
+
+func (c *mqlK8sIngressclass) GetIngresses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Ingresses, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.ingressclass", c.__id, "ingresses")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ingresses()
+	})
 }
 
 func (c *mqlK8sIngressclass) GetContext() *plugin.TValue[*mqlK8sContext] {

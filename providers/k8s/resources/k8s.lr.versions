@@ -836,6 +836,8 @@ k8s.gateway.finalizers 14.4.2
 k8s.gateway.gatewayClass 13.0.16
 k8s.gateway.gatewayClassName 13.0.16
 k8s.gateway.generation 14.4.2
+k8s.gateway.grpcRoutes 14.5.1
+k8s.gateway.httpRoutes 14.5.1
 k8s.gateway.id 13.0.16
 k8s.gateway.infrastructure 13.0.16
 k8s.gateway.kind 13.0.16
@@ -851,6 +853,9 @@ k8s.gateway.ownerReferences 13.2.2
 k8s.gateway.pods 13.3.3
 k8s.gateway.resourceVersion 13.0.16
 k8s.gateway.statusAddresses 13.0.16
+k8s.gateway.tcpRoutes 14.5.1
+k8s.gateway.tlsRoutes 14.5.1
+k8s.gateway.udpRoutes 14.5.1
 k8s.gateway.uid 13.0.16
 k8s.gatewayClasses 13.0.16
 k8s.gatewayclass 13.0.16
@@ -862,6 +867,7 @@ k8s.gatewayclass.created 13.0.16
 k8s.gatewayclass.deletionTimestamp 14.4.2
 k8s.gatewayclass.description 13.0.16
 k8s.gatewayclass.finalizers 14.4.2
+k8s.gatewayclass.gateways 14.5.1
 k8s.gatewayclass.generation 14.4.2
 k8s.gatewayclass.id 13.0.16
 k8s.gatewayclass.kind 13.0.16
@@ -998,6 +1004,7 @@ k8s.ingressclass.deletionTimestamp 14.4.2
 k8s.ingressclass.finalizers 14.4.2
 k8s.ingressclass.generation 14.4.2
 k8s.ingressclass.id 13.0.16
+k8s.ingressclass.ingresses 14.5.1
 k8s.ingressclass.kind 13.0.16
 k8s.ingressclass.labels 13.0.16
 k8s.ingressclass.managedFields 13.2.2
@@ -2114,8 +2121,11 @@ k8s.service.externalName 13.0.16
 k8s.service.externalTrafficPolicy 13.0.16
 k8s.service.finalizers 14.4.2
 k8s.service.generation 14.4.2
+k8s.service.grpcRoutes 14.5.1
 k8s.service.healthCheckNodePort 13.0.16
+k8s.service.httpRoutes 14.5.1
 k8s.service.id 9.0.0
+k8s.service.ingresses 14.5.1
 k8s.service.internalTrafficPolicy 13.0.16
 k8s.service.ipFamilies 13.0.16
 k8s.service.ipFamilyPolicy 13.0.16
@@ -2140,7 +2150,10 @@ k8s.service.selector 13.0.16
 k8s.service.sessionAffinity 13.0.16
 k8s.service.sessionAffinityConfig 13.0.16
 k8s.service.spec 9.0.0
+k8s.service.tcpRoutes 14.5.1
+k8s.service.tlsRoutes 14.5.1
 k8s.service.type 13.0.16
+k8s.service.udpRoutes 14.5.1
 k8s.service.uid 9.0.0
 k8s.serviceaccount 9.0.0
 k8s.serviceaccount.annotations 9.0.0
