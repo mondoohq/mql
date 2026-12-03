@@ -5,8 +5,10 @@ package resources
 
 import (
 	"bytes"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"strings"
 	"sync"
 
 	"go.mondoo.com/mql/llx"
@@ -52,11 +54,63 @@ func (k *mqlK8s) secrets() ([]any, error) {
 }
 
 func (k *mqlK8sSecret) manifest() (map[string]any, error) {
-	manifest, err := convert.JsonToDict(k.obj)
+	return redactedSecretManifest(k.obj)
+}
+
+const (
+	redactedSecretValue   = "<redacted>"
+	lastAppliedAnnotation = "kubectl.kubernetes.io/last-applied-configuration"
+)
+
+// redactedSecretManifest returns the Secret as a dict with every value under
+// data and stringData replaced by a placeholder. The keys stay, so checks on
+// which keys a Secret holds keep working, but scan results never carry the
+// secret material. kubectl apply copies the whole object, values included,
+// into the last-applied-configuration annotation, so that is redacted too.
+func redactedSecretManifest(s *corev1.Secret) (map[string]any, error) {
+	manifest, err := convert.JsonToDict(s)
 	if err != nil {
 		return nil, err
 	}
+	redactSecretData(manifest)
+	if md, ok := manifest["metadata"].(map[string]any); ok {
+		if ann, ok := md["annotations"].(map[string]any); ok {
+			if v, ok := ann[lastAppliedAnnotation].(string); ok {
+				ann[lastAppliedAnnotation] = redactLastAppliedSecret(v)
+			}
+		}
+	}
 	return manifest, nil
+}
+
+func redactSecretData(obj map[string]any) {
+	for _, field := range []string{"data", "stringData"} {
+		values, ok := obj[field].(map[string]any)
+		if !ok {
+			continue
+		}
+		for key := range values {
+			values[key] = redactedSecretValue
+		}
+	}
+}
+
+// redactLastAppliedSecret redacts the data and stringData values in a
+// last-applied-configuration annotation. A value that does not parse as a JSON
+// object is replaced whole, since it cannot be shown to hold no secret.
+func redactLastAppliedSecret(v string) string {
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(v), &obj); err != nil || obj == nil {
+		return redactedSecretValue
+	}
+	redactSecretData(obj)
+	var out bytes.Buffer
+	enc := json.NewEncoder(&out)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(obj); err != nil {
+		return redactedSecretValue
+	}
+	return strings.TrimSuffix(out.String(), "\n")
 }
 
 func (k *mqlK8sSecret) id() (string, error) {
@@ -68,7 +122,11 @@ func initK8sSecret(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[s
 }
 
 func (k *mqlK8sSecret) annotations() (map[string]any, error) {
-	return convert.MapToInterfaceMap(k.obj.GetAnnotations()), nil
+	annotations := convert.MapToInterfaceMap(k.obj.GetAnnotations())
+	if v, ok := annotations[lastAppliedAnnotation].(string); ok {
+		annotations[lastAppliedAnnotation] = redactLastAppliedSecret(v)
+	}
+	return annotations, nil
 }
 
 func (k *mqlK8sSecret) labels() (map[string]any, error) {

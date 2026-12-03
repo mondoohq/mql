@@ -2452,6 +2452,10 @@ private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   // Kubernetes labels
   labels() map[string]string
   // Kubernetes annotations
+  //
+  // The data and stringData values inside a
+  // kubectl.kubernetes.io/last-applied-configuration annotation are replaced
+  // with <redacted>.
   annotations() map[string]string
   // Owner references describing the controllers and parent objects that own this object
   ownerReferences() []k8s.ownerReference
@@ -2465,7 +2469,11 @@ private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   kind string
   // Kubernetes object creation timestamp
   created time
-  // Full resource manifest
+  // Full resource manifest, with secret values redacted
+  //
+  // Every value under data and stringData, including inside the
+  // kubectl.kubernetes.io/last-applied-configuration annotation, is replaced
+  // with <redacted>. The keys are kept.
   manifest() dict
   // Secret type
   //
