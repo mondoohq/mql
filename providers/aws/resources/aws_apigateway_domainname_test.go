@@ -11,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/apigateway/types"
 	"github.com/stretchr/testify/assert"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func TestApigatewayDomainNameArgs(t *testing.T) {
@@ -87,4 +88,68 @@ func TestApigatewayDomainNameArgs(t *testing.T) {
 		assert.Equal(t, "arn:aws:apigateway:us-east-2::/domainnames/api.example.com", args["arn"].Value)
 		assert.Equal(t, args["arn"].Value, args["__id"].Value)
 	})
+}
+
+func TestApigatewayBasePathMappingArgs(t *testing.T) {
+	domainArn := "arn:aws:apigateway:us-east-1::/domainnames/mqlv-bpm.example.com"
+
+	// Measured: us-east-1 regional custom domain, `aws apigateway
+	// get-base-path-mappings` response, 2026-12-03. API Gateway reports the
+	// root of the domain as the literal base path "(none)".
+	root := apigatewayBasePathMappingArgs(domainArn, types.BasePathMapping{
+		BasePath:  aws.String("(none)"),
+		RestApiId: aws.String("9j1fyn0j74"),
+		Stage:     aws.String("prod"),
+	})
+	assert.Equal(t, "(none)", root["basePath"].Value)
+	assert.Equal(t, domainArn+"/basepathmappings/(none)", root["__id"].Value)
+
+	// Measured: same domain, the "v1" mapping created without a stage.
+	v1 := apigatewayBasePathMappingArgs(domainArn, types.BasePathMapping{
+		BasePath:  aws.String("v1"),
+		RestApiId: aws.String("9j1fyn0j74"),
+	})
+	assert.Equal(t, "v1", v1["basePath"].Value)
+	// Two mappings of one domain must not share a cache entry.
+	assert.NotEqual(t, root["__id"].Value, v1["__id"].Value)
+
+	// Synthetic: the same base path on another domain name; no target showed this.
+	other := apigatewayBasePathMappingArgs("arn:aws:apigateway:us-east-1::/domainnames/other.example.com",
+		types.BasePathMapping{BasePath: aws.String("v1")})
+	assert.NotEqual(t, v1["__id"].Value, other["__id"].Value)
+}
+
+func TestFindApigatewayRestApi(t *testing.T) {
+	api := func(region, id string) *mqlAwsApigatewayRestapi {
+		return &mqlAwsApigatewayRestapi{
+			Region: plugin.TValue[string]{Data: region, State: plugin.StateIsSet},
+			Id:     plugin.TValue[string]{Data: id, State: plugin.StateIsSet},
+		}
+	}
+	// Measured: the REST API the us-east-1 mappings named, 2026-12-03.
+	east := api("us-east-1", "9j1fyn0j74")
+	// Synthetic: REST API ids are unique per region only; no target showed a
+	// collision.
+	west := api("us-west-2", "9j1fyn0j74")
+	apis := []any{west, east}
+
+	assert.Same(t, east, findApigatewayRestApi(apis, "us-east-1", "9j1fyn0j74"))
+	assert.Same(t, west, findApigatewayRestApi(apis, "us-west-2", "9j1fyn0j74"))
+	// Measured: with a tag filter that left the API out of the scan, the
+	// mapping's restApi read null, 2026-12-03.
+	assert.Nil(t, findApigatewayRestApi(apis, "us-east-1", "missing"))
+	// Synthetic: a mapping without an API id; no target showed this.
+	assert.Nil(t, findApigatewayRestApi(apis, "us-east-1", ""))
+}
+
+func TestFindApigatewayStage(t *testing.T) {
+	stage := func(name string) *mqlAwsApigatewayStage {
+		return &mqlAwsApigatewayStage{Name: plugin.TValue[string]{Data: name, State: plugin.StateIsSet}}
+	}
+	prod := stage("prod")
+	stages := []any{stage("dev"), prod}
+
+	assert.Same(t, prod, findApigatewayStage(stages, "prod"))
+	// Synthetic: a mapping naming a stage that was deleted; no target showed this.
+	assert.Nil(t, findApigatewayStage(stages, "staging"))
 }

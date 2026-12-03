@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.21.0",
-  "generated_at": "2026-12-03T14:41:18Z",
+  "generated_at": "2026-12-03T15:56:47Z",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -1356,7 +1356,7 @@
     {
       "permission": "apigateway:GET",
       "service": "apigateway",
-      "action": "GetDomainNames",
+      "action": "GetBasePathMappings",
       "source_file": "aws_apigateway_domainname.go"
     },
     {

@@ -19963,6 +19963,29 @@ private aws.apigateway.domainName @defaults("domainName securityPolicy endpointT
   ownershipVerificationCertificate() aws.acm.certificate
   // Tags on the domain name
   tags map[string]string
+  // Base path mappings of the domain name
+  //
+  // Each mapping serves a REST API stage under a path of the domain name, so
+  // the API is reachable with this domain's securityPolicy and certificate.
+  basePathMappings() []aws.apigateway.domainName.basePathMapping
+}
+
+// Base path mapping of an API Gateway custom domain name
+private aws.apigateway.domainName.basePathMapping @defaults("basePath restApi.name stage.name") {
+  // Base path under the domain name
+  //
+  // `(none)` when the API is served at the root of the domain name.
+  basePath string
+  // REST API served under the base path
+  //
+  // Null when the API is outside the scanned APIs, for example when a tag
+  // filter left it out.
+  restApi() aws.apigateway.restapi
+  // Stage of the REST API served under the base path
+  //
+  // Null when the mapping names no stage, so callers must include the stage
+  // name in the path.
+  stage() aws.apigateway.stage
 }
 
 // Amazon API Gateway v2 (HTTP and WebSocket APIs)

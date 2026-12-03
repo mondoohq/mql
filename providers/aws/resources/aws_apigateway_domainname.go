@@ -129,6 +129,129 @@ func (a *mqlAwsApigatewayDomainName) ownershipVerificationCertificate() (*mqlAws
 	return apigatewayAcmCertificate(a.MqlRuntime, a.cacheOwnershipVerificationCertificateArn, &a.OwnershipVerificationCertificate)
 }
 
+type mqlAwsApigatewayDomainNameBasePathMappingInternal struct {
+	cacheRegion    string
+	cacheRestApiId string
+	cacheStage     string
+}
+
+func (a *mqlAwsApigatewayDomainName) basePathMappings() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Apigateway(a.Region.Data)
+	ctx := context.Background()
+
+	input := &apigateway.GetBasePathMappingsInput{DomainName: &a.DomainName.Data}
+	// A private custom domain name shares its host name with others and is
+	// identified by its id as well.
+	if a.DomainNameId.Data != "" {
+		input.DomainNameId = &a.DomainNameId.Data
+	}
+
+	res := []any{}
+	paginator := apigateway.NewGetBasePathMappingsPaginator(svc, input)
+	for paginator.HasMorePages() {
+		page, err := paginator.NextPage(ctx)
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, llx.Forbidden(err, llx.WithPermissions("apigateway:GET"))
+			}
+			return nil, err
+		}
+		for _, m := range page.Items {
+			mqlMapping, err := CreateResource(a.MqlRuntime, ResourceAwsApigatewayDomainNameBasePathMapping,
+				apigatewayBasePathMappingArgs(a.Arn.Data, m))
+			if err != nil {
+				return nil, err
+			}
+			mapping := mqlMapping.(*mqlAwsApigatewayDomainNameBasePathMapping)
+			mapping.cacheRegion = a.Region.Data
+			mapping.cacheRestApiId = convert.ToValue(m.RestApiId)
+			mapping.cacheStage = convert.ToValue(m.Stage)
+			res = append(res, mapping)
+		}
+	}
+	return res, nil
+}
+
+// apigatewayBasePathMappingArgs maps one base path mapping of a domain name to
+// the resource's fields. A base path is unique within its domain name.
+func apigatewayBasePathMappingArgs(domainArn string, m types.BasePathMapping) map[string]*llx.RawData {
+	basePath := convert.ToValue(m.BasePath)
+	return map[string]*llx.RawData{
+		"__id":     llx.StringData(domainArn + "/basepathmappings/" + basePath),
+		"basePath": llx.StringData(basePath),
+	}
+}
+
+func (a *mqlAwsApigatewayDomainNameBasePathMapping) restApi() (*mqlAwsApigatewayRestapi, error) {
+	obj, err := CreateResource(a.MqlRuntime, ResourceAwsApigateway, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	apis := obj.(*mqlAwsApigateway).GetRestApis()
+	if apis.Error != nil {
+		return nil, apis.Error
+	}
+	api := findApigatewayRestApi(apis.Data, a.cacheRegion, a.cacheRestApiId)
+	if api == nil {
+		a.RestApi.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return api, nil
+}
+
+func (a *mqlAwsApigatewayDomainNameBasePathMapping) stage() (*mqlAwsApigatewayStage, error) {
+	if a.cacheStage == "" {
+		a.Stage.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	api := a.GetRestApi()
+	if api.Error != nil {
+		return nil, api.Error
+	}
+	if api.Data == nil {
+		a.Stage.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	stages := api.Data.GetStages()
+	if stages.Error != nil {
+		return nil, stages.Error
+	}
+	stage := findApigatewayStage(stages.Data, a.cacheStage)
+	if stage == nil {
+		a.Stage.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return stage, nil
+}
+
+// findApigatewayRestApi picks the REST API with the given id in the given
+// region out of the scanned REST APIs. REST API ids are unique per region.
+func findApigatewayRestApi(apis []any, region, id string) *mqlAwsApigatewayRestapi {
+	if id == "" {
+		return nil
+	}
+	for _, item := range apis {
+		api, ok := item.(*mqlAwsApigatewayRestapi)
+		if ok && api.Id.Data == id && api.Region.Data == region {
+			return api
+		}
+	}
+	return nil
+}
+
+// findApigatewayStage picks the stage with the given name out of the stages of
+// one REST API.
+func findApigatewayStage(stages []any, name string) *mqlAwsApigatewayStage {
+	for _, item := range stages {
+		stage, ok := item.(*mqlAwsApigatewayStage)
+		if ok && stage.Name.Data == name {
+			return stage
+		}
+	}
+	return nil
+}
+
 // apigatewayAcmCertificate resolves a certificate ARN of a custom domain name
 // to its ACM record, or to null when the domain name has none.
 func apigatewayAcmCertificate(runtime *plugin.Runtime, certArn *string, field *plugin.TValue[*mqlAwsAcmCertificate]) (*mqlAwsAcmCertificate, error) {

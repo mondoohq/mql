@@ -389,6 +389,7 @@ var awsPermissionOverrides = map[string]string{
 	"apigateway:GetApiKeys":           "apigateway:GET",
 	"apigateway:GetApis":              "apigateway:GET",
 	"apigateway:GetAuthorizers":       "apigateway:GET",
+	"apigateway:GetBasePathMappings":  "apigateway:GET",
 	"apigateway:GetDeployments":       "apigateway:GET",
 	"apigateway:GetResources":         "apigateway:GET",
 	"apigateway:GetDomainNames":       "apigateway:GET",

@@ -607,6 +607,7 @@ const (
 	ResourceAwsApigatewayUsagePlan                                              string = "aws.apigateway.usagePlan"
 	ResourceAwsApigatewayVpcLink                                                string = "aws.apigateway.vpcLink"
 	ResourceAwsApigatewayDomainName                                             string = "aws.apigateway.domainName"
+	ResourceAwsApigatewayDomainNameBasePathMapping                              string = "aws.apigateway.domainName.basePathMapping"
 	ResourceAwsApigatewayv2                                                     string = "aws.apigatewayv2"
 	ResourceAwsApigatewayv2Api                                                  string = "aws.apigatewayv2.api"
 	ResourceAwsApigatewayv2StageAccessLogConfiguration                          string = "aws.apigatewayv2.stage.accessLogConfiguration"
@@ -3503,6 +3504,10 @@ func init() {
 		"aws.apigateway.domainName": {
 			// to override args, implement: initAwsApigatewayDomainName(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsApigatewayDomainName,
+		},
+		"aws.apigateway.domainName.basePathMapping": {
+			// to override args, implement: initAwsApigatewayDomainNameBasePathMapping(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsApigatewayDomainNameBasePathMapping,
 		},
 		"aws.apigatewayv2": {
 			// to override args, implement: initAwsApigatewayv2(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -24609,6 +24614,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.apigateway.domainName.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigatewayDomainName).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.apigateway.domainName.basePathMappings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetBasePathMappings()).ToDataRes(types.Array(types.Resource("aws.apigateway.domainName.basePathMapping")))
+	},
+	"aws.apigateway.domainName.basePathMapping.basePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainNameBasePathMapping).GetBasePath()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.basePathMapping.restApi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainNameBasePathMapping).GetRestApi()).ToDataRes(types.Resource("aws.apigateway.restapi"))
+	},
+	"aws.apigateway.domainName.basePathMapping.stage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainNameBasePathMapping).GetStage()).ToDataRes(types.Resource("aws.apigateway.stage"))
 	},
 	"aws.apigatewayv2.apis": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigatewayv2).GetApis()).ToDataRes(types.Array(types.Resource("aws.apigatewayv2.api")))
@@ -70523,6 +70540,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.apigateway.domainName.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsApigatewayDomainName).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.basePathMappings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).BasePathMappings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.basePathMapping.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainNameBasePathMapping).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.apigateway.domainName.basePathMapping.basePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainNameBasePathMapping).BasePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.basePathMapping.restApi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainNameBasePathMapping).RestApi, ok = plugin.RawToTValue[*mqlAwsApigatewayRestapi](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.basePathMapping.stage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainNameBasePathMapping).Stage, ok = plugin.RawToTValue[*mqlAwsApigatewayStage](v.Value, v.Error)
 		return
 	},
 	"aws.apigatewayv2.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -169467,6 +169504,7 @@ type mqlAwsApigatewayDomainName struct {
 	MutualTlsTruststoreWarnings      plugin.TValue[[]any]
 	OwnershipVerificationCertificate plugin.TValue[*mqlAwsAcmCertificate]
 	Tags                             plugin.TValue[map[string]any]
+	BasePathMappings                 plugin.TValue[[]any]
 }
 
 // createAwsApigatewayDomainName creates a new instance of this resource
@@ -169632,6 +169670,100 @@ func (c *mqlAwsApigatewayDomainName) GetOwnershipVerificationCertificate() *plug
 
 func (c *mqlAwsApigatewayDomainName) GetTags() *plugin.TValue[map[string]any] {
 	return &c.Tags
+}
+
+func (c *mqlAwsApigatewayDomainName) GetBasePathMappings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BasePathMappings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigateway.domainName", c.__id, "basePathMappings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.basePathMappings()
+	})
+}
+
+// mqlAwsApigatewayDomainNameBasePathMapping for the aws.apigateway.domainName.basePathMapping resource
+type mqlAwsApigatewayDomainNameBasePathMapping struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsApigatewayDomainNameBasePathMappingInternal
+	BasePath plugin.TValue[string]
+	RestApi  plugin.TValue[*mqlAwsApigatewayRestapi]
+	Stage    plugin.TValue[*mqlAwsApigatewayStage]
+}
+
+// createAwsApigatewayDomainNameBasePathMapping creates a new instance of this resource
+func createAwsApigatewayDomainNameBasePathMapping(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsApigatewayDomainNameBasePathMapping{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.apigateway.domainName.basePathMapping", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsApigatewayDomainNameBasePathMapping) MqlName() string {
+	return "aws.apigateway.domainName.basePathMapping"
+}
+
+func (c *mqlAwsApigatewayDomainNameBasePathMapping) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsApigatewayDomainNameBasePathMapping) GetBasePath() *plugin.TValue[string] {
+	return &c.BasePath
+}
+
+func (c *mqlAwsApigatewayDomainNameBasePathMapping) GetRestApi() *plugin.TValue[*mqlAwsApigatewayRestapi] {
+	return plugin.GetOrCompute[*mqlAwsApigatewayRestapi](&c.RestApi, func() (*mqlAwsApigatewayRestapi, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigateway.domainName.basePathMapping", c.__id, "restApi")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsApigatewayRestapi), nil
+			}
+		}
+
+		return c.restApi()
+	})
+}
+
+func (c *mqlAwsApigatewayDomainNameBasePathMapping) GetStage() *plugin.TValue[*mqlAwsApigatewayStage] {
+	return plugin.GetOrCompute[*mqlAwsApigatewayStage](&c.Stage, func() (*mqlAwsApigatewayStage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigateway.domainName.basePathMapping", c.__id, "stage")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsApigatewayStage), nil
+			}
+		}
+
+		return c.stage()
+	})
 }
 
 // mqlAwsApigatewayv2 for the aws.apigatewayv2 resource
