@@ -592,6 +592,12 @@ func TestSameReportAsTheClassicExecutor(t *testing.T) {
 		`users.where(uid == 0).length == 1`,
 		`users.all(uid >= 0)`,
 		`sshd.config.params["UsePAM"] == "yes"`,
+		// a block on a null is not a block that holds
+		`[file("/does/not/exist")] { permissions { user_readable == true } }`,
+		`[file("/does/not/exist")].where(permissions { user_readable == true })`,
+		`[file("/does/not/exist")].all(permissions { user_readable == true })`,
+		`[file("/does/not/exist")] { path permissions { mode } }`,
+		`file("/does/not/exist").permissions { mode }`,
 		// things that fail
 		`user(uid: 0) { name ` + broken + ` }`,
 		`users.where(uid < 2) { name == "root" ` + broken + ` == 1 }`,
