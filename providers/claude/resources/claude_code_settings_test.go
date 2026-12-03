@@ -218,6 +218,76 @@ func TestRedactArgsURLValues(t *testing.T) {
 	}))
 }
 
+func TestRedactCommand(t *testing.T) {
+	// Synthetic: hook and status line style command lines.
+	for _, c := range []struct{ in, want string }{
+		{"echo " + fakeToken("ghp_", 36) + " | jq .", "echo <redacted> | jq ."},
+		{"curl -H 'Authorization: Bearer abc' https://u:p@h.example.com/x?token=t",
+			"curl -H 'Authorization: <redacted>' https://h.example.com/x?token=<redacted>"},
+		{`curl --header "X-Api-Key: abc" -HX-Token:abc --header=X-Id:abc https://h.example.com`,
+			`curl --header "X-Api-Key: <redacted>" -HX-Token: <redacted> --header=X-Id: <redacted> https://h.example.com`},
+		{"curl -H Authorization: Bearer abc; echo done", "curl -H Authorization: <redacted>; echo done"},
+		{"curl --proxy-header 'Proxy-Authorization: Basic abc' https://h.example.com",
+			"curl --proxy-header 'Proxy-Authorization: <redacted>' https://h.example.com"},
+		{"GITHUB_TOKEN=abc DB_PASSWORD='p w' LOG_LEVEL=debug node s.js --api-key xyz --port 8080 --secret=s",
+			"GITHUB_TOKEN=<redacted> DB_PASSWORD=<redacted> LOG_LEVEL=debug node s.js --api-key <redacted> --port 8080 --secret=<redacted>"},
+		{"export DATABASE_URL=postgres://u:p@h.example.com/db && run",
+			"export DATABASE_URL=postgres://h.example.com/db && run"},
+		// Ordinary commands pass through unchanged.
+		{"/opt/audit.sh --verbose --max-tokens 100", "/opt/audit.sh --verbose --max-tokens 100"},
+		{"~/.claude/statusline.sh", "~/.claude/statusline.sh"},
+		{"jq -r '.tool_input.command' | grep -q rm", "jq -r '.tool_input.command' | grep -q rm"},
+	} {
+		assert.Equal(t, c.want, redactCommand(c.in), c.in)
+	}
+
+	// Synthetic: applied to hook and status line commands in the settings
+	// document; other strings lose known token shapes only.
+	got := redactManagedSettings(map[string]any{
+		"statusLine": map[string]any{"type": "command", "command": "TOKEN=abc ~/.claude/statusline.sh"},
+		"hooks": map[string]any{
+			"PreToolUse": []any{map[string]any{"hooks": []any{map[string]any{
+				"type": "command", "command": "curl -H 'Authorization: Bearer abc' https://h.example.com",
+			}}}},
+		},
+		"permissions": map[string]any{"deny": []any{"Bash(curl:*)", "Bash(echo " + fakeToken("ghp_", 36) + ")"}},
+		"model":       "opus",
+	})
+	assert.Equal(t, "TOKEN=<redacted> ~/.claude/statusline.sh", got["statusLine"].(map[string]any)["command"])
+	hook := got["hooks"].(map[string]any)["PreToolUse"].([]any)[0].(map[string]any)["hooks"].([]any)[0].(map[string]any)
+	assert.Equal(t, "curl -H 'Authorization: <redacted>' https://h.example.com", hook["command"])
+	assert.Equal(t, []any{"Bash(curl:*)", "Bash(echo <redacted>)"}, got["permissions"].(map[string]any)["deny"])
+	assert.Equal(t, "opus", got["model"])
+}
+
+func TestRedactArgsHeadersAndUserinfo(t *testing.T) {
+	// Synthetic: header values after any flag naming a header, attached to
+	// -H, and in header-shaped arguments; scheme-less user:password@.
+	assert.Equal(t, []any{
+		"--extra-header", "Authorization: " + redactedValue,
+		"--custom-header=X-Key: " + redactedValue,
+		"-HAuthorization: " + redactedValue,
+		"Authorization: " + redactedValue,
+		"X-Api-Key: " + redactedValue,
+		redactedValue,
+		redactedValue,
+		"@scope/server@1.2.3",
+		"--region", "us-east-1",
+		"localhost:8080",
+	}, redactArgs([]any{
+		"--extra-header", "Authorization: Bearer abc",
+		"--custom-header=X-Key: abc",
+		"-HAuthorization: Bearer abc",
+		"Authorization: Bearer abc",
+		"X-Api-Key: abc",
+		"user:pass@db.example.com:5432",
+		"admin:@h.example.com",
+		"@scope/server@1.2.3",
+		"--region", "us-east-1",
+		"localhost:8080",
+	}))
+}
+
 func TestRedactArgs(t *testing.T) {
 	// Synthetic: credential flags in both forms, known token shapes, and
 	// launcher arguments that must survive.
