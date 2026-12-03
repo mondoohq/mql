@@ -12359,11 +12359,12 @@ ports {
 //
 // The sites the web servers on this host are configured to serve, one
 // `website` per host name on each listener, whatever software serves it:
-// nginx, Apache HTTP Server, or IIS. Each web server is read only when it is
-// installed, and a site is listed whether or not its server is running. A web
-// server whose configuration cannot be read is left out, and the sites of the
-// others are still listed. Configuration audits of each web server stay on
-// `nginx.conf`, `apache2.conf`, and `iis`.
+// nginx, Apache HTTP Server, HAProxy, or IIS. Each web server is read only
+// when it is installed or running, and a site is listed whether or not its
+// server is running. A web server whose configuration cannot be read is left
+// out, and the sites of the others are still listed. Configuration audits of
+// each web server stay on `nginx.conf`, `apache2.conf`, `haproxy.config`, and
+// `iis`.
 websites {
   []website
 }
@@ -12379,11 +12380,14 @@ websites {
 private website @defaults("name port tls") {
   // Host name the site answers for, as configured
   //
-  // Lowercase, and can be a wildcard such as `*.example.com` or, for nginx, a
-  // regular expression starting with `~`. Empty when the configuration names
-  // none: an IIS binding without a host name, an nginx server block named `_`,
-  // or an Apache virtual host without ServerName or ServerAlias whose main
-  // configuration sets no ServerName either.
+  // Lowercase, and can be a wildcard such as `*.example.com` or, for nginx
+  // and HAProxy, a regular expression starting with `~`. For HAProxy, a name
+  // its use_backend rules route on the Host header or the TLS server name: a
+  // domain match is both `example.com` and `*.example.com`, a prefix match is
+  // written `www.*`. Empty when the configuration names none: an IIS binding
+  // without a host name, an nginx server block named `_`, an Apache virtual
+  // host without ServerName or ServerAlias whose main configuration sets no
+  // ServerName either, or the HAProxy site taking the requests no rule routes.
   name string
   // Local address the listener accepts connections on
   //
@@ -12397,21 +12401,24 @@ private website @defaults("name port tls") {
   tls bool
   // Web servers whose configuration declares the site
   //
-  // One or more of `nginx`, `apache2`, and `iis`.
+  // One or more of `nginx`, `apache2`, `haproxy`, and `iis`.
   sources []string
   // Configuration file that declares the site
   //
-  // The file holding the nginx server block or the Apache virtual host, the
-  // main Apache configuration file for a site the main server answers, or
-  // applicationHost.config for IIS.
+  // The file holding the nginx server block, the Apache virtual host, or the
+  // HAProxy frontend or listen section, the main Apache configuration file for
+  // a site the main server answers, or applicationHost.config for IIS.
   file() file
   // Certificates the site presents
   //
   // The leaf certificate of each certificate the configuration names for the
   // site, without the intermediates a chain file holds after it, so the
-  // fingerprints identify this site rather than its issuer. Empty when the
-  // listener does not speak TLS. A certificate file that exists but cannot be
-  // read, for example by a scan without root, is an error.
+  // fingerprints identify this site rather than its issuer. For HAProxy, the
+  // certificate the listener presents for the site's name: the ones naming
+  // it, else the ones whose wildcard covers it, else the listener's default
+  // certificate. Empty when the listener does not speak TLS. A certificate
+  // file that exists but cannot be read, for example by a scan without root,
+  // is an error.
   certificates() []network.certificate
   // Process listening on the port
   //
@@ -12424,21 +12431,23 @@ private website @defaults("name port tls") {
   //
   // nginx's root for `location /` or the server block, Apache's DocumentRoot,
   // or the physical path of the IIS site's root application. Empty when the
-  // configuration sets none.
+  // configuration sets none, and for HAProxy, which serves no files.
   documentRoot string
   // Upstream that requests for `/` are forwarded to
   //
   // The proxy_pass of nginx's `location /` or Apache's `ProxyPass /`, as
-  // written, which can name an nginx upstream group or an Apache balancer.
-  // Set when this server is the edge in front of another server rather than
-  // the origin of the content. Empty when the site serves `/` itself.
+  // written, which can name an nginx upstream group or an Apache balancer, or
+  // the HAProxy backend that requests for the site's `/` reach. Set when this
+  // server is the edge in front of another server rather than the origin of
+  // the content. Empty when the site serves `/` itself.
   proxyTarget string
   // Whether the site answers for names no other site claims on its listener
   //
   // For nginx, the server block marked default_server on the listener, or
   // else the first one on it. For Apache, the first virtual host on the
   // address and port, or the main server on a port no virtual host claims.
-  // For IIS, a binding without a host name.
+  // For IIS, a binding without a host name. For HAProxy, the unnamed site that
+  // takes the requests no use_backend rule routes.
   isDefault bool
 }
 
