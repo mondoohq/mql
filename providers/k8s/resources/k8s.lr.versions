@@ -688,6 +688,7 @@ k8s.endpointslice.manifest 11.1.139
 k8s.endpointslice.name 11.1.139
 k8s.endpointslice.namespace 11.1.139
 k8s.endpointslice.ownerReferences 13.2.2
+k8s.endpointslice.pods 14.4.2
 k8s.endpointslice.ports 11.1.139
 k8s.endpointslice.resourceVersion 11.1.139
 k8s.endpointslice.service 13.0.16

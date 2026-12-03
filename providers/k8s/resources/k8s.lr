@@ -4818,6 +4818,12 @@ private k8s.endpointslice @defaults("namespace name addressType") @context("k8s.
   // Addresses of endpoints whose targetRef is not a Pod, i.e. manually managed
   // targets. On a selectorless service these often point outside the cluster.
   externalAddresses() []string
+  // Pods the slice's endpoints point at
+  //
+  // Each endpoint whose targetRef is a Pod, resolved to that pod. An endpoint
+  // backed by something other than a pod (an external address, a node) has no
+  // entry, and a target pod that no longer exists is omitted.
+  pods() []k8s.pod
 }
 
 // Kubernetes AdmissionReview
