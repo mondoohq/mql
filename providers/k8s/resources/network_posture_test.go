@@ -1991,6 +1991,30 @@ func TestPrimaryInterfaceCoverageArgsForPodCNIAllowAllCancelsNativeDefaultDeny(t
 	}
 }
 
+func TestCniRuleIsCatchAllDenyCiliumEntities(t *testing.T) {
+	// Synthetic: Cilium deny rule shapes; no cluster was read for these.
+	cases := []struct {
+		name string
+		rule map[string]any
+		want bool
+	}{
+		{"empty rule", map[string]any{}, true},
+		{"entity all", map[string]any{"toEntities": []any{"all"}}, true},
+		{"entity all with another entity", map[string]any{"toEntities": []any{"cluster", "all"}}, true},
+		{"entity world leaves the cluster open", map[string]any{"toEntities": []any{"world"}}, false},
+		{"entity cluster", map[string]any{"toEntities": []any{"cluster"}}, false},
+		{"entity all on one port", map[string]any{
+			"toEntities": []any{"all"},
+			"toPorts":    []any{map[string]any{"ports": []any{map[string]any{"port": "443"}}}},
+		}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, cniRuleIsCatchAllDeny(c.rule, "cilium", "egress"))
+		})
+	}
+}
+
 func TestCiliumScopedDenyIsNotDefaultDeny(t *testing.T) {
 	policy := newUnstructured("cilium.io/v2", "CiliumNetworkPolicy", "prod", "deny-world", map[string]any{
 		"endpointSelector": map[string]any{"matchLabels": map[string]any{"app": "web"}},
@@ -2457,18 +2481,30 @@ func TestAdminNetworkPolicyHasCatchAllDenyAction(t *testing.T) {
 		want  bool
 	}{
 		{"deny with no peers", []any{rule("Deny")}, true},
-		{"deny 0.0.0.0/0", []any{rule("Deny", networksPeer("0.0.0.0/0"))}, true},
-		{"deny ::/0", []any{rule("Deny", networksPeer("::/0"))}, true},
-		{"deny v4 halves in one peer", []any{rule("Deny", networksPeer("0.0.0.0/1", "128.0.0.0/1"))}, true},
-		{"deny v4 halves across peers", []any{rule("Deny", networksPeer("0.0.0.0/1"), networksPeer("128.0.0.0/1"))}, true},
-		{"deny one v4 half", []any{rule("Deny", networksPeer("0.0.0.0/1"))}, false},
+		{"deny 0.0.0.0/0 and ::/0", []any{rule("Deny", networksPeer("0.0.0.0/0", "::/0"))}, true},
+		{"deny 0.0.0.0/0 and ::/0 across peers", []any{rule("Deny", networksPeer("0.0.0.0/0"), networksPeer("::/0"))}, true},
+		{"deny 0.0.0.0/0 leaves IPv6 open", []any{rule("Deny", networksPeer("0.0.0.0/0"))}, false},
+		{"deny ::/0 leaves IPv4 open", []any{rule("Deny", networksPeer("::/0"))}, false},
+		{"deny v4 halves in one peer", []any{rule("Deny", networksPeer("0.0.0.0/1", "128.0.0.0/1", "::/0"))}, true},
+		{"deny v4 halves across peers", []any{rule("Deny", networksPeer("0.0.0.0/1"), networksPeer("128.0.0.0/1"), networksPeer("::/0"))}, true},
+		{"deny one v4 half", []any{rule("Deny", networksPeer("0.0.0.0/1", "::/0"))}, false},
 		{"deny private range", []any{rule("Deny", networksPeer("10.0.0.0/8"))}, false},
-		{"deny with host bits set is read strictly", []any{rule("Deny", networksPeer("1.2.3.4/0"))}, false},
-		{"deny v4-mapped v6 is not all of v4", []any{rule("Deny", networksPeer("::ffff:0.0.0.0/96"))}, false},
-		{"deny empty namespaces selector", []any{rule("Deny", map[string]any{"namespaces": map[string]any{}})}, true},
-		{"deny pods in every namespace", []any{rule("Deny", map[string]any{"pods": map[string]any{
+		{"deny with host bits set is read strictly", []any{rule("Deny", networksPeer("1.2.3.4/0", "::/0"))}, false},
+		{"deny v4-mapped v6 is not all of v4", []any{rule("Deny", networksPeer("::ffff:0.0.0.0/96", "::/0"))}, false},
+		{"deny empty namespaces selector covers only the cluster's pods", []any{rule("Deny", map[string]any{"namespaces": map[string]any{}})}, false},
+		{"deny pods in every namespace covers only the cluster's pods", []any{rule("Deny", map[string]any{"pods": map[string]any{
 			"namespaceSelector": map[string]any{}, "podSelector": map[string]any{},
-		}})}, true},
+		}})}, false},
+		{"deny empty nodes selector covers only node addresses", []any{rule("Deny", map[string]any{"nodes": map[string]any{}})}, false},
+		{"deny every namespace, node and network", []any{rule("Deny",
+			map[string]any{"namespaces": map[string]any{}},
+			map[string]any{"nodes": map[string]any{}},
+			networksPeer("0.0.0.0/0", "::/0"),
+		)}, true},
+		{"allow every namespace before a catch-all deny", []any{
+			rule("Allow", map[string]any{"namespaces": map[string]any{}}),
+			rule("Deny"),
+		}, false},
 		{"deny labelled pods in every namespace", []any{rule("Deny", map[string]any{"pods": map[string]any{
 			"namespaceSelector": map[string]any{}, "podSelector": map[string]any{"matchLabels": map[string]any{"app": "db"}},
 		}})}, false},
