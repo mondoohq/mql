@@ -1958,8 +1958,26 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.organization.usageEntry.cacheReadInputTokens": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationUsageEntry).GetCacheReadInputTokens()).ToDataRes(types.Int)
 	},
+	"claude.organization.usageEntry.cacheCreation5mInputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationUsageEntry).GetCacheCreation5mInputTokens()).ToDataRes(types.Int)
+	},
+	"claude.organization.usageEntry.cacheCreation1hInputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationUsageEntry).GetCacheCreation1hInputTokens()).ToDataRes(types.Int)
+	},
 	"claude.organization.usageEntry.outputTokens": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationUsageEntry).GetOutputTokens()).ToDataRes(types.Int)
+	},
+	"claude.organization.usageEntry.webSearchRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationUsageEntry).GetWebSearchRequests()).ToDataRes(types.Int)
+	},
+	"claude.organization.usageEntry.contextWindow": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationUsageEntry).GetContextWindow()).ToDataRes(types.String)
+	},
+	"claude.organization.usageEntry.inferenceGeo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationUsageEntry).GetInferenceGeo()).ToDataRes(types.String)
+	},
+	"claude.organization.usageEntry.speed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationUsageEntry).GetSpeed()).ToDataRes(types.String)
 	},
 	"claude.organization.costEntry.startingAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationCostEntry).GetStartingAt()).ToDataRes(types.Time)
@@ -1984,6 +2002,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.organization.costEntry.workspace": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationCostEntry).GetWorkspace()).ToDataRes(types.Resource("claude.organization.workspace"))
+	},
+	"claude.organization.costEntry.tokenType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationCostEntry).GetTokenType()).ToDataRes(types.String)
+	},
+	"claude.organization.costEntry.serviceTier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationCostEntry).GetServiceTier()).ToDataRes(types.String)
+	},
+	"claude.organization.costEntry.contextWindow": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationCostEntry).GetContextWindow()).ToDataRes(types.String)
+	},
+	"claude.organization.costEntry.speed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationCostEntry).GetSpeed()).ToDataRes(types.String)
 	},
 	"claude.organization.serviceAccount.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationServiceAccount).GetId()).ToDataRes(types.String)
@@ -4882,8 +4912,32 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganizationUsageEntry).CacheReadInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
+	"claude.organization.usageEntry.cacheCreation5mInputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationUsageEntry).CacheCreation5mInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.usageEntry.cacheCreation1hInputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationUsageEntry).CacheCreation1hInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"claude.organization.usageEntry.outputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationUsageEntry).OutputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.usageEntry.webSearchRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationUsageEntry).WebSearchRequests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.usageEntry.contextWindow": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationUsageEntry).ContextWindow, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.usageEntry.inferenceGeo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationUsageEntry).InferenceGeo, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.usageEntry.speed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationUsageEntry).Speed, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"claude.organization.costEntry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4920,6 +4974,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.organization.costEntry.workspace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationCostEntry).Workspace, ok = plugin.RawToTValue[*mqlClaudeOrganizationWorkspace](v.Value, v.Error)
+		return
+	},
+	"claude.organization.costEntry.tokenType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationCostEntry).TokenType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.costEntry.serviceTier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationCostEntry).ServiceTier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.costEntry.contextWindow": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationCostEntry).ContextWindow, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.costEntry.speed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationCostEntry).Speed, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"claude.organization.serviceAccount.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -11362,17 +11432,23 @@ type mqlClaudeOrganizationUsageEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlClaudeOrganizationUsageEntryInternal
-	StartingAt           plugin.TValue[*time.Time]
-	EndingAt             plugin.TValue[*time.Time]
-	Model                plugin.TValue[string]
-	Workspace            plugin.TValue[*mqlClaudeOrganizationWorkspace]
-	ServiceTier          plugin.TValue[string]
-	ApiKey               plugin.TValue[*mqlClaudeOrganizationApiKey]
-	User                 plugin.TValue[*mqlClaudeOrganizationMember]
-	ServiceAccount       plugin.TValue[*mqlClaudeOrganizationServiceAccount]
-	UncachedInputTokens  plugin.TValue[int64]
-	CacheReadInputTokens plugin.TValue[int64]
-	OutputTokens         plugin.TValue[int64]
+	StartingAt                 plugin.TValue[*time.Time]
+	EndingAt                   plugin.TValue[*time.Time]
+	Model                      plugin.TValue[string]
+	Workspace                  plugin.TValue[*mqlClaudeOrganizationWorkspace]
+	ServiceTier                plugin.TValue[string]
+	ApiKey                     plugin.TValue[*mqlClaudeOrganizationApiKey]
+	User                       plugin.TValue[*mqlClaudeOrganizationMember]
+	ServiceAccount             plugin.TValue[*mqlClaudeOrganizationServiceAccount]
+	UncachedInputTokens        plugin.TValue[int64]
+	CacheReadInputTokens       plugin.TValue[int64]
+	CacheCreation5mInputTokens plugin.TValue[int64]
+	CacheCreation1hInputTokens plugin.TValue[int64]
+	OutputTokens               plugin.TValue[int64]
+	WebSearchRequests          plugin.TValue[int64]
+	ContextWindow              plugin.TValue[string]
+	InferenceGeo               plugin.TValue[string]
+	Speed                      plugin.TValue[string]
 }
 
 // createClaudeOrganizationUsageEntry creates a new instance of this resource
@@ -11495,8 +11571,32 @@ func (c *mqlClaudeOrganizationUsageEntry) GetCacheReadInputTokens() *plugin.TVal
 	return &c.CacheReadInputTokens
 }
 
+func (c *mqlClaudeOrganizationUsageEntry) GetCacheCreation5mInputTokens() *plugin.TValue[int64] {
+	return &c.CacheCreation5mInputTokens
+}
+
+func (c *mqlClaudeOrganizationUsageEntry) GetCacheCreation1hInputTokens() *plugin.TValue[int64] {
+	return &c.CacheCreation1hInputTokens
+}
+
 func (c *mqlClaudeOrganizationUsageEntry) GetOutputTokens() *plugin.TValue[int64] {
 	return &c.OutputTokens
+}
+
+func (c *mqlClaudeOrganizationUsageEntry) GetWebSearchRequests() *plugin.TValue[int64] {
+	return &c.WebSearchRequests
+}
+
+func (c *mqlClaudeOrganizationUsageEntry) GetContextWindow() *plugin.TValue[string] {
+	return &c.ContextWindow
+}
+
+func (c *mqlClaudeOrganizationUsageEntry) GetInferenceGeo() *plugin.TValue[string] {
+	return &c.InferenceGeo
+}
+
+func (c *mqlClaudeOrganizationUsageEntry) GetSpeed() *plugin.TValue[string] {
+	return &c.Speed
 }
 
 // mqlClaudeOrganizationCostEntry for the claude.organization.costEntry resource
@@ -11504,14 +11604,18 @@ type mqlClaudeOrganizationCostEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlClaudeOrganizationCostEntryInternal
-	StartingAt  plugin.TValue[*time.Time]
-	EndingAt    plugin.TValue[*time.Time]
-	Amount      plugin.TValue[string]
-	Currency    plugin.TValue[string]
-	CostType    plugin.TValue[string]
-	Model       plugin.TValue[string]
-	Description plugin.TValue[string]
-	Workspace   plugin.TValue[*mqlClaudeOrganizationWorkspace]
+	StartingAt    plugin.TValue[*time.Time]
+	EndingAt      plugin.TValue[*time.Time]
+	Amount        plugin.TValue[string]
+	Currency      plugin.TValue[string]
+	CostType      plugin.TValue[string]
+	Model         plugin.TValue[string]
+	Description   plugin.TValue[string]
+	Workspace     plugin.TValue[*mqlClaudeOrganizationWorkspace]
+	TokenType     plugin.TValue[string]
+	ServiceTier   plugin.TValue[string]
+	ContextWindow plugin.TValue[string]
+	Speed         plugin.TValue[string]
 }
 
 // createClaudeOrganizationCostEntry creates a new instance of this resource
@@ -11588,6 +11692,22 @@ func (c *mqlClaudeOrganizationCostEntry) GetWorkspace() *plugin.TValue[*mqlClaud
 
 		return c.workspace()
 	})
+}
+
+func (c *mqlClaudeOrganizationCostEntry) GetTokenType() *plugin.TValue[string] {
+	return &c.TokenType
+}
+
+func (c *mqlClaudeOrganizationCostEntry) GetServiceTier() *plugin.TValue[string] {
+	return &c.ServiceTier
+}
+
+func (c *mqlClaudeOrganizationCostEntry) GetContextWindow() *plugin.TValue[string] {
+	return &c.ContextWindow
+}
+
+func (c *mqlClaudeOrganizationCostEntry) GetSpeed() *plugin.TValue[string] {
+	return &c.Speed
 }
 
 // mqlClaudeOrganizationServiceAccount for the claude.organization.serviceAccount resource
