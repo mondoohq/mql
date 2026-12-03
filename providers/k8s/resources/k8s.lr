@@ -5159,11 +5159,22 @@ private k8s.managedField @defaults("manager operation") {
 // fields error. Construct it with the action under test, for example
 // k8s.accessReview(subject: "system:serviceaccount:prod:web", verb: "create",
 // resource: "pods") or k8s.accessReview(subject: "alice", verb: "get",
-// resource: "secrets", namespace: "prod").
+// resource: "secrets", namespace: "prod"). The review carries the groups the
+// API server assigns the subject, so grants through system:authenticated or
+// the system:serviceaccounts groups count. A custom group needs
+// subjectKind: "Group", for example k8s.accessReview(subject: "oidc:admins",
+// subjectKind: "Group", verb: "delete", resource: "nodes").
 private k8s.accessReview @defaults("subject verb resource allowed") {
-  init(subject string, verb string, resource string, group string, namespace string, name string)
+  init(subject string, verb string, resource string, group string, namespace string, name string, subjectKind string)
   // Subject under test (e.g. "system:serviceaccount:prod:web", a user, or a group)
   subject string
+  // Kind of the subject: User, Group, or ServiceAccount
+  //
+  // Empty infers the kind from the subject: system:serviceaccount:<namespace>:<name>
+  // is a service account, a built-in group such as system:masters or
+  // system:serviceaccounts:<namespace> is a group, and any other value is a
+  // user. A ServiceAccount subject may also be written as <namespace>:<name>.
+  subjectKind string
   // Kubernetes API verb (get, list, create, delete, *, ...)
   verb string
   // Resource type (secrets, pods, *, ...)
