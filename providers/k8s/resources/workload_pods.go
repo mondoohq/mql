@@ -33,7 +33,7 @@ func workloadPods(runtime *plugin.Runtime, selector *metav1.LabelSelector, names
 		}
 		pod, err := p.getPod()
 		if err != nil {
-			continue
+			return nil, err
 		}
 		if podOwnedBy(pod.GetOwnerReferences(), owners) {
 			out = append(out, p)
@@ -87,7 +87,10 @@ func deploymentOwners(runtime *plugin.Runtime, d *appsv1.Deployment) (map[types.
 			continue
 		}
 		rs, err := r.getReplicaSet()
-		if err != nil || rs.Namespace != d.Namespace {
+		if err != nil {
+			return nil, err
+		}
+		if rs.Namespace != d.Namespace {
 			continue
 		}
 		if ref := metav1.GetControllerOfNoCopy(rs); ref != nil && ref.UID == d.UID {

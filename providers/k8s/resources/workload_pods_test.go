@@ -13,6 +13,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/k8s/connection/manifest"
 	"go.mondoo.com/mql/utils/syncx"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 )
@@ -72,6 +73,52 @@ func TestWorkloadPods(t *testing.T) {
 
 	t.Run("manifest without UIDs falls back to the selector", func(t *testing.T) {
 		assert.Equal(t, []string{"legacy-pod"}, podsOf(t, "k8s.deployment", "legacy"))
+	})
+}
+
+// Synthetic: a pod or ReplicaSet whose object cannot be read must fail the
+// accessor, not drop the pod from the workload.
+func TestWorkloadPodsUndecodableObjects(t *testing.T) {
+	deploymentPods := func(t *testing.T, runtime *plugin.Runtime) *plugin.TValue[[]any] {
+		t.Helper()
+		obj, err := NewResource(runtime, "k8s.deployment", map[string]*llx.RawData{
+			"name":      llx.StringData("web"),
+			"namespace": llx.StringData("prod"),
+		})
+		require.NoError(t, err)
+		return obj.(*mqlK8sDeployment).GetPods()
+	}
+	k8sRoot := func(t *testing.T, runtime *plugin.Runtime) *mqlK8s {
+		t.Helper()
+		o, err := CreateResource(runtime, "k8s", map[string]*llx.RawData{})
+		require.NoError(t, err)
+		return o.(*mqlK8s)
+	}
+
+	t.Run("pod", func(t *testing.T) {
+		runtime := loadWorkloadPodsRuntime(t)
+		pods := k8sRoot(t, runtime).GetPods()
+		require.NoError(t, pods.Error)
+		for _, item := range pods.Data {
+			if p := item.(*mqlK8sPod); p.Name.Data == "web-7b679cb5d9-qlc6r" {
+				// Resolve the labels first so the selector still matches.
+				require.NoError(t, p.GetLabels().Error)
+				p.obj = &corev1.ConfigMap{}
+			}
+		}
+		assert.Error(t, deploymentPods(t, runtime).Error)
+	})
+
+	t.Run("replicaset", func(t *testing.T) {
+		runtime := loadWorkloadPodsRuntime(t)
+		rss := k8sRoot(t, runtime).GetReplicasets()
+		require.NoError(t, rss.Error)
+		for _, item := range rss.Data {
+			if r := item.(*mqlK8sReplicaset); r.Name.Data == "web-7b679cb5d9" {
+				r.obj = &corev1.ConfigMap{}
+			}
+		}
+		assert.Error(t, deploymentPods(t, runtime).Error)
 	})
 }
 
