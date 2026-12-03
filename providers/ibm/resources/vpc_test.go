@@ -249,6 +249,53 @@ func TestPortBound(t *testing.T) {
 	assert.Equal(t, int64(-1), portBound(&failed))
 }
 
+func TestLoadBalancerListenerArgs(t *testing.T) {
+	// Synthetic: an HTTPS listener with mutual TLS, an HTTP listener that
+	// redirects to it, and a network listener on a port range, shaped after
+	// the VPC API reference; no load balancer was available to measure.
+	coll := unmarshal[vpcv1.LoadBalancerListenerCollection](t, `{"listeners": [
+		{"id": "l-https", "protocol": "https", "port": 443, "port_min": 443, "port_max": 443,
+		 "accept_proxy_protocol": false, "provisioning_status": "active", "created_at": "2026-10-01T08:00:00Z",
+		 "href": "https://us-south.iaas.cloud.ibm.com/v1/load_balancers/lb-1/listeners/l-https",
+		 "certificate_instance": {"crn": "crn:v1:bluemix:public:secrets-manager:us-south:a/acc:sm-guid:secret:cert-1"},
+		 "client_authentication": {"certificate_authority": {"crn": "crn:v1:bluemix:public:secrets-manager:us-south:a/acc:sm-guid:secret:ca-1"}}},
+		{"id": "l-http", "protocol": "http", "port": 80, "port_min": 80, "port_max": 80,
+		 "accept_proxy_protocol": true, "provisioning_status": "active", "created_at": "2026-10-01T08:00:00Z",
+		 "href": "https://us-south.iaas.cloud.ibm.com/v1/load_balancers/lb-1/listeners/l-http",
+		 "https_redirect": {"http_status_code": 301, "listener": {"id": "l-https", "href": "https://us-south.iaas.cloud.ibm.com/v1/load_balancers/lb-1/listeners/l-https"}}},
+		{"id": "l-range", "protocol": "tcp", "port": 1000, "port_min": 1000, "port_max": 2000,
+		 "accept_proxy_protocol": false, "provisioning_status": "active", "created_at": "2026-10-01T08:00:00Z",
+		 "href": "https://us-south.iaas.cloud.ibm.com/v1/load_balancers/lb-1/listeners/l-range"}
+	]}`, vpcv1.UnmarshalLoadBalancerListenerCollection)
+	require.Len(t, coll.Listeners, 3)
+
+	https := loadBalancerListenerArgs("crn:lb-1", coll.Listeners[0])
+	assert.Equal(t, "ibm.vpc.loadBalancer.listener/crn:lb-1/l-https", https["__id"].Value)
+	assert.Equal(t, "https", https["protocol"].Value)
+	assert.Equal(t, int64(443), https["port"].Value)
+	assert.Equal(t, true, https["clientAuthentication"].Value)
+	assert.Equal(t, false, https["httpsRedirect"].Value)
+	assert.Equal(t, int64(0), https["httpsRedirectStatusCode"].Value)
+	assert.Equal(t, false, https["acceptProxyProtocol"].Value)
+	assert.NotNil(t, https["createdAt"].Value)
+	cert, ca := listenerCertificateCRNs(coll.Listeners[0])
+	assert.Equal(t, "crn:v1:bluemix:public:secrets-manager:us-south:a/acc:sm-guid:secret:cert-1", cert)
+	assert.Equal(t, "crn:v1:bluemix:public:secrets-manager:us-south:a/acc:sm-guid:secret:ca-1", ca)
+
+	http := loadBalancerListenerArgs("crn:lb-1", coll.Listeners[1])
+	assert.Equal(t, true, http["httpsRedirect"].Value)
+	assert.Equal(t, int64(301), http["httpsRedirectStatusCode"].Value)
+	assert.Equal(t, false, http["clientAuthentication"].Value)
+	assert.Equal(t, true, http["acceptProxyProtocol"].Value)
+	cert, ca = listenerCertificateCRNs(coll.Listeners[1])
+	assert.Equal(t, "", cert)
+	assert.Equal(t, "", ca)
+
+	rng := loadBalancerListenerArgs("crn:lb-1", coll.Listeners[2])
+	assert.Equal(t, int64(1000), rng["portMin"].Value)
+	assert.Equal(t, int64(2000), rng["portMax"].Value)
+}
+
 func TestSharesID(t *testing.T) {
 	assert.True(t, sharesID([]string{"a", "b"}, []string{"c", "b"}))
 	assert.False(t, sharesID([]string{"a"}, []string{"b"}))
