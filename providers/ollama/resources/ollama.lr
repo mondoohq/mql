@@ -255,10 +255,10 @@ ollama.model @defaults("name family parameterSize") {
   templateSource() string
   // Values the think request option accepts for the model
   //
-  // Each value as a request spells it: true and false switch reasoning on and
-  // off, and levels such as low, medium, and high set its effort. A list
-  // holding only false means reasoning cannot be turned on. Null when the
-  // server reports no reasoning control for the model.
+  // Each value is spelled as a request would send it: true and false switch
+  // reasoning on and off, and levels such as low, medium, and high set its
+  // effort. A list holding only false means reasoning cannot be turned on.
+  // Null when the server reports no reasoning control for the model.
   thinkingValues() []string
   // Think value the server applies when a request sets none
   //
@@ -274,8 +274,8 @@ ollama.model @defaults("name family parameterSize") {
   // Manifests published under the model's tag
   //
   // A tag can carry one manifest per runner and weight format. Exactly one of
-  // them is selected on this instance. Empty on instances that do not report
-  // them.
+  // them is selected on this instance. Null when the server lists none, as it
+  // does for a tag with a single manifest.
   manifests() []ollama.model.manifest
 }
 

@@ -776,6 +776,12 @@ func (r *mqlOllamaModel) manifests() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The server leaves the list out for a tag with a single manifest, and an
+	// older server never sends it, so an absent list says nothing.
+	if len(show.Manifests) == 0 {
+		r.Manifests.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	res := make([]any, 0, len(show.Manifests))
 	for i, m := range show.Manifests {
 		mf, err := CreateResource(r.MqlRuntime, "ollama.model.manifest", modelManifestArgs(r.Name.Data, i, m))

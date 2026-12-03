@@ -696,7 +696,10 @@ func TestModelShowDescriptors(t *testing.T) {
 
 			mfs, err := model.manifests()
 			require.NoError(t, err)
-			require.NotNil(t, mfs, "a model without manifests has an empty list, not null")
+			if len(tt.wantManifests) == 0 {
+				assert.Nil(t, mfs)
+				assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, model.Manifests.State, "an absent manifest list is null, not empty")
+			}
 			require.Len(t, mfs, len(tt.wantManifests))
 			for i, want := range tt.wantManifests {
 				got := mfs[i].(*mqlOllamaModelManifest)
