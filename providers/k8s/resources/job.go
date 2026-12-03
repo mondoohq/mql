@@ -361,3 +361,41 @@ func (k *mqlK8sJob) ownerReferences() ([]any, error) {
 func (k *mqlK8sJob) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
 }
+
+// cronJobOwner is the controller kind that creates Jobs on a schedule.
+var cronJobOwner = ownerKind{group: "batch", kind: "CronJob"}
+
+func jobObject(item any) metav1.Object {
+	r, ok := item.(*mqlK8sJob)
+	if !ok {
+		return nil
+	}
+	j, err := r.getJob()
+	if err != nil {
+		return nil
+	}
+	return j
+}
+
+// cronJob returns the CronJob that controls the Job, or null when none does or
+// it is gone.
+func (k *mqlK8sJob) cronJob() (*mqlK8sCronjob, error) {
+	j, err := k.getJob()
+	if err != nil {
+		return nil, err
+	}
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	owner, err := controllingObject(root, "cronjobs by name", func() *plugin.TValue[[]any] { return root.GetCronjobs() },
+		cronJobObject, cronJobOwner, j)
+	if err != nil {
+		return nil, err
+	}
+	if owner == nil {
+		k.CronJob.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return owner.(*mqlK8sCronjob), nil
+}
