@@ -121,7 +121,7 @@ func TestRedactCopilotMcpConfig(t *testing.T) {
 			},
 			"remote": map[string]any{
 				"type": "http",
-				"url":  "https://user:pw@mcp.example.com/mcp?api_key=abc&region=eu&token=$COPILOT_MCP_T",
+				"url":  "https://user:pw@mcp.example.com/mcp?region=eu&api_key=abc&zip_code=12345&token=$COPILOT_MCP_T&code=xyz",
 				"headers": map[string]any{
 					"Authorization": "Bearer $COPILOT_MCP_REMOTE_TOKEN",
 					"X-Api-Key":     "literal-key",
@@ -153,7 +153,7 @@ func TestRedactCopilotMcpConfig(t *testing.T) {
 	}, sentry["env"])
 
 	remote := got["remote"].(map[string]any)
-	assert.Equal(t, "https://<redacted>@mcp.example.com/mcp?api_key=<redacted>&region=eu&token=%24COPILOT_MCP_T", remote["url"])
+	assert.Equal(t, "https://<redacted>@mcp.example.com/mcp?region=eu&api_key=<redacted>&zip_code=12345&token=$COPILOT_MCP_T&code=<redacted>", remote["url"])
 	assert.Equal(t, map[string]any{
 		"Authorization": "Bearer $COPILOT_MCP_REMOTE_TOKEN",
 		"X-Api-Key":     redactedMcpValue,

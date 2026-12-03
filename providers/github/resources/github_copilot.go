@@ -366,8 +366,25 @@ var mcpSecretMapKeys = map[string]bool{
 	"headers": true,
 }
 
-// mcpSecretQueryWords mark a URL query parameter whose value is a credential.
-var mcpSecretQueryWords = []string{"token", "key", "secret", "password", "auth", "sig", "code"}
+// mcpSecretQueryWords mark a URL query parameter whose value is a credential
+// when they appear anywhere in its name.
+var mcpSecretQueryWords = []string{"token", "key", "secret", "password", "auth", "sig"}
+
+// isMcpSecretQueryKey reports whether a URL query parameter carries a
+// credential. "code" counts only as the whole name (an OAuth authorization
+// code), since zip_code or country_code are not secrets.
+func isMcpSecretQueryKey(name string) bool {
+	lower := strings.ToLower(name)
+	if lower == "code" {
+		return true
+	}
+	for _, w := range mcpSecretQueryWords {
+		if strings.Contains(lower, w) {
+			return true
+		}
+	}
+	return false
+}
 
 // redactCopilotMcpConfig returns a copy of the coding agent's MCP
 // configuration with the values of every env and headers map replaced by
@@ -425,29 +442,27 @@ func redactMcpURL(raw string) string {
 		changed = true
 	}
 	if u.RawQuery != "" {
-		q := u.Query()
+		// Rebuild the query pair by pair, so parameters that are kept retain
+		// their original encoding.
+		pairs := strings.Split(u.RawQuery, "&")
 		queryChanged := false
-		for k, vals := range q {
-			lower := strings.ToLower(k)
-			isSecret := false
-			for _, w := range mcpSecretQueryWords {
-				if strings.Contains(lower, w) {
-					isSecret = true
-					break
-				}
-			}
-			if !isSecret {
+		for i, pair := range pairs {
+			rawKey, rawVal, ok := strings.Cut(pair, "=")
+			if !ok || rawVal == "" {
 				continue
 			}
-			for i, val := range vals {
-				if !copilotSecretRefPattern.MatchString(val) {
-					vals[i] = mcpURLPlaceholder
-					queryChanged = true
-				}
+			key, err := url.QueryUnescape(rawKey)
+			if err != nil || !isMcpSecretQueryKey(key) {
+				continue
 			}
+			if val, err := url.QueryUnescape(rawVal); err == nil && copilotSecretRefPattern.MatchString(val) {
+				continue
+			}
+			pairs[i] = rawKey + "=" + mcpURLPlaceholder
+			queryChanged = true
 		}
 		if queryChanged {
-			u.RawQuery = q.Encode()
+			u.RawQuery = strings.Join(pairs, "&")
 			changed = true
 		}
 	}
