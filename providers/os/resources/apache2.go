@@ -1493,35 +1493,9 @@ func (v *mqlApache2ConfVirtualHost) certificate() ([]any, error) {
 // holds no certificate yields an empty slice. A file that exists but cannot be
 // read is an error once structured errors are on, see certificateReadError.
 func readCertificatesFromPath(runtime *plugin.Runtime, path string) ([]any, error) {
-	f, err := CreateResource(runtime, "file", map[string]*llx.RawData{
-		"path": llx.StringData(path),
-	})
+	content, err := readCertificateFile(runtime, path)
 	if err != nil {
-		return []any{}, nil
+		return nil, err
 	}
-	mqlF := f.(*mqlFile)
-	content := mqlF.GetContent()
-	if content.Error != nil {
-		if err := certificateReadError(content.Error); err != nil {
-			return nil, err
-		}
-		return []any{}, nil
-	}
-	if content.Data == "" {
-		return []any{}, nil
-	}
-	c, err := runtime.CreateSharedResource("certificates", map[string]*llx.RawData{
-		"pem": llx.StringData(content.Data),
-	})
-	if err != nil {
-		return []any{}, nil
-	}
-	list, err := runtime.GetSharedData("certificates", c.MqlID(), "list")
-	if err != nil || list == nil {
-		return []any{}, nil
-	}
-	if v, ok := list.Value.([]any); ok {
-		return v, nil
-	}
-	return []any{}, nil
+	return certificatesFromPEM(runtime, content), nil
 }

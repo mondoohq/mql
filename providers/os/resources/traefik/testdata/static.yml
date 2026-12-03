@@ -1,0 +1,28 @@
+entryPoints:
+  web:
+    address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
+  websecure:
+    address: ":443"
+    http:
+      tls: {}
+  internal:
+    address: "127.0.0.1:8081"
+  syslog:
+    address: ":5514/udp"
+api:
+  insecure: true
+providers:
+  file:
+    directory: /opt/traefik/dynamic
+certificatesResolvers:
+  le:
+    acme:
+      email: admin@example.com
+      storage: /opt/traefik/acme.json
+      httpChallenge:
+        entryPoint: web

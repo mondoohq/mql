@@ -14,6 +14,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/connection/tar"
 	"go.mondoo.com/mql/providers/os/resources/serverlaunch"
 	"go.mondoo.com/mql/utils/syncx"
@@ -258,4 +259,22 @@ func TestFindServerLaunchesAix(t *testing.T) {
 	assert.Equal(t, serverLaunchProcess, got[0].Source)
 	assert.Equal(t, 23658780, got[0].Pid)
 	assert.Equal(t, []string{"/opt/freeware/sbin/httpd", "-k", "start"}, got[0].Argv)
+}
+
+// Measured: `pgrep -lx 'nginx|httpd|apache2|haproxy'` on debian:13 with
+// haproxy 3.0.11 running, procps-ng 4.0.4, 2026-12-03. Synthetic: two names,
+// a blank line and a line without a pid.
+func TestParsePgrepNames(t *testing.T) {
+	assert.Equal(t, map[string]bool{"haproxy": true}, parsePgrepNames("19 haproxy\n"))
+	assert.Equal(t, map[string]bool{"nginx": true, "haproxy": true}, parsePgrepNames("7 nginx\n8 nginx\n\n19 haproxy\nnot a match\n"))
+	assert.Empty(t, parsePgrepNames(""))
+}
+
+// Synthetic: pgrep exits 1 when nothing runs, which is an answer: an empty
+// set, not nil. Asking about no name runs nothing.
+func TestPgrepNames(t *testing.T) {
+	runtime, _ := mockRuntime(t, debianPlatform, nil, map[string]string{"pgrep -lx 'haproxy'": "19 haproxy\n"})
+	assert.Equal(t, map[string]bool{"haproxy": true}, pgrepNames(runtime, runtime.Connection.(shared.Connection), []string{"haproxy"}))
+	assert.Equal(t, map[string]bool{}, pgrepNames(runtime, runtime.Connection.(shared.Connection), []string{"nginx"}))
+	assert.Nil(t, pgrepNames(runtime, runtime.Connection.(shared.Connection), nil))
 }

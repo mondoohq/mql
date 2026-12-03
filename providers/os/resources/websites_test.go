@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -194,14 +195,15 @@ func TestWebsitesRockyHttpd(t *testing.T) {
 }
 
 // Synthetic: a Linux host with no web server; no target showed this. The
-// list is empty, and finding that out runs no command: nginx.conf and
-// apache2.conf would each ask a binary on the PATH where its configuration
+// list is empty, and finding that out runs one command, a single pgrep for
+// the processes of every web server: nginx.conf, apache2.conf and
+// haproxy.config would each ask a binary on the PATH where its configuration
 // is. Fails if a source is read without checking that its web server is
-// installed.
-func TestWebsitesWithoutWebServerRunsNoCommand(t *testing.T) {
+// installed, or if the running-process check costs a command per web server.
+func TestWebsitesWithoutWebServerRunsOnlyPgrep(t *testing.T) {
 	runtime, conn := websitesRuntime(t, "", debianPlatform)
 	assert.Empty(t, listWebsites(t, runtime))
-	assert.Empty(t, conn.commands)
+	assert.Equal(t, []string{"pgrep -lx 'nginx|httpd|apache2|haproxy|traefik'"}, conn.commands)
 }
 
 // Synthetic: names in the forms nginx's server_name accepts; no target
@@ -562,4 +564,45 @@ func TestWebsiteCertificates(t *testing.T) {
 
 	assert.Equal(t, []any{fakeCertificate("leaf")}, leafCertificates([]any{fakeCertificate("leaf"), fakeCertificate("intermediate")}))
 	assert.Nil(t, leafCertificates(nil))
+}
+
+// Synthetic: no target showed these. A certificate naming the site wins over
+// a wildcard covering it, a wildcard covers one label only, an excluded name
+// falls to the next choice, and a site no certificate names, an unnamed site,
+// or a regular expression gets the default. Measured: on the haproxy host of
+// TestWebsitesHaproxyOutsideDefaultPaths, api2.example.com got the
+// certificate whose SAN lists it, *.apps.example.com the wildcard one, and
+// every other name the first certificate on the bind line.
+func TestSiteCertificatesFor(t *testing.T) {
+	certs := []siteCertificate{
+		{names: []string{"default.example.net"}, leaf: []any{fakeCertificate("default")}},
+		{names: []string{"api.example.com", "api2.example.com"}, leaf: []any{fakeCertificate("api")}},
+		{names: []string{"*.example.com"}, excluded: []string{"secret.example.com"}, leaf: []any{fakeCertificate("wild")}},
+		{names: []string{"*.example.com"}, leaf: []any{fakeCertificate("wild2")}},
+		{names: []string{"api.example.com"}, leaf: []any{fakeCertificate("api-ecdsa")}},
+	}
+	assert.Equal(t, []any{fakeCertificate("api"), fakeCertificate("api-ecdsa")}, siteCertificatesFor("api.example.com", certs, 0))
+	assert.Equal(t, []any{fakeCertificate("api")}, siteCertificatesFor("api2.example.com", certs, 0))
+	assert.Equal(t, []any{fakeCertificate("wild"), fakeCertificate("wild2")}, siteCertificatesFor("shop.example.com", certs, 0))
+	assert.Equal(t, []any{fakeCertificate("wild2")}, siteCertificatesFor("secret.example.com", certs, 0))
+	assert.Equal(t, []any{fakeCertificate("default")}, siteCertificatesFor("a.b.example.com", certs, 0))
+	assert.Equal(t, []any{fakeCertificate("wild")}, siteCertificatesFor("", certs, 2))
+	assert.Equal(t, []any{fakeCertificate("default")}, siteCertificatesFor("~^api", certs, 0))
+	assert.Equal(t, []any{}, siteCertificatesFor("other.example.org", certs, -1))
+	assert.Equal(t, []any{}, siteCertificatesFor("", nil, 0))
+}
+
+// Measured: the certificate of api.pem on the haproxy host of
+// TestWebsitesHaproxyOutsideDefaultPaths, generated with openssl 3.5 on
+// debian:13, 2026-12-03 (certificate only, no key), in
+// testdata/websites_haproxy_api.pem. Synthetic: the bundle
+// holds another block first, and a bundle without a certificate.
+func TestCertificateServerNames(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("testdata", "websites_haproxy_api.pem"))
+	require.NoError(t, err)
+	apiCert := string(data)
+	assert.Equal(t, []string{"api.example.com", "api2.example.com"}, certificateServerNames([]byte(apiCert)))
+	assert.Equal(t, []string{"api.example.com", "api2.example.com"}, certificateServerNames([]byte("-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n-----END EC PARAMETERS-----\n"+apiCert)))
+	assert.Nil(t, certificateServerNames([]byte("-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n-----END EC PARAMETERS-----\n")))
+	assert.Nil(t, certificateServerNames(nil))
 }
