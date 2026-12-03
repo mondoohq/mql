@@ -816,10 +816,13 @@ func (r *mqlClaudeOrganization) costReport() ([]any, error) {
 }
 
 // costEntryID keys a cost report row. The report is grouped by workspace and
-// description, so those two identify a row within a bucket: one model and cost
-// type yields several rows (one per token type, service tier, context window).
+// description; one model and cost type yields several rows (one per token
+// type, service tier, context window and speed), so those are part of the id
+// too, in case two rows share a description. A null dimension reads as the
+// empty string, which no real value equals.
 func costEntryID(startingAt string, result connection.AdminCostResult) string {
-	return "cost/" + startingAt + "/" + result.WorkspaceID + "/" + result.Description
+	return "cost/" + startingAt + "/" + result.WorkspaceID + "/" + result.Description +
+		"/" + result.TokenType + "/" + result.ServiceTier + "/" + result.ContextWindow + "/" + result.Speed
 }
 
 // claude.organization.activity

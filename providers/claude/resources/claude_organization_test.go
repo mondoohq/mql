@@ -441,6 +441,21 @@ func TestCostEntryID(t *testing.T) {
 	defaultWs := input
 	defaultWs.WorkspaceID = ""
 	assert.NotEqual(t, costEntryID("2025-08-01T00:00:00Z", input), costEntryID("2025-08-01T00:00:00Z", defaultWs))
+
+	// Synthetic: rows sharing a description that differ only in token type,
+	// service tier, context window or speed are separate rows.
+	priced := input
+	priced.TokenType, priced.ServiceTier, priced.ContextWindow, priced.Speed = "uncached_input_tokens", "standard", "0-200k", "standard"
+	for name, change := range map[string]func(*connection.AdminCostResult){
+		"tokenType":     func(r *connection.AdminCostResult) { r.TokenType = "cache_read_input_tokens" },
+		"serviceTier":   func(r *connection.AdminCostResult) { r.ServiceTier = "batch" },
+		"contextWindow": func(r *connection.AdminCostResult) { r.ContextWindow = "200k-1M" },
+		"speed":         func(r *connection.AdminCostResult) { r.Speed = "fast" },
+	} {
+		other := priced
+		change(&other)
+		assert.NotEqual(t, costEntryID("2025-08-01T00:00:00Z", priced), costEntryID("2025-08-01T00:00:00Z", other), name)
+	}
 }
 
 func TestUsageEntryID(t *testing.T) {
