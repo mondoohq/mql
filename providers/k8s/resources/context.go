@@ -98,6 +98,16 @@ func (x *mqlK8sAdmissionMutatingwebhookconfiguration) context() (*mqlK8sContext,
 	return nil, nil
 }
 
+func (x *mqlK8sAdmissionMutatingadmissionpolicy) context() (*mqlK8sContext, error) {
+	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func (x *mqlK8sAdmissionMutatingadmissionpolicybinding) context() (*mqlK8sContext, error) {
+	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 func (x *mqlK8sAdmissionValidatingadmissionpolicy) context() (*mqlK8sContext, error) {
 	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil

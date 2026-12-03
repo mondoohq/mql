@@ -85,6 +85,8 @@ const (
 	ResourceK8sAdmissionMutatingwebhookconfiguration     string = "k8s.admission.mutatingwebhookconfiguration"
 	ResourceK8sAdmissionValidatingadmissionpolicy        string = "k8s.admission.validatingadmissionpolicy"
 	ResourceK8sAdmissionValidatingadmissionpolicybinding string = "k8s.admission.validatingadmissionpolicybinding"
+	ResourceK8sAdmissionMutatingadmissionpolicy          string = "k8s.admission.mutatingadmissionpolicy"
+	ResourceK8sAdmissionMutatingadmissionpolicybinding   string = "k8s.admission.mutatingadmissionpolicybinding"
 	ResourceK8sPoddisruptionbudget                       string = "k8s.poddisruptionbudget"
 	ResourceK8sLease                                     string = "k8s.lease"
 	ResourceK8sCertificatesigningrequest                 string = "k8s.certificatesigningrequest"
@@ -380,6 +382,14 @@ func init() {
 			Init:   initK8sAdmissionValidatingadmissionpolicybinding,
 			Create: createK8sAdmissionValidatingadmissionpolicybinding,
 		},
+		"k8s.admission.mutatingadmissionpolicy": {
+			Init:   initK8sAdmissionMutatingadmissionpolicy,
+			Create: createK8sAdmissionMutatingadmissionpolicy,
+		},
+		"k8s.admission.mutatingadmissionpolicybinding": {
+			Init:   initK8sAdmissionMutatingadmissionpolicybinding,
+			Create: createK8sAdmissionMutatingadmissionpolicybinding,
+		},
 		"k8s.poddisruptionbudget": {
 			Init:   initK8sPoddisruptionbudget,
 			Create: createK8sPoddisruptionbudget,
@@ -646,6 +656,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.validatingAdmissionPolicyBindings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetValidatingAdmissionPolicyBindings()).ToDataRes(types.Array(types.Resource("k8s.admission.validatingadmissionpolicybinding")))
+	},
+	"k8s.mutatingAdmissionPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8s).GetMutatingAdmissionPolicies()).ToDataRes(types.Array(types.Resource("k8s.admission.mutatingadmissionpolicy")))
+	},
+	"k8s.mutatingAdmissionPolicyBindings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8s).GetMutatingAdmissionPolicyBindings()).ToDataRes(types.Array(types.Resource("k8s.admission.mutatingadmissionpolicybinding")))
 	},
 	"k8s.podDisruptionBudgets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetPodDisruptionBudgets()).ToDataRes(types.Array(types.Resource("k8s.poddisruptionbudget")))
@@ -5555,6 +5571,114 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.admission.validatingadmissionpolicybinding.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sAdmissionValidatingadmissionpolicybinding).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
+	"k8s.admission.mutatingadmissionpolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetId()).ToDataRes(types.String)
+	},
+	"k8s.admission.mutatingadmissionpolicy.uid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetUid()).ToDataRes(types.String)
+	},
+	"k8s.admission.mutatingadmissionpolicy.resourceVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetResourceVersion()).ToDataRes(types.String)
+	},
+	"k8s.admission.mutatingadmissionpolicy.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.admission.mutatingadmissionpolicy.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.admission.mutatingadmissionpolicy.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
+	},
+	"k8s.admission.mutatingadmissionpolicy.managedFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
+	},
+	"k8s.admission.mutatingadmissionpolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetName()).ToDataRes(types.String)
+	},
+	"k8s.admission.mutatingadmissionpolicy.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetKind()).ToDataRes(types.String)
+	},
+	"k8s.admission.mutatingadmissionpolicy.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetCreated()).ToDataRes(types.Time)
+	},
+	"k8s.admission.mutatingadmissionpolicy.manifest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetManifest()).ToDataRes(types.Dict)
+	},
+	"k8s.admission.mutatingadmissionpolicy.failurePolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetFailurePolicy()).ToDataRes(types.String)
+	},
+	"k8s.admission.mutatingadmissionpolicy.reinvocationPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetReinvocationPolicy()).ToDataRes(types.String)
+	},
+	"k8s.admission.mutatingadmissionpolicy.mutations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetMutations()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.admission.mutatingadmissionpolicy.matchConditions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetMatchConditions()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.admission.mutatingadmissionpolicy.matchConstraints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetMatchConstraints()).ToDataRes(types.Dict)
+	},
+	"k8s.admission.mutatingadmissionpolicy.variables": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetVariables()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.admission.mutatingadmissionpolicy.paramKind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetParamKind()).ToDataRes(types.Dict)
+	},
+	"k8s.admission.mutatingadmissionpolicy.bindings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetBindings()).ToDataRes(types.Array(types.Resource("k8s.admission.mutatingadmissionpolicybinding")))
+	},
+	"k8s.admission.mutatingadmissionpolicy.context": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicy).GetContext()).ToDataRes(types.Resource("k8s.context"))
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).GetId()).ToDataRes(types.String)
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.uid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).GetUid()).ToDataRes(types.String)
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.resourceVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).GetResourceVersion()).ToDataRes(types.String)
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.managedFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).GetName()).ToDataRes(types.String)
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).GetKind()).ToDataRes(types.String)
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).GetCreated()).ToDataRes(types.Time)
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.manifest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).GetManifest()).ToDataRes(types.Dict)
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.policyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).GetPolicyName()).ToDataRes(types.String)
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.policy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).GetPolicy()).ToDataRes(types.Resource("k8s.admission.mutatingadmissionpolicy"))
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.paramRef": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).GetParamRef()).ToDataRes(types.Dict)
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.matchResources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).GetMatchResources()).ToDataRes(types.Dict)
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.context": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).GetContext()).ToDataRes(types.Resource("k8s.context"))
+	},
 	"k8s.poddisruptionbudget.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPoddisruptionbudget).GetId()).ToDataRes(types.String)
 	},
@@ -6460,6 +6584,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.validatingAdmissionPolicyBindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8s).ValidatingAdmissionPolicyBindings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.mutatingAdmissionPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8s).MutatingAdmissionPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.mutatingAdmissionPolicyBindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8s).MutatingAdmissionPolicyBindings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.podDisruptionBudgets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13278,6 +13410,158 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sAdmissionValidatingadmissionpolicybinding).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
 		return
 	},
+	"k8s.admission.mutatingadmissionpolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.uid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).Uid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.resourceVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).ResourceVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.ownerReferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).ManagedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.manifest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).Manifest, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.failurePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).FailurePolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.reinvocationPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).ReinvocationPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.mutations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).Mutations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.matchConditions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).MatchConditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.matchConstraints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).MatchConstraints, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.variables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).Variables, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.paramKind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).ParamKind, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.bindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).Bindings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicy.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicy).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.uid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).Uid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.resourceVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).ResourceVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.ownerReferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).ManagedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.manifest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).Manifest, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.policyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).PolicyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.policy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).Policy, ok = plugin.RawToTValue[*mqlK8sAdmissionMutatingadmissionpolicy](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.paramRef": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).ParamRef, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.matchResources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).MatchResources, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingadmissionpolicybinding.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingadmissionpolicybinding).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
+		return
+	},
 	"k8s.poddisruptionbudget.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sPoddisruptionbudget).__id, ok = v.Value.(string)
 		return
@@ -14339,6 +14623,8 @@ type mqlK8s struct {
 	MutatingWebhookConfigurations     plugin.TValue[[]any]
 	ValidatingAdmissionPolicies       plugin.TValue[[]any]
 	ValidatingAdmissionPolicyBindings plugin.TValue[[]any]
+	MutatingAdmissionPolicies         plugin.TValue[[]any]
+	MutatingAdmissionPolicyBindings   plugin.TValue[[]any]
 	PodDisruptionBudgets              plugin.TValue[[]any]
 	Leases                            plugin.TValue[[]any]
 	CertificateSigningRequests        plugin.TValue[[]any]
@@ -15138,6 +15424,38 @@ func (c *mqlK8s) GetValidatingAdmissionPolicyBindings() *plugin.TValue[[]any] {
 		}
 
 		return c.validatingAdmissionPolicyBindings()
+	})
+}
+
+func (c *mqlK8s) GetMutatingAdmissionPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.MutatingAdmissionPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s", c.__id, "mutatingAdmissionPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.mutatingAdmissionPolicies()
+	})
+}
+
+func (c *mqlK8s) GetMutatingAdmissionPolicyBindings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.MutatingAdmissionPolicyBindings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s", c.__id, "mutatingAdmissionPolicyBindings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.mutatingAdmissionPolicyBindings()
 	})
 }
 
@@ -30861,6 +31179,396 @@ func (c *mqlK8sAdmissionValidatingadmissionpolicybinding) GetContext() *plugin.T
 	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
 		if c.MqlRuntime.HasRecording {
 			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.admission.validatingadmissionpolicybinding", c.__id, "context")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sContext), nil
+			}
+		}
+
+		return c.context()
+	})
+}
+
+// mqlK8sAdmissionMutatingadmissionpolicy for the k8s.admission.mutatingadmissionpolicy resource
+type mqlK8sAdmissionMutatingadmissionpolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlK8sAdmissionMutatingadmissionpolicyInternal
+	Id                 plugin.TValue[string]
+	Uid                plugin.TValue[string]
+	ResourceVersion    plugin.TValue[string]
+	Labels             plugin.TValue[map[string]any]
+	Annotations        plugin.TValue[map[string]any]
+	OwnerReferences    plugin.TValue[[]any]
+	ManagedFields      plugin.TValue[[]any]
+	Name               plugin.TValue[string]
+	Kind               plugin.TValue[string]
+	Created            plugin.TValue[*time.Time]
+	Manifest           plugin.TValue[any]
+	FailurePolicy      plugin.TValue[string]
+	ReinvocationPolicy plugin.TValue[string]
+	Mutations          plugin.TValue[[]any]
+	MatchConditions    plugin.TValue[[]any]
+	MatchConstraints   plugin.TValue[any]
+	Variables          plugin.TValue[[]any]
+	ParamKind          plugin.TValue[any]
+	Bindings           plugin.TValue[[]any]
+	Context            plugin.TValue[*mqlK8sContext]
+}
+
+// createK8sAdmissionMutatingadmissionpolicy creates a new instance of this resource
+func createK8sAdmissionMutatingadmissionpolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sAdmissionMutatingadmissionpolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.admission.mutatingadmissionpolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) MqlName() string {
+	return "k8s.admission.mutatingadmissionpolicy"
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetUid() *plugin.TValue[string] {
+	return &c.Uid
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetResourceVersion() *plugin.TValue[string] {
+	return &c.ResourceVersion
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetLabels() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Labels, func() (map[string]any, error) {
+		return c.labels()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetAnnotations() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Annotations, func() (map[string]any, error) {
+		return c.annotations()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetOwnerReferences() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OwnerReferences, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.admission.mutatingadmissionpolicy", c.__id, "ownerReferences")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ownerReferences()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetManagedFields() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedFields, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.admission.mutatingadmissionpolicy", c.__id, "managedFields")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedFields()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetManifest() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.Manifest, func() (any, error) {
+		return c.manifest()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetFailurePolicy() *plugin.TValue[string] {
+	return &c.FailurePolicy
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetReinvocationPolicy() *plugin.TValue[string] {
+	return &c.ReinvocationPolicy
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetMutations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Mutations, func() ([]any, error) {
+		return c.mutations()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetMatchConditions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.MatchConditions, func() ([]any, error) {
+		return c.matchConditions()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetMatchConstraints() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.MatchConstraints, func() (any, error) {
+		return c.matchConstraints()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetVariables() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Variables, func() ([]any, error) {
+		return c.variables()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetParamKind() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.ParamKind, func() (any, error) {
+		return c.paramKind()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetBindings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Bindings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.admission.mutatingadmissionpolicy", c.__id, "bindings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.bindings()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicy) GetContext() *plugin.TValue[*mqlK8sContext] {
+	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.admission.mutatingadmissionpolicy", c.__id, "context")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sContext), nil
+			}
+		}
+
+		return c.context()
+	})
+}
+
+// mqlK8sAdmissionMutatingadmissionpolicybinding for the k8s.admission.mutatingadmissionpolicybinding resource
+type mqlK8sAdmissionMutatingadmissionpolicybinding struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlK8sAdmissionMutatingadmissionpolicybindingInternal
+	Id              plugin.TValue[string]
+	Uid             plugin.TValue[string]
+	ResourceVersion plugin.TValue[string]
+	Labels          plugin.TValue[map[string]any]
+	Annotations     plugin.TValue[map[string]any]
+	OwnerReferences plugin.TValue[[]any]
+	ManagedFields   plugin.TValue[[]any]
+	Name            plugin.TValue[string]
+	Kind            plugin.TValue[string]
+	Created         plugin.TValue[*time.Time]
+	Manifest        plugin.TValue[any]
+	PolicyName      plugin.TValue[string]
+	Policy          plugin.TValue[*mqlK8sAdmissionMutatingadmissionpolicy]
+	ParamRef        plugin.TValue[any]
+	MatchResources  plugin.TValue[any]
+	Context         plugin.TValue[*mqlK8sContext]
+}
+
+// createK8sAdmissionMutatingadmissionpolicybinding creates a new instance of this resource
+func createK8sAdmissionMutatingadmissionpolicybinding(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sAdmissionMutatingadmissionpolicybinding{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.admission.mutatingadmissionpolicybinding", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) MqlName() string {
+	return "k8s.admission.mutatingadmissionpolicybinding"
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) GetUid() *plugin.TValue[string] {
+	return &c.Uid
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) GetResourceVersion() *plugin.TValue[string] {
+	return &c.ResourceVersion
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) GetLabels() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Labels, func() (map[string]any, error) {
+		return c.labels()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) GetAnnotations() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Annotations, func() (map[string]any, error) {
+		return c.annotations()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) GetOwnerReferences() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OwnerReferences, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.admission.mutatingadmissionpolicybinding", c.__id, "ownerReferences")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ownerReferences()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) GetManagedFields() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedFields, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.admission.mutatingadmissionpolicybinding", c.__id, "managedFields")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedFields()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) GetManifest() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.Manifest, func() (any, error) {
+		return c.manifest()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) GetPolicyName() *plugin.TValue[string] {
+	return &c.PolicyName
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) GetPolicy() *plugin.TValue[*mqlK8sAdmissionMutatingadmissionpolicy] {
+	return plugin.GetOrCompute[*mqlK8sAdmissionMutatingadmissionpolicy](&c.Policy, func() (*mqlK8sAdmissionMutatingadmissionpolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.admission.mutatingadmissionpolicybinding", c.__id, "policy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sAdmissionMutatingadmissionpolicy), nil
+			}
+		}
+
+		return c.policy()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) GetParamRef() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.ParamRef, func() (any, error) {
+		return c.paramRef()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) GetMatchResources() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.MatchResources, func() (any, error) {
+		return c.matchResources()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingadmissionpolicybinding) GetContext() *plugin.TValue[*mqlK8sContext] {
+	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.admission.mutatingadmissionpolicybinding", c.__id, "context")
 			if err != nil {
 				return nil, err
 			}
