@@ -746,7 +746,7 @@ func (g *mqlGcpOrganization) networkSecurityProfileGroups() ([]any, error) {
 // collection reads from the project's service. Returns nil for an empty
 // reference or a resource the list does not hold.
 func networkSecurityRef(runtime *plugin.Runtime, ref, kind, defaultProject string, collection func(*mqlGcpProjectNetworkSecurityService) *plugin.TValue[[]any], nameOf func(any) string) (any, error) {
-	return resolveLocationScopedRef(ref, kind, defaultProject,
+	return resolveLocationScopedRef(ref, kind, defaultProject, projectNumberOf(runtime, defaultProject),
 		func(projectId string) ([]any, error) {
 			obj, err := CreateResource(runtime, "gcp.project.networkSecurityService", map[string]*llx.RawData{
 				"projectId": llx.StringData(projectId),
