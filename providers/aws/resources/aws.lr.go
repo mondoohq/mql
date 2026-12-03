@@ -563,6 +563,7 @@ const (
 	ResourceAwsRoute53QueryLoggingConfig                                        string = "aws.route53.queryLoggingConfig"
 	ResourceAwsRoute53KeySigningKey                                             string = "aws.route53.keySigningKey"
 	ResourceAwsRoute53Domain                                                    string = "aws.route53.domain"
+	ResourceAwsRoute53DomainDnssecKey                                           string = "aws.route53.domain.dnssecKey"
 	ResourceAwsRoute53TrafficPolicy                                             string = "aws.route53.trafficPolicy"
 	ResourceAwsRoute53TrafficPolicyInstance                                     string = "aws.route53.trafficPolicyInstance"
 	ResourceAwsRoute53CidrCollection                                            string = "aws.route53.cidrCollection"
@@ -3324,6 +3325,10 @@ func init() {
 		"aws.route53.domain": {
 			// to override args, implement: initAwsRoute53Domain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsRoute53Domain,
+		},
+		"aws.route53.domain.dnssecKey": {
+			// to override args, implement: initAwsRoute53DomainDnssecKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsRoute53DomainDnssecKey,
 		},
 		"aws.route53.trafficPolicy": {
 			Init:   initAwsRoute53TrafficPolicy,
@@ -8598,6 +8603,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.iam.serverCertificate.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamServerCertificate).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.iam.serverCertificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamServerCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"aws.iam.serverCertificate.certificateChain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamServerCertificate).GetCertificateChain()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"aws.iam.user.mfaDevice.serialNumber": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamUserMfaDevice).GetSerialNumber()).ToDataRes(types.String)
@@ -17008,6 +17019,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.eventbridge.eventBus.managedBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeEventBus).GetManagedBy()).ToDataRes(types.String)
 	},
+	"aws.eventbridge.eventBus.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridgeEventBus).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
 	"aws.eventbridge.rule.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeRule).GetArn()).ToDataRes(types.String)
 	},
@@ -17113,6 +17127,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.eventbridge.connection.invocationHttpParameters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeConnection).GetInvocationHttpParameters()).ToDataRes(types.Dict)
 	},
+	"aws.eventbridge.connection.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridgeConnection).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
 	"aws.eventbridge.apiDestination.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeApiDestination).GetArn()).ToDataRes(types.String)
 	},
@@ -17187,6 +17204,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.eventbridge.archive.eventPattern": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeArchive).GetEventPattern()).ToDataRes(types.String)
+	},
+	"aws.eventbridge.archive.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridgeArchive).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
 	},
 	"aws.eventbridge.replay.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeReplay).GetArn()).ToDataRes(types.String)
@@ -23023,6 +23043,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.route53.domain.dnssec": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRoute53Domain).GetDnssec()).ToDataRes(types.String)
 	},
+	"aws.route53.domain.dnssecKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRoute53Domain).GetDnssecKeys()).ToDataRes(types.Array(types.Resource("aws.route53.domain.dnssecKey")))
+	},
 	"aws.route53.domain.statusList": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRoute53Domain).GetStatusList()).ToDataRes(types.Array(types.String))
 	},
@@ -23034,6 +23057,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.route53.domain.abuseContactEmail": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRoute53Domain).GetAbuseContactEmail()).ToDataRes(types.String)
+	},
+	"aws.route53.domain.dnssecKey.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRoute53DomainDnssecKey).GetId()).ToDataRes(types.String)
+	},
+	"aws.route53.domain.dnssecKey.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRoute53DomainDnssecKey).GetAlgorithm()).ToDataRes(types.Int)
+	},
+	"aws.route53.domain.dnssecKey.digestType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRoute53DomainDnssecKey).GetDigestType()).ToDataRes(types.Int)
+	},
+	"aws.route53.domain.dnssecKey.digest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRoute53DomainDnssecKey).GetDigest()).ToDataRes(types.String)
+	},
+	"aws.route53.domain.dnssecKey.keyTag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRoute53DomainDnssecKey).GetKeyTag()).ToDataRes(types.Int)
 	},
 	"aws.route53.trafficPolicy.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRoute53TrafficPolicy).GetId()).ToDataRes(types.String)
@@ -37360,6 +37398,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.transfer.connector.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferConnector).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.transfer.connector.as2EncryptionAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetAs2EncryptionAlgorithm()).ToDataRes(types.String)
+	},
+	"aws.transfer.connector.as2SigningAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetAs2SigningAlgorithm()).ToDataRes(types.String)
+	},
+	"aws.transfer.connector.as2MdnSigningAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetAs2MdnSigningAlgorithm()).ToDataRes(types.String)
+	},
+	"aws.transfer.connector.as2MdnResponse": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetAs2MdnResponse()).ToDataRes(types.String)
+	},
+	"aws.transfer.connector.as2Compression": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetAs2Compression()).ToDataRes(types.String)
+	},
+	"aws.transfer.connector.as2LocalProfileId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetAs2LocalProfileId()).ToDataRes(types.String)
+	},
+	"aws.transfer.connector.as2PartnerProfileId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetAs2PartnerProfileId()).ToDataRes(types.String)
+	},
+	"aws.transfer.connector.sftpTrustedHostKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetSftpTrustedHostKeys()).ToDataRes(types.Array(types.String))
+	},
 	"aws.transfer.webApp.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferWebApp).GetArn()).ToDataRes(types.String)
 	},
@@ -47082,6 +47144,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.iam.serverCertificate.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsIamServerCertificate).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.iam.serverCertificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamServerCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"aws.iam.serverCertificate.certificateChain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamServerCertificate).CertificateChain, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.iam.user.mfaDevice.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -59332,6 +59402,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEventbridgeEventBus).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.eventbridge.eventBus.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeEventBus).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
 	"aws.eventbridge.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEventbridgeRule).__id, ok = v.Value.(string)
 		return
@@ -59484,6 +59558,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEventbridgeConnection).InvocationHttpParameters, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"aws.eventbridge.connection.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeConnection).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
 	"aws.eventbridge.apiDestination.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEventbridgeApiDestination).__id, ok = v.Value.(string)
 		return
@@ -59590,6 +59668,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.eventbridge.archive.eventPattern": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEventbridgeArchive).EventPattern, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.eventbridge.archive.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeArchive).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
 		return
 	},
 	"aws.eventbridge.replay.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -68088,6 +68170,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsRoute53Domain).Dnssec, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.route53.domain.dnssecKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53Domain).DnssecKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.route53.domain.statusList": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRoute53Domain).StatusList, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -68102,6 +68188,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.route53.domain.abuseContactEmail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRoute53Domain).AbuseContactEmail, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.route53.domain.dnssecKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53DomainDnssecKey).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.route53.domain.dnssecKey.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53DomainDnssecKey).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.route53.domain.dnssecKey.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53DomainDnssecKey).Algorithm, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.route53.domain.dnssecKey.digestType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53DomainDnssecKey).DigestType, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.route53.domain.dnssecKey.digest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53DomainDnssecKey).Digest, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.route53.domain.dnssecKey.keyTag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53DomainDnssecKey).KeyTag, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"aws.route53.trafficPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -88864,6 +88974,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsTransferConnector).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.transfer.connector.as2EncryptionAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).As2EncryptionAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.connector.as2SigningAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).As2SigningAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.connector.as2MdnSigningAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).As2MdnSigningAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.connector.as2MdnResponse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).As2MdnResponse, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.connector.as2Compression": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).As2Compression, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.connector.as2LocalProfileId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).As2LocalProfileId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.connector.as2PartnerProfileId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).As2PartnerProfileId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.connector.sftpTrustedHostKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).SftpTrustedHostKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.transfer.webApp.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsTransferWebApp).__id, ok = v.Value.(string)
 		return
@@ -108511,13 +108653,15 @@ type mqlAwsIamServerCertificate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsIamServerCertificateInternal
-	Arn        plugin.TValue[string]
-	Name       plugin.TValue[string]
-	Id         plugin.TValue[string]
-	Path       plugin.TValue[string]
-	Expiration plugin.TValue[*time.Time]
-	UploadedAt plugin.TValue[*time.Time]
-	Tags       plugin.TValue[map[string]any]
+	Arn              plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Id               plugin.TValue[string]
+	Path             plugin.TValue[string]
+	Expiration       plugin.TValue[*time.Time]
+	UploadedAt       plugin.TValue[*time.Time]
+	Tags             plugin.TValue[map[string]any]
+	Certificate      plugin.TValue[plugin.Resource]
+	CertificateChain plugin.TValue[[]any]
 }
 
 // createAwsIamServerCertificate creates a new instance of this resource
@@ -108579,6 +108723,38 @@ func (c *mqlAwsIamServerCertificate) GetUploadedAt() *plugin.TValue[*time.Time] 
 func (c *mqlAwsIamServerCertificate) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsIamServerCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iam.serverCertificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlAwsIamServerCertificate) GetCertificateChain() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CertificateChain, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iam.serverCertificate", c.__id, "certificateChain")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificateChain()
 	})
 }
 
@@ -140861,7 +141037,7 @@ func (c *mqlAwsEventbridge) GetEndpoints() *plugin.TValue[[]any] {
 type mqlAwsEventbridgeEventBus struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAwsEventbridgeEventBusInternal it will be used here
+	mqlAwsEventbridgeEventBusInternal
 	Arn       plugin.TValue[string]
 	Name      plugin.TValue[string]
 	CreatedAt plugin.TValue[*time.Time]
@@ -140870,6 +141046,7 @@ type mqlAwsEventbridgeEventBus struct {
 	Rules     plugin.TValue[[]any]
 	Policy    plugin.TValue[string]
 	ManagedBy plugin.TValue[string]
+	KmsKey    plugin.TValue[*mqlAwsKmsKey]
 }
 
 // createAwsEventbridgeEventBus creates a new instance of this resource
@@ -140950,6 +141127,22 @@ func (c *mqlAwsEventbridgeEventBus) GetPolicy() *plugin.TValue[string] {
 
 func (c *mqlAwsEventbridgeEventBus) GetManagedBy() *plugin.TValue[string] {
 	return &c.ManagedBy
+}
+
+func (c *mqlAwsEventbridgeEventBus) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.eventbridge.eventBus", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
 }
 
 // mqlAwsEventbridgeRule for the aws.eventbridge.rule resource
@@ -141204,6 +141397,7 @@ type mqlAwsEventbridgeConnection struct {
 	Secret                   plugin.TValue[*mqlAwsSecretsmanagerSecret]
 	AuthParameters           plugin.TValue[any]
 	InvocationHttpParameters plugin.TValue[any]
+	KmsKey                   plugin.TValue[*mqlAwsKmsKey]
 }
 
 // createAwsEventbridgeConnection creates a new instance of this resource
@@ -141311,6 +141505,22 @@ func (c *mqlAwsEventbridgeConnection) GetAuthParameters() *plugin.TValue[any] {
 func (c *mqlAwsEventbridgeConnection) GetInvocationHttpParameters() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.InvocationHttpParameters, func() (any, error) {
 		return c.invocationHttpParameters()
+	})
+}
+
+func (c *mqlAwsEventbridgeConnection) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.eventbridge.connection", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
 	})
 }
 
@@ -141445,6 +141655,7 @@ type mqlAwsEventbridgeArchive struct {
 	CreationTime   plugin.TValue[*time.Time]
 	Description    plugin.TValue[string]
 	EventPattern   plugin.TValue[string]
+	KmsKey         plugin.TValue[*mqlAwsKmsKey]
 }
 
 // createAwsEventbridgeArchive creates a new instance of this resource
@@ -141544,6 +141755,22 @@ func (c *mqlAwsEventbridgeArchive) GetDescription() *plugin.TValue[string] {
 func (c *mqlAwsEventbridgeArchive) GetEventPattern() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.EventPattern, func() (string, error) {
 		return c.eventPattern()
+	})
+}
+
+func (c *mqlAwsEventbridgeArchive) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.eventbridge.archive", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
 	})
 }
 
@@ -163523,6 +163750,7 @@ type mqlAwsRoute53Domain struct {
 	RegistrantPrivacy plugin.TValue[bool]
 	TechPrivacy       plugin.TValue[bool]
 	Dnssec            plugin.TValue[string]
+	DnssecKeys        plugin.TValue[[]any]
 	StatusList        plugin.TValue[[]any]
 	Nameservers       plugin.TValue[[]any]
 	RegistrarName     plugin.TValue[string]
@@ -163618,6 +163846,22 @@ func (c *mqlAwsRoute53Domain) GetDnssec() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlAwsRoute53Domain) GetDnssecKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DnssecKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.route53.domain", c.__id, "dnssecKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dnssecKeys()
+	})
+}
+
 func (c *mqlAwsRoute53Domain) GetStatusList() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.StatusList, func() ([]any, error) {
 		return c.statusList()
@@ -163640,6 +163884,70 @@ func (c *mqlAwsRoute53Domain) GetAbuseContactEmail() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.AbuseContactEmail, func() (string, error) {
 		return c.abuseContactEmail()
 	})
+}
+
+// mqlAwsRoute53DomainDnssecKey for the aws.route53.domain.dnssecKey resource
+type mqlAwsRoute53DomainDnssecKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsRoute53DomainDnssecKeyInternal it will be used here
+	Id         plugin.TValue[string]
+	Algorithm  plugin.TValue[int64]
+	DigestType plugin.TValue[int64]
+	Digest     plugin.TValue[string]
+	KeyTag     plugin.TValue[int64]
+}
+
+// createAwsRoute53DomainDnssecKey creates a new instance of this resource
+func createAwsRoute53DomainDnssecKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsRoute53DomainDnssecKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.route53.domain.dnssecKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsRoute53DomainDnssecKey) MqlName() string {
+	return "aws.route53.domain.dnssecKey"
+}
+
+func (c *mqlAwsRoute53DomainDnssecKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsRoute53DomainDnssecKey) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsRoute53DomainDnssecKey) GetAlgorithm() *plugin.TValue[int64] {
+	return &c.Algorithm
+}
+
+func (c *mqlAwsRoute53DomainDnssecKey) GetDigestType() *plugin.TValue[int64] {
+	return &c.DigestType
+}
+
+func (c *mqlAwsRoute53DomainDnssecKey) GetDigest() *plugin.TValue[string] {
+	return &c.Digest
+}
+
+func (c *mqlAwsRoute53DomainDnssecKey) GetKeyTag() *plugin.TValue[int64] {
+	return &c.KeyTag
 }
 
 // mqlAwsRoute53TrafficPolicy for the aws.route53.trafficPolicy resource
@@ -215341,6 +215649,14 @@ type mqlAwsTransferConnector struct {
 	LoggingRole                     plugin.TValue[*mqlAwsIamRole]
 	ServiceManagedEgressIpAddresses plugin.TValue[[]any]
 	Tags                            plugin.TValue[map[string]any]
+	As2EncryptionAlgorithm          plugin.TValue[string]
+	As2SigningAlgorithm             plugin.TValue[string]
+	As2MdnSigningAlgorithm          plugin.TValue[string]
+	As2MdnResponse                  plugin.TValue[string]
+	As2Compression                  plugin.TValue[string]
+	As2LocalProfileId               plugin.TValue[string]
+	As2PartnerProfileId             plugin.TValue[string]
+	SftpTrustedHostKeys             plugin.TValue[[]any]
 }
 
 // createAwsTransferConnector creates a new instance of this resource
@@ -215483,6 +215799,54 @@ func (c *mqlAwsTransferConnector) GetServiceManagedEgressIpAddresses() *plugin.T
 func (c *mqlAwsTransferConnector) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetAs2EncryptionAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.As2EncryptionAlgorithm, func() (string, error) {
+		return c.as2EncryptionAlgorithm()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetAs2SigningAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.As2SigningAlgorithm, func() (string, error) {
+		return c.as2SigningAlgorithm()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetAs2MdnSigningAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.As2MdnSigningAlgorithm, func() (string, error) {
+		return c.as2MdnSigningAlgorithm()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetAs2MdnResponse() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.As2MdnResponse, func() (string, error) {
+		return c.as2MdnResponse()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetAs2Compression() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.As2Compression, func() (string, error) {
+		return c.as2Compression()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetAs2LocalProfileId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.As2LocalProfileId, func() (string, error) {
+		return c.as2LocalProfileId()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetAs2PartnerProfileId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.As2PartnerProfileId, func() (string, error) {
+		return c.as2PartnerProfileId()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetSftpTrustedHostKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SftpTrustedHostKeys, func() ([]any, error) {
+		return c.sftpTrustedHostKeys()
 	})
 }
 

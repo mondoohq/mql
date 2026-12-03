@@ -4,11 +4,13 @@
 package resources
 
 import (
-	"github.com/aws/aws-sdk-go-v2/aws"
-	transfertypes "github.com/aws/aws-sdk-go-v2/service/transfer/types"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/transfer"
+	transfertypes "github.com/aws/aws-sdk-go-v2/service/transfer/types"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestTransferLogGroupArn(t *testing.T) {
@@ -132,5 +134,82 @@ func TestTransferHostKeyArgs(t *testing.T) {
 		})
 		assert.Equal(t, "SECRETS_MANAGER", args["storageType"].Value)
 		assert.Equal(t, secret, secretArn)
+	})
+}
+
+func transferConnectorWithDetail(c *transfertypes.DescribedConnector) *mqlAwsTransferConnector {
+	a := &mqlAwsTransferConnector{}
+	a.fetched = true
+	a.descResp = &transfer.DescribeConnectorOutput{Connector: c}
+	return a
+}
+
+func TestTransferConnectorProtocolSettings(t *testing.T) {
+	t.Run("AS2 connector", func(t *testing.T) {
+		// Measured: DescribeConnector on an AS2 connector created with these
+		// settings, us-east-1, 2026-12-03.
+		a := transferConnectorWithDetail(&transfertypes.DescribedConnector{
+			As2Config: &transfertypes.As2ConnectorConfig{
+				EncryptionAlgorithm: transfertypes.EncryptionAlgDesEde3Cbc,
+				SigningAlgorithm:    transfertypes.SigningAlgSha1,
+				MdnSigningAlgorithm: transfertypes.MdnSigningAlgDefault,
+				MdnResponse:         transfertypes.MdnResponseNone,
+				Compression:         transfertypes.CompressionEnumZlib,
+				LocalProfileId:      aws.String("p-1111111111111111a"),
+				PartnerProfileId:    aws.String("p-2222222222222222b"),
+			},
+		})
+		for name, fn := range map[string]func() (string, error){
+			"DES_EDE3_CBC":        a.as2EncryptionAlgorithm,
+			"SHA1":                a.as2SigningAlgorithm,
+			"DEFAULT":             a.as2MdnSigningAlgorithm,
+			"NONE":                a.as2MdnResponse,
+			"ZLIB":                a.as2Compression,
+			"p-1111111111111111a": a.as2LocalProfileId,
+			"p-2222222222222222b": a.as2PartnerProfileId,
+		} {
+			got, err := fn()
+			require.NoError(t, err)
+			assert.Equal(t, name, got)
+		}
+		keys, err := a.sftpTrustedHostKeys()
+		require.NoError(t, err)
+		assert.Nil(t, keys)
+		assert.True(t, a.SftpTrustedHostKeys.IsNull())
+	})
+
+	t.Run("SFTP connector", func(t *testing.T) {
+		// Measured: DescribeConnector on an SFTP connector, us-east-1,
+		// 2026-12-03. The key was uploaded as "<host> <type> <body>"; AWS
+		// returns it without the host name.
+		const hostKey = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBCxZwTGScO8dIXS9ouE0bQS9ooYLjzTd9D0sSguJMazw5qwcjVvBMqRuw+frFcXjILVDtn/JRyhm5frSh4orp1I="
+		a := transferConnectorWithDetail(&transfertypes.DescribedConnector{
+			SftpConfig: &transfertypes.SftpConnectorConfig{
+				TrustedHostKeys: []string{hostKey},
+			},
+		})
+		keys, err := a.sftpTrustedHostKeys()
+		require.NoError(t, err)
+		assert.Equal(t, []any{hostKey}, keys)
+		assert.False(t, a.SftpTrustedHostKeys.IsNull())
+
+		enc, err := a.as2EncryptionAlgorithm()
+		require.NoError(t, err)
+		assert.Equal(t, "", enc)
+		assert.True(t, a.As2EncryptionAlgorithm.IsNull())
+		_, err = a.as2PartnerProfileId()
+		require.NoError(t, err)
+		assert.True(t, a.As2PartnerProfileId.IsNull())
+	})
+
+	t.Run("SFTP connector without pinned host keys", func(t *testing.T) {
+		// Synthetic: TrustedHostKeys is optional; no connector without one was created.
+		a := transferConnectorWithDetail(&transfertypes.DescribedConnector{
+			SftpConfig: &transfertypes.SftpConnectorConfig{},
+		})
+		keys, err := a.sftpTrustedHostKeys()
+		require.NoError(t, err)
+		assert.Equal(t, []any{}, keys)
+		assert.False(t, a.SftpTrustedHostKeys.IsNull())
 	})
 }

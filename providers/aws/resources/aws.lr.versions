@@ -6204,6 +6204,7 @@ aws.eventbridge.archive.eventCount 13.26.3
 aws.eventbridge.archive.eventPattern 13.26.3
 aws.eventbridge.archive.eventSource 13.26.3
 aws.eventbridge.archive.eventSourceArn 13.26.3
+aws.eventbridge.archive.kmsKey 14.21.1
 aws.eventbridge.archive.region 13.26.3
 aws.eventbridge.archive.retentionDays 13.26.3
 aws.eventbridge.archive.sizeBytes 13.26.3
@@ -6218,6 +6219,7 @@ aws.eventbridge.connection.connectionState 13.26.3
 aws.eventbridge.connection.creationTime 13.26.3
 aws.eventbridge.connection.description 13.26.3
 aws.eventbridge.connection.invocationHttpParameters 13.26.3
+aws.eventbridge.connection.kmsKey 14.21.1
 aws.eventbridge.connection.lastAuthorizedTime 13.26.3
 aws.eventbridge.connection.lastModifiedTime 13.26.3
 aws.eventbridge.connection.name 13.26.3
@@ -6244,6 +6246,7 @@ aws.eventbridge.endpoints 13.26.3
 aws.eventbridge.eventBus 11.16.1
 aws.eventbridge.eventBus.arn 11.16.1
 aws.eventbridge.eventBus.createdAt 13.38.2
+aws.eventbridge.eventBus.kmsKey 14.21.1
 aws.eventbridge.eventBus.managedBy 14.0.2
 aws.eventbridge.eventBus.name 11.16.1
 aws.eventbridge.eventBus.policy 13.23.2
@@ -7215,6 +7218,8 @@ aws.iam.samlProvider.validUntil 11.15.2
 aws.iam.samlProviders 11.15.2
 aws.iam.serverCertificate 13.53.4
 aws.iam.serverCertificate.arn 13.53.4
+aws.iam.serverCertificate.certificate 14.21.1
+aws.iam.serverCertificate.certificateChain 14.21.1
 aws.iam.serverCertificate.expiration 13.53.4
 aws.iam.serverCertificate.id 13.53.4
 aws.iam.serverCertificate.name 13.53.4
@@ -10115,6 +10120,13 @@ aws.route53.domain.adminPrivacy 11.16.1
 aws.route53.domain.autoRenew 11.16.1
 aws.route53.domain.createdAt 11.16.1
 aws.route53.domain.dnssec 11.16.1
+aws.route53.domain.dnssecKey 14.21.1
+aws.route53.domain.dnssecKey.algorithm 14.21.1
+aws.route53.domain.dnssecKey.digest 14.21.1
+aws.route53.domain.dnssecKey.digestType 14.21.1
+aws.route53.domain.dnssecKey.id 14.21.1
+aws.route53.domain.dnssecKey.keyTag 14.21.1
+aws.route53.domain.dnssecKeys 14.21.1
 aws.route53.domain.domainName 11.16.1
 aws.route53.domain.expiresAt 11.16.1
 aws.route53.domain.nameservers 11.16.1
@@ -12426,6 +12438,13 @@ aws.transfer 13.6.3
 aws.transfer.connector 13.20.1
 aws.transfer.connector.accessRole 13.20.1
 aws.transfer.connector.arn 13.20.1
+aws.transfer.connector.as2Compression 14.21.1
+aws.transfer.connector.as2EncryptionAlgorithm 14.21.1
+aws.transfer.connector.as2LocalProfileId 14.21.1
+aws.transfer.connector.as2MdnResponse 14.21.1
+aws.transfer.connector.as2MdnSigningAlgorithm 14.21.1
+aws.transfer.connector.as2PartnerProfileId 14.21.1
+aws.transfer.connector.as2SigningAlgorithm 14.21.1
 aws.transfer.connector.connectorId 13.20.1
 aws.transfer.connector.egressType 13.20.1
 aws.transfer.connector.errorMessage 13.20.1
@@ -12435,6 +12454,7 @@ aws.transfer.connector.region 13.20.1
 aws.transfer.connector.securityPolicy 14.20.1
 aws.transfer.connector.securityPolicyName 13.20.1
 aws.transfer.connector.serviceManagedEgressIpAddresses 13.20.1
+aws.transfer.connector.sftpTrustedHostKeys 14.21.1
 aws.transfer.connector.status 13.20.1
 aws.transfer.connector.tags 13.20.1
 aws.transfer.connector.url 13.20.1

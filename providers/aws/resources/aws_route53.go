@@ -15,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/route53"
 	route53types "github.com/aws/aws-sdk-go-v2/service/route53/types"
 	"github.com/aws/aws-sdk-go-v2/service/route53domains"
+	route53domainstypes "github.com/aws/aws-sdk-go-v2/service/route53domains/types"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -866,12 +867,50 @@ func (a *mqlAwsRoute53Domain) techPrivacy() (bool, error) {
 	return *detail.TechPrivacy, nil
 }
 
+// dnssec derives the status from the DS records rather than reading
+// GetDomainDetail's DnsSec, which the API deprecated and no longer maintains.
 func (a *mqlAwsRoute53Domain) dnssec() (string, error) {
 	detail, err := a.getDetail()
 	if err != nil || detail == nil {
 		return "", err
 	}
-	return convert.ToValue(detail.DnsSec), nil
+	return route53DomainDnssecStatus(detail.DnssecKeys), nil
+}
+
+func route53DomainDnssecStatus(keys []route53domainstypes.DnssecKey) string {
+	if len(keys) > 0 {
+		return "ENABLED"
+	}
+	return "DISABLED"
+}
+
+func (a *mqlAwsRoute53Domain) dnssecKeys() ([]any, error) {
+	detail, err := a.getDetail()
+	if err != nil || detail == nil {
+		return nil, err
+	}
+	res := make([]any, 0, len(detail.DnssecKeys))
+	for _, key := range detail.DnssecKeys {
+		mqlKey, err := CreateResource(a.MqlRuntime, ResourceAwsRoute53DomainDnssecKey,
+			route53DomainDnssecKeyArgs(a.DomainName.Data, key))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlKey)
+	}
+	return res, nil
+}
+
+func route53DomainDnssecKeyArgs(domainName string, key route53domainstypes.DnssecKey) map[string]*llx.RawData {
+	id := convert.ToValue(key.Id)
+	return map[string]*llx.RawData{
+		"__id":       llx.StringData("aws.route53.domain/" + domainName + "/dnssecKey/" + id),
+		"id":         llx.StringData(id),
+		"algorithm":  llx.IntDataPtr(key.Algorithm),
+		"digestType": llx.IntDataPtr(key.DigestType),
+		"digest":     llx.StringDataPtr(key.Digest),
+		"keyTag":     llx.IntDataPtr(key.KeyTag),
+	}
 }
 
 func (a *mqlAwsRoute53Domain) statusList() ([]any, error) {

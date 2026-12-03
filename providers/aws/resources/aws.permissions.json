@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.20.0",
-  "generated_at": "2026-12-03T12:00:00Z",
+  "version": "14.21.0",
+  "generated_at": "2026-12-03T14:41:18Z",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -612,6 +612,7 @@
     "iam:GetRole",
     "iam:GetRolePolicy",
     "iam:GetSAMLProvider",
+    "iam:GetServerCertificate",
     "iam:GetServiceLastAccessedDetails",
     "iam:GetUser",
     "iam:GetUserPolicy",
@@ -4985,6 +4986,12 @@
       "permission": "iam:GetSAMLProvider",
       "service": "iam",
       "action": "GetSAMLProvider",
+      "source_file": "aws_iam.go"
+    },
+    {
+      "permission": "iam:GetServerCertificate",
+      "service": "iam",
+      "action": "GetServerCertificate",
       "source_file": "aws_iam.go"
     },
     {
