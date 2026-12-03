@@ -76,6 +76,7 @@ const (
 	ResourceK8sAdmissionrequest                          string = "k8s.admissionrequest"
 	ResourceK8sUserinfo                                  string = "k8s.userinfo"
 	ResourceK8sAdmissionValidatingwebhookconfiguration   string = "k8s.admission.validatingwebhookconfiguration"
+	ResourceK8sAdmissionWebhook                          string = "k8s.admission.webhook"
 	ResourceK8sApp                                       string = "k8s.app"
 	ResourceK8sGatewayclass                              string = "k8s.gatewayclass"
 	ResourceK8sGateway                                   string = "k8s.gateway"
@@ -353,6 +354,10 @@ func init() {
 		"k8s.admission.validatingwebhookconfiguration": {
 			Init:   initK8sAdmissionValidatingwebhookconfiguration,
 			Create: createK8sAdmissionValidatingwebhookconfiguration,
+		},
+		"k8s.admission.webhook": {
+			// to override args, implement: initK8sAdmissionWebhook(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createK8sAdmissionWebhook,
 		},
 		"k8s.app": {
 			// to override args, implement: initK8sApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -5335,11 +5340,62 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.admission.validatingwebhookconfiguration.webhooks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sAdmissionValidatingwebhookconfiguration).GetWebhooks()).ToDataRes(types.Array(types.Dict))
 	},
+	"k8s.admission.validatingwebhookconfiguration.registeredWebhooks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionValidatingwebhookconfiguration).GetRegisteredWebhooks()).ToDataRes(types.Array(types.Resource("k8s.admission.webhook")))
+	},
 	"k8s.admission.validatingwebhookconfiguration.failsOpen": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sAdmissionValidatingwebhookconfiguration).GetFailsOpen()).ToDataRes(types.Bool)
 	},
 	"k8s.admission.validatingwebhookconfiguration.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sAdmissionValidatingwebhookconfiguration).GetContext()).ToDataRes(types.Resource("k8s.context"))
+	},
+	"k8s.admission.webhook.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetName()).ToDataRes(types.String)
+	},
+	"k8s.admission.webhook.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetUrl()).ToDataRes(types.String)
+	},
+	"k8s.admission.webhook.service": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetService()).ToDataRes(types.Resource("k8s.service"))
+	},
+	"k8s.admission.webhook.servicePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetServicePath()).ToDataRes(types.String)
+	},
+	"k8s.admission.webhook.servicePort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetServicePort()).ToDataRes(types.Int)
+	},
+	"k8s.admission.webhook.hasCaBundle": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetHasCaBundle()).ToDataRes(types.Bool)
+	},
+	"k8s.admission.webhook.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetRules()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.admission.webhook.failurePolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetFailurePolicy()).ToDataRes(types.String)
+	},
+	"k8s.admission.webhook.matchPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetMatchPolicy()).ToDataRes(types.String)
+	},
+	"k8s.admission.webhook.namespaceSelector": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetNamespaceSelector()).ToDataRes(types.Dict)
+	},
+	"k8s.admission.webhook.objectSelector": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetObjectSelector()).ToDataRes(types.Dict)
+	},
+	"k8s.admission.webhook.sideEffects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetSideEffects()).ToDataRes(types.String)
+	},
+	"k8s.admission.webhook.timeoutSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetTimeoutSeconds()).ToDataRes(types.Int)
+	},
+	"k8s.admission.webhook.admissionReviewVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetAdmissionReviewVersions()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.admission.webhook.matchConditions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetMatchConditions()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.admission.webhook.reinvocationPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionWebhook).GetReinvocationPolicy()).ToDataRes(types.String)
 	},
 	"k8s.app.namespace": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sApp).GetNamespace()).ToDataRes(types.String)
@@ -5967,6 +6023,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.admission.mutatingwebhookconfiguration.webhooks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sAdmissionMutatingwebhookconfiguration).GetWebhooks()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.admission.mutatingwebhookconfiguration.registeredWebhooks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sAdmissionMutatingwebhookconfiguration).GetRegisteredWebhooks()).ToDataRes(types.Array(types.Resource("k8s.admission.webhook")))
 	},
 	"k8s.admission.mutatingwebhookconfiguration.failsOpen": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sAdmissionMutatingwebhookconfiguration).GetFailsOpen()).ToDataRes(types.Bool)
@@ -13760,12 +13819,84 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sAdmissionValidatingwebhookconfiguration).Webhooks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.admission.validatingwebhookconfiguration.registeredWebhooks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionValidatingwebhookconfiguration).RegisteredWebhooks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.admission.validatingwebhookconfiguration.failsOpen": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sAdmissionValidatingwebhookconfiguration).FailsOpen, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"k8s.admission.validatingwebhookconfiguration.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sAdmissionValidatingwebhookconfiguration).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.webhook.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.admission.webhook.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.webhook.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.webhook.service": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).Service, ok = plugin.RawToTValue[*mqlK8sService](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.webhook.servicePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).ServicePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.webhook.servicePort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).ServicePort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.webhook.hasCaBundle": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).HasCaBundle, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.webhook.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.webhook.failurePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).FailurePolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.webhook.matchPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).MatchPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.webhook.namespaceSelector": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).NamespaceSelector, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.webhook.objectSelector": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).ObjectSelector, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.webhook.sideEffects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).SideEffects, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.webhook.timeoutSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).TimeoutSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.webhook.admissionReviewVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).AdmissionReviewVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.webhook.matchConditions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).MatchConditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.webhook.reinvocationPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionWebhook).ReinvocationPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"k8s.app.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -14646,6 +14777,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.admission.mutatingwebhookconfiguration.webhooks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sAdmissionMutatingwebhookconfiguration).Webhooks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.admission.mutatingwebhookconfiguration.registeredWebhooks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sAdmissionMutatingwebhookconfiguration).RegisteredWebhooks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.admission.mutatingwebhookconfiguration.failsOpen": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -31941,23 +32076,24 @@ type mqlK8sAdmissionValidatingwebhookconfiguration struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlK8sAdmissionValidatingwebhookconfigurationInternal
-	Id                plugin.TValue[string]
-	Uid               plugin.TValue[string]
-	ResourceVersion   plugin.TValue[string]
-	Labels            plugin.TValue[map[string]any]
-	Annotations       plugin.TValue[map[string]any]
-	OwnerReferences   plugin.TValue[[]any]
-	ManagedFields     plugin.TValue[[]any]
-	Finalizers        plugin.TValue[[]any]
-	DeletionTimestamp plugin.TValue[*time.Time]
-	Generation        plugin.TValue[int64]
-	Name              plugin.TValue[string]
-	Kind              plugin.TValue[string]
-	Created           plugin.TValue[*time.Time]
-	Manifest          plugin.TValue[any]
-	Webhooks          plugin.TValue[[]any]
-	FailsOpen         plugin.TValue[bool]
-	Context           plugin.TValue[*mqlK8sContext]
+	Id                 plugin.TValue[string]
+	Uid                plugin.TValue[string]
+	ResourceVersion    plugin.TValue[string]
+	Labels             plugin.TValue[map[string]any]
+	Annotations        plugin.TValue[map[string]any]
+	OwnerReferences    plugin.TValue[[]any]
+	ManagedFields      plugin.TValue[[]any]
+	Finalizers         plugin.TValue[[]any]
+	DeletionTimestamp  plugin.TValue[*time.Time]
+	Generation         plugin.TValue[int64]
+	Name               plugin.TValue[string]
+	Kind               plugin.TValue[string]
+	Created            plugin.TValue[*time.Time]
+	Manifest           plugin.TValue[any]
+	Webhooks           plugin.TValue[[]any]
+	RegisteredWebhooks plugin.TValue[[]any]
+	FailsOpen          plugin.TValue[bool]
+	Context            plugin.TValue[*mqlK8sContext]
 }
 
 // createK8sAdmissionValidatingwebhookconfiguration creates a new instance of this resource
@@ -32095,6 +32231,22 @@ func (c *mqlK8sAdmissionValidatingwebhookconfiguration) GetWebhooks() *plugin.TV
 	})
 }
 
+func (c *mqlK8sAdmissionValidatingwebhookconfiguration) GetRegisteredWebhooks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RegisteredWebhooks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.admission.validatingwebhookconfiguration", c.__id, "registeredWebhooks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.registeredWebhooks()
+	})
+}
+
 func (c *mqlK8sAdmissionValidatingwebhookconfiguration) GetFailsOpen() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.FailsOpen, func() (bool, error) {
 		return c.failsOpen()
@@ -32115,6 +32267,137 @@ func (c *mqlK8sAdmissionValidatingwebhookconfiguration) GetContext() *plugin.TVa
 
 		return c.context()
 	})
+}
+
+// mqlK8sAdmissionWebhook for the k8s.admission.webhook resource
+type mqlK8sAdmissionWebhook struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlK8sAdmissionWebhookInternal
+	Name                    plugin.TValue[string]
+	Url                     plugin.TValue[string]
+	Service                 plugin.TValue[*mqlK8sService]
+	ServicePath             plugin.TValue[string]
+	ServicePort             plugin.TValue[int64]
+	HasCaBundle             plugin.TValue[bool]
+	Rules                   plugin.TValue[[]any]
+	FailurePolicy           plugin.TValue[string]
+	MatchPolicy             plugin.TValue[string]
+	NamespaceSelector       plugin.TValue[any]
+	ObjectSelector          plugin.TValue[any]
+	SideEffects             plugin.TValue[string]
+	TimeoutSeconds          plugin.TValue[int64]
+	AdmissionReviewVersions plugin.TValue[[]any]
+	MatchConditions         plugin.TValue[[]any]
+	ReinvocationPolicy      plugin.TValue[string]
+}
+
+// createK8sAdmissionWebhook creates a new instance of this resource
+func createK8sAdmissionWebhook(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sAdmissionWebhook{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.admission.webhook", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sAdmissionWebhook) MqlName() string {
+	return "k8s.admission.webhook"
+}
+
+func (c *mqlK8sAdmissionWebhook) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sAdmissionWebhook) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sAdmissionWebhook) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlK8sAdmissionWebhook) GetService() *plugin.TValue[*mqlK8sService] {
+	return plugin.GetOrCompute[*mqlK8sService](&c.Service, func() (*mqlK8sService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.admission.webhook", c.__id, "service")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sService), nil
+			}
+		}
+
+		return c.service()
+	})
+}
+
+func (c *mqlK8sAdmissionWebhook) GetServicePath() *plugin.TValue[string] {
+	return &c.ServicePath
+}
+
+func (c *mqlK8sAdmissionWebhook) GetServicePort() *plugin.TValue[int64] {
+	return &c.ServicePort
+}
+
+func (c *mqlK8sAdmissionWebhook) GetHasCaBundle() *plugin.TValue[bool] {
+	return &c.HasCaBundle
+}
+
+func (c *mqlK8sAdmissionWebhook) GetRules() *plugin.TValue[[]any] {
+	return &c.Rules
+}
+
+func (c *mqlK8sAdmissionWebhook) GetFailurePolicy() *plugin.TValue[string] {
+	return &c.FailurePolicy
+}
+
+func (c *mqlK8sAdmissionWebhook) GetMatchPolicy() *plugin.TValue[string] {
+	return &c.MatchPolicy
+}
+
+func (c *mqlK8sAdmissionWebhook) GetNamespaceSelector() *plugin.TValue[any] {
+	return &c.NamespaceSelector
+}
+
+func (c *mqlK8sAdmissionWebhook) GetObjectSelector() *plugin.TValue[any] {
+	return &c.ObjectSelector
+}
+
+func (c *mqlK8sAdmissionWebhook) GetSideEffects() *plugin.TValue[string] {
+	return &c.SideEffects
+}
+
+func (c *mqlK8sAdmissionWebhook) GetTimeoutSeconds() *plugin.TValue[int64] {
+	return &c.TimeoutSeconds
+}
+
+func (c *mqlK8sAdmissionWebhook) GetAdmissionReviewVersions() *plugin.TValue[[]any] {
+	return &c.AdmissionReviewVersions
+}
+
+func (c *mqlK8sAdmissionWebhook) GetMatchConditions() *plugin.TValue[[]any] {
+	return &c.MatchConditions
+}
+
+func (c *mqlK8sAdmissionWebhook) GetReinvocationPolicy() *plugin.TValue[string] {
+	return &c.ReinvocationPolicy
 }
 
 // mqlK8sApp for the k8s.app resource
@@ -34085,23 +34368,24 @@ type mqlK8sAdmissionMutatingwebhookconfiguration struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlK8sAdmissionMutatingwebhookconfigurationInternal
-	Id                plugin.TValue[string]
-	Uid               plugin.TValue[string]
-	ResourceVersion   plugin.TValue[string]
-	Labels            plugin.TValue[map[string]any]
-	Annotations       plugin.TValue[map[string]any]
-	OwnerReferences   plugin.TValue[[]any]
-	ManagedFields     plugin.TValue[[]any]
-	Finalizers        plugin.TValue[[]any]
-	DeletionTimestamp plugin.TValue[*time.Time]
-	Generation        plugin.TValue[int64]
-	Name              plugin.TValue[string]
-	Kind              plugin.TValue[string]
-	Created           plugin.TValue[*time.Time]
-	Manifest          plugin.TValue[any]
-	Webhooks          plugin.TValue[[]any]
-	FailsOpen         plugin.TValue[bool]
-	Context           plugin.TValue[*mqlK8sContext]
+	Id                 plugin.TValue[string]
+	Uid                plugin.TValue[string]
+	ResourceVersion    plugin.TValue[string]
+	Labels             plugin.TValue[map[string]any]
+	Annotations        plugin.TValue[map[string]any]
+	OwnerReferences    plugin.TValue[[]any]
+	ManagedFields      plugin.TValue[[]any]
+	Finalizers         plugin.TValue[[]any]
+	DeletionTimestamp  plugin.TValue[*time.Time]
+	Generation         plugin.TValue[int64]
+	Name               plugin.TValue[string]
+	Kind               plugin.TValue[string]
+	Created            plugin.TValue[*time.Time]
+	Manifest           plugin.TValue[any]
+	Webhooks           plugin.TValue[[]any]
+	RegisteredWebhooks plugin.TValue[[]any]
+	FailsOpen          plugin.TValue[bool]
+	Context            plugin.TValue[*mqlK8sContext]
 }
 
 // createK8sAdmissionMutatingwebhookconfiguration creates a new instance of this resource
@@ -34236,6 +34520,22 @@ func (c *mqlK8sAdmissionMutatingwebhookconfiguration) GetManifest() *plugin.TVal
 func (c *mqlK8sAdmissionMutatingwebhookconfiguration) GetWebhooks() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Webhooks, func() ([]any, error) {
 		return c.webhooks()
+	})
+}
+
+func (c *mqlK8sAdmissionMutatingwebhookconfiguration) GetRegisteredWebhooks() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RegisteredWebhooks, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.admission.mutatingwebhookconfiguration", c.__id, "registeredWebhooks")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.registeredWebhooks()
 	})
 }
 

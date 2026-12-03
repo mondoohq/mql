@@ -1,0 +1,89 @@
+# Validating and mutating webhook configurations. Measured: applied to
+# minikube, Kubernetes v1.37.0, 2026-12-03; the defaults the API server filled
+# in there are what admission_webhook_test.go expects for the unset fields.
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: policy-svc
+  namespace: policy
+spec:
+  selector:
+    app: policy
+  ports:
+    - port: 8443
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: policy-validating
+webhooks:
+  - name: svc.policy.example.com
+    clientConfig:
+      service:
+        namespace: policy
+        name: policy-svc
+        path: /validate
+        port: 8443
+      caBundle: Y2EtYnVuZGxl
+    rules:
+      - operations: ["CREATE", "UPDATE"]
+        apiGroups: ["example.com"]
+        apiVersions: ["v1"]
+        resources: ["widgets"]
+        scope: Namespaced
+    failurePolicy: Ignore
+    sideEffects: None
+    timeoutSeconds: 5
+    admissionReviewVersions: ["v1"]
+    namespaceSelector:
+      matchLabels:
+        team: platform
+    matchConditions:
+      - name: not-system
+        expression: "!request.userInfo.username.startsWith('system:')"
+  - name: missing.policy.example.com
+    clientConfig:
+      service:
+        namespace: policy
+        name: missing-svc
+    rules:
+      - operations: ["DELETE"]
+        apiGroups: ["example.com"]
+        apiVersions: ["v1"]
+        resources: ["widgets"]
+    sideEffects: NoneOnDryRun
+    admissionReviewVersions: ["v1", "v1beta1"]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingWebhookConfiguration
+metadata:
+  name: policy-mutating
+webhooks:
+  - name: url.policy.example.com
+    clientConfig:
+      url: https://hooks.example.com/mutate
+    rules:
+      - operations: ["CREATE"]
+        apiGroups: ["example.com"]
+        apiVersions: ["v1"]
+        resources: ["widgets"]
+    sideEffects: None
+    reinvocationPolicy: IfNeeded
+    admissionReviewVersions: ["v1"]
+    objectSelector:
+      matchExpressions:
+        - key: policy.example.com/enforce
+          operator: Exists
+  - name: defaults.policy.example.com
+    clientConfig:
+      service:
+        namespace: policy
+        name: policy-svc
+    rules:
+      - operations: ["CREATE"]
+        apiGroups: ["example.com"]
+        apiVersions: ["v1"]
+        resources: ["widgets"]
+    sideEffects: None
+    admissionReviewVersions: ["v1"]
