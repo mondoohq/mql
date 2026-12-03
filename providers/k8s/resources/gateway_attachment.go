@@ -63,19 +63,45 @@ func gatewayRouteFromGRPCRoute(gr *gatewayv1.GRPCRoute) gatewayRoute {
 type gatewayAttachmentContext struct {
 	namespaceLabels func(namespace string) (map[string]string, error)
 	referenceGrants func() ([]*gatewayv1.ReferenceGrant, error)
+	// listenerSet returns the named ListenerSet, or nil when there is none.
+	listenerSet func(namespace, name string) (*gatewayv1.ListenerSet, error)
 }
 
 // attachesTo reports whether the route is attached to the Gateway.
 //
-// For each parentRef naming the Gateway, the Accepted condition the Gateway's
-// controller wrote into the route's status decides. Without such a condition
-// (a manifest, or a route the controller has not reconciled yet) the route is
-// attached when at least one listener selected by the parentRef's sectionName
-// and port admits it: its allowedRoutes permit the route's namespace and kind,
-// and the listener and route hostnames intersect.
+// A parentRef counts when it names the Gateway, or names a ListenerSet that
+// is attached to the Gateway (see listenerSetAttachesTo). For each such
+// parentRef, the Accepted condition the controller wrote into the route's
+// status decides. Without such a condition (a manifest, or a route the
+// controller has not reconciled yet) the route is attached when at least one
+// listener of the parent (the Gateway's own listeners, or the ListenerSet's)
+// selected by the parentRef's sectionName and port admits it: its
+// allowedRoutes permit the route's namespace and kind, and the listener and
+// route hostnames intersect.
 func (r gatewayRoute) attachesTo(gw *gatewayv1.Gateway, ctx gatewayAttachmentContext) (bool, error) {
 	for _, ref := range r.parentRefs {
-		if !parentRefNamesGateway(ref, r.namespace, gw.Namespace, gw.Name) {
+		var listeners []gatewayv1.Listener
+		var parentNamespace string
+		switch {
+		case parentRefNamesGateway(ref, r.namespace, gw.Namespace, gw.Name):
+			listeners, parentNamespace = gw.Spec.Listeners, gw.Namespace
+		case parentRefIsListenerSet(ref):
+			ls, err := lookupListenerSet(ctx, parentRefNamespace(ref, r.namespace), string(ref.Name))
+			if err != nil {
+				return false, err
+			}
+			if ls == nil {
+				continue
+			}
+			attached, err := listenerSetAttachesTo(ls, gw, ctx)
+			if err != nil {
+				return false, err
+			}
+			if !attached {
+				continue
+			}
+			listeners, parentNamespace = listenerSetListeners(ls), ls.Namespace
+		default:
 			continue
 		}
 		if accepted, observed := r.parentAccepted(ref); observed {
@@ -84,8 +110,8 @@ func (r gatewayRoute) attachesTo(gw *gatewayv1.Gateway, ctx gatewayAttachmentCon
 			}
 			continue
 		}
-		for i := range gw.Spec.Listeners {
-			ok, err := r.listenerAdmits(gw, &gw.Spec.Listeners[i], ref, ctx)
+		for i := range listeners {
+			ok, err := r.listenerAdmits(parentNamespace, &listeners[i], ref, ctx)
 			if err != nil {
 				return false, err
 			}
@@ -97,23 +123,84 @@ func (r gatewayRoute) attachesTo(gw *gatewayv1.Gateway, ctx gatewayAttachmentCon
 	return false, nil
 }
 
+// parentRefGroupIsGatewayAPI reports whether a parentRef's group is the
+// Gateway API group. An omitted or empty group takes that default.
+func parentRefGroupIsGatewayAPI(group *gatewayv1.Group) bool {
+	return group == nil || *group == "" || string(*group) == gatewayAPIGroup
+}
+
+func parentRefNamespace(ref gatewayv1.ParentReference, routeNamespace string) string {
+	if ref.Namespace != nil && *ref.Namespace != "" {
+		return string(*ref.Namespace)
+	}
+	return routeNamespace
+}
+
 // parentRefNamesGateway reports whether a parentRef points at the given
 // Gateway, applying the defaults for the optional group, kind and namespace.
 func parentRefNamesGateway(ref gatewayv1.ParentReference, routeNamespace, gatewayNamespace, gatewayName string) bool {
 	if ref.Kind != nil && string(*ref.Kind) != "Gateway" {
 		return false
 	}
-	if ref.Group != nil && *ref.Group != "" && string(*ref.Group) != gatewayAPIGroup {
+	if !parentRefGroupIsGatewayAPI(ref.Group) {
 		return false
 	}
 	if string(ref.Name) != gatewayName {
 		return false
 	}
-	ns := routeNamespace
-	if ref.Namespace != nil && *ref.Namespace != "" {
-		ns = string(*ref.Namespace)
+	return parentRefNamespace(ref, routeNamespace) == gatewayNamespace
+}
+
+// parentRefIsListenerSet reports whether a parentRef points at a ListenerSet.
+func parentRefIsListenerSet(ref gatewayv1.ParentReference) bool {
+	return ref.Kind != nil && string(*ref.Kind) == "ListenerSet" && parentRefGroupIsGatewayAPI(ref.Group) && ref.Name != ""
+}
+
+func lookupListenerSet(ctx gatewayAttachmentContext, namespace, name string) (*gatewayv1.ListenerSet, error) {
+	if ctx.listenerSet == nil {
+		return nil, nil
 	}
-	return ns == gatewayNamespace
+	return ctx.listenerSet(namespace, name)
+}
+
+// listenerSetAttachesTo reports whether the ListenerSet is attached to the
+// Gateway: its parentRef names the Gateway and the Gateway's
+// allowedListeners select the ListenerSet's namespace. An Accepted condition
+// in the ListenerSet's status decides when the controller has written one.
+func listenerSetAttachesTo(ls *gatewayv1.ListenerSet, gw *gatewayv1.Gateway, ctx gatewayAttachmentContext) (bool, error) {
+	namespace, name, ok := listenerSetParentGateway(ls)
+	if !ok || namespace != gw.Namespace || name != gw.Name {
+		return false, nil
+	}
+	if cond := metaFindCondition(ls.Status.Conditions, string(gatewayv1.ListenerSetConditionAccepted)); cond != nil {
+		switch cond.Status {
+		case metav1.ConditionTrue:
+			return true, nil
+		case metav1.ConditionFalse:
+			return false, nil
+		}
+	}
+	// allowedListeners.namespaces.from defaults to None: a Gateway accepts no
+	// ListenerSets unless it opts in.
+	from := gatewayv1.NamespacesFromNone
+	var selector *metav1.LabelSelector
+	if al := gw.Spec.AllowedListeners; al != nil && al.Namespaces != nil {
+		if al.Namespaces.From != nil {
+			from = *al.Namespaces.From
+		}
+		selector = al.Namespaces.Selector
+	}
+	return namespaceSelected(from, selector, gw.Namespace, ls.Namespace, ctx)
+}
+
+// listenerSetListeners returns the ListenerSet's listeners in the shape of
+// Gateway listeners, which carry the same fields.
+func listenerSetListeners(ls *gatewayv1.ListenerSet) []gatewayv1.Listener {
+	out := make([]gatewayv1.Listener, 0, len(ls.Spec.Listeners))
+	for _, l := range ls.Spec.Listeners {
+		out = append(out, gatewayv1.Listener(l))
+	}
+	return out
 }
 
 // parentAccepted returns the Accepted condition recorded for this parentRef in
@@ -172,8 +259,9 @@ func sameParentRef(a, b gatewayv1.ParentReference, routeNamespace string) bool {
 }
 
 // listenerAdmits reports whether the listener is selected by the parentRef and
-// admits the route.
-func (r gatewayRoute) listenerAdmits(gw *gatewayv1.Gateway, l *gatewayv1.Listener, ref gatewayv1.ParentReference, ctx gatewayAttachmentContext) (bool, error) {
+// admits the route. parentNamespace is the namespace of the Gateway or
+// ListenerSet that defines the listener.
+func (r gatewayRoute) listenerAdmits(parentNamespace string, l *gatewayv1.Listener, ref gatewayv1.ParentReference, ctx gatewayAttachmentContext) (bool, error) {
 	if ref.SectionName != nil && *ref.SectionName != "" && *ref.SectionName != l.Name {
 		return false, nil
 	}
@@ -186,12 +274,12 @@ func (r gatewayRoute) listenerAdmits(gw *gatewayv1.Gateway, l *gatewayv1.Listene
 	if !listenerHostnameIntersects(l.Hostname, r.hostnames) {
 		return false, nil
 	}
-	return listenerAllowsNamespace(l, gw.Namespace, r.namespace, ctx)
+	return listenerAllowsNamespace(l, parentNamespace, r.namespace, ctx)
 }
 
 // listenerAllowsNamespace applies allowedRoutes.namespaces, which defaults to
-// routes from the Gateway's own namespace.
-func listenerAllowsNamespace(l *gatewayv1.Listener, gatewayNamespace, routeNamespace string, ctx gatewayAttachmentContext) (bool, error) {
+// routes from the namespace of the listener's Gateway or ListenerSet.
+func listenerAllowsNamespace(l *gatewayv1.Listener, parentNamespace, routeNamespace string, ctx gatewayAttachmentContext) (bool, error) {
 	from := gatewayv1.NamespacesFromSame
 	var selector *metav1.LabelSelector
 	if l.AllowedRoutes != nil && l.AllowedRoutes.Namespaces != nil {
@@ -200,25 +288,31 @@ func listenerAllowsNamespace(l *gatewayv1.Listener, gatewayNamespace, routeNames
 		}
 		selector = l.AllowedRoutes.Namespaces.Selector
 	}
+	return namespaceSelected(from, selector, parentNamespace, routeNamespace, ctx)
+}
 
+// namespaceSelected applies a from/selector namespace filter, as used by a
+// listener's allowedRoutes and a Gateway's allowedListeners, to the namespace
+// of the attaching object. ownerNamespace is the namespace "Same" refers to.
+func namespaceSelected(from gatewayv1.FromNamespaces, selector *metav1.LabelSelector, ownerNamespace, namespace string, ctx gatewayAttachmentContext) (bool, error) {
 	switch from {
 	case gatewayv1.NamespacesFromAll:
 		return true, nil
 	case gatewayv1.NamespacesFromSame:
-		return routeNamespace == gatewayNamespace, nil
+		return namespace == ownerNamespace, nil
 	case gatewayv1.NamespacesFromSelector:
 		if selector == nil {
 			return false, nil
 		}
 		sel, err := metav1.LabelSelectorAsSelector(selector)
 		if err != nil {
-			// An invalid selector selects nothing; the controller rejects the
-			// listener for the same reason.
+			// An invalid selector selects nothing; the controller rejects it
+			// for the same reason.
 			return false, nil
 		}
 		nsLabels := map[string]string{}
 		if ctx.namespaceLabels != nil {
-			got, err := ctx.namespaceLabels(routeNamespace)
+			got, err := ctx.namespaceLabels(namespace)
 			if err != nil {
 				return false, err
 			}
@@ -228,7 +322,7 @@ func listenerAllowsNamespace(l *gatewayv1.Listener, gatewayNamespace, routeNames
 		}
 		// The API server sets this label on every namespace; a manifest that
 		// omits the namespace object or the label still carries it once applied.
-		nsLabels["kubernetes.io/metadata.name"] = routeNamespace
+		nsLabels["kubernetes.io/metadata.name"] = namespace
 		return sel.Matches(labels.Set(nsLabels)), nil
 	default:
 		// None, or a value this version does not know.

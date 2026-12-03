@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"slices"
+
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -74,19 +76,33 @@ func unstructuredRouteRefs(u *unstructured.Unstructured) routeRefs {
 
 // gatewayKeys returns the namespace/name of every Gateway the parentRefs name,
 // in order and without repeats. Group defaults to gateway.networking.k8s.io,
-// kind to Gateway and namespace to the route's.
-func (r routeRefs) gatewayKeys() []string {
+// kind to Gateway and namespace to the route's. A parentRef to a ListenerSet
+// counts for the Gateway that ListenerSet is attached to: listenerSetGateway
+// returns that Gateway's key, and false when the ListenerSet does not exist or
+// its Gateway does not accept it.
+func (r routeRefs) gatewayKeys(listenerSetGateway func(namespace, name string) (string, bool, error)) ([]string, error) {
 	out := []string{}
 	for _, ref := range r.parents {
-		if ref.Group != nil && *ref.Group != "" && string(*ref.Group) != gatewayv1.GroupName {
+		if !parentRefGroupIsGatewayAPI(ref.Group) {
 			continue
 		}
-		if ref.Kind != nil && *ref.Kind != "Gateway" {
-			continue
+		switch {
+		case ref.Kind == nil || *ref.Kind == "Gateway":
+			out = appendRefKey(out, r.namespace, ref.Namespace, string(ref.Name))
+		case parentRefIsListenerSet(ref):
+			if listenerSetGateway == nil {
+				continue
+			}
+			key, ok, err := listenerSetGateway(parentRefNamespace(ref, r.namespace), string(ref.Name))
+			if err != nil {
+				return nil, err
+			}
+			if ok && !slices.Contains(out, key) {
+				out = append(out, key)
+			}
 		}
-		out = appendRefKey(out, r.namespace, ref.Namespace, string(ref.Name))
 	}
-	return out
+	return out, nil
 }
 
 // serviceKeys returns the namespace/name of every Service the backendRefs
@@ -115,10 +131,8 @@ func appendRefKey(keys []string, routeNamespace string, refNamespace *gatewayv1.
 		ns = string(*refNamespace)
 	}
 	key := ns + "/" + name
-	for _, k := range keys {
-		if k == key {
-			return keys
-		}
+	if slices.Contains(keys, key) {
+		return keys
 	}
 	return append(keys, key)
 }
@@ -135,15 +149,7 @@ func resolveByKeys(runtime *plugin.Runtime, indexName string, list func(*mqlK8s)
 	if err != nil {
 		return nil, err
 	}
-	idx, err := cachedIndex(root, indexName, func() (map[string][]any, error) {
-		items := list(root)
-		if items.Error != nil {
-			return nil, items.Error
-		}
-		return groupBy(items.Data, func(o K8sNamespacedObject) []string {
-			return []string{o.GetNamespace().Data + "/" + o.GetName().Data}
-		}), nil
-	})
+	idx, err := namespacedNameIndex(root, indexName, list)
 	if err != nil {
 		return nil, err
 	}
@@ -155,8 +161,71 @@ func resolveByKeys(runtime *plugin.Runtime, indexName string, list func(*mqlK8s)
 	return out, nil
 }
 
+// namespacedNameIndex indexes a list by namespace/name, once per scan.
+func namespacedNameIndex(root *mqlK8s, indexName string, list func(*mqlK8s) *plugin.TValue[[]any]) (map[string][]any, error) {
+	return cachedIndex(root, indexName, func() (map[string][]any, error) {
+		items := list(root)
+		if items.Error != nil {
+			return nil, items.Error
+		}
+		return groupBy(items.Data, func(o K8sNamespacedObject) []string {
+			return []string{o.GetNamespace().Data + "/" + o.GetName().Data}
+		}), nil
+	})
+}
+
+const (
+	gatewaysIndex     = "gateways by name"
+	listenerSetsIndex = "listenersets by name"
+)
+
+func listGateways(k *mqlK8s) *plugin.TValue[[]any]     { return k.GetGateways() }
+func listListenerSets(k *mqlK8s) *plugin.TValue[[]any] { return k.GetListenerSets() }
+
 func routeGateways(runtime *plugin.Runtime, refs routeRefs) ([]any, error) {
-	return resolveByKeys(runtime, "gateways by name", func(k *mqlK8s) *plugin.TValue[[]any] { return k.GetGateways() }, refs.gatewayKeys())
+	root, err := k8sRoot(runtime)
+	if err != nil {
+		return nil, err
+	}
+	ctx := clusterGatewayAttachmentContext(root)
+	keys, err := refs.gatewayKeys(func(namespace, name string) (string, bool, error) {
+		return clusterListenerSetGateway(root, ctx, namespace, name)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resolveByKeys(runtime, gatewaysIndex, listGateways, keys)
+}
+
+// clusterListenerSetGateway returns the namespace/name of the scanned Gateway
+// the named ListenerSet is attached to, and false when the ListenerSet or its
+// Gateway is not in the scan or the Gateway does not accept the ListenerSet.
+func clusterListenerSetGateway(root *mqlK8s, ctx gatewayAttachmentContext, namespace, name string) (string, bool, error) {
+	ls, err := lookupListenerSet(ctx, namespace, name)
+	if err != nil || ls == nil {
+		return "", false, err
+	}
+	gwNamespace, gwName, ok := listenerSetParentGateway(ls)
+	if !ok {
+		return "", false, nil
+	}
+	key := gwNamespace + "/" + gwName
+	idx, err := namespacedNameIndex(root, gatewaysIndex, listGateways)
+	if err != nil {
+		return "", false, err
+	}
+	for _, x := range idx[key] {
+		gw, ok := x.(*mqlK8sGateway)
+		if !ok || gw.obj == nil {
+			continue
+		}
+		attached, err := listenerSetAttachesTo(ls, gw.obj, ctx)
+		if err != nil || !attached {
+			return "", false, err
+		}
+		return key, true, nil
+	}
+	return "", false, nil
 }
 
 func routeBackendServices(runtime *plugin.Runtime, refs routeRefs) ([]any, error) {

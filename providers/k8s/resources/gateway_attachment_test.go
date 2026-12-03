@@ -197,6 +197,146 @@ func TestGatewayRouteAttachesTo(t *testing.T) {
 	}
 }
 
+func gatewayAllowingListenerSets(from gatewayv1.FromNamespaces, selector *metav1.LabelSelector) *gatewayv1.Gateway {
+	gw := testGateway(httpListener("http", 80))
+	gw.Spec.AllowedListeners = &gatewayv1.AllowedListeners{Namespaces: &gatewayv1.ListenerNamespaces{From: &from, Selector: selector}}
+	return gw
+}
+
+// testListenerSet is a ListenerSet in team-a whose parentRef names the edge
+// Gateway in infra and whose one listener, "extra" on port 8080, keeps the
+// default allowedRoutes.
+func testListenerSet(name string) *gatewayv1.ListenerSet {
+	infra := gatewayv1.Namespace("infra")
+	ls := &gatewayv1.ListenerSet{}
+	ls.Name = name
+	ls.Namespace = "team-a"
+	ls.Spec.ParentRef = gatewayv1.ParentGatewayReference{Name: "edge", Namespace: &infra}
+	ls.Spec.Listeners = []gatewayv1.ListenerEntry{{Name: "extra", Protocol: gatewayv1.HTTPProtocolType, Port: 8080}}
+	return ls
+}
+
+func listenerSetRef(name string) gatewayv1.ParentReference {
+	kind := gatewayv1.Kind("ListenerSet")
+	return gatewayv1.ParentReference{Kind: &kind, Name: gatewayv1.ObjectName(name)}
+}
+
+func TestGatewayRouteAttachesToThroughListenerSet(t *testing.T) {
+	nsLabels := map[string]map[string]string{"team-a": {"listeners": "true"}}
+	listenerSelector := &metav1.LabelSelector{MatchLabels: map[string]string{"listeners": "true"}}
+	section := func(s string) *gatewayv1.SectionName { v := gatewayv1.SectionName(s); return &v }
+	group := func(s string) *gatewayv1.Group { v := gatewayv1.Group(s); return &v }
+
+	rejected := testListenerSet("rejected")
+	rejected.Status.Conditions = []metav1.Condition{{Type: "Accepted", Status: metav1.ConditionFalse}}
+	otherParent := testListenerSet("other-parent")
+	otherParent.Spec.ParentRef.Name = "other"
+	infraSet := testListenerSet("infra-set")
+	infraSet.Namespace = "infra"
+	infraSet.Spec.ParentRef.Namespace = nil
+	sets := map[string]*gatewayv1.ListenerSet{}
+	for _, ls := range []*gatewayv1.ListenerSet{testListenerSet("extra"), rejected, otherParent, infraSet} {
+		sets[ls.Namespace+"/"+ls.Name] = ls
+	}
+	ctx := gatewayAttachmentContext{
+		namespaceLabels: func(ns string) (map[string]string, error) { return nsLabels[ns], nil },
+		listenerSet: func(ns, name string) (*gatewayv1.ListenerSet, error) {
+			return sets[ns+"/"+name], nil
+		},
+	}
+	teamARoute := func(refs ...gatewayv1.ParentReference) gatewayRoute {
+		return gatewayRoute{kind: "HTTPRoute", namespace: "team-a", parentRefs: refs}
+	}
+
+	// Synthetic: the Gateway API v1.7.0 ListenerSet and allowedListeners rules.
+	tests := []struct {
+		name  string
+		gw    *gatewayv1.Gateway
+		route gatewayRoute
+		want  bool
+	}{
+		{"allowedListeners defaults to None", testGateway(httpListener("http", 80)), teamARoute(listenerSetRef("extra")), false},
+		{"From None", gatewayAllowingListenerSets(gatewayv1.NamespacesFromNone, nil), teamARoute(listenerSetRef("extra")), false},
+		{"From All", gatewayAllowingListenerSets(gatewayv1.NamespacesFromAll, nil), teamARoute(listenerSetRef("extra")), true},
+		{"From Same rejects a ListenerSet in another namespace", gatewayAllowingListenerSets(gatewayv1.NamespacesFromSame, nil), teamARoute(listenerSetRef("extra")), false},
+		{"From Selector admits a labelled namespace", gatewayAllowingListenerSets(gatewayv1.NamespacesFromSelector, listenerSelector), teamARoute(listenerSetRef("extra")), true},
+		{
+			name:  "From Same admits a ListenerSet in the Gateway's namespace",
+			gw:    gatewayAllowingListenerSets(gatewayv1.NamespacesFromSame, nil),
+			route: gatewayRoute{kind: "HTTPRoute", namespace: "infra", parentRefs: []gatewayv1.ParentReference{listenerSetRef("infra-set")}},
+			want:  true,
+		},
+		{
+			name: "empty group defaults to the Gateway API group",
+			gw:   gatewayAllowingListenerSets(gatewayv1.NamespacesFromAll, nil),
+			route: func() gatewayRoute {
+				ref := listenerSetRef("extra")
+				ref.Group = group("")
+				return teamARoute(ref)
+			}(),
+			want: true,
+		},
+		{
+			name: "ListenerSet of another group",
+			gw:   gatewayAllowingListenerSets(gatewayv1.NamespacesFromAll, nil),
+			route: func() gatewayRoute {
+				ref := listenerSetRef("extra")
+				ref.Group = group("example.com")
+				return teamARoute(ref)
+			}(),
+			want: false,
+		},
+		{"ListenerSet that does not exist", gatewayAllowingListenerSets(gatewayv1.NamespacesFromAll, nil), teamARoute(listenerSetRef("missing")), false},
+		{"ListenerSet attached to another Gateway", gatewayAllowingListenerSets(gatewayv1.NamespacesFromAll, nil), teamARoute(listenerSetRef("other-parent")), false},
+		{"controller rejected the ListenerSet", gatewayAllowingListenerSets(gatewayv1.NamespacesFromAll, nil), teamARoute(listenerSetRef("rejected")), false},
+		{
+			name: "sectionName names the ListenerSet's listener",
+			gw:   gatewayAllowingListenerSets(gatewayv1.NamespacesFromAll, nil),
+			route: func() gatewayRoute {
+				ref := listenerSetRef("extra")
+				ref.SectionName = section("extra")
+				return teamARoute(ref)
+			}(),
+			want: true,
+		},
+		{
+			name: "sectionName names only a Gateway listener",
+			gw:   gatewayAllowingListenerSets(gatewayv1.NamespacesFromAll, nil),
+			route: func() gatewayRoute {
+				ref := listenerSetRef("extra")
+				ref.SectionName = section("http")
+				return teamARoute(ref)
+			}(),
+			want: false,
+		},
+		{
+			// The ListenerSet's listener admits routes from the ListenerSet's
+			// namespace (team-a), not the Gateway's (infra).
+			name:  "listener allowedRoutes Same is the ListenerSet's namespace",
+			gw:    gatewayAllowingListenerSets(gatewayv1.NamespacesFromAll, nil),
+			route: gatewayRoute{kind: "HTTPRoute", namespace: "infra", parentRefs: []gatewayv1.ParentReference{{Kind: listenerSetRef("").Kind, Name: "extra", Namespace: refTo(gatewayv1.Namespace("team-a"))}}},
+			want:  false,
+		},
+		{
+			name: "controller accepted the route on the ListenerSet",
+			gw:   gatewayAllowingListenerSets(gatewayv1.NamespacesFromAll, nil),
+			route: gatewayRoute{
+				kind: "TCPRoute", namespace: "team-a",
+				parentRefs: []gatewayv1.ParentReference{listenerSetRef("extra")},
+				parents:    []gatewayv1.RouteParentStatus{acceptedStatus(listenerSetRef("extra"), metav1.ConditionTrue)},
+			},
+			want: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := tt.route.attachesTo(tt.gw, ctx)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
 func TestGatewayRouteAttachesToNamespaceLookupError(t *testing.T) {
 	selector := &metav1.LabelSelector{MatchLabels: map[string]string{"a": "b"}}
 	gw := testGateway(fromNamespaces(httpListener("http", 80), gatewayv1.NamespacesFromSelector, selector))

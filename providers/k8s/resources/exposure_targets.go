@@ -209,10 +209,10 @@ func (k *mqlK8sIngress) pods() ([]any, error) {
 
 // pods returns the pods behind the gateway, resolved through the HTTPRoutes and
 // GRPCRoutes attached to it and the services their backend references route to.
-// A route counts only when it is attached to the gateway (see
-// gatewayRoute.attachesTo), and a backend in another namespace only when a
-// ReferenceGrant permits it. Layer-4 routes (TCPRoute, TLSRoute, UDPRoute) are
-// not folded in.
+// A route counts only when it is attached to the gateway, directly or through
+// a ListenerSet the gateway accepts (see gatewayRoute.attachesTo), and a
+// backend in another namespace only when a ReferenceGrant permits it. Layer-4
+// routes (TCPRoute, TLSRoute, UDPRoute) are not folded in.
 func (k *mqlK8sGateway) pods() ([]any, error) {
 	gw := k.obj
 	cluster, err := k8sCluster(k.MqlRuntime)
@@ -258,8 +258,9 @@ func (k *mqlK8sGateway) pods() ([]any, error) {
 	return podsForServiceKeys(cluster, keys)
 }
 
-// clusterGatewayAttachmentContext reads namespace labels and ReferenceGrants
-// from the cluster's cached lists, fetching each list on first use.
+// clusterGatewayAttachmentContext reads namespace labels, ReferenceGrants and
+// ListenerSets from the cluster's cached lists, fetching each list on first
+// use.
 func clusterGatewayAttachmentContext(cluster *mqlK8s) gatewayAttachmentContext {
 	return gatewayAttachmentContext{
 		namespaceLabels: func(namespace string) (map[string]string, error) {
@@ -281,6 +282,18 @@ func clusterGatewayAttachmentContext(cluster *mqlK8s) gatewayAttachmentContext {
 				}
 			}
 			return out, nil
+		},
+		listenerSet: func(namespace, name string) (*gatewayv1.ListenerSet, error) {
+			idx, err := namespacedNameIndex(cluster, listenerSetsIndex, listListenerSets)
+			if err != nil {
+				return nil, err
+			}
+			for _, x := range idx[namespace+"/"+name] {
+				if ls, ok := x.(*mqlK8sListenerSet); ok && ls.obj != nil {
+					return ls.obj, nil
+				}
+			}
+			return nil, nil
 		},
 	}
 }

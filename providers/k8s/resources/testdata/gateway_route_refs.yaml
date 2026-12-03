@@ -126,3 +126,81 @@ spec:
         - name: api
           namespace: team-b
           port: 53
+---
+# Synthetic: "open" accepts ListenerSets from every namespace, "closed" keeps
+# the default allowedListeners (None). via-listenerset attaches through a
+# ListenerSet to each, and through one that does not exist.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: open
+  namespace: infra
+spec:
+  gatewayClassName: example
+  allowedListeners:
+    namespaces:
+      from: All
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: closed
+  namespace: infra
+spec:
+  gatewayClassName: example
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata:
+  name: to-open
+  namespace: team-a
+spec:
+  parentRef:
+    group: ""
+    name: open
+    namespace: infra
+  listeners:
+    - name: extra
+      protocol: HTTP
+      port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: ListenerSet
+metadata:
+  name: to-closed
+  namespace: team-a
+spec:
+  parentRef:
+    name: closed
+    namespace: infra
+  listeners:
+    - name: extra
+      protocol: HTTP
+      port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: via-listenerset
+  namespace: team-a
+spec:
+  parentRefs:
+    - kind: ListenerSet
+      name: to-closed
+    - kind: ListenerSet
+      group: gateway.networking.k8s.io
+      name: to-open
+    - kind: ListenerSet
+      name: missing
+  rules:
+    - backendRefs:
+        - name: web
+          port: 80

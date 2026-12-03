@@ -5430,7 +5430,7 @@ private k8s.gateway @defaults("namespace name gatewayClassName created") @contex
   // message, observedGeneration, and lastTransitionTime, reporting whether the
   // Gateway is accepted and programmed by its controller.
   conditions []dict
-  // Pods behind the gateway, resolved through the HTTPRoutes and GRPCRoutes attached to it and their backend services
+  // Pods behind the gateway, resolved through the HTTPRoutes and GRPCRoutes attached to it, directly or through a ListenerSet, and their backend services
   pods() []k8s.pod
   // Normalized network exposure records for this Gateway
   networkExposures() []k8s.networkExposure
@@ -5672,6 +5672,8 @@ private k8s.httproute @defaults("namespace name created") @context("k8s.context"
   //
   // Each parentRef of kind Gateway (the default) resolved to the Gateway in the
   // reference's namespace, or the route's own namespace when it names none.
+  // A parentRef of kind ListenerSet resolves to the Gateway that ListenerSet
+  // attaches to, when the Gateway's allowedListeners accept it.
   // Whether a Gateway accepted the route is reported in parentStatus.
   // References to Gateways that do not exist are omitted.
   gateways() []k8s.gateway
@@ -5753,6 +5755,8 @@ private k8s.grpcroute @defaults("namespace name created") @context("k8s.context"
   //
   // Each parentRef of kind Gateway (the default) resolved to the Gateway in the
   // reference's namespace, or the route's own namespace when it names none.
+  // A parentRef of kind ListenerSet resolves to the Gateway that ListenerSet
+  // attaches to, when the Gateway's allowedListeners accept it.
   // Whether a Gateway accepted the route is reported in parentStatus.
   // References to Gateways that do not exist are omitted.
   gateways() []k8s.gateway
@@ -5845,6 +5849,8 @@ private k8s.tlsroute @defaults("namespace name created") {
   //
   // Each parentRef of kind Gateway (the default) resolved to the Gateway in the
   // reference's namespace, or the route's own namespace when it names none.
+  // A parentRef of kind ListenerSet resolves to the Gateway that ListenerSet
+  // attaches to, when the Gateway's allowedListeners accept it.
   // Whether a Gateway accepted the route is reported in parentStatus.
   // References to Gateways that do not exist are omitted.
   gateways() []k8s.gateway
@@ -5930,6 +5936,8 @@ private k8s.tcproute @defaults("namespace name created") {
   //
   // Each parentRef of kind Gateway (the default) resolved to the Gateway in the
   // reference's namespace, or the route's own namespace when it names none.
+  // A parentRef of kind ListenerSet resolves to the Gateway that ListenerSet
+  // attaches to, when the Gateway's allowedListeners accept it.
   // Whether a Gateway accepted the route is reported in parentStatus.
   // References to Gateways that do not exist are omitted.
   gateways() []k8s.gateway
@@ -6014,6 +6022,8 @@ private k8s.udproute @defaults("namespace name created") {
   //
   // Each parentRef of kind Gateway (the default) resolved to the Gateway in the
   // reference's namespace, or the route's own namespace when it names none.
+  // A parentRef of kind ListenerSet resolves to the Gateway that ListenerSet
+  // attaches to, when the Gateway's allowedListeners accept it.
   // Whether a Gateway accepted the route is reported in parentStatus.
   // References to Gateways that do not exist are omitted.
   gateways() []k8s.gateway

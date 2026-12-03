@@ -94,11 +94,12 @@ func initK8sListenerSet(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 
 // listenerSetParentGateway returns the namespace and name of the Gateway a
 // ListenerSet attaches to, and false when the parent is not a Gateway. An
-// omitted group, kind, or namespace takes the API defaults: the Gateway API
-// group, kind Gateway, and the ListenerSet's own namespace.
+// omitted or empty group, an omitted kind, and an omitted namespace take the
+// API defaults: the Gateway API group, kind Gateway, and the ListenerSet's own
+// namespace.
 func listenerSetParentGateway(ls *gatewayv1.ListenerSet) (string, string, bool) {
 	ref := ls.Spec.ParentRef
-	if ref.Group != nil && *ref.Group != gatewayv1.GroupName {
+	if !parentRefGroupIsGatewayAPI(ref.Group) {
 		return "", "", false
 	}
 	if ref.Kind != nil && *ref.Kind != "Gateway" {
