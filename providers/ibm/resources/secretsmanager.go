@@ -12,6 +12,7 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // secretsManagerService is the CRN service name of Secrets Manager.
@@ -267,6 +268,44 @@ func (r *mqlIbmSecretsManagerInstance) secrets() ([]any, error) {
 
 type mqlIbmSecretsManagerSecretInternal struct {
 	cacheInstance *mqlIbmSecretsManagerInstance
+}
+
+// secretByCRN resolves a secret by its CRN through the secrets of the
+// instance the CRN names; null when the CRN is empty, or the instance or the
+// secret is not listed.
+func secretByCRN(runtime *plugin.Runtime, crn string, field *plugin.TValue[*mqlIbmSecretsManagerSecret]) (*mqlIbmSecretsManagerSecret, error) {
+	guid := secretInstanceGUID(crn)
+	if guid == "" {
+		nullResource(field)
+		return nil, nil
+	}
+	ns, err := root(runtime)
+	if err != nil {
+		return nil, err
+	}
+	instances := ns.GetSecretsManagerInstances()
+	if instances.Error != nil {
+		return nil, instances.Error
+	}
+	inst, ok := pickOneByID(instances.Data, guid, func(i *mqlIbmSecretsManagerInstance) string { return i.Guid.Data })
+	if !ok {
+		nullResource(field)
+		return nil, nil
+	}
+	secrets := inst.GetSecrets()
+	if secrets.Error != nil {
+		return nil, secrets.Error
+	}
+	return resolveIn(field, secrets.Data, crn, func(s *mqlIbmSecretsManagerSecret) string { return s.Crn.Data })
+}
+
+// secretInstanceGUID returns the GUID of the Secrets Manager instance a
+// secret CRN names; empty for a CRN of another service.
+func secretInstanceGUID(crn string) string {
+	if crnService(crn) != secretsManagerService {
+		return ""
+	}
+	return crnSegment(crn, 7)
 }
 
 func (r *mqlIbmSecretsManagerSecret) instance() (*mqlIbmSecretsManagerInstance, error) {

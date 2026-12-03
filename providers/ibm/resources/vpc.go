@@ -1151,6 +1151,87 @@ func (r *mqlIbmVpcLoadBalancer) resourceGroup() (*mqlIbmResourceGroup, error) {
 	return resourceGroupByID(r.MqlRuntime, r.cacheResourceGroupID, &r.ResourceGroup)
 }
 
+// ---- load balancer listeners ----
+
+type mqlIbmVpcLoadBalancerListenerInternal struct {
+	cacheLoadBalancer   *mqlIbmVpcLoadBalancer
+	cacheCertificateCRN string
+	cacheClientCaCRN    string
+}
+
+func (r *mqlIbmVpcLoadBalancer) listeners() ([]any, error) {
+	client, err := vpcClientForRegion(r.MqlRuntime, r.Region.Data)
+	if err != nil {
+		return nil, err
+	}
+	res, _, err := client.ListLoadBalancerListeners(&vpcv1.ListLoadBalancerListenersOptions{LoadBalancerID: &r.Id.Data})
+	if err != nil {
+		return nil, classifyError(err, "is.load-balancer.load-balancer.read")
+	}
+	out := make([]any, 0, len(res.Listeners))
+	for _, l := range res.Listeners {
+		listener, err := CreateResource(r.MqlRuntime, "ibm.vpc.loadBalancer.listener", loadBalancerListenerArgs(r.Crn.Data, l))
+		if err != nil {
+			return nil, err
+		}
+		m := listener.(*mqlIbmVpcLoadBalancerListener)
+		m.cacheLoadBalancer = r
+		m.cacheCertificateCRN, m.cacheClientCaCRN = listenerCertificateCRNs(l)
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+func loadBalancerListenerArgs(lbCRN string, l vpcv1.LoadBalancerListener) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"__id":                    llx.StringData("ibm.vpc.loadBalancer.listener/" + lbCRN + "/" + derefStr(l.ID)),
+		"id":                      strData(l.ID),
+		"protocol":                strData(l.Protocol),
+		"port":                    intPtrData(l.Port),
+		"portMin":                 intPtrData(l.PortMin),
+		"portMax":                 intPtrData(l.PortMax),
+		"acceptProxyProtocol":     llx.BoolData(l.AcceptProxyProtocol != nil && *l.AcceptProxyProtocol),
+		"httpsRedirect":           llx.BoolData(l.HTTPSRedirect != nil),
+		"httpsRedirectStatusCode": llx.IntData(0),
+		"clientAuthentication":    llx.BoolData(l.ClientAuthentication != nil),
+		"provisioningStatus":      strData(l.ProvisioningStatus),
+		"createdAt":               dateTimeData(l.CreatedAt),
+	}
+	if l.HTTPSRedirect != nil && l.HTTPSRedirect.HTTPStatusCode != nil {
+		args["httpsRedirectStatusCode"] = llx.IntData(*l.HTTPSRedirect.HTTPStatusCode)
+	}
+	return args
+}
+
+// listenerCertificateCRNs returns the CRNs of the certificate a listener
+// presents and of the certificate authority it verifies clients against.
+func listenerCertificateCRNs(l vpcv1.LoadBalancerListener) (string, string) {
+	cert, ca := "", ""
+	if l.CertificateInstance != nil {
+		cert = derefStr(l.CertificateInstance.CRN)
+	}
+	if l.ClientAuthentication != nil && l.ClientAuthentication.CertificateAuthority != nil {
+		ca = derefStr(l.ClientAuthentication.CertificateAuthority.CRN)
+	}
+	return cert, ca
+}
+
+func (r *mqlIbmVpcLoadBalancerListener) loadBalancer() (*mqlIbmVpcLoadBalancer, error) {
+	if r.cacheLoadBalancer == nil {
+		nullResource(&r.LoadBalancer)
+		return nil, nil
+	}
+	return r.cacheLoadBalancer, nil
+}
+
+func (r *mqlIbmVpcLoadBalancerListener) certificate() (*mqlIbmSecretsManagerSecret, error) {
+	return secretByCRN(r.MqlRuntime, r.cacheCertificateCRN, &r.Certificate)
+}
+
+func (r *mqlIbmVpcLoadBalancerListener) clientCertificateAuthority() (*mqlIbmSecretsManagerSecret, error) {
+	return secretByCRN(r.MqlRuntime, r.cacheClientCaCRN, &r.ClientCertificateAuthority)
+}
+
 // ---- volumes ----
 
 type mqlIbmVpcVolumeInternal struct {

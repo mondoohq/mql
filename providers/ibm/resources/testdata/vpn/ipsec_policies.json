@@ -1,0 +1,72 @@
+{
+ "first": {
+  "href": "https://us-east.iaas.cloud.ibm.com/v1/ipsec_policies?version=2025-06-01&generation=2&limit=50"
+ },
+ "ipsec_policies": [
+  {
+   "authentication_algorithm": "sha256",
+   "authentication_algorithms": [
+    "sha256"
+   ],
+   "connections": [],
+   "created_at": "2026-12-03T14:59:48.253831Z",
+   "encapsulation_mode": "tunnel",
+   "encryption_algorithm": "aes128",
+   "encryption_algorithms": [
+    "aes128"
+   ],
+   "href": "https://us-east.iaas.cloud.ibm.com/v1/ipsec_policies/r014-2ca02e36-6900-4004-a45f-c98c88b227f2",
+   "id": "r014-2ca02e36-6900-4004-a45f-c98c88b227f2",
+   "key_lifetime": 7200,
+   "name": "mqlv-ipsec-nopfs",
+   "pfs": "disabled",
+   "pfs_groups": [
+    "disabled"
+   ],
+   "resource_group": {
+    "href": "https://resource-controller.cloud.ibm.com/v2/resource_groups/rg-default",
+    "id": "rg-default",
+    "name": "Default"
+   },
+   "resource_type": "ipsec_policy",
+   "transform_protocol": "esp"
+  },
+  {
+   "authentication_algorithm": "disabled",
+   "authentication_algorithms": [
+    "disabled"
+   ],
+   "connections": [
+    {
+     "href": "https://us-east.iaas.cloud.ibm.com/v1/vpn_gateways/0757-b0160e15-594a-4b1c-a44d-68c6be1f6d18/connections/0757-2fd2c6ea-4714-4718-a47e-8e91bdd5ab3d",
+     "id": "0757-2fd2c6ea-4714-4718-a47e-8e91bdd5ab3d",
+     "name": "mqlv-conn-policies",
+     "resource_type": "vpn_gateway_connection"
+    }
+   ],
+   "created_at": "2026-12-03T14:59:45.751648Z",
+   "encapsulation_mode": "tunnel",
+   "encryption_algorithm": "aes256gcm16",
+   "encryption_algorithms": [
+    "aes256gcm16"
+   ],
+   "href": "https://us-east.iaas.cloud.ibm.com/v1/ipsec_policies/r014-ddef75c0-f1d8-4568-9b35-a0766b3d9a59",
+   "id": "r014-ddef75c0-f1d8-4568-9b35-a0766b3d9a59",
+   "key_lifetime": 3600,
+   "name": "mqlv-ipsec-gcm",
+   "pfs": "group_20",
+   "pfs_groups": [
+    "group_20"
+   ],
+   "resource_group": {
+    "href": "https://resource-controller.cloud.ibm.com/v2/resource_groups/rg-default",
+    "id": "rg-default",
+    "name": "Default"
+   },
+   "resource_type": "ipsec_policy",
+   "transform_protocol": "esp"
+  }
+ ],
+ "limit": 50,
+ "total_count": 2
+}
