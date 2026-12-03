@@ -1311,3 +1311,142 @@ func TestListWorkflowSchedules_FollowsTokenAndDecodes(t *testing.T) {
 	assert.Nil(t, got[1].RemainingExecutions, "null means unlimited")
 	assert.Nil(t, got[1].StartAt)
 }
+
+// offsetServer serves service accounts carrying only an id, paged by offset
+// and limit under "items". A stuck server ignores the offset.
+type offsetServer struct {
+	total     int
+	stuck     bool
+	failAfter int
+	requests  int
+	offsets   []string
+	limits    []string
+}
+
+func (s *offsetServer) handler(t *testing.T) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		s.requests++
+		s.offsets = append(s.offsets, r.URL.Query().Get("offset"))
+		s.limits = append(s.limits, r.URL.Query().Get("limit"))
+		if s.failAfter > 0 && s.requests > s.failAfter {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"message":"walk did not terminate"}`))
+			return
+		}
+
+		start, err := strconv.Atoi(r.URL.Query().Get("offset"))
+		require.NoError(t, err)
+		limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+		require.NoError(t, err)
+		if s.stuck {
+			start = 0
+		}
+		items := []map[string]any{}
+		for i := start; i < start+limit && i < s.total; i++ {
+			items = append(items, map[string]any{"id": fmt.Sprintf("sa-%d", i)})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		require.NoError(t, json.NewEncoder(w).Encode(map[string]any{"items": items}))
+	}
+}
+
+// Synthetic: 250 accounts over three pages; no live account was checked.
+func TestListServiceAccounts_FollowsOffsetToTheEnd(t *testing.T) {
+	srv := &offsetServer{total: 250}
+	c := newTestClient(t, srv.handler(t))
+
+	got, err := c.ListServiceAccounts(context.Background())
+	require.NoError(t, err)
+	require.Len(t, got, 250)
+	assert.Equal(t, "sa-0", got[0].ID)
+	assert.Equal(t, "sa-249", got[249].ID)
+	assert.Equal(t, []string{"0", "100", "200"}, srv.offsets)
+	assert.Equal(t, []string{"100", "100", "100"}, srv.limits)
+}
+
+// Synthetic: exactly one full page, so the walk needs an empty page to stop.
+func TestListServiceAccounts_FullLastPageEndsOnEmptyPage(t *testing.T) {
+	srv := &offsetServer{total: 100}
+	c := newTestClient(t, srv.handler(t))
+
+	got, err := c.ListServiceAccounts(context.Background())
+	require.NoError(t, err)
+	assert.Len(t, got, 100)
+	assert.Equal(t, 2, srv.requests)
+}
+
+// Synthetic: a server that ignores the offset and serves page one forever.
+func TestListServiceAccounts_IgnoredOffsetTerminates(t *testing.T) {
+	srv := &offsetServer{total: 300, stuck: true, failAfter: 5}
+	c := newTestClient(t, srv.handler(t))
+
+	got, err := c.ListServiceAccounts(context.Background())
+	require.NoError(t, err)
+	assert.Len(t, got, 100, "the repeated page must not be appended")
+	assert.Equal(t, 2, srv.requests)
+}
+
+// Synthetic: field names from the public client-python ServiceAccount model; no live account was checked.
+func TestListServiceAccounts_DecodesEveryModeledField(t *testing.T) {
+	c := staticJSONClient(t, `{"items": [
+	  {"id": "sa-1", "name": "ci-deployer", "customer_id": "cus-1", "organization_id": "org-1",
+	   "workspace_id": "ws-1", "description": "deploys from CI",
+	   "created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-02-03T04:05:06Z", "deleted_at": null},
+	  {"id": "sa-2", "name": "no-desc", "customer_id": "cus-1", "organization_id": "org-1",
+	   "workspace_id": "ws-2", "description": null,
+	   "created_at": "2026-01-02T03:04:05Z", "updated_at": "2026-01-02T03:04:05Z", "deleted_at": null}
+	]}`)
+
+	got, err := c.ListServiceAccounts(context.Background())
+	require.NoError(t, err)
+	require.Len(t, got, 2)
+	sa := got[0]
+	assert.Equal(t, "sa-1", sa.ID)
+	assert.Equal(t, "ci-deployer", sa.Name)
+	require.NotNil(t, sa.Description)
+	assert.Equal(t, "deploys from CI", *sa.Description)
+	assert.Equal(t, "org-1", sa.OrganizationID)
+	assert.Equal(t, "ws-1", sa.WorkspaceID)
+	require.NotNil(t, sa.CreatedAt)
+	assert.Equal(t, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), sa.CreatedAt.UTC())
+	require.NotNil(t, sa.UpdatedAt)
+	assert.Equal(t, time.Date(2026, 2, 3, 4, 5, 6, 0, time.UTC), sa.UpdatedAt.UTC())
+
+	assert.Nil(t, got[1].Description, "a null description must stay null, not empty")
+}
+
+// Synthetic: role bindings as the client-python ServiceAccountRole model describes them.
+func TestListServiceAccountRoleIDs(t *testing.T) {
+	var path string
+	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.EscapedPath()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items": [{"role_id": "role-a"}, {"role_id": ""}, {"role_id": "role-b"}]}`))
+	}))
+
+	got, err := c.ListServiceAccountRoleIDs(context.Background(), "sa/1")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"role-a", "role-b"}, got)
+	assert.Equal(t, "/v1/service-accounts/sa%2F1/roles", path)
+}
+
+// Synthetic: field names from the client-python AssignableServiceAccountRole model.
+func TestListAssignableRoles(t *testing.T) {
+	var workspace string
+	c := newTestClient(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/v1/service-accounts/assignable-roles", r.URL.Path)
+		workspace = r.URL.Query().Get("workspace_id")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"items": [
+		  {"uuid": "role-a", "name": "Reader", "description": "Reads things", "is_custom_role": false},
+		  {"uuid": "role-b", "name": "Deployer", "description": "Org-defined", "is_custom_role": true}
+		]}`))
+	}))
+
+	got, err := c.ListAssignableRoles(context.Background(), "ws 1")
+	require.NoError(t, err)
+	assert.Equal(t, "ws 1", workspace)
+	require.Len(t, got, 2)
+	assert.Equal(t, WorkspaceRole{UUID: "role-a", Name: "Reader", Description: "Reads things"}, got[0])
+	assert.True(t, got[1].IsCustomRole)
+}

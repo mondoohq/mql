@@ -373,6 +373,72 @@ func (c *Client) ListWorkflowSchedules(ctx context.Context) ([]WorkflowSchedule,
 	})
 }
 
+// listOffset walks every page of an endpoint paginated by offset and limit
+// that returns its items under "items". An empty or short page is the last
+// one. A page that starts with an item the walk already collected also ends
+// it, so a server that ignores the offset cannot loop forever. idOf names an
+// item for that check.
+func listOffset[T any](ctx context.Context, c *Client, path string, idOf func(T) string) ([]T, error) {
+	var all []T
+	seen := map[string]bool{}
+	for offset := 0; ; {
+		q := url.Values{}
+		q.Set("offset", strconv.Itoa(offset))
+		q.Set("limit", strconv.Itoa(defaultPageSize))
+
+		var page itemsPage[T]
+		if err := c.request(ctx, http.MethodGet, path+"?"+q.Encode(), &page); err != nil {
+			return nil, err
+		}
+		if len(page.Items) == 0 || seen[idOf(page.Items[0])] {
+			return all, nil
+		}
+		for _, item := range page.Items {
+			seen[idOf(item)] = true
+		}
+		all = append(all, page.Items...)
+		if len(page.Items) < defaultPageSize {
+			return all, nil
+		}
+		offset += len(page.Items)
+	}
+}
+
+// ListServiceAccounts returns every service account of the organization.
+// Without a workspace filter the endpoint requires the organization admin
+// role. Deleted service accounts are not listed.
+func (c *Client) ListServiceAccounts(ctx context.Context) ([]ServiceAccount, error) {
+	return listOffset(ctx, c, "/v1/service-accounts", func(s ServiceAccount) string { return s.ID })
+}
+
+// ListServiceAccountRoleIDs returns the ids of the workspace roles a service
+// account holds. The endpoint is not paginated.
+func (c *Client) ListServiceAccountRoleIDs(ctx context.Context, serviceAccountID string) ([]string, error) {
+	var resp itemsPage[ServiceAccountRole]
+	endpoint := "/v1/service-accounts/" + url.PathEscape(serviceAccountID) + "/roles"
+	if err := c.request(ctx, http.MethodGet, endpoint, &resp); err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(resp.Items))
+	for _, r := range resp.Items {
+		if r.RoleID != "" {
+			ids = append(ids, r.RoleID)
+		}
+	}
+	return ids, nil
+}
+
+// ListAssignableRoles returns the workspace roles that can be assigned to a
+// service account in a workspace. The endpoint is not paginated.
+func (c *Client) ListAssignableRoles(ctx context.Context, workspaceID string) ([]WorkspaceRole, error) {
+	var resp itemsPage[WorkspaceRole]
+	endpoint := "/v1/service-accounts/assignable-roles?workspace_id=" + url.QueryEscape(workspaceID)
+	if err := c.request(ctx, http.MethodGet, endpoint, &resp); err != nil {
+		return nil, err
+	}
+	return resp.Items, nil
+}
+
 func IsAccessDenied(err error) bool {
 	if err == nil {
 		return false
