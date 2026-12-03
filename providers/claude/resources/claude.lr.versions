@@ -58,6 +58,19 @@ claude.agentVersion.system 14.5.1
 claude.agentVersion.updatedAt 14.5.1
 claude.agentVersion.version 14.5.1
 claude.agents 13.0.0
+claude.claudeCodeManagedSettings 14.5.1
+claude.claudeCodeManagedSettings.defaultSettings 14.5.1
+claude.claudeCodeManagedSettings.defaultUpdatedAt 14.5.1
+claude.claudeCodeManagedSettings.group 14.5.1
+claude.claudeCodeManagedSettings.group.createdAt 14.5.1
+claude.claudeCodeManagedSettings.group.rbacGroup 14.5.1
+claude.claudeCodeManagedSettings.group.settings 14.5.1
+claude.claudeCodeManagedSettings.group.status 14.5.1
+claude.claudeCodeManagedSettings.group.updatedAt 14.5.1
+claude.claudeCodeManagedSettings.groups 14.5.1
+claude.claudeCodeManagedSettings.mode 14.5.1
+claude.claudeCodeManagedSettings.modeUpdatedAt 14.5.1
+claude.claudeCodeManagedSettings.rbacGroupOrder 14.5.1
 claude.deployment 14.5.1
 claude.deployment.agent 14.5.1
 claude.deployment.agentVersion 14.5.1
@@ -284,6 +297,7 @@ claude.organization.apiKey.status 13.0.0
 claude.organization.apiKey.usageReport 14.1.7
 claude.organization.apiKey.workspace 13.0.0
 claude.organization.apiKeys 13.0.0
+claude.organization.claudeCodeManagedSettings 14.5.1
 claude.organization.complianceApiState 14.0.2
 claude.organization.complianceReviewCase 14.5.1
 claude.organization.complianceReviewCase.closeReason 14.5.1
