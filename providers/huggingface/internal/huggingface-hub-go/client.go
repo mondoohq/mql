@@ -112,6 +112,14 @@ func (c *Client) ListAccessRequests(ctx context.Context, repoType models.RepoTyp
 	return c.api.ListAccessRequests(ctx, repoType, repoID, status)
 }
 
+func (c *Client) ListJobs(ctx context.Context, namespace string) ([]models.Job, error) {
+	return c.api.ListJobs(ctx, namespace)
+}
+
+func (c *Client) ListScheduledJobs(ctx context.Context, namespace string) ([]models.ScheduledJob, error) {
+	return c.api.ListScheduledJobs(ctx, namespace)
+}
+
 func (c *Client) WhoAmI(ctx context.Context) (*models.User, error) {
 	return c.api.WhoAmI(ctx)
 }

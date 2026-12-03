@@ -330,25 +330,14 @@ type mqlHuggingfaceWebhookInternal struct {
 // jobSpace resolves the Space a webhook's job runs from against the Spaces
 // already listed for the account, so it costs no request per webhook.
 func (r *mqlHuggingfaceWebhook) jobSpace() (*mqlHuggingfaceSpace, error) {
-	if r.jobSpaceID == "" {
-		r.JobSpace.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
-	}
-	root, err := hfRoot(r.MqlRuntime)
+	sp, err := findListedSpace(r.MqlRuntime, r.jobSpaceID)
 	if err != nil {
 		return nil, err
 	}
-	spaces := root.GetSpaces()
-	if spaces.Error != nil {
-		return nil, spaces.Error
+	if sp == nil {
+		r.JobSpace.State = plugin.StateIsSet | plugin.StateIsNull
 	}
-	for _, s := range spaces.Data {
-		if sp, ok := s.(*mqlHuggingfaceSpace); ok && sp.Id.Data == r.jobSpaceID {
-			return sp, nil
-		}
-	}
-	r.JobSpace.State = plugin.StateIsSet | plugin.StateIsNull
-	return nil, nil
+	return sp, nil
 }
 
 func hfRoot(runtime *plugin.Runtime) (*mqlHuggingface, error) {

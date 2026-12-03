@@ -607,6 +607,17 @@ func (a *API) ListAccessRequests(ctx context.Context, repoType models.RepoType, 
 	return listAllPages[models.AccessRequest](ctx, a, endpoint)
 }
 
+// ListJobs returns every job in a namespace. The list pages with a cursor in
+// the Link header.
+func (a *API) ListJobs(ctx context.Context, namespace string) ([]models.Job, error) {
+	return listAllPages[models.Job](ctx, a, fmt.Sprintf("jobs/%s", url.PathEscape(namespace)))
+}
+
+// ListScheduledJobs returns every scheduled job in a namespace.
+func (a *API) ListScheduledJobs(ctx context.Context, namespace string) ([]models.ScheduledJob, error) {
+	return listAllPages[models.ScheduledJob](ctx, a, fmt.Sprintf("scheduled-jobs/%s", url.PathEscape(namespace)))
+}
+
 func (a *API) WhoAmI(ctx context.Context) (*models.User, error) {
 	var user models.User
 	err := a.request(ctx, http.MethodGet, "whoami-v2", nil, &user)

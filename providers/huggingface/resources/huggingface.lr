@@ -12,7 +12,7 @@ option root = "huggingface"
 // Hugging Face account reachable through the configured API token, and
 // the entry point for auditing everything that token can access: the
 // authenticated user, organization memberships, models, datasets,
-// Spaces, webhooks, and inference endpoints. Query it to inventory
+// Spaces, webhooks, inference endpoints, and jobs. Query it to inventory
 // hosted AI assets and to understand the reach of the credential in use.
 huggingface @defaults("user.name") @root {
   // Authenticated user
@@ -29,6 +29,13 @@ huggingface @defaults("user.name") @root {
   webhooks() []huggingface.webhook
   // Inference endpoints for the authenticated user
   inferenceEndpoints() []huggingface.inferenceEndpoint
+  // Jobs in the namespace
+  //
+  // Every job the namespace has run or is running, including finished and
+  // canceled ones the Hub still lists.
+  jobs() []huggingface.job
+  // Scheduled jobs in the namespace
+  scheduledJobs() []huggingface.scheduledJob
 }
 
 // Hugging Face user account
@@ -697,4 +704,165 @@ huggingface.inferenceEndpoint @defaults("name status") {
   //
   // Secret values are never exposed.
   secretNames []string
+}
+
+// Hugging Face job
+//
+// Compute job run on Hugging Face infrastructure from a Docker image or a
+// Space: the image it runs, the hardware flavor, the lifecycle stage, who
+// started it and what triggered it, the names of the secrets it receives, the
+// ports it exposes, and whether it accepts SSH. A port listed in publicPorts
+// is reachable from the internet without a Hugging Face token. Environment
+// values are never exposed.
+huggingface.job @defaults("id stage") {
+  // Job ID
+  id string
+  // When the job was created
+  createdAt time
+  // When the job started running
+  //
+  // Null while the job is still scheduling.
+  startedAt time
+  // When the job finished
+  //
+  // Null while the job is scheduling or running.
+  finishedAt time
+  // Docker image the job runs
+  //
+  // Null when the job runs from a Space.
+  dockerImage string
+  // ID of the Space whose image the job runs
+  //
+  // For example `acme/runner`. Null when the job runs a Docker image. The
+  // Space can belong to another account.
+  spaceId string
+  // Space the job runs from
+  //
+  // Null when the job runs a Docker image, or the Space is not among the
+  // Spaces listed for the account.
+  space() huggingface.space
+  // Hardware flavor
+  //
+  // For example cpu-basic, a10g-small, or h200x8.
+  flavor string
+  // Name of the user or organization that owns the job
+  owner string
+  // Name of the user who created the job
+  createdBy string
+  // Kind of trigger that started the job
+  //
+  // One of user, org, scheduled-job, duplicated-job, or webhook.
+  initiatorType string
+  // Name of the user or organization that started the job
+  //
+  // Null when a scheduled job, another job, or a webhook started it.
+  initiatorName string
+  // Scheduled job that started this job
+  //
+  // Null when the job was not started by a schedule, or the scheduled job is
+  // no longer listed.
+  scheduledJob() huggingface.scheduledJob
+  // Webhook that started this job
+  //
+  // Null when the job was not started by a webhook, or the webhook is not
+  // among those listed for the account.
+  webhook() huggingface.webhook
+  // Job this job was duplicated from
+  //
+  // Null when the job is not a duplicate, or the original is no longer listed.
+  duplicatedFrom() huggingface.job
+  // Labels attached to the job
+  labels map[string]string
+  // Names of the secret environment variables passed to the job
+  //
+  // Secret values are never exposed.
+  secretNames []string
+  // Ports the job serves through the Jobs proxy
+  //
+  // Includes the ports in publicPorts. Reaching the others needs a Hugging
+  // Face token with read access to the namespace.
+  exposedPorts []int
+  // Exposed ports reachable without authentication
+  publicPorts []int
+  // SSH endpoint of the job
+  //
+  // Set only on a job started with SSH access, which accepts connections from
+  // accounts with write access to the namespace. Null otherwise.
+  sshUrl string
+  // Run time limit in seconds
+  //
+  // Null when the job has no limit.
+  timeout int
+  // Lifecycle stage
+  //
+  // One of SCHEDULING, RUNNING, COMPLETED, CANCELED, ERROR, or DELETED.
+  stage string
+  // Message explaining the stage
+  //
+  // For example the reason a job failed. Null when the Hub gave none.
+  statusMessage string
+}
+
+// Hugging Face scheduled job
+//
+// Job specification the Hub runs on a schedule: the cron schedule, whether
+// the schedule is suspended, whether runs may overlap, the last job it
+// started and when it runs next, and the image, hardware flavor, secret names,
+// and exposed ports of each job it starts. Environment values are never
+// exposed.
+huggingface.scheduledJob @defaults("id schedule") {
+  // Scheduled job ID
+  id string
+  // When the scheduled job was created
+  createdAt time
+  // Schedule the jobs run on
+  //
+  // A cron expression such as `0 9 * * 1`, or one of @annually, @yearly,
+  // @monthly, @weekly, @daily, or @hourly.
+  schedule string
+  // Whether the schedule is suspended
+  suspend bool
+  // Whether a new run may start while the previous one is still running
+  concurrency bool
+  // Last job the schedule started
+  //
+  // Null before the first run, or when that job is no longer listed.
+  lastJob() huggingface.job
+  // When the schedule last started a job
+  //
+  // Null before the first run.
+  lastJobAt time
+  // When the schedule starts its next job
+  nextJobRunAt time
+  // Name of the user or organization that owns the scheduled job
+  owner string
+  // Docker image each job runs
+  //
+  // Null when the jobs run from a Space.
+  dockerImage string
+  // ID of the Space whose image each job runs
+  //
+  // Null when the jobs run a Docker image.
+  spaceId string
+  // Space each job runs from
+  //
+  // Null when the jobs run a Docker image, or the Space is not among the
+  // Spaces listed for the account.
+  space() huggingface.space
+  // Hardware flavor of each job
+  flavor string
+  // Labels attached to each job
+  labels map[string]string
+  // Names of the secret environment variables passed to each job
+  //
+  // Secret values are never exposed.
+  secretNames []string
+  // Ports each job serves through the Jobs proxy
+  exposedPorts []int
+  // Exposed ports reachable without authentication
+  publicPorts []int
+  // Run time limit of each job in seconds
+  //
+  // Null when the jobs have no limit.
+  timeout int
 }
