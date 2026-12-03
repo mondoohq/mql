@@ -5,6 +5,8 @@ package resources
 
 import (
 	"errors"
+	"regexp"
+	"strings"
 	"sync"
 
 	"go.mondoo.com/mql/llx"
@@ -312,4 +314,64 @@ func podServiceAccountKeys(p *mqlK8sPod) []string {
 		return nil
 	}
 	return []string{pod.Namespace + "/" + podServiceAccountName(&pod.Spec)}
+}
+
+// Annotations that bind a service account to a cloud identity.
+const (
+	// https://github.com/aws/amazon-eks-pod-identity-webhook
+	annotationEKSRoleArn = "eks.amazonaws.com/role-arn"
+	// https://cloud.google.com/kubernetes-engine/docs/how-to/workload-identity
+	annotationGKEServiceAccount = "iam.gke.io/gcp-service-account"
+	// https://github.com/Azure/azure-workload-identity
+	annotationAzureClientID       = "azure.workload.identity/client-id"
+	annotationAzureTenantID       = "azure.workload.identity/tenant-id"
+	labelAzureWorkloadIdentityUse = "azure.workload.identity/use"
+)
+
+var (
+	iamRoleArnPattern = regexp.MustCompile(`^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$`)
+	guidPattern       = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+)
+
+// isEmailAddress accepts a single local@domain address with no whitespace,
+// which is the shape of every Google service account email.
+func isEmailAddress(s string) bool {
+	local, domain, ok := strings.Cut(s, "@")
+	return ok && local != "" && domain != "" &&
+		!strings.Contains(domain, "@") && !strings.ContainsAny(s, " \t\r\n")
+}
+
+// cloudIdentityAnnotation returns the trimmed annotation value when it passes
+// valid, and false when it is absent, empty, or malformed.
+func cloudIdentityAnnotation(annotations map[string]string, key string, valid func(string) bool) (string, bool) {
+	v := strings.TrimSpace(annotations[key])
+	if v == "" || !valid(v) {
+		return "", false
+	}
+	return v, true
+}
+
+func (k *mqlK8sServiceaccount) cloudIdentity(field *plugin.TValue[string], key string, valid func(string) bool) (string, error) {
+	v, ok := cloudIdentityAnnotation(k.obj.GetAnnotations(), key, valid)
+	if !ok {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return v, nil
+}
+
+func (k *mqlK8sServiceaccount) awsIamRoleArn() (string, error) {
+	return k.cloudIdentity(&k.AwsIamRoleArn, annotationEKSRoleArn, iamRoleArnPattern.MatchString)
+}
+
+func (k *mqlK8sServiceaccount) gcpServiceAccountEmail() (string, error) {
+	return k.cloudIdentity(&k.GcpServiceAccountEmail, annotationGKEServiceAccount, isEmailAddress)
+}
+
+func (k *mqlK8sServiceaccount) azureClientId() (string, error) {
+	return k.cloudIdentity(&k.AzureClientId, annotationAzureClientID, guidPattern.MatchString)
+}
+
+func (k *mqlK8sServiceaccount) azureTenantId() (string, error) {
+	return k.cloudIdentity(&k.AzureTenantId, annotationAzureTenantID, guidPattern.MatchString)
 }

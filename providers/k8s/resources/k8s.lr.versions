@@ -1592,6 +1592,7 @@ k8s.pod.topologySpreadConstraints 13.0.16
 k8s.pod.uid 9.0.0
 k8s.pod.unpinnedImages 13.3.1
 k8s.pod.usesAlwaysImagePullPolicy 13.3.1
+k8s.pod.usesAzureWorkloadIdentity 14.5.1
 k8s.pod.usesHostNamespaces 13.2.2
 k8s.pod.usesHostPath 13.2.2
 k8s.pod.usesImageDigest 13.3.1
@@ -2137,6 +2138,9 @@ k8s.service.uid 9.0.0
 k8s.serviceaccount 9.0.0
 k8s.serviceaccount.annotations 9.0.0
 k8s.serviceaccount.automountServiceAccountToken 9.0.0
+k8s.serviceaccount.awsIamRoleArn 14.5.1
+k8s.serviceaccount.azureClientId 14.5.1
+k8s.serviceaccount.azureTenantId 14.5.1
 k8s.serviceaccount.canEscalatePrivileges 13.3.1
 k8s.serviceaccount.canReadSecrets 13.3.1
 k8s.serviceaccount.clusterRoleBindings 13.3.1
@@ -2144,6 +2148,7 @@ k8s.serviceaccount.context 13.6.1
 k8s.serviceaccount.created 9.0.0
 k8s.serviceaccount.deletionTimestamp 14.4.2
 k8s.serviceaccount.finalizers 14.4.2
+k8s.serviceaccount.gcpServiceAccountEmail 14.5.1
 k8s.serviceaccount.generation 14.4.2
 k8s.serviceaccount.hasWildcardPermissions 13.3.1
 k8s.serviceaccount.id 9.0.0
