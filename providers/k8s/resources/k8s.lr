@@ -3832,7 +3832,11 @@ private k8s.networkpolicy @defaults("namespace name created") @context("k8s.cont
 // available. The `confidence` field describes static-analysis confidence, not
 // packet-level reachability.
 private k8s.networkExposure @defaults("sourceKind namespace name internetExposed exposureReason") {
-  // Source kind that produced the exposure, for example Service, Ingress, Gateway, Pod (hostNetwork or hostPort), HBNInbound, or LegacyHBN
+  // Kind of the object that produced the exposure
+  //
+  // One of Service, Ingress, Gateway, HTTPRoute, GRPCRoute, TLSRoute,
+  // TCPRoute, UDPRoute, Pod (a pod using hostNetwork or a hostPort), or
+  // Inbound (HBN inbound intent).
   sourceKind string
   // Source object reference in kind:namespace:name or kind:name form
   sourceRef string
