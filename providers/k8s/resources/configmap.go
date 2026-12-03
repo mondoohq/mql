@@ -174,3 +174,11 @@ func (k *mqlK8sConfigmap) ownerReferences() ([]any, error) {
 func (k *mqlK8sConfigmap) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
 }
+
+func (k *mqlK8sConfigmap) immutable() (bool, error) {
+	cm, err := k.getConfigMap()
+	if err != nil {
+		return false, err
+	}
+	return cm.Immutable != nil && *cm.Immutable, nil
+}

@@ -2849,6 +2849,11 @@ private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   // kubernetes.io/basic-auth, kubernetes.io/ssh-auth, kubernetes.io/tls, and
   // bootstrap.kubernetes.io/token. Any other string denotes a custom type.
   type string
+  // Whether the Secret is immutable
+  //
+  // An immutable Secret's data cannot be changed after creation; it can only be
+  // deleted and recreated. False when the field is unset.
+  immutable() bool
   // Secret certificates
   certificates() []network.certificate
   // Pods that reference this Secret through volumes, env, envFrom, or imagePullSecrets
@@ -2918,6 +2923,11 @@ private k8s.configmap @defaults("namespace name created") @context("k8s.context"
   manifest() dict
   // Key-value pairs containing the configuration data
   data map[string]string
+  // Whether the ConfigMap is immutable
+  //
+  // An immutable ConfigMap's data cannot be changed after creation; it can only
+  // be deleted and recreated. False when the field is unset.
+  immutable() bool
   // Pods that reference this ConfigMap through volumes, env, or envFrom
   usedBy() []k8s.pod
 }

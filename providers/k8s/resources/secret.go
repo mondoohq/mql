@@ -261,3 +261,7 @@ func (k *mqlK8sSecret) ownerReferences() ([]any, error) {
 func (k *mqlK8sSecret) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
 }
+
+func (k *mqlK8sSecret) immutable() (bool, error) {
+	return k.obj.Immutable != nil && *k.obj.Immutable, nil
+}

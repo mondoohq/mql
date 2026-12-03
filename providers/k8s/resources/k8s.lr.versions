@@ -241,6 +241,7 @@ k8s.configmap.deletionTimestamp 14.4.2
 k8s.configmap.finalizers 14.4.2
 k8s.configmap.generation 14.4.2
 k8s.configmap.id 9.0.0
+k8s.configmap.immutable 14.4.2
 k8s.configmap.kind 9.0.0
 k8s.configmap.labels 9.0.0
 k8s.configmap.managedFields 13.2.2
@@ -1980,6 +1981,7 @@ k8s.secret.finalizers 14.4.2
 k8s.secret.generation 14.4.2
 k8s.secret.hasExpiredCertificate 13.3.4
 k8s.secret.id 9.0.0
+k8s.secret.immutable 14.4.2
 k8s.secret.isImagePullSecret 13.3.3
 k8s.secret.isServiceAccountToken 13.3.3
 k8s.secret.isUnused 13.3.3

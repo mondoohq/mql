@@ -3346,6 +3346,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.secret.type": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sSecret).GetType()).ToDataRes(types.String)
 	},
+	"k8s.secret.immutable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecret).GetImmutable()).ToDataRes(types.Bool)
+	},
 	"k8s.secret.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sSecret).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
@@ -3417,6 +3420,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.configmap.data": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sConfigmap).GetData()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.configmap.immutable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sConfigmap).GetImmutable()).ToDataRes(types.Bool)
 	},
 	"k8s.configmap.usedBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sConfigmap).GetUsedBy()).ToDataRes(types.Array(types.Resource("k8s.pod")))
@@ -10865,6 +10871,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sSecret).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"k8s.secret.immutable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecret).Immutable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"k8s.secret.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sSecret).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -10963,6 +10973,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.configmap.data": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sConfigmap).Data, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.configmap.immutable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sConfigmap).Immutable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"k8s.configmap.usedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -24784,6 +24798,7 @@ type mqlK8sSecret struct {
 	Created               plugin.TValue[*time.Time]
 	Manifest              plugin.TValue[any]
 	Type                  plugin.TValue[string]
+	Immutable             plugin.TValue[bool]
 	Certificates          plugin.TValue[[]any]
 	UsedBy                plugin.TValue[[]any]
 	IsServiceAccountToken plugin.TValue[bool]
@@ -24931,6 +24946,12 @@ func (c *mqlK8sSecret) GetType() *plugin.TValue[string] {
 	return &c.Type
 }
 
+func (c *mqlK8sSecret) GetImmutable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Immutable, func() (bool, error) {
+		return c.immutable()
+	})
+}
+
 func (c *mqlK8sSecret) GetCertificates() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -25030,6 +25051,7 @@ type mqlK8sConfigmap struct {
 	Created           plugin.TValue[*time.Time]
 	Manifest          plugin.TValue[any]
 	Data              plugin.TValue[map[string]any]
+	Immutable         plugin.TValue[bool]
 	UsedBy            plugin.TValue[[]any]
 	Context           plugin.TValue[*mqlK8sContext]
 }
@@ -25169,6 +25191,12 @@ func (c *mqlK8sConfigmap) GetManifest() *plugin.TValue[any] {
 
 func (c *mqlK8sConfigmap) GetData() *plugin.TValue[map[string]any] {
 	return &c.Data
+}
+
+func (c *mqlK8sConfigmap) GetImmutable() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Immutable, func() (bool, error) {
+		return c.immutable()
+	})
 }
 
 func (c *mqlK8sConfigmap) GetUsedBy() *plugin.TValue[[]any] {
