@@ -1056,6 +1056,17 @@ private k8s.deployment @defaults("namespace name desiredReplicas readyReplicas c
   // explaining the current state, and the lastUpdateTime and lastTransitionTime
   // timestamps.
   conditions() []dict
+  // HorizontalPodAutoscalers that scale this Deployment
+  //
+  // Autoscalers in the same namespace whose scaleTargetRef names this
+  // Deployment by kind and name. Empty when nothing autoscales it.
+  horizontalPodAutoscalers() []k8s.horizontalpodautoscaler
+  // PodDisruptionBudgets that cover this Deployment's pods
+  //
+  // Budgets in the same namespace whose selector matches the labels of the pod
+  // template. A budget with an empty selector covers every pod in its
+  // namespace. Empty when no budget limits voluntary disruptions of these pods.
+  podDisruptionBudgets() []k8s.poddisruptionbudget
   // ReplicaSets the Deployment controls
   //
   // One ReplicaSet per retained revision of the pod template, current and old
@@ -1476,6 +1487,17 @@ private k8s.statefulset @defaults("namespace name desiredReplicas readyReplicas 
   // lastTransitionTime, reason, and message describing an observed condition of
   // the StatefulSet.
   conditions() []dict
+  // HorizontalPodAutoscalers that scale this StatefulSet
+  //
+  // Autoscalers in the same namespace whose scaleTargetRef names this
+  // StatefulSet by kind and name. Empty when nothing autoscales it.
+  horizontalPodAutoscalers() []k8s.horizontalpodautoscaler
+  // PodDisruptionBudgets that cover this StatefulSet's pods
+  //
+  // Budgets in the same namespace whose selector matches the labels of the pod
+  // template. A budget with an empty selector covers every pod in its
+  // namespace. Empty when no budget limits voluntary disruptions of these pods.
+  podDisruptionBudgets() []k8s.poddisruptionbudget
 }
 
 // Kubernetes ReplicaSet
@@ -1669,6 +1691,17 @@ private k8s.replicaset @defaults("namespace name desiredReplicas readyReplicas c
   // Each entry has type (currently only ReplicaFailure), status ("True",
   // "False", or "Unknown"), lastTransitionTime, reason, and message.
   conditions() []dict
+  // HorizontalPodAutoscalers that scale this ReplicaSet
+  //
+  // Autoscalers in the same namespace whose scaleTargetRef names this
+  // ReplicaSet by kind and name. Empty when nothing autoscales it.
+  horizontalPodAutoscalers() []k8s.horizontalpodautoscaler
+  // PodDisruptionBudgets that cover this ReplicaSet's pods
+  //
+  // Budgets in the same namespace whose selector matches the labels of the pod
+  // template. A budget with an empty selector covers every pod in its
+  // namespace. Empty when no budget limits voluntary disruptions of these pods.
+  podDisruptionBudgets() []k8s.poddisruptionbudget
   // Deployment that controls this ReplicaSet
   //
   // Resolved from the ReplicaSet's controller owner reference. Null for a

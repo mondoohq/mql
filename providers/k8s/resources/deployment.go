@@ -267,6 +267,22 @@ func (k *mqlK8sDeployment) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
 }
 
+func (k *mqlK8sDeployment) horizontalPodAutoscalers() ([]any, error) {
+	w, err := k.getDeployment()
+	if err != nil {
+		return nil, err
+	}
+	return autoscalersTargeting(k.MqlRuntime, "Deployment", w.Namespace, w.Name)
+}
+
+func (k *mqlK8sDeployment) podDisruptionBudgets() ([]any, error) {
+	w, err := k.getDeployment()
+	if err != nil {
+		return nil, err
+	}
+	return disruptionBudgetsSelecting(k.MqlRuntime, w.Namespace, w.Spec.Template.Labels)
+}
+
 func deploymentObject(item any) metav1.Object {
 	r, ok := item.(*mqlK8sDeployment)
 	if !ok {

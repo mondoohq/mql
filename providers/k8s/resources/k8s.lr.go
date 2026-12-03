@@ -1627,6 +1627,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.deployment.conditions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDeployment).GetConditions()).ToDataRes(types.Array(types.Dict))
 	},
+	"k8s.deployment.horizontalPodAutoscalers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDeployment).GetHorizontalPodAutoscalers()).ToDataRes(types.Array(types.Resource("k8s.horizontalpodautoscaler")))
+	},
+	"k8s.deployment.podDisruptionBudgets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDeployment).GetPodDisruptionBudgets()).ToDataRes(types.Array(types.Resource("k8s.poddisruptionbudget")))
+	},
 	"k8s.deployment.replicaSets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDeployment).GetReplicaSets()).ToDataRes(types.Array(types.Resource("k8s.replicaset")))
 	},
@@ -2086,6 +2092,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.statefulset.conditions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetConditions()).ToDataRes(types.Array(types.Dict))
 	},
+	"k8s.statefulset.horizontalPodAutoscalers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sStatefulset).GetHorizontalPodAutoscalers()).ToDataRes(types.Array(types.Resource("k8s.horizontalpodautoscaler")))
+	},
+	"k8s.statefulset.podDisruptionBudgets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sStatefulset).GetPodDisruptionBudgets()).ToDataRes(types.Array(types.Resource("k8s.poddisruptionbudget")))
+	},
 	"k8s.statefulset.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
@@ -2289,6 +2301,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.replicaset.conditions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetConditions()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.replicaset.horizontalPodAutoscalers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicaset).GetHorizontalPodAutoscalers()).ToDataRes(types.Array(types.Resource("k8s.horizontalpodautoscaler")))
+	},
+	"k8s.replicaset.podDisruptionBudgets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicaset).GetPodDisruptionBudgets()).ToDataRes(types.Array(types.Resource("k8s.poddisruptionbudget")))
 	},
 	"k8s.replicaset.deployment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetDeployment()).ToDataRes(types.Resource("k8s.deployment"))
@@ -8529,6 +8547,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sDeployment).Conditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.deployment.horizontalPodAutoscalers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDeployment).HorizontalPodAutoscalers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.deployment.podDisruptionBudgets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDeployment).PodDisruptionBudgets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.deployment.replicaSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sDeployment).ReplicaSets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -9149,6 +9175,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sStatefulset).Conditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.statefulset.horizontalPodAutoscalers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sStatefulset).HorizontalPodAutoscalers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.statefulset.podDisruptionBudgets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sStatefulset).PodDisruptionBudgets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.statefulset.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sStatefulset).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
 		return
@@ -9423,6 +9457,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.replicaset.conditions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sReplicaset).Conditions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicaset.horizontalPodAutoscalers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicaset).HorizontalPodAutoscalers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicaset.podDisruptionBudgets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicaset).PodDisruptionBudgets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.replicaset.deployment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -19664,6 +19706,8 @@ type mqlK8sDeployment struct {
 	ObservedGeneration           plugin.TValue[int64]
 	CollisionCount               plugin.TValue[int64]
 	Conditions                   plugin.TValue[[]any]
+	HorizontalPodAutoscalers     plugin.TValue[[]any]
+	PodDisruptionBudgets         plugin.TValue[[]any]
 	ReplicaSets                  plugin.TValue[[]any]
 	Context                      plugin.TValue[*mqlK8sContext]
 }
@@ -20196,6 +20240,38 @@ func (c *mqlK8sDeployment) GetCollisionCount() *plugin.TValue[int64] {
 func (c *mqlK8sDeployment) GetConditions() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Conditions, func() ([]any, error) {
 		return c.conditions()
+	})
+}
+
+func (c *mqlK8sDeployment) GetHorizontalPodAutoscalers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HorizontalPodAutoscalers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.deployment", c.__id, "horizontalPodAutoscalers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.horizontalPodAutoscalers()
+	})
+}
+
+func (c *mqlK8sDeployment) GetPodDisruptionBudgets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PodDisruptionBudgets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.deployment", c.__id, "podDisruptionBudgets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.podDisruptionBudgets()
 	})
 }
 
@@ -20935,6 +21011,8 @@ type mqlK8sStatefulset struct {
 	UpdateRevision                       plugin.TValue[string]
 	CollisionCount                       plugin.TValue[int64]
 	Conditions                           plugin.TValue[[]any]
+	HorizontalPodAutoscalers             plugin.TValue[[]any]
+	PodDisruptionBudgets                 plugin.TValue[[]any]
 	Context                              plugin.TValue[*mqlK8sContext]
 }
 
@@ -21509,6 +21587,38 @@ func (c *mqlK8sStatefulset) GetConditions() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlK8sStatefulset) GetHorizontalPodAutoscalers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HorizontalPodAutoscalers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.statefulset", c.__id, "horizontalPodAutoscalers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.horizontalPodAutoscalers()
+	})
+}
+
+func (c *mqlK8sStatefulset) GetPodDisruptionBudgets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PodDisruptionBudgets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.statefulset", c.__id, "podDisruptionBudgets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.podDisruptionBudgets()
+	})
+}
+
 func (c *mqlK8sStatefulset) GetContext() *plugin.TValue[*mqlK8sContext] {
 	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
 		if c.MqlRuntime.HasRecording {
@@ -21597,6 +21707,8 @@ type mqlK8sReplicaset struct {
 	AvailableReplicas            plugin.TValue[int64]
 	ObservedGeneration           plugin.TValue[int64]
 	Conditions                   plugin.TValue[[]any]
+	HorizontalPodAutoscalers     plugin.TValue[[]any]
+	PodDisruptionBudgets         plugin.TValue[[]any]
 	Deployment                   plugin.TValue[*mqlK8sDeployment]
 	Context                      plugin.TValue[*mqlK8sContext]
 }
@@ -22093,6 +22205,38 @@ func (c *mqlK8sReplicaset) GetObservedGeneration() *plugin.TValue[int64] {
 func (c *mqlK8sReplicaset) GetConditions() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Conditions, func() ([]any, error) {
 		return c.conditions()
+	})
+}
+
+func (c *mqlK8sReplicaset) GetHorizontalPodAutoscalers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HorizontalPodAutoscalers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicaset", c.__id, "horizontalPodAutoscalers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.horizontalPodAutoscalers()
+	})
+}
+
+func (c *mqlK8sReplicaset) GetPodDisruptionBudgets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PodDisruptionBudgets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicaset", c.__id, "podDisruptionBudgets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.podDisruptionBudgets()
 	})
 }
 
