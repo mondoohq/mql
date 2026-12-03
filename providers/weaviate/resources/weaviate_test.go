@@ -6,10 +6,15 @@ package resources
 import (
 	"encoding/json"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/weaviate/weaviate-go-client/v5/weaviate/fault"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/weaviate/connection"
@@ -59,6 +64,80 @@ func TestIsForbidden(t *testing.T) {
 		if got := isForbidden(c.err); got != c.want {
 			t.Errorf("isForbidden(%v) = %v, want %v", c.err, got, c.want)
 		}
+	}
+}
+
+// Synthetic: status codes as the client reports them; no live server was
+// checked.
+func TestClassifyError(t *testing.T) {
+	plain := errors.New("connection refused")
+	cases := []struct {
+		name  string
+		err   error
+		perms []string
+		kind  llx.ErrorKind
+	}{
+		{"401", &fault.WeaviateClientError{StatusCode: 401}, nil, llx.ErrorKind_ERROR_KIND_UNAUTHENTICATED},
+		{"403 with permission", &fault.WeaviateClientError{StatusCode: 403}, []string{"read_roles"}, llx.ErrorKind_ERROR_KIND_FORBIDDEN},
+		{"403 without permission", &fault.WeaviateClientError{StatusCode: 403}, nil, llx.ErrorKind_ERROR_KIND_FORBIDDEN},
+		{"404 stays unclassified", &fault.WeaviateClientError{StatusCode: 404}, []string{"read_roles"}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{"500 stays unclassified", &fault.WeaviateClientError{StatusCode: 500}, []string{"read_roles"}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+		{"transport error stays unclassified", plain, []string{"read_roles"}, llx.ErrorKind_ERROR_KIND_UNSPECIFIED},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := classifyError(c.err, c.perms...)
+			assert.Equal(t, c.kind, llx.KindOf(got))
+			assert.ErrorIs(t, got, c.err, "the server's error must stay reachable")
+			if lerr, ok := errors.AsType[*llx.Error](got); ok {
+				assert.Equal(t, c.perms, lerr.Permissions)
+			}
+		})
+	}
+}
+
+// enableStructuredErrors turns structured errors on for one test.
+func enableStructuredErrors(t *testing.T) {
+	t.Helper()
+	plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+}
+
+// refusingServer answers every request but the metadata probe with status.
+func refusingServer(t *testing.T, status int) *plugin.Runtime {
+	t.Helper()
+	srv := newTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"error":[{"message":"forbidden"}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	return serverRuntime(t, srv)
+}
+
+// assertRefusal checks one list accessor against a server that refuses it:
+// without structured errors the refusal reads as an empty list, as it did in
+// v13; with them it is a classified error naming the permission.
+func assertRefusal(t *testing.T, call func(*plugin.Runtime) ([]any, error), permissions ...string) {
+	t.Helper()
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		t.Run(http.StatusText(status)+"/legacy", func(t *testing.T) {
+			list, err := call(refusingServer(t, status))
+			require.NoError(t, err)
+			assert.Empty(t, list)
+		})
+		t.Run(http.StatusText(status)+"/structured", func(t *testing.T) {
+			enableStructuredErrors(t)
+			_, err := call(refusingServer(t, status))
+			require.Error(t, err)
+			if status == http.StatusUnauthorized {
+				assert.ErrorIs(t, err, llx.ErrUnauthenticated)
+				return
+			}
+			assert.ErrorIs(t, err, llx.ErrForbidden)
+			lerr, ok := errors.AsType[*llx.Error](err)
+			require.True(t, ok)
+			assert.Equal(t, permissions, lerr.Permissions)
+		})
 	}
 }
 

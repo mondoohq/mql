@@ -21,10 +21,10 @@ func (r *mqlWeaviateInstance) aliases() ([]any, error) {
 	}
 	aliases, err := client.Alias().Getter().Do(weaviateContext())
 	if err != nil {
-		if isForbidden(err) || isNotFound(err) {
+		if isNotFound(err) || (!plugin.StructuredErrors() && isForbidden(err)) {
 			return []any{}, nil
 		}
-		return nil, err
+		return nil, classifyError(err, "read_aliases")
 	}
 	list := make([]any, 0, len(aliases))
 	for _, a := range aliases {

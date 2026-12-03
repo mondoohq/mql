@@ -71,10 +71,10 @@ func (r *mqlWeaviateInstance) collections() ([]any, error) {
 	}
 	schema, err := client.Schema().Getter().Do(weaviateContext())
 	if err != nil {
-		if isForbidden(err) {
+		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
 		}
-		return nil, err
+		return nil, classifyError(err, "read_collections")
 	}
 
 	serverID := r.__id
@@ -100,10 +100,10 @@ func (r *mqlWeaviateInstance) nodes() ([]any, error) {
 	}
 	resp, err := client.Cluster().NodesStatusGetter().WithOutput("verbose").Do(weaviateContext())
 	if err != nil {
-		if isForbidden(err) {
+		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
 		}
-		return nil, err
+		return nil, classifyError(err, "read_nodes")
 	}
 
 	serverID := r.__id
