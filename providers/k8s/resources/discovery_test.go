@@ -6,6 +6,7 @@ package resources
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"strings"
@@ -25,7 +26,10 @@ import (
 	"go.mondoo.com/mql/utils/syncx"
 	admissionv1 "k8s.io/api/admission/v1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/version"
 )
@@ -69,6 +73,30 @@ func TestDiscoverStagedDiscoveryWithCommaSeparatedNamespacesStartsClusterStage(t
 	require.Equal(t, "team-b", inv.Spec.Assets[1].Connections[0].Options[shared.OPTION_NAMESPACE])
 }
 
+// refusedPodList is the error the API connection returns for a pod list the
+// API server refused, with structured errors on.
+func refusedPodList() error {
+	return sharedres.ClassifyListRefusal(
+		apierrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "", errors.New("denied")),
+		sharedres.ApiResource{
+			Resource:     metav1.APIResource{Name: "pods", Namespaced: true, Kind: "Pod"},
+			GroupVersion: schema.GroupVersion{Version: "v1"},
+		})
+}
+
+// One kind the scan may not list is left out of discovery; it does not fail
+// the whole inventory. Anything else still does.
+func TestSkipRefusedDiscovery(t *testing.T) {
+	assert.NoError(t, skipRefusedDiscovery("pods", nil))
+	assert.NoError(t, skipRefusedDiscovery("pods", refusedPodList()))
+
+	unauthenticated := sharedres.ClassifyListRefusal(apierrors.NewUnauthorized("expired"), sharedres.ApiResource{})
+	assert.ErrorIs(t, skipRefusedDiscovery("pods", unauthenticated), llx.ErrUnauthenticated)
+
+	other := errors.New("etcdserver: request timed out")
+	assert.ErrorIs(t, skipRefusedDiscovery("pods", other), other)
+}
+
 func newTestNamespace(name, uid string) corev1.Namespace {
 	return corev1.Namespace{
 		APIVersion: "v1",
@@ -86,7 +114,10 @@ type namespaceDiscoveryConnection struct {
 	// forbidClusterWidePods makes a cluster-wide pod list come back empty, as the
 	// API connection does when namespace-scoped RBAC forbids it.
 	forbidClusterWidePods bool
-	namespaceGetCalls     []string
+	// refusedPodNamespaces answers a pod list in these namespaces with the
+	// classified Forbidden the API connection returns under structured errors.
+	refusedPodNamespaces map[string]bool
+	namespaceGetCalls    []string
 }
 
 func (c *namespaceDiscoveryConnection) Name() string {
@@ -106,6 +137,9 @@ func (c *namespaceDiscoveryConnection) Resources(kind string, name string, names
 	}
 	if namespace == "" && c.forbidClusterWidePods {
 		return res, nil
+	}
+	if c.refusedPodNamespaces[namespace] {
+		return nil, refusedPodList()
 	}
 	for i := range c.pods {
 		if namespace != "" && c.pods[i].Namespace != namespace {

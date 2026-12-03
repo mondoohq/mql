@@ -10,6 +10,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	k8sErrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -44,10 +47,11 @@ func unstructuredPod(name string) unstructured.Unstructured {
 	}}
 }
 
-// TestGetKindResources_ForbiddenIsSwallowed verifies that a permission error
-// (the expected case when a user's RBAC doesn't cover a discovered kind) is
-// swallowed: the kind is skipped, no error is returned.
+// TestGetKindResources_ForbiddenIsSwallowed verifies the v13 behavior, kept
+// while structured errors are off: a permission error is swallowed and the
+// kind reads as empty.
 func TestGetKindResources_ForbiddenIsSwallowed(t *testing.T) {
+	setStructuredErrors(t, false)
 	client := newFakeDynamicClient()
 	client.PrependReactor("list", "pods", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, k8sErrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "", errors.New("forbidden"))
@@ -57,6 +61,86 @@ func TestGetKindResources_ForbiddenIsSwallowed(t *testing.T) {
 	out, err := d.GetKindResources(context.Background(), podsApiResource(), "", true)
 	require.NoError(t, err, "a forbidden error must be swallowed, not propagated")
 	assert.Empty(t, out)
+}
+
+func setStructuredErrors(t *testing.T, on bool) {
+	features := mql.Features{byte(mql.ResourceContext)}
+	if on {
+		features = append(features, byte(mql.StructuredErrors))
+	}
+	plugin.ReadFeatures([]byte(features))
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+}
+
+func deploymentsApiResource() ApiResource {
+	return ApiResource{
+		Resource:     metav1.APIResource{Name: "deployments", Namespaced: true, Kind: "Deployment"},
+		GroupVersion: schema.GroupVersion{Group: "apps", Version: "v1"},
+	}
+}
+
+// With structured errors a refused list is a Forbidden error naming the RBAC
+// permission, not an empty list that reads as "this cluster has no pods".
+func TestGetKindResources_ForbiddenIsClassified(t *testing.T) {
+	setStructuredErrors(t, true)
+	client := newFakeDynamicClient()
+	client.PrependReactor("list", "pods", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, k8sErrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "", errors.New("forbidden"))
+	})
+
+	d := &Discovery{dynClient: client}
+	out, err := d.GetKindResources(context.Background(), podsApiResource(), "", true)
+	require.Error(t, err)
+	assert.Nil(t, out)
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	var lerr *llx.Error
+	require.True(t, errors.As(err, &lerr))
+	assert.Equal(t, []string{"list pods"}, lerr.Permissions)
+	assert.True(t, k8sErrors.IsForbidden(err), "the API server's error stays reachable")
+}
+
+// A refusal partway through a paged list returns the refusal, not the pages
+// read before it: a truncated list would read as the complete one.
+func TestGetKindResources_ForbiddenMidPaginationIsNotPartial(t *testing.T) {
+	setStructuredErrors(t, true)
+	client := newFakeDynamicClient()
+	call := 0
+	client.PrependReactor("list", "pods", func(k8stesting.Action) (bool, runtime.Object, error) {
+		call++
+		if call == 1 {
+			list := &unstructured.UnstructuredList{Items: []unstructured.Unstructured{unstructuredPod("pod-1")}}
+			list.SetContinue("page-2-token")
+			return true, list, nil
+		}
+		return true, nil, k8sErrors.NewForbidden(schema.GroupResource{Resource: "pods"}, "", errors.New("forbidden"))
+	})
+
+	d := &Discovery{dynClient: client}
+	out, err := d.GetKindResources(context.Background(), podsApiResource(), "", true)
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	assert.Nil(t, out)
+}
+
+// A 401 means the credential is rejected for every later call too, so it is
+// Unauthenticated and scoped to the whole asset.
+func TestGetKindResources_UnauthorizedIsAssetScoped(t *testing.T) {
+	setStructuredErrors(t, true)
+	client := newFakeDynamicClient()
+	client.PrependReactor("list", "pods", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, k8sErrors.NewUnauthorized("token expired")
+	})
+
+	d := &Discovery{dynClient: client}
+	_, err := d.GetKindResources(context.Background(), podsApiResource(), "", true)
+	assert.ErrorIs(t, err, llx.ErrUnauthenticated)
+	var lerr *llx.Error
+	require.True(t, errors.As(err, &lerr))
+	assert.Equal(t, llx.ErrorScope_ERROR_SCOPE_ASSET, lerr.Scope)
+}
+
+func TestListPermission(t *testing.T) {
+	assert.Equal(t, "list pods", listPermission(podsApiResource()))
+	assert.Equal(t, "list deployments.apps", listPermission(deploymentsApiResource()))
 }
 
 // TestGetKindResources_OtherErrorPropagates verifies that a non-permission

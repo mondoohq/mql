@@ -7,9 +7,28 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 
 	corev1 "k8s.io/api/core/v1"
 )
+
+// setStructuredErrors switches the ADR 046 structured-errors feature for one
+// test, as the SDK does on Connect.
+func setStructuredErrors(t *testing.T, on bool) {
+	features := mql.Features{byte(mql.ResourceContext)}
+	if on {
+		features = append(features, byte(mql.StructuredErrors))
+	}
+	plugin.ReadFeatures([]byte(features))
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+}
+
+func TestIsListRefusal(t *testing.T) {
+	assert.True(t, isListRefusal(refusedPodList()))
+	assert.False(t, isListRefusal(nil))
+	assert.False(t, isListRefusal(ErrResourceNotFound))
+}
 
 func TestResourceId(t *testing.T) {
 	t.Run("namespaced resource", func(t *testing.T) {
