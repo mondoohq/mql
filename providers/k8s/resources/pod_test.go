@@ -37,3 +37,20 @@ func TestContainerStatusUserArgs(t *testing.T) {
 		}
 	}
 }
+
+// Synthetic: the webhook's object selector matches the label value "true"
+// exactly, so "false" and an absent label do not opt in.
+func TestPodUsesAzureWorkloadIdentity(t *testing.T) {
+	pods := cloudIdentityK8s(t).GetPods()
+	name := func(p *mqlK8sPod) string { return p.Name.Data }
+	cases := map[string]bool{
+		"azure-opted-in":     true,
+		"azure-not-opted-in": false,
+		"no-label":           false,
+	}
+	for pod, want := range cases {
+		t.Run(pod, func(t *testing.T) {
+			assertValue(t, findByName(t, pods, pod, name).GetUsesAzureWorkloadIdentity(), want, "usesAzureWorkloadIdentity")
+		})
+	}
+}

@@ -831,6 +831,12 @@ private k8s.pod @defaults("namespace name created") @context("k8s.context") @roo
   serviceAccount() k8s.serviceaccount
   // Whether an API token is automatically mounted for the ServiceAccount
   automountServiceAccountToken() bool
+  // Whether the pod opts in to Azure Workload Identity
+  //
+  // True when the pod carries the label `azure.workload.identity/use: "true"`.
+  // The Azure Workload Identity webhook injects a federated token for the
+  // identity named by serviceAccount.azureClientId only into such pods.
+  usesAzureWorkloadIdentity() bool
   // Whether the pod shares the host network namespace
   hostNetwork() bool
   // Whether NetworkPolicy does not apply to this pod
@@ -3488,6 +3494,41 @@ private k8s.serviceaccount @defaults("namespace name created") @context("k8s.con
   // A pod that names no service account runs as `default`, so the `default`
   // account of a namespace lists those pods as well.
   pods() []k8s.pod
+  // AWS IAM role that pods running as this service account assume (EKS IAM roles for service accounts)
+  //
+  // ARN from the `eks.amazonaws.com/role-arn` annotation, for example
+  // `arn:aws:iam::111122223333:role/app-reader`. The EKS pod identity webhook
+  // injects `AWS_ROLE_ARN` and a projected web identity token into the pods,
+  // so any process in them can act with the role's IAM permissions. Null when
+  // the annotation is absent, empty, or not an IAM role ARN. Null does not
+  // prove the pods have no AWS access: EKS Pod Identity associations are
+  // configured on the AWS side and leave no trace on the service account.
+  awsIamRoleArn() string
+  // Google service account that pods running as this service account impersonate (GKE Workload Identity)
+  //
+  // Email from the `iam.gke.io/gcp-service-account` annotation, for example
+  // `app-reader@my-project.iam.gserviceaccount.com`. Pods act with that
+  // service account's IAM permissions once it grants this Kubernetes service
+  // account `roles/iam.workloadIdentityUser`. Null when the annotation is
+  // absent, empty, or not an email address. Null does not prove the pods have
+  // no Google Cloud access: Workload Identity Federation for GKE can grant IAM
+  // roles to the Kubernetes service account directly, with no annotation.
+  gcpServiceAccountEmail() string
+  // Microsoft Entra application or managed identity client ID that pods running as this service account use (Azure Workload Identity)
+  //
+  // GUID from the `azure.workload.identity/client-id` annotation, for example
+  // `7d3c2f4e-1a2b-4c5d-8e9f-0a1b2c3d4e5f`. The Azure Workload Identity
+  // webhook injects it as `AZURE_CLIENT_ID`, with a federated token, only into
+  // pods labelled `azure.workload.identity/use: "true"` (see the pod's
+  // usesAzureWorkloadIdentity). Null when the annotation is absent, empty, or
+  // not a GUID.
+  azureClientId() string
+  // Microsoft Entra tenant ID for Azure Workload Identity
+  //
+  // GUID from the `azure.workload.identity/tenant-id` annotation. Null when the
+  // annotation is absent, empty, or not a GUID, in which case the webhook uses
+  // the tenant it was installed with.
+  azureTenantId() string
 }
 
 // Kubernetes ClusterRole

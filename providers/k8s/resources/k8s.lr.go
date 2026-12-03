@@ -1350,6 +1350,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.pod.automountServiceAccountToken": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPod).GetAutomountServiceAccountToken()).ToDataRes(types.Bool)
 	},
+	"k8s.pod.usesAzureWorkloadIdentity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPod).GetUsesAzureWorkloadIdentity()).ToDataRes(types.Bool)
+	},
 	"k8s.pod.hostNetwork": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPod).GetHostNetwork()).ToDataRes(types.Bool)
 	},
@@ -3884,6 +3887,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.serviceaccount.pods": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sServiceaccount).GetPods()).ToDataRes(types.Array(types.Resource("k8s.pod")))
+	},
+	"k8s.serviceaccount.awsIamRoleArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sServiceaccount).GetAwsIamRoleArn()).ToDataRes(types.String)
+	},
+	"k8s.serviceaccount.gcpServiceAccountEmail": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sServiceaccount).GetGcpServiceAccountEmail()).ToDataRes(types.String)
+	},
+	"k8s.serviceaccount.azureClientId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sServiceaccount).GetAzureClientId()).ToDataRes(types.String)
+	},
+	"k8s.serviceaccount.azureTenantId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sServiceaccount).GetAzureTenantId()).ToDataRes(types.String)
 	},
 	"k8s.serviceaccount.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sServiceaccount).GetContext()).ToDataRes(types.Resource("k8s.context"))
@@ -8473,6 +8488,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sPod).AutomountServiceAccountToken, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"k8s.pod.usesAzureWorkloadIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPod).UsesAzureWorkloadIdentity, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"k8s.pod.hostNetwork": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sPod).HostNetwork, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -11939,6 +11958,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.serviceaccount.pods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sServiceaccount).Pods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.serviceaccount.awsIamRoleArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceaccount).AwsIamRoleArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.serviceaccount.gcpServiceAccountEmail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceaccount).GcpServiceAccountEmail, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.serviceaccount.azureClientId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceaccount).AzureClientId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.serviceaccount.azureTenantId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceaccount).AzureTenantId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"k8s.serviceaccount.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -19587,6 +19622,7 @@ type mqlK8sPod struct {
 	ServiceAccountName            plugin.TValue[string]
 	ServiceAccount                plugin.TValue[*mqlK8sServiceaccount]
 	AutomountServiceAccountToken  plugin.TValue[bool]
+	UsesAzureWorkloadIdentity     plugin.TValue[bool]
 	HostNetwork                   plugin.TValue[bool]
 	EscapesNetworkPolicy          plugin.TValue[bool]
 	HostPID                       plugin.TValue[bool]
@@ -20200,6 +20236,12 @@ func (c *mqlK8sPod) GetServiceAccount() *plugin.TValue[*mqlK8sServiceaccount] {
 func (c *mqlK8sPod) GetAutomountServiceAccountToken() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.AutomountServiceAccountToken, func() (bool, error) {
 		return c.automountServiceAccountToken()
+	})
+}
+
+func (c *mqlK8sPod) GetUsesAzureWorkloadIdentity() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.UsesAzureWorkloadIdentity, func() (bool, error) {
+		return c.usesAzureWorkloadIdentity()
 	})
 }
 
@@ -27481,6 +27523,10 @@ type mqlK8sServiceaccount struct {
 	SecretRefs                   plugin.TValue[[]any]
 	ImagePullSecretRefs          plugin.TValue[[]any]
 	Pods                         plugin.TValue[[]any]
+	AwsIamRoleArn                plugin.TValue[string]
+	GcpServiceAccountEmail       plugin.TValue[string]
+	AzureClientId                plugin.TValue[string]
+	AzureTenantId                plugin.TValue[string]
 	Context                      plugin.TValue[*mqlK8sContext]
 }
 
@@ -27730,6 +27776,30 @@ func (c *mqlK8sServiceaccount) GetPods() *plugin.TValue[[]any] {
 		}
 
 		return c.pods()
+	})
+}
+
+func (c *mqlK8sServiceaccount) GetAwsIamRoleArn() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AwsIamRoleArn, func() (string, error) {
+		return c.awsIamRoleArn()
+	})
+}
+
+func (c *mqlK8sServiceaccount) GetGcpServiceAccountEmail() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.GcpServiceAccountEmail, func() (string, error) {
+		return c.gcpServiceAccountEmail()
+	})
+}
+
+func (c *mqlK8sServiceaccount) GetAzureClientId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AzureClientId, func() (string, error) {
+		return c.azureClientId()
+	})
+}
+
+func (c *mqlK8sServiceaccount) GetAzureTenantId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AzureTenantId, func() (string, error) {
+		return c.azureTenantId()
 	})
 }
 

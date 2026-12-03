@@ -413,6 +413,16 @@ func (k *mqlK8sPod) automountServiceAccountToken() (bool, error) {
 	return effectiveAutomountServiceAccountToken(k.MqlRuntime, spec, k.Namespace.Data), nil
 }
 
+// usesAzureWorkloadIdentity reports the pod's opt-in label. The webhook
+// matches the value "true" exactly.
+func (k *mqlK8sPod) usesAzureWorkloadIdentity() (bool, error) {
+	pod, err := k.getPod()
+	if err != nil {
+		return false, err
+	}
+	return pod.GetLabels()[labelAzureWorkloadIdentityUse] == "true", nil
+}
+
 func (k *mqlK8sPod) hostNetwork() (bool, error) {
 	spec, err := k.podSpecTyped()
 	if err != nil {
