@@ -98,3 +98,76 @@ func TestCopilotOrgBilling_LegacyCopilotChat(t *testing.T) {
 	assert.Equal(t, "disabled", args["copilotChat"].Value)
 	assert.Equal(t, "enabled", args["ideChat"].Value)
 }
+
+func TestRedactCopilotMcpConfig(t *testing.T) {
+	// Synthetic: the shapes GitHub documents for the coding agent's MCP
+	// configuration, with literal secrets where references belong.
+	in := map[string]any{
+		"mcpServers": map[string]any{
+			"sentry": map[string]any{
+				"type":    "local",
+				"command": "npx",
+				"args":    []any{"@sentry/mcp-server@latest", "--host=$SENTRY_HOST"},
+				"tools":   []any{"get_issue_details"},
+				"env": map[string]any{
+					"SENTRY_HOST":         "COPILOT_MCP_SENTRY_HOST",
+					"SENTRY_ACCESS_TOKEN": "$COPILOT_MCP_SENTRY_ACCESS_TOKEN",
+					"BRACED":              "${COPILOT_MCP_BRACED}",
+					"ACTIONS_STYLE":       "${{ secrets.COPILOT_MCP_ACTIONS_STYLE }}",
+					"LITERAL":             "sntrys_literal-value",
+					"PORT":                8080,
+					"NOT_COPILOT":         "$OTHER_SECRET",
+				},
+			},
+			"remote": map[string]any{
+				"type": "http",
+				"url":  "https://user:pw@mcp.example.com/mcp?api_key=abc&region=eu&token=$COPILOT_MCP_T",
+				"headers": map[string]any{
+					"Authorization": "Bearer $COPILOT_MCP_REMOTE_TOKEN",
+					"X-Api-Key":     "literal-key",
+					"X-Static":      "Bearer literal",
+				},
+				"tools": []any{"*"},
+			},
+			"plain": map[string]any{
+				"type": "sse",
+				"url":  "https://mcp.example.com/sse",
+			},
+		},
+	}
+
+	got := redactCopilotMcpConfig(in).(map[string]any)["mcpServers"].(map[string]any)
+
+	sentry := got["sentry"].(map[string]any)
+	assert.Equal(t, "npx", sentry["command"])
+	assert.Equal(t, []any{"@sentry/mcp-server@latest", "--host=$SENTRY_HOST"}, sentry["args"])
+	assert.Equal(t, []any{"get_issue_details"}, sentry["tools"])
+	assert.Equal(t, map[string]any{
+		"SENTRY_HOST":         "COPILOT_MCP_SENTRY_HOST",
+		"SENTRY_ACCESS_TOKEN": "$COPILOT_MCP_SENTRY_ACCESS_TOKEN",
+		"BRACED":              "${COPILOT_MCP_BRACED}",
+		"ACTIONS_STYLE":       "${{ secrets.COPILOT_MCP_ACTIONS_STYLE }}",
+		"LITERAL":             redactedMcpValue,
+		"PORT":                redactedMcpValue,
+		"NOT_COPILOT":         redactedMcpValue,
+	}, sentry["env"])
+
+	remote := got["remote"].(map[string]any)
+	assert.Equal(t, "https://<redacted>@mcp.example.com/mcp?api_key=<redacted>&region=eu&token=%24COPILOT_MCP_T", remote["url"])
+	assert.Equal(t, map[string]any{
+		"Authorization": "Bearer $COPILOT_MCP_REMOTE_TOKEN",
+		"X-Api-Key":     redactedMcpValue,
+		"X-Static":      redactedMcpValue,
+	}, remote["headers"])
+	assert.Equal(t, []any{"*"}, remote["tools"])
+
+	assert.Equal(t, "https://mcp.example.com/sse", got["plain"].(map[string]any)["url"])
+
+	// The input is not modified.
+	assert.Equal(t, "sntrys_literal-value", in["mcpServers"].(map[string]any)["sentry"].(map[string]any)["env"].(map[string]any)["LITERAL"])
+}
+
+func TestRedactCopilotMcpConfig_Absent(t *testing.T) {
+	// Synthetic: the API returns null when no MCP configuration is set.
+	assert.Nil(t, redactCopilotMcpConfig(nil))
+}

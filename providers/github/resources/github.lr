@@ -1443,6 +1443,13 @@ private github.repository.copilotCloudAgent @defaults("isFirewallEnabled require
   // Whether dependency vulnerability checks run during a coding agent session
   dependencyVulnerabilityChecksEnabled bool
   // MCP server configuration for the coding agent
+  //
+  // The values of every `env` and `headers` map are replaced with
+  // `<redacted>`, except values that only name a `COPILOT_MCP_` secret or
+  // variable (`COPILOT_MCP_TOKEN`, `$COPILOT_MCP_TOKEN`,
+  // `${{ secrets.COPILOT_MCP_TOKEN }}`). A `url` loses its user info and the
+  // values of credential query parameters. Names, `command`, `args` and
+  // `tools` are kept.
   mcpConfiguration dict
 }
 
