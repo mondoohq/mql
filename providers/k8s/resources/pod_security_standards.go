@@ -180,7 +180,7 @@ func specMeetsPodSecurityBaseline(spec *corev1.PodSpec) bool {
 		// Omitting it here reported a node-agent DaemonSet as baseline-compliant
 		// while PodSecurity enforcement refuses to admit it.
 		!specUsesHostPath(spec) &&
-		!specUsesUnconfinedSeccomp(spec) &&
+		specBaselineSeccomp(spec) &&
 		specBaselineHostPorts(spec) &&
 		specBaselineCapabilities(spec) &&
 		specBaselineSELinux(spec) &&
@@ -215,42 +215,90 @@ func specRestrictedVolumeTypes(spec *corev1.PodSpec) bool {
 }
 
 // specRestrictedRunAsNonRoot reports whether every container is required to run
-// as non-root: the effective runAsNonRoot (container value, else pod default)
-// must be explicitly true.
+// as non-root. As in the upstream PodSecurity admission check, the pod-level and
+// container-level values are judged independently: runAsNonRoot=false is
+// forbidden wherever it is set, even when every container overrides it, and a
+// container that leaves the field unset needs runAsNonRoot=true on the pod.
 func specRestrictedRunAsNonRoot(spec *corev1.PodSpec) bool {
 	containers := allWorkloadContainers(spec)
 	if len(containers) == 0 {
 		return false
 	}
-	var podNonRoot *bool
-	if spec != nil && spec.SecurityContext != nil {
-		podNonRoot = spec.SecurityContext.RunAsNonRoot
+	podNonRoot := false
+	if spec.SecurityContext != nil && spec.SecurityContext.RunAsNonRoot != nil {
+		if !*spec.SecurityContext.RunAsNonRoot {
+			return false
+		}
+		podNonRoot = true
 	}
 	for _, c := range containers {
-		nonRoot := podNonRoot
 		if c.SecurityContext != nil && c.SecurityContext.RunAsNonRoot != nil {
-			nonRoot = c.SecurityContext.RunAsNonRoot
-		}
-		if nonRoot == nil || !*nonRoot {
+			if !*c.SecurityContext.RunAsNonRoot {
+				return false
+			}
+		} else if !podNonRoot {
 			return false
 		}
 	}
 	return true
 }
 
-// specRestrictedRunAsUser reports whether no container is pinned to UID 0; the
-// effective runAsUser (container value, else pod default) must not be 0.
+// specRestrictedRunAsUser reports whether neither the pod nor any container sets
+// runAsUser to 0. Upstream forbids the value at either level, so a pod-level 0
+// fails even when every container sets its own non-zero user.
 func specRestrictedRunAsUser(spec *corev1.PodSpec) bool {
-	var podUser *int64
-	if spec != nil && spec.SecurityContext != nil {
-		podUser = spec.SecurityContext.RunAsUser
+	if spec == nil {
+		return true
+	}
+	if spec.SecurityContext != nil && spec.SecurityContext.RunAsUser != nil && *spec.SecurityContext.RunAsUser == 0 {
+		return false
 	}
 	for _, c := range allWorkloadContainers(spec) {
-		user := podUser
-		if c.SecurityContext != nil && c.SecurityContext.RunAsUser != nil {
-			user = c.SecurityContext.RunAsUser
+		if c.SecurityContext != nil && c.SecurityContext.RunAsUser != nil && *c.SecurityContext.RunAsUser == 0 {
+			return false
 		}
-		if user != nil && *user == 0 {
+	}
+	return true
+}
+
+// pssSeccompAllowed reports whether a seccomp profile type is one the Pod
+// Security Standards accept when it is set: RuntimeDefault or Localhost.
+func pssSeccompAllowed(p *corev1.SeccompProfile) bool {
+	return p.Type == corev1.SeccompProfileTypeRuntimeDefault || p.Type == corev1.SeccompProfileTypeLocalhost
+}
+
+// specBaselineSeccomp reports whether no seccomp profile set on the pod or on
+// any container is outside RuntimeDefault and Localhost. Each level is judged on
+// its own value: an Unconfined pod default fails even when every container sets
+// its own profile.
+func specBaselineSeccomp(spec *corev1.PodSpec) bool {
+	if spec == nil {
+		return true
+	}
+	if spec.SecurityContext != nil && spec.SecurityContext.SeccompProfile != nil &&
+		!pssSeccompAllowed(spec.SecurityContext.SeccompProfile) {
+		return false
+	}
+	for _, c := range allWorkloadContainers(spec) {
+		if c.SecurityContext != nil && c.SecurityContext.SeccompProfile != nil &&
+			!pssSeccompAllowed(c.SecurityContext.SeccompProfile) {
+			return false
+		}
+	}
+	return true
+}
+
+// specRestrictedSeccomp adds the restricted requirement on top of
+// specBaselineSeccomp: a container that sets no profile of its own needs an
+// allowed profile on the pod.
+func specRestrictedSeccomp(spec *corev1.PodSpec) bool {
+	containers := allWorkloadContainers(spec)
+	if len(containers) == 0 || !specBaselineSeccomp(spec) {
+		return false
+	}
+	podSet := spec.SecurityContext != nil && spec.SecurityContext.SeccompProfile != nil
+	for _, c := range containers {
+		if (c.SecurityContext == nil || c.SecurityContext.SeccompProfile == nil) && !podSet {
 			return false
 		}
 	}
@@ -302,7 +350,7 @@ func specRestrictedLinuxControls(spec *corev1.PodSpec) bool {
 	if specIsWindows(spec) {
 		return true
 	}
-	return specHasSeccompProfile(spec) &&
+	return specRestrictedSeccomp(spec) &&
 		!specAllowsPrivilegeEscalation(spec) &&
 		specRestrictedCapabilities(spec)
 }
