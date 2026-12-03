@@ -12,6 +12,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 type mqlK8sCustomresourceInternal struct {
@@ -45,6 +46,7 @@ func (k *mqlK8s) customresources() ([]any, error) {
 			ts := obj.GetCreationTimestamp()
 
 			r, err := CreateResource(k.MqlRuntime, "k8s.customresource", map[string]*llx.RawData{
+				"__id":            llx.StringData(customResourceCacheID(obj, objT)),
 				"id":              llx.StringData(objIdFromK8sObj(obj, objT)),
 				"uid":             llx.StringData(string(obj.GetUID())),
 				"resourceVersion": llx.StringData(obj.GetResourceVersion()),
@@ -60,9 +62,54 @@ func (k *mqlK8s) customresources() ([]any, error) {
 			r.(*mqlK8sCustomresource).obj = obj
 			return r, nil
 		})
+		if err != nil {
+			if err = skipCustomResourceListError(crd.GetName(), err); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		resp = append(resp, mqlResources...)
 	}
 	return resp, nil
+}
+
+// refusedCRDsLogged holds the CRDs whose refused list was already logged at
+// warn. Every asset of a cluster scan lists the custom resources again, so
+// without it one refused CRD logs once per asset.
+var refusedCRDsLogged sync.Map
+
+// skipCustomResourceListError decides whether one CRD's failed list may be
+// left out of customresources. A refused list is a partial result (ADR 046
+// §8): it is logged at warn once per CRD and the other CRDs' objects are
+// kept. A CRD whose kind the API server does not serve (not yet established,
+// or deleted since the CRDs were listed) has no objects. Any other error is
+// returned, since dropping that CRD's objects would read as the complete list.
+func skipCustomResourceListError(crd string, err error) error {
+	if isListRefusal(err) {
+		if _, logged := refusedCRDsLogged.LoadOrStore(crd, struct{}{}); !logged {
+			log.Warn().Err(err).Str("crd", crd).Msg("no permission to list this custom resource, continuing without it")
+		} else {
+			log.Debug().Err(err).Str("crd", crd).Msg("no permission to list this custom resource, continuing without it")
+		}
+		return nil
+	}
+	if optionalResourceNotFound(err) {
+		log.Debug().Err(err).Str("crd", crd).Msg("custom resource kind is not served, skipping it")
+		return nil
+	}
+	return err
+}
+
+// customResourceCacheID keys a custom resource by its API group as well as
+// kind, namespace and name. Kinds are only unique within a group: Istio's
+// networking.istio.io Gateway and the Gateway API's Gateway share the kind, so
+// a key without the group merges two different objects into one.
+func customResourceCacheID(obj metav1.Object, objT metav1.Type) string {
+	kind := objT.GetKind()
+	if gv, err := schema.ParseGroupVersion(objT.GetAPIVersion()); err == nil && gv.Group != "" {
+		kind += "." + gv.Group
+	}
+	return objIdFromFields(kind, obj.GetNamespace(), obj.GetName())
 }
 
 func (k *mqlK8sCustomresource) manifest() (map[string]any, error) {
