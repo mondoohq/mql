@@ -6655,14 +6655,20 @@ private azure.subscription.networkService.vpnGateway.connection @defaults("name 
   // On-premises VPN site the connection terminates
   remoteVpnSite() azure.subscription.networkService.vpnSite
   // Whether policy-based traffic selectors are enabled
+  //
+  // Null when the connection's tunnels are configured per link; see
+  // `vpnLinkConnections`.
   usePolicyBasedTrafficSelectors bool
   // Dead-peer-detection timeout, in seconds
+  //
+  // Null when the connection's tunnels are configured per link; see
+  // `vpnLinkConnections`.
   dpdTimeoutSeconds int
   // Custom IPsec/IKE policies for the connection
   //
-  // Empty when the connection uses the Azure default policies. A site with
-  // links negotiates per link, so the policies in effect are on
-  // `vpnLinkConnections`.
+  // Empty when the connection uses the Azure default policies or configures
+  // its tunnels per link. A site with links negotiates per link, so the
+  // policies in effect are on `vpnLinkConnections`.
   ipsecPolicies() []azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy
   // Tunnels of the connection, one per link of the VPN site
   vpnLinkConnections() []azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection
@@ -6675,7 +6681,7 @@ private azure.subscription.networkService.vpnGateway.connection @defaults("name 
 // `ipsecPolicies`, `protocol`, `usePolicyBasedTrafficSelectors` and
 // `dpdTimeoutSeconds` decide the cryptography and liveness checks of that
 // tunnel. `ipsecPolicies` is empty when the link uses the Azure default
-// policies.
+// policies. A field Azure does not report for the link is null.
 private azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection @defaults("name connectionStatus protocol") {
   // Link connection ID
   id string

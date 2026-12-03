@@ -4,6 +4,9 @@
 package resources
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	network "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/network/armnetwork/v12"
@@ -95,4 +98,61 @@ func TestVpnClientRevokedCertificateThumbprints(t *testing.T) {
 
 	// Measured: a configuration without revocations returned no list.
 	assert.Empty(t, vpnClientRevokedCertificateThumbprints(nil))
+}
+
+func TestAzureVpnConnectionToMqlLinks(t *testing.T) {
+	// Measured: Virtual WAN VPN gateway in eastus, 2026-12-03. The connection as
+	// the VPNGateways list (api-version 2024-05-01) embeds it, with shared keys
+	// removed. link2-conn carries a custom IPsec policy, IKEv1, ResponderOnly
+	// and a 45 s DPD timeout; mqlv-site uses the defaults. The listing reports
+	// no connectionStatus for either link, and none of dpdTimeoutSeconds,
+	// usePolicyBasedTrafficSelectors or ipsecPolicies for the connection.
+	data, err := os.ReadFile(filepath.Join("testdata", "vpngateway-connection-links.json"))
+	require.NoError(t, err)
+	var c network.VPNConnection
+	require.NoError(t, json.Unmarshal(data, &c))
+
+	runtime := cacheIDTestRuntime()
+	conn, err := azureVpnConnectionToMql(runtime, &c)
+	require.NoError(t, err)
+	assert.True(t, conn.DpdTimeoutSeconds.IsNull())
+	assert.True(t, conn.UsePolicyBasedTrafficSelectors.IsNull())
+	policies, err := conn.ipsecPolicies()
+	require.NoError(t, err)
+	assert.Empty(t, policies)
+
+	links, err := conn.vpnLinkConnections()
+	require.NoError(t, err)
+	require.Len(t, links, 2)
+
+	def := links[0].(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection)
+	assert.Equal(t, "mqlv-site", def.Name.Data)
+	assert.Equal(t, "IKEv2", def.Protocol.Data)
+	assert.Equal(t, "Default", def.ConnectionMode.Data)
+	assert.Equal(t, int64(0), def.DpdTimeoutSeconds.Data)
+	assert.False(t, def.DpdTimeoutSeconds.IsNull())
+	assert.True(t, def.ConnectionStatus.IsNull())
+	defPolicies, err := def.ipsecPolicies()
+	require.NoError(t, err)
+	assert.Empty(t, defPolicies)
+
+	custom := links[1].(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection)
+	assert.Equal(t, "link2-conn", custom.Name.Data)
+	assert.Equal(t, "IKEv1", custom.Protocol.Data)
+	assert.Equal(t, "ResponderOnly", custom.ConnectionMode.Data)
+	assert.Equal(t, int64(45), custom.DpdTimeoutSeconds.Data)
+	assert.Equal(t, int64(10), custom.BandwidthMbps.Data)
+	assert.False(t, custom.UsePolicyBasedTrafficSelectors.Data)
+	assert.Equal(t, "Succeeded", custom.ProvisioningState.Data)
+	customPolicies, err := custom.ipsecPolicies()
+	require.NoError(t, err)
+	require.Len(t, customPolicies, 1)
+	pol := customPolicies[0].(*mqlAzureSubscriptionNetworkServiceVirtualNetworkGatewayConnectionIpsecPolicy)
+	assert.Equal(t, custom.Id.Data+"/ipsecPolicies/0", pol.Id.Data)
+	assert.Equal(t, "AES128", pol.IkeEncryption.Data)
+	assert.Equal(t, "SHA256", pol.IkeIntegrity.Data)
+	assert.Equal(t, "AES256", pol.IpsecEncryption.Data)
+	assert.Equal(t, "DHGroup14", pol.DhGroup.Data)
+	assert.Equal(t, "None", pol.PfsGroup.Data)
+	assert.Equal(t, int64(28800), pol.SaLifeTimeSeconds.Data)
 }

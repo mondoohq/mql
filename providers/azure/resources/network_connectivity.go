@@ -145,16 +145,16 @@ type mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionInternal struct {
 
 func azureVpnConnectionToMql(runtime *plugin.Runtime, c *network.VPNConnection) (*mqlAzureSubscriptionNetworkServiceVpnGatewayConnection, error) {
 	var connectionStatus, protocol string
-	var bandwidthMbps, routingWeight, ingress, egress, dpdTimeout int64
-	var bgpEnabled, internetSecurity, policyBasedSelectors bool
+	var bandwidthMbps, routingWeight, ingress, egress int64
+	var bgpEnabled, internetSecurity bool
+	var dpdTimeout *int32
+	var policyBasedSelectors *bool
 	var remoteVpnSiteId *string
 	var ipsecPolicies []*network.IPSecPolicy
 	var linkConnections []*network.VPNSiteLinkConnection
 	if p := c.Properties; p != nil {
-		if p.DpdTimeoutSeconds != nil {
-			dpdTimeout = int64(*p.DpdTimeoutSeconds)
-		}
-		policyBasedSelectors = convert.ToValue(p.UsePolicyBasedTrafficSelectors)
+		dpdTimeout = p.DpdTimeoutSeconds
+		policyBasedSelectors = p.UsePolicyBasedTrafficSelectors
 		ipsecPolicies = p.IPSecPolicies
 		linkConnections = p.VPNLinkConnections
 		if p.ConnectionStatus != nil {
@@ -194,8 +194,8 @@ func azureVpnConnectionToMql(runtime *plugin.Runtime, c *network.VPNConnection) 
 			"protocol":                       llx.StringData(protocol),
 			"ingressBytesTransferred":        llx.IntData(ingress),
 			"egressBytesTransferred":         llx.IntData(egress),
-			"usePolicyBasedTrafficSelectors": llx.BoolData(policyBasedSelectors),
-			"dpdTimeoutSeconds":              llx.IntData(dpdTimeout),
+			"usePolicyBasedTrafficSelectors": llx.BoolDataPtr(policyBasedSelectors),
+			"dpdTimeoutSeconds":              llx.IntDataPtr(dpdTimeout),
 		})
 	if err != nil {
 		return nil, err
@@ -230,64 +230,35 @@ type mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnectionInte
 	cacheIpsecPolicies []*network.IPSecPolicy
 }
 
+// azureVpnLinkConnectionToMql maps a link connection as the gateway listing
+// embeds it. The listing leaves out some properties (connectionStatus among
+// them), so every field that may be absent maps to null rather than a zero.
 func azureVpnLinkConnectionToMql(runtime *plugin.Runtime, lc *network.VPNSiteLinkConnection) (*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection, error) {
-	var connectionStatus, connectionMode, protocol, provisioningState string
-	var bandwidthMbps, routingWeight, ingress, egress, dpdTimeout int64
-	var bgpEnabled, policyBasedSelectors bool
-	var ipsecPolicies []*network.IPSecPolicy
-	if p := lc.Properties; p != nil {
-		if p.ConnectionStatus != nil {
-			connectionStatus = string(*p.ConnectionStatus)
-		}
-		if p.VPNLinkConnectionMode != nil {
-			connectionMode = string(*p.VPNLinkConnectionMode)
-		}
-		if p.VPNConnectionProtocolType != nil {
-			protocol = string(*p.VPNConnectionProtocolType)
-		}
-		if p.ProvisioningState != nil {
-			provisioningState = string(*p.ProvisioningState)
-		}
-		if p.ConnectionBandwidth != nil {
-			bandwidthMbps = int64(*p.ConnectionBandwidth)
-		}
-		if p.RoutingWeight != nil {
-			routingWeight = int64(*p.RoutingWeight)
-		}
-		if p.IngressBytesTransferred != nil {
-			ingress = *p.IngressBytesTransferred
-		}
-		if p.EgressBytesTransferred != nil {
-			egress = *p.EgressBytesTransferred
-		}
-		if p.DpdTimeoutSeconds != nil {
-			dpdTimeout = int64(*p.DpdTimeoutSeconds)
-		}
-		bgpEnabled = convert.ToValue(p.EnableBgp)
-		policyBasedSelectors = convert.ToValue(p.UsePolicyBasedTrafficSelectors)
-		ipsecPolicies = p.IPSecPolicies
+	p := lc.Properties
+	if p == nil {
+		p = &network.VPNSiteLinkConnectionProperties{}
 	}
 	r, err := CreateResource(runtime, "azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection",
 		map[string]*llx.RawData{
 			"id":                             llx.StringDataPtr(lc.ID),
 			"name":                           llx.StringDataPtr(lc.Name),
-			"connectionStatus":               llx.StringData(connectionStatus),
-			"connectionMode":                 llx.StringData(connectionMode),
-			"protocol":                       llx.StringData(protocol),
-			"bandwidthMbps":                  llx.IntData(bandwidthMbps),
-			"bgpEnabled":                     llx.BoolData(bgpEnabled),
-			"usePolicyBasedTrafficSelectors": llx.BoolData(policyBasedSelectors),
-			"dpdTimeoutSeconds":              llx.IntData(dpdTimeout),
-			"routingWeight":                  llx.IntData(routingWeight),
-			"provisioningState":              llx.StringData(provisioningState),
-			"ingressBytesTransferred":        llx.IntData(ingress),
-			"egressBytesTransferred":         llx.IntData(egress),
+			"connectionStatus":               llx.StringDataPtr((*string)(p.ConnectionStatus)),
+			"connectionMode":                 llx.StringDataPtr((*string)(p.VPNLinkConnectionMode)),
+			"protocol":                       llx.StringDataPtr((*string)(p.VPNConnectionProtocolType)),
+			"bandwidthMbps":                  llx.IntDataPtr(p.ConnectionBandwidth),
+			"bgpEnabled":                     llx.BoolDataPtr(p.EnableBgp),
+			"usePolicyBasedTrafficSelectors": llx.BoolDataPtr(p.UsePolicyBasedTrafficSelectors),
+			"dpdTimeoutSeconds":              llx.IntDataPtr(p.DpdTimeoutSeconds),
+			"routingWeight":                  llx.IntDataPtr(p.RoutingWeight),
+			"provisioningState":              llx.StringDataPtr((*string)(p.ProvisioningState)),
+			"ingressBytesTransferred":        llx.IntDataPtr(p.IngressBytesTransferred),
+			"egressBytesTransferred":         llx.IntDataPtr(p.EgressBytesTransferred),
 		})
 	if err != nil {
 		return nil, err
 	}
 	res := r.(*mqlAzureSubscriptionNetworkServiceVpnGatewayConnectionVpnLinkConnection)
-	res.cacheIpsecPolicies = ipsecPolicies
+	res.cacheIpsecPolicies = p.IPSecPolicies
 	return res, nil
 }
 
