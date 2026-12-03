@@ -64,6 +64,7 @@ func TestSecretIsUnused_References(t *testing.T) {
 		"app/deploy-env":         false, // env of a Deployment with replicas: 0
 		"app/cron-volume":        false, // volume of a CronJob between runs
 		"app/sts-projected":      false, // projected volume of a StatefulSet with replicas: 0
+		"app/rc-env":             false, // envFrom of a ReplicationController with replicas: 0
 		"app/ingress-tls":        false, // Ingress spec.tls[].secretName
 		"app/csi-credentials":    false, // pod CSI volume nodePublishSecretRef
 		"storage/pv-credentials": false, // PersistentVolume CSI nodeStageSecretRef

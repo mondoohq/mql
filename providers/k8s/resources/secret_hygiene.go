@@ -103,7 +103,8 @@ func (k *mqlK8sSecret) isUnused() (bool, error) {
 }
 
 // workloadTemplatesReferenceSecret reports whether the pod template of any
-// Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, or CronJob in namespace
+// Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, CronJob, or
+// ReplicationController in namespace
 // references the named Secret.
 func workloadTemplatesReferenceSecret(cluster *mqlK8s, namespace, name string) (bool, error) {
 	lists := []func() *plugin.TValue[[]any]{
@@ -113,6 +114,7 @@ func workloadTemplatesReferenceSecret(cluster *mqlK8s, namespace, name string) (
 		cluster.GetReplicasets,
 		cluster.GetJobs,
 		cluster.GetCronjobs,
+		cluster.GetReplicationcontrollers,
 	}
 	for _, list := range lists {
 		res := list()
@@ -156,6 +158,12 @@ func (k *mqlK8sDaemonset) workloadObj() runtime.Object   { return k.obj }
 func (k *mqlK8sReplicaset) workloadObj() runtime.Object  { return k.obj }
 func (k *mqlK8sJob) workloadObj() runtime.Object         { return k.obj }
 func (k *mqlK8sCronjob) workloadObj() runtime.Object     { return k.obj }
+func (k *mqlK8sReplicationcontroller) workloadObj() runtime.Object {
+	if k.obj == nil {
+		return nil
+	}
+	return k.obj
+}
 
 // persistentVolumeReferencesSecret reports whether a PersistentVolume names
 // the Secret as a credential of its storage driver. A PersistentVolume is

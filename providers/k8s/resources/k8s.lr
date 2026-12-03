@@ -2917,11 +2917,11 @@ private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   // Whether nothing in the cluster references this Secret
   //
   // True when no pod and no workload pod template (Deployment, StatefulSet,
-  // DaemonSet, ReplicaSet, Job, or CronJob) consumes the Secret through a
-  // volume, environment variable, or image-pull reference, no Ingress uses it
-  // as a TLS certificate, no PersistentVolume names it as a storage driver
-  // credential, and no service account lists it among its tokens or image-pull
-  // secrets. A signal for orphaned credentials.
+  // DaemonSet, ReplicaSet, Job, CronJob, or ReplicationController) consumes
+  // the Secret through a volume, environment variable, or image-pull
+  // reference, no Ingress uses it as a TLS certificate, no PersistentVolume
+  // names it as a storage driver credential, and no service account lists it
+  // among its tokens or image-pull secrets. A signal for orphaned credentials.
   isUnused() bool
   // Whether the secret holds a TLS certificate that has expired
   hasExpiredCertificate() bool
