@@ -5227,6 +5227,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.endpointslice.externalAddresses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sEndpointslice).GetExternalAddresses()).ToDataRes(types.Array(types.String))
 	},
+	"k8s.endpointslice.pods": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sEndpointslice).GetPods()).ToDataRes(types.Array(types.Resource("k8s.pod")))
+	},
 	"k8s.endpointslice.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sEndpointslice).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
@@ -13535,6 +13538,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.endpointslice.externalAddresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sEndpointslice).ExternalAddresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.endpointslice.pods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sEndpointslice).Pods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.endpointslice.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -31296,6 +31303,7 @@ type mqlK8sEndpointslice struct {
 	Ports             plugin.TValue[[]any]
 	Service           plugin.TValue[*mqlK8sService]
 	ExternalAddresses plugin.TValue[[]any]
+	Pods              plugin.TValue[[]any]
 	Context           plugin.TValue[*mqlK8sContext]
 }
 
@@ -31467,6 +31475,22 @@ func (c *mqlK8sEndpointslice) GetService() *plugin.TValue[*mqlK8sService] {
 func (c *mqlK8sEndpointslice) GetExternalAddresses() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ExternalAddresses, func() ([]any, error) {
 		return c.externalAddresses()
+	})
+}
+
+func (c *mqlK8sEndpointslice) GetPods() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Pods, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.endpointslice", c.__id, "pods")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pods()
 	})
 }
 
