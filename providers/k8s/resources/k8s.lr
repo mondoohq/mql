@@ -934,7 +934,7 @@ private k8s.deployment @defaults("namespace name desiredReplicas readyReplicas c
   initContainers() []k8s.initContainer
   // Contained containers
   containers() []k8s.container
-  // Pods backing this deployment (label-selector match; technically owned by the deployment's ReplicaSets)
+  // Pods this deployment manages through its ReplicaSets, plus selector-matching pods without a controller
   pods() []k8s.pod
   // Network exposures that route to the pods backing this deployment
   exposures() []k8s.networkExposure
@@ -1126,7 +1126,7 @@ private k8s.daemonset @defaults("namespace name desiredNumberScheduled numberRea
   initContainers() []k8s.initContainer
   // Contained containers
   containers() []k8s.container
-  // Pods backing this DaemonSet (label-selector match)
+  // Pods this DaemonSet controls, plus selector-matching pods without a controller
   pods() []k8s.pod
   // Network exposures that route to the pods backing this DaemonSet
   exposures() []k8s.networkExposure
@@ -1308,7 +1308,7 @@ private k8s.statefulset @defaults("namespace name desiredReplicas readyReplicas 
   initContainers() []k8s.initContainer
   // Contained containers
   containers() []k8s.container
-  // Pods backing this StatefulSet (label-selector match)
+  // Pods this StatefulSet controls, plus selector-matching pods without a controller
   pods() []k8s.pod
   // Network exposures that route to the pods backing this StatefulSet
   exposures() []k8s.networkExposure
@@ -1512,7 +1512,7 @@ private k8s.replicaset @defaults("namespace name desiredReplicas readyReplicas c
   initContainers() []k8s.initContainer
   // Contained containers
   containers() []k8s.container
-  // Pods backing this ReplicaSet (label-selector match)
+  // Pods this ReplicaSet controls, plus selector-matching pods without a controller
   pods() []k8s.pod
   // Network exposures that route to the pods backing this ReplicaSet
   exposures() []k8s.networkExposure
@@ -1688,7 +1688,7 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
   initContainers() []k8s.initContainer
   // Contained containers
   containers() []k8s.container
-  // Pods backing this Job (label-selector match)
+  // Pods this Job controls, plus selector-matching pods without a controller
   pods() []k8s.pod
   // Maximum number of pods the job should run in parallel
   parallelism() int

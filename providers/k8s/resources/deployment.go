@@ -116,7 +116,11 @@ func (k *mqlK8sDeployment) pods() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return podsMatchingSelector(k.MqlRuntime, d.Spec.Selector, d.Namespace)
+	owners, err := deploymentOwners(k.MqlRuntime, d)
+	if err != nil {
+		return nil, err
+	}
+	return workloadPods(k.MqlRuntime, d.Spec.Selector, d.Namespace, owners)
 }
 
 func (k *mqlK8sDeployment) desiredReplicas() (int64, error) {

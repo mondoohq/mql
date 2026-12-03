@@ -117,7 +117,7 @@ func (k *mqlK8sJob) pods() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return podsMatchingSelector(k.MqlRuntime, j.Spec.Selector, j.Namespace)
+	return workloadPods(k.MqlRuntime, j.Spec.Selector, j.Namespace, directOwners(j.UID))
 }
 
 func (k *mqlK8sJob) parallelism() (int64, error) {

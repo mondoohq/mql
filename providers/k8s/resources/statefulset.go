@@ -116,7 +116,7 @@ func (k *mqlK8sStatefulset) pods() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return podsMatchingSelector(k.MqlRuntime, s.Spec.Selector, s.Namespace)
+	return workloadPods(k.MqlRuntime, s.Spec.Selector, s.Namespace, directOwners(s.UID))
 }
 
 func (k *mqlK8sStatefulset) desiredReplicas() (int64, error) {
