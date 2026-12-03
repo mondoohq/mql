@@ -13,6 +13,8 @@ type mqlK8sInternal struct {
 	lock                  sync.Mutex
 	nodesByName           map[string]*mqlK8sNode
 	serviceAccountsByName map[string]*mqlK8sServiceaccount
+	// indexes holds the traversal indexes built by cachedIndex, by name.
+	indexes sync.Map
 }
 
 func (k *mqlK8s) serverVersion() (any, error) {

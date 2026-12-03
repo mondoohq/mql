@@ -3344,6 +3344,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.serviceaccount.imagePullSecretRefs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sServiceaccount).GetImagePullSecretRefs()).ToDataRes(types.Array(types.Resource("k8s.secret")))
 	},
+	"k8s.serviceaccount.pods": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sServiceaccount).GetPods()).ToDataRes(types.Array(types.Resource("k8s.pod")))
+	},
 	"k8s.serviceaccount.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sServiceaccount).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
@@ -9719,6 +9722,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.serviceaccount.imagePullSecretRefs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sServiceaccount).ImagePullSecretRefs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.serviceaccount.pods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceaccount).Pods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.serviceaccount.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22264,6 +22271,7 @@ type mqlK8sServiceaccount struct {
 	HasWildcardPermissions       plugin.TValue[bool]
 	SecretRefs                   plugin.TValue[[]any]
 	ImagePullSecretRefs          plugin.TValue[[]any]
+	Pods                         plugin.TValue[[]any]
 	Context                      plugin.TValue[*mqlK8sContext]
 }
 
@@ -22479,6 +22487,22 @@ func (c *mqlK8sServiceaccount) GetImagePullSecretRefs() *plugin.TValue[[]any] {
 		}
 
 		return c.imagePullSecretRefs()
+	})
+}
+
+func (c *mqlK8sServiceaccount) GetPods() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Pods, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.serviceaccount", c.__id, "pods")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pods()
 	})
 }
 

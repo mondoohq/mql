@@ -302,3 +302,33 @@ func (k *mqlK8sServiceaccount) imagePullSecretRefs() ([]any, error) {
 		k.MqlRuntime, k.obj.GetNamespace(), names,
 		func(x *mqlK8s) *plugin.TValue[[]any] { return x.GetSecrets() })
 }
+
+// pods returns the pods in the account's namespace that run as it, read from
+// an index over the already-fetched pod list.
+func (k *mqlK8sServiceaccount) pods() ([]any, error) {
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "pods by service account", func() (map[string][]any, error) {
+		pods := root.GetPods()
+		if pods.Error != nil {
+			return nil, pods.Error
+		}
+		return groupBy(pods.Data, podServiceAccountKeys), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return indexLookup(idx, k.Namespace.Data+"/"+k.Name.Data), nil
+}
+
+// podServiceAccountKeys returns the namespace/name of the account a pod runs
+// as. A pod that names none runs as the namespace's default account.
+func podServiceAccountKeys(p *mqlK8sPod) []string {
+	pod, err := p.getPod()
+	if err != nil {
+		return nil
+	}
+	return []string{pod.Namespace + "/" + podServiceAccountName(&pod.Spec)}
+}
