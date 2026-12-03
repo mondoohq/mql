@@ -1991,6 +1991,34 @@ func TestPrimaryInterfaceCoverageArgsForPodCNIAllowAllCancelsNativeDefaultDeny(t
 	}
 }
 
+func TestPrimaryInterfaceCoverageArgsForPodSkipsCiliumHostPolicies(t *testing.T) {
+	// Synthetic: a Cilium host policy (nodeSelector, as in Cilium's host
+	// firewall examples) next to an endpoint policy; no cluster was read.
+	pod := &corev1.Pod{Name: "api-0", Namespace: "prod", Labels: map[string]string{"app": "api"}}
+	hostPolicy := newUnstructured("cilium.io/v2", "CiliumClusterwideNetworkPolicy", "", "host-default-deny", map[string]any{
+		"nodeSelector": map[string]any{},
+		"ingress":      []any{map[string]any{}},
+		"egress":       []any{map[string]any{}},
+	})
+	hostArgs := networkPolicyCoverageArgsFromUnstructured(hostPolicy)
+	require.Len(t, hostArgs, 1)
+	assert.Equal(t, []any{"host"}, hostArgs[0]["interfaces"].Value)
+
+	args := primaryInterfaceCoverageArgsForPod(pod, hostArgs)
+	assert.Equal(t, false, args["defaultDenyIngress"].Value)
+	assert.Equal(t, false, args["defaultDenyEgress"].Value)
+	assert.Equal(t, []any{}, args["ciliumPolicies"].Value)
+
+	endpointPolicy := newUnstructured("cilium.io/v2", "CiliumClusterwideNetworkPolicy", "", "endpoint-default-deny", map[string]any{
+		"endpointSelector": map[string]any{},
+		"ingress":          []any{map[string]any{}},
+	})
+	args = primaryInterfaceCoverageArgsForPod(pod, append(hostArgs, networkPolicyCoverageArgsFromUnstructured(endpointPolicy)...))
+	assert.Equal(t, true, args["defaultDenyIngress"].Value)
+	assert.Equal(t, false, args["defaultDenyEgress"].Value)
+	assert.Equal(t, []any{"CiliumClusterwideNetworkPolicy:endpoint-default-deny"}, args["ciliumPolicies"].Value)
+}
+
 func TestCniRuleIsCatchAllDenyCiliumEntities(t *testing.T) {
 	// Synthetic: Cilium deny rule shapes; no cluster was read for these.
 	cases := []struct {

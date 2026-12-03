@@ -1858,12 +1858,17 @@ func cniPolicyCoverageArgs(u *unstructured.Unstructured, source string) map[stri
 	} else {
 		ciliumPolicies = []string{unstructuredSourceRef(u)}
 	}
+	interfaces := []string{"primary"}
+	if source == "cilium" && ciliumHostPolicy(spec) {
+		// A host policy applies to the nodes it selects, not to pods.
+		interfaces = []string{"host"}
+	}
 	return networkPolicyCoverageRawArgsWithSources(
 		fmt.Sprintf("%s:%s:%s", strings.ToLower(u.GetKind()), u.GetNamespace(), u.GetName()),
 		u.GetNamespace(),
 		unstructuredSourceRef(u),
 		selectorFromCniPolicy(spec),
-		[]string{"primary"},
+		interfaces,
 		nil,
 		nil,
 		nil,
@@ -1877,6 +1882,13 @@ func cniPolicyCoverageArgs(u *unstructured.Unstructured, source string) map[stri
 		false,
 		gaps,
 	)
+}
+
+// ciliumHostPolicy reports whether a Cilium policy is a host policy: it has a
+// nodeSelector instead of an endpointSelector (the two are mutually
+// exclusive), so it applies to the selected nodes' host endpoints.
+func ciliumHostPolicy(spec map[string]any) bool {
+	return nestedMap(spec, "nodeSelector") != nil && nestedMap(spec, "endpointSelector") == nil
 }
 
 func cniPolicyDirectionCovered(spec map[string]any, source, direction string) bool {
