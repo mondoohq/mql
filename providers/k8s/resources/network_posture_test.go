@@ -984,6 +984,40 @@ func TestCoilEgressNatInputs(t *testing.T) {
 	assert.Equal(t, []string{"m2m-egress-v4"}, nats[0].addresses)
 }
 
+func TestCalicoIPPoolEgressNatInputs(t *testing.T) {
+	// Synthetic: one natOutgoing IPPool as listed through crd.projectcalico.org/v1
+	// and again through projectcalico.org/v3, plus a pool without NAT; spec
+	// fields from Calico's ippools CRD.
+	pool := func(apiVersion, name string, nat bool) *unstructured.Unstructured {
+		return newUnstructured(apiVersion, "IPPool", "", name, map[string]any{
+			"cidr":        "192.168.0.0/16",
+			"natOutgoing": nat,
+		})
+	}
+	inputs := []egressNatInput{}
+	for _, u := range []*unstructured.Unstructured{
+		pool("crd.projectcalico.org/v1", "default-ipv4-ippool", true),
+		pool("projectcalico.org/v3", "default-ipv4-ippool", true),
+		pool("crd.projectcalico.org/v1", "no-nat", false),
+	} {
+		inputs = append(inputs, egressNatInputsFromUnstructured(u, networkInventorySettings{})...)
+	}
+
+	nats := uniqueEgressNatInputs(inputs)
+
+	require.Len(t, nats, 1)
+	assert.Equal(t, "calico-ippool:default-ipv4-ippool", nats[0].id)
+	assert.Equal(t, []string{"192.168.0.0/16"}, nats[0].cidrs)
+}
+
+func TestOptionalEgressNatKindsUseServedCalicoGroups(t *testing.T) {
+	// The crd.projectcalico.org CRDs serve only v1; v3 belongs to the
+	// projectcalico.org group (Calico API server or its v3 CRDs).
+	assert.Contains(t, optionalEgressNatKinds, "ippools.v1.crd.projectcalico.org")
+	assert.Contains(t, optionalEgressNatKinds, "ippools.v3.projectcalico.org")
+	assert.NotContains(t, optionalEgressNatKinds, "ippools.v3.crd.projectcalico.org")
+}
+
 func TestHBNNetworkExposureArgsPublicInbound(t *testing.T) {
 	inbound := newUnstructured("network.t-caas.telekom.com/v1alpha1", "Inbound", "prod", "public-api", map[string]any{
 		"publicIP":   "8.8.8.8",

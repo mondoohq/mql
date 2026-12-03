@@ -71,6 +71,16 @@ var optionalNetworkPolicyCoverageKinds = []string{
 	"ciliumclusterwidenetworkpolicies.v2.cilium.io",
 }
 
+// optionalEgressNatKinds are the kinds egressNats reads. Calico serves IPPool
+// as crd.projectcalico.org/v1 (its CRD storage) and, with the Calico API server
+// or Calico's projectcalico.org CRDs, as projectcalico.org/v3; the two can list
+// the same pools.
+var optionalEgressNatKinds = []string{
+	"egresses.v2.coil.cybozu.com",
+	"ippools.v1.crd.projectcalico.org",
+	"ippools.v3.projectcalico.org",
+}
+
 var optionalGatewayRouteExposureKinds = []string{
 	"httproutes.v1.gateway.networking.k8s.io",
 	"httproutes.v1beta1.gateway.networking.k8s.io",
@@ -319,10 +329,7 @@ func (k *mqlK8s) egressRoutes() ([]any, error) {
 
 func (k *mqlK8s) egressNats() ([]any, error) {
 	settings := networkInventorySettingsFromRuntime(k.MqlRuntime)
-	objects, err := optionalK8sResources(k.MqlRuntime,
-		"egresses.v2.coil.cybozu.com",
-		"ippools.v3.crd.projectcalico.org",
-	)
+	objects, err := optionalK8sResources(k.MqlRuntime, optionalEgressNatKinds...)
 	if err != nil {
 		return nil, err
 	}
@@ -335,6 +342,7 @@ func (k *mqlK8s) egressNats() ([]any, error) {
 		}
 		inputs = append(inputs, egressNatInputsFromUnstructured(u, settings)...)
 	}
+	inputs = uniqueEgressNatInputs(inputs)
 
 	if hbnKinds := enabledHBNOptionalKinds(settings, optionalHBNStableEgressKinds); len(hbnKinds) > 0 {
 		stableObjects, err := optionalK8sResources(k.MqlRuntime, hbnKinds...)
@@ -1430,6 +1438,21 @@ func egressNatInputsFromUnstructured(u *unstructured.Unstructured, settings netw
 	default:
 		return nil
 	}
+}
+
+// uniqueEgressNatInputs keeps the first input of each id, so a Calico IPPool
+// listed through both of its API groups is reported once.
+func uniqueEgressNatInputs(inputs []egressNatInput) []egressNatInput {
+	seen := map[string]struct{}{}
+	out := make([]egressNatInput, 0, len(inputs))
+	for _, input := range inputs {
+		if _, ok := seen[input.id]; ok {
+			continue
+		}
+		seen[input.id] = struct{}{}
+		out = append(out, input)
+	}
+	return out
 }
 
 func hbnNetworkExposureArgs(u *unstructured.Unstructured) []map[string]*llx.RawData {
