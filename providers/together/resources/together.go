@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -82,7 +83,7 @@ func (r *mqlTogether) identity() (*accountIdentity, error) {
 	conn := togetherConn(r.MqlRuntime)
 	who, err := conn.Client().Whoami(context.Background())
 	if err != nil {
-		return nil, err
+		return nil, classifyRefusal(err)
 	}
 	if who == nil {
 		return nil, errors.New("together: /whoami returned no account identity")
@@ -164,7 +165,7 @@ func (r *mqlTogether) models() ([]any, error) {
 	// catalog of Together-hosted models comes from the supported-model list.
 	models, err := collectPages(client.Models.ListSupported(context.Background(), together.ModelListSupportedParams{}))
 	if err != nil {
-		return nil, err
+		return nil, classifyRefusal(err)
 	}
 
 	res := make([]any, 0, len(models))
@@ -230,11 +231,8 @@ func (r *mqlTogether) fineTunes() ([]any, error) {
 	client := conn.Client()
 
 	resp, err := client.FineTuning.List(context.Background())
-	if isAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
 		return []any{}, nil
@@ -398,11 +396,8 @@ func (r *mqlTogether) endpoints() ([]any, error) {
 	endpoints, err := collectPages(client.Endpoints.List(context.Background(), together.EndpointListParams{
 		ProjectID: together.Opt(project),
 	}))
-	if isAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 
 	res := make([]any, 0, len(endpoints))
@@ -428,11 +423,8 @@ func (r *mqlTogether) files() ([]any, error) {
 	client := conn.Client()
 
 	resp, err := client.Files.List(context.Background())
-	if isAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
 		return []any{}, nil
@@ -483,11 +475,8 @@ func (r *mqlTogether) clusters() ([]any, error) {
 	client := conn.Client()
 
 	resp, err := client.Clusters.List(context.Background(), together.ClusterListParams{})
-	if isAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
 		return []any{}, nil
@@ -739,11 +728,8 @@ func (r *mqlTogether) secrets() ([]any, error) {
 	client := conn.Client()
 
 	resp, err := client.Beta.Jig.Secrets.List(context.Background())
-	if isAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
 		return []any{}, nil
@@ -815,11 +801,8 @@ func listClusterStorageVolumes(runtime *plugin.Runtime, client *together.Client,
 	}
 
 	resp, err := client.Clusters.Storage.List(context.Background(), params)
-	if isAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
 		return []any{}, nil
@@ -848,11 +831,8 @@ func (r *mqlTogether) deployments() ([]any, error) {
 	client := conn.Client()
 
 	resp, err := client.Beta.Jig.List(context.Background())
-	if isAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
 		return []any{}, nil
@@ -875,11 +855,8 @@ func (r *mqlTogether) batches() ([]any, error) {
 	client := conn.Client()
 
 	resp, err := client.Batches.List(context.Background())
-	if isAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
 		return []any{}, nil
@@ -961,11 +938,8 @@ func (r *mqlTogether) evals() ([]any, error) {
 	client := conn.Client()
 
 	resp, err := client.Evals.List(context.Background(), together.EvalListParams{})
-	if isAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
 		return []any{}, nil
@@ -996,11 +970,8 @@ func (r *mqlTogether) volumes() ([]any, error) {
 	client := conn.Client()
 
 	resp, err := client.Beta.Jig.Volumes.List(context.Background())
-	if isAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 	if resp == nil {
 		return []any{}, nil
@@ -1202,9 +1173,20 @@ func isAccessDenied(err error) bool {
 	return false
 }
 
-// classifyRefusal wraps a 401 or 403 from the API in the matching error kind
-// and returns any other error unchanged. Use it on list calls that have no
-// earlier empty-list behavior to preserve.
+// refusedList is what a list call returns for a failed request. A refused
+// list was an empty list through v13, and stays one while the scan has not
+// turned on structured errors (ADR 046 §9). With them on, the refusal is a
+// classified error, so an empty list always means the account has none.
+func refusedList(err error) ([]any, error) {
+	if !plugin.StructuredErrors() && isAccessDenied(err) {
+		return []any{}, nil
+	}
+	return nil, classifyRefusal(err)
+}
+
+// classifyRefusal wraps an API refusal in the matching error kind and returns
+// any other error unchanged: 401 is Unauthenticated, 403 Forbidden and 429
+// TooManyRequests, carrying the Retry-After the API sent.
 func classifyRefusal(err error) error {
 	var apierr *together.Error
 	if !errors.As(err, &apierr) {
@@ -1215,8 +1197,36 @@ func classifyRefusal(err error) error {
 		return llx.Unauthenticated(err)
 	case 403:
 		return llx.Forbidden(err)
+	case 429:
+		if d := retryAfter(apierr.Response); d > 0 {
+			return llx.TooManyRequests(err, llx.WithRetryAfter(d))
+		}
+		return llx.TooManyRequests(err)
 	}
 	return err
 }
 
-var _ = plugin.StateIsNull
+// retryAfter reads the delay a 429 response asks for. Retry-After carries
+// either a number of seconds or an HTTP date; anything else, or a date in the
+// past, is no delay.
+func retryAfter(resp *http.Response) time.Duration {
+	if resp == nil {
+		return 0
+	}
+	v := strings.TrimSpace(resp.Header.Get("Retry-After"))
+	if v == "" {
+		return 0
+	}
+	if secs, err := strconv.Atoi(v); err == nil {
+		if secs <= 0 {
+			return 0
+		}
+		return time.Duration(secs) * time.Second
+	}
+	if at, err := http.ParseTime(v); err == nil {
+		if d := time.Until(at); d > 0 {
+			return d
+		}
+	}
+	return 0
+}
