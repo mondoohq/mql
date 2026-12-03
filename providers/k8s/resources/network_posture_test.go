@@ -1108,6 +1108,11 @@ func TestAdminNetworkPolicyHasCatchAllAllowAction(t *testing.T) {
 			"namespaceSelector": map[string]any{"matchExpressions": []any{map[string]any{"key": "kubernetes.io/metadata.name", "operator": "Exists"}}},
 			"podSelector":       map[string]any{},
 		}})}, true},
+		// Synthetic: invalid input, the API requires namespaceSelector; a
+		// missing one is read as every namespace.
+		{"allow pods peer without namespaceSelector", []any{rule("Allow", map[string]any{"pods": map[string]any{
+			"podSelector": map[string]any{},
+		}})}, true},
 		{"allow namespaces where another label exists", []any{rule("Allow", map[string]any{"namespaces": map[string]any{
 			"matchExpressions": []any{map[string]any{"key": "team", "operator": "Exists"}},
 		}})}, false},

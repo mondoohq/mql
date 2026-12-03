@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -1871,7 +1872,7 @@ func adminNetworkPolicyPortsCoverAProtocol(ports []any) bool {
 		}
 	}
 	for _, intervals := range byProtocol {
-		slices.SortFunc(intervals, func(a, b portInterval) int { return int(a.start - b.start) })
+		slices.SortFunc(intervals, func(a, b portInterval) int { return cmp.Compare(a.start, b.start) })
 		next := int64(1)
 		for _, iv := range intervals {
 			if iv.start > next {
@@ -1944,7 +1945,11 @@ func adminNetworkPolicyPeerSelectsAllNodes(peer map[string]any) bool {
 
 // selectorMatchesEveryNamespace reports whether a namespace selector is empty
 // or only requires that kubernetes.io/metadata.name exists, a label that
-// Kubernetes sets on every namespace.
+// Kubernetes sets on every namespace. A missing selector (nil) also counts
+// as every namespace: the AdminNetworkPolicy API requires
+// pods.namespaceSelector, so nil only comes from invalid input, and reading
+// it as every namespace leans toward reporting an allow-all, the safe side
+// for this check.
 func selectorMatchesEveryNamespace(selector map[string]any) bool {
 	if selectorIsEmpty(selector) {
 		return true
