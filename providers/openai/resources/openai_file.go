@@ -23,6 +23,7 @@ func mapFile(f openai.FileObject) map[string]*llx.RawData {
 		"createdAt": llx.TimeDataPtr(unixToNullableTime(f.CreatedAt)),
 		"purpose":   llx.StringData(string(f.Purpose)),
 		"status":    llx.StringData(string(f.Status)),
+		"expiresAt": llx.TimeDataPtr(unixToNullableTime(f.ExpiresAt)),
 	}
 }
 

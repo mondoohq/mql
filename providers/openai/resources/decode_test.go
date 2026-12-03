@@ -85,6 +85,57 @@ func TestBatchRequestCountsAndMetadataStayNullWhenAbsent(t *testing.T) {
 	assert.Nil(t, args["requestCounts"].Value)
 	assert.Nil(t, args["metadata"].Value)
 	assert.Nil(t, args["createdAt"].Value)
+	// a batch without usage reports no token counts, not zero tokens
+	assert.Nil(t, args["inputTokens"].Value)
+	assert.Nil(t, args["totalTokens"].Value)
+}
+
+// Synthetic: usage shaped after openai-go v3.109.0 (batch.go); no live batch
+// was read.
+func TestMapBatchUsage(t *testing.T) {
+	b := decodeBatch(t, `{
+		"id": "batch_0003",
+		"status": "completed",
+		"usage": {
+			"input_tokens": 1000,
+			"input_tokens_details": {"cached_tokens": 0},
+			"output_tokens": 400,
+			"output_tokens_details": {"reasoning_tokens": 150},
+			"total_tokens": 1400
+		}
+	}`)
+
+	args := mapBatch(b)
+	assert.Equal(t, int64(1000), args["inputTokens"].Value)
+	assert.Equal(t, int64(0), args["cachedInputTokens"].Value, "a zero the batch reported is a measurement")
+	assert.Equal(t, int64(400), args["outputTokens"].Value)
+	assert.Equal(t, int64(150), args["reasoningOutputTokens"].Value)
+	assert.Equal(t, int64(1400), args["totalTokens"].Value)
+}
+
+// Synthetic: validation errors shaped after openai-go v3.109.0 (batch.go).
+func TestBatchErrorArgs(t *testing.T) {
+	b := decodeBatch(t, `{
+		"id": "batch_0004",
+		"status": "failed",
+		"errors": {"object": "list", "data": [
+			{"code": "invalid_json_line", "message": "This line is not parseable as valid JSON.", "line": 3, "param": null},
+			{"code": "too_many_tasks", "message": "The batch has too many requests.", "line": null, "param": "input_file_id"}
+		]}
+	}`)
+	require.Len(t, b.Errors.Data, 2)
+
+	first := batchErrorArgs(b.ID, 0, b.Errors.Data[0])
+	assert.Equal(t, "batch_0004/error/0", first["__id"].Value)
+	assert.Equal(t, "invalid_json_line", first["code"].Value)
+	assert.Equal(t, int64(3), first["line"].Value)
+	assert.Nil(t, first["param"].Value)
+
+	second := batchErrorArgs(b.ID, 1, b.Errors.Data[1])
+	assert.NotEqual(t, first["__id"].Value, second["__id"].Value)
+	assert.Equal(t, "input_file_id", second["param"].Value)
+	// a null line is not line 0
+	assert.Nil(t, second["line"].Value)
 }
 
 func TestBatchCachesReferencesForTypedAccessors(t *testing.T) {

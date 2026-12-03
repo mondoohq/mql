@@ -6,10 +6,12 @@ package resources
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/openai/openai-go/v3"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/types"
 )
 
 type mqlOpenaiBatchInternal struct {
@@ -52,30 +54,73 @@ func batchMetadata(b openai.Batch) any {
 // The model and file IDs are cached on the resource separately by the caller
 // (see newBatch).
 func mapBatch(b openai.Batch) map[string]*llx.RawData {
-	return map[string]*llx.RawData{
-		"__id":             llx.StringData(b.ID),
-		"id":               llx.StringData(b.ID),
-		"endpoint":         llx.StringData(b.Endpoint),
-		"status":           llx.StringData(string(b.Status)),
-		"completionWindow": llx.StringData(b.CompletionWindow),
-		"createdAt":        llx.TimeDataPtr(unixToNullableTime(b.CreatedAt)),
-		"inProgressAt":     llx.TimeDataPtr(unixToNullableTime(b.InProgressAt)),
-		"finalizingAt":     llx.TimeDataPtr(unixToNullableTime(b.FinalizingAt)),
-		"completedAt":      llx.TimeDataPtr(unixToNullableTime(b.CompletedAt)),
-		"failedAt":         llx.TimeDataPtr(unixToNullableTime(b.FailedAt)),
-		"cancelledAt":      llx.TimeDataPtr(unixToNullableTime(b.CancelledAt)),
-		"cancellingAt":     llx.TimeDataPtr(unixToNullableTime(b.CancellingAt)),
-		"expiredAt":        llx.TimeDataPtr(unixToNullableTime(b.ExpiredAt)),
-		"expiresAt":        llx.TimeDataPtr(unixToNullableTime(b.ExpiresAt)),
-		"requestCounts":    llx.DictData(batchRequestCounts(b)),
-		"metadata":         llx.DictData(batchMetadata(b)),
+	args := map[string]*llx.RawData{
+		"__id":                  llx.StringData(b.ID),
+		"id":                    llx.StringData(b.ID),
+		"endpoint":              llx.StringData(b.Endpoint),
+		"status":                llx.StringData(string(b.Status)),
+		"completionWindow":      llx.StringData(b.CompletionWindow),
+		"createdAt":             llx.TimeDataPtr(unixToNullableTime(b.CreatedAt)),
+		"inProgressAt":          llx.TimeDataPtr(unixToNullableTime(b.InProgressAt)),
+		"finalizingAt":          llx.TimeDataPtr(unixToNullableTime(b.FinalizingAt)),
+		"completedAt":           llx.TimeDataPtr(unixToNullableTime(b.CompletedAt)),
+		"failedAt":              llx.TimeDataPtr(unixToNullableTime(b.FailedAt)),
+		"cancelledAt":           llx.TimeDataPtr(unixToNullableTime(b.CancelledAt)),
+		"cancellingAt":          llx.TimeDataPtr(unixToNullableTime(b.CancellingAt)),
+		"expiredAt":             llx.TimeDataPtr(unixToNullableTime(b.ExpiredAt)),
+		"expiresAt":             llx.TimeDataPtr(unixToNullableTime(b.ExpiresAt)),
+		"requestCounts":         llx.DictData(batchRequestCounts(b)),
+		"metadata":              llx.DictData(batchMetadata(b)),
+		"inputTokens":           llx.NilData,
+		"cachedInputTokens":     llx.NilData,
+		"outputTokens":          llx.NilData,
+		"reasoningOutputTokens": llx.NilData,
+		"totalTokens":           llx.NilData,
 	}
+	// usage is only reported for batches created after it was introduced; a
+	// batch without it has to read null rather than zero tokens
+	if b.JSON.Usage.Valid() {
+		args["inputTokens"] = llx.IntData(b.Usage.InputTokens)
+		args["cachedInputTokens"] = llx.IntData(b.Usage.InputTokensDetails.CachedTokens)
+		args["outputTokens"] = llx.IntData(b.Usage.OutputTokens)
+		args["reasoningOutputTokens"] = llx.IntData(b.Usage.OutputTokensDetails.ReasoningTokens)
+		args["totalTokens"] = llx.IntData(b.Usage.TotalTokens)
+	}
+	return args
+}
+
+// batchErrorArgs builds the resource args for one validation error of a
+// batch. Line and param are null on the wire when the error is not tied to
+// one.
+func batchErrorArgs(batchID string, index int, e openai.BatchError) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"__id":    llx.StringData(batchID + "/error/" + strconv.Itoa(index)),
+		"code":    llx.StringData(e.Code),
+		"message": llx.StringData(e.Message),
+		"line":    llx.NilData,
+		"param":   llx.StringDataPtr(emptyToNil(e.Param)),
+	}
+	if e.JSON.Line.Valid() {
+		args["line"] = llx.IntData(e.Line)
+	}
+	return args
 }
 
 // newBatch creates the resource and caches the model and file IDs needed by
 // the model, inputFile, outputFile, and errorFile accessors.
 func newBatch(runtime *plugin.Runtime, b openai.Batch) (*mqlOpenaiBatch, error) {
-	res, err := CreateResource(runtime, "openai.batch", mapBatch(b))
+	errs := make([]any, 0, len(b.Errors.Data))
+	for i := range b.Errors.Data {
+		mqlErr, err := CreateResource(runtime, "openai.batch.error", batchErrorArgs(b.ID, i, b.Errors.Data[i]))
+		if err != nil {
+			return nil, err
+		}
+		errs = append(errs, mqlErr)
+	}
+
+	args := mapBatch(b)
+	args["errors"] = llx.ArrayData(errs, types.Resource("openai.batch.error"))
+	res, err := CreateResource(runtime, "openai.batch", args)
 	if err != nil {
 		return nil, err
 	}
