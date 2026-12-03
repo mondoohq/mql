@@ -32,8 +32,11 @@ import (
 const DefaultNamespace = "default"
 
 type ManifestParser struct {
-	Objects            []runtime.Object
-	namespace          string
+	Objects   []runtime.Object
+	namespace string
+	// nsFilter holds the --namespaces and --namespaces-exclude patterns. A
+	// filter naming one namespace is also set as namespace.
+	nsFilter           NamespaceFilter
 	selectedResourceID string
 	// namespaced records, for every kind known to the parser, whether objects
 	// of that kind live in a namespace. It is filled by SetDefaultNamespaces.
@@ -60,6 +63,19 @@ func NewManifestParser(manifest []byte, namespace, selectedResourceID string) (M
 func (t *ManifestParser) WithNamespace(namespace string) ManifestParser {
 	p := *t
 	p.namespace = namespace
+	return p
+}
+
+// WithNamespaceFilter returns a copy of the parser that only returns
+// namespaced objects in namespaces the filter matches, as the API connection
+// does. Like WithNamespace, the copy shares the parsed objects with t.
+func (t *ManifestParser) WithNamespaceFilter(filter NamespaceFilter) ManifestParser {
+	p := *t
+	p.nsFilter = filter
+	p.namespace = ""
+	if ns, ok := filter.SingleNamespace(); ok {
+		p.namespace = ns
+	}
 	return p
 }
 
@@ -304,6 +320,9 @@ func (t *ManifestParser) resources(kind string, name string, namespace string) (
 	}
 
 	res, err := resources.FilterResource(resType, t.Objects, name, namespace)
+	if err == nil && resType.Resource.Namespaced && t.namespace == "" && !t.nsFilter.IsEmpty() {
+		res = t.filterNamespaces(res)
+	}
 
 	return &ResourceResult{
 		Name:         name,
@@ -313,6 +332,24 @@ func (t *ManifestParser) resources(kind string, name string, namespace string) (
 		Namespace:    ns,
 		AllNs:        allNs,
 	}, err
+}
+
+// filterNamespaces keeps the objects whose namespace the namespace filter
+// matches. Objects without readable metadata are dropped with a warning, as
+// in the API connection.
+func (t *ManifestParser) filterNamespaces(objs []runtime.Object) []runtime.Object {
+	filtered := make([]runtime.Object, 0, len(objs))
+	for i := range objs {
+		obj, err := meta.Accessor(objs[i])
+		if err != nil {
+			log.Warn().Err(err).Msg("skipping object: cannot read metadata to match the namespace filter")
+			continue
+		}
+		if t.nsFilter.Matches(obj.GetNamespace()) {
+			filtered = append(filtered, objs[i])
+		}
+	}
+	return filtered
 }
 
 func load(manifest []byte) ([]k8sRuntime.Object, error) {
