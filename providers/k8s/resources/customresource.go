@@ -30,6 +30,9 @@ func (k *mqlK8s) customresources() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The cluster's base platform id is the same for every asset of one
+	// cluster scan and differs between clusters.
+	cluster, _ := kt.BasePlatformId()
 
 	resp := []any{}
 	for i := range result.Resources {
@@ -63,7 +66,7 @@ func (k *mqlK8s) customresources() ([]any, error) {
 			return r, nil
 		})
 		if err != nil {
-			if err = skipCustomResourceListError(crd.GetName(), err); err != nil {
+			if err = skipCustomResourceListError(cluster, crd.GetName(), err); err != nil {
 				return nil, err
 			}
 			continue
@@ -73,20 +76,21 @@ func (k *mqlK8s) customresources() ([]any, error) {
 	return resp, nil
 }
 
-// refusedCRDsLogged holds the CRDs whose refused list was already logged at
-// warn. Every asset of a cluster scan lists the custom resources again, so
-// without it one refused CRD logs once per asset.
+// refusedCRDsLogged holds the cluster and CRD pairs whose refused list was
+// already logged at warn. Every asset of a cluster scan lists the custom
+// resources again, so without it one refused CRD logs once per asset. It is
+// keyed by cluster so that a process scanning several clusters warns for each.
 var refusedCRDsLogged sync.Map
 
 // skipCustomResourceListError decides whether one CRD's failed list may be
 // left out of customresources. A refused list is a partial result (ADR 046
-// §8): it is logged at warn once per CRD and the other CRDs' objects are
+// §8): it is logged at warn once per cluster and CRD and the other CRDs' objects are
 // kept. A CRD whose kind the API server does not serve (not yet established,
 // or deleted since the CRDs were listed) has no objects. Any other error is
 // returned, since dropping that CRD's objects would read as the complete list.
-func skipCustomResourceListError(crd string, err error) error {
+func skipCustomResourceListError(cluster, crd string, err error) error {
 	if isListRefusal(err) {
-		if _, logged := refusedCRDsLogged.LoadOrStore(crd, struct{}{}); !logged {
+		if _, logged := refusedCRDsLogged.LoadOrStore(cluster+"\x00"+crd, struct{}{}); !logged {
 			log.Warn().Err(err).Str("crd", crd).Msg("no permission to list this custom resource, continuing without it")
 		} else {
 			log.Debug().Err(err).Str("crd", crd).Msg("no permission to list this custom resource, continuing without it")

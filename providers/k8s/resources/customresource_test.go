@@ -4,10 +4,14 @@
 package resources
 
 import (
+	"bytes"
 	"errors"
 	"sort"
+	"strings"
 	"testing"
 
+	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -117,8 +121,24 @@ func TestCustomResourcesReturnOtherListErrors(t *testing.T) {
 
 func TestSkipCustomResourceListError(t *testing.T) {
 	setStructuredErrors(t, true)
-	assert.NoError(t, skipCustomResourceListError("x", llx.Forbidden(errors.New("denied"))))
-	assert.NoError(t, skipCustomResourceListError("x", apierrors.NewNotFound(schema.GroupResource{Group: "example.com", Resource: "widgets"}, "")))
+	assert.NoError(t, skipCustomResourceListError("cluster-a", "x", llx.Forbidden(errors.New("denied"))))
+	assert.NoError(t, skipCustomResourceListError("cluster-a", "x", apierrors.NewNotFound(schema.GroupResource{Group: "example.com", Resource: "widgets"}, "")))
 	other := errors.New("etcdserver: request timed out")
-	assert.ErrorIs(t, skipCustomResourceListError("x", other), other)
+	assert.ErrorIs(t, skipCustomResourceListError("cluster-a", "x", other), other)
+}
+
+// A refused CRD warns once per cluster: repeated assets of one cluster scan
+// stay quiet, and another cluster scanned by the same process warns again.
+func TestSkipCustomResourceListErrorWarnsOncePerCluster(t *testing.T) {
+	setStructuredErrors(t, true)
+	var buf bytes.Buffer
+	old := log.Logger
+	log.Logger = zerolog.New(&buf).Level(zerolog.WarnLevel)
+	t.Cleanup(func() { log.Logger = old })
+
+	refused := llx.Forbidden(errors.New("denied"))
+	for _, cluster := range []string{"warn-once-a", "warn-once-a", "warn-once-b"} {
+		require.NoError(t, skipCustomResourceListError(cluster, "widgets.example.com", refused))
+	}
+	assert.Equal(t, 2, strings.Count(buf.String(), "no permission to list this custom resource"))
 }
