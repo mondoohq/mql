@@ -177,8 +177,13 @@ func numericID(s string) string {
 	return s
 }
 
+// cloud parses the node's cloud identity once and shares it across the
+// fields that read it.
 func (k *mqlK8sNode) cloud() nodeCloud {
-	return parseNodeCloud(k.obj.Spec.ProviderID, k.obj.GetLabels())
+	k.cloudOnce.Do(func() {
+		k.cloudInfo = parseNodeCloud(k.obj.Spec.ProviderID, k.obj.GetLabels())
+	})
+	return k.cloudInfo
 }
 
 // nodeCloudValue returns v, or marks the field null when v is unknown.
