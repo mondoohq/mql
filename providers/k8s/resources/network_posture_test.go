@@ -1780,12 +1780,15 @@ func TestCalicoCatchAllAllowBeforeDenyIsNotDefaultDeny(t *testing.T) {
 	require.Len(t, args, 1)
 	assert.Equal(t, false, args[0]["defaultDenyEgress"].Value)
 	assert.Equal(t, []any{
-		"calico egress default-deny was not observed",
+		"calico egress allows all traffic",
 		"calico ingress policy was not observed",
 	}, args[0]["coverageGaps"].Value)
 }
 
 func TestCiliumNetworkPolicyCoverageArgs(t *testing.T) {
+	// Synthetic: an empty ingress rule admits no peer and only puts the
+	// endpoint into ingress default deny, as in Cilium's
+	// examples/policies/l3/egress-default-deny.
 	policy := newUnstructured("cilium.io/v2", "CiliumNetworkPolicy", "prod", "allow-web", map[string]any{
 		"endpointSelector": map[string]any{"matchLabels": map[string]any{"app": "web"}},
 		"ingress":          []any{map[string]any{}},
@@ -1796,12 +1799,94 @@ func TestCiliumNetworkPolicyCoverageArgs(t *testing.T) {
 	require.Len(t, args, 1)
 	assert.Equal(t, []any{"CiliumNetworkPolicy:prod:allow-web"}, args[0]["ciliumPolicies"].Value)
 	assert.Equal(t, map[string]any{"matchLabels": map[string]any{"app": "web"}}, args[0]["podSelector"].Value)
-	assert.Equal(t, false, args[0]["defaultDenyIngress"].Value)
+	assert.Equal(t, true, args[0]["defaultDenyIngress"].Value)
 	assert.Equal(t, false, args[0]["defaultDenyEgress"].Value)
 	assert.Equal(t, []any{
 		"cilium egress policy was not observed",
-		"cilium ingress default-deny was not observed",
 	}, args[0]["coverageGaps"].Value)
+}
+
+func TestCiliumAllowRuleAllowsAll(t *testing.T) {
+	// Synthetic: Cilium allow rule shapes; no cluster was read for these.
+	cases := []struct {
+		name string
+		rule map[string]any
+		want bool
+	}{
+		{"empty rule admits nothing", map[string]any{}, false},
+		{"entity all", map[string]any{"toEntities": []any{"all"}}, true},
+		{"entity world", map[string]any{"toEntities": []any{"world"}}, true},
+		{"entity cluster", map[string]any{"toEntities": []any{"cluster"}}, false},
+		{"every endpoint", map[string]any{"toEndpoints": []any{map[string]any{}}}, false},
+		{"entity all on one port", map[string]any{
+			"toEntities": []any{"all"},
+			"toPorts":    []any{map[string]any{"ports": []any{map[string]any{"port": "443"}}}},
+		}, false},
+		{"ingress field read for egress", map[string]any{"fromEntities": []any{"all"}}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, ciliumAllowRuleAllowsAll(c.rule, "egress"))
+		})
+	}
+}
+
+func TestPrimaryInterfaceCoverageArgsForPodCNIAllowAllCancelsNativeDefaultDeny(t *testing.T) {
+	// Synthetic: a namespace-wide native default deny next to a Calico or
+	// Cilium policy for the same pod; allows from all engines add up.
+	pod := &corev1.Pod{Name: "api-0", Namespace: "prod", Labels: map[string]string{"app": "api"}}
+	nativeDeny, err := networkPolicyCoverageArgsFromPolicies([]any{&mqlK8sNetworkpolicy{obj: &networkingv1.NetworkPolicy{
+		Name: "default-deny", Namespace: "prod",
+		Spec: networkingv1.NetworkPolicySpec{
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress, networkingv1.PolicyTypeEgress},
+		},
+	}}})
+	require.NoError(t, err)
+
+	cases := []struct {
+		name            string
+		policy          *unstructured.Unstructured
+		wantDenyIngress bool
+		wantDenyEgress  bool
+	}{
+		{"cilium egress to all", newUnstructured("cilium.io/v2", "CiliumNetworkPolicy", "prod", "allow-all-egress", map[string]any{
+			"endpointSelector": map[string]any{"matchLabels": map[string]any{"app": "api"}},
+			"egress":           []any{map[string]any{"toEntities": []any{"all"}}},
+		}), true, false},
+		{"cilium ingress from world", newUnstructured("cilium.io/v2", "CiliumNetworkPolicy", "prod", "allow-world", map[string]any{
+			"endpointSelector": map[string]any{},
+			"ingress":          []any{map[string]any{"fromEntities": []any{"world"}}},
+		}), false, true},
+		{"cilium empty rule", newUnstructured("cilium.io/v2", "CiliumNetworkPolicy", "prod", "deny-egress", map[string]any{
+			"endpointSelector": map[string]any{},
+			"egress":           []any{map[string]any{}},
+		}), true, true},
+		{"cilium allow all overridden by catch-all deny", newUnstructured("cilium.io/v2", "CiliumNetworkPolicy", "prod", "deny-wins", map[string]any{
+			"endpointSelector": map[string]any{},
+			"egress":           []any{map[string]any{"toEntities": []any{"all"}}},
+			"egressDeny":       []any{map[string]any{}},
+		}), true, true},
+		{"calico allow all", newUnstructured("crd.projectcalico.org/v1", "NetworkPolicy", "prod", "allow-all", map[string]any{
+			"selector": "app == 'api'",
+			"types":    []any{"Ingress"},
+			"ingress":  []any{map[string]any{"action": "Allow"}},
+		}), false, true},
+		{"calico scoped allow", newUnstructured("crd.projectcalico.org/v1", "NetworkPolicy", "prod", "allow-db", map[string]any{
+			"selector": "app == 'api'",
+			"egress": []any{map[string]any{
+				"action":      "Allow",
+				"destination": map[string]any{"selector": "app == 'db'"},
+			}},
+		}), true, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			coverage := append(append([]map[string]*llx.RawData{}, nativeDeny...), networkPolicyCoverageArgsFromUnstructured(c.policy)...)
+			args := primaryInterfaceCoverageArgsForPod(pod, coverage)
+			assert.Equal(t, c.wantDenyIngress, args["defaultDenyIngress"].Value, "ingress")
+			assert.Equal(t, c.wantDenyEgress, args["defaultDenyEgress"].Value, "egress")
+		})
+	}
 }
 
 func TestCiliumScopedDenyIsNotDefaultDeny(t *testing.T) {

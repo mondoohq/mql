@@ -1788,15 +1788,21 @@ func cniPolicyCoverageArgs(u *unstructured.Unstructured, source string) map[stri
 	defaultDenyIngress := cniPolicyDefaultDeny(spec, source, "ingress")
 	defaultDenyEgress := cniPolicyDefaultDeny(spec, source, "egress")
 	gaps := []string{}
-	if !ingressCovered {
-		gaps = append(gaps, source+" ingress policy was not observed")
-	} else if !defaultDenyIngress {
-		gaps = append(gaps, source+" ingress default-deny was not observed")
-	}
-	if !egressCovered {
-		gaps = append(gaps, source+" egress policy was not observed")
-	} else if !defaultDenyEgress {
-		gaps = append(gaps, source+" egress default-deny was not observed")
+	for _, direction := range []string{"ingress", "egress"} {
+		covered, defaultDeny := ingressCovered, defaultDenyIngress
+		if direction == "egress" {
+			covered, defaultDeny = egressCovered, defaultDenyEgress
+		}
+		switch {
+		case !covered:
+			gaps = append(gaps, source+" "+direction+" policy was not observed")
+		case cniPolicyAllowsAll(spec, source, direction):
+			// Allows from every policy engine add up on a pod, so this gap
+			// also cancels a default deny from another policy.
+			gaps = append(gaps, source+" "+direction+" allows all traffic")
+		case !defaultDeny:
+			gaps = append(gaps, source+" "+direction+" default-deny was not observed")
+		}
 	}
 	calicoPolicies := []string{}
 	ciliumPolicies := []string{}
@@ -1854,7 +1860,7 @@ func cniPolicyDefaultDeny(spec map[string]any, source, direction string) bool {
 		}
 		for _, item := range nestedSlice(spec, direction) {
 			rule, ok := item.(map[string]any)
-			if ok && cniAllowRuleAllowsAll(rule, source, direction) {
+			if ok && ciliumAllowRuleAllowsAll(rule, direction) {
 				return false
 			}
 		}
@@ -1907,11 +1913,61 @@ func cniRuleIsCatchAllDeny(rule map[string]any, source, direction string) bool {
 	return true
 }
 
-func cniAllowRuleAllowsAll(rule map[string]any, source, direction string) bool {
-	if len(rule) == 0 {
-		return true
+// cniPolicyAllowsAll reports whether a Calico or Cilium policy admits all
+// traffic in a direction. A Calico policy does when its first rule without
+// match criteria is an Allow, since Calico applies the first rule that
+// matches. A Cilium policy does when an allow rule admits every peer and no
+// catch-all deny rule overrides it, since Cilium deny rules take precedence.
+func cniPolicyAllowsAll(spec map[string]any, source, direction string) bool {
+	if source == "cilium" {
+		for _, item := range nestedSlice(spec, direction+"Deny") {
+			if rule, ok := item.(map[string]any); ok && cniRuleIsCatchAllDeny(rule, source, direction) {
+				return false
+			}
+		}
+		for _, item := range nestedSlice(spec, direction) {
+			if rule, ok := item.(map[string]any); ok && ciliumAllowRuleAllowsAll(rule, direction) {
+				return true
+			}
+		}
+		return false
 	}
-	return cniRuleIsCatchAllDeny(rule, source, direction)
+	for _, item := range nestedSlice(spec, direction) {
+		rule, ok := item.(map[string]any)
+		if !ok || !cniRuleIsCatchAllDeny(rule, source, direction) {
+			continue
+		}
+		switch strings.ToLower(stringValue(rule["action"])) {
+		case "allow":
+			return true
+		case "deny", "pass":
+			return false
+		}
+	}
+	return false
+}
+
+// ciliumAllowRuleAllowsAll reports whether a Cilium allow rule admits every
+// peer on every port: its entities include all, or world (every address
+// outside the cluster, the same as 0.0.0.0/0), and no port, ICMP, requires
+// or authentication clause narrows it. An empty rule ({}) admits nothing: it
+// only puts the endpoint into default deny.
+func ciliumAllowRuleAllowsAll(rule map[string]any, direction string) bool {
+	entitiesField := "fromEntities"
+	if direction == "egress" {
+		entitiesField = "toEntities"
+	}
+	if !slices.ContainsFunc(stringSlice(rule[entitiesField]), func(entity string) bool {
+		return entity == "all" || entity == "world"
+	}) {
+		return false
+	}
+	for _, field := range []string{"toPorts", "icmps", "fromRequires", "toRequires", "authentication"} {
+		if !fieldIsEmpty(rule[field]) {
+			return false
+		}
+	}
+	return true
 }
 
 func cniRuleFieldConstrainDeny(key string, value any, source, direction string) bool {
@@ -2542,10 +2598,17 @@ func selectorHasLabelSelectorFields(selector map[string]any) bool {
 }
 
 func coverageGapMarksDirectionUnsafe(policy map[string]*llx.RawData, scope, direction string) bool {
+	sources := []string{scope}
+	if scope == "primary" {
+		// Calico and Cilium policies apply to the primary interface.
+		sources = append(sources, "calico", "cilium")
+	}
 	for _, item := range rawStringArrayData(policy, "coverageGaps") {
 		gap := strings.ToLower(item)
-		if strings.Contains(gap, scope+" "+direction+" allows all traffic") {
-			return true
+		for _, source := range sources {
+			if strings.Contains(gap, source+" "+direction+" allows all traffic") {
+				return true
+			}
 		}
 		if strings.Contains(gap, direction+" does not define catch-all deny traffic") {
 			return true
