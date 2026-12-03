@@ -47,6 +47,7 @@ func (r *mqlMistral) agents() ([]any, error) {
 			tools = append(tools, tool)
 		}
 
+		args := a.Args()
 		mqlAgent, err := CreateResource(r.MqlRuntime, "mistral.agent", map[string]*llx.RawData{
 			"__id":                   llx.StringData(a.ID),
 			"id":                     llx.StringData(a.ID),
@@ -59,6 +60,16 @@ func (r *mqlMistral) agents() ([]any, error) {
 			"guardrailsBlockOnError": llx.BoolDataPtr(a.GuardrailsBlockOnError()),
 			"createdAt":              llx.TimeDataPtr(a.CreatedAt),
 			"updatedAt":              llx.TimeDataPtr(a.UpdatedAt),
+			"temperature":            floatDataPtr(args.Temperature),
+			"maxTokens":              llx.IntDataPtr(args.MaxTokens),
+			"toolChoice":             llx.StringDataPtr(args.ToolChoice),
+			"reasoningEffort":        llx.StringDataPtr(args.ReasoningEffort),
+			"publishedToChat":        llx.BoolData(a.DeploymentChat),
+			"ownerId":                llx.StringDataPtr(a.OwnerID),
+			"source":                 llx.StringData(a.Source),
+			"metadata":               metadataData(a.Metadata),
+			"versions":               llx.ArrayData(int64sToAny(a.Versions), types.Int),
+			"versionMessage":         llx.StringDataPtr(a.VersionMessage),
 		})
 		if err != nil {
 			return nil, err
@@ -212,4 +223,50 @@ func listedAgent(runtime *plugin.Runtime, id string) (*mqlMistralAgent, error) {
 		return nil, nil
 	}
 	return found[0].(*mqlMistralAgent), nil
+}
+
+// metadataData maps an agent's custom metadata to a dict, keeping null for an
+// agent that sets none.
+func metadataData(m map[string]any) *llx.RawData {
+	if m == nil {
+		return llx.NilData
+	}
+	return llx.DictData(m)
+}
+
+func int64sToAny(in []int64) []any {
+	res := make([]any, 0, len(in))
+	for _, v := range in {
+		res = append(res, v)
+	}
+	return res
+}
+
+// agentAliasID keys an alias inside its agent; alias names repeat across
+// agents.
+func agentAliasID(agentID, alias string) string {
+	return agentID + "/aliases/" + alias
+}
+
+func (r *mqlMistralAgent) aliases() ([]any, error) {
+	aliases, err := mistralConn(r.MqlRuntime).Client().ListAgentAliases(context.Background(), r.Id.Data)
+	if err != nil {
+		return refusedList(err)
+	}
+
+	res := make([]any, 0, len(aliases))
+	for _, a := range aliases {
+		mqlAlias, err := CreateResource(r.MqlRuntime, "mistral.agent.alias", map[string]*llx.RawData{
+			"__id":      llx.StringData(agentAliasID(r.Id.Data, a.Alias)),
+			"alias":     llx.StringData(a.Alias),
+			"version":   llx.IntData(a.Version),
+			"createdAt": llx.TimeDataPtr(a.CreatedAt),
+			"updatedAt": llx.TimeDataPtr(a.UpdatedAt),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlAlias)
+	}
+	return res, nil
 }

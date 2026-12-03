@@ -186,7 +186,9 @@ func (r *mqlMistral) connectors() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		res = append(res, mqlConnector)
+		connector := mqlConnector.(*mqlMistralConnector)
+		connector.listedTools = c.Tools
+		res = append(res, connector)
 	}
 
 	return res, nil

@@ -24,12 +24,15 @@ const (
 	ResourceMistralBatchJob                 string = "mistral.batchJob"
 	ResourceMistralBatchJobError            string = "mistral.batchJob.error"
 	ResourceMistralConnector                string = "mistral.connector"
+	ResourceMistralConnectorTool            string = "mistral.connector.tool"
+	ResourceMistralConnectorCredential      string = "mistral.connector.credential"
 	ResourceMistralLibrary                  string = "mistral.library"
 	ResourceMistralLibraryAccess            string = "mistral.library.access"
 	ResourceMistralAgent                    string = "mistral.agent"
 	ResourceMistralAgentTool                string = "mistral.agent.tool"
 	ResourceMistralWebhook                  string = "mistral.webhook"
 	ResourceMistralTrigger                  string = "mistral.trigger"
+	ResourceMistralAgentAlias               string = "mistral.agent.alias"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -68,6 +71,14 @@ func init() {
 			// to override args, implement: initMistralConnector(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMistralConnector,
 		},
+		"mistral.connector.tool": {
+			// to override args, implement: initMistralConnectorTool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMistralConnectorTool,
+		},
+		"mistral.connector.credential": {
+			// to override args, implement: initMistralConnectorCredential(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMistralConnectorCredential,
+		},
 		"mistral.library": {
 			// to override args, implement: initMistralLibrary(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMistralLibrary,
@@ -91,6 +102,10 @@ func init() {
 		"mistral.trigger": {
 			// to override args, implement: initMistralTrigger(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMistralTrigger,
+		},
+		"mistral.agent.alias": {
+			// to override args, implement: initMistralAgentAlias(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createMistralAgentAlias,
 		},
 	}
 }
@@ -505,6 +520,66 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mistral.connector.modifiedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMistralConnector).GetModifiedAt()).ToDataRes(types.Time)
 	},
+	"mistral.connector.tools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnector).GetTools()).ToDataRes(types.Array(types.Resource("mistral.connector.tool")))
+	},
+	"mistral.connector.credentials": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnector).GetCredentials()).ToDataRes(types.Array(types.Resource("mistral.connector.credential")))
+	},
+	"mistral.connector.tool.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorTool).GetId()).ToDataRes(types.String)
+	},
+	"mistral.connector.tool.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorTool).GetName()).ToDataRes(types.String)
+	},
+	"mistral.connector.tool.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorTool).GetDescription()).ToDataRes(types.String)
+	},
+	"mistral.connector.tool.active": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorTool).GetActive()).ToDataRes(types.Bool)
+	},
+	"mistral.connector.tool.visibility": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorTool).GetVisibility()).ToDataRes(types.String)
+	},
+	"mistral.connector.tool.systemPrompt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorTool).GetSystemPrompt()).ToDataRes(types.String)
+	},
+	"mistral.connector.tool.executionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorTool).GetExecutionType()).ToDataRes(types.String)
+	},
+	"mistral.connector.tool.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorTool).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"mistral.connector.tool.modifiedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorTool).GetModifiedAt()).ToDataRes(types.Time)
+	},
+	"mistral.connector.credential.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorCredential).GetName()).ToDataRes(types.String)
+	},
+	"mistral.connector.credential.title": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorCredential).GetTitle()).ToDataRes(types.String)
+	},
+	"mistral.connector.credential.authenticationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorCredential).GetAuthenticationType()).ToDataRes(types.String)
+	},
+	"mistral.connector.credential.scope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorCredential).GetScope()).ToDataRes(types.String)
+	},
+	"mistral.connector.credential.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorCredential).GetIsDefault()).ToDataRes(types.Bool)
+	},
+	"mistral.connector.credential.creatorId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorCredential).GetCreatorId()).ToDataRes(types.String)
+	},
+	"mistral.connector.credential.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorCredential).GetStatus()).ToDataRes(types.String)
+	},
+	"mistral.connector.credential.statusCheckedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorCredential).GetStatusCheckedAt()).ToDataRes(types.Time)
+	},
+	"mistral.connector.credential.statusError": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralConnectorCredential).GetStatusError()).ToDataRes(types.String)
+	},
 	"mistral.library.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMistralLibrary).GetId()).ToDataRes(types.String)
 	},
@@ -586,6 +661,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mistral.agent.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMistralAgent).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"mistral.agent.temperature": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralAgent).GetTemperature()).ToDataRes(types.Float)
+	},
+	"mistral.agent.maxTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralAgent).GetMaxTokens()).ToDataRes(types.Int)
+	},
+	"mistral.agent.toolChoice": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralAgent).GetToolChoice()).ToDataRes(types.String)
+	},
+	"mistral.agent.reasoningEffort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralAgent).GetReasoningEffort()).ToDataRes(types.String)
+	},
+	"mistral.agent.publishedToChat": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralAgent).GetPublishedToChat()).ToDataRes(types.Bool)
+	},
+	"mistral.agent.ownerId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralAgent).GetOwnerId()).ToDataRes(types.String)
+	},
+	"mistral.agent.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralAgent).GetSource()).ToDataRes(types.String)
+	},
+	"mistral.agent.metadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralAgent).GetMetadata()).ToDataRes(types.Dict)
+	},
+	"mistral.agent.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralAgent).GetVersions()).ToDataRes(types.Array(types.Int))
+	},
+	"mistral.agent.versionMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralAgent).GetVersionMessage()).ToDataRes(types.String)
+	},
+	"mistral.agent.aliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralAgent).GetAliases()).ToDataRes(types.Array(types.Resource("mistral.agent.alias")))
+	},
 	"mistral.agent.tool.type": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMistralAgentTool).GetType()).ToDataRes(types.String)
 	},
@@ -663,6 +771,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"mistral.trigger.ownerType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMistralTrigger).GetOwnerType()).ToDataRes(types.String)
+	},
+	"mistral.agent.alias.alias": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralAgentAlias).GetAlias()).ToDataRes(types.String)
+	},
+	"mistral.agent.alias.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralAgentAlias).GetVersion()).ToDataRes(types.Int)
+	},
+	"mistral.agent.alias.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralAgentAlias).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"mistral.agent.alias.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMistralAgentAlias).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 }
 
@@ -1164,6 +1284,94 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMistralConnector).ModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"mistral.connector.tools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnector).Tools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.credentials": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnector).Credentials, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.tool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorTool).__id, ok = v.Value.(string)
+		return
+	},
+	"mistral.connector.tool.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorTool).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.tool.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorTool).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.tool.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorTool).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.tool.active": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorTool).Active, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.tool.visibility": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorTool).Visibility, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.tool.systemPrompt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorTool).SystemPrompt, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.tool.executionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorTool).ExecutionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.tool.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorTool).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.tool.modifiedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorTool).ModifiedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.credential.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorCredential).__id, ok = v.Value.(string)
+		return
+	},
+	"mistral.connector.credential.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorCredential).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.credential.title": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorCredential).Title, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.credential.authenticationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorCredential).AuthenticationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.credential.scope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorCredential).Scope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.credential.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorCredential).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.credential.creatorId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorCredential).CreatorId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.credential.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorCredential).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.credential.statusCheckedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorCredential).StatusCheckedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mistral.connector.credential.statusError": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralConnectorCredential).StatusError, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"mistral.library.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMistralLibrary).__id, ok = v.Value.(string)
 		return
@@ -1284,6 +1492,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlMistralAgent).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"mistral.agent.temperature": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralAgent).Temperature, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"mistral.agent.maxTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralAgent).MaxTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mistral.agent.toolChoice": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralAgent).ToolChoice, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.agent.reasoningEffort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralAgent).ReasoningEffort, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.agent.publishedToChat": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralAgent).PublishedToChat, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mistral.agent.ownerId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralAgent).OwnerId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.agent.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralAgent).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.agent.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralAgent).Metadata, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"mistral.agent.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralAgent).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mistral.agent.versionMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralAgent).VersionMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.agent.aliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralAgent).Aliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"mistral.agent.tool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMistralAgentTool).__id, ok = v.Value.(string)
 		return
@@ -1398,6 +1650,26 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mistral.trigger.ownerType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMistralTrigger).OwnerType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.agent.alias.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralAgentAlias).__id, ok = v.Value.(string)
+		return
+	},
+	"mistral.agent.alias.alias": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralAgentAlias).Alias, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mistral.agent.alias.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralAgentAlias).Version, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"mistral.agent.alias.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralAgentAlias).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"mistral.agent.alias.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMistralAgentAlias).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 }
@@ -2450,7 +2722,7 @@ func (c *mqlMistralBatchJobError) GetCount() *plugin.TValue[int64] {
 type mqlMistralConnector struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlMistralConnectorInternal it will be used here
+	mqlMistralConnectorInternal
 	Id                   plugin.TValue[string]
 	Name                 plugin.TValue[string]
 	Title                plugin.TValue[string]
@@ -2467,6 +2739,8 @@ type mqlMistralConnector struct {
 	PrivateToolExecution plugin.TValue[bool]
 	CreatedAt            plugin.TValue[*time.Time]
 	ModifiedAt           plugin.TValue[*time.Time]
+	Tools                plugin.TValue[[]any]
+	Credentials          plugin.TValue[[]any]
 }
 
 // createMistralConnector creates a new instance of this resource
@@ -2568,6 +2842,206 @@ func (c *mqlMistralConnector) GetCreatedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlMistralConnector) GetModifiedAt() *plugin.TValue[*time.Time] {
 	return &c.ModifiedAt
+}
+
+func (c *mqlMistralConnector) GetTools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mistral.connector", c.__id, "tools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tools()
+	})
+}
+
+func (c *mqlMistralConnector) GetCredentials() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Credentials, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mistral.connector", c.__id, "credentials")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.credentials()
+	})
+}
+
+// mqlMistralConnectorTool for the mistral.connector.tool resource
+type mqlMistralConnectorTool struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMistralConnectorToolInternal it will be used here
+	Id            plugin.TValue[string]
+	Name          plugin.TValue[string]
+	Description   plugin.TValue[string]
+	Active        plugin.TValue[bool]
+	Visibility    plugin.TValue[string]
+	SystemPrompt  plugin.TValue[string]
+	ExecutionType plugin.TValue[string]
+	CreatedAt     plugin.TValue[*time.Time]
+	ModifiedAt    plugin.TValue[*time.Time]
+}
+
+// createMistralConnectorTool creates a new instance of this resource
+func createMistralConnectorTool(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMistralConnectorTool{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mistral.connector.tool", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMistralConnectorTool) MqlName() string {
+	return "mistral.connector.tool"
+}
+
+func (c *mqlMistralConnectorTool) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMistralConnectorTool) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlMistralConnectorTool) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMistralConnectorTool) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlMistralConnectorTool) GetActive() *plugin.TValue[bool] {
+	return &c.Active
+}
+
+func (c *mqlMistralConnectorTool) GetVisibility() *plugin.TValue[string] {
+	return &c.Visibility
+}
+
+func (c *mqlMistralConnectorTool) GetSystemPrompt() *plugin.TValue[string] {
+	return &c.SystemPrompt
+}
+
+func (c *mqlMistralConnectorTool) GetExecutionType() *plugin.TValue[string] {
+	return &c.ExecutionType
+}
+
+func (c *mqlMistralConnectorTool) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlMistralConnectorTool) GetModifiedAt() *plugin.TValue[*time.Time] {
+	return &c.ModifiedAt
+}
+
+// mqlMistralConnectorCredential for the mistral.connector.credential resource
+type mqlMistralConnectorCredential struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMistralConnectorCredentialInternal it will be used here
+	Name               plugin.TValue[string]
+	Title              plugin.TValue[string]
+	AuthenticationType plugin.TValue[string]
+	Scope              plugin.TValue[string]
+	IsDefault          plugin.TValue[bool]
+	CreatorId          plugin.TValue[string]
+	Status             plugin.TValue[string]
+	StatusCheckedAt    plugin.TValue[*time.Time]
+	StatusError        plugin.TValue[string]
+}
+
+// createMistralConnectorCredential creates a new instance of this resource
+func createMistralConnectorCredential(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMistralConnectorCredential{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mistral.connector.credential", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMistralConnectorCredential) MqlName() string {
+	return "mistral.connector.credential"
+}
+
+func (c *mqlMistralConnectorCredential) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMistralConnectorCredential) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMistralConnectorCredential) GetTitle() *plugin.TValue[string] {
+	return &c.Title
+}
+
+func (c *mqlMistralConnectorCredential) GetAuthenticationType() *plugin.TValue[string] {
+	return &c.AuthenticationType
+}
+
+func (c *mqlMistralConnectorCredential) GetScope() *plugin.TValue[string] {
+	return &c.Scope
+}
+
+func (c *mqlMistralConnectorCredential) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
+}
+
+func (c *mqlMistralConnectorCredential) GetCreatorId() *plugin.TValue[string] {
+	return &c.CreatorId
+}
+
+func (c *mqlMistralConnectorCredential) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlMistralConnectorCredential) GetStatusCheckedAt() *plugin.TValue[*time.Time] {
+	return &c.StatusCheckedAt
+}
+
+func (c *mqlMistralConnectorCredential) GetStatusError() *plugin.TValue[string] {
+	return &c.StatusError
 }
 
 // mqlMistralLibrary for the mistral.library resource
@@ -2749,6 +3223,17 @@ type mqlMistralAgent struct {
 	GuardrailsBlockOnError plugin.TValue[bool]
 	CreatedAt              plugin.TValue[*time.Time]
 	UpdatedAt              plugin.TValue[*time.Time]
+	Temperature            plugin.TValue[float64]
+	MaxTokens              plugin.TValue[int64]
+	ToolChoice             plugin.TValue[string]
+	ReasoningEffort        plugin.TValue[string]
+	PublishedToChat        plugin.TValue[bool]
+	OwnerId                plugin.TValue[string]
+	Source                 plugin.TValue[string]
+	Metadata               plugin.TValue[any]
+	Versions               plugin.TValue[[]any]
+	VersionMessage         plugin.TValue[string]
+	Aliases                plugin.TValue[[]any]
 }
 
 // createMistralAgent creates a new instance of this resource
@@ -2890,6 +3375,62 @@ func (c *mqlMistralAgent) GetCreatedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlMistralAgent) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+func (c *mqlMistralAgent) GetTemperature() *plugin.TValue[float64] {
+	return &c.Temperature
+}
+
+func (c *mqlMistralAgent) GetMaxTokens() *plugin.TValue[int64] {
+	return &c.MaxTokens
+}
+
+func (c *mqlMistralAgent) GetToolChoice() *plugin.TValue[string] {
+	return &c.ToolChoice
+}
+
+func (c *mqlMistralAgent) GetReasoningEffort() *plugin.TValue[string] {
+	return &c.ReasoningEffort
+}
+
+func (c *mqlMistralAgent) GetPublishedToChat() *plugin.TValue[bool] {
+	return &c.PublishedToChat
+}
+
+func (c *mqlMistralAgent) GetOwnerId() *plugin.TValue[string] {
+	return &c.OwnerId
+}
+
+func (c *mqlMistralAgent) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlMistralAgent) GetMetadata() *plugin.TValue[any] {
+	return &c.Metadata
+}
+
+func (c *mqlMistralAgent) GetVersions() *plugin.TValue[[]any] {
+	return &c.Versions
+}
+
+func (c *mqlMistralAgent) GetVersionMessage() *plugin.TValue[string] {
+	return &c.VersionMessage
+}
+
+func (c *mqlMistralAgent) GetAliases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Aliases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("mistral.agent", c.__id, "aliases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.aliases()
+	})
 }
 
 // mqlMistralAgentTool for the mistral.agent.tool resource
@@ -3171,4 +3712,63 @@ func (c *mqlMistralTrigger) GetFilters() *plugin.TValue[string] {
 
 func (c *mqlMistralTrigger) GetOwnerType() *plugin.TValue[string] {
 	return &c.OwnerType
+}
+
+// mqlMistralAgentAlias for the mistral.agent.alias resource
+type mqlMistralAgentAlias struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMistralAgentAliasInternal it will be used here
+	Alias     plugin.TValue[string]
+	Version   plugin.TValue[int64]
+	CreatedAt plugin.TValue[*time.Time]
+	UpdatedAt plugin.TValue[*time.Time]
+}
+
+// createMistralAgentAlias creates a new instance of this resource
+func createMistralAgentAlias(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMistralAgentAlias{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("mistral.agent.alias", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMistralAgentAlias) MqlName() string {
+	return "mistral.agent.alias"
+}
+
+func (c *mqlMistralAgentAlias) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMistralAgentAlias) GetAlias() *plugin.TValue[string] {
+	return &c.Alias
+}
+
+func (c *mqlMistralAgentAlias) GetVersion() *plugin.TValue[int64] {
+	return &c.Version
+}
+
+func (c *mqlMistralAgentAlias) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlMistralAgentAlias) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
