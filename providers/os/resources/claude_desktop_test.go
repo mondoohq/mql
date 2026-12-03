@@ -115,6 +115,8 @@ func TestReadClaudeDesktopExtensionsMissingAndMalformed(t *testing.T) {
 	assert.Error(t, err)
 }
 
+// Measured: the skills-plugin/<id>/<id>/skills/<name>/SKILL.md layout and the
+// manifest.json beside it were observed on a macOS host. SKILL.md content is synthetic.
 func TestClaudeDesktopSkills(t *testing.T) {
 	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
 	cfg := "/Users/a/Library/Application Support/Claude"
@@ -122,6 +124,8 @@ func TestClaudeDesktopSkills(t *testing.T) {
 	require.NoError(t, afs.WriteFile(filepath.Join(base, "manifest.json"), []byte(`{}`), 0o644))
 	require.NoError(t, afs.WriteFile(filepath.Join(base, "skills", "daily-qa", "SKILL.md"),
 		[]byte("---\nname: daily-qa\ndescription: run QA\n---\nbody\n"), 0o644))
+	// A skill directory without SKILL.md is skipped.
+	require.NoError(t, afs.MkdirAll(filepath.Join(base, "skills", "empty"), 0o755))
 
 	dirs := claudeDesktopSkillsDirs(afs, cfg)
 	assert.Equal(t, []string{filepath.Join(base, "skills")}, dirs)
