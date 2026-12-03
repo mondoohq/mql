@@ -91,6 +91,8 @@ k8s @root {
   validatingWebhookConfigurations() []k8s.admission.validatingwebhookconfiguration
   // Kubernetes applications
   apps() []k8s.app
+  // Infrastructure add-ons running in the cluster, such as the CNI, ingress controller, service mesh, and policy engine
+  addons() []k8s.addon
   // Kubernetes PersistentVolumes
   persistentVolumes() []k8s.persistentvolume
   // Kubernetes StorageClasses
@@ -5424,6 +5426,53 @@ private k8s.app {
   partOf string
   // Component names within the architecture (e.g., database, cache, frontend)
   components []string
+}
+
+// Infrastructure add-on running in the cluster
+//
+// A known infrastructure product, such as a CNI plugin, ingress controller,
+// service mesh, policy engine, or certificate manager, detected from the
+// container images of the cluster's Deployments, DaemonSets, and StatefulSets.
+// Detection reads the image repository path only, never labels, and matches
+// it by its trailing path segments, so images pulled through a mirror or a
+// private registry are recognized (`registry.example.com/mirror/ingress-nginx/controller`
+// is ingress-nginx), while a generic image such as `nginx` is not. Only
+// regular containers are considered; init containers and injected sidecar
+// proxies (such as istio/proxyv2 or linkerd/proxy) never make an add-on.
+// One add-on is reported per product and namespace, grouping every workload
+// that runs one of its components. Use it to inventory what a cluster runs,
+// for example `k8s.addons.where(category == "cni") { name version }`.
+private k8s.addon @defaults("name namespace version") {
+  // Canonical product name
+  //
+  // One of argocd, aws-load-balancer-controller, calico, cert-manager, cilium,
+  // cluster-autoscaler, coredns, external-dns, external-secrets, falco, flux,
+  // gatekeeper, ingress-nginx, istio, karpenter, keda, kube-state-metrics,
+  // kyverno, linkerd, metrics-server, prometheus-operator, traefik, or velero.
+  name string
+  // Product category
+  //
+  // One of autoscaler, backup, certificates, cni, dns, gitops, ingress,
+  // monitoring, policy, runtimeSecurity, secrets, or serviceMesh.
+  category string
+  // Product version
+  //
+  // Read from the image tag of the product's main component (for example the
+  // cilium agent, the ingress-nginx controller, or istiod), with a leading v
+  // removed when a digit follows it: tag v1.18.0 reads 1.18.0, and a tag with
+  // a digest, such as v1.15.1@sha256:..., still reads 1.15.1. Null when that
+  // image is pinned by digest only, carries no tag, or is tagged latest, when
+  // only other components of the product were found in the namespace, and
+  // for flux, whose controllers are versioned separately from the Flux release.
+  version string
+  // Namespace the add-on's workloads run in
+  namespace string
+  // Deployments that run a component of the add-on
+  deployments []k8s.deployment
+  // DaemonSets that run a component of the add-on
+  daemonsets []k8s.daemonset
+  // StatefulSets that run a component of the add-on
+  statefulsets []k8s.statefulset
 }
 
 // Kubernetes Gateway API GatewayClass
