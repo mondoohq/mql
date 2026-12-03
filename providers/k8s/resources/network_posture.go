@@ -1158,6 +1158,13 @@ func optionalK8sResources(rt *plugin.Runtime, kinds ...string) ([]runtime.Object
 				log.Debug().Err(err).Str("kind", kind).Msg("skipping optional Kubernetes resource")
 				continue
 			}
+			// One refused kind among several is a partial answer (ADR 046
+			// §8): keep the kinds that could be read rather than failing
+			// the whole derivation.
+			if isListRefusal(err) {
+				log.Warn().Err(err).Str("kind", kind).Msg("no permission to list this Kubernetes kind, leaving it out")
+				continue
+			}
 			return nil, err
 		}
 		for _, object := range result.Resources {
@@ -1181,11 +1188,21 @@ func optionalResourceNotFound(err error) bool {
 	return err != nil && (apierrors.IsNotFound(err) || strings.Contains(err.Error(), "could not find api kind"))
 }
 
+// optionalResourceUnavailable reports whether an optional kind should read as
+// "none here". A kind the cluster does not serve always does. A refused list
+// does only on the v13 path: with structured errors it is a Forbidden error,
+// because "no Gateways" and "may not list Gateways" are different answers.
 func optionalResourceUnavailable(err error) bool {
 	if err == nil {
 		return false
 	}
-	return optionalResourceNotFound(err) || apierrors.IsForbidden(err) || strings.Contains(strings.ToLower(err.Error()), "forbidden")
+	if optionalResourceNotFound(err) {
+		return true
+	}
+	if plugin.StructuredErrors() {
+		return false
+	}
+	return apierrors.IsForbidden(err) || strings.Contains(strings.ToLower(err.Error()), "forbidden")
 }
 
 func asUnstructured(object runtime.Object) *unstructured.Unstructured {

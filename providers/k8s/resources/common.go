@@ -86,9 +86,10 @@ func k8sResourceToMql(r *plugin.Runtime, kind string, fn resourceConvertFn) ([]a
 
 // k8sOptionalResourceToMql maps a kind the cluster does not have to serve.
 //
-// A cluster that predates the API, a feature gate that is off, or an RBAC rule
-// that hides the kind yields an empty list rather than failing the query. Any
-// other error is returned unchanged.
+// A cluster that predates the API or a feature gate that is off yields an empty
+// list rather than failing the query. So does an RBAC rule that hides the kind,
+// unless structured errors are on, where the refusal is returned as Forbidden.
+// Any other error is returned unchanged.
 func k8sOptionalResourceToMql(r *plugin.Runtime, kind string, fn resourceConvertFn) ([]any, error) {
 	resources, err := k8sResourceToMql(r, kind, fn)
 	if err != nil {
@@ -99,6 +100,13 @@ func k8sOptionalResourceToMql(r *plugin.Runtime, kind string, fn resourceConvert
 		return nil, err
 	}
 	return resources, nil
+}
+
+// isListRefusal reports whether err is a list the API server refused under
+// RBAC, as classified by the connection (ADR 046). Only structured errors
+// produce one; on the v13 path a refused list arrives as an empty list.
+func isListRefusal(err error) bool {
+	return errors.Is(err, llx.ErrForbidden)
 }
 
 func getNameAndNamespace(runtime *plugin.Runtime) (string, string, error) {

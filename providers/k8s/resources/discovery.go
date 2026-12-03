@@ -508,70 +508,70 @@ func discoverAssets(
 		var list []*inventory.Asset
 		if target == DiscoveryPods || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverPods(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("pods", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryJobs || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverJobs(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("jobs", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryCronJobs || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverCronJobs(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("cronjobs", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryServices || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverServices(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("services", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryStatefulSets || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverStatefulSets(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("statefulsets", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryDeployments || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverDeployments(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("deployments", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryReplicaSets || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverReplicaSets(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("replicasets", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryDaemonSets || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverDaemonSets(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("daemonsets", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryIngresses || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverIngresses(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("ingresses", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 		if target == DiscoveryGateways || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverGateways(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
-			if err != nil {
+			if err = skipRefusedDiscovery("gateways", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
@@ -585,13 +585,25 @@ func discoverAssets(
 		}
 		if target == DiscoveryContainerImages || target == DiscoveryAll {
 			list, err = discoverContainerImages(conn, runtime, invConfig, k8s, nsFilter, labelFilters, imgFilter)
-			if err != nil {
+			if err = skipRefusedDiscovery("pods", err); err != nil {
 				return nil, err
 			}
 			assets = append(assets, list...)
 		}
 	}
 	return assets, nil
+}
+
+// skipRefusedDiscovery keeps one kind the scan may not list from failing the
+// whole discovery: the kinds that could be read still become assets (ADR 046
+// §8). The refusal is logged at warn so the missing kind is visible. Any other
+// error, including a rejected credential, still fails discovery.
+func skipRefusedDiscovery(kind string, err error) error {
+	if err != nil && isListRefusal(err) {
+		log.Warn().Err(err).Str("kind", kind).Msg("no permission to list this Kubernetes kind, discovering without it")
+		return nil
+	}
+	return err
 }
 
 func discoverPods(

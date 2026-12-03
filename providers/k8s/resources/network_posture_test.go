@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	sharedres "go.mondoo.com/mql/providers/k8s/connection/shared/resources"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -20,6 +21,38 @@ import (
 	"k8s.io/apimachinery/pkg/util/intstr"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
+
+// Network posture reads several optional kinds (Cilium, Calico, Gateway API
+// routes). With structured errors one refused kind is left out rather than
+// failing the derivation; a rejected credential still fails it.
+func TestOptionalK8sResourcesWithStructuredErrors(t *testing.T) {
+	setStructuredErrors(t, true)
+
+	out, err := optionalK8sResources(stubRuntime(refusedPodList()), "ciliumnetworkpolicies.v2.cilium.io")
+	require.NoError(t, err)
+	assert.Empty(t, out)
+
+	unauthenticated := sharedres.ClassifyListRefusal(apierrors.NewUnauthorized("expired"), sharedres.ApiResource{})
+	_, err = optionalK8sResources(stubRuntime(unauthenticated), "ciliumnetworkpolicies.v2.cilium.io")
+	assert.ErrorIs(t, err, llx.ErrUnauthenticated)
+}
+
+// optionalResourceUnavailable reads a refused list as "none here" only on the
+// v13 path.
+func TestOptionalResourceUnavailable(t *testing.T) {
+	forbidden := apierrors.NewForbidden(schema.GroupResource{Resource: "gateways"}, "", errors.New("denied"))
+	missing := errors.New(`could not find api kind "gateways.v1.gateway.networking.k8s.io"`)
+
+	setStructuredErrors(t, false)
+	assert.True(t, optionalResourceUnavailable(forbidden))
+	assert.True(t, optionalResourceUnavailable(missing))
+
+	setStructuredErrors(t, true)
+	assert.False(t, optionalResourceUnavailable(forbidden))
+	assert.False(t, optionalResourceUnavailable(refusedPodList()))
+	assert.True(t, optionalResourceUnavailable(missing))
+	assert.False(t, optionalResourceUnavailable(nil))
+}
 
 func TestServiceNetworkExposureArgsLoadBalancerPublic(t *testing.T) {
 	svc := &corev1.Service{
