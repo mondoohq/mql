@@ -83,6 +83,7 @@ func backupInstanceArgs(bi *armdataprotection.BackupInstanceResource) (map[strin
 		"protectionStatus":       llx.NilData,
 		"currentProtectionState": llx.NilData,
 		"provisioningState":      llx.NilData,
+		"backupSolutionType":     llx.NilData,
 	}
 	var policyID string
 	p := bi.Properties
@@ -102,8 +103,23 @@ func backupInstanceArgs(bi *armdataprotection.BackupInstanceResource) (map[strin
 	}
 	if p.PolicyInfo != nil {
 		policyID = convert.ToValue(p.PolicyInfo.PolicyID)
+		args["backupSolutionType"] = llx.StringDataPtr(backupSolutionType(p.PolicyInfo.PolicyParameters))
 	}
 	return args, policyID
+}
+
+// backupSolutionType returns the PostgreSQL flexible server backup type from
+// a backup instance's policy parameters, or nil for any other datasource.
+func backupSolutionType(params *armdataprotection.PolicyParameters) *string {
+	if params == nil {
+		return nil
+	}
+	for _, dp := range params.BackupDatasourceParametersList {
+		if pg, ok := dp.(*armdataprotection.PostgreSQLFlexibleServerBackupDatasourceParameters); ok && pg != nil {
+			return stringEnumPtr(pg.BackupSolutionType)
+		}
+	}
+	return nil
 }
 
 func (a *mqlAzureSubscriptionDataProtectionServiceBackupVault) backupInstances() ([]any, error) {
@@ -247,6 +263,90 @@ func (a *mqlAzureSubscriptionDataProtectionServiceBackupVault) backupPolicies() 
 			policy := mqlBp.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupPolicy)
 			policy.cacheSystemData = sysData
 			res = append(res, policy)
+		}
+	}
+	return res, nil
+}
+
+func (a *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint) id() (string, error) {
+	return a.Id.Data, nil
+}
+
+// recoveryPointArgs builds the recovery point args. Only discrete recovery
+// points carry details; any other kind keeps just its id and name.
+func recoveryPointArgs(rp *armdataprotection.AzureBackupRecoveryPointResource) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"id":                     llx.StringDataPtr(rp.ID),
+		"name":                   llx.StringDataPtr(rp.Name),
+		"friendlyName":           llx.NilData,
+		"recoveryPointTime":      llx.NilData,
+		"recoveryPointType":      llx.NilData,
+		"recoveryPointState":     llx.NilData,
+		"expiryTime":             llx.NilData,
+		"retentionTagName":       llx.NilData,
+		"dataStoreTypes":         llx.ArrayData([]any{}, types.String),
+		"isImmutable":            llx.NilData,
+		"immutabilityExpiryTime": llx.NilData,
+	}
+	p, ok := rp.Properties.(*armdataprotection.AzureBackupDiscreteRecoveryPoint)
+	if !ok || p == nil {
+		return args
+	}
+	dataStoreTypes := []any{}
+	for _, ds := range p.RecoveryPointDataStoresDetails {
+		if ds != nil && ds.Type != nil {
+			dataStoreTypes = append(dataStoreTypes, *ds.Type)
+		}
+	}
+	args["friendlyName"] = llx.StringDataPtr(p.FriendlyName)
+	args["recoveryPointTime"] = llx.TimeDataPtr(p.RecoveryPointTime)
+	args["recoveryPointType"] = llx.StringDataPtr(p.RecoveryPointType)
+	args["recoveryPointState"] = llx.StringDataPtr(stringEnumPtr(p.RecoveryPointState))
+	args["expiryTime"] = llx.TimeDataPtr(p.ExpiryTime)
+	args["retentionTagName"] = llx.StringDataPtr(p.RetentionTagName)
+	args["dataStoreTypes"] = llx.ArrayData(dataStoreTypes, types.String)
+	if im := p.ImmutabilityProperties; im != nil {
+		args["isImmutable"] = llx.BoolDataPtr(im.IsImmutable)
+		args["immutabilityExpiryTime"] = llx.TimeDataPtr(im.ExpiryTime)
+	}
+	return args
+}
+
+func (a *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance) recoveryPoints() ([]any, error) {
+	if a.cacheVault == nil {
+		return nil, errors.New("backup instance has no vault to list recovery points from")
+	}
+	conn, ok := a.MqlRuntime.Connection.(*connection.AzureConnection)
+	if !ok {
+		return nil, errors.New("invalid connection provided, it is not an Azure connection")
+	}
+	subID, rg, vaultName, err := a.cacheVault.backupVaultScope()
+	if err != nil {
+		return nil, err
+	}
+	client, err := armdataprotection.NewRecoveryPointsClient(subID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+	ctx := context.Background()
+	pager := client.NewListPager(rg, vaultName, a.Name.Data, nil)
+	res := []any{}
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return nil, classifyAzureRefusal(err, "Microsoft.DataProtection/backupVaults/backupInstances/recoveryPoints/read")
+		}
+		for _, rp := range page.Value {
+			if rp == nil || rp.ID == nil {
+				continue
+			}
+			mqlRp, err := CreateResource(a.MqlRuntime, ResourceAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint, recoveryPointArgs(rp))
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, mqlRp)
 		}
 	}
 	return res, nil
