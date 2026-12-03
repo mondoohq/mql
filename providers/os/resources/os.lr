@@ -24565,7 +24565,8 @@ private claude.code.mcpServerRule @defaults("serverName serverUrl") @maturity("p
 //
 // Anthropic's Claude desktop application configured on the host. Queryable
 // through it are the installed desktop extensions and the MCP servers they
-// run or claude_desktop_config.json declares, along with the package that
+// run or claude_desktop_config.json declares, the skills synced from the
+// user's Claude account, along with the package that
 // installed the app and the runtime it runs in.
 // The configuration directory is AppData\Roaming\Claude on Windows,
 // Library/Application Support/Claude on macOS, and .config/Claude elsewhere,
@@ -24603,6 +24604,12 @@ claude.desktop @defaults("configPath") @maturity("preview") {
   mcpServers() []claude.desktop.mcpServer
   // Installed desktop extensions
   extensions() []claude.desktop.extension
+  // Skills synced to the app from the user's Claude account
+  //
+  // Skills the user added in their Claude settings. The app keeps a copy of
+  // each under local-agent-mode-sessions/skills-plugin in its configuration
+  // directory. Skills in the Claude Code skills directory are not included.
+  skills() []claude.code.skill
 }
 
 // Claude desktop MCP server
