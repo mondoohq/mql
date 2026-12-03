@@ -45,6 +45,12 @@ ollama.model.info.tags 13.0.0
 ollama.model.info.tokenizerModel 13.0.0
 ollama.model.info.vocabSize 13.0.0
 ollama.model.license 13.0.0
+ollama.model.manifest 14.1.2
+ollama.model.manifest.digest 14.1.2
+ollama.model.manifest.format 14.1.2
+ollama.model.manifest.runner 14.1.2
+ollama.model.manifest.selected 14.1.2
+ollama.model.manifests 14.1.2
 ollama.model.message 14.0.15
 ollama.model.message.content 14.0.15
 ollama.model.message.role 14.0.15
@@ -58,6 +64,7 @@ ollama.model.parameterSize 13.0.0
 ollama.model.parameters 13.1.4
 ollama.model.parentModel 13.0.0
 ollama.model.parser 13.1.4
+ollama.model.projectorInfo 14.1.2
 ollama.model.quantizationLevel 13.0.0
 ollama.model.registry 13.0.13
 ollama.model.remoteHost 13.0.13
@@ -69,6 +76,9 @@ ollama.model.size 13.0.0
 ollama.model.system 13.0.0
 ollama.model.tag 13.0.13
 ollama.model.template 13.0.0
+ollama.model.templateSource 14.1.2
+ollama.model.thinkingDefault 14.1.2
+ollama.model.thinkingValues 14.1.2
 ollama.models 13.0.0
 ollama.runningModel 13.0.0
 ollama.runningModel.contextLength 13.0.0
