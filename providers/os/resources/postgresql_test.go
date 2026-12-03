@@ -140,6 +140,51 @@ func TestPostgresqlConfPresentWithValues(t *testing.T) {
 	assert.True(t, ssl)
 }
 
+func TestPostgresqlConfSslGroups(t *testing.T) {
+	// Synthetic: no postgresql.conf; no target showed this.
+	s := confNotFound()
+	groups, err := s.sslGroups(map[string]any{})
+	assert.NoError(t, err)
+	assert.Nil(t, groups)
+	assert.True(t, s.SslGroups.State&plugin.StateIsNull != 0)
+
+	// Measured: postgres:17 (17.12) with ssl_ecdh_curve = 'secp384r1', where
+	// SHOW ssl_ecdh_curve answered secp384r1, 2026-12-03.
+	s = confPresent()
+	groups, err = s.sslGroups(map[string]any{"ssl_ecdh_curve": "secp384r1"})
+	assert.NoError(t, err)
+	assert.Equal(t, []any{"secp384r1"}, groups)
+
+	// Measured: postgres:18 (18.7) with ssl_groups =
+	// 'X25519MLKEM768:X25519:prime256v1', where SHOW ssl_groups answered the
+	// same, 2026-12-03.
+	s = confPresent()
+	groups, err = s.sslGroups(map[string]any{"ssl_groups": "X25519MLKEM768:X25519:prime256v1"})
+	assert.NoError(t, err)
+	assert.Equal(t, []any{"X25519MLKEM768", "X25519", "prime256v1"}, groups)
+
+	// Measured: postgres:18 and postgres:17 with neither set, 2026-12-03.
+	s = confPresent()
+	groups, err = s.sslGroups(map[string]any{})
+	assert.NoError(t, err)
+	assert.Empty(t, groups)
+	assert.True(t, s.SslGroups.State&plugin.StateIsNull == 0)
+}
+
+func TestPostgresqlConfSslMaxProtocolVersion(t *testing.T) {
+	// Synthetic: no postgresql.conf; no target showed this.
+	s := confNotFound()
+	_, err := s.sslMaxProtocolVersion(map[string]any{})
+	assert.NoError(t, err)
+	assert.True(t, s.SslMaxProtocolVersion.State&plugin.StateIsNull != 0)
+
+	// Measured: postgres:17 with ssl_max_protocol_version = 'TLSv1.2', 2026-12-03.
+	s = confPresent()
+	v, err := s.sslMaxProtocolVersion(map[string]any{"ssl_max_protocol_version": "TLSv1.2", "ssl_min_protocol_version": "TLSv1"})
+	assert.NoError(t, err)
+	assert.Equal(t, "TLSv1.2", v)
+}
+
 // findPg runs findPostgresqlConfigFile on a filesystem that cannot refuse.
 func findPg(t *testing.T, fs afero.Fs, name string) string {
 	t.Helper()

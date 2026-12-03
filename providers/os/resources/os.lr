@@ -2092,6 +2092,40 @@ sshd.config {
   hostkeyalgorithms(params) []string
   // PermitRootLogin setting in SSH server
   permitRootLogin(params) []string
+  // Effective host key algorithms reported by sshd -T
+  //
+  // The signature algorithms the server offers for its host keys, after
+  // defaults and options on the daemon's command line apply.
+  effectiveHostkeyalgorithms() []string
+  // Effective public key algorithms reported by sshd -T
+  //
+  // The signature algorithms the server accepts for public key user
+  // authentication (PubkeyAcceptedAlgorithms, PubkeyAcceptedKeyTypes before
+  // OpenSSH 8.5).
+  effectivePubkeyAcceptedAlgorithms() []string
+  // Host keys of this SSH server, read from their public key files
+  //
+  // One entry per host key file sshd loads, with the key type, size, and
+  // SHA-256 fingerprint, for finding weak host keys such as DSA or RSA keys
+  // under 2048 bits. The files are the `hostkey` lines of sshd -T when it
+  // runs (which includes the defaults when HostKey is not set), otherwise the
+  // configured HostKey files, otherwise OpenSSH's default rsa, ecdsa, and
+  // ed25519 key files. Each key is read from the world-readable `.pub` file
+  // next to the private key, so no root access is needed; a key without a
+  // `.pub` file is left out.
+  hostPublicKeys(params) []sshd.config.hostKey
+}
+
+// Host key of an SSH server
+private sshd.config.hostKey @defaults("path type bits") {
+  // Path of the private key file
+  path string
+  // Key type (e.g., ssh-ed25519, ecdsa-sha2-nistp256, ssh-rsa, ssh-dss)
+  type string
+  // Key size in bits (e.g., 1024, 2048, 256, 384)
+  bits int
+  // SHA-256 fingerprint as ssh-keygen -l prints it (e.g., SHA256:...)
+  fingerprint string
 }
 
 // A block of SSH server configuration
@@ -6222,6 +6256,19 @@ postgresql.conf {
   sslMinProtocolVersion(params) string
   // ssl_ciphers directive
   sslCiphers(params) string
+  // ssl_max_protocol_version directive (TLSv1, TLSv1.1, TLSv1.2, TLSv1.3)
+  //
+  // Empty when unset, which allows the highest version the SSL library supports.
+  sslMaxProtocolVersion(params) string
+  // TLS key exchange groups the server offers
+  //
+  // The ssl_groups directive (PostgreSQL 18 and later), or ssl_ecdh_curve, the
+  // name it had before PostgreSQL 18 and still accepts; when both are set, the
+  // one written last applies. Entries are the group names in the order OpenSSL
+  // reads them, for example `["X25519MLKEM768", "X25519", "prime256v1"]`.
+  // Empty when unset: the server default is X25519 and prime256v1 on
+  // PostgreSQL 18, and prime256v1 before.
+  sslGroups(params) []string
   // password_encryption directive (md5, scram-sha-256)
   passwordEncryption(params) string
   // data_directory directive (empty when implied by environment)

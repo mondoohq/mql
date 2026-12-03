@@ -82,6 +82,7 @@ const (
 	ResourceAuthselectTemplate                             string = "authselect.template"
 	ResourceSshd                                           string = "sshd"
 	ResourceSshdConfig                                     string = "sshd.config"
+	ResourceSshdConfigHostKey                              string = "sshd.config.hostKey"
 	ResourceSshdConfigMatchBlock                           string = "sshd.config.matchBlock"
 	ResourceSsh                                            string = "ssh"
 	ResourceSshConfig                                      string = "ssh.config"
@@ -1125,6 +1126,10 @@ func init() {
 		"sshd.config": {
 			Init:   initSshdConfig,
 			Create: createSshdConfig,
+		},
+		"sshd.config.hostKey": {
+			// to override args, implement: initSshdConfigHostKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createSshdConfigHostKey,
 		},
 		"sshd.config.matchBlock": {
 			// to override args, implement: initSshdConfigMatchBlock(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -5313,6 +5318,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"sshd.config.permitRootLogin": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSshdConfig).GetPermitRootLogin()).ToDataRes(types.Array(types.String))
 	},
+	"sshd.config.effectiveHostkeyalgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshdConfig).GetEffectiveHostkeyalgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"sshd.config.effectivePubkeyAcceptedAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshdConfig).GetEffectivePubkeyAcceptedAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"sshd.config.hostPublicKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshdConfig).GetHostPublicKeys()).ToDataRes(types.Array(types.Resource("sshd.config.hostKey")))
+	},
+	"sshd.config.hostKey.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshdConfigHostKey).GetPath()).ToDataRes(types.String)
+	},
+	"sshd.config.hostKey.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshdConfigHostKey).GetType()).ToDataRes(types.String)
+	},
+	"sshd.config.hostKey.bits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshdConfigHostKey).GetBits()).ToDataRes(types.Int)
+	},
+	"sshd.config.hostKey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSshdConfigHostKey).GetFingerprint()).ToDataRes(types.String)
+	},
 	"sshd.config.matchBlock.criteria": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSshdConfigMatchBlock).GetCriteria()).ToDataRes(types.String)
 	},
@@ -8897,6 +8923,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"postgresql.conf.sslCiphers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresqlConf).GetSslCiphers()).ToDataRes(types.String)
+	},
+	"postgresql.conf.sslMaxProtocolVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresqlConf).GetSslMaxProtocolVersion()).ToDataRes(types.String)
+	},
+	"postgresql.conf.sslGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPostgresqlConf).GetSslGroups()).ToDataRes(types.Array(types.String))
 	},
 	"postgresql.conf.passwordEncryption": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPostgresqlConf).GetPasswordEncryption()).ToDataRes(types.String)
@@ -26608,6 +26640,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlSshdConfig).PermitRootLogin, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"sshd.config.effectiveHostkeyalgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshdConfig).EffectiveHostkeyalgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"sshd.config.effectivePubkeyAcceptedAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshdConfig).EffectivePubkeyAcceptedAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"sshd.config.hostPublicKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshdConfig).HostPublicKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"sshd.config.hostKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshdConfigHostKey).__id, ok = v.Value.(string)
+		return
+	},
+	"sshd.config.hostKey.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshdConfigHostKey).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"sshd.config.hostKey.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshdConfigHostKey).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"sshd.config.hostKey.bits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshdConfigHostKey).Bits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"sshd.config.hostKey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSshdConfigHostKey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"sshd.config.matchBlock.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSshdConfigMatchBlock).__id, ok = v.Value.(string)
 		return
@@ -31898,6 +31962,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"postgresql.conf.sslCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPostgresqlConf).SslCiphers, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresql.conf.sslMaxProtocolVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresqlConf).SslMaxProtocolVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresql.conf.sslGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresqlConf).SslGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"postgresql.conf.passwordEncryption": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -61484,19 +61556,22 @@ type mqlSshdConfig struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlSshdConfigInternal
-	File              plugin.TValue[*mqlFile]
-	Files             plugin.TValue[[]any]
-	Params            plugin.TValue[map[string]any]
-	Blocks            plugin.TValue[[]any]
-	Ciphers           plugin.TValue[[]any]
-	Macs              plugin.TValue[[]any]
-	Kexs              plugin.TValue[[]any]
-	EffectiveCiphers  plugin.TValue[[]any]
-	EffectiveMacs     plugin.TValue[[]any]
-	EffectiveKexs     plugin.TValue[[]any]
-	Hostkeys          plugin.TValue[[]any]
-	Hostkeyalgorithms plugin.TValue[[]any]
-	PermitRootLogin   plugin.TValue[[]any]
+	File                              plugin.TValue[*mqlFile]
+	Files                             plugin.TValue[[]any]
+	Params                            plugin.TValue[map[string]any]
+	Blocks                            plugin.TValue[[]any]
+	Ciphers                           plugin.TValue[[]any]
+	Macs                              plugin.TValue[[]any]
+	Kexs                              plugin.TValue[[]any]
+	EffectiveCiphers                  plugin.TValue[[]any]
+	EffectiveMacs                     plugin.TValue[[]any]
+	EffectiveKexs                     plugin.TValue[[]any]
+	Hostkeys                          plugin.TValue[[]any]
+	Hostkeyalgorithms                 plugin.TValue[[]any]
+	PermitRootLogin                   plugin.TValue[[]any]
+	EffectiveHostkeyalgorithms        plugin.TValue[[]any]
+	EffectivePubkeyAcceptedAlgorithms plugin.TValue[[]any]
+	HostPublicKeys                    plugin.TValue[[]any]
 }
 
 // createSshdConfig creates a new instance of this resource
@@ -61687,6 +61762,98 @@ func (c *mqlSshdConfig) GetPermitRootLogin() *plugin.TValue[[]any] {
 
 		return c.permitRootLogin(vargParams.Data)
 	})
+}
+
+func (c *mqlSshdConfig) GetEffectiveHostkeyalgorithms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EffectiveHostkeyalgorithms, func() ([]any, error) {
+		return c.effectiveHostkeyalgorithms()
+	})
+}
+
+func (c *mqlSshdConfig) GetEffectivePubkeyAcceptedAlgorithms() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EffectivePubkeyAcceptedAlgorithms, func() ([]any, error) {
+		return c.effectivePubkeyAcceptedAlgorithms()
+	})
+}
+
+func (c *mqlSshdConfig) GetHostPublicKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostPublicKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("sshd.config", c.__id, "hostPublicKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.hostPublicKeys(vargParams.Data)
+	})
+}
+
+// mqlSshdConfigHostKey for the sshd.config.hostKey resource
+type mqlSshdConfigHostKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlSshdConfigHostKeyInternal it will be used here
+	Path        plugin.TValue[string]
+	Type        plugin.TValue[string]
+	Bits        plugin.TValue[int64]
+	Fingerprint plugin.TValue[string]
+}
+
+// createSshdConfigHostKey creates a new instance of this resource
+func createSshdConfigHostKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlSshdConfigHostKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("sshd.config.hostKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlSshdConfigHostKey) MqlName() string {
+	return "sshd.config.hostKey"
+}
+
+func (c *mqlSshdConfigHostKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlSshdConfigHostKey) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlSshdConfigHostKey) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlSshdConfigHostKey) GetBits() *plugin.TValue[int64] {
+	return &c.Bits
+}
+
+func (c *mqlSshdConfigHostKey) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
 }
 
 // mqlSshdConfigMatchBlock for the sshd.config.matchBlock resource
@@ -74838,6 +75005,8 @@ type mqlPostgresqlConf struct {
 	SslCaFile              plugin.TValue[string]
 	SslMinProtocolVersion  plugin.TValue[string]
 	SslCiphers             plugin.TValue[string]
+	SslMaxProtocolVersion  plugin.TValue[string]
+	SslGroups              plugin.TValue[[]any]
 	PasswordEncryption     plugin.TValue[string]
 	DataDirectory          plugin.TValue[string]
 	HbaFile                plugin.TValue[string]
@@ -75020,6 +75189,28 @@ func (c *mqlPostgresqlConf) GetSslCiphers() *plugin.TValue[string] {
 		}
 
 		return c.sslCiphers(vargParams.Data)
+	})
+}
+
+func (c *mqlPostgresqlConf) GetSslMaxProtocolVersion() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SslMaxProtocolVersion, func() (string, error) {
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return "", vargParams.Error
+		}
+
+		return c.sslMaxProtocolVersion(vargParams.Data)
+	})
+}
+
+func (c *mqlPostgresqlConf) GetSslGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SslGroups, func() ([]any, error) {
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.sslGroups(vargParams.Data)
 	})
 }
 

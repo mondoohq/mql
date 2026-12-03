@@ -827,6 +827,32 @@ func (s *mqlPostgresqlConf) sslCiphers(params map[string]any) (string, error) {
 	return paramString(params, "ssl_ciphers"), nil
 }
 
+func (s *mqlPostgresqlConf) sslMaxProtocolVersion(params map[string]any) (string, error) {
+	if s.confAbsent() {
+		s.SslMaxProtocolVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+
+	return paramString(params, "ssl_max_protocol_version"), nil
+}
+
+func (s *mqlPostgresqlConf) sslGroups(params map[string]any) ([]any, error) {
+	if s.confAbsent() {
+		s.SslGroups.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+
+	// params holds at most one of the two names: the one written last.
+	// Neither set yields an empty list, not null: the file was read and the
+	// server uses its built-in default, as with an unset sslCiphers.
+	groups := postgresql.SslGroups(paramString(params, "ssl_groups", "ssl_ecdh_curve"))
+	out := make([]any, len(groups))
+	for i, g := range groups {
+		out[i] = g
+	}
+	return out, nil
+}
+
 func (s *mqlPostgresqlConf) passwordEncryption(params map[string]any) (string, error) {
 	if s.confAbsent() {
 		s.PasswordEncryption.State = plugin.StateIsSet | plugin.StateIsNull
