@@ -594,6 +594,24 @@ func TestModelShowDescriptors(t *testing.T) {
 		wantManifests      []api.ManifestSummary
 	}{
 		{
+			// Measured: qwen3:0.6b on the ollama/ollama 0.40.19 container,
+			// 2026-12-03 (fields copied from curl /api/show).
+			name:               "qwen3:0.6b",
+			body:               `{"template_source":"go_template","thinking":{"values":[false,true],"default":true},"capabilities":["completion","tools","thinking"]}`,
+			wantTemplateSource: new("go_template"),
+			wantThinkValues:    []any{"false", "true"},
+			wantThinkDefault:   new("true"),
+		},
+		{
+			// Measured: moondream:latest on the ollama/ollama 0.40.19
+			// container, 2026-12-03 (two of the 20 projector keys copied from
+			// curl /api/show).
+			name:               "moondream:latest",
+			body:               `{"template_source":"go_template","capabilities":["completion","vision"],"projector_info":{"general.architecture":"clip","clip.vision.image_size":378}}`,
+			wantTemplateSource: new("go_template"),
+			wantProjector:      map[string]any{"general.architecture": "clip", "clip.vision.image_size": float64(378)},
+		},
+		{
 			// Synthetic: a reasoning model with effort levels, a vision
 			// projector, and two manifests under one tag; no live server was
 			// checked.
