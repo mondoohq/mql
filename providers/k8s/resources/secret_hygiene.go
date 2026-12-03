@@ -74,7 +74,13 @@ func (k *mqlK8sSecret) tlsCertificates() []*x509.Certificate {
 	if !ok {
 		return nil
 	}
+	return parsePEMCertificates(raw)
+}
 
+// parsePEMCertificates returns the certificates in a PEM bundle. Blocks that
+// are not certificates, or that fail to parse, are skipped so one bad block
+// does not hide the rest.
+func parsePEMCertificates(raw []byte) []*x509.Certificate {
 	var certs []*x509.Certificate
 	rest := raw
 	for {

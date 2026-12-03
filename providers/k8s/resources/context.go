@@ -123,6 +123,11 @@ func (x *mqlK8sCertificatesigningrequest) context() (*mqlK8sContext, error) {
 	return nil, nil
 }
 
+func (x *mqlK8sClusterTrustBundle) context() (*mqlK8sContext, error) {
+	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
 func (x *mqlK8sConfigmap) context() (*mqlK8sContext, error) {
 	x.Context.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
