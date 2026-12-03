@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.20.0",
-  "generated_at": "2026-12-03T12:00:00Z",
+  "version": "14.21.0",
+  "generated_at": "2026-12-03T14:41:18Z",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -496,6 +496,7 @@
     "elasticloadbalancing:DescribeListenerCertificates",
     "elasticloadbalancing:DescribeListeners",
     "elasticloadbalancing:DescribeLoadBalancerAttributes",
+    "elasticloadbalancing:DescribeLoadBalancerPolicies",
     "elasticloadbalancing:DescribeLoadBalancers",
     "elasticloadbalancing:DescribeRules",
     "elasticloadbalancing:DescribeSSLPolicies",
@@ -1350,6 +1351,12 @@
       "service": "apigateway",
       "action": "GetApiKeys",
       "source_file": "aws_apigateway.go"
+    },
+    {
+      "permission": "apigateway:GET",
+      "service": "apigateway",
+      "action": "GetDomainNames",
+      "source_file": "aws_apigateway_domainname.go"
     },
     {
       "permission": "apigateway:GET",
@@ -4277,6 +4284,12 @@
       "permission": "elasticloadbalancing:DescribeLoadBalancerAttributes",
       "service": "elasticloadbalancing",
       "action": "DescribeLoadBalancerAttributes",
+      "source_file": "aws_elb.go"
+    },
+    {
+      "permission": "elasticloadbalancing:DescribeLoadBalancerPolicies",
+      "service": "elasticloadbalancing",
+      "action": "DescribeLoadBalancerPolicies",
       "source_file": "aws_elb.go"
     },
     {

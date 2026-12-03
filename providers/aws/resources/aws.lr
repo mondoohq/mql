@@ -8003,6 +8003,13 @@ private aws.elb.loadbalancer @defaults("name region elbType scheme dnsName") {
   // considered failed), `HealthyThreshold`, and `UnhealthyThreshold` (the
   // consecutive check counts required to change state).
   healthCheck dict
+  // SSL negotiation policies of a classic load balancer
+  //
+  // The policies that decide which TLS protocol versions and cipher suites the
+  // HTTPS and SSL listeners of a Classic Load Balancer accept. Empty for
+  // application, gateway, and network load balancers, whose listeners name an
+  // aws.elb.sslPolicy instead.
+  sslNegotiationPolicies() []aws.elb.loadbalancer.sslNegotiationPolicy
 }
 
 // Network internet-exposure breakdown
@@ -8220,6 +8227,29 @@ private aws.elb.listener.rule @defaults("arn priority isDefault") {
 
   // Tags for the listener rule
   tags() map[string]string
+}
+
+// SSL negotiation policy of a classic load balancer
+private aws.elb.loadbalancer.sslNegotiationPolicy @defaults("name referenceSecurityPolicy sslProtocols listenerPorts") {
+  // Name of the policy
+  name string
+  // Predefined security policy the policy was created from
+  //
+  // For example ELBSecurityPolicy-TLS-1-2-2017-01. Null for a policy that lists
+  // its protocols and ciphers itself.
+  referenceSecurityPolicy string
+  // TLS and SSL protocol versions the policy enables, for example TLSv1.2
+  //
+  // One or more of SSLv3, TLSv1, TLSv1.1, and TLSv1.2.
+  sslProtocols []string
+  // Cipher suites the policy enables, in OpenSSL naming
+  ciphers []string
+  // Whether the load balancer picks the cipher by its own order rather than the client's
+  serverDefinedCipherOrder bool
+  // Front-end ports of the listeners that use the policy
+  //
+  // Empty for a policy that exists on the load balancer but no listener uses.
+  listenerPorts []int
 }
 
 // AWS ELB load balancer attributes
@@ -19407,6 +19437,8 @@ aws.apigateway @defaults("restApis") {
   usagePlans() []aws.apigateway.usagePlan
   // List of VPC links across all enabled regions in the account
   vpcLinks() []aws.apigateway.vpcLink
+  // List of custom domain names across all enabled regions in the account
+  domainNames() []aws.apigateway.domainName
 }
 
 // Amazon API Gateway REST API
@@ -19793,6 +19825,92 @@ private aws.apigateway.vpcLink @defaults("name id status") {
   tags map[string]string
   // Region where the VPC link exists
   region string
+}
+
+// Amazon API Gateway custom domain name
+//
+// Custom domain name that serves REST APIs under a host name of the account's
+// choosing, for example `aws.apigateway.domainNames.where(domainName == "api.example.com")`.
+// The `securityPolicy` field holds the TLS versions and cipher suites the
+// endpoint accepts, including the post-quantum `SecurityPolicy_TLS13_*_PQ_*`
+// policies; `certificate` and `regionalCertificate` are the ACM certificates
+// the edge-optimized and regional endpoints present; and the `mutualTls*`
+// fields show whether clients must present a certificate trusted by an S3
+// truststore.
+private aws.apigateway.domainName @defaults("domainName securityPolicy endpointTypes") {
+  // ARN of the domain name
+  arn string
+  // Custom domain name, for example api.example.com
+  domainName string
+  // Identifier of a private custom domain name
+  //
+  // Empty for edge-optimized and regional domain names.
+  domainNameId string
+  // Region where the domain name is registered
+  region string
+  // TLS security policy of the endpoint
+  //
+  // The TLS versions and cipher suites the endpoint accepts. One of `TLS_1_0`,
+  // `TLS_1_2`, or an enhanced policy such as `SecurityPolicy_TLS13_1_3_2025_09`,
+  // `SecurityPolicy_TLS13_1_2_PQ_2025_09` (post-quantum key exchange),
+  // `SecurityPolicy_TLS13_1_2_FIPS_PQ_2025_09`, or for edge-optimized endpoints
+  // `SecurityPolicy_TLS13_2025_EDGE`. AWS adds new policies over time.
+  securityPolicy string
+  // Endpoint access mode: BASIC or STRICT
+  //
+  // STRICT requires the security policy, endpoint type, and routing of every
+  // attached API to match the domain name. Empty when no mode is set.
+  endpointAccessMode string
+  // Endpoint types of the domain name: EDGE, REGIONAL, or PRIVATE
+  endpointTypes []string
+  // IP address type of the endpoint: ipv4 or dualstack
+  ipAddressType string
+  // Status of the domain name
+  //
+  // One of AVAILABLE, UPDATING, PENDING, PENDING_CERTIFICATE_REIMPORT,
+  // PENDING_OWNERSHIP_VERIFICATION, or FAILED.
+  domainNameStatus string
+  // Detail message for the domain name status
+  domainNameStatusMessage string
+  // Routing mode: BASE_PATH_MAPPING_ONLY, ROUTING_RULE_ONLY, or ROUTING_RULE_THEN_BASE_PATH_MAPPING
+  routingMode string
+  // ACM certificate of the edge-optimized or private endpoint
+  //
+  // Null for a regional domain name, which uses regionalCertificate.
+  certificate() aws.acm.certificate
+  // Name of the certificate of the edge-optimized or private endpoint
+  certificateName string
+  // Time the certificate of the domain name was uploaded
+  certificateUploadDate time
+  // ACM certificate of the regional endpoint
+  //
+  // Null for an edge-optimized or private domain name, which uses certificate.
+  regionalCertificate() aws.acm.certificate
+  // Name of the certificate of the regional endpoint
+  regionalCertificateName string
+  // Host name of the regional endpoint that DNS for the custom domain points to
+  regionalDomainName string
+  // Host name of the CloudFront distribution of an edge-optimized endpoint
+  distributionDomainName string
+  // S3 URI of the truststore for mutual TLS authentication
+  //
+  // Null when mutual TLS is not configured, so clients are not asked for a
+  // certificate.
+  mutualTlsTruststoreUri string
+  // S3 object version of the mutual TLS truststore
+  mutualTlsTruststoreVersion string
+  // Warnings API Gateway reported for the mutual TLS truststore
+  //
+  // Each warning names a truststore certificate that is invalid. Mutual TLS
+  // stays enabled, but clients relying on that certificate may be refused.
+  mutualTlsTruststoreWarnings []string
+  // Public ACM certificate that proves ownership of the domain
+  //
+  // Set when mutual TLS is configured with an imported or private CA
+  // regional certificate. Null otherwise.
+  ownershipVerificationCertificate() aws.acm.certificate
+  // Tags on the domain name
+  tags map[string]string
 }
 
 // Amazon API Gateway v2 (HTTP and WebSocket APIs)

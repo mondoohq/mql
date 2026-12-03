@@ -1746,3 +1746,151 @@ func (a *mqlAwsElbLoadbalancer) enforcesTls() (bool, error) {
 	}
 	return true, nil
 }
+
+// classicSslNegotiationPolicyType is the policy type of the policies that set
+// the TLS protocols and ciphers of a classic load balancer listener.
+const classicSslNegotiationPolicyType = "SSLNegotiationPolicyType"
+
+func (a *mqlAwsElbLoadbalancer) sslNegotiationPolicies() ([]any, error) {
+	arnVal := a.Arn.Data
+	if !isV1LoadBalancerArn(arnVal) {
+		return []any{}, nil
+	}
+	region, err := GetRegionFromArn(arnVal)
+	if err != nil {
+		return nil, err
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	name := a.Name.Data
+	resp, err := conn.Elb(region).DescribeLoadBalancerPolicies(context.Background(),
+		&elasticloadbalancing.DescribeLoadBalancerPoliciesInput{LoadBalancerName: &name})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("elasticloadbalancing:DescribeLoadBalancerPolicies"))
+		}
+		return nil, err
+	}
+
+	listeners := a.GetListenerDescriptions()
+	if listeners.Error != nil {
+		return nil, listeners.Error
+	}
+	portsByPolicy := classicListenerPortsByPolicy(listeners.Data)
+	res := []any{}
+	for _, p := range resp.PolicyDescriptions {
+		if convert.ToValue(p.PolicyTypeName) != classicSslNegotiationPolicyType {
+			continue
+		}
+		policyName := convert.ToValue(p.PolicyName)
+		fields := parseClassicSslNegotiationPolicy(p.PolicyAttributeDescriptions)
+		ports := portsByPolicy[policyName]
+		if ports == nil {
+			ports = []any{}
+		}
+		mqlPolicy, err := CreateResource(a.MqlRuntime, ResourceAwsElbLoadbalancerSslNegotiationPolicy, map[string]*llx.RawData{
+			"__id":                     llx.StringData(arnVal + "/sslNegotiationPolicy/" + policyName),
+			"name":                     llx.StringData(policyName),
+			"referenceSecurityPolicy":  llx.StringDataPtr(fields.referenceSecurityPolicy),
+			"sslProtocols":             llx.ArrayData(fields.sslProtocols, types.String),
+			"ciphers":                  llx.ArrayData(fields.ciphers, types.String),
+			"serverDefinedCipherOrder": llx.BoolData(fields.serverDefinedCipherOrder),
+			"listenerPorts":            llx.ArrayData(ports, types.Int),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, mqlPolicy)
+	}
+	return res, nil
+}
+
+// classicSslNegotiationPolicy is what the attribute list of a classic load
+// balancer SSL negotiation policy says.
+type classicSslNegotiationPolicy struct {
+	referenceSecurityPolicy  *string
+	sslProtocols             []any
+	ciphers                  []any
+	serverDefinedCipherOrder bool
+}
+
+// parseClassicSslNegotiationPolicy sorts the attributes of an SSL negotiation
+// policy. The API returns one attribute per protocol (`Protocol-TLSv1.2`) and
+// per cipher (`ECDHE-RSA-AES128-GCM-SHA256`), each set to "true" or "false",
+// plus `Server-Defined-Cipher-Order` and, for a policy created from a
+// predefined one, `Reference-Security-Policy` naming it. Protocols and ciphers
+// keep the order the API returns them in.
+func parseClassicSslNegotiationPolicy(attrs []elbv1types.PolicyAttributeDescription) classicSslNegotiationPolicy {
+	res := classicSslNegotiationPolicy{
+		sslProtocols: []any{},
+		ciphers:      []any{},
+	}
+	for _, attr := range attrs {
+		name := convert.ToValue(attr.AttributeName)
+		value := convert.ToValue(attr.AttributeValue)
+		switch {
+		case name == "":
+			continue
+		case name == "Reference-Security-Policy":
+			if value != "" {
+				v := value
+				res.referenceSecurityPolicy = &v
+			}
+		case name == "Server-Defined-Cipher-Order":
+			res.serverDefinedCipherOrder = strings.EqualFold(value, "true")
+		case strings.HasPrefix(name, "Protocol-"):
+			if strings.EqualFold(value, "true") {
+				res.sslProtocols = append(res.sslProtocols, strings.TrimPrefix(name, "Protocol-"))
+			}
+		default:
+			if strings.EqualFold(value, "true") {
+				res.ciphers = append(res.ciphers, name)
+			}
+		}
+	}
+	return res
+}
+
+// classicListenerPortsByPolicy maps each policy name to the front-end ports of
+// the classic load balancer listeners that use it. It reads the
+// listenerDescriptions dicts, which carry the API's ListenerDescription shape:
+// `Listener.LoadBalancerPort` and `PolicyNames`.
+func classicListenerPortsByPolicy(listenerDescriptions []any) map[string][]any {
+	res := map[string][]any{}
+	for _, d := range listenerDescriptions {
+		desc, ok := d.(map[string]any)
+		if !ok {
+			continue
+		}
+		listener, ok := desc["Listener"].(map[string]any)
+		if !ok {
+			continue
+		}
+		port, ok := dictInt(listener["LoadBalancerPort"])
+		if !ok {
+			continue
+		}
+		names, _ := desc["PolicyNames"].([]any)
+		for _, n := range names {
+			if policyName, ok := n.(string); ok && policyName != "" {
+				res[policyName] = append(res[policyName], port)
+			}
+		}
+	}
+	return res
+}
+
+// dictInt reads a number out of a dict built from JSON, where it arrives as a
+// float64.
+func dictInt(v any) (int64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return int64(n), true
+	case int64:
+		return n, true
+	case int32:
+		return int64(n), true
+	case int:
+		return int64(n), true
+	}
+	return 0, false
+}
