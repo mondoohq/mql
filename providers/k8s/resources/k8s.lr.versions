@@ -418,6 +418,7 @@ k8s.cronjob.runsPrivileged 13.2.2
 k8s.cronjob.schedule 13.0.16
 k8s.cronjob.securityContext 13.2.2
 k8s.cronjob.serviceAccountName 14.2.10
+k8s.cronjob.services 14.5.1
 k8s.cronjob.startingDeadlineSeconds 13.0.16
 k8s.cronjob.successfulJobsHistoryLimit 13.0.16
 k8s.cronjob.suspend 13.0.16
@@ -577,6 +578,7 @@ k8s.daemonset.runsPrivileged 13.2.2
 k8s.daemonset.securityContext 13.2.2
 k8s.daemonset.selector 13.0.16
 k8s.daemonset.serviceAccountName 14.2.10
+k8s.daemonset.services 14.5.1
 k8s.daemonset.uid 9.0.0
 k8s.daemonset.unpinnedImages 13.3.1
 k8s.daemonset.updateStrategy 13.0.16
@@ -655,6 +657,7 @@ k8s.deployment.runsPrivileged 13.2.2
 k8s.deployment.securityContext 13.2.2
 k8s.deployment.selector 13.0.16
 k8s.deployment.serviceAccountName 14.2.10
+k8s.deployment.services 14.5.1
 k8s.deployment.strategy 13.0.16
 k8s.deployment.uid 9.0.0
 k8s.deployment.unavailableReplicas 13.0.16
@@ -1134,6 +1137,7 @@ k8s.job.runsPrivileged 13.2.2
 k8s.job.securityContext 13.2.2
 k8s.job.selector 13.0.16
 k8s.job.serviceAccountName 14.2.10
+k8s.job.services 14.5.1
 k8s.job.startTime 13.0.16
 k8s.job.succeeded 13.0.16
 k8s.job.suspend 13.0.16
@@ -1838,6 +1842,7 @@ k8s.replicaset.runsPrivileged 13.2.2
 k8s.replicaset.securityContext 13.2.2
 k8s.replicaset.selector 13.0.16
 k8s.replicaset.serviceAccountName 14.2.10
+k8s.replicaset.services 14.5.1
 k8s.replicaset.uid 9.0.0
 k8s.replicaset.unpinnedImages 13.3.1
 k8s.replicaset.usesAlwaysImagePullPolicy 13.3.1
@@ -1905,6 +1910,7 @@ k8s.replicationcontroller.runsPrivileged 14.4.2
 k8s.replicationcontroller.securityContext 14.4.2
 k8s.replicationcontroller.selector 14.4.2
 k8s.replicationcontroller.serviceAccountName 14.4.2
+k8s.replicationcontroller.services 14.5.1
 k8s.replicationcontroller.uid 14.4.2
 k8s.replicationcontroller.unpinnedImages 14.4.2
 k8s.replicationcontroller.usesAlwaysImagePullPolicy 14.4.2
@@ -2168,6 +2174,7 @@ k8s.statefulset.dropsAllCapabilities 13.2.2
 k8s.statefulset.exposures 13.8.6
 k8s.statefulset.finalizers 14.4.2
 k8s.statefulset.generation 14.4.2
+k8s.statefulset.governingService 14.5.1
 k8s.statefulset.hasCpuLimit 13.3.1
 k8s.statefulset.hasMemoryLimit 13.3.1
 k8s.statefulset.hasResourceLimits 13.3.1
@@ -2213,6 +2220,7 @@ k8s.statefulset.securityContext 13.2.2
 k8s.statefulset.selector 13.0.16
 k8s.statefulset.serviceAccountName 14.2.10
 k8s.statefulset.serviceName 13.0.16
+k8s.statefulset.services 14.5.1
 k8s.statefulset.uid 9.0.0
 k8s.statefulset.unpinnedImages 13.3.1
 k8s.statefulset.updateRevision 13.0.16
