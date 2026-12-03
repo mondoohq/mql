@@ -59,10 +59,10 @@ func (r *mqlOpenai) models() ([]any, error) {
 		res = append(res, mqlModel)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list models: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list models: %w", err))
 	}
 	return res, nil
 }

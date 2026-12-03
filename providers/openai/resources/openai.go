@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/openai/openai-go/v3"
@@ -97,6 +98,21 @@ func isAccessDenied(err error) bool {
 		return apiErr.StatusCode == 401 || apiErr.StatusCode == 403
 	}
 	return false
+}
+
+// classifyError gives a refused API call its ADR 046 kind: a 401 (the key is
+// invalid or revoked) is Unauthenticated, a 403 (the key lacks the scope or
+// role) is Forbidden. Anything else is returned unchanged, without a kind.
+func classifyError(err error) error {
+	if apiErr, ok := errors.AsType[*openai.Error](err); ok {
+		switch apiErr.StatusCode {
+		case http.StatusUnauthorized:
+			return llx.Unauthenticated(err)
+		case http.StatusForbidden:
+			return llx.Forbidden(err)
+		}
+	}
+	return err
 }
 
 func (r *mqlOpenai) id() (string, error) {

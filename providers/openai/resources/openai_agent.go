@@ -230,10 +230,10 @@ func (r *mqlOpenai) agents() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list agents: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list agents: %w", err))
 	}
 	return res, nil
 }
@@ -308,10 +308,10 @@ func (r *mqlOpenai) vaults() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list vaults: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list vaults: %w", err))
 	}
 	return res, nil
 }
@@ -427,10 +427,10 @@ func (r *mqlOpenaiVault) credentials() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list credentials in vault %s: %w", vaultID, err)
+		return nil, classifyError(fmt.Errorf("failed to list credentials in vault %s: %w", vaultID, err))
 	}
 	return res, nil
 }
@@ -704,10 +704,10 @@ func (r *mqlOpenai) environmentTemplates() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list environment templates: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list environment templates: %w", err))
 	}
 	return res, nil
 }

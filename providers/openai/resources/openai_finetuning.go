@@ -115,10 +115,10 @@ func (r *mqlOpenai) fineTuningJobs() ([]any, error) {
 		res = append(res, job)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list fine-tuning jobs: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list fine-tuning jobs: %w", err))
 	}
 	return res, nil
 }
@@ -224,10 +224,10 @@ func (r *mqlOpenaiFineTuningJob) checkpoints() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list checkpoints for fine-tuning job %s: %w", r.Id.Data, err)
+		return nil, classifyError(fmt.Errorf("failed to list checkpoints for fine-tuning job %s: %w", r.Id.Data, err))
 	}
 	return res, nil
 }
@@ -266,10 +266,10 @@ func (r *mqlOpenaiFineTuningJobCheckpoint) permissions() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list permissions for checkpoint %s: %w", r.cacheCheckpointModel, err)
+		return nil, classifyError(fmt.Errorf("failed to list permissions for checkpoint %s: %w", r.cacheCheckpointModel, err))
 	}
 	return res, nil
 }

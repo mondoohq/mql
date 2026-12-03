@@ -9,6 +9,7 @@ import (
 
 	"github.com/openai/openai-go/v3"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
 )
 
@@ -52,10 +53,10 @@ func (r *mqlOpenai) certificates() ([]any, error) {
 		res = append(res, mqlCert)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list organization certificates: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list organization certificates: %w", err))
 	}
 	return res, nil
 }
@@ -85,10 +86,10 @@ func (r *mqlOpenaiProject) certificates() ([]any, error) {
 		res = append(res, mqlCert)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list certificates for project %s: %w", r.Id.Data, err)
+		return nil, classifyError(fmt.Errorf("failed to list certificates for project %s: %w", r.Id.Data, err))
 	}
 	return res, nil
 }
@@ -147,10 +148,10 @@ func (r *mqlOpenai) containers() ([]any, error) {
 		res = append(res, mqlContainer)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list containers: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list containers: %w", err))
 	}
 	return res, nil
 }
@@ -188,10 +189,10 @@ func (r *mqlOpenaiContainer) files() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list files in container %s: %w", r.Id.Data, err)
+		return nil, classifyError(fmt.Errorf("failed to list files in container %s: %w", r.Id.Data, err))
 	}
 	return res, nil
 }

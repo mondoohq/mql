@@ -74,11 +74,11 @@ func (r *mqlOpenai) fetchSpendLimit() (*openai.OrganizationSpendLimit, error) {
 
 	limit, err := client.Admin.Organization.SpendLimit.Get(context.Background())
 	if err != nil {
-		if isNotFound(err) || isAccessDenied(err) {
+		if isNotFound(err) || (!plugin.StructuredErrors() && isAccessDenied(err)) {
 			r.spendLimitFetched.Store(true)
 			return nil, nil
 		}
-		return nil, fmt.Errorf("failed to get organization spend limit: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to get organization spend limit: %w", err))
 	}
 	r.spendLimit = limit
 	r.spendLimitFetched.Store(true)
@@ -146,11 +146,11 @@ func (r *mqlOpenai) dataRetentionType() (string, error) {
 
 	retention, err := client.Admin.Organization.DataRetention.Get(context.Background())
 	if err != nil {
-		if isNotFound(err) || isAccessDenied(err) {
+		if isNotFound(err) || (!plugin.StructuredErrors() && isAccessDenied(err)) {
 			r.DataRetentionType.State = plugin.StateIsSet | plugin.StateIsNull
 			return "", nil
 		}
-		return "", fmt.Errorf("failed to get organization data retention: %w", err)
+		return "", classifyError(fmt.Errorf("failed to get organization data retention: %w", err))
 	}
 	return string(retention.Type), nil
 }
@@ -195,10 +195,10 @@ func (r *mqlOpenai) spendAlerts() ([]any, error) {
 		res = append(res, mqlAlert)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list organization spend alerts: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list organization spend alerts: %w", err))
 	}
 	return res, nil
 }
@@ -342,11 +342,11 @@ func (r *mqlOpenaiProject) fetchHostedToolPermissions() (*openai.ProjectHostedTo
 
 	perms, err := client.Admin.Organization.Projects.HostedToolPermissions.Get(context.Background(), r.Id.Data)
 	if err != nil {
-		if isNotFound(err) || isAccessDenied(err) {
+		if isNotFound(err) || (!plugin.StructuredErrors() && isAccessDenied(err)) {
 			r.hostedToolsFetched.Store(true)
 			return nil, nil
 		}
-		return nil, fmt.Errorf("failed to get hosted tool permissions for project %s: %w", r.Id.Data, err)
+		return nil, classifyError(fmt.Errorf("failed to get hosted tool permissions for project %s: %w", r.Id.Data, err))
 	}
 	r.hostedTools = perms
 	r.hostedToolsFetched.Store(true)
@@ -422,11 +422,11 @@ func (r *mqlOpenaiProject) fetchModelPermissions() (*openai.ProjectModelPermissi
 
 	perms, err := client.Admin.Organization.Projects.ModelPermissions.Get(context.Background(), r.Id.Data)
 	if err != nil {
-		if isNotFound(err) || isAccessDenied(err) {
+		if isNotFound(err) || (!plugin.StructuredErrors() && isAccessDenied(err)) {
 			r.modelPermsFetched.Store(true)
 			return nil, nil
 		}
-		return nil, fmt.Errorf("failed to get model permissions for project %s: %w", r.Id.Data, err)
+		return nil, classifyError(fmt.Errorf("failed to get model permissions for project %s: %w", r.Id.Data, err))
 	}
 	r.modelPerms = perms
 	r.modelPermsFetched.Store(true)
@@ -502,11 +502,11 @@ func (r *mqlOpenaiProject) dataRetentionType() (string, error) {
 
 	retention, err := client.Admin.Organization.Projects.DataRetention.Get(context.Background(), r.Id.Data)
 	if err != nil {
-		if isNotFound(err) || isAccessDenied(err) {
+		if isNotFound(err) || (!plugin.StructuredErrors() && isAccessDenied(err)) {
 			r.DataRetentionType.State = plugin.StateIsSet | plugin.StateIsNull
 			return "", nil
 		}
-		return "", fmt.Errorf("failed to get data retention for project %s: %w", r.Id.Data, err)
+		return "", classifyError(fmt.Errorf("failed to get data retention for project %s: %w", r.Id.Data, err))
 	}
 	return string(retention.Type), nil
 }
@@ -545,10 +545,10 @@ func (r *mqlOpenaiProject) rateLimits() ([]any, error) {
 		res = append(res, mqlRateLimit)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list rate limits for project %s: %w", r.Id.Data, err)
+		return nil, classifyError(fmt.Errorf("failed to list rate limits for project %s: %w", r.Id.Data, err))
 	}
 	return res, nil
 }
@@ -578,11 +578,11 @@ func (r *mqlOpenaiProject) fetchProjectSpendLimit() (*openai.ProjectSpendLimit, 
 
 	limit, err := client.Admin.Organization.Projects.SpendLimit.Get(context.Background(), r.Id.Data)
 	if err != nil {
-		if isNotFound(err) || isAccessDenied(err) {
+		if isNotFound(err) || (!plugin.StructuredErrors() && isAccessDenied(err)) {
 			r.spendLimitFetched.Store(true)
 			return nil, nil
 		}
-		return nil, fmt.Errorf("failed to get spend limit for project %s: %w", r.Id.Data, err)
+		return nil, classifyError(fmt.Errorf("failed to get spend limit for project %s: %w", r.Id.Data, err))
 	}
 	r.spendLimit = limit
 	r.spendLimitFetched.Store(true)
@@ -662,10 +662,10 @@ func (r *mqlOpenaiProject) spendAlerts() ([]any, error) {
 		res = append(res, mqlAlert)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list spend alerts for project %s: %w", r.Id.Data, err)
+		return nil, classifyError(fmt.Errorf("failed to list spend alerts for project %s: %w", r.Id.Data, err))
 	}
 	return res, nil
 }

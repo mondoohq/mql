@@ -50,10 +50,10 @@ func (r *mqlOpenai) skills() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list skills: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list skills: %w", err))
 	}
 	return res, nil
 }

@@ -4,11 +4,17 @@
 package resources
 
 import (
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/openai/connection"
@@ -312,5 +318,67 @@ func TestFineTunedBaseModel(t *testing.T) {
 		"":                                    "",
 	} {
 		assert.Equal(t, want, fineTunedBaseModel(id), id)
+	}
+}
+
+// setStructuredErrors turns the ADR 046 StructuredErrors feature on or off for
+// one test, the way a Connect request carrying the scan's features does.
+func setStructuredErrors(t *testing.T, on bool) {
+	t.Helper()
+	features := mql.Features{byte(mql.ResourceContext)}
+	if on {
+		features = append(features, byte(mql.StructuredErrors))
+	}
+	plugin.ReadFeatures([]byte(features))
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+}
+
+// newRefusingRuntime returns a runtime whose admin client talks to a server
+// that answers every request with the given status.
+func newRefusingRuntime(t *testing.T, status int) *plugin.Runtime {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = fmt.Fprintf(w, `{"error":{"message":"refused","type":"invalid_request_error","code":"%d"}}`, status)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("OPENAI_API_KEY", "")
+	t.Setenv("OPENAI_ADMIN_KEY", "")
+	t.Setenv("OPENAI_ORG_ID", "")
+	t.Setenv("OPENAI_PROJECT_ID", "")
+	t.Setenv("OPENAI_BASE_URL", "")
+	conn, err := connection.NewOpenaiConnection(0, &inventory.Asset{}, &inventory.Config{Options: map[string]string{
+		connection.OrganizationOption: "org-test",
+		connection.AdminTokenOption:   "sk-admin-abc",
+		connection.BaseURLOption:      srv.URL + "/v1/",
+	}})
+	require.NoError(t, err)
+	return &plugin.Runtime{Connection: conn}
+}
+
+// Synthetic: status codes from the OpenAI API error reference; no live
+// organization was checked.
+func TestClassifyError(t *testing.T) {
+	wrap := func(err error) error { return fmt.Errorf("failed to list users: %w", err) }
+
+	unauth := classifyError(wrap(&openai.Error{StatusCode: http.StatusUnauthorized}))
+	assert.True(t, errors.Is(unauth, llx.ErrUnauthenticated))
+	assert.False(t, errors.Is(unauth, llx.ErrForbidden))
+	assert.Contains(t, unauth.Error(), "failed to list users")
+
+	forbidden := classifyError(wrap(&openai.Error{StatusCode: http.StatusForbidden}))
+	assert.True(t, errors.Is(forbidden, llx.ErrForbidden))
+	assert.False(t, errors.Is(forbidden, llx.ErrUnauthenticated))
+
+	// A server error and a transport error carry no refusal, so they keep no kind.
+	for _, err := range []error{
+		wrap(&openai.Error{StatusCode: http.StatusInternalServerError}),
+		wrap(&openai.Error{StatusCode: http.StatusNotFound}),
+		wrap(assert.AnError),
+	} {
+		got := classifyError(err)
+		assert.Equal(t, err, got)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(got))
 	}
 }

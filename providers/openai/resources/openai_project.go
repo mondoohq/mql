@@ -50,10 +50,10 @@ func (r *mqlOpenai) projects() ([]any, error) {
 		res = append(res, mqlProject)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list projects: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list projects: %w", err))
 	}
 	return res, nil
 }
@@ -147,10 +147,10 @@ func (r *mqlOpenaiProject) apiKeys() ([]any, error) {
 		res = append(res, mqlKey)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list project API keys: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list project API keys: %w", err))
 	}
 	return res, nil
 }
@@ -185,10 +185,10 @@ func (r *mqlOpenaiProject) serviceAccounts() ([]any, error) {
 		res = append(res, mqlSA)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list project service accounts: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list project service accounts: %w", err))
 	}
 	return res, nil
 }
@@ -225,10 +225,10 @@ func (r *mqlOpenaiProject) users() ([]any, error) {
 		res = append(res, mqlUser)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list project members: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list project members: %w", err))
 	}
 	return res, nil
 }
@@ -261,10 +261,10 @@ func (r *mqlOpenaiProject) groups() ([]any, error) {
 		res = append(res, mqlGroup)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list project groups: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list project groups: %w", err))
 	}
 	return res, nil
 }
@@ -292,10 +292,10 @@ func (r *mqlOpenaiProject) roles() ([]any, error) {
 		res = append(res, mqlRole)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list project roles: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list project roles: %w", err))
 	}
 	return res, nil
 }
