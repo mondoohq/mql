@@ -837,11 +837,12 @@ func (g *mqlGcpProjectCloudBuildServiceBuild) iamServiceAccount() (*mqlGcpProjec
 
 // getCloudBuildWorkerPoolByName resolves a worker pool resource name
 // (projects/{project}/locations/{location}/workerPools/{pool}) against the
-// pools listed for its project. A project number in the name is listed under
-// defaultProject. Returns nil when the name is empty, malformed, or no listed
-// pool matches.
+// pools listed for its project. The number of defaultProject is listed under
+// its ID. Returns nil when the name is empty, malformed, names another project
+// by number, or no listed pool matches.
 func getCloudBuildWorkerPoolByName(runtime *plugin.Runtime, name, defaultProject string) (*mqlGcpProjectCloudBuildServiceWorkerPool, error) {
-	project := projectOfResourceName(name, "workerPools", defaultProject)
+	projectNumber := projectNumberOf(runtime, defaultProject)
+	project := projectOfResourceName(name, "workerPools", defaultProject, projectNumber)
 	if project == "" {
 		return nil, nil
 	}
@@ -857,7 +858,7 @@ func getCloudBuildWorkerPoolByName(runtime *plugin.Runtime, name, defaultProject
 	}
 	for _, p := range pools.Data {
 		pool := p.(*mqlGcpProjectCloudBuildServiceWorkerPool)
-		if sameLocationScopedName(pool.Name.Data, name) {
+		if sameLocationScopedName(pool.Name.Data, name, defaultProject, projectNumber) {
 			return pool, nil
 		}
 	}
