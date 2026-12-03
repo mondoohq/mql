@@ -76,7 +76,7 @@ func (k *mqlK8s) gateways() ([]any, error) {
 			"name":             llx.StringData(obj.GetName()),
 			"namespace":        llx.StringData(obj.GetNamespace()),
 			"kind":             llx.StringData(objT.GetKind()),
-			"created":          llx.TimeData(ts.Time),
+			"created":          creationTimestampData(ts),
 			"gatewayClassName": llx.StringData(string(gw.Spec.GatewayClassName)),
 			"listeners":        llx.ArrayData(listeners, types.Dict),
 			"addresses":        llx.ArrayData(addresses, types.Dict),

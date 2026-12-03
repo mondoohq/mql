@@ -46,7 +46,7 @@ func (k *mqlK8s) ingressClasses() ([]any, error) {
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"controller":      llx.StringData(ic.Spec.Controller),
 			"parameters":      parametersData,
 		})

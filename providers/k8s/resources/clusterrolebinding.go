@@ -46,7 +46,7 @@ func (k *mqlK8s) clusterrolebindings() ([]any, error) {
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"subjects":        llx.ArrayData(subjects, types.Dict),
 			"roleRef":         llx.DictData(roleRef),
 		})

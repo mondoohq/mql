@@ -36,7 +36,7 @@ func (k *mqlK8s) networkPolicies() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 		})
 		if err != nil {
 			return nil, err

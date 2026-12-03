@@ -104,7 +104,7 @@ func gatewayRouteResources(rt *plugin.Runtime, kinds []string, resourceName stri
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"parentRefs":      llx.ArrayData(parentRefs, types.Dict),
 			"hostnames":       llx.ArrayData(hostnames, types.String),
 			"rules":           llx.ArrayData(rules, types.Dict),

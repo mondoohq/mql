@@ -42,7 +42,7 @@ func (k *mqlK8s) pods() ([]any, error) {
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"apiVersion":      llx.StringData(objT.GetAPIVersion()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 		})
 		if err != nil {
 			return nil, err

@@ -39,7 +39,7 @@ func (k *mqlK8s) validatingAdmissionPolicies() ([]any, error) {
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"failurePolicy":   llx.StringData(failurePolicy),
 		})
 		if err != nil {
@@ -152,7 +152,7 @@ func (k *mqlK8s) validatingAdmissionPolicyBindings() ([]any, error) {
 			"resourceVersion":   llx.StringData(obj.GetResourceVersion()),
 			"name":              llx.StringData(obj.GetName()),
 			"kind":              llx.StringData(objT.GetKind()),
-			"created":           llx.TimeData(ts.Time),
+			"created":           creationTimestampData(ts),
 			"policyName":        llx.StringData(vapb.Spec.PolicyName),
 			"validationActions": llx.ArrayData(validationActions, types.String),
 		})
