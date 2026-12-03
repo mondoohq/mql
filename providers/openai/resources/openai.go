@@ -110,3 +110,20 @@ func (r *mqlOpenai) organization() (string, error) {
 func (r *mqlOpenai) projectId() (string, error) {
 	return openaiConn(r.MqlRuntime).Project(), nil
 }
+
+func (r *mqlOpenai) apiKeyProject() (*mqlOpenaiProject, error) {
+	projectID := openaiConn(r.MqlRuntime).Project()
+	if projectID == "" {
+		r.ApiKeyProject.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	p, err := resolveProject(r.MqlRuntime, projectID)
+	if err != nil {
+		return nil, err
+	}
+	if p == nil {
+		r.ApiKeyProject.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return p, nil
+}

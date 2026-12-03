@@ -99,16 +99,46 @@ func (r *mqlOpenaiModel) isFineTuned() (bool, error) {
 	return strings.HasPrefix(r.Id.Data, "ft:"), nil
 }
 
+// fineTunedBaseModel extracts the base model from a fine-tuned model id,
+// ft:<base-model>:<org>:<suffix>:<id>. It returns "" for a model that is not
+// fine-tuned and for an id that names no base model.
+func fineTunedBaseModel(id string) string {
+	if !strings.HasPrefix(id, "ft:") {
+		return ""
+	}
+	parts := strings.SplitN(id, ":", 3)
+	if len(parts) >= 2 {
+		return parts[1]
+	}
+	return ""
+}
+
 func (r *mqlOpenaiModel) baseModel() (string, error) {
-	if !strings.HasPrefix(r.Id.Data, "ft:") {
+	base := fineTunedBaseModel(r.Id.Data)
+	if base == "" {
+		// a model that is not fine-tuned has no base model, which is null
+		// rather than an empty identifier
+		r.BaseModel.State = plugin.StateIsSet | plugin.StateIsNull
 		return "", nil
 	}
-	// Fine-tuned model ID format: ft:<base-model>:<org>:<suffix>:<id>
-	parts := strings.SplitN(r.Id.Data, ":", 3)
-	if len(parts) >= 2 {
-		return parts[1], nil
+	return base, nil
+}
+
+func (r *mqlOpenaiModel) parentModel() (*mqlOpenaiModel, error) {
+	base := fineTunedBaseModel(r.Id.Data)
+	if base == "" {
+		r.ParentModel.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
-	return "", nil
+	m, err := resolveModel(r.MqlRuntime, base)
+	if err != nil {
+		return nil, err
+	}
+	if m == nil {
+		r.ParentModel.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return m, nil
 }
 
 // openaiModelList returns the account model collection through the openai

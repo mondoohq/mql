@@ -304,6 +304,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenai).GetProjectId()).ToDataRes(types.String)
 	},
+	"openai.apiKeyProject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenai).GetApiKeyProject()).ToDataRes(types.Resource("openai.project"))
+	},
 	"openai.models": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenai).GetModels()).ToDataRes(types.Array(types.Resource("openai.model")))
 	},
@@ -559,6 +562,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"openai.model.baseModel": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiModel).GetBaseModel()).ToDataRes(types.String)
 	},
+	"openai.model.parentModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiModel).GetParentModel()).ToDataRes(types.Resource("openai.model"))
+	},
 	"openai.model.fineTuningJob": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiModel).GetFineTuningJob()).ToDataRes(types.Resource("openai.fineTuningJob"))
 	},
@@ -696,6 +702,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.fineTuningJob.model": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiFineTuningJob).GetModel()).ToDataRes(types.String)
+	},
+	"openai.fineTuningJob.baseModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiFineTuningJob).GetBaseModel()).ToDataRes(types.Resource("openai.model"))
 	},
 	"openai.fineTuningJob.status": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiFineTuningJob).GetStatus()).ToDataRes(types.String)
@@ -876,6 +885,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.project.modelPermissionModelIds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiProject).GetModelPermissionModelIds()).ToDataRes(types.Array(types.String))
+	},
+	"openai.project.modelPermissionModels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiProject).GetModelPermissionModels()).ToDataRes(types.Array(types.Resource("openai.model")))
 	},
 	"openai.project.codeInterpreterEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiProject).GetCodeInterpreterEnabled()).ToDataRes(types.Bool)
@@ -1254,6 +1266,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"openai.auditLog.actorId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiAuditLog).GetActorId()).ToDataRes(types.String)
+	},
+	"openai.auditLog.actorApiKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAuditLog).GetActorApiKey()).ToDataRes(types.Resource("openai.project.apiKey"))
+	},
+	"openai.auditLog.actorAdminApiKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAuditLog).GetActorAdminApiKey()).ToDataRes(types.Resource("openai.adminApiKey"))
+	},
+	"openai.auditLog.actorServiceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOpenaiAuditLog).GetActorServiceAccount()).ToDataRes(types.Resource("openai.project.serviceAccount"))
 	},
 	"openai.auditLog.actorIpAddress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpenaiAuditLog).GetActorIpAddress()).ToDataRes(types.String)
@@ -1789,6 +1810,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenai).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"openai.apiKeyProject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenai).ApiKeyProject, ok = plugin.RawToTValue[*mqlOpenaiProject](v.Value, v.Error)
+		return
+	},
 	"openai.models": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenai).Models, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -2153,6 +2178,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlOpenaiModel).BaseModel, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"openai.model.parentModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiModel).ParentModel, ok = plugin.RawToTValue[*mqlOpenaiModel](v.Value, v.Error)
+		return
+	},
 	"openai.model.fineTuningJob": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiModel).FineTuningJob, ok = plugin.RawToTValue[*mqlOpenaiFineTuningJob](v.Value, v.Error)
 		return
@@ -2355,6 +2384,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.fineTuningJob.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiFineTuningJob).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.fineTuningJob.baseModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiFineTuningJob).BaseModel, ok = plugin.RawToTValue[*mqlOpenaiModel](v.Value, v.Error)
 		return
 	},
 	"openai.fineTuningJob.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2615,6 +2648,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.project.modelPermissionModelIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiProject).ModelPermissionModelIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"openai.project.modelPermissionModels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiProject).ModelPermissionModels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"openai.project.codeInterpreterEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3171,6 +3208,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"openai.auditLog.actorId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlOpenaiAuditLog).ActorId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"openai.auditLog.actorApiKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAuditLog).ActorApiKey, ok = plugin.RawToTValue[*mqlOpenaiProjectApiKey](v.Value, v.Error)
+		return
+	},
+	"openai.auditLog.actorAdminApiKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAuditLog).ActorAdminApiKey, ok = plugin.RawToTValue[*mqlOpenaiAdminApiKey](v.Value, v.Error)
+		return
+	},
+	"openai.auditLog.actorServiceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOpenaiAuditLog).ActorServiceAccount, ok = plugin.RawToTValue[*mqlOpenaiProjectServiceAccount](v.Value, v.Error)
 		return
 	},
 	"openai.auditLog.actorIpAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -3928,6 +3977,7 @@ type mqlOpenai struct {
 	mqlOpenaiInternal
 	Organization                  plugin.TValue[string]
 	ProjectId                     plugin.TValue[string]
+	ApiKeyProject                 plugin.TValue[*mqlOpenaiProject]
 	Models                        plugin.TValue[[]any]
 	Files                         plugin.TValue[[]any]
 	FineTuningJobs                plugin.TValue[[]any]
@@ -4006,6 +4056,22 @@ func (c *mqlOpenai) GetOrganization() *plugin.TValue[string] {
 func (c *mqlOpenai) GetProjectId() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ProjectId, func() (string, error) {
 		return c.projectId()
+	})
+}
+
+func (c *mqlOpenai) GetApiKeyProject() *plugin.TValue[*mqlOpenaiProject] {
+	return plugin.GetOrCompute[*mqlOpenaiProject](&c.ApiKeyProject, func() (*mqlOpenaiProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai", c.__id, "apiKeyProject")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiProject), nil
+			}
+		}
+
+		return c.apiKeyProject()
 	})
 }
 
@@ -4918,6 +4984,7 @@ type mqlOpenaiModel struct {
 	OwnedBy       plugin.TValue[string]
 	IsFineTuned   plugin.TValue[bool]
 	BaseModel     plugin.TValue[string]
+	ParentModel   plugin.TValue[*mqlOpenaiModel]
 	FineTuningJob plugin.TValue[*mqlOpenaiFineTuningJob]
 	ShutdownDate  plugin.TValue[*time.Time]
 }
@@ -4975,6 +5042,22 @@ func (c *mqlOpenaiModel) GetIsFineTuned() *plugin.TValue[bool] {
 func (c *mqlOpenaiModel) GetBaseModel() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.BaseModel, func() (string, error) {
 		return c.baseModel()
+	})
+}
+
+func (c *mqlOpenaiModel) GetParentModel() *plugin.TValue[*mqlOpenaiModel] {
+	return plugin.GetOrCompute[*mqlOpenaiModel](&c.ParentModel, func() (*mqlOpenaiModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.model", c.__id, "parentModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiModel), nil
+			}
+		}
+
+		return c.parentModel()
 	})
 }
 
@@ -5419,6 +5502,7 @@ type mqlOpenaiFineTuningJob struct {
 	mqlOpenaiFineTuningJobInternal
 	Id              plugin.TValue[string]
 	Model           plugin.TValue[string]
+	BaseModel       plugin.TValue[*mqlOpenaiModel]
 	Status          plugin.TValue[string]
 	CreatedAt       plugin.TValue[*time.Time]
 	FinishedAt      plugin.TValue[*time.Time]
@@ -5478,6 +5562,22 @@ func (c *mqlOpenaiFineTuningJob) GetId() *plugin.TValue[string] {
 
 func (c *mqlOpenaiFineTuningJob) GetModel() *plugin.TValue[string] {
 	return &c.Model
+}
+
+func (c *mqlOpenaiFineTuningJob) GetBaseModel() *plugin.TValue[*mqlOpenaiModel] {
+	return plugin.GetOrCompute[*mqlOpenaiModel](&c.BaseModel, func() (*mqlOpenaiModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.fineTuningJob", c.__id, "baseModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiModel), nil
+			}
+		}
+
+		return c.baseModel()
+	})
 }
 
 func (c *mqlOpenaiFineTuningJob) GetStatus() *plugin.TValue[string] {
@@ -5974,6 +6074,7 @@ type mqlOpenaiProject struct {
 	DataRetentionType       plugin.TValue[string]
 	ModelPermissionMode     plugin.TValue[string]
 	ModelPermissionModelIds plugin.TValue[[]any]
+	ModelPermissionModels   plugin.TValue[[]any]
 	CodeInterpreterEnabled  plugin.TValue[bool]
 	FileSearchEnabled       plugin.TValue[bool]
 	ImageGenerationEnabled  plugin.TValue[bool]
@@ -6142,6 +6243,22 @@ func (c *mqlOpenaiProject) GetModelPermissionMode() *plugin.TValue[string] {
 func (c *mqlOpenaiProject) GetModelPermissionModelIds() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ModelPermissionModelIds, func() ([]any, error) {
 		return c.modelPermissionModelIds()
+	})
+}
+
+func (c *mqlOpenaiProject) GetModelPermissionModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ModelPermissionModels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.project", c.__id, "modelPermissionModels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.modelPermissionModels()
 	})
 }
 
@@ -7482,16 +7599,19 @@ type mqlOpenaiAuditLog struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlOpenaiAuditLogInternal
-	Id              plugin.TValue[string]
-	Type            plugin.TValue[string]
-	EffectiveAt     plugin.TValue[*time.Time]
-	ActorType       plugin.TValue[string]
-	ActorId         plugin.TValue[string]
-	ActorIpAddress  plugin.TValue[string]
-	ActorApiKeyType plugin.TValue[string]
-	ActorUser       plugin.TValue[*mqlOpenaiOrganizationUser]
-	Project         plugin.TValue[*mqlOpenaiProject]
-	Details         plugin.TValue[any]
+	Id                  plugin.TValue[string]
+	Type                plugin.TValue[string]
+	EffectiveAt         plugin.TValue[*time.Time]
+	ActorType           plugin.TValue[string]
+	ActorId             plugin.TValue[string]
+	ActorApiKey         plugin.TValue[*mqlOpenaiProjectApiKey]
+	ActorAdminApiKey    plugin.TValue[*mqlOpenaiAdminApiKey]
+	ActorServiceAccount plugin.TValue[*mqlOpenaiProjectServiceAccount]
+	ActorIpAddress      plugin.TValue[string]
+	ActorApiKeyType     plugin.TValue[string]
+	ActorUser           plugin.TValue[*mqlOpenaiOrganizationUser]
+	Project             plugin.TValue[*mqlOpenaiProject]
+	Details             plugin.TValue[any]
 }
 
 // createOpenaiAuditLog creates a new instance of this resource
@@ -7544,6 +7664,54 @@ func (c *mqlOpenaiAuditLog) GetActorType() *plugin.TValue[string] {
 
 func (c *mqlOpenaiAuditLog) GetActorId() *plugin.TValue[string] {
 	return &c.ActorId
+}
+
+func (c *mqlOpenaiAuditLog) GetActorApiKey() *plugin.TValue[*mqlOpenaiProjectApiKey] {
+	return plugin.GetOrCompute[*mqlOpenaiProjectApiKey](&c.ActorApiKey, func() (*mqlOpenaiProjectApiKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.auditLog", c.__id, "actorApiKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiProjectApiKey), nil
+			}
+		}
+
+		return c.actorApiKey()
+	})
+}
+
+func (c *mqlOpenaiAuditLog) GetActorAdminApiKey() *plugin.TValue[*mqlOpenaiAdminApiKey] {
+	return plugin.GetOrCompute[*mqlOpenaiAdminApiKey](&c.ActorAdminApiKey, func() (*mqlOpenaiAdminApiKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.auditLog", c.__id, "actorAdminApiKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiAdminApiKey), nil
+			}
+		}
+
+		return c.actorAdminApiKey()
+	})
+}
+
+func (c *mqlOpenaiAuditLog) GetActorServiceAccount() *plugin.TValue[*mqlOpenaiProjectServiceAccount] {
+	return plugin.GetOrCompute[*mqlOpenaiProjectServiceAccount](&c.ActorServiceAccount, func() (*mqlOpenaiProjectServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("openai.auditLog", c.__id, "actorServiceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiProjectServiceAccount), nil
+			}
+		}
+
+		return c.actorServiceAccount()
+	})
 }
 
 func (c *mqlOpenaiAuditLog) GetActorIpAddress() *plugin.TValue[string] {

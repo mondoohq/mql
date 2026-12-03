@@ -23,6 +23,10 @@ openai @defaults("organization") @maturity("preview") @root {
   organization() string
   // Project ID associated with the API key
   projectId() string
+  // Project associated with the API key (requires admin API key)
+  //
+  // Null when the connection names no project.
+  apiKeyProject() openai.project
   // Available models
   models() []openai.model
   // Uploaded files
@@ -330,11 +334,17 @@ openai.model @defaults("id ownedBy") @maturity("preview") {
   ownedBy string
   // Whether this is a fine-tuned model
   isFineTuned() bool
-  // Base model identifier for fine-tuned models, empty for base models
+  // Base model identifier for fine-tuned models
   //
   // Extracted from the fine-tuned model ID. For example, a model with
   // id "ft:gpt-4o-mini:my-org:custom:abc123" has baseModel "gpt-4o-mini".
+  // Null for a model that is not fine-tuned.
   baseModel() string
+  // Model this fine-tuned model was trained from
+  //
+  // Null for a model that is not fine-tuned, and when the base model is not
+  // in the account model list.
+  parentModel() openai.model
   // Fine-tuning job that produced this model
   //
   // Null for a base model, and for a fine-tuned model whose job is not among
@@ -523,6 +533,10 @@ openai.fineTuningJob @defaults("id model status") @maturity("preview") {
   id string
   // Base model being fine-tuned
   model string
+  // Base model being fine-tuned
+  //
+  // Null when the model is not in the account model list.
+  baseModel() openai.model
   // Job status
   //
   // One of validating_files, queued, running, succeeded, failed, or cancelled.
@@ -772,6 +786,13 @@ openai.project @defaults("id name status") @maturity("preview") {
   // the only models the project may call, under deny_list they are the
   // models it may not. Null when no model policy is configured.
   modelPermissionModelIds() []string
+  // Models named by the model policy
+  //
+  // The models in modelPermissionModelIds that the account model list
+  // contains; identifiers it does not list are left out, so compare with
+  // modelPermissionModelIds to find them. Null when no model policy is
+  // configured.
+  modelPermissionModels() []openai.model
   // Whether the project may run the hosted code interpreter
   codeInterpreterEnabled() bool
   // Whether the project may use hosted file search
@@ -900,7 +921,9 @@ openai.project.apiKey @defaults("id name") @maturity("preview") {
   // Owner name (user email or service account name)
   ownerName string
   // Owner identifier
-  ownerId string
+  //
+  // Deprecated in favor of owner and serviceAccount.
+  ownerId @maturity("deprecated") string
   // Whether the key's owner still has access to the project
   //
   // False for a key whose owner has lost access to the project while the key
@@ -1269,6 +1292,21 @@ openai.auditLog @defaults("id type effectiveAt") @maturity("preview") {
   actorType string
   // Actor email (for session actors) or API key ID (for API key actors)
   actorId string
+  // Project API key that performed the action
+  //
+  // Null when a browser session or an admin API key performed the action,
+  // and for a key since deleted.
+  actorApiKey() openai.project.apiKey
+  // Admin API key that performed the action
+  //
+  // Null when a browser session or a project API key performed the action,
+  // and for a key since deleted.
+  actorAdminApiKey() openai.adminApiKey
+  // Service account whose API key performed the action
+  //
+  // Null unless the action was performed with a key issued to a service
+  // account, and for a service account since deleted.
+  actorServiceAccount() openai.project.serviceAccount
   // Source address the action came from
   //
   // Recorded for browser session actors. Null for actions performed with an

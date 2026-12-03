@@ -264,6 +264,11 @@ func TestAuditLogActorFields(t *testing.T) {
 	assert.Equal(t, "service_account", *auditLogActorAPIKeyType(apiKey.Actor))
 	assert.Equal(t, "", auditLogActorUserID(apiKey.Actor),
 		"a service account key names no organization member")
+	assert.Equal(t, "svc_acct_0000", auditLogActorServiceAccountID(apiKey.Actor))
+	assert.Equal(t, "key_0001", auditLogActorAPIKeyID(apiKey.Actor))
+
+	assert.Equal(t, "", auditLogActorAPIKeyID(session.Actor), "a browser session has no API key behind it")
+	assert.Equal(t, "", auditLogActorServiceAccountID(session.Actor))
 }
 
 func TestAuditLogActorUserIDForAUserKey(t *testing.T) {
@@ -277,6 +282,9 @@ func TestAuditLogActorUserIDForAUserKey(t *testing.T) {
 	}`)
 	assert.Equal(t, "user_0001", auditLogActorUserID(entry.Actor),
 		"a key issued to a person resolves back to that person")
+	assert.Equal(t, "key_0002", auditLogActorAPIKeyID(entry.Actor))
+	assert.Equal(t, "", auditLogActorServiceAccountID(entry.Actor),
+		"a key issued to a person names no service account")
 }
 
 func TestAuditLogDetails(t *testing.T) {
