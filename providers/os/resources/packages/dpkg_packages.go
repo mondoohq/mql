@@ -103,6 +103,7 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 		}
 		// do sanitization checks to ensure we have minimal information
 		if pkg.Name != "" && pkg.Version != "" {
+			pkg.pythonCandidate = pkg.pythonCandidate || dpkgNameIsPythonRelated(pkg.Name)
 			// A hold lives in the status triple that was just parsed, so it
 			// costs no extra read and is answered the same way on an image.
 			pkg.Pinned = isHeldStatus(pkg.Status)
@@ -163,6 +164,10 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 			pkg.maintainer = string(bytes.TrimSpace(value))
 		case string(key) == "Original-Maintainer":
 			pkg.originalMaintainer = string(bytes.TrimSpace(value))
+		case string(key) == "Depends" || string(key) == "Pre-Depends":
+			if !pkg.pythonCandidate && dpkgDependsOnPython(string(value)) {
+				pkg.pythonCandidate = true
+			}
 		case string(key) == "Source":
 			pkg.Origin = string(bytes.TrimSpace(value))
 		// description supports multi-line statements, start desc
@@ -748,4 +753,62 @@ func (dpm *DebPkgManager) Files(name string, version string, arch string) ([]Fil
 	}
 
 	return fileRecords, nil
+}
+
+// PythonMetadataOwners implements PythonOwnerResolver. With a connection that
+// runs commands it asks dpkg once (COMPLETE). Without one, or on a host with
+// no dpkg binary, it reads the file lists of the packages that can ship Python
+// metadata (PARTIAL, see pythonOwnersFromLists).
+func (dpm *DebPkgManager) PythonMetadataOwners(pkgs []Package) (*PythonOwnership, error) {
+	if dpm.conn.Capabilities().Has(shared.Capability_RunCommand) {
+		cmd, err := dpm.conn.RunCommand(dpkgPythonOwnersCmd)
+		if err == nil && cmd != nil {
+			out := readCommandOutput(cmd.Stdout)
+			// dpkg exits 1 when one pattern matches nothing, with the other
+			// patterns' lines on stdout. Empty output and exit 1 is the answer
+			// "nothing owned". Any other exit with no output is a failure
+			// (dpkg missing is 127) that falls through to the static read.
+			if strings.TrimSpace(out) != "" || cmd.ExitStatus == 0 || cmd.ExitStatus == 1 {
+				idx := ParseDpkgPythonOwners(out)
+				// stderr other than "no path found" means dpkg could not see
+				// every package (an image that stripped the file lists), so
+				// the owners it found are right but a missing one is unknown
+				if !dpkgStderrIsBenign(readCommandOutput(cmd.Stderr)) {
+					idx.Downgrade(OwnershipPartial)
+				}
+				return idx, nil
+			}
+		}
+		log.Debug().Err(err).Msg("mql[packages]> dpkg -S for python metadata failed, reading file lists")
+	}
+	return dpm.pythonOwnersFromLists(pkgs), nil
+}
+
+// pythonOwnersFromLists reads /var/lib/dpkg/info/<pkg>.list (or
+// <pkg>:<arch>.list) for the Python candidates only, keeping the metadata
+// lines. Reading every list would cost a file per installed package. Images
+// without file lists (distroless status.d) yield an empty PARTIAL index, which
+// reads as undetermined.
+func (dpm *DebPkgManager) pythonOwnersFromLists(pkgs []Package) *PythonOwnership {
+	idx := NewPythonOwnership(OwnershipPartial)
+	fs := dpm.conn.FileSystem()
+	for _, pkg := range pkgs {
+		if !pkg.pythonCandidate {
+			continue
+		}
+		names := []string{pkg.Name}
+		if pkg.Arch != "" {
+			names = append(names, pkg.Name+":"+pkg.Arch)
+		}
+		for _, n := range names {
+			data, err := afero.ReadFile(fs, dpkgInfoDir+"/"+n+".list")
+			if err != nil {
+				continue
+			}
+			for _, p := range parseDpkgListPythonPaths(string(data)) {
+				idx.Add(p, pkg.Name)
+			}
+		}
+	}
+	return idx
 }

@@ -673,3 +673,129 @@ func TestDebPkgManagerFilesWithoutListing(t *testing.T) {
 	assert.Empty(t, files)
 	assert.Equal(t, 1, conn.calls, "a failed listing is not retried per package")
 }
+
+func TestParseDpkgPackagesMarksPythonCandidates(t *testing.T) {
+	status := `Package: ufw
+Status: install ok installed
+Version: 0.36.2-6
+Architecture: all
+Depends: iptables, ucf, python3:any, debconf (>= 0.5) | debconf-2.0
+
+Package: zlib1g
+Status: install ok installed
+Version: 1:1.3.dfsg-3.1ubuntu2
+Architecture: amd64
+Depends: libc6 (>= 2.14)
+
+Package: python3-six
+Status: install ok installed
+Version: 1.16.0-4
+Architecture: all
+
+Package: tool
+Status: install ok installed
+Version: 1
+Architecture: all
+Pre-Depends: python3-minimal (= 3.12.3-0ubuntu2.1)
+`
+	pkgs, err := ParseDpkgPackages(&inventory.Platform{Name: "ubuntu"}, strings.NewReader(status))
+	require.NoError(t, err)
+	got := map[string]bool{}
+	for _, p := range pkgs {
+		got[p.Name] = p.pythonCandidate
+	}
+	assert.Equal(t, map[string]bool{"ufw": true, "zlib1g": false, "python3-six": true, "tool": true}, got)
+}
+
+func TestDebPythonMetadataOwners_Command(t *testing.T) {
+	out := readFixture(t, "dpkg-python-owners-debian12.txt")
+
+	// Measured: dpkg exits 1 when one pattern matches nothing, stdout intact.
+	conn := newOwnerConn(t)
+	conn.out, conn.exit = out, 1
+	idx, err := (&DebPkgManager{conn: conn}).PythonMetadataOwners(nil)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipComplete, idx.Completeness())
+	assert.Equal(t, []string{dpkgPythonOwnersCmd}, conn.ran, "one command for the whole index")
+	_, state := idx.Lookup("/usr/lib/python3/dist-packages/requests-2.28.1.egg-info/PKG-INFO")
+	assert.Equal(t, OwnerFound, state)
+
+	// Measured: debian:12 without Python, every pattern unmatched: empty
+	// stdout, exit 1. Nothing is owned.
+	conn = newOwnerConn(t)
+	conn.exit = 1
+	idx, err = (&DebPkgManager{conn: conn}).PythonMetadataOwners(nil)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipComplete, idx.Completeness())
+	_, state = idx.Lookup("/usr/lib/python3/dist-packages/a.dist-info/METADATA")
+	assert.Equal(t, OwnerNone, state)
+
+	// Synthetic: no dpkg binary (127) falls back to the file lists, which is
+	// a partial answer.
+	conn = newOwnerConn(t)
+	conn.exit = 127
+	idx, err = (&DebPkgManager{conn: conn}).PythonMetadataOwners(nil)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipPartial, idx.Completeness())
+}
+
+func TestDebPythonMetadataOwners_StaticFileLists(t *testing.T) {
+	conn := newOwnerConn(t)
+	conn.noCommands = true
+	list := readFixture(t, "dpkg-info-ufw-ubuntu2404.list")
+	// ufw is a candidate through python3:any. The multi-arch file name carries
+	// the architecture. The unrelated package has a list too, which must stay
+	// unread.
+	require.NoError(t, afero.WriteFile(conn.fs, "/var/lib/dpkg/info/ufw.list", []byte(list), 0o644))
+	require.NoError(t, afero.WriteFile(conn.fs, "/var/lib/dpkg/info/python3-ma:amd64.list",
+		[]byte("/usr/lib/python3/dist-packages/ma-1.dist-info/METADATA\n"), 0o644))
+	require.NoError(t, afero.WriteFile(conn.fs, "/var/lib/dpkg/info/unrelated.list",
+		[]byte("/usr/lib/python3/dist-packages/hidden-1.dist-info/METADATA\n"), 0o644))
+
+	pkgs := []Package{
+		{Name: "ufw", Arch: "all", pythonCandidate: true},
+		{Name: "python3-ma", Arch: "amd64", pythonCandidate: true},
+		{Name: "unrelated", Arch: "all"},
+		{Name: "python3-nolist", Arch: "all", pythonCandidate: true},
+	}
+	idx, err := (&DebPkgManager{conn: conn}).PythonMetadataOwners(pkgs)
+	require.NoError(t, err)
+	assert.Empty(t, conn.ran, "a static connection runs no command")
+	assert.Equal(t, OwnershipPartial, idx.Completeness())
+
+	owner, state := idx.Lookup("/usr/lib/python3/dist-packages/ufw-0.36.2.egg-info/PKG-INFO")
+	assert.Equal(t, OwnerFound, state)
+	assert.Equal(t, "ufw", owner)
+	owner, state = idx.Lookup("/usr/lib/python3/dist-packages/ma-1.dist-info/METADATA")
+	assert.Equal(t, OwnerFound, state)
+	assert.Equal(t, "python3-ma", owner, "owner is the package name without the architecture")
+	_, state = idx.Lookup("/usr/lib/python3/dist-packages/hidden-1.dist-info/METADATA")
+	assert.Equal(t, OwnerUndetermined, state, "the list of a non-candidate is not read, and a partial index cannot say not owned")
+}
+
+// Measured: debian:12 with python3-requests installed and its
+// /var/lib/dpkg/info/python3-requests.list deleted, as images that strip file
+// lists do. dpkg -S exits 0, stdout lacks python3-requests, and stderr says
+// "files list file for package ... missing; assuming package has no files".
+func TestDebPythonMetadataOwners_StrippedFileLists(t *testing.T) {
+	conn := newOwnerConn(t)
+	conn.out = readFixture(t, "dpkg-python-owners-debian12-stripped-lists.txt")
+	conn.stderr = readFixture(t, "dpkg-python-owners-debian12-stripped-lists.stderr.txt")
+	idx, err := (&DebPkgManager{conn: conn}).PythonMetadataOwners(nil)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipPartial, idx.Completeness())
+
+	owner, state := idx.Lookup("/usr/lib/python3/dist-packages/six-1.16.0.egg-info/PKG-INFO")
+	assert.Equal(t, OwnerFound, state, "owners dpkg did find stay found")
+	assert.Equal(t, "python3-six", owner)
+	_, state = idx.Lookup("/usr/lib/python3/dist-packages/requests-2.28.1.egg-info/PKG-INFO")
+	assert.Equal(t, OwnerUndetermined, state, "the package whose list is gone is unknown, never not owned")
+
+	// Measured: only the no-match notices on stderr leave the index complete.
+	conn = newOwnerConn(t)
+	conn.out = readFixture(t, "dpkg-python-owners-debian12.txt")
+	conn.stderr = "dpkg-query: no path found matching pattern *.dist-info/METADATA\n"
+	idx, err = (&DebPkgManager{conn: conn}).PythonMetadataOwners(nil)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipComplete, idx.Completeness())
+}
