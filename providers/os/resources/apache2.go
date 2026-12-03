@@ -1424,7 +1424,7 @@ func apacheVHosts2Resources(vhosts []apache2.VirtualHost, serverConfCmds []apach
 // command the virtual host sets replaces the server-level value and the
 // server-level commands it does not set still apply.
 func apacheEffectiveConfCmds(server, vhost []apache2.SSLConfCmd) map[string]any {
-	cmds := make([]opensslConfCmd, 0, len(server)+len(vhost))
+	var cmds []opensslConfCmd
 	for _, list := range [][]apache2.SSLConfCmd{server, vhost} {
 		for _, c := range list {
 			cmds = append(cmds, opensslConfCmd{Name: c.Name, Value: c.Value})
