@@ -3887,7 +3887,11 @@ private k8s.networkpolicy @defaults("namespace name created") @context("k8s.cont
 // available. The `confidence` field describes static-analysis confidence, not
 // packet-level reachability.
 private k8s.networkExposure @defaults("sourceKind namespace name internetExposed exposureReason") {
-  // Source kind that produced the exposure, for example Service, Ingress, Gateway, Pod (hostNetwork or hostPort), HBNInbound, or LegacyHBN
+  // Kind of the object that produced the exposure
+  //
+  // One of Service, Ingress, Gateway, HTTPRoute, GRPCRoute, TLSRoute,
+  // TCPRoute, UDPRoute, Pod (a pod using hostNetwork or a hostPort), or
+  // Inbound (HBN inbound intent).
   sourceKind string
   // Source object reference in kind:namespace:name or kind:name form
   sourceRef string
@@ -3928,6 +3932,60 @@ private k8s.networkExposure @defaults("sourceKind namespace name internetExposed
   confidence string
   // Pods behind this exposure, resolved through the source Service, Ingress, Gateway, or route backends
   pods() []k8s.pod
+  // Service that publishes this exposure
+  //
+  // The Service named by `namespace` and `name` when sourceKind is Service.
+  // Null when the exposure comes from another kind or the Service no longer
+  // exists.
+  service() k8s.service
+  // Ingress that publishes this exposure
+  //
+  // The Ingress named by `namespace` and `name` when sourceKind is Ingress.
+  // Null when the exposure comes from another kind or the Ingress no longer
+  // exists.
+  ingress() k8s.ingress
+  // Gateway that publishes this exposure
+  //
+  // The Gateway API Gateway named by `namespace` and `name` when sourceKind is
+  // Gateway. Null when the exposure comes from another kind or the Gateway no
+  // longer exists.
+  gateway() k8s.gateway
+  // Pod that publishes this exposure on its node
+  //
+  // The pod named by `namespace` and `name` when sourceKind is Pod, which
+  // means the pod uses hostNetwork or a hostPort. Null when the exposure comes
+  // from another kind or the pod no longer exists.
+  pod() k8s.pod
+  // HTTPRoute that publishes this exposure
+  //
+  // The HTTPRoute named by `namespace` and `name` when sourceKind is
+  // HTTPRoute. Null when the exposure comes from another kind or the route no
+  // longer exists.
+  httpRoute() k8s.httproute
+  // GRPCRoute that publishes this exposure
+  //
+  // The GRPCRoute named by `namespace` and `name` when sourceKind is
+  // GRPCRoute. Null when the exposure comes from another kind or the route no
+  // longer exists.
+  grpcRoute() k8s.grpcroute
+  // TLSRoute that publishes this exposure
+  //
+  // The TLSRoute named by `namespace` and `name` when sourceKind is TLSRoute.
+  // Null when the exposure comes from another kind or the route no longer
+  // exists.
+  tlsRoute() k8s.tlsroute
+  // TCPRoute that publishes this exposure
+  //
+  // The TCPRoute named by `namespace` and `name` when sourceKind is TCPRoute.
+  // Null when the exposure comes from another kind or the route no longer
+  // exists.
+  tcpRoute() k8s.tcproute
+  // UDPRoute that publishes this exposure
+  //
+  // The UDPRoute named by `namespace` and `name` when sourceKind is UDPRoute.
+  // Null when the exposure comes from another kind or the route no longer
+  // exists.
+  udpRoute() k8s.udproute
 }
 
 // Normalized Kubernetes egress route
