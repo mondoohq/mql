@@ -169,7 +169,7 @@ func modelArgs(m anthropic.ModelInfo) (map[string]*llx.RawData, error) {
 		"vendor":                      llx.StringData("Anthropic"),
 		"family":                      llx.StringDataPtr(nullableString(string(m.Line))),
 		"type":                        llx.StringData("model"),
-		"createdAt":                   llx.TimeData(m.CreatedAt),
+		"createdAt":                   llx.TimeDataPtr(nullableTime(m.CreatedAt)),
 		"maxInputTokens":              llx.IntData(m.MaxInputTokens),
 		"maxTokens":                   llx.IntData(m.MaxTokens),
 		"batchSupported":              llx.BoolData(m.Capabilities.Batch.Supported),

@@ -181,6 +181,19 @@ func TestSessionArgs(t *testing.T) {
 	// The billed duration, not the per-thread sum in stats.
 	assert.Equal(t, float64(100), args["activeSeconds"].Value)
 	assert.Equal(t, float64(3600), args["durationSeconds"].Value)
+	// Synthetic: an unarchived session reads archivedAt as null, not as
+	// 1 January year 1, which every `archivedAt < cutoff` would match.
+	assert.Nil(t, args["archivedAt"].Value)
+	assert.Equal(t, time.Date(2026, 11, 1, 11, 0, 0, 0, time.UTC), args["updatedAt"].Value.(*time.Time).UTC())
+
+	archived := decodeAPI[anthropic.BetaManagedAgentsSession](t, `{
+		"id": "sesn_03", "type": "session", "status": "terminated",
+		"agent": {"id": "agent_01", "version": 1},
+		"archived_at": "2026-11-20T09:30:00Z"
+	}`)
+	args, err = sessionArgs(archived)
+	require.NoError(t, err)
+	assert.Equal(t, time.Date(2026, 11, 20, 9, 30, 0, 0, time.UTC), args["archivedAt"].Value.(*time.Time).UTC())
 
 	untracked := decodeAPI[anthropic.BetaManagedAgentsSession](t, `{
 		"id": "sesn_02",

@@ -78,9 +78,9 @@ func (r *mqlClaude) agents() ([]any, error) {
 			"multiagentType":        llx.StringData(string(a.Multiagent.Type)),
 			"advisorModels":         llx.ArrayData(advisorModels, types.String),
 			"version":               llx.IntData(a.Version),
-			"createdAt":             llx.TimeData(a.CreatedAt),
-			"updatedAt":             llx.TimeData(a.UpdatedAt),
-			"archivedAt":            llx.TimeData(a.ArchivedAt),
+			"createdAt":             llx.TimeDataPtr(nullableTime(a.CreatedAt)),
+			"updatedAt":             llx.TimeDataPtr(nullableTime(a.UpdatedAt)),
+			"archivedAt":            llx.TimeDataPtr(nullableTime(a.ArchivedAt)),
 			"type":                  llx.StringData(string(a.Type)),
 		})
 		if err != nil {
@@ -313,9 +313,9 @@ func (r *mqlClaude) environments() ([]any, error) {
 			"pipPackages":          llx.ArrayData(toInterfaceSlice(e.Config.Packages.Pip), types.String),
 			"allowMcpServers":      {Type: types.Bool},
 			"allowPackageManagers": {Type: types.Bool},
-			"createdAt":            llx.TimeData(createdAt),
-			"updatedAt":            llx.TimeData(updatedAt),
-			"archivedAt":           llx.TimeData(archivedAt),
+			"createdAt":            llx.TimeDataPtr(nullableTime(createdAt)),
+			"updatedAt":            llx.TimeDataPtr(nullableTime(updatedAt)),
+			"archivedAt":           llx.TimeDataPtr(nullableTime(archivedAt)),
 			"type":                 llx.StringData(string(e.Type)),
 		}
 
@@ -408,9 +408,9 @@ func sessionArgs(s anthropic.BetaManagedAgentsSession) (map[string]*llx.RawData,
 		"webFetchRequests":         llx.NilData,
 		"activeSeconds":            llx.FloatData(s.Usage.ActiveSeconds),
 		"durationSeconds":          llx.FloatData(s.Stats.DurationSeconds),
-		"createdAt":                llx.TimeData(s.CreatedAt),
-		"updatedAt":                llx.TimeData(s.UpdatedAt),
-		"archivedAt":               llx.TimeData(s.ArchivedAt),
+		"createdAt":                llx.TimeDataPtr(nullableTime(s.CreatedAt)),
+		"updatedAt":                llx.TimeDataPtr(nullableTime(s.UpdatedAt)),
+		"archivedAt":               llx.TimeDataPtr(nullableTime(s.ArchivedAt)),
 		"type":                     llx.StringData(string(s.Type)),
 	}
 
@@ -582,7 +582,7 @@ func (r *mqlClaude) files() ([]any, error) {
 			"mimeType":     llx.StringData(f.MimeType),
 			"sizeBytes":    llx.IntData(f.SizeBytes),
 			"downloadable": llx.BoolData(f.Downloadable),
-			"createdAt":    llx.TimeData(f.CreatedAt),
+			"createdAt":    llx.TimeDataPtr(nullableTime(f.CreatedAt)),
 			"expiresAt":    llx.TimeDataPtr(nullableTime(f.ExpiresAt)),
 			"scopeType":    fileScopeType(f),
 			"type":         llx.StringData(string(f.Type)),
@@ -645,8 +645,8 @@ func (r *mqlClaude) skills() ([]any, error) {
 			"displayTitle":  llx.StringData(s.DisplayName),
 			"source":        llx.StringData(string(s.Source.Type)),
 			"latestVersion": llx.StringData(s.LatestVersionID),
-			"createdAt":     llx.TimeData(s.CreatedAt),
-			"updatedAt":     llx.TimeData(s.UpdatedAt),
+			"createdAt":     llx.TimeDataPtr(nullableTime(s.CreatedAt)),
+			"updatedAt":     llx.TimeDataPtr(nullableTime(s.UpdatedAt)),
 			"type":          llx.StringData(string(s.Type)),
 		})
 		if err != nil {
@@ -678,9 +678,9 @@ func (r *mqlClaude) vaults() ([]any, error) {
 			"id":          llx.StringData(v.ID),
 			"displayName": llx.StringData(v.DisplayName),
 			"metadata":    llx.MapData(toInterfaceMap(v.Metadata), types.String),
-			"createdAt":   llx.TimeData(v.CreatedAt),
-			"updatedAt":   llx.TimeData(v.UpdatedAt),
-			"archivedAt":  llx.TimeData(v.ArchivedAt),
+			"createdAt":   llx.TimeDataPtr(nullableTime(v.CreatedAt)),
+			"updatedAt":   llx.TimeDataPtr(nullableTime(v.UpdatedAt)),
+			"archivedAt":  llx.TimeDataPtr(nullableTime(v.ArchivedAt)),
 			"type":        llx.StringData(string(v.Type)),
 		})
 		if err != nil {
@@ -727,9 +727,9 @@ func (r *mqlClaudeVault) credentials() ([]any, error) {
 		args["id"] = llx.StringData(cred.ID)
 		args["displayName"] = llx.StringData(cred.DisplayName)
 		args["metadata"] = llx.MapData(toInterfaceMap(cred.Metadata), types.String)
-		args["createdAt"] = llx.TimeData(cred.CreatedAt)
-		args["updatedAt"] = llx.TimeData(cred.UpdatedAt)
-		args["archivedAt"] = llx.TimeData(cred.ArchivedAt)
+		args["createdAt"] = llx.TimeDataPtr(nullableTime(cred.CreatedAt))
+		args["updatedAt"] = llx.TimeDataPtr(nullableTime(cred.UpdatedAt))
+		args["archivedAt"] = llx.TimeDataPtr(nullableTime(cred.ArchivedAt))
 		args["type"] = llx.StringData(string(cred.Type))
 
 		mqlCred, err := CreateResource(r.MqlRuntime, "claude.vault.credential", args)
@@ -807,9 +807,9 @@ func (r *mqlClaude) memoryStores() ([]any, error) {
 			"name":        llx.StringData(ms.Name),
 			"description": llx.StringData(ms.Description),
 			"metadata":    llx.MapData(toInterfaceMap(ms.Metadata), types.String),
-			"createdAt":   llx.TimeData(ms.CreatedAt),
-			"updatedAt":   llx.TimeData(ms.UpdatedAt),
-			"archivedAt":  llx.TimeData(ms.ArchivedAt),
+			"createdAt":   llx.TimeDataPtr(nullableTime(ms.CreatedAt)),
+			"updatedAt":   llx.TimeDataPtr(nullableTime(ms.UpdatedAt)),
+			"archivedAt":  llx.TimeDataPtr(nullableTime(ms.ArchivedAt)),
 			"type":        llx.StringData(string(ms.Type)),
 		})
 		if err != nil {
@@ -840,11 +840,11 @@ func (r *mqlClaude) messageBatches() ([]any, error) {
 			"__id":               llx.StringData(b.ID),
 			"id":                 llx.StringData(b.ID),
 			"processingStatus":   llx.StringData(string(b.ProcessingStatus)),
-			"createdAt":          llx.TimeData(b.CreatedAt),
-			"endedAt":            llx.TimeData(b.EndedAt),
-			"expiresAt":          llx.TimeData(b.ExpiresAt),
-			"archivedAt":         llx.TimeData(b.ArchivedAt),
-			"cancelInitiatedAt":  llx.TimeData(b.CancelInitiatedAt),
+			"createdAt":          llx.TimeDataPtr(nullableTime(b.CreatedAt)),
+			"endedAt":            llx.TimeDataPtr(nullableTime(b.EndedAt)),
+			"expiresAt":          llx.TimeDataPtr(nullableTime(b.ExpiresAt)),
+			"archivedAt":         llx.TimeDataPtr(nullableTime(b.ArchivedAt)),
+			"cancelInitiatedAt":  llx.TimeDataPtr(nullableTime(b.CancelInitiatedAt)),
 			"processingRequests": llx.IntData(b.RequestCounts.Processing),
 			"succeededRequests":  llx.IntData(b.RequestCounts.Succeeded),
 			"erroredRequests":    llx.IntData(b.RequestCounts.Errored),
@@ -1034,8 +1034,8 @@ func userProfileArgs(p anthropic.UserProfile) map[string]*llx.RawData {
 		"externalCountry":         llx.StringDataPtr(nullableString(p.ExternalUserDetails.Country)),
 		"externalEntityType":      llx.StringDataPtr(nullableString(string(p.ExternalUserDetails.EntityType))),
 		"metadata":                llx.MapData(toInterfaceMap(p.Metadata), types.String),
-		"createdAt":               llx.TimeData(p.CreatedAt),
-		"updatedAt":               llx.TimeData(p.UpdatedAt),
+		"createdAt":               llx.TimeDataPtr(nullableTime(p.CreatedAt)),
+		"updatedAt":               llx.TimeDataPtr(nullableTime(p.UpdatedAt)),
 		"type":                    llx.StringData(string(p.Type)),
 		"enforcementStatus":       llx.StringDataPtr(nullableString(string(p.EnforcementStatus))),
 	}
