@@ -5249,6 +5249,21 @@ private k8s.httproute @defaults("namespace name created") @context("k8s.context"
   // `reason`, `message`, `lastTransitionTime`, and `observedGeneration`).
   // Inspect the Accepted condition to confirm the parent admitted the route.
   parentStatus []dict
+  // Gateways this route names in its parentRefs
+  //
+  // Each parentRef of kind Gateway (the default) resolved to the Gateway in the
+  // reference's namespace, or the route's own namespace when it names none.
+  // Whether a Gateway accepted the route is reported in parentStatus.
+  // References to Gateways that do not exist are omitted.
+  gateways() []k8s.gateway
+  // Services this route sends traffic to
+  //
+  // Each backendRef of kind Service (the default) in the route's rules,
+  // resolved to the Service in the reference's namespace, or the route's own
+  // namespace when it names none. A reference into another namespace takes
+  // effect only when a ReferenceGrant there allows it. References to Services
+  // that do not exist are omitted.
+  backendServices() []k8s.service
 }
 
 // Kubernetes Gateway API GRPCRoute
@@ -5315,6 +5330,21 @@ private k8s.grpcroute @defaults("namespace name created") @context("k8s.context"
   // Each entry carries parentRef, controllerName, and conditions describing
   // whether the parent Gateway or Service accepted and resolved the route.
   parentStatus []dict
+  // Gateways this route names in its parentRefs
+  //
+  // Each parentRef of kind Gateway (the default) resolved to the Gateway in the
+  // reference's namespace, or the route's own namespace when it names none.
+  // Whether a Gateway accepted the route is reported in parentStatus.
+  // References to Gateways that do not exist are omitted.
+  gateways() []k8s.gateway
+  // Services this route sends traffic to
+  //
+  // Each backendRef of kind Service (the default) in the route's rules,
+  // resolved to the Service in the reference's namespace, or the route's own
+  // namespace when it names none. A reference into another namespace takes
+  // effect only when a ReferenceGrant there allows it. References to Services
+  // that do not exist are omitted.
+  backendServices() []k8s.service
 }
 
 // Kubernetes Gateway API TLSRoute
@@ -5392,6 +5422,21 @@ private k8s.tlsroute @defaults("namespace name created") {
   // route and whether ResolvedRefs succeeded, which is how you confirm
   // the route is actually bound and forwarding traffic.
   parentStatus []dict
+  // Gateways this route names in its parentRefs
+  //
+  // Each parentRef of kind Gateway (the default) resolved to the Gateway in the
+  // reference's namespace, or the route's own namespace when it names none.
+  // Whether a Gateway accepted the route is reported in parentStatus.
+  // References to Gateways that do not exist are omitted.
+  gateways() []k8s.gateway
+  // Services this route sends traffic to
+  //
+  // Each backendRef of kind Service (the default) in the route's rules,
+  // resolved to the Service in the reference's namespace, or the route's own
+  // namespace when it names none. A reference into another namespace takes
+  // effect only when a ReferenceGrant there allows it. References to Services
+  // that do not exist are omitted.
+  backendServices() []k8s.service
 }
 
 // Kubernetes Gateway API TCPRoute
@@ -5462,6 +5507,21 @@ private k8s.tcproute @defaults("namespace name created") {
   // `lastTransitionTime`, and `observedGeneration` that report whether the
   // parent accepted and resolved the route.
   parentStatus []dict
+  // Gateways this route names in its parentRefs
+  //
+  // Each parentRef of kind Gateway (the default) resolved to the Gateway in the
+  // reference's namespace, or the route's own namespace when it names none.
+  // Whether a Gateway accepted the route is reported in parentStatus.
+  // References to Gateways that do not exist are omitted.
+  gateways() []k8s.gateway
+  // Services this route sends traffic to
+  //
+  // Each backendRef of kind Service (the default) in the route's rules,
+  // resolved to the Service in the reference's namespace, or the route's own
+  // namespace when it names none. A reference into another namespace takes
+  // effect only when a ReferenceGrant there allows it. References to Services
+  // that do not exist are omitted.
+  backendServices() []k8s.service
 }
 
 // Kubernetes Gateway API UDPRoute
@@ -5531,6 +5591,21 @@ private k8s.udproute @defaults("namespace name created") {
   // that wrote the status, and `conditions` reporting acceptance (for example
   // `Accepted` and `ResolvedRefs`).
   parentStatus []dict
+  // Gateways this route names in its parentRefs
+  //
+  // Each parentRef of kind Gateway (the default) resolved to the Gateway in the
+  // reference's namespace, or the route's own namespace when it names none.
+  // Whether a Gateway accepted the route is reported in parentStatus.
+  // References to Gateways that do not exist are omitted.
+  gateways() []k8s.gateway
+  // Services this route sends traffic to
+  //
+  // Each backendRef of kind Service (the default) in the route's rules,
+  // resolved to the Service in the reference's namespace, or the route's own
+  // namespace when it names none. A reference into another namespace takes
+  // effect only when a ReferenceGrant there allows it. References to Services
+  // that do not exist are omitted.
+  backendServices() []k8s.service
 }
 
 // Kubernetes Gateway API ReferenceGrant
