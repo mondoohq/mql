@@ -22,11 +22,8 @@ func (r *mqlMistral) webhooks() ([]any, error) {
 	client := conn.Client()
 
 	webhooks, err := client.ListWebhooks(context.Background())
-	if mistralai.IsAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 
 	res := make([]any, 0, len(webhooks))
@@ -69,11 +66,8 @@ func (r *mqlMistral) triggers() ([]any, error) {
 	client := conn.Client()
 
 	triggers, err := client.ListTriggers(context.Background())
-	if mistralai.IsAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 
 	res := make([]any, 0, len(triggers))

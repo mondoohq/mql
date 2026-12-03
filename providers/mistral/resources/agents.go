@@ -32,11 +32,8 @@ func (r *mqlMistral) agents() ([]any, error) {
 	client := conn.Client()
 
 	agents, err := client.ListAgents(context.Background())
-	if mistralai.IsAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 
 	res := make([]any, 0, len(agents))
