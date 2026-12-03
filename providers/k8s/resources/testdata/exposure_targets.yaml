@@ -83,6 +83,28 @@ spec:
 status:
   phase: Running
 ---
+# Pod binding a hostPort, which produces a Pod-sourced network exposure. No
+# Service selects app=node-agent.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: node-agent-1
+  namespace: prod
+  labels:
+    app: node-agent
+spec:
+  nodeName: worker-1
+  containers:
+    - name: agent
+      image: busybox
+      ports:
+        - containerPort: 9100
+          hostPort: 9100
+          protocol: TCP
+status:
+  phase: Running
+  hostIP: 10.0.0.11
+---
 # Public LoadBalancer service selecting app=web — produces a network exposure
 # whose pods() must resolve back to web-1 and web-2.
 apiVersion: v1

@@ -392,6 +392,86 @@ func (k *mqlK8sNetworkExposure) pods() ([]any, error) {
 	return []any{}, nil
 }
 
+// exposureSource returns the resource of the given cluster list whose
+// namespace and name match the exposure's source, when the exposure's
+// sourceKind is kind. Any other kind, or a source object that is no longer
+// listed, leaves the field null.
+func exposureSource[T plugin.Resource](
+	k *mqlK8sNetworkExposure,
+	kind string,
+	field *plugin.TValue[T],
+	list func(*mqlK8s) *plugin.TValue[[]any],
+	key func(T) (namespace string, name string),
+) (T, error) {
+	var none T
+	if k.SourceKind.Data == kind {
+		cluster, err := k8sCluster(k.MqlRuntime)
+		if err != nil {
+			return none, err
+		}
+		items := list(cluster)
+		if items.Error != nil {
+			return none, items.Error
+		}
+		for _, item := range items.Data {
+			r, ok := item.(T)
+			if !ok {
+				continue
+			}
+			if ns, name := key(r); ns == k.Namespace.Data && name == k.Name.Data {
+				return r, nil
+			}
+		}
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return none, nil
+}
+
+func (k *mqlK8sNetworkExposure) service() (*mqlK8sService, error) {
+	return exposureSource(k, "Service", &k.Service, (*mqlK8s).GetServices,
+		func(r *mqlK8sService) (string, string) { return r.Namespace.Data, r.Name.Data })
+}
+
+func (k *mqlK8sNetworkExposure) ingress() (*mqlK8sIngress, error) {
+	return exposureSource(k, "Ingress", &k.Ingress, (*mqlK8s).GetIngresses,
+		func(r *mqlK8sIngress) (string, string) { return r.Namespace.Data, r.Name.Data })
+}
+
+func (k *mqlK8sNetworkExposure) gateway() (*mqlK8sGateway, error) {
+	return exposureSource(k, "Gateway", &k.Gateway, (*mqlK8s).GetGateways,
+		func(r *mqlK8sGateway) (string, string) { return r.Namespace.Data, r.Name.Data })
+}
+
+func (k *mqlK8sNetworkExposure) pod() (*mqlK8sPod, error) {
+	return exposureSource(k, "Pod", &k.Pod, (*mqlK8s).GetPods,
+		func(r *mqlK8sPod) (string, string) { return r.Namespace.Data, r.Name.Data })
+}
+
+func (k *mqlK8sNetworkExposure) httpRoute() (*mqlK8sHttproute, error) {
+	return exposureSource(k, "HTTPRoute", &k.HttpRoute, (*mqlK8s).GetHttpRoutes,
+		func(r *mqlK8sHttproute) (string, string) { return r.Namespace.Data, r.Name.Data })
+}
+
+func (k *mqlK8sNetworkExposure) grpcRoute() (*mqlK8sGrpcroute, error) {
+	return exposureSource(k, "GRPCRoute", &k.GrpcRoute, (*mqlK8s).GetGrpcRoutes,
+		func(r *mqlK8sGrpcroute) (string, string) { return r.Namespace.Data, r.Name.Data })
+}
+
+func (k *mqlK8sNetworkExposure) tlsRoute() (*mqlK8sTlsroute, error) {
+	return exposureSource(k, "TLSRoute", &k.TlsRoute, (*mqlK8s).GetTlsRoutes,
+		func(r *mqlK8sTlsroute) (string, string) { return r.Namespace.Data, r.Name.Data })
+}
+
+func (k *mqlK8sNetworkExposure) tcpRoute() (*mqlK8sTcproute, error) {
+	return exposureSource(k, "TCPRoute", &k.TcpRoute, (*mqlK8s).GetTcpRoutes,
+		func(r *mqlK8sTcproute) (string, string) { return r.Namespace.Data, r.Name.Data })
+}
+
+func (k *mqlK8sNetworkExposure) udpRoute() (*mqlK8sUdproute, error) {
+	return exposureSource(k, "UDPRoute", &k.UdpRoute, (*mqlK8s).GetUdpRoutes,
+		func(r *mqlK8sUdproute) (string, string) { return r.Namespace.Data, r.Name.Data })
+}
+
 // addBackendServiceKey records a backend reference as a Service key when it
 // points at a core-group Service, defaulting the namespace to the route's.
 func addBackendServiceKey(keys map[serviceKey]struct{}, ref gatewayv1.BackendObjectReference, routeNamespace string) {
