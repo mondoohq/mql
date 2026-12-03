@@ -28,7 +28,7 @@ func (r *mqlHuggingface) jobs() ([]any, error) {
 	}
 	jobs, err := hfConn(r.MqlRuntime).Client().ListJobs(context.Background(), ns)
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 
 	res := make([]any, 0, len(jobs))
@@ -55,7 +55,7 @@ func (r *mqlHuggingface) scheduledJobs() ([]any, error) {
 	}
 	scheduled, err := hfConn(r.MqlRuntime).Client().ListScheduledJobs(context.Background(), ns)
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 
 	res := make([]any, 0, len(scheduled))
