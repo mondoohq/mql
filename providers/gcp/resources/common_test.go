@@ -290,3 +290,73 @@ func TestSameLocationScopedName(t *testing.T) {
 	// Synthetic: empty names never match.
 	assert.False(t, sameLocationScopedName("", ""))
 }
+
+func TestJoinPem(t *testing.T) {
+	leaf := "-----BEGIN CERTIFICATE-----\nAAA\n-----END CERTIFICATE-----"
+	chain := "-----BEGIN CERTIFICATE-----\nBBB\n-----END CERTIFICATE-----\n"
+	// Synthetic: a leaf without a trailing newline followed by a chain entry;
+	// the blocks must stay separated by a line break.
+	assert.Equal(t, leaf+"\n"+chain, joinPem(leaf, "", "  \n", chain))
+	// Synthetic: nothing to parse (a managed certificate not yet provisioned).
+	assert.Equal(t, "", joinPem())
+	assert.Equal(t, "", joinPem("", "\n"))
+}
+
+func TestLocationScopedRefName(t *testing.T) {
+	// Measured: target HTTPS proxy references, 2026-12-03 (gcloud compute
+	// target-https-proxies describe).
+	assert.Equal(t, "projects/p/locations/global/certificateMaps/mqlv-map",
+		locationScopedRefName("https://certificatemanager.googleapis.com/v1/projects/p/locations/global/certificateMaps/mqlv-map"))
+	assert.Equal(t, "projects/p/locations/global/serverTlsPolicies/mqlv-stp",
+		locationScopedRefName("//networksecurity.googleapis.com/projects/p/locations/global/serverTlsPolicies/mqlv-stp"))
+	// Synthetic: a bare resource name passes through, anything else is empty.
+	assert.Equal(t, "projects/p/locations/l/x/y", locationScopedRefName("projects/p/locations/l/x/y"))
+	assert.Equal(t, "", locationScopedRefName(""))
+	assert.Equal(t, "", locationScopedRefName("mqlv-map"))
+}
+
+func TestResolveLocationScopedRef(t *testing.T) {
+	items := []any{
+		"projects/p1/locations/global/serverTlsPolicies/a",
+		"projects/p1/locations/global/serverTlsPolicies/b",
+	}
+	var listed []string
+	list := func(projectId string) ([]any, error) {
+		listed = append(listed, projectId)
+		return items, nil
+	}
+	nameOf := func(item any) string { return item.(string) }
+
+	// Measured shape: the URL form a target HTTPS proxy reports.
+	got, err := resolveLocationScopedRef("//networksecurity.googleapis.com/projects/p1/locations/global/serverTlsPolicies/b", "serverTlsPolicies", "p1", list, nameOf)
+	require.NoError(t, err)
+	assert.Equal(t, items[1], got)
+	assert.Equal(t, []string{"p1"}, listed)
+
+	// Synthetic: a reference by project number lists the default project and
+	// still matches the item named by project ID.
+	listed = nil
+	got, err = resolveLocationScopedRef("projects/123/locations/global/serverTlsPolicies/a", "serverTlsPolicies", "p1", list, nameOf)
+	require.NoError(t, err)
+	assert.Equal(t, items[0], got)
+	assert.Equal(t, []string{"p1"}, listed)
+
+	// Synthetic: a name the list does not hold, a different kind, and an empty
+	// reference resolve to nil; the last two list nothing.
+	listed = nil
+	got, err = resolveLocationScopedRef("projects/p1/locations/global/serverTlsPolicies/c", "serverTlsPolicies", "p1", list, nameOf)
+	require.NoError(t, err)
+	assert.Nil(t, got)
+	got, err = resolveLocationScopedRef("projects/p1/locations/global/clientTlsPolicies/a", "serverTlsPolicies", "p1", list, nameOf)
+	require.NoError(t, err)
+	assert.Nil(t, got)
+	got, err = resolveLocationScopedRef("", "serverTlsPolicies", "p1", list, nameOf)
+	require.NoError(t, err)
+	assert.Nil(t, got)
+	assert.Equal(t, []string{"p1"}, listed)
+
+	// Synthetic: a list error is returned, not folded into nil.
+	_, err = resolveLocationScopedRef("projects/p1/locations/global/serverTlsPolicies/a", "serverTlsPolicies", "p1",
+		func(string) ([]any, error) { return nil, assert.AnError }, nameOf)
+	assert.ErrorIs(t, err, assert.AnError)
+}

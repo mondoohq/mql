@@ -369,6 +369,62 @@ func (g *mqlGcpProjectComputeServiceTargetSslProxy) sslCertificates() ([]any, er
 	return resolveSslCertificatesByUrl(g.SslCertificateUrls, g.MqlRuntime)
 }
 
+func (g *mqlGcpProjectComputeServiceTargetHttpsProxy) tlsCertificateMap() (*mqlGcpProjectCertificateManagerServiceCertificateMap, error) {
+	if g.CertificateMap.Error != nil {
+		return nil, g.CertificateMap.Error
+	}
+	m, err := certificateMapByRef(g.MqlRuntime, g.CertificateMap.Data, g.ProjectId.Data)
+	if err != nil {
+		return nil, err
+	}
+	if m == nil {
+		g.TlsCertificateMap.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return m, nil
+}
+
+func (g *mqlGcpProjectComputeServiceTargetHttpsProxy) inboundTlsPolicy() (*mqlGcpProjectNetworkSecurityServiceServerTlsPolicy, error) {
+	if g.ServerTlsPolicy.Error != nil {
+		return nil, g.ServerTlsPolicy.Error
+	}
+	p, err := serverTlsPolicyByRef(g.MqlRuntime, g.ServerTlsPolicy.Data, g.ProjectId.Data)
+	if err != nil {
+		return nil, err
+	}
+	if p == nil {
+		g.InboundTlsPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return p, nil
+}
+
+func (g *mqlGcpProjectComputeServiceTargetHttpsProxy) inboundAuthorizationPolicy() (*mqlGcpProjectNetworkSecurityServiceAuthorizationPolicy, error) {
+	if g.AuthorizationPolicy.Error != nil {
+		return nil, g.AuthorizationPolicy.Error
+	}
+	p, err := authorizationPolicyByRef(g.MqlRuntime, g.AuthorizationPolicy.Data, g.ProjectId.Data)
+	if err != nil {
+		return nil, err
+	}
+	if p == nil {
+		g.InboundAuthorizationPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return p, nil
+}
+
+func (g *mqlGcpProjectComputeServiceTargetSslProxy) tlsCertificateMap() (*mqlGcpProjectCertificateManagerServiceCertificateMap, error) {
+	if g.CertificateMap.Error != nil {
+		return nil, g.CertificateMap.Error
+	}
+	m, err := certificateMapByRef(g.MqlRuntime, g.CertificateMap.Data, projectFromResourceName(g.SelfLink.Data))
+	if err != nil {
+		return nil, err
+	}
+	if m == nil {
+		g.TlsCertificateMap.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return m, nil
+}
+
 // resolveSslCertificatesByUrl resolves a proxy's SSL certificate self-link URLs
 // to typed sslCertificate resources by matching them against the project's
 // certificates, which are listed once.

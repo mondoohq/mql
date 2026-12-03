@@ -267,12 +267,78 @@ func initGcpProjectKmsServiceKeyringCryptokey(runtime *plugin.Runtime, args map[
 	args["nextRotation"] = llx.TimeDataPtr(timestampAsTimePtr(k.NextRotationTime))
 	args["rotationPeriod"] = llx.TimeDataPtr(mqlRotationPeriod)
 	args["versionTemplate"] = llx.DictData(versionTemplate)
+	protectionLevel, algorithm := versionTemplateFields(k.VersionTemplate)
+	args["protectionLevel"] = llx.StringData(protectionLevel)
+	args["algorithm"] = llx.StringData(algorithm)
 	args["labels"] = llx.MapData(convert.MapToInterfaceMap(k.Labels), types.String)
 	args["importOnly"] = llx.BoolData(k.ImportOnly)
 	args["destroyScheduledDuration"] = llx.TimeDataPtr(mqlDestroyScheduledDuration)
 	args["cryptoKeyBackend"] = llx.StringData(k.CryptoKeyBackend)
 
 	return args, nil, nil
+}
+
+// versionTemplateFields reads the protection level and algorithm that new
+// versions of a key get. Both are empty when the key has no version template.
+func versionTemplateFields(t *kmspb.CryptoKeyVersionTemplate) (protectionLevel, algorithm string) {
+	if t == nil {
+		return "", ""
+	}
+	return t.ProtectionLevel.String(), t.Algorithm.String()
+}
+
+// importJobKeyring splits an import job name,
+// projects/{project}/locations/{location}/keyRings/{keyring}/importJobs/{job},
+// into the parts that identify its key ring. ok is false for any other shape.
+func importJobKeyring(name string) (project, location, keyring string, ok bool) {
+	parts := strings.Split(name, "/")
+	if len(parts) != 8 || parts[0] != "projects" || parts[2] != "locations" || parts[4] != "keyRings" || parts[6] != "importJobs" {
+		return "", "", "", false
+	}
+	for _, i := range []int{1, 3, 5, 7} {
+		if parts[i] == "" {
+			return "", "", "", false
+		}
+	}
+	return parts[1], parts[3], parts[5], true
+}
+
+func (g *mqlGcpProjectKmsServiceKeyringCryptokeyVersion) lastImportJob() (*mqlGcpProjectKmsServiceKeyringImportJob, error) {
+	if g.ImportJob.Error != nil {
+		return nil, g.ImportJob.Error
+	}
+	name := g.ImportJob.Data
+	project, location, keyring, ok := importJobKeyring(name)
+	if !ok {
+		g.LastImportJob.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	// Key rings are listed by project ID. An import job lives in the key ring
+	// of the key it imports into, so the version's own name carries the ID.
+	if isProjectNumber(project) {
+		if p := projectFromResourceName(g.ResourcePath.Data); p != "" {
+			project = p
+		}
+	}
+	obj, err := NewResource(g.MqlRuntime, "gcp.project.kmsService.keyring", map[string]*llx.RawData{
+		"projectId": llx.StringData(project),
+		"location":  llx.StringData(location),
+		"name":      llx.StringData(keyring),
+	})
+	if err != nil {
+		return nil, err
+	}
+	jobs := obj.(*mqlGcpProjectKmsServiceKeyring).GetImportJobs()
+	if jobs.Error != nil {
+		return nil, jobs.Error
+	}
+	for _, j := range jobs.Data {
+		if job, ok := j.(*mqlGcpProjectKmsServiceKeyringImportJob); ok && job.ResourcePath.Data == name {
+			return job, nil
+		}
+	}
+	g.LastImportJob.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
 
 func (g *mqlGcpProjectKmsServiceKeyringCryptokey) id() (string, error) {
@@ -556,7 +622,10 @@ func (g *mqlGcpProjectKmsServiceKeyring) cryptokeys() ([]any, error) {
 		if k.Primary != nil {
 			primaryState = k.Primary.State.String()
 		}
+		protectionLevel, algorithm := versionTemplateFields(k.VersionTemplate)
 		mqlKey, err := CreateResource(g.MqlRuntime, "gcp.project.kmsService.keyring.cryptokey", map[string]*llx.RawData{
+			"protectionLevel":               llx.StringData(protectionLevel),
+			"algorithm":                     llx.StringData(algorithm),
 			"resourcePath":                  llx.StringData(k.Name),
 			"name":                          llx.StringData(parseResourceName(k.Name)),
 			"primary":                       llx.ResourceData(mqlPrimary, "gcp.project.kmsService.keyring.cryptokey.version"),

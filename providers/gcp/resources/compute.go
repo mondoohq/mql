@@ -50,6 +50,8 @@ type mqlGcpProjectComputeServiceNetworkPeeringInternal struct {
 
 type mqlGcpProjectComputeServiceSslCertificateInternal struct {
 	cacheRegionUrl string
+	// cachePem is the certificate and its chain in PEM, as the API returns it.
+	cachePem string
 }
 
 type mqlGcpProjectComputeServiceSslPolicyInternal struct {
@@ -3167,6 +3169,7 @@ func (g *mqlGcpProjectComputeService) backendServices() ([]any, error) {
 					securitySettingsClientTlsPolicy = b.SecuritySettings.ClientTlsPolicy
 					securitySettingsSubjectAltNames = b.SecuritySettings.SubjectAltNames
 				}
+				tls := flattenBackendServiceTlsSettings(b.TlsSettings)
 
 				var maxStreamDuration *time.Time
 				if b.MaxStreamDuration != nil {
@@ -3203,6 +3206,10 @@ func (g *mqlGcpProjectComputeService) backendServices() ([]any, error) {
 					"securitySettings":                llx.DictData(mqlSecuritySettings),
 					"securitySettingsClientTlsPolicy": llx.StringData(securitySettingsClientTlsPolicy),
 					"securitySettingsSubjectAltNames": llx.ArrayData(convert.SliceAnyToInterface(securitySettingsSubjectAltNames), types.String),
+					"tlsSni":                          llx.StringData(tls.sni),
+					"tlsSubjectAltNames":              llx.ArrayData(tls.subjectAltNames, types.String),
+					"tlsAuthenticationConfig":         llx.StringData(tls.authenticationConfig),
+					"tlsIdentity":                     llx.StringData(tls.identity),
 					"serviceBindingUrls":              llx.ArrayData(convert.SliceAnyToInterface(b.ServiceBindings), types.String),
 					"sessionAffinity":                 llx.StringData(b.SessionAffinity),
 					"timeoutSec":                      llx.IntData(b.TimeoutSec),
@@ -3236,6 +3243,53 @@ func (g *mqlGcpProjectComputeServiceBackendService) id() (string, error) {
 	}
 	id := g.Id.Data
 	return "gcp.project.computeService.backendService/" + id, nil
+}
+
+// backendServiceTlsSettings holds a backend service's authenticated TLS
+// settings for the connection from the load balancer to its backends.
+type backendServiceTlsSettings struct {
+	sni                  string
+	subjectAltNames      []any
+	authenticationConfig string
+	identity             string
+}
+
+// flattenBackendServiceTlsSettings reads the TLS settings of a backend
+// service. Each subject alternative name is either a DNS name or a URI, and
+// is reported as whichever one is set. Absent settings yield empty values.
+func flattenBackendServiceTlsSettings(t *compute.BackendServiceTlsSettings) backendServiceTlsSettings {
+	res := backendServiceTlsSettings{subjectAltNames: []any{}}
+	if t == nil {
+		return res
+	}
+	res.sni = t.Sni
+	res.authenticationConfig = t.AuthenticationConfig
+	res.identity = t.Identity
+	for _, san := range t.SubjectAltNames {
+		if san == nil {
+			continue
+		}
+		if san.DnsName != "" {
+			res.subjectAltNames = append(res.subjectAltNames, san.DnsName)
+		} else if san.UniformResourceIdentifier != "" {
+			res.subjectAltNames = append(res.subjectAltNames, san.UniformResourceIdentifier)
+		}
+	}
+	return res
+}
+
+func (g *mqlGcpProjectComputeServiceBackendService) clientTlsPolicy() (*mqlGcpProjectNetworkSecurityServiceClientTlsPolicy, error) {
+	if g.SecuritySettingsClientTlsPolicy.Error != nil {
+		return nil, g.SecuritySettingsClientTlsPolicy.Error
+	}
+	p, err := clientTlsPolicyByRef(g.MqlRuntime, g.SecuritySettingsClientTlsPolicy.Data, projectFromResourceName(g.SelfLink.Data))
+	if err != nil {
+		return nil, err
+	}
+	if p == nil {
+		g.ClientTlsPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return p, nil
 }
 
 func (g *mqlGcpProjectComputeServiceBackendServiceBackend) id() (string, error) {
@@ -3967,6 +4021,10 @@ func (g *mqlGcpProjectComputeServiceSslCertificate) expired() (bool, error) {
 	return t.Before(time.Now()), nil
 }
 
+func (g *mqlGcpProjectComputeServiceSslCertificate) certificates() ([]any, error) {
+	return certificatesFromPem(g.MqlRuntime, g.cachePem)
+}
+
 func (g *mqlGcpProjectComputeService) sslCertificates() ([]any, error) {
 	enabled, err := g.serviceEnabled()
 	if err != nil {
@@ -4026,6 +4084,7 @@ func (g *mqlGcpProjectComputeService) sslCertificates() ([]any, error) {
 				}
 				mqlRef := mqlCert.(*mqlGcpProjectComputeServiceSslCertificate)
 				mqlRef.cacheRegionUrl = cert.Region
+				mqlRef.cachePem = cert.Certificate
 				res = append(res, mqlCert)
 			}
 		}
