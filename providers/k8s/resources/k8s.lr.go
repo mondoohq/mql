@@ -37,6 +37,9 @@ const (
 	ResourceK8sInitContainer                             string = "k8s.initContainer"
 	ResourceK8sEphemeralContainer                        string = "k8s.ephemeralContainer"
 	ResourceK8sSecret                                    string = "k8s.secret"
+	ResourceK8sExternalSecret                            string = "k8s.externalSecret"
+	ResourceK8sSecretStore                               string = "k8s.secretStore"
+	ResourceK8sSecretProviderClass                       string = "k8s.secretProviderClass"
 	ResourceK8sConfigmap                                 string = "k8s.configmap"
 	ResourceK8sService                                   string = "k8s.service"
 	ResourceK8sIngressresourceref                        string = "k8s.ingressresourceref"
@@ -202,6 +205,18 @@ func init() {
 		"k8s.secret": {
 			Init:   initK8sSecret,
 			Create: createK8sSecret,
+		},
+		"k8s.externalSecret": {
+			Init:   initK8sExternalSecret,
+			Create: createK8sExternalSecret,
+		},
+		"k8s.secretStore": {
+			Init:   initK8sSecretStore,
+			Create: createK8sSecretStore,
+		},
+		"k8s.secretProviderClass": {
+			Init:   initK8sSecretProviderClass,
+			Create: createK8sSecretProviderClass,
 		},
 		"k8s.configmap": {
 			Init:   initK8sConfigmap,
@@ -616,6 +631,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.secrets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetSecrets()).ToDataRes(types.Array(types.Resource("k8s.secret")))
+	},
+	"k8s.externalSecrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8s).GetExternalSecrets()).ToDataRes(types.Array(types.Resource("k8s.externalSecret")))
+	},
+	"k8s.secretStores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8s).GetSecretStores()).ToDataRes(types.Array(types.Resource("k8s.secretStore")))
+	},
+	"k8s.secretProviderClasses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8s).GetSecretProviderClasses()).ToDataRes(types.Array(types.Resource("k8s.secretProviderClass")))
 	},
 	"k8s.configmaps": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetConfigmaps()).ToDataRes(types.Array(types.Resource("k8s.configmap")))
@@ -3488,8 +3512,200 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.secret.certificateExpiry": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sSecret).GetCertificateExpiry()).ToDataRes(types.Time)
 	},
+	"k8s.secret.externalSecrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecret).GetExternalSecrets()).ToDataRes(types.Array(types.Resource("k8s.externalSecret")))
+	},
+	"k8s.secret.secretProviderClasses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecret).GetSecretProviderClasses()).ToDataRes(types.Array(types.Resource("k8s.secretProviderClass")))
+	},
 	"k8s.secret.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sSecret).GetContext()).ToDataRes(types.Resource("k8s.context"))
+	},
+	"k8s.externalSecret.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetId()).ToDataRes(types.String)
+	},
+	"k8s.externalSecret.uid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetUid()).ToDataRes(types.String)
+	},
+	"k8s.externalSecret.resourceVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetResourceVersion()).ToDataRes(types.String)
+	},
+	"k8s.externalSecret.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.externalSecret.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.externalSecret.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
+	},
+	"k8s.externalSecret.managedFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
+	},
+	"k8s.externalSecret.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetName()).ToDataRes(types.String)
+	},
+	"k8s.externalSecret.namespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetNamespace()).ToDataRes(types.String)
+	},
+	"k8s.externalSecret.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetKind()).ToDataRes(types.String)
+	},
+	"k8s.externalSecret.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetCreated()).ToDataRes(types.Time)
+	},
+	"k8s.externalSecret.refreshInterval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetRefreshInterval()).ToDataRes(types.String)
+	},
+	"k8s.externalSecret.store": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetStore()).ToDataRes(types.Resource("k8s.secretStore"))
+	},
+	"k8s.externalSecret.secret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetSecret()).ToDataRes(types.Resource("k8s.secret"))
+	},
+	"k8s.externalSecret.creationPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetCreationPolicy()).ToDataRes(types.String)
+	},
+	"k8s.externalSecret.remoteKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetRemoteKeys()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.externalSecret.remoteKeyPatterns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetRemoteKeyPatterns()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.externalSecret.remotePaths": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetRemotePaths()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.externalSecret.ready": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetReady()).ToDataRes(types.Bool)
+	},
+	"k8s.externalSecret.readyReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetReadyReason()).ToDataRes(types.String)
+	},
+	"k8s.externalSecret.refreshTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sExternalSecret).GetRefreshTime()).ToDataRes(types.Time)
+	},
+	"k8s.secretStore.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetId()).ToDataRes(types.String)
+	},
+	"k8s.secretStore.uid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetUid()).ToDataRes(types.String)
+	},
+	"k8s.secretStore.resourceVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetResourceVersion()).ToDataRes(types.String)
+	},
+	"k8s.secretStore.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.secretStore.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.secretStore.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
+	},
+	"k8s.secretStore.managedFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
+	},
+	"k8s.secretStore.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetName()).ToDataRes(types.String)
+	},
+	"k8s.secretStore.namespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetNamespace()).ToDataRes(types.String)
+	},
+	"k8s.secretStore.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetKind()).ToDataRes(types.String)
+	},
+	"k8s.secretStore.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetCreated()).ToDataRes(types.Time)
+	},
+	"k8s.secretStore.clusterScoped": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetClusterScoped()).ToDataRes(types.Bool)
+	},
+	"k8s.secretStore.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetProvider()).ToDataRes(types.String)
+	},
+	"k8s.secretStore.awsService": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetAwsService()).ToDataRes(types.String)
+	},
+	"k8s.secretStore.awsRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetAwsRegion()).ToDataRes(types.String)
+	},
+	"k8s.secretStore.gcpProjectID": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetGcpProjectID()).ToDataRes(types.String)
+	},
+	"k8s.secretStore.azureVaultUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetAzureVaultUrl()).ToDataRes(types.String)
+	},
+	"k8s.secretStore.vaultServer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetVaultServer()).ToDataRes(types.String)
+	},
+	"k8s.secretStore.vaultPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetVaultPath()).ToDataRes(types.String)
+	},
+	"k8s.secretStore.ready": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetReady()).ToDataRes(types.Bool)
+	},
+	"k8s.secretStore.readyReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetReadyReason()).ToDataRes(types.String)
+	},
+	"k8s.secretStore.externalSecrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretStore).GetExternalSecrets()).ToDataRes(types.Array(types.Resource("k8s.externalSecret")))
+	},
+	"k8s.secretProviderClass.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetId()).ToDataRes(types.String)
+	},
+	"k8s.secretProviderClass.uid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetUid()).ToDataRes(types.String)
+	},
+	"k8s.secretProviderClass.resourceVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetResourceVersion()).ToDataRes(types.String)
+	},
+	"k8s.secretProviderClass.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.secretProviderClass.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.secretProviderClass.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
+	},
+	"k8s.secretProviderClass.managedFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
+	},
+	"k8s.secretProviderClass.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetName()).ToDataRes(types.String)
+	},
+	"k8s.secretProviderClass.namespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetNamespace()).ToDataRes(types.String)
+	},
+	"k8s.secretProviderClass.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetKind()).ToDataRes(types.String)
+	},
+	"k8s.secretProviderClass.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetCreated()).ToDataRes(types.Time)
+	},
+	"k8s.secretProviderClass.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetProvider()).ToDataRes(types.String)
+	},
+	"k8s.secretProviderClass.parameterKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetParameterKeys()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.secretProviderClass.remoteObjects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetRemoteObjects()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.secretProviderClass.awsRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetAwsRegion()).ToDataRes(types.String)
+	},
+	"k8s.secretProviderClass.azureKeyVaultName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetAzureKeyVaultName()).ToDataRes(types.String)
+	},
+	"k8s.secretProviderClass.vaultAddress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetVaultAddress()).ToDataRes(types.String)
+	},
+	"k8s.secretProviderClass.secrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetSecrets()).ToDataRes(types.Array(types.Resource("k8s.secret")))
+	},
+	"k8s.secretProviderClass.pods": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecretProviderClass).GetPods()).ToDataRes(types.Array(types.Resource("k8s.pod")))
 	},
 	"k8s.configmap.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sConfigmap).GetId()).ToDataRes(types.String)
@@ -7555,6 +7771,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8s).Secrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.externalSecrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8s).ExternalSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8s).SecretStores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClasses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8s).SecretProviderClasses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.configmaps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8s).Configmaps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -11463,8 +11691,276 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sSecret).CertificateExpiry, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"k8s.secret.externalSecrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecret).ExternalSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.secret.secretProviderClasses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecret).SecretProviderClasses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.secret.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sSecret).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.externalSecret.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.uid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).Uid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.resourceVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).ResourceVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.ownerReferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).ManagedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.namespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).Namespace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.refreshInterval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).RefreshInterval, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.store": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).Store, ok = plugin.RawToTValue[*mqlK8sSecretStore](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.secret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).Secret, ok = plugin.RawToTValue[*mqlK8sSecret](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.creationPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).CreationPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.remoteKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).RemoteKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.remoteKeyPatterns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).RemoteKeyPatterns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.remotePaths": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).RemotePaths, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.ready": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).Ready, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.readyReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).ReadyReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.externalSecret.refreshTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sExternalSecret).RefreshTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.secretStore.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.uid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).Uid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.resourceVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).ResourceVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.ownerReferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).ManagedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.namespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).Namespace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.clusterScoped": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).ClusterScoped, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.awsService": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).AwsService, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.awsRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).AwsRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.gcpProjectID": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).GcpProjectID, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.azureVaultUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).AzureVaultUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.vaultServer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).VaultServer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.vaultPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).VaultPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.ready": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).Ready, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.readyReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).ReadyReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretStore.externalSecrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretStore).ExternalSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.secretProviderClass.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.uid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).Uid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.resourceVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).ResourceVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.ownerReferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).ManagedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.namespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).Namespace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.parameterKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).ParameterKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.remoteObjects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).RemoteObjects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.awsRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).AwsRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.azureKeyVaultName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).AzureKeyVaultName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.vaultAddress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).VaultAddress, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.secrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).Secrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.secretProviderClass.pods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecretProviderClass).Pods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.configmap.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -17141,6 +17637,9 @@ type mqlK8s struct {
 	Jobs                              plugin.TValue[[]any]
 	Cronjobs                          plugin.TValue[[]any]
 	Secrets                           plugin.TValue[[]any]
+	ExternalSecrets                   plugin.TValue[[]any]
+	SecretStores                      plugin.TValue[[]any]
+	SecretProviderClasses             plugin.TValue[[]any]
 	Configmaps                        plugin.TValue[[]any]
 	Services                          plugin.TValue[[]any]
 	Ingresses                         plugin.TValue[[]any]
@@ -17425,6 +17924,54 @@ func (c *mqlK8s) GetSecrets() *plugin.TValue[[]any] {
 		}
 
 		return c.secrets()
+	})
+}
+
+func (c *mqlK8s) GetExternalSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExternalSecrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s", c.__id, "externalSecrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.externalSecrets()
+	})
+}
+
+func (c *mqlK8s) GetSecretStores() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecretStores, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s", c.__id, "secretStores")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secretStores()
+	})
+}
+
+func (c *mqlK8s) GetSecretProviderClasses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecretProviderClasses, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s", c.__id, "secretProviderClasses")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secretProviderClasses()
 	})
 }
 
@@ -26221,6 +26768,8 @@ type mqlK8sSecret struct {
 	IsUnused              plugin.TValue[bool]
 	HasExpiredCertificate plugin.TValue[bool]
 	CertificateExpiry     plugin.TValue[*time.Time]
+	ExternalSecrets       plugin.TValue[[]any]
+	SecretProviderClasses plugin.TValue[[]any]
 	Context               plugin.TValue[*mqlK8sContext]
 }
 
@@ -26429,6 +26978,38 @@ func (c *mqlK8sSecret) GetCertificateExpiry() *plugin.TValue[*time.Time] {
 	})
 }
 
+func (c *mqlK8sSecret) GetExternalSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExternalSecrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.secret", c.__id, "externalSecrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.externalSecrets()
+	})
+}
+
+func (c *mqlK8sSecret) GetSecretProviderClasses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecretProviderClasses, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.secret", c.__id, "secretProviderClasses")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secretProviderClasses()
+	})
+}
+
 func (c *mqlK8sSecret) GetContext() *plugin.TValue[*mqlK8sContext] {
 	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
 		if c.MqlRuntime.HasRecording {
@@ -26442,6 +27023,592 @@ func (c *mqlK8sSecret) GetContext() *plugin.TValue[*mqlK8sContext] {
 		}
 
 		return c.context()
+	})
+}
+
+// mqlK8sExternalSecret for the k8s.externalSecret resource
+type mqlK8sExternalSecret struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlK8sExternalSecretInternal
+	Id                plugin.TValue[string]
+	Uid               plugin.TValue[string]
+	ResourceVersion   plugin.TValue[string]
+	Labels            plugin.TValue[map[string]any]
+	Annotations       plugin.TValue[map[string]any]
+	OwnerReferences   plugin.TValue[[]any]
+	ManagedFields     plugin.TValue[[]any]
+	Name              plugin.TValue[string]
+	Namespace         plugin.TValue[string]
+	Kind              plugin.TValue[string]
+	Created           plugin.TValue[*time.Time]
+	RefreshInterval   plugin.TValue[string]
+	Store             plugin.TValue[*mqlK8sSecretStore]
+	Secret            plugin.TValue[*mqlK8sSecret]
+	CreationPolicy    plugin.TValue[string]
+	RemoteKeys        plugin.TValue[[]any]
+	RemoteKeyPatterns plugin.TValue[[]any]
+	RemotePaths       plugin.TValue[[]any]
+	Ready             plugin.TValue[bool]
+	ReadyReason       plugin.TValue[string]
+	RefreshTime       plugin.TValue[*time.Time]
+}
+
+// createK8sExternalSecret creates a new instance of this resource
+func createK8sExternalSecret(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sExternalSecret{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.externalSecret", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sExternalSecret) MqlName() string {
+	return "k8s.externalSecret"
+}
+
+func (c *mqlK8sExternalSecret) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sExternalSecret) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlK8sExternalSecret) GetUid() *plugin.TValue[string] {
+	return &c.Uid
+}
+
+func (c *mqlK8sExternalSecret) GetResourceVersion() *plugin.TValue[string] {
+	return &c.ResourceVersion
+}
+
+func (c *mqlK8sExternalSecret) GetLabels() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Labels, func() (map[string]any, error) {
+		return c.labels()
+	})
+}
+
+func (c *mqlK8sExternalSecret) GetAnnotations() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Annotations, func() (map[string]any, error) {
+		return c.annotations()
+	})
+}
+
+func (c *mqlK8sExternalSecret) GetOwnerReferences() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OwnerReferences, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.externalSecret", c.__id, "ownerReferences")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ownerReferences()
+	})
+}
+
+func (c *mqlK8sExternalSecret) GetManagedFields() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedFields, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.externalSecret", c.__id, "managedFields")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedFields()
+	})
+}
+
+func (c *mqlK8sExternalSecret) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sExternalSecret) GetNamespace() *plugin.TValue[string] {
+	return &c.Namespace
+}
+
+func (c *mqlK8sExternalSecret) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlK8sExternalSecret) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlK8sExternalSecret) GetRefreshInterval() *plugin.TValue[string] {
+	return &c.RefreshInterval
+}
+
+func (c *mqlK8sExternalSecret) GetStore() *plugin.TValue[*mqlK8sSecretStore] {
+	return plugin.GetOrCompute[*mqlK8sSecretStore](&c.Store, func() (*mqlK8sSecretStore, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.externalSecret", c.__id, "store")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sSecretStore), nil
+			}
+		}
+
+		return c.store()
+	})
+}
+
+func (c *mqlK8sExternalSecret) GetSecret() *plugin.TValue[*mqlK8sSecret] {
+	return plugin.GetOrCompute[*mqlK8sSecret](&c.Secret, func() (*mqlK8sSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.externalSecret", c.__id, "secret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sSecret), nil
+			}
+		}
+
+		return c.secret()
+	})
+}
+
+func (c *mqlK8sExternalSecret) GetCreationPolicy() *plugin.TValue[string] {
+	return &c.CreationPolicy
+}
+
+func (c *mqlK8sExternalSecret) GetRemoteKeys() *plugin.TValue[[]any] {
+	return &c.RemoteKeys
+}
+
+func (c *mqlK8sExternalSecret) GetRemoteKeyPatterns() *plugin.TValue[[]any] {
+	return &c.RemoteKeyPatterns
+}
+
+func (c *mqlK8sExternalSecret) GetRemotePaths() *plugin.TValue[[]any] {
+	return &c.RemotePaths
+}
+
+func (c *mqlK8sExternalSecret) GetReady() *plugin.TValue[bool] {
+	return &c.Ready
+}
+
+func (c *mqlK8sExternalSecret) GetReadyReason() *plugin.TValue[string] {
+	return &c.ReadyReason
+}
+
+func (c *mqlK8sExternalSecret) GetRefreshTime() *plugin.TValue[*time.Time] {
+	return &c.RefreshTime
+}
+
+// mqlK8sSecretStore for the k8s.secretStore resource
+type mqlK8sSecretStore struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlK8sSecretStoreInternal
+	Id              plugin.TValue[string]
+	Uid             plugin.TValue[string]
+	ResourceVersion plugin.TValue[string]
+	Labels          plugin.TValue[map[string]any]
+	Annotations     plugin.TValue[map[string]any]
+	OwnerReferences plugin.TValue[[]any]
+	ManagedFields   plugin.TValue[[]any]
+	Name            plugin.TValue[string]
+	Namespace       plugin.TValue[string]
+	Kind            plugin.TValue[string]
+	Created         plugin.TValue[*time.Time]
+	ClusterScoped   plugin.TValue[bool]
+	Provider        plugin.TValue[string]
+	AwsService      plugin.TValue[string]
+	AwsRegion       plugin.TValue[string]
+	GcpProjectID    plugin.TValue[string]
+	AzureVaultUrl   plugin.TValue[string]
+	VaultServer     plugin.TValue[string]
+	VaultPath       plugin.TValue[string]
+	Ready           plugin.TValue[bool]
+	ReadyReason     plugin.TValue[string]
+	ExternalSecrets plugin.TValue[[]any]
+}
+
+// createK8sSecretStore creates a new instance of this resource
+func createK8sSecretStore(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sSecretStore{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.secretStore", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sSecretStore) MqlName() string {
+	return "k8s.secretStore"
+}
+
+func (c *mqlK8sSecretStore) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sSecretStore) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlK8sSecretStore) GetUid() *plugin.TValue[string] {
+	return &c.Uid
+}
+
+func (c *mqlK8sSecretStore) GetResourceVersion() *plugin.TValue[string] {
+	return &c.ResourceVersion
+}
+
+func (c *mqlK8sSecretStore) GetLabels() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Labels, func() (map[string]any, error) {
+		return c.labels()
+	})
+}
+
+func (c *mqlK8sSecretStore) GetAnnotations() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Annotations, func() (map[string]any, error) {
+		return c.annotations()
+	})
+}
+
+func (c *mqlK8sSecretStore) GetOwnerReferences() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OwnerReferences, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.secretStore", c.__id, "ownerReferences")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ownerReferences()
+	})
+}
+
+func (c *mqlK8sSecretStore) GetManagedFields() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedFields, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.secretStore", c.__id, "managedFields")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedFields()
+	})
+}
+
+func (c *mqlK8sSecretStore) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sSecretStore) GetNamespace() *plugin.TValue[string] {
+	return &c.Namespace
+}
+
+func (c *mqlK8sSecretStore) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlK8sSecretStore) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlK8sSecretStore) GetClusterScoped() *plugin.TValue[bool] {
+	return &c.ClusterScoped
+}
+
+func (c *mqlK8sSecretStore) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlK8sSecretStore) GetAwsService() *plugin.TValue[string] {
+	return &c.AwsService
+}
+
+func (c *mqlK8sSecretStore) GetAwsRegion() *plugin.TValue[string] {
+	return &c.AwsRegion
+}
+
+func (c *mqlK8sSecretStore) GetGcpProjectID() *plugin.TValue[string] {
+	return &c.GcpProjectID
+}
+
+func (c *mqlK8sSecretStore) GetAzureVaultUrl() *plugin.TValue[string] {
+	return &c.AzureVaultUrl
+}
+
+func (c *mqlK8sSecretStore) GetVaultServer() *plugin.TValue[string] {
+	return &c.VaultServer
+}
+
+func (c *mqlK8sSecretStore) GetVaultPath() *plugin.TValue[string] {
+	return &c.VaultPath
+}
+
+func (c *mqlK8sSecretStore) GetReady() *plugin.TValue[bool] {
+	return &c.Ready
+}
+
+func (c *mqlK8sSecretStore) GetReadyReason() *plugin.TValue[string] {
+	return &c.ReadyReason
+}
+
+func (c *mqlK8sSecretStore) GetExternalSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExternalSecrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.secretStore", c.__id, "externalSecrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.externalSecrets()
+	})
+}
+
+// mqlK8sSecretProviderClass for the k8s.secretProviderClass resource
+type mqlK8sSecretProviderClass struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlK8sSecretProviderClassInternal
+	Id                plugin.TValue[string]
+	Uid               plugin.TValue[string]
+	ResourceVersion   plugin.TValue[string]
+	Labels            plugin.TValue[map[string]any]
+	Annotations       plugin.TValue[map[string]any]
+	OwnerReferences   plugin.TValue[[]any]
+	ManagedFields     plugin.TValue[[]any]
+	Name              plugin.TValue[string]
+	Namespace         plugin.TValue[string]
+	Kind              plugin.TValue[string]
+	Created           plugin.TValue[*time.Time]
+	Provider          plugin.TValue[string]
+	ParameterKeys     plugin.TValue[[]any]
+	RemoteObjects     plugin.TValue[[]any]
+	AwsRegion         plugin.TValue[string]
+	AzureKeyVaultName plugin.TValue[string]
+	VaultAddress      plugin.TValue[string]
+	Secrets           plugin.TValue[[]any]
+	Pods              plugin.TValue[[]any]
+}
+
+// createK8sSecretProviderClass creates a new instance of this resource
+func createK8sSecretProviderClass(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sSecretProviderClass{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.secretProviderClass", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sSecretProviderClass) MqlName() string {
+	return "k8s.secretProviderClass"
+}
+
+func (c *mqlK8sSecretProviderClass) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sSecretProviderClass) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlK8sSecretProviderClass) GetUid() *plugin.TValue[string] {
+	return &c.Uid
+}
+
+func (c *mqlK8sSecretProviderClass) GetResourceVersion() *plugin.TValue[string] {
+	return &c.ResourceVersion
+}
+
+func (c *mqlK8sSecretProviderClass) GetLabels() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Labels, func() (map[string]any, error) {
+		return c.labels()
+	})
+}
+
+func (c *mqlK8sSecretProviderClass) GetAnnotations() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Annotations, func() (map[string]any, error) {
+		return c.annotations()
+	})
+}
+
+func (c *mqlK8sSecretProviderClass) GetOwnerReferences() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OwnerReferences, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.secretProviderClass", c.__id, "ownerReferences")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ownerReferences()
+	})
+}
+
+func (c *mqlK8sSecretProviderClass) GetManagedFields() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedFields, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.secretProviderClass", c.__id, "managedFields")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedFields()
+	})
+}
+
+func (c *mqlK8sSecretProviderClass) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sSecretProviderClass) GetNamespace() *plugin.TValue[string] {
+	return &c.Namespace
+}
+
+func (c *mqlK8sSecretProviderClass) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlK8sSecretProviderClass) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlK8sSecretProviderClass) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlK8sSecretProviderClass) GetParameterKeys() *plugin.TValue[[]any] {
+	return &c.ParameterKeys
+}
+
+func (c *mqlK8sSecretProviderClass) GetRemoteObjects() *plugin.TValue[[]any] {
+	return &c.RemoteObjects
+}
+
+func (c *mqlK8sSecretProviderClass) GetAwsRegion() *plugin.TValue[string] {
+	return &c.AwsRegion
+}
+
+func (c *mqlK8sSecretProviderClass) GetAzureKeyVaultName() *plugin.TValue[string] {
+	return &c.AzureKeyVaultName
+}
+
+func (c *mqlK8sSecretProviderClass) GetVaultAddress() *plugin.TValue[string] {
+	return &c.VaultAddress
+}
+
+func (c *mqlK8sSecretProviderClass) GetSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Secrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.secretProviderClass", c.__id, "secrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secrets()
+	})
+}
+
+func (c *mqlK8sSecretProviderClass) GetPods() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Pods, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.secretProviderClass", c.__id, "pods")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pods()
 	})
 }
 
