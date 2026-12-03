@@ -12,6 +12,15 @@ package resources
 //   hasResourceLimits             every container sets both CPU and memory limits
 //   hasResourceRequests           every container sets both CPU and memory requests
 //
+// A request counts as set when the container sets the matching limit: the API
+// server defaults a missing request to the limit when it admits the pod, so a
+// manifest or pod template that sets only limits runs with requests.
+//
+// Pod-level resources (spec.resources, Kubernetes 1.32+) bound the pod as a
+// whole: a pod-level limit covers every container for that resource, and a
+// pod-level request (or a pod-level limit, defaulted the same way) covers the
+// request.
+//
 // Only regular and init containers are considered. Ephemeral containers are
 // excluded because they are transient debug aids, not part of the steady-state
 // workload (and the Kubernetes API disallows setting resources on them anyway),
@@ -38,24 +47,51 @@ func resourceQuantitySet(list corev1.ResourceList, name corev1.ResourceName) boo
 	return ok && !q.IsZero()
 }
 
-// specAllContainersHave reports whether every resource-bearing container sets
-// the named quantity in its limits (when limits is true) or requests list.
+// specAllContainersHave reports whether every resource-bearing container has the
+// named quantity in its limits (when limits is true) or requests list, taking
+// pod-level resources and request-from-limit defaulting into account.
 func specAllContainersHave(spec *corev1.PodSpec, limits bool, name corev1.ResourceName) bool {
 	containers := resourceContainers(spec)
 	// A pod with no regular or init containers is treated as unconstrained.
 	if len(containers) == 0 {
 		return false
 	}
-	for _, c := range containers {
-		list := c.Resources.Requests
-		if limits {
-			list = c.Resources.Limits
+	// Pod-level resources bound all containers together.
+	if spec.Resources != nil {
+		podList := spec.Resources.Limits
+		if !limits {
+			podList = effectiveRequests(*spec.Resources)
 		}
-		if !resourceQuantitySet(list, name) {
+		if resourceQuantitySet(podList, name) {
+			return true
+		}
+	}
+	for _, c := range containers {
+		if limits {
+			if !resourceQuantitySet(c.Resources.Limits, name) {
+				return false
+			}
+			continue
+		}
+		if !resourceQuantitySet(effectiveRequests(c.Resources), name) {
 			return false
 		}
 	}
 	return true
+}
+
+// effectiveRequests returns the container's requests as the API server admits
+// them: a resource with a limit but no request entry gets the limit as its
+// request. An explicit request, zero included, is kept as written.
+func effectiveRequests(r corev1.ResourceRequirements) corev1.ResourceList {
+	out := make(corev1.ResourceList, len(r.Requests)+len(r.Limits))
+	for name, q := range r.Limits {
+		out[name] = q
+	}
+	for name, q := range r.Requests {
+		out[name] = q
+	}
+	return out
 }
 
 func specHasCPULimit(spec *corev1.PodSpec) bool {
