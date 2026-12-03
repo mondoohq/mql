@@ -630,6 +630,7 @@ const (
 	ResourceAzureSubscriptionDataProtectionService                                                      string = "azure.subscription.dataProtectionService"
 	ResourceAzureSubscriptionDataProtectionServiceBackupVault                                           string = "azure.subscription.dataProtectionService.backupVault"
 	ResourceAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance                             string = "azure.subscription.dataProtectionService.backupVault.backupInstance"
+	ResourceAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint                string = "azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint"
 	ResourceAzureSubscriptionDataProtectionServiceBackupVaultBackupPolicy                               string = "azure.subscription.dataProtectionService.backupVault.backupPolicy"
 	ResourceAzureSubscriptionDataProtectionServiceResourceGuard                                         string = "azure.subscription.dataProtectionService.resourceGuard"
 	ResourceAzureSubscriptionNetAppService                                                              string = "azure.subscription.netAppService"
@@ -3122,6 +3123,10 @@ func init() {
 		"azure.subscription.dataProtectionService.backupVault.backupInstance": {
 			// to override args, implement: initAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance,
+		},
+		"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint": {
+			// to override args, implement: initAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint,
 		},
 		"azure.subscription.dataProtectionService.backupVault.backupPolicy": {
 			// to override args, implement: initAzureSubscriptionDataProtectionServiceBackupVaultBackupPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -25320,6 +25325,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.dataProtectionService.backupVault.immutabilityState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVault).GetImmutabilityState()).ToDataRes(types.String)
 	},
+	"azure.subscription.dataProtectionService.backupVault.immutabilityType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVault).GetImmutabilityType()).ToDataRes(types.String)
+	},
+	"azure.subscription.dataProtectionService.backupVault.immutabilityDurationDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVault).GetImmutabilityDurationDays()).ToDataRes(types.Int)
+	},
 	"azure.subscription.dataProtectionService.backupVault.encryptionState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVault).GetEncryptionState()).ToDataRes(types.String)
 	},
@@ -25407,6 +25418,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.dataProtectionService.backupVault.backupInstance.provisioningState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance).GetProvisioningState()).ToDataRes(types.String)
 	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.backupSolutionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance).GetBackupSolutionType()).ToDataRes(types.String)
+	},
 	"azure.subscription.dataProtectionService.backupVault.backupInstance.policy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance).GetPolicy()).ToDataRes(types.Resource("azure.subscription.dataProtectionService.backupVault.backupPolicy"))
 	},
@@ -25418,6 +25432,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.dataProtectionService.backupVault.backupInstance.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance).GetRecoveryPoints()).ToDataRes(types.Array(types.Resource("azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint")))
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.friendlyName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).GetFriendlyName()).ToDataRes(types.String)
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.recoveryPointTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).GetRecoveryPointTime()).ToDataRes(types.Time)
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.recoveryPointType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).GetRecoveryPointType()).ToDataRes(types.String)
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.recoveryPointState": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).GetRecoveryPointState()).ToDataRes(types.String)
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.expiryTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).GetExpiryTime()).ToDataRes(types.Time)
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.retentionTagName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).GetRetentionTagName()).ToDataRes(types.String)
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.dataStoreTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).GetDataStoreTypes()).ToDataRes(types.Array(types.String))
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.isImmutable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).GetIsImmutable()).ToDataRes(types.Bool)
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.immutabilityExpiryTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).GetImmutabilityExpiryTime()).ToDataRes(types.Time)
 	},
 	"azure.subscription.dataProtectionService.backupVault.backupPolicy.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupPolicy).GetId()).ToDataRes(types.String)
@@ -58341,6 +58391,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVault).ImmutabilityState, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.dataProtectionService.backupVault.immutabilityType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVault).ImmutabilityType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.dataProtectionService.backupVault.immutabilityDurationDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVault).ImmutabilityDurationDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.dataProtectionService.backupVault.encryptionState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVault).EncryptionState, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -58461,6 +58519,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance).ProvisioningState, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.backupSolutionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance).BackupSolutionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.dataProtectionService.backupVault.backupInstance.policy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance).Policy, ok = plugin.RawToTValue[*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupPolicy](v.Value, v.Error)
 		return
@@ -58475,6 +58537,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.dataProtectionService.backupVault.backupInstance.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance).RecoveryPoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.friendlyName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).FriendlyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.recoveryPointTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).RecoveryPointTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.recoveryPointType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).RecoveryPointType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.recoveryPointState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).RecoveryPointState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.expiryTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).ExpiryTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.retentionTagName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).RetentionTagName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.dataStoreTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).DataStoreTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.isImmutable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).IsImmutable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.immutabilityExpiryTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint).ImmutabilityExpiryTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.dataProtectionService.backupVault.backupPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -137390,6 +137504,8 @@ type mqlAzureSubscriptionDataProtectionServiceBackupVault struct {
 	SoftDeleteState                 plugin.TValue[string]
 	SoftDeleteRetentionPeriodInDays plugin.TValue[float64]
 	ImmutabilityState               plugin.TValue[string]
+	ImmutabilityType                plugin.TValue[string]
+	ImmutabilityDurationDays        plugin.TValue[int64]
 	EncryptionState                 plugin.TValue[string]
 	InfrastructureEncryption        plugin.TValue[string]
 	EncryptionKeyUri                plugin.TValue[string]
@@ -137510,6 +137626,14 @@ func (c *mqlAzureSubscriptionDataProtectionServiceBackupVault) GetSoftDeleteRete
 
 func (c *mqlAzureSubscriptionDataProtectionServiceBackupVault) GetImmutabilityState() *plugin.TValue[string] {
 	return &c.ImmutabilityState
+}
+
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVault) GetImmutabilityType() *plugin.TValue[string] {
+	return &c.ImmutabilityType
+}
+
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVault) GetImmutabilityDurationDays() *plugin.TValue[int64] {
+	return &c.ImmutabilityDurationDays
 }
 
 func (c *mqlAzureSubscriptionDataProtectionServiceBackupVault) GetEncryptionState() *plugin.TValue[string] {
@@ -137675,10 +137799,12 @@ type mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance struct {
 	ProtectionStatus       plugin.TValue[string]
 	CurrentProtectionState plugin.TValue[string]
 	ProvisioningState      plugin.TValue[string]
+	BackupSolutionType     plugin.TValue[string]
 	Policy                 plugin.TValue[*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupPolicy]
 	Disk                   plugin.TValue[*mqlAzureSubscriptionComputeServiceDisk]
 	StorageAccount         plugin.TValue[*mqlAzureSubscriptionStorageServiceAccount]
 	SystemMetadata         plugin.TValue[*mqlAzureSubscriptionSystemData]
+	RecoveryPoints         plugin.TValue[[]any]
 }
 
 // createAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance creates a new instance of this resource
@@ -137758,6 +137884,10 @@ func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance) Get
 	return &c.ProvisioningState
 }
 
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance) GetBackupSolutionType() *plugin.TValue[string] {
+	return &c.BackupSolutionType
+}
+
 func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance) GetPolicy() *plugin.TValue[*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupPolicy] {
 	return plugin.GetOrCompute[*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupPolicy](&c.Policy, func() (*mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupPolicy, error) {
 		if c.MqlRuntime.HasRecording {
@@ -137820,6 +137950,121 @@ func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance) Get
 
 		return c.systemMetadata()
 	})
+}
+
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstance) GetRecoveryPoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RecoveryPoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.dataProtectionService.backupVault.backupInstance", c.__id, "recoveryPoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.recoveryPoints()
+	})
+}
+
+// mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint for the azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint resource
+type mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPointInternal it will be used here
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	FriendlyName           plugin.TValue[string]
+	RecoveryPointTime      plugin.TValue[*time.Time]
+	RecoveryPointType      plugin.TValue[string]
+	RecoveryPointState     plugin.TValue[string]
+	ExpiryTime             plugin.TValue[*time.Time]
+	RetentionTagName       plugin.TValue[string]
+	DataStoreTypes         plugin.TValue[[]any]
+	IsImmutable            plugin.TValue[bool]
+	ImmutabilityExpiryTime plugin.TValue[*time.Time]
+}
+
+// createAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint creates a new instance of this resource
+func createAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint) MqlName() string {
+	return "azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint"
+}
+
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint) GetFriendlyName() *plugin.TValue[string] {
+	return &c.FriendlyName
+}
+
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint) GetRecoveryPointTime() *plugin.TValue[*time.Time] {
+	return &c.RecoveryPointTime
+}
+
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint) GetRecoveryPointType() *plugin.TValue[string] {
+	return &c.RecoveryPointType
+}
+
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint) GetRecoveryPointState() *plugin.TValue[string] {
+	return &c.RecoveryPointState
+}
+
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint) GetExpiryTime() *plugin.TValue[*time.Time] {
+	return &c.ExpiryTime
+}
+
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint) GetRetentionTagName() *plugin.TValue[string] {
+	return &c.RetentionTagName
+}
+
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint) GetDataStoreTypes() *plugin.TValue[[]any] {
+	return &c.DataStoreTypes
+}
+
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint) GetIsImmutable() *plugin.TValue[bool] {
+	return &c.IsImmutable
+}
+
+func (c *mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupInstanceRecoveryPoint) GetImmutabilityExpiryTime() *plugin.TValue[*time.Time] {
+	return &c.ImmutabilityExpiryTime
 }
 
 // mqlAzureSubscriptionDataProtectionServiceBackupVaultBackupPolicy for the azure.subscription.dataProtectionService.backupVault.backupPolicy resource

@@ -23344,6 +23344,17 @@ azure.subscription.dataProtectionService.backupVault @defaults("id name location
   // from being deleted before it expires. "Unlocked" can still be turned off,
   // "Locked" cannot.
   immutabilityState string
+  // Immutability type ("AsPerPolicy" or "TimeBased")
+  //
+  // "AsPerPolicy" keeps each recovery point immutable for as long as its
+  // backup policy retains it. "TimeBased" keeps it immutable for a fixed
+  // window of `immutabilityDurationDays`. Null when the vault reports no
+  // immutability configuration.
+  immutabilityType string
+  // Days a recovery point stays immutable under time-based immutability
+  //
+  // Null unless `immutabilityType` is "TimeBased".
+  immutabilityDurationDays int
   // Encryption state of the vault ("Enabled", "Disabled", or "Inconsistent")
   //
   // Says whether a customer-managed key is in effect. "Inconsistent" means
@@ -23453,6 +23464,10 @@ private azure.subscription.dataProtectionService.backupVault.backupInstance @def
   currentProtectionState string
   // Provisioning state of the backup instance
   provisioningState string
+  // Backup type for a PostgreSQL flexible server ("LogicalBackup" or "PhysicalBackup")
+  //
+  // Null for every other datasource type.
+  backupSolutionType string
   // Backup policy applied to the protected resource
   policy() azure.subscription.dataProtectionService.backupVault.backupPolicy
   // Managed disk the instance protects; null when the datasource is not a managed disk
@@ -23461,6 +23476,50 @@ private azure.subscription.dataProtectionService.backupVault.backupInstance @def
   storageAccount() azure.subscription.storageService.account
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Recovery points taken for the protected resource
+  recoveryPoints() []azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint
+}
+
+// Recovery point of an Azure Backup instance
+//
+// One backup taken for a protected resource, with when it was taken
+// (`recoveryPointTime`), when it expires (`expiryTime`), whether it completed
+// (`recoveryPointState`), and which datastores hold it (`dataStoreTypes`).
+// `isImmutable` says whether the point is inside its immutability window and
+// so cannot be deleted before it expires.
+private azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint @defaults("recoveryPointTime recoveryPointType isImmutable") {
+  // Recovery point resource ID
+  id string
+  // Recovery point name
+  name string
+  // Friendly name of the recovery point
+  friendlyName string
+  // When the backup was taken
+  recoveryPointTime time
+  // Recovery point type, for example "Full" or "Incremental"
+  recoveryPointType string
+  // Recovery point completeness ("Completed" or "Partial")
+  //
+  // "Partial" means only some of the intended items were backed up.
+  recoveryPointState string
+  // When the recovery point expires and is deleted
+  //
+  // Null when the service reports none.
+  expiryTime time
+  // Name of the retention rule that kept the recovery point
+  retentionTagName string
+  // Datastores holding the recovery point
+  //
+  // Any of "OperationalStore", "VaultStore", or "ArchiveStore".
+  dataStoreTypes []string
+  // Whether the recovery point is inside its immutability window
+  //
+  // Null when the vault reports no immutability for the point.
+  isImmutable bool
+  // When the recovery point's immutability window ends
+  //
+  // Null for vaults whose immutability follows the backup policy.
+  immutabilityExpiryTime time
 }
 
 // Backup policy in an Azure Backup vault

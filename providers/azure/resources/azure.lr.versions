@@ -2758,6 +2758,7 @@ azure.subscription.dataProtectionService 13.36.1
 azure.subscription.dataProtectionService.backupVault 13.36.1
 azure.subscription.dataProtectionService.backupVault.alertsForAllJobFailures 13.36.1
 azure.subscription.dataProtectionService.backupVault.backupInstance 14.1.1
+azure.subscription.dataProtectionService.backupVault.backupInstance.backupSolutionType 14.18.1
 azure.subscription.dataProtectionService.backupVault.backupInstance.currentProtectionState 14.1.1
 azure.subscription.dataProtectionService.backupVault.backupInstance.datasourceId 14.1.1
 azure.subscription.dataProtectionService.backupVault.backupInstance.datasourceLocation 14.1.1
@@ -2769,6 +2770,19 @@ azure.subscription.dataProtectionService.backupVault.backupInstance.name 14.1.1
 azure.subscription.dataProtectionService.backupVault.backupInstance.policy 14.1.1
 azure.subscription.dataProtectionService.backupVault.backupInstance.protectionStatus 14.1.1
 azure.subscription.dataProtectionService.backupVault.backupInstance.provisioningState 14.1.1
+azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint 14.18.1
+azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.dataStoreTypes 14.18.1
+azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.expiryTime 14.18.1
+azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.friendlyName 14.18.1
+azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.id 14.18.1
+azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.immutabilityExpiryTime 14.18.1
+azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.isImmutable 14.18.1
+azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.name 14.18.1
+azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.recoveryPointState 14.18.1
+azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.recoveryPointTime 14.18.1
+azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.recoveryPointType 14.18.1
+azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint.retentionTagName 14.18.1
+azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoints 14.18.1
 azure.subscription.dataProtectionService.backupVault.backupInstance.storageAccount 14.1.1
 azure.subscription.dataProtectionService.backupVault.backupInstance.systemMetadata 14.1.1
 azure.subscription.dataProtectionService.backupVault.backupInstance.tags 14.1.1
@@ -2792,7 +2806,9 @@ azure.subscription.dataProtectionService.backupVault.encryptionState 13.36.1
 azure.subscription.dataProtectionService.backupVault.etag 13.36.1
 azure.subscription.dataProtectionService.backupVault.id 13.36.1
 azure.subscription.dataProtectionService.backupVault.identity 13.36.1
+azure.subscription.dataProtectionService.backupVault.immutabilityDurationDays 14.18.1
 azure.subscription.dataProtectionService.backupVault.immutabilityState 13.36.1
+azure.subscription.dataProtectionService.backupVault.immutabilityType 14.18.1
 azure.subscription.dataProtectionService.backupVault.infrastructureEncryption 13.36.1
 azure.subscription.dataProtectionService.backupVault.isVaultProtectedByResourceGuard 13.36.1
 azure.subscription.dataProtectionService.backupVault.location 13.36.1

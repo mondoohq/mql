@@ -1,7 +1,7 @@
 {
   "provider": "azure",
-  "version": "14.16.0",
-  "generated_at": "2026-12-01T01:50:57Z",
+  "version": "14.18.0",
+  "generated_at": "2026-12-03T11:56:20Z",
   "permissions": [
     "Microsoft.Advisor/recommendations/read",
     "Microsoft.ApiManagement/service/apis/policies/read",
@@ -119,6 +119,7 @@
     "Microsoft.DataFactory/factories/privateEndpointConnections/read",
     "Microsoft.DataFactory/factories/read",
     "Microsoft.DataProtection/backupVaults/backupInstances/read",
+    "Microsoft.DataProtection/backupVaults/backupInstances/recoveryPoints/read",
     "Microsoft.DataProtection/backupVaults/backupPolicies/read",
     "Microsoft.DataProtection/backupVaults/backupResourceGuardProxies/read",
     "Microsoft.DataProtection/backupVaults/read",
@@ -1086,6 +1087,12 @@
     },
     {
       "permission": "Microsoft.DataProtection/backupVaults/backupInstances/read",
+      "service": "Microsoft.DataProtection",
+      "action": "NewListPager",
+      "source_file": "dataprotection_instances.go"
+    },
+    {
+      "permission": "Microsoft.DataProtection/backupVaults/backupInstances/recoveryPoints/read",
       "service": "Microsoft.DataProtection",
       "action": "NewListPager",
       "source_file": "dataprotection_instances.go"
