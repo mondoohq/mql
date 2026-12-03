@@ -4181,6 +4181,37 @@ private k8s.persistentvolume @defaults("name capacity['storage'] phase storageCl
   volumeMode() string
   // Mount options propagated to volume mounts
   mountOptions() []string
+  // Populated volume source type
+  //
+  // One of `csi`, `hostPath`, `local`, `nfs`, `iscsi`, `fc`, `rbd`, `cephfs`,
+  // `awsElasticBlockStore`, `gcePersistentDisk`, `azureDisk`, `azureFile`, or
+  // another source name the API server accepts. Empty when the volume declares
+  // no source.
+  sourceType() string
+  // Node filesystem path the volume exposes
+  //
+  // A hostPath volume gives pods that claim it the node's own filesystem at this
+  // path. Null for every other source type.
+  hostPath() string
+  // Expected type of the hostPath target
+  //
+  // One of `DirectoryOrCreate`, `Directory`, `FileOrCreate`, `File`, `Socket`,
+  // `CharDevice`, `BlockDevice`, or empty for no check. Null for every source
+  // type other than hostPath.
+  hostPathType() string
+  // Node filesystem path of a local volume (null for every other source type)
+  localPath() string
+  // NFS server host name or IP address (null for every source type other than nfs)
+  nfsServer() string
+  // Path exported by the NFS server (null for every source type other than nfs)
+  nfsPath() string
+  // Name of the CSI driver that provisions and mounts the volume
+  //
+  // For example `ebs.csi.aws.com` or `hostpath.csi.k8s.io`. Null for every
+  // source type other than csi.
+  csiDriver() string
+  // Volume identifier the CSI driver uses (null for every source type other than csi)
+  csiVolumeHandle() string
   // Namespace of the PVC bound to this volume (null if unbound)
   claimNamespace() string
   // Name of the PVC bound to this volume (null if unbound)
