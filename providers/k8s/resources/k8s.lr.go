@@ -1605,6 +1605,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.deployment.exposures": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDeployment).GetExposures()).ToDataRes(types.Array(types.Resource("k8s.networkExposure")))
 	},
+	"k8s.deployment.services": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDeployment).GetServices()).ToDataRes(types.Array(types.Resource("k8s.service")))
+	},
 	"k8s.deployment.desiredReplicas": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDeployment).GetDesiredReplicas()).ToDataRes(types.Int)
 	},
@@ -1836,6 +1839,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.daemonset.exposures": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDaemonset).GetExposures()).ToDataRes(types.Array(types.Resource("k8s.networkExposure")))
 	},
+	"k8s.daemonset.services": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDaemonset).GetServices()).ToDataRes(types.Array(types.Resource("k8s.service")))
+	},
 	"k8s.daemonset.selector": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDaemonset).GetSelector()).ToDataRes(types.Dict)
 	},
@@ -2055,6 +2061,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.statefulset.exposures": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetExposures()).ToDataRes(types.Array(types.Resource("k8s.networkExposure")))
 	},
+	"k8s.statefulset.services": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sStatefulset).GetServices()).ToDataRes(types.Array(types.Resource("k8s.service")))
+	},
 	"k8s.statefulset.desiredReplicas": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetDesiredReplicas()).ToDataRes(types.Int)
 	},
@@ -2063,6 +2072,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.statefulset.serviceName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetServiceName()).ToDataRes(types.String)
+	},
+	"k8s.statefulset.governingService": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sStatefulset).GetGoverningService()).ToDataRes(types.Resource("k8s.service"))
 	},
 	"k8s.statefulset.podManagementPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetPodManagementPolicy()).ToDataRes(types.String)
@@ -2298,6 +2310,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.replicaset.exposures": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetExposures()).ToDataRes(types.Array(types.Resource("k8s.networkExposure")))
 	},
+	"k8s.replicaset.services": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicaset).GetServices()).ToDataRes(types.Array(types.Resource("k8s.service")))
+	},
 	"k8s.replicaset.desiredReplicas": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetDesiredReplicas()).ToDataRes(types.Int)
 	},
@@ -2502,6 +2517,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.replicationcontroller.exposures": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicationcontroller).GetExposures()).ToDataRes(types.Array(types.Resource("k8s.networkExposure")))
 	},
+	"k8s.replicationcontroller.services": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetServices()).ToDataRes(types.Array(types.Resource("k8s.service")))
+	},
 	"k8s.replicationcontroller.desiredReplicas": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicationcontroller).GetDesiredReplicas()).ToDataRes(types.Int)
 	},
@@ -2702,6 +2720,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.job.pods": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetPods()).ToDataRes(types.Array(types.Resource("k8s.pod")))
+	},
+	"k8s.job.services": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sJob).GetServices()).ToDataRes(types.Array(types.Resource("k8s.service")))
 	},
 	"k8s.job.parallelism": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetParallelism()).ToDataRes(types.Int)
@@ -2975,6 +2996,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.cronjob.jobs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCronjob).GetJobs()).ToDataRes(types.Array(types.Resource("k8s.job")))
+	},
+	"k8s.cronjob.services": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCronjob).GetServices()).ToDataRes(types.Array(types.Resource("k8s.service")))
 	},
 	"k8s.cronjob.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCronjob).GetContext()).ToDataRes(types.Resource("k8s.context"))
@@ -8736,6 +8760,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sDeployment).Exposures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.deployment.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDeployment).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.deployment.desiredReplicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sDeployment).DesiredReplicas, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
@@ -9048,6 +9076,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sDaemonset).Exposures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.daemonset.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDaemonset).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.daemonset.selector": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sDaemonset).Selector, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
@@ -9344,6 +9376,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sStatefulset).Exposures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.statefulset.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sStatefulset).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.statefulset.desiredReplicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sStatefulset).DesiredReplicas, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
@@ -9354,6 +9390,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.statefulset.serviceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sStatefulset).ServiceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.statefulset.governingService": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sStatefulset).GoverningService, ok = plugin.RawToTValue[*mqlK8sService](v.Value, v.Error)
 		return
 	},
 	"k8s.statefulset.podManagementPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9672,6 +9712,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sReplicaset).Exposures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.replicaset.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicaset).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.replicaset.desiredReplicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sReplicaset).DesiredReplicas, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
@@ -9948,6 +9992,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sReplicationcontroller).Exposures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.replicationcontroller.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.replicationcontroller.desiredReplicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sReplicationcontroller).DesiredReplicas, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
@@ -10218,6 +10266,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.job.pods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sJob).Pods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.job.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sJob).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.job.parallelism": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10586,6 +10638,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.cronjob.jobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sCronjob).Jobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.cronjob.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCronjob).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.cronjob.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -20269,6 +20325,7 @@ type mqlK8sDeployment struct {
 	Containers                   plugin.TValue[[]any]
 	Pods                         plugin.TValue[[]any]
 	Exposures                    plugin.TValue[[]any]
+	Services                     plugin.TValue[[]any]
 	DesiredReplicas              plugin.TValue[int64]
 	Selector                     plugin.TValue[any]
 	Strategy                     plugin.TValue[any]
@@ -20731,6 +20788,22 @@ func (c *mqlK8sDeployment) GetExposures() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlK8sDeployment) GetServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Services, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.deployment", c.__id, "services")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.services()
+	})
+}
+
 func (c *mqlK8sDeployment) GetDesiredReplicas() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.DesiredReplicas, func() (int64, error) {
 		return c.desiredReplicas()
@@ -20948,6 +21021,7 @@ type mqlK8sDaemonset struct {
 	Containers                   plugin.TValue[[]any]
 	Pods                         plugin.TValue[[]any]
 	Exposures                    plugin.TValue[[]any]
+	Services                     plugin.TValue[[]any]
 	Selector                     plugin.TValue[any]
 	UpdateStrategy               plugin.TValue[any]
 	RevisionHistoryLimit         plugin.TValue[int64]
@@ -21406,6 +21480,22 @@ func (c *mqlK8sDaemonset) GetExposures() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlK8sDaemonset) GetServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Services, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.daemonset", c.__id, "services")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.services()
+	})
+}
+
 func (c *mqlK8sDaemonset) GetSelector() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.Selector, func() (any, error) {
 		return c.selector()
@@ -21569,9 +21659,11 @@ type mqlK8sStatefulset struct {
 	Containers                           plugin.TValue[[]any]
 	Pods                                 plugin.TValue[[]any]
 	Exposures                            plugin.TValue[[]any]
+	Services                             plugin.TValue[[]any]
 	DesiredReplicas                      plugin.TValue[int64]
 	Selector                             plugin.TValue[any]
 	ServiceName                          plugin.TValue[string]
+	GoverningService                     plugin.TValue[*mqlK8sService]
 	PodManagementPolicy                  plugin.TValue[string]
 	UpdateStrategy                       plugin.TValue[any]
 	RevisionHistoryLimit                 plugin.TValue[int64]
@@ -22035,6 +22127,22 @@ func (c *mqlK8sStatefulset) GetExposures() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlK8sStatefulset) GetServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Services, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.statefulset", c.__id, "services")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.services()
+	})
+}
+
 func (c *mqlK8sStatefulset) GetDesiredReplicas() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.DesiredReplicas, func() (int64, error) {
 		return c.desiredReplicas()
@@ -22050,6 +22158,22 @@ func (c *mqlK8sStatefulset) GetSelector() *plugin.TValue[any] {
 func (c *mqlK8sStatefulset) GetServiceName() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ServiceName, func() (string, error) {
 		return c.serviceName()
+	})
+}
+
+func (c *mqlK8sStatefulset) GetGoverningService() *plugin.TValue[*mqlK8sService] {
+	return plugin.GetOrCompute[*mqlK8sService](&c.GoverningService, func() (*mqlK8sService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.statefulset", c.__id, "governingService")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sService), nil
+			}
+		}
+
+		return c.governingService()
 	})
 }
 
@@ -22276,6 +22400,7 @@ type mqlK8sReplicaset struct {
 	Containers                   plugin.TValue[[]any]
 	Pods                         plugin.TValue[[]any]
 	Exposures                    plugin.TValue[[]any]
+	Services                     plugin.TValue[[]any]
 	DesiredReplicas              plugin.TValue[int64]
 	Selector                     plugin.TValue[any]
 	MinReadySeconds              plugin.TValue[int64]
@@ -22732,6 +22857,22 @@ func (c *mqlK8sReplicaset) GetExposures() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlK8sReplicaset) GetServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Services, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicaset", c.__id, "services")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.services()
+	})
+}
+
 func (c *mqlK8sReplicaset) GetDesiredReplicas() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.DesiredReplicas, func() (int64, error) {
 		return c.desiredReplicas()
@@ -22910,6 +23051,7 @@ type mqlK8sReplicationcontroller struct {
 	Containers                   plugin.TValue[[]any]
 	Pods                         plugin.TValue[[]any]
 	Exposures                    plugin.TValue[[]any]
+	Services                     plugin.TValue[[]any]
 	DesiredReplicas              plugin.TValue[int64]
 	Selector                     plugin.TValue[map[string]any]
 	MinReadySeconds              plugin.TValue[int64]
@@ -23345,6 +23487,22 @@ func (c *mqlK8sReplicationcontroller) GetExposures() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlK8sReplicationcontroller) GetServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Services, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicationcontroller", c.__id, "services")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.services()
+	})
+}
+
 func (c *mqlK8sReplicationcontroller) GetDesiredReplicas() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.DesiredReplicas, func() (int64, error) {
 		return c.desiredReplicas()
@@ -23477,6 +23635,7 @@ type mqlK8sJob struct {
 	InitContainers               plugin.TValue[[]any]
 	Containers                   plugin.TValue[[]any]
 	Pods                         plugin.TValue[[]any]
+	Services                     plugin.TValue[[]any]
 	Parallelism                  plugin.TValue[int64]
 	Completions                  plugin.TValue[int64]
 	BackoffLimit                 plugin.TValue[int64]
@@ -23927,6 +24086,22 @@ func (c *mqlK8sJob) GetPods() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlK8sJob) GetServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Services, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.job", c.__id, "services")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.services()
+	})
+}
+
 func (c *mqlK8sJob) GetParallelism() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.Parallelism, func() (int64, error) {
 		return c.parallelism()
@@ -24158,6 +24333,7 @@ type mqlK8sCronjob struct {
 	LastSuccessfulTime           plugin.TValue[*time.Time]
 	ActiveJobs                   plugin.TValue[[]any]
 	Jobs                         plugin.TValue[[]any]
+	Services                     plugin.TValue[[]any]
 	Context                      plugin.TValue[*mqlK8sContext]
 }
 
@@ -24659,6 +24835,22 @@ func (c *mqlK8sCronjob) GetJobs() *plugin.TValue[[]any] {
 		}
 
 		return c.jobs()
+	})
+}
+
+func (c *mqlK8sCronjob) GetServices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Services, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.cronjob", c.__id, "services")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.services()
 	})
 }
 

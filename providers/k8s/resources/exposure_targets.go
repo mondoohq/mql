@@ -8,7 +8,6 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/labels"
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
@@ -54,34 +53,7 @@ func (k *mqlK8sPod) services() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	cluster, err := k8sCluster(k.MqlRuntime)
-	if err != nil {
-		return nil, err
-	}
-	svcs := cluster.GetServices()
-	if svcs.Error != nil {
-		return nil, svcs.Error
-	}
-
-	podLabels := labels.Set(pod.Labels)
-	out := []any{}
-	for i := range svcs.Data {
-		s, ok := svcs.Data[i].(*mqlK8sService)
-		if !ok {
-			continue
-		}
-		svc, err := s.getService()
-		if err != nil {
-			return nil, err
-		}
-		if svc.Namespace != pod.Namespace || !serviceSelectsPods(svc) {
-			continue
-		}
-		if labels.SelectorFromSet(svc.Spec.Selector).Matches(podLabels) {
-			out = append(out, s)
-		}
-	}
-	return out, nil
+	return servicesSelecting(k.MqlRuntime, pod.Namespace, pod.Labels)
 }
 
 // exposures returns the network exposures that route to this pod, the inverse of
