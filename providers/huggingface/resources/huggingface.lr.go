@@ -37,6 +37,8 @@ const (
 	ResourceHuggingfaceRepositoryScanFile                  string = "huggingface.repositoryScan.file"
 	ResourceHuggingfaceWebhook                             string = "huggingface.webhook"
 	ResourceHuggingfaceInferenceEndpoint                   string = "huggingface.inferenceEndpoint"
+	ResourceHuggingfaceJob                                 string = "huggingface.job"
+	ResourceHuggingfaceScheduledJob                        string = "huggingface.scheduledJob"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -126,6 +128,14 @@ func init() {
 		"huggingface.inferenceEndpoint": {
 			// to override args, implement: initHuggingfaceInferenceEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHuggingfaceInferenceEndpoint,
+		},
+		"huggingface.job": {
+			// to override args, implement: initHuggingfaceJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceJob,
+		},
+		"huggingface.scheduledJob": {
+			// to override args, implement: initHuggingfaceScheduledJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceScheduledJob,
 		},
 	}
 }
@@ -218,6 +228,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"huggingface.inferenceEndpoints": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingface).GetInferenceEndpoints()).ToDataRes(types.Array(types.Resource("huggingface.inferenceEndpoint")))
+	},
+	"huggingface.jobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingface).GetJobs()).ToDataRes(types.Array(types.Resource("huggingface.job")))
+	},
+	"huggingface.scheduledJobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingface).GetScheduledJobs()).ToDataRes(types.Array(types.Resource("huggingface.scheduledJob")))
 	},
 	"huggingface.user.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceUser).GetId()).ToDataRes(types.String)
@@ -744,6 +760,129 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"huggingface.inferenceEndpoint.secretNames": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceInferenceEndpoint).GetSecretNames()).ToDataRes(types.Array(types.String))
 	},
+	"huggingface.job.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetId()).ToDataRes(types.String)
+	},
+	"huggingface.job.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.job.startedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetStartedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.job.finishedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetFinishedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.job.dockerImage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetDockerImage()).ToDataRes(types.String)
+	},
+	"huggingface.job.spaceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetSpaceId()).ToDataRes(types.String)
+	},
+	"huggingface.job.space": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetSpace()).ToDataRes(types.Resource("huggingface.space"))
+	},
+	"huggingface.job.flavor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetFlavor()).ToDataRes(types.String)
+	},
+	"huggingface.job.owner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetOwner()).ToDataRes(types.String)
+	},
+	"huggingface.job.createdBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetCreatedBy()).ToDataRes(types.String)
+	},
+	"huggingface.job.initiatorType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetInitiatorType()).ToDataRes(types.String)
+	},
+	"huggingface.job.initiatorName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetInitiatorName()).ToDataRes(types.String)
+	},
+	"huggingface.job.scheduledJob": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetScheduledJob()).ToDataRes(types.Resource("huggingface.scheduledJob"))
+	},
+	"huggingface.job.webhook": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetWebhook()).ToDataRes(types.Resource("huggingface.webhook"))
+	},
+	"huggingface.job.duplicatedFrom": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetDuplicatedFrom()).ToDataRes(types.Resource("huggingface.job"))
+	},
+	"huggingface.job.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"huggingface.job.secretNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetSecretNames()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.job.exposedPorts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetExposedPorts()).ToDataRes(types.Array(types.Int))
+	},
+	"huggingface.job.publicPorts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetPublicPorts()).ToDataRes(types.Array(types.Int))
+	},
+	"huggingface.job.sshUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetSshUrl()).ToDataRes(types.String)
+	},
+	"huggingface.job.timeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetTimeout()).ToDataRes(types.Int)
+	},
+	"huggingface.job.stage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetStage()).ToDataRes(types.String)
+	},
+	"huggingface.job.statusMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceJob).GetStatusMessage()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetId()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"huggingface.scheduledJob.schedule": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetSchedule()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.suspend": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetSuspend()).ToDataRes(types.Bool)
+	},
+	"huggingface.scheduledJob.concurrency": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetConcurrency()).ToDataRes(types.Bool)
+	},
+	"huggingface.scheduledJob.lastJob": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetLastJob()).ToDataRes(types.Resource("huggingface.job"))
+	},
+	"huggingface.scheduledJob.lastJobAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetLastJobAt()).ToDataRes(types.Time)
+	},
+	"huggingface.scheduledJob.nextJobRunAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetNextJobRunAt()).ToDataRes(types.Time)
+	},
+	"huggingface.scheduledJob.owner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetOwner()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.dockerImage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetDockerImage()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.spaceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetSpaceId()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.space": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetSpace()).ToDataRes(types.Resource("huggingface.space"))
+	},
+	"huggingface.scheduledJob.flavor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetFlavor()).ToDataRes(types.String)
+	},
+	"huggingface.scheduledJob.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"huggingface.scheduledJob.secretNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetSecretNames()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.scheduledJob.exposedPorts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetExposedPorts()).ToDataRes(types.Array(types.Int))
+	},
+	"huggingface.scheduledJob.publicPorts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetPublicPorts()).ToDataRes(types.Array(types.Int))
+	},
+	"huggingface.scheduledJob.timeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceScheduledJob).GetTimeout()).ToDataRes(types.Int)
+	},
 }
 
 func GetData(resource plugin.Resource, field string, args map[string]*llx.RawData) *plugin.DataRes {
@@ -786,6 +925,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"huggingface.inferenceEndpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingface).InferenceEndpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.jobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingface).Jobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingface).ScheduledJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"huggingface.user.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1568,6 +1715,178 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHuggingfaceInferenceEndpoint).SecretNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"huggingface.job.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.job.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.startedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).StartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.finishedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).FinishedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.dockerImage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).DockerImage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.spaceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).SpaceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.space": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Space, ok = plugin.RawToTValue[*mqlHuggingfaceSpace](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.flavor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Flavor, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.owner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Owner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.createdBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).CreatedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.initiatorType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).InitiatorType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.initiatorName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).InitiatorName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.scheduledJob": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).ScheduledJob, ok = plugin.RawToTValue[*mqlHuggingfaceScheduledJob](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.webhook": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Webhook, ok = plugin.RawToTValue[*mqlHuggingfaceWebhook](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.duplicatedFrom": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).DuplicatedFrom, ok = plugin.RawToTValue[*mqlHuggingfaceJob](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.secretNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).SecretNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.exposedPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).ExposedPorts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.publicPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).PublicPorts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.sshUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).SshUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.timeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Timeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.stage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).Stage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.job.statusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceJob).StatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.scheduledJob.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.schedule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Schedule, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.suspend": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Suspend, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.concurrency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Concurrency, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.lastJob": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).LastJob, ok = plugin.RawToTValue[*mqlHuggingfaceJob](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.lastJobAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).LastJobAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.nextJobRunAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).NextJobRunAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.owner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Owner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.dockerImage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).DockerImage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.spaceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).SpaceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.space": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Space, ok = plugin.RawToTValue[*mqlHuggingfaceSpace](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.flavor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Flavor, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.secretNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).SecretNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.exposedPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).ExposedPorts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.publicPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).PublicPorts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.scheduledJob.timeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceScheduledJob).Timeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
 }
 
 func SetData(resource plugin.Resource, field string, val *llx.RawData) error {
@@ -1604,6 +1923,8 @@ type mqlHuggingface struct {
 	Spaces             plugin.TValue[[]any]
 	Webhooks           plugin.TValue[[]any]
 	InferenceEndpoints plugin.TValue[[]any]
+	Jobs               plugin.TValue[[]any]
+	ScheduledJobs      plugin.TValue[[]any]
 }
 
 // createHuggingface creates a new instance of this resource
@@ -1752,6 +2073,38 @@ func (c *mqlHuggingface) GetInferenceEndpoints() *plugin.TValue[[]any] {
 		}
 
 		return c.inferenceEndpoints()
+	})
+}
+
+func (c *mqlHuggingface) GetJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Jobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface", c.__id, "jobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.jobs()
+	})
+}
+
+func (c *mqlHuggingface) GetScheduledJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ScheduledJobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface", c.__id, "scheduledJobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.scheduledJobs()
 	})
 }
 
@@ -3716,4 +4069,369 @@ func (c *mqlHuggingfaceInferenceEndpoint) GetUpdatedBy() *plugin.TValue[string] 
 
 func (c *mqlHuggingfaceInferenceEndpoint) GetSecretNames() *plugin.TValue[[]any] {
 	return &c.SecretNames
+}
+
+// mqlHuggingfaceJob for the huggingface.job resource
+type mqlHuggingfaceJob struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlHuggingfaceJobInternal
+	Id             plugin.TValue[string]
+	CreatedAt      plugin.TValue[*time.Time]
+	StartedAt      plugin.TValue[*time.Time]
+	FinishedAt     plugin.TValue[*time.Time]
+	DockerImage    plugin.TValue[string]
+	SpaceId        plugin.TValue[string]
+	Space          plugin.TValue[*mqlHuggingfaceSpace]
+	Flavor         plugin.TValue[string]
+	Owner          plugin.TValue[string]
+	CreatedBy      plugin.TValue[string]
+	InitiatorType  plugin.TValue[string]
+	InitiatorName  plugin.TValue[string]
+	ScheduledJob   plugin.TValue[*mqlHuggingfaceScheduledJob]
+	Webhook        plugin.TValue[*mqlHuggingfaceWebhook]
+	DuplicatedFrom plugin.TValue[*mqlHuggingfaceJob]
+	Labels         plugin.TValue[map[string]any]
+	SecretNames    plugin.TValue[[]any]
+	ExposedPorts   plugin.TValue[[]any]
+	PublicPorts    plugin.TValue[[]any]
+	SshUrl         plugin.TValue[string]
+	Timeout        plugin.TValue[int64]
+	Stage          plugin.TValue[string]
+	StatusMessage  plugin.TValue[string]
+}
+
+// createHuggingfaceJob creates a new instance of this resource
+func createHuggingfaceJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceJob{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.job", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceJob) MqlName() string {
+	return "huggingface.job"
+}
+
+func (c *mqlHuggingfaceJob) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceJob) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlHuggingfaceJob) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlHuggingfaceJob) GetStartedAt() *plugin.TValue[*time.Time] {
+	return &c.StartedAt
+}
+
+func (c *mqlHuggingfaceJob) GetFinishedAt() *plugin.TValue[*time.Time] {
+	return &c.FinishedAt
+}
+
+func (c *mqlHuggingfaceJob) GetDockerImage() *plugin.TValue[string] {
+	return &c.DockerImage
+}
+
+func (c *mqlHuggingfaceJob) GetSpaceId() *plugin.TValue[string] {
+	return &c.SpaceId
+}
+
+func (c *mqlHuggingfaceJob) GetSpace() *plugin.TValue[*mqlHuggingfaceSpace] {
+	return plugin.GetOrCompute[*mqlHuggingfaceSpace](&c.Space, func() (*mqlHuggingfaceSpace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.job", c.__id, "space")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceSpace), nil
+			}
+		}
+
+		return c.space()
+	})
+}
+
+func (c *mqlHuggingfaceJob) GetFlavor() *plugin.TValue[string] {
+	return &c.Flavor
+}
+
+func (c *mqlHuggingfaceJob) GetOwner() *plugin.TValue[string] {
+	return &c.Owner
+}
+
+func (c *mqlHuggingfaceJob) GetCreatedBy() *plugin.TValue[string] {
+	return &c.CreatedBy
+}
+
+func (c *mqlHuggingfaceJob) GetInitiatorType() *plugin.TValue[string] {
+	return &c.InitiatorType
+}
+
+func (c *mqlHuggingfaceJob) GetInitiatorName() *plugin.TValue[string] {
+	return &c.InitiatorName
+}
+
+func (c *mqlHuggingfaceJob) GetScheduledJob() *plugin.TValue[*mqlHuggingfaceScheduledJob] {
+	return plugin.GetOrCompute[*mqlHuggingfaceScheduledJob](&c.ScheduledJob, func() (*mqlHuggingfaceScheduledJob, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.job", c.__id, "scheduledJob")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceScheduledJob), nil
+			}
+		}
+
+		return c.scheduledJob()
+	})
+}
+
+func (c *mqlHuggingfaceJob) GetWebhook() *plugin.TValue[*mqlHuggingfaceWebhook] {
+	return plugin.GetOrCompute[*mqlHuggingfaceWebhook](&c.Webhook, func() (*mqlHuggingfaceWebhook, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.job", c.__id, "webhook")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceWebhook), nil
+			}
+		}
+
+		return c.webhook()
+	})
+}
+
+func (c *mqlHuggingfaceJob) GetDuplicatedFrom() *plugin.TValue[*mqlHuggingfaceJob] {
+	return plugin.GetOrCompute[*mqlHuggingfaceJob](&c.DuplicatedFrom, func() (*mqlHuggingfaceJob, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.job", c.__id, "duplicatedFrom")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceJob), nil
+			}
+		}
+
+		return c.duplicatedFrom()
+	})
+}
+
+func (c *mqlHuggingfaceJob) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlHuggingfaceJob) GetSecretNames() *plugin.TValue[[]any] {
+	return &c.SecretNames
+}
+
+func (c *mqlHuggingfaceJob) GetExposedPorts() *plugin.TValue[[]any] {
+	return &c.ExposedPorts
+}
+
+func (c *mqlHuggingfaceJob) GetPublicPorts() *plugin.TValue[[]any] {
+	return &c.PublicPorts
+}
+
+func (c *mqlHuggingfaceJob) GetSshUrl() *plugin.TValue[string] {
+	return &c.SshUrl
+}
+
+func (c *mqlHuggingfaceJob) GetTimeout() *plugin.TValue[int64] {
+	return &c.Timeout
+}
+
+func (c *mqlHuggingfaceJob) GetStage() *plugin.TValue[string] {
+	return &c.Stage
+}
+
+func (c *mqlHuggingfaceJob) GetStatusMessage() *plugin.TValue[string] {
+	return &c.StatusMessage
+}
+
+// mqlHuggingfaceScheduledJob for the huggingface.scheduledJob resource
+type mqlHuggingfaceScheduledJob struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlHuggingfaceScheduledJobInternal
+	Id           plugin.TValue[string]
+	CreatedAt    plugin.TValue[*time.Time]
+	Schedule     plugin.TValue[string]
+	Suspend      plugin.TValue[bool]
+	Concurrency  plugin.TValue[bool]
+	LastJob      plugin.TValue[*mqlHuggingfaceJob]
+	LastJobAt    plugin.TValue[*time.Time]
+	NextJobRunAt plugin.TValue[*time.Time]
+	Owner        plugin.TValue[string]
+	DockerImage  plugin.TValue[string]
+	SpaceId      plugin.TValue[string]
+	Space        plugin.TValue[*mqlHuggingfaceSpace]
+	Flavor       plugin.TValue[string]
+	Labels       plugin.TValue[map[string]any]
+	SecretNames  plugin.TValue[[]any]
+	ExposedPorts plugin.TValue[[]any]
+	PublicPorts  plugin.TValue[[]any]
+	Timeout      plugin.TValue[int64]
+}
+
+// createHuggingfaceScheduledJob creates a new instance of this resource
+func createHuggingfaceScheduledJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceScheduledJob{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.scheduledJob", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceScheduledJob) MqlName() string {
+	return "huggingface.scheduledJob"
+}
+
+func (c *mqlHuggingfaceScheduledJob) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetSchedule() *plugin.TValue[string] {
+	return &c.Schedule
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetSuspend() *plugin.TValue[bool] {
+	return &c.Suspend
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetConcurrency() *plugin.TValue[bool] {
+	return &c.Concurrency
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetLastJob() *plugin.TValue[*mqlHuggingfaceJob] {
+	return plugin.GetOrCompute[*mqlHuggingfaceJob](&c.LastJob, func() (*mqlHuggingfaceJob, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.scheduledJob", c.__id, "lastJob")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceJob), nil
+			}
+		}
+
+		return c.lastJob()
+	})
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetLastJobAt() *plugin.TValue[*time.Time] {
+	return &c.LastJobAt
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetNextJobRunAt() *plugin.TValue[*time.Time] {
+	return &c.NextJobRunAt
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetOwner() *plugin.TValue[string] {
+	return &c.Owner
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetDockerImage() *plugin.TValue[string] {
+	return &c.DockerImage
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetSpaceId() *plugin.TValue[string] {
+	return &c.SpaceId
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetSpace() *plugin.TValue[*mqlHuggingfaceSpace] {
+	return plugin.GetOrCompute[*mqlHuggingfaceSpace](&c.Space, func() (*mqlHuggingfaceSpace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.scheduledJob", c.__id, "space")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlHuggingfaceSpace), nil
+			}
+		}
+
+		return c.space()
+	})
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetFlavor() *plugin.TValue[string] {
+	return &c.Flavor
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetLabels() *plugin.TValue[map[string]any] {
+	return &c.Labels
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetSecretNames() *plugin.TValue[[]any] {
+	return &c.SecretNames
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetExposedPorts() *plugin.TValue[[]any] {
+	return &c.ExposedPorts
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetPublicPorts() *plugin.TValue[[]any] {
+	return &c.PublicPorts
+}
+
+func (c *mqlHuggingfaceScheduledJob) GetTimeout() *plugin.TValue[int64] {
+	return &c.Timeout
 }

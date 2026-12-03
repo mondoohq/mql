@@ -425,3 +425,46 @@ func TestParseRetryAfter(t *testing.T) {
 	assert.Equal(t, time.Duration(0), parseRetryAfter("-5"))
 	assert.Equal(t, time.Duration(0), parseRetryAfter("Wed, 21 Oct 2026 07:28:00 GMT"))
 }
+
+// Synthetic: two pages of jobs, as the Hub OpenAPI document describes for GET
+// /api/jobs/{namespace}; no live account was checked.
+func TestListJobsPagination(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/api/jobs/acme", r.URL.Path)
+		switch r.URL.Query().Get("cursor") {
+		case "":
+			w.Header().Set("Link", fmt.Sprintf(`<%s/api/jobs/acme?cursor=p2>; rel="next"`, srv.URL))
+			_, _ = w.Write([]byte(`[{"id":"j1","flavor":"cpu-basic","status":{"stage":"RUNNING","message":null}}]`))
+		case "p2":
+			_, _ = w.Write([]byte(`[{"id":"j2","flavor":"a10g-small","status":{"stage":"COMPLETED","message":null}}]`))
+		default:
+			t.Fatalf("unexpected cursor %q", r.URL.Query().Get("cursor"))
+		}
+	}))
+	defer srv.Close()
+
+	a := NewAPI(srv.URL, srv.Client(), "")
+	jobs, err := a.ListJobs(context.Background(), "acme")
+	require.NoError(t, err)
+	require.Len(t, jobs, 2)
+	assert.Equal(t, "j1", jobs[0].ID)
+	assert.Equal(t, "COMPLETED", jobs[1].Status.Stage)
+}
+
+// Synthetic: the scheduled job list, which the Hub returns as one array; no
+// live account was checked.
+func TestListScheduledJobs(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/api/scheduled-jobs/acme", r.URL.Path)
+		_, _ = w.Write([]byte(`[{"id":"s1","schedule":"@hourly","suspend":false,"concurrency":false,"status":{"lastJob":null,"nextJobRunAt":"2026-12-03T10:00:00.000Z"},"jobSpec":{"flavor":"cpu-basic","environment":{}}}]`))
+	}))
+	defer srv.Close()
+
+	a := NewAPI(srv.URL, srv.Client(), "")
+	jobs, err := a.ListScheduledJobs(context.Background(), "acme")
+	require.NoError(t, err)
+	require.Len(t, jobs, 1)
+	assert.Equal(t, "@hourly", jobs[0].Schedule)
+	assert.Nil(t, jobs[0].Status.LastJob)
+}
