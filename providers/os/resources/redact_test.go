@@ -288,12 +288,42 @@ func TestRedactEnvValue(t *testing.T) {
 		{"OTEL_EXPORTER_OTLP_HEADERS", "Authorization=Bearer abc", redactedValue},
 		{"ANTHROPIC_CUSTOM_HEADERS", "X-Api-Key: abc", redactedValue},
 		{"INTERNAL_SVC", "not a url", redactedValue},
+		// Synthetic: a long digit string may be a PIN or a numeric token.
+		{"MY_CO_PIN", "1234567890123", redactedValue},
+		{"MY_CO_PIN", "12345678901.5", redactedValue},
+		// Synthetic: a URL under an arbitrary name keeps only scheme and host,
+		// since a webhook token sits in the path.
+		{"SLACK_WEBHOOK", "https://hooks.example.com/services/T000/B000/abcdef", "https://hooks.example.com/<redacted>"},
+		{"INTERNAL_SVC", "https://svc.example.com?sig=x", "https://svc.example.com/<redacted>"},
+		{"INTERNAL_SVC", "https://svc.example.com", "https://svc.example.com"},
+		{"OTEL_EXPORTER_OTLP_ENDPOINT", "https://otel.example.com/v1/traces", "https://otel.example.com/v1/traces"},
+		{"DB_HOST", credURL("postgres", "u", "pw", "db:5432/app"), credURL("postgres", "u", redactedValue, "db:5432/app")},
 		// Synthetic: a secret-named variable is redacted whatever its shape.
 		{"ANTHROPIC_API_KEY", "12345", redactedValue},
 	}
 	for _, tt := range tests {
 		assert.Equal(t, tt.want, redactEnvValue(tt.name, tt.value), tt.name+"="+tt.value)
 	}
+}
+
+func TestRedactEnvMapNonStringValues(t *testing.T) {
+	// Synthetic: env values that are not strings: JSON numbers, lists and maps.
+	got := redactEnvMap(map[string]any{
+		"TIMEOUT_MS": float64(60000),
+		"MY_CO_PIN":  float64(1234567890123),
+		"ENABLED":    true,
+		"LIST":       []any{"opaque-value", "1", map[string]any{"inner": "opaque-value"}},
+		"NESTED":     map[string]any{"value": "opaque-value", "flag": "true"},
+		"API_TOKEN":  float64(42),
+		"NOTHING":    nil,
+	})
+	assert.Equal(t, float64(60000), got["TIMEOUT_MS"])
+	assert.Equal(t, redactedValue, got["MY_CO_PIN"])
+	assert.Equal(t, true, got["ENABLED"])
+	assert.Equal(t, []any{redactedValue, "1", map[string]any{"inner": redactedValue}}, got["LIST"])
+	assert.Equal(t, map[string]any{"value": redactedValue, "flag": "true"}, got["NESTED"])
+	assert.Equal(t, redactedValue, got["API_TOKEN"])
+	assert.Nil(t, got["NOTHING"])
 }
 
 func TestRedactStringGoogleKeyAnywhere(t *testing.T) {

@@ -24096,8 +24096,10 @@ claude.code @defaults("configPath") @maturity("preview") {
   // Parsed from settings.json. Secret values (API keys, tokens, passwords,
   // header values, and env values inside MCP server definitions) are replaced
   // with `<redacted>`. Other env values are kept only when they are booleans,
-  // numbers, URLs (without credentials), or model, region or project settings.
-  // Values that only reference a variable are kept.
+  // short numbers, or model, region or project settings. A URL in them keeps
+  // only its scheme and host, except in base URL, proxy, endpoint and host
+  // settings, which keep the path without credentials. Values that only
+  // reference a variable are kept.
   settings() dict
   // List of enabled plugin names
   enabledPlugins() []string
@@ -25819,9 +25821,10 @@ gemini @defaults("configPath") @maturity("preview") {
   //
   // Secret values (API keys, tokens, passwords, header values, and env values
   // inside MCP server definitions) are replaced with `<redacted>`. Other env
-  // values are kept only when they are booleans, numbers, URLs (without
-  // credentials), or model, region or project settings. Values that only
-  // reference a variable are kept.
+  // values are kept only when they are booleans, short numbers, or model, region
+  // or project settings. A URL in them keeps only its scheme and host, except
+  // in base URL, proxy, endpoint and host settings, which keep the path
+  // without credentials. Values that only reference a variable are kept.
   settings() dict
   // MCP servers the tool connects to
   //
@@ -26424,9 +26427,10 @@ zed @defaults("configPath") @maturity("preview") {
   //
   // Secret values (API keys, tokens, passwords, header values, and env values
   // inside context server definitions) are replaced with `<redacted>`. Other
-  // env values are kept only when they are booleans, numbers, URLs (without
-  // credentials), or model, region or project settings. Values that only
-  // reference a variable are kept.
+  // env values are kept only when they are booleans, short numbers, or model, region
+  // or project settings. A URL in them keeps only its scheme and host, except
+  // in base URL, proxy, endpoint and host settings, which keep the path
+  // without credentials. Values that only reference a variable are kept.
   settings() dict
   // Names of installed extensions
   extensions() []string

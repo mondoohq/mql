@@ -4,9 +4,9 @@
 package resources
 
 import (
+	"fmt"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 )
 
@@ -356,16 +356,52 @@ func isNonSecretEnvName(name string) bool {
 	return false
 }
 
-// isEnvSwitch reports whether an env value is a boolean or a number, the
-// shape of a behavior switch or a limit (DISABLE_TELEMETRY=1,
+// envNumberPattern matches a short number. Longer digit strings are as likely
+// to be a PIN or a numeric token as a limit.
+var envNumberPattern = regexp.MustCompile(`^-?[0-9]{1,9}(\.[0-9]+)?$`)
+
+// isEnvSwitch reports whether an env value is a boolean or a short number,
+// the shape of a behavior switch or a limit (DISABLE_TELEMETRY=1,
 // BASH_DEFAULT_TIMEOUT_MS=60000).
 func isEnvSwitch(v string) bool {
-	switch strings.ToLower(strings.TrimSpace(v)) {
+	v = strings.TrimSpace(v)
+	switch strings.ToLower(v) {
 	case "true", "false", "yes", "no", "on", "off":
 		return true
 	}
-	_, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-	return err == nil
+	return envNumberPattern.MatchString(v)
+}
+
+// envURLSuffixes are name endings of env vars documented to hold a service
+// address, such as ANTHROPIC_BASE_URL, HTTPS_PROXY and
+// OTEL_EXPORTER_OTLP_ENDPOINT. Their path is kept.
+var envURLSuffixes = []string{"_BASE_URL", "_PROXY", "_ENDPOINT", "_HOST"}
+
+func isEnvURLName(name string) bool {
+	upper := strings.ToUpper(name)
+	for _, s := range envURLSuffixes {
+		if strings.HasSuffix(upper, s) {
+			return true
+		}
+	}
+	return false
+}
+
+// redactEnvURL redacts a URL held in an env var. A service address keeps its
+// path, with credentials removed. Any other URL keeps only scheme://host,
+// since tokens often sit in the path or query (webhook URLs).
+func redactEnvURL(name, v string) string {
+	if isEnvURLName(name) || isNonSecretEnvName(name) {
+		return redactURL(v)
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Host == "" {
+		return redactedValue
+	}
+	if u.User == nil && (u.Path == "" || u.Path == "/") && u.RawQuery == "" && u.Fragment == "" && u.Opaque == "" {
+		return u.Scheme + "://" + u.Host + u.Path
+	}
+	return u.Scheme + "://" + u.Host + "/" + redactedValue
 }
 
 // isAbsoluteURL reports whether v is a URL with a scheme and a host, such as a
@@ -379,8 +415,8 @@ func isAbsoluteURL(v string) bool {
 // definition. The name alone cannot tell a credential apart
 // (AWS_BEARER_TOKEN_BEDROCK, or any custom name), so a value is kept only when
 // its shape or a documented name shows it is not one: a variable reference, a
-// boolean or number, a URL (with its credentials removed), or a model, region
-// or project setting. Everything else is redacted.
+// boolean or short number, a URL (see redactEnvURL), or a model, region or
+// project setting. Everything else is redacted.
 func redactEnvValue(name, v string) string {
 	switch {
 	case isSecretKey(name):
@@ -388,7 +424,7 @@ func redactEnvValue(name, v string) string {
 	case v == "" || isVarRef(v) || isEnvSwitch(v):
 		return v
 	case isAbsoluteURL(v):
-		return redactURL(v)
+		return redactEnvURL(name, v)
 	case isNonSecretEnvName(name):
 		return redactString(v)
 	default:
@@ -401,13 +437,41 @@ func redactEnvValue(name, v string) string {
 func redactEnvMap(m map[string]any) map[string]any {
 	out := make(map[string]any, len(m))
 	for k, v := range m {
-		if s, ok := v.(string); ok {
-			out[k] = redactEnvValue(k, s)
-			continue
-		}
-		out[k] = redactSettingsValue(k, v, false, false)
+		out[k] = redactEnvAny(k, v)
 	}
 	return out
+}
+
+// redactEnvAny applies redactEnvValue to every string in an env value,
+// including those nested in lists and maps, under the env var's name. A
+// number is judged by its text like a string.
+func redactEnvAny(name string, v any) any {
+	switch t := v.(type) {
+	case string:
+		return redactEnvValue(name, t)
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, e := range t {
+			out[k] = redactEnvAny(name, e)
+		}
+		return out
+	case []any:
+		out := make([]any, len(t))
+		for i, e := range t {
+			out[i] = redactEnvAny(name, e)
+		}
+		return out
+	case nil, bool:
+		return v
+	default:
+		if isSecretKey(name) {
+			return redactedValue
+		}
+		if s := strings.TrimSpace(fmt.Sprint(v)); isEnvSwitch(s) || isNonSecretEnvName(name) {
+			return v
+		}
+		return redactedValue
+	}
 }
 
 func allStrings(in []any) bool {
