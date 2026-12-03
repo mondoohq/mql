@@ -104,6 +104,7 @@ metadata:
       kind: Deployment
       name: api
       uid: dep-uid-api
+      controller: true
 spec:
   replicas: 2
   selector:
@@ -152,6 +153,7 @@ metadata:
       kind: ReplicaSet
       name: api-7d4f
       uid: rs-uid-api
+      controller: true
 spec:
   serviceAccountName: api-sa
   imagePullSecrets:
@@ -228,6 +230,7 @@ metadata:
       kind: ReplicaSet
       name: standalone-rs
       uid: rs-uid-standalone
+      controller: true
 spec:
   containers:
     - name: app
@@ -284,6 +287,7 @@ metadata:
       kind: StatefulSet
       name: db
       uid: ss-uid-db
+      controller: true
 spec:
   containers:
     - name: db
@@ -323,6 +327,7 @@ metadata:
       kind: DaemonSet
       name: fluentd
       uid: ds-uid-fluentd
+      controller: true
 spec:
   containers:
     - name: fluentd
@@ -365,6 +370,7 @@ metadata:
       kind: Job
       name: importer
       uid: job-uid-importer
+      controller: true
 spec:
   containers:
     - name: importer

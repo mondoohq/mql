@@ -52,24 +52,16 @@ func (k *mqlK8sNamespace) replicationcontrollers() ([]any, error) {
 }
 
 func (k *mqlK8sPod) replicationController() (*mqlK8sReplicationcontroller, error) {
-	ns, name, ok := k.ownerOfKind("ReplicationController")
-	if !ok {
+	owner, err := k.controller("replicationcontrollers by name", func(r *mqlK8s) *plugin.TValue[[]any] { return r.GetReplicationcontrollers() },
+		replicationControllerObject, replicationControllerOwner)
+	if err != nil {
+		return nil, err
+	}
+	if owner == nil {
 		k.ReplicationController.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	r, err := NewResource(k.MqlRuntime, "k8s.replicationcontroller", map[string]*llx.RawData{
-		"name":      llx.StringData(name),
-		"namespace": llx.StringData(ns),
-	})
-	if err != nil {
-		// The pod can outlive its controller while it is being deleted.
-		if errors.Is(err, ErrResourceNotFound) {
-			k.ReplicationController.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
-		}
-		return nil, err
-	}
-	return r.(*mqlK8sReplicationcontroller), nil
+	return owner.(*mqlK8sReplicationcontroller), nil
 }
 
 func (k *mqlK8sReplicationcontroller) id() (string, error) {
@@ -142,7 +134,7 @@ func (k *mqlK8sReplicationcontroller) pods() ([]any, error) {
 	if sel == nil {
 		return []any{}, nil
 	}
-	return podsMatchingSelector(k.MqlRuntime, &metav1.LabelSelector{MatchLabels: sel}, k.obj.Namespace)
+	return workloadPods(k.MqlRuntime, &metav1.LabelSelector{MatchLabels: sel}, k.obj.Namespace, directOwners(k.obj.UID))
 }
 
 // exposures returns the network exposures that route to any pod backing this

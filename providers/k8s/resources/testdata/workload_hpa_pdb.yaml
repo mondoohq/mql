@@ -97,6 +97,32 @@ spec:
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
+  name: kruise-db
+  namespace: team-a
+spec:
+  scaleTargetRef:
+    apiVersion: apps.kruise.io/v1beta1
+    kind: StatefulSet
+    name: db
+  minReplicas: 2
+  maxReplicas: 5
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: legacy-web
+  namespace: team-a
+spec:
+  scaleTargetRef:
+    apiVersion: extensions/v1beta1
+    kind: Deployment
+    name: web
+  minReplicas: 2
+  maxReplicas: 5
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
   name: web-other-namespace
   namespace: team-b
 spec:
