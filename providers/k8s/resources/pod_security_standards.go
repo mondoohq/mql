@@ -22,6 +22,8 @@ package resources
 // restricted "must explicitly set" controls, so it resolves to "baseline".
 
 import (
+	"slices"
+
 	corev1 "k8s.io/api/core/v1"
 )
 
@@ -256,14 +258,24 @@ func specRestrictedRunAsUser(spec *corev1.PodSpec) bool {
 }
 
 // specRestrictedCapabilities reports whether every container drops ALL and adds
-// nothing beyond NET_BIND_SERVICE.
+// nothing beyond NET_BIND_SERVICE. Both names are matched exactly, as the
+// upstream PodSecurity admission check does: drop: ["all"] does not satisfy
+// restricted, even though container runtimes treat it as ALL. dropsAllCapabilities
+// keeps the runtime's case-insensitive reading.
 func specRestrictedCapabilities(spec *corev1.PodSpec) bool {
-	if !specDropsAllCapabilities(spec) {
+	containers := allWorkloadContainers(spec)
+	if len(containers) == 0 {
 		return false
 	}
-	for _, name := range specAddedCapabilities(spec) {
-		if name.(string) != "NET_BIND_SERVICE" {
+	for _, c := range containers {
+		if c.SecurityContext == nil || c.SecurityContext.Capabilities == nil ||
+			!slices.Contains(c.SecurityContext.Capabilities.Drop, "ALL") {
 			return false
+		}
+		for _, a := range c.SecurityContext.Capabilities.Add {
+			if a != "NET_BIND_SERVICE" {
+				return false
+			}
 		}
 	}
 	return true

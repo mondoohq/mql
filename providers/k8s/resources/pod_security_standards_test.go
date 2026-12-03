@@ -127,6 +127,42 @@ func TestPodSecurityBaseline_Controls(t *testing.T) {
 	}
 }
 
+// TestPodSecurityRestricted_CapabilityNamesAreExact checks that restricted
+// matches capability names case-sensitively, as the PodSecurity admission
+// plugin does. Verdicts measured with server-side dry-run Pod creates into
+// namespaces enforcing baseline and restricted at "latest" on a minikube
+// Kubernetes 1.37.0 apiserver, 2026-12-03.
+func TestPodSecurityRestricted_CapabilityNamesAreExact(t *testing.T) {
+	cases := []struct {
+		name string
+		caps *corev1.Capabilities
+		want string
+	}{
+		// Measured: admitted by restricted.
+		{"drop ALL", &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}}, "restricted"},
+		// Measured: denied by restricted, `must set securityContext.capabilities.drop=["ALL"]`.
+		{"drop all lowercase", &corev1.Capabilities{Drop: []corev1.Capability{"all"}}, "baseline"},
+		// Measured: denied by baseline, `must not include "net_bind_service" in securityContext.capabilities.add`.
+		{"add net_bind_service lowercase", &corev1.Capabilities{
+			Drop: []corev1.Capability{"ALL"},
+			Add:  []corev1.Capability{"net_bind_service"},
+		}, "privileged"},
+		// Synthetic: NET_BIND_SERVICE is the one capability restricted lets a
+		// container add; no target showed this.
+		{"add NET_BIND_SERVICE", &corev1.Capabilities{
+			Drop: []corev1.Capability{"ALL"},
+			Add:  []corev1.Capability{"NET_BIND_SERVICE"},
+		}, "restricted"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := restrictedSpec()
+			container(spec).Capabilities = tc.caps
+			assert.Equal(t, tc.want, specPodSecurityStandard(spec))
+		})
+	}
+}
+
 // TestPodSecurityRestricted_Controls checks that each restricted-only control,
 // violated in isolation, drops a baseline-compliant spec from restricted to
 // baseline.
