@@ -13,6 +13,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/k8s/connection/manifest"
 	"go.mondoo.com/mql/utils/syncx"
+	rbacv1 "k8s.io/api/rbac/v1"
 )
 
 func rbacSubjectsRuntime(t *testing.T) *plugin.Runtime {
@@ -255,4 +256,67 @@ func TestRbacWhoCan_ResourceName(t *testing.T) {
 			"resource": llx.StringData("secrets"),
 			"name":     llx.StringData("other-secret"),
 		}))
+}
+
+func TestSubjectGrantsTo(t *testing.T) {
+	group := func(name string) rbacv1.Subject { return rbacv1.Subject{Kind: "Group", Name: name} }
+	user := func(name string) rbacv1.Subject { return rbacv1.Subject{Kind: "User", Name: name} }
+	sa := func(ns, name string) rbacv1.Subject {
+		return rbacv1.Subject{Kind: "ServiceAccount", Namespace: ns, Name: name}
+	}
+
+	// Synthetic: group membership as kube-apiserver's service account and
+	// token authenticators assign it.
+	tests := []struct {
+		name              string
+		subject           rbacv1.Subject
+		kind, ns, idName  string
+		fallbackNamespace string
+		want              bool
+	}{
+		{name: "sa named", subject: sa("prod", "web"), kind: "ServiceAccount", ns: "prod", idName: "web", want: true},
+		{name: "sa named via binding namespace", subject: sa("", "web"), kind: "ServiceAccount", ns: "prod", idName: "web", fallbackNamespace: "prod", want: true},
+		{name: "sa in all service accounts", subject: group("system:serviceaccounts"), kind: "ServiceAccount", ns: "prod", idName: "web", want: true},
+		{name: "sa in its namespace group", subject: group("system:serviceaccounts:prod"), kind: "ServiceAccount", ns: "prod", idName: "web", want: true},
+		{name: "sa not in other namespace group", subject: group("system:serviceaccounts:dev"), kind: "ServiceAccount", ns: "prod", idName: "web", want: false},
+		{name: "sa in authenticated", subject: group("system:authenticated"), kind: "ServiceAccount", ns: "prod", idName: "web", want: true},
+		{name: "sa not in unauthenticated", subject: group("system:unauthenticated"), kind: "ServiceAccount", ns: "prod", idName: "web", want: false},
+		{name: "sa not in masters", subject: group("system:masters"), kind: "ServiceAccount", ns: "prod", idName: "web", want: false},
+		{name: "sa named by its username", subject: user("system:serviceaccount:prod:web"), kind: "ServiceAccount", ns: "prod", idName: "web", want: true},
+		{name: "other sa username", subject: user("system:serviceaccount:prod:api"), kind: "ServiceAccount", ns: "prod", idName: "web", want: false},
+		{name: "user in authenticated", subject: group("system:authenticated"), kind: "User", idName: "alice", want: true},
+		{name: "user not in service accounts", subject: group("system:serviceaccounts"), kind: "User", idName: "alice", want: false},
+		{name: "anonymous not in authenticated", subject: group("system:authenticated"), kind: "User", idName: "system:anonymous", want: false},
+		{name: "anonymous in unauthenticated", subject: group("system:unauthenticated"), kind: "User", idName: "system:anonymous", want: true},
+		{name: "sa username subject is the sa", subject: group("system:serviceaccounts:prod"), kind: "User", idName: "system:serviceaccount:prod:web", want: true},
+		{name: "group matches only itself", subject: group("system:authenticated"), kind: "Group", idName: "ops", want: false},
+		{name: "group named", subject: group("ops"), kind: "Group", idName: "ops", want: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, subjectGrantsTo(tt.subject, tt.kind, tt.ns, tt.idName, tt.fallbackNamespace))
+		})
+	}
+}
+
+func TestRbacSubjects_GroupBindings(t *testing.T) {
+	// Synthetic: see testdata/rbac-group-bindings.yaml.
+	k8sObj, err := NewResource(newManifestRuntime(t, "./testdata/rbac-group-bindings.yaml"), "k8s", nil)
+	require.NoError(t, err)
+	subjects := subjectsByKey(t, k8sObj.(*mqlK8s))
+
+	app := subjects["ServiceAccount/team-a/app"]
+	require.NotNil(t, app)
+	assert.True(t, app.GetIsClusterAdmin().Data, "isClusterAdmin through system:serviceaccounts:team-a")
+	assert.True(t, app.GetCanEscalatePrivileges().Data, "canEscalatePrivileges through system:authenticated")
+	// roleBindings/clusterRoleBindings still list only the bindings that name it
+	crbs := app.GetClusterRoleBindings()
+	require.NoError(t, crbs.Error)
+	assert.Empty(t, crbs.Data)
+
+	carol := subjects["User//carol"]
+	require.NotNil(t, carol)
+	assert.False(t, carol.GetIsClusterAdmin().Data, "isClusterAdmin")
+	assert.True(t, carol.GetCanEscalatePrivileges().Data, "canEscalatePrivileges through system:authenticated")
+	assert.False(t, carol.GetCanReadSecrets().Data, "canReadSecrets: system:serviceaccounts does not hold users")
 }

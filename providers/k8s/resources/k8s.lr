@@ -2826,9 +2826,17 @@ private k8s.serviceaccount @defaults("namespace name created") @context("k8s.con
   imagePullSecrets []dict
   // Whether pods running as this service account should have an API token automatically mounted
   automountServiceAccountToken bool
-  // RoleBindings in this namespace that grant this service account a role
+  // RoleBindings that grant this service account a role
+  //
+  // Bindings that name the service account, and bindings to a group it belongs
+  // to: system:serviceaccounts, system:serviceaccounts:<namespace>, or
+  // system:authenticated.
   roleBindings() []k8s.rbac.rolebinding
   // ClusterRoleBindings that grant this service account a cluster role
+  //
+  // Bindings that name the service account, and bindings to a group it belongs
+  // to: system:serviceaccounts, system:serviceaccounts:<namespace>, or
+  // system:authenticated.
   clusterRoleBindings() []k8s.rbac.clusterrolebinding
   // Whether any bound role confers cluster-admin (wildcard verbs, API groups, and resources)
   isClusterAdmin() bool
@@ -3112,7 +3120,10 @@ private k8s.rbac.rolebinding @defaults("name namespace created") @context("k8s.c
 // to its object, and roleBindings and clusterRoleBindings list the grants that
 // name the subject. The isClusterAdmin, canEscalatePrivileges, canReadSecrets,
 // and hasWildcardPermissions predicates summarize the most security-relevant
-// capabilities the bound roles confer. Enumerate every subject in the cluster
+// capabilities the bound roles confer, including roles bound to a group the
+// subject belongs to: system:authenticated for users and service accounts, and
+// system:serviceaccounts and system:serviceaccounts:<namespace> for service
+// accounts. Enumerate every subject in the cluster
 // through k8s.rbacSubjects, or find the subjects allowed a specific action with
 // k8s.rbac.whoCan.
 private k8s.rbac.subject @defaults("kind name namespace isClusterAdmin") {
