@@ -122,8 +122,13 @@ func (k *mqlK8s) exposurePositionsByPod() ([]any, map[string][]int, error) {
 		}
 	}
 
+	// another caller may have built the index while this one did; keep the
+	// first so every caller shares one map
 	k.lock.Lock()
-	k.podExposures = index
+	if k.podExposures == nil {
+		k.podExposures = index
+	}
+	index = k.podExposures
 	k.lock.Unlock()
 	return exps.Data, index, nil
 }
