@@ -4,11 +4,16 @@
 package resources
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"sync"
 
 	"k8s.io/client-go/rest"
 )
 
+// DiscoveryCache shares one Discovery, and the API clients it holds, between
+// the connections of a scan that talk to the same cluster as the same identity.
 type DiscoveryCache struct {
 	mx    sync.Mutex
 	cache map[string]*Discovery
@@ -20,11 +25,15 @@ func NewDiscoveryCache() *DiscoveryCache {
 	}
 }
 
-func (d *DiscoveryCache) Get(config *rest.Config) (*Discovery, error) {
+// Get returns the Discovery for key, building it from config on first use.
+// key must name both the cluster and the credential (see CredentialKey): a
+// Discovery holds clients authenticated as one identity, so two identities
+// sharing an API server URL must not share one.
+func (d *DiscoveryCache) Get(key string, config *rest.Config) (*Discovery, error) {
 	d.mx.Lock()
 	defer d.mx.Unlock()
-	if d.cache[config.Host] != nil {
-		return d.cache[config.Host], nil
+	if d.cache[key] != nil {
+		return d.cache[key], nil
 	}
 
 	discovery, err := NewDiscovery(config)
@@ -32,7 +41,57 @@ func (d *DiscoveryCache) Get(config *rest.Config) (*Discovery, error) {
 		return nil, err
 	}
 
-	d.cache[config.Host] = discovery
+	d.cache[key] = discovery
 
 	return discovery, nil
+}
+
+// CredentialKey identifies the cluster and the credential of config. Call it
+// on the config as the kubeconfig describes it, before a credential plugin is
+// replaced by a minted token: the plugin's command and arguments name the
+// identity, while each minted token differs. extra carries options that change
+// the identity without showing in the config (the kubelogin flow).
+//
+// Secrets are hashed, never kept in the key.
+func CredentialKey(config *rest.Config, extra ...string) string {
+	id := struct {
+		ServerName      string
+		Username        string
+		Password        string
+		BearerToken     string
+		BearerTokenFile string
+		CertFile        string
+		CertData        []byte
+		KeyFile         string
+		Exec            any
+		AuthProvider    any
+		Impersonate     rest.ImpersonationConfig
+		Extra           []string
+	}{
+		ServerName:      config.ServerName,
+		Username:        config.Username,
+		Password:        config.Password,
+		BearerToken:     config.BearerToken,
+		BearerTokenFile: config.BearerTokenFile,
+		CertFile:        config.CertFile,
+		CertData:        config.CertData,
+		KeyFile:         config.KeyFile,
+		Impersonate:     config.Impersonate,
+		Extra:           extra,
+	}
+	if e := config.ExecProvider; e != nil {
+		id.Exec = struct {
+			Command string
+			Args    []string
+			Env     any
+		}{e.Command, e.Args, e.Env}
+	}
+	if a := config.AuthProvider; a != nil {
+		id.AuthProvider = a
+	}
+	// Strings, byte slices and string maps always marshal, and json.Marshal
+	// sorts map keys, so equal configs give equal keys.
+	raw, _ := json.Marshal(id)
+	sum := sha256.Sum256(raw)
+	return config.Host + "|" + hex.EncodeToString(sum[:])
 }
