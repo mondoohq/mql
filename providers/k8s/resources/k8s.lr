@@ -4266,7 +4266,7 @@ private k8s.gatewayclass @defaults("name controllerName created") @context("k8s.
 // hostnames the Gateway accepts, and addresses requests specific entry
 // addresses. The statusAddresses and listenerStatus fields report the addresses
 // the controller assigned and the routes attached to each listener.
-private k8s.gateway @defaults("namespace name gatewayClassName created") @context("k8s.context") {
+private k8s.gateway @defaults("namespace name gatewayClassName created") @context("k8s.context") @root {
   // Mondoo ID for the Kubernetes object
   id string
   // Kubernetes object UID

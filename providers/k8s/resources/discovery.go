@@ -40,6 +40,7 @@ const (
 	DiscoveryContainerImages  = "container-images"
 	DiscoveryAdmissionReviews = "admissionreviews"
 	DiscoveryIngresses        = "ingresses"
+	DiscoveryGateways         = "gateways"
 	DiscoveryNamespaces       = "namespaces"
 	DiscoveryServices         = "services"
 )
@@ -563,6 +564,13 @@ func discoverAssets(
 		}
 		if target == DiscoveryIngresses || target == DiscoveryAuto || target == DiscoveryAll {
 			list, err = discoverIngresses(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
+			if err != nil {
+				return nil, err
+			}
+			assets = append(assets, list...)
+		}
+		if target == DiscoveryGateways || target == DiscoveryAuto || target == DiscoveryAll {
+			list, err = discoverGateways(conn, invConfig, clusterId, k8s, od, nsFilter, resFilters, labelFilters)
 			if err != nil {
 				return nil, err
 			}
@@ -1262,6 +1270,79 @@ func discoverIngresses(
 	return assetList, nil
 }
 
+// discoverGateways returns an asset for each Gateway API Gateway. A cluster
+// without the Gateway API CRDs has no Gateways, which k8s.gateways answers
+// with an empty list.
+func discoverGateways(
+	conn shared.Connection,
+	invConfig *inventory.Config,
+	clusterId string,
+	k8s *mqlK8s,
+	od *PlatformIdOwnershipIndex,
+	nsFilter FilterOpts,
+	resFilter *ResourceFilters,
+	labelFilters *LabelSelectorFilters,
+) ([]*inventory.Asset, error) {
+	// If there is a resources filter we should only retrieve the workloads that are in the filter.
+	if !resFilter.IsEmpty() && resFilter.IsEmptyForType("gateway") {
+		return []*inventory.Asset{}, nil
+	}
+
+	gws := k8s.GetGateways()
+	if gws.Error != nil {
+		return nil, gws.Error
+	}
+
+	basePlatformId, err := conn.BasePlatformId()
+	if err != nil {
+		return nil, err
+	}
+
+	assetList := make([]*inventory.Asset, 0, len(gws.Data))
+	for _, d := range gws.Data {
+		gw := d.(*mqlK8sGateway)
+
+		if skip := nsFilter.skip(gw.Namespace.Data); skip {
+			continue
+		}
+
+		if !resFilter.IsEmpty() && !resFilter.Match("gateway", gw.Name.Data, gw.Namespace.Data) {
+			continue
+		}
+
+		k8sMeta, err := meta.Accessor(gw.obj)
+		if err != nil {
+			continue
+		}
+
+		if !labelFilters.MatchObject(k8sMeta) {
+			continue
+		}
+
+		labels := map[string]string{}
+		for k, v := range gw.GetLabels().Data {
+			labels[k] = v.(string)
+		}
+		addMondooAssetLabels(labels, k8sMeta, clusterId)
+		platform, err := createPlatformData(gw.Kind.Data, conn.Runtime())
+		if err != nil {
+			return nil, err
+		}
+		assetList = append(assetList, &inventory.Asset{
+			PlatformIds: []string{
+				shared.NewWorkloadPlatformId(basePlatformId, clusterId, "gateway", gw.Namespace.Data, gw.Name.Data, gw.Uid.Data),
+			},
+			Name:        assetName(gw.Namespace.Data, gw.Name.Data),
+			Platform:    platform,
+			Labels:      labels,
+			Connections: []*inventory.Config{invConfig.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(invConfig.Id))}, // pass-in the parent connection config
+			Category:    conn.Asset().Category,
+		})
+		od.Add(basePlatformId, gw.obj)
+	}
+	return assetList, nil
+}
+
 func discoverNamespaces(
 	conn shared.Connection,
 	invConfig *inventory.Config,
@@ -1646,6 +1727,10 @@ func createPlatformData(objectKind, runtime string) (*inventory.Platform, error)
 		platformData.Family = append(platformData.Family, "k8s-admission")
 		platformData.Name = "k8s-admission"
 		platformData.Title = "Kubernetes Admission Review"
+	case "Gateway":
+		platformData.Family = append(platformData.Family, "k8s-gateway")
+		platformData.Name = "k8s-gateway"
+		platformData.Title = "Kubernetes Gateway"
 	case "Ingress":
 		platformData.Family = append(platformData.Family, "k8s-ingress")
 		platformData.Name = "k8s-ingress"
