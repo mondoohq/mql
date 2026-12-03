@@ -14,6 +14,7 @@ import (
 	autoscalingv2 "k8s.io/api/autoscaling/v2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 type mqlK8sHorizontalpodautoscalerInternal struct {
@@ -88,7 +89,7 @@ func (k *mqlK8sHorizontalpodautoscaler) scaleTargetName() (string, error) {
 }
 
 func (k *mqlK8sHorizontalpodautoscaler) scaleTargetDeployment() (*mqlK8sDeployment, error) {
-	if k.obj.Spec.ScaleTargetRef.Kind != "Deployment" || k.obj.Spec.ScaleTargetRef.Name == "" {
+	if k.obj.Spec.ScaleTargetRef.Kind != "Deployment" || k.obj.Spec.ScaleTargetRef.Name == "" || !scaleTargetIsBuiltin(k.obj.Spec.ScaleTargetRef) {
 		k.ScaleTargetDeployment.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
@@ -109,7 +110,7 @@ func (k *mqlK8sHorizontalpodautoscaler) scaleTargetDeployment() (*mqlK8sDeployme
 }
 
 func (k *mqlK8sHorizontalpodautoscaler) scaleTargetStatefulSet() (*mqlK8sStatefulset, error) {
-	if k.obj.Spec.ScaleTargetRef.Kind != "StatefulSet" || k.obj.Spec.ScaleTargetRef.Name == "" {
+	if k.obj.Spec.ScaleTargetRef.Kind != "StatefulSet" || k.obj.Spec.ScaleTargetRef.Name == "" || !scaleTargetIsBuiltin(k.obj.Spec.ScaleTargetRef) {
 		k.ScaleTargetStatefulSet.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
@@ -128,7 +129,7 @@ func (k *mqlK8sHorizontalpodautoscaler) scaleTargetStatefulSet() (*mqlK8sStatefu
 }
 
 func (k *mqlK8sHorizontalpodautoscaler) scaleTargetReplicaSet() (*mqlK8sReplicaset, error) {
-	if k.obj.Spec.ScaleTargetRef.Kind != "ReplicaSet" || k.obj.Spec.ScaleTargetRef.Name == "" {
+	if k.obj.Spec.ScaleTargetRef.Kind != "ReplicaSet" || k.obj.Spec.ScaleTargetRef.Name == "" || !scaleTargetIsBuiltin(k.obj.Spec.ScaleTargetRef) {
 		k.ScaleTargetReplicaSet.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
@@ -232,9 +233,39 @@ func autoscalerTargetKeys(h *mqlK8sHorizontalpodautoscaler) []string {
 		return nil
 	}
 	ref := h.obj.Spec.ScaleTargetRef
+	if !scaleTargetIsBuiltin(ref) {
+		return nil
+	}
 	return []string{scaleTargetKey(h.obj.Namespace, ref.Kind, ref.Name)}
 }
 
 func scaleTargetKey(namespace, kind, name string) string {
 	return namespace + "/" + kind + "/" + name
+}
+
+// scaleTargetIsBuiltin reports whether a scaleTargetRef names a built-in
+// Deployment, StatefulSet or ReplicaSet: its API group is apps, or extensions
+// for the legacy Deployment and ReplicaSet. A custom resource of the same kind
+// from another group, such as an operator's own StatefulSet, does not count. An
+// empty or unparseable apiVersion, as in a hand-written manifest, is accepted.
+func scaleTargetIsBuiltin(ref autoscalingv2.CrossVersionObjectReference) bool {
+	switch ref.Kind {
+	case "Deployment", "ReplicaSet", "StatefulSet":
+	default:
+		return false
+	}
+	if ref.APIVersion == "" {
+		return true
+	}
+	gv, err := schema.ParseGroupVersion(ref.APIVersion)
+	if err != nil {
+		return true
+	}
+	switch gv.Group {
+	case "apps":
+		return true
+	case "extensions":
+		return ref.Kind != "StatefulSet"
+	}
+	return false
 }

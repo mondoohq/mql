@@ -38,11 +38,12 @@ func TestRCSelector(t *testing.T) {
 	assert.Nil(t, rcSelector(&corev1.ReplicationController{Spec: corev1.ReplicationControllerSpec{Template: &corev1.PodTemplateSpec{}}}))
 }
 
-// Synthetic: two controllers in one namespace, one privileged and selecting
-// by template labels only, plus pods owned by them and an unrelated pod.
+// Synthetic: three controllers in one namespace, one privileged and selecting
+// by template labels only, one whose selector overlaps it, plus pods owned by
+// them and an unrelated pod.
 const rcManifest = `apiVersion: v1
 kind: ReplicationController
-metadata: {name: legacy, namespace: shop}
+metadata: {name: legacy, namespace: shop, uid: u1}
 spec:
   replicas: 2
   template:
@@ -73,6 +74,24 @@ spec: {containers: [{name: c, image: nginx:latest}]}
 apiVersion: v1
 kind: Pod
 metadata: {name: other, namespace: shop, labels: {app: other}}
+spec: {containers: [{name: c, image: nginx:latest}]}
+---
+apiVersion: v1
+kind: ReplicationController
+metadata: {name: legacy-canary, namespace: shop, uid: u2}
+spec:
+  selector: {app: legacy, track: canary}
+  template:
+    metadata: {labels: {app: legacy, track: canary}}
+    spec: {containers: [{name: c, image: nginx:latest}]}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: legacy-canary-fghij
+  namespace: shop
+  labels: {app: legacy, track: canary}
+  ownerReferences: [{apiVersion: v1, kind: ReplicationController, name: legacy-canary, uid: u2, controller: true}]
 spec: {containers: [{name: c, image: nginx:latest}]}
 `
 
@@ -140,6 +159,20 @@ func TestReplicationControllerFromManifest(t *testing.T) {
 	privileged, err = none.runsPrivileged()
 	require.NoError(t, err)
 	assert.False(t, privileged)
+}
+
+// Synthetic: legacy's selector app=legacy also matches the pod of
+// legacy-canary; each controller lists only the pods it controls.
+func TestReplicationControllerPodsOverlappingSelector(t *testing.T) {
+	rt := loadRCRuntime(t)
+
+	pods, err := rcByName(t, rt, "legacy").pods()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"legacy-abcde"}, mqlResourceNames(t, pods))
+
+	pods, err = rcByName(t, rt, "legacy-canary").pods()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"legacy-canary-fghij"}, mqlResourceNames(t, pods))
 }
 
 func TestPodReplicationController(t *testing.T) {

@@ -7,6 +7,11 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/k8s/connection/manifest"
+	"go.mondoo.com/mql/providers/k8s/connection/shared"
 	corev1 "k8s.io/api/core/v1"
 )
 
@@ -53,4 +58,84 @@ func TestPodUsesAzureWorkloadIdentity(t *testing.T) {
 			assertValue(t, findByName(t, pods, pod, name).GetUsesAzureWorkloadIdentity(), want, "usesAzureWorkloadIdentity")
 		})
 	}
+}
+
+const podOwnersFixture = "testdata/pod_owners.yaml"
+
+func podOwnersPod(t *testing.T, runtime *plugin.Runtime, name string) *mqlK8sPod {
+	t.Helper()
+	obj, err := NewResource(runtime, "k8s.pod", map[string]*llx.RawData{
+		"name":      llx.StringData(name),
+		"namespace": llx.StringData("owners"),
+	})
+	require.NoError(t, err)
+	return obj.(*mqlK8sPod)
+}
+
+func assertNullField[T any](t *testing.T, name string, v *plugin.TValue[T], isNil bool) {
+	t.Helper()
+	require.NoError(t, v.Error, name)
+	assert.True(t, isNil, "%s must be null", name)
+	assert.True(t, v.State&plugin.StateIsNull != 0, "%s must have StateIsNull", name)
+}
+
+// Synthetic: a pod's owner accessors follow its controller reference by API
+// group, controller flag and UID; no cluster was scanned for this.
+func TestPodControllerOwners(t *testing.T) {
+	runtime := manifestRuntime(t, manifest.WithManifestFile(podOwnersFixture), map[string]string{shared.OPTION_NAMESPACE: ""})
+
+	t.Run("StatefulSet of another API group", func(t *testing.T) {
+		pod := podOwnersPod(t, runtime, "web-0")
+		ss := pod.GetStatefulSet()
+		assertNullField(t, "statefulSet", ss, ss.Data == nil)
+	})
+
+	t.Run("Job of another API group", func(t *testing.T) {
+		pod := podOwnersPod(t, runtime, "train-worker-0")
+		j := pod.GetJob()
+		assertNullField(t, "job", j, j.Data == nil)
+	})
+
+	t.Run("non-controller reference listed first", func(t *testing.T) {
+		pod := podOwnersPod(t, runtime, "api-1-abcde")
+		rs := pod.GetReplicaSet()
+		require.NoError(t, rs.Error)
+		require.NotNil(t, rs.Data)
+		assert.Equal(t, "api-1", rs.Data.Name.Data)
+		d := pod.GetDeployment()
+		require.NoError(t, d.Error)
+		require.NotNil(t, d.Data)
+		assert.Equal(t, "api", d.Data.Name.Data)
+	})
+
+	t.Run("owner recreated with a new UID", func(t *testing.T) {
+		pod := podOwnersPod(t, runtime, "agent-old")
+		ds := pod.GetDaemonSet()
+		assertNullField(t, "daemonSet", ds, ds.Data == nil)
+
+		obj, err := NewResource(runtime, "k8s.daemonset", map[string]*llx.RawData{
+			"name":      llx.StringData("agent"),
+			"namespace": llx.StringData("owners"),
+		})
+		require.NoError(t, err)
+		pods := obj.(*mqlK8sDaemonset).GetPods()
+		require.NoError(t, pods.Error)
+		assert.Empty(t, mqlResourceNames(t, pods.Data), "the new DaemonSet does not list the pod either")
+	})
+
+	t.Run("mirror pod controlled by its Node", func(t *testing.T) {
+		pod := podOwnersPod(t, runtime, "kube-apiserver-node-1")
+		rs := pod.GetReplicaSet()
+		assertNullField(t, "replicaSet", rs, rs.Data == nil)
+		ss := pod.GetStatefulSet()
+		assertNullField(t, "statefulSet", ss, ss.Data == nil)
+		ds := pod.GetDaemonSet()
+		assertNullField(t, "daemonSet", ds, ds.Data == nil)
+		j := pod.GetJob()
+		assertNullField(t, "job", j, j.Data == nil)
+		rc := pod.GetReplicationController()
+		assertNullField(t, "replicationController", rc, rc.Data == nil)
+		d := pod.GetDeployment()
+		assertNullField(t, "deployment", d, d.Data == nil)
+	})
 }
