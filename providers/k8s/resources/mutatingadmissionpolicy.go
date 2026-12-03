@@ -58,7 +58,8 @@ func (k *mqlK8s) mutatingAdmissionPolicies() ([]any, error) {
 			return nil, err
 		}
 
-		failurePolicy := ""
+		// The API server defaults an unset failurePolicy to Fail.
+		failurePolicy := string(admissionregistrationv1.Fail)
 		if p.Spec.FailurePolicy != nil {
 			failurePolicy = string(*p.Spec.FailurePolicy)
 		}

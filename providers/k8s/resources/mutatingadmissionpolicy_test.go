@@ -72,7 +72,7 @@ func mutatingPolicies(t *testing.T) (map[string]*mqlK8sAdmissionMutatingadmissio
 
 func TestMutatingAdmissionPolicyManifest(t *testing.T) {
 	policies, bindings := mutatingPolicies(t)
-	require.Len(t, policies, 2)
+	require.Len(t, policies, 3)
 	require.Len(t, bindings, 3)
 
 	p := policies["mqlv-map-add-label"]
@@ -96,6 +96,11 @@ func TestMutatingAdmissionPolicyManifest(t *testing.T) {
 	b, err = beta.bindings()
 	require.NoError(t, err)
 	assert.Len(t, b, 1)
+
+	// Synthetic: an unset failurePolicy reads as Fail, the API server default.
+	def := policies["default-failure-policy"]
+	require.NotNil(t, def)
+	assert.Equal(t, "Fail", def.FailurePolicy.Data)
 }
 
 func TestMutatingAdmissionPolicyBindingPolicy(t *testing.T) {
