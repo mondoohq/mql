@@ -216,6 +216,9 @@ type mqlMicrosoftServiceprincipalInternal struct {
 	// ids of the list this service principal was first created from; a
 	// per-principal batched field fetches them together
 	batchPeerIDs []string
+	// certKeys holds the certificate data of the key credentials, read on
+	// first use and shared by all of them
+	certKeys *keyCredentialKeys
 }
 
 func (m *mqlMicrosoftServiceprincipal) id() (string, error) {
@@ -441,7 +444,12 @@ func newMqlMicrosoftServicePrincipal(runtime *plugin.Runtime, sp models.ServiceP
 	if err != nil {
 		return nil, err
 	}
-	return mqlResource.(*mqlMicrosoftServiceprincipal), nil
+	res := mqlResource.(*mqlMicrosoftServiceprincipal)
+	if res.certKeys == nil {
+		res.certKeys = servicePrincipalKeyCredentials(runtime, res.Id.Data)
+	}
+	attachKeyCredentialKeys(res.certKeys, certificates)
+	return res, nil
 }
 
 func (a *mqlMicrosoftServiceprincipal) isFirstParty() (bool, error) {
