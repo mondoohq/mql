@@ -20,10 +20,13 @@ import (
 	"go.mondoo.com/mql/providers/k8s/connection/shared/resources"
 	"go.mondoo.com/mql/utils/stringx"
 	admissionv1 "k8s.io/api/admission/v1"
+	appsv1 "k8s.io/api/apps/v1"
+	batchv1 "k8s.io/api/batch/v1"
 	k8sErrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
 const (
@@ -648,11 +651,7 @@ func discoverPods(
 			continue
 		}
 
-		if PodOwnerReferencesFilter(k8sMeta.GetOwnerReferences()) {
-			continue
-		}
-
-		if !resFilter.IsEmpty() && !resFilter.Match("pod", pod.Name.Data, pod.Namespace.Data) {
+		if skipWorkload(resFilter, "pod", pod.Name.Data, pod.Namespace.Data, k8sMeta.GetOwnerReferences(), invConfig.GetDiscover().GetTargets(), podOwners) {
 			continue
 		}
 
@@ -722,11 +721,7 @@ func discoverJobs(
 			continue
 		}
 
-		if JobOwnerReferencesFilter(k8sMeta.GetOwnerReferences()) {
-			continue
-		}
-
-		if !resFilter.IsEmpty() && !resFilter.Match("job", job.Name.Data, job.Namespace.Data) {
+		if skipWorkload(resFilter, "job", job.Name.Data, job.Namespace.Data, k8sMeta.GetOwnerReferences(), invConfig.GetDiscover().GetTargets(), jobOwners) {
 			continue
 		}
 
@@ -1076,11 +1071,7 @@ func discoverReplicaSets(
 			continue
 		}
 
-		if ReplicaSetOwnerReferencesFilter(k8sMeta.GetOwnerReferences()) {
-			continue
-		}
-
-		if !resFilter.IsEmpty() && !resFilter.Match("replicaset", replicaset.Name.Data, replicaset.Namespace.Data) {
+		if skipWorkload(resFilter, "replicaset", replicaset.Name.Data, replicaset.Namespace.Data, k8sMeta.GetOwnerReferences(), invConfig.GetDiscover().GetTargets(), replicaSetOwners) {
 			continue
 		}
 
@@ -2042,28 +2033,58 @@ func assetName(ns, name string) string {
 	return ns + "/" + name
 }
 
-func OwnerReferencesFilter(refs []metav1.OwnerReference, filter ...string) bool {
-	if len(refs) == 0 {
+// workloadOwner is a controller kind discovery turns into assets: its API
+// group, its kind and the discovery target that lists it.
+type workloadOwner struct {
+	group  string
+	kind   string
+	target string
+}
+
+var (
+	podOwners = []workloadOwner{
+		{group: appsv1.GroupName, kind: "DaemonSet", target: DiscoveryDaemonSets},
+		{group: appsv1.GroupName, kind: "StatefulSet", target: DiscoveryStatefulSets},
+		{group: appsv1.GroupName, kind: "ReplicaSet", target: DiscoveryReplicaSets},
+		{group: batchv1.GroupName, kind: "Job", target: DiscoveryJobs},
+	}
+	jobOwners        = []workloadOwner{{group: batchv1.GroupName, kind: "CronJob", target: DiscoveryCronJobs}}
+	replicaSetOwners = []workloadOwner{{group: appsv1.GroupName, kind: "Deployment", target: DiscoveryDeployments}}
+)
+
+// coveredByOwner reports whether an object is left out of discovery because
+// the asset of its controller already covers it. That holds only when the
+// controller reference names one of owners in its own API group (an OpenKruise
+// StatefulSet or a Volcano Job is not listed by discovery) and that owner's
+// kind is a discovery target. Owner references that are not the controller
+// (garbage collection dependencies) never cover an object.
+func coveredByOwner(refs []metav1.OwnerReference, targets []string, owners []workloadOwner) bool {
+	for _, ref := range refs {
+		if ref.Controller == nil || !*ref.Controller {
+			continue
+		}
+		gv, err := schema.ParseGroupVersion(ref.APIVersion)
+		if err != nil {
+			return false
+		}
+		for _, o := range owners {
+			if o.kind == ref.Kind && o.group == gv.Group {
+				return stringx.ContainsAnyOf(targets, o.target, DiscoveryAuto, DiscoveryAll)
+			}
+		}
+		// An object has at most one controller.
 		return false
 	}
-
-	for _, ref := range refs {
-		if stringx.Contains(filter, ref.Kind) {
-			return true
-		}
-	}
-
 	return false
 }
 
-func PodOwnerReferencesFilter(refs []metav1.OwnerReference) bool {
-	return OwnerReferencesFilter(refs, "DaemonSet", "StatefulSet", "ReplicaSet", "Job")
-}
-
-func JobOwnerReferencesFilter(refs []metav1.OwnerReference) bool {
-	return OwnerReferencesFilter(refs, "CronJob")
-}
-
-func ReplicaSetOwnerReferencesFilter(refs []metav1.OwnerReference) bool {
-	return OwnerReferencesFilter(refs, "Deployment")
+// skipWorkload decides whether discovery leaves out an object of kind typ.
+// A resource filter selects objects by name, also those a controller owns;
+// without one, an object whose controller is discovered is left to that
+// controller's asset.
+func skipWorkload(resFilter *ResourceFilters, typ, name, namespace string, refs []metav1.OwnerReference, targets []string, owners []workloadOwner) bool {
+	if !resFilter.IsEmpty() {
+		return !resFilter.Match(typ, name, namespace)
+	}
+	return coveredByOwner(refs, targets, owners)
 }

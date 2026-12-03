@@ -951,3 +951,103 @@ func TestDiscoverGatewaysAppliesFilters(t *testing.T) {
 		assert.Empty(t, assetsByName(inv, "k8s-gateway"))
 	})
 }
+
+func TestCoveredByOwner(t *testing.T) {
+	controller := func(apiVersion, kind string) metav1.OwnerReference {
+		return metav1.OwnerReference{APIVersion: apiVersion, Kind: kind, Name: "owner", Controller: new(true)}
+	}
+	auto := []string{DiscoveryAuto}
+
+	tests := []struct {
+		name    string
+		refs    []metav1.OwnerReference
+		targets []string
+		owners  []workloadOwner
+		want    bool
+	}{
+		// Synthetic: no owner references.
+		{name: "no owner references", refs: nil, targets: auto, owners: podOwners, want: false},
+		// Synthetic: a Deployment-controlled ReplicaSet pod chain of apps/v1 kinds.
+		{name: "apps ReplicaSet controller", refs: []metav1.OwnerReference{controller("apps/v1", "ReplicaSet")}, targets: auto, owners: podOwners, want: true},
+		{name: "apps StatefulSet controller", refs: []metav1.OwnerReference{controller("apps/v1", "StatefulSet")}, targets: auto, owners: podOwners, want: true},
+		{name: "apps DaemonSet controller", refs: []metav1.OwnerReference{controller("apps/v1", "DaemonSet")}, targets: auto, owners: podOwners, want: true},
+		{name: "batch Job controller", refs: []metav1.OwnerReference{controller("batch/v1", "Job")}, targets: auto, owners: podOwners, want: true},
+		{name: "batch CronJob controller of a job", refs: []metav1.OwnerReference{controller("batch/v1", "CronJob")}, targets: auto, owners: jobOwners, want: true},
+		{name: "apps Deployment controller of a replicaset", refs: []metav1.OwnerReference{controller("apps/v1", "Deployment")}, targets: []string{DiscoveryAll}, owners: replicaSetOwners, want: true},
+		// Synthetic: same-named kinds of other API groups, which discovery does not list.
+		{name: "OpenKruise StatefulSet controller", refs: []metav1.OwnerReference{controller("apps.kruise.io/v1beta1", "StatefulSet")}, targets: auto, owners: podOwners, want: false},
+		{name: "OpenKruise DaemonSet controller", refs: []metav1.OwnerReference{controller("apps.kruise.io/v1alpha1", "DaemonSet")}, targets: auto, owners: podOwners, want: false},
+		{name: "Volcano Job controller", refs: []metav1.OwnerReference{controller("batch.volcano.sh/v1alpha1", "Job")}, targets: auto, owners: podOwners, want: false},
+		{name: "core group Job is not batch", refs: []metav1.OwnerReference{controller("v1", "Job")}, targets: auto, owners: podOwners, want: false},
+		{name: "unparsable apiVersion", refs: []metav1.OwnerReference{controller("a/b/c", "ReplicaSet")}, targets: auto, owners: podOwners, want: false},
+		// Synthetic: owner references that are not the controller.
+		{name: "non-controller ReplicaSet reference", refs: []metav1.OwnerReference{{APIVersion: "apps/v1", Kind: "ReplicaSet", Name: "rs"}}, targets: auto, owners: podOwners, want: false},
+		{name: "controller false", refs: []metav1.OwnerReference{{APIVersion: "apps/v1", Kind: "ReplicaSet", Name: "rs", Controller: new(false)}}, targets: auto, owners: podOwners, want: false},
+		{
+			name: "non-controller modeled reference beside an unmodeled controller",
+			refs: []metav1.OwnerReference{
+				{APIVersion: "apps/v1", Kind: "StatefulSet", Name: "sts"},
+				controller("apps.kruise.io/v1beta1", "StatefulSet"),
+			},
+			targets: auto, owners: podOwners, want: false,
+		},
+		{
+			name: "modeled controller after a non-controller reference",
+			refs: []metav1.OwnerReference{
+				{APIVersion: "v1", Kind: "ConfigMap", Name: "cm"},
+				controller("apps/v1", "ReplicaSet"),
+			},
+			targets: auto, owners: podOwners, want: true,
+		},
+		// Synthetic: the owner's kind is not a discovery target.
+		{name: "pods target alone keeps a ReplicaSet pod", refs: []metav1.OwnerReference{controller("apps/v1", "ReplicaSet")}, targets: []string{DiscoveryPods}, owners: podOwners, want: false},
+		{name: "replicasets target covers a ReplicaSet pod", refs: []metav1.OwnerReference{controller("apps/v1", "ReplicaSet")}, targets: []string{DiscoveryPods, DiscoveryReplicaSets}, owners: podOwners, want: true},
+		{name: "jobs target alone keeps a CronJob job", refs: []metav1.OwnerReference{controller("batch/v1", "CronJob")}, targets: []string{DiscoveryJobs}, owners: jobOwners, want: false},
+		{name: "replicasets target alone keeps a Deployment replicaset", refs: []metav1.OwnerReference{controller("apps/v1", "Deployment")}, targets: []string{DiscoveryReplicaSets}, owners: replicaSetOwners, want: false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, coveredByOwner(tc.refs, tc.targets, tc.owners))
+		})
+	}
+}
+
+// discoverOwnersManifest runs discovery over the controller ownership fixture.
+func discoverOwnersManifest(t *testing.T, options map[string]string, targets ...string) *inventory.Inventory {
+	t.Helper()
+	cfg := &inventory.Config{Type: "k8s", Options: options, Discover: &inventory.Discovery{Targets: targets}}
+	asset := &inventory.Asset{Connections: []*inventory.Config{cfg}}
+	conn, err := manifest.NewConnection(0, asset, manifest.WithManifestFile("testdata/discovery_owners.yaml"))
+	require.NoError(t, err)
+	inv, err := Discover(newDiscoveryTestRuntime(conn), mql.Features{})
+	require.NoError(t, err)
+	return inv
+}
+
+func TestDiscoverSkipsObjectsCoveredByTheirController(t *testing.T) {
+	// Synthetic: testdata/discovery_owners.yaml.
+	t.Run("auto", func(t *testing.T) {
+		inv := discoverOwnersManifest(t, map[string]string{}, DiscoveryAuto)
+		pods := assetsByName(inv, "k8s-pod")
+		assert.NotContains(t, pods, "prod/web-5d9c-x2k4p", "the ReplicaSet asset covers its pod")
+		assert.Contains(t, pods, "prod/kruise-0", "an OpenKruise StatefulSet is not discovered, so its pod is")
+		assert.Contains(t, pods, "prod/volcano-0", "a Volcano Job is not discovered, so its pod is")
+		assert.Contains(t, pods, "prod/gc-dependent", "an owner reference that is not the controller does not cover the pod")
+		assert.NotContains(t, assetsByName(inv, "k8s-replicaset"), "prod/web-5d9c", "the Deployment asset covers its ReplicaSet")
+		assert.NotContains(t, assetsByName(inv, "k8s-job"), "prod/nightly-29000000", "the CronJob asset covers its Job")
+	})
+	t.Run("pods target alone", func(t *testing.T) {
+		inv := discoverOwnersManifest(t, map[string]string{}, DiscoveryPods)
+		assert.Contains(t, assetsByName(inv, "k8s-pod"), "prod/web-5d9c-x2k4p", "replicasets is no target, so the pod is discovered")
+	})
+	t.Run("owner kind not a target", func(t *testing.T) {
+		inv := discoverOwnersManifest(t, map[string]string{}, DiscoveryPods, DiscoveryJobs, DiscoveryReplicaSets)
+		assert.NotContains(t, assetsByName(inv, "k8s-pod"), "prod/web-5d9c-x2k4p", "replicasets is a target, so its asset covers the pod")
+		assert.Contains(t, assetsByName(inv, "k8s-replicaset"), "prod/web-5d9c", "deployments is no target, so the ReplicaSet is discovered")
+		assert.Contains(t, assetsByName(inv, "k8s-job"), "prod/nightly-29000000", "cronjobs is no target, so the Job is discovered")
+	})
+	t.Run("resource filter names an owned pod", func(t *testing.T) {
+		inv := discoverOwnersManifest(t, map[string]string{"k8s-resources": "pod:prod:web-5d9c-x2k4p"}, DiscoveryAuto)
+		assert.Contains(t, assetsByName(inv, "k8s-pod"), "prod/web-5d9c-x2k4p")
+	})
+}
