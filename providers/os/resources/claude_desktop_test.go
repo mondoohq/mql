@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -112,4 +113,23 @@ func TestReadClaudeDesktopExtensionsMissingAndMalformed(t *testing.T) {
 	writeTestFile(t, dir, claudeDesktopExtensionsFile, `{"extensions": [`)
 	_, _, err = readClaudeDesktopExtensions(testAfero(), dir)
 	assert.Error(t, err)
+}
+
+func TestClaudeDesktopSkills(t *testing.T) {
+	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
+	cfg := "/Users/a/Library/Application Support/Claude"
+	base := filepath.Join(cfg, "local-agent-mode-sessions", "skills-plugin", "org", "acct")
+	require.NoError(t, afs.WriteFile(filepath.Join(base, "manifest.json"), []byte(`{}`), 0o644))
+	require.NoError(t, afs.WriteFile(filepath.Join(base, "skills", "daily-qa", "SKILL.md"),
+		[]byte("---\nname: daily-qa\ndescription: run QA\n---\nbody\n"), 0o644))
+
+	dirs := claudeDesktopSkillsDirs(afs, cfg)
+	assert.Equal(t, []string{filepath.Join(base, "skills")}, dirs)
+
+	skills := collectSkillFiles(afs, dirs)
+	require.Len(t, skills, 1)
+	assert.Equal(t, "daily-qa", skills[0].name)
+	assert.Equal(t, "run QA", skills[0].description)
+
+	assert.Empty(t, claudeDesktopSkillsDirs(afs, "/nowhere"))
 }

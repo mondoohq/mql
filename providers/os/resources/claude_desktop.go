@@ -331,3 +331,30 @@ func (r *mqlClaudeDesktopMcpServer) running() (*llx.AssetValue, error) {
 func (r *mqlClaudeDesktopMcpServer) MqlAsset() (*inventory.Asset, error) {
 	return mcpServerAssetFor(r.MqlRuntime, r)
 }
+
+func (r *mqlClaudeDesktop) skills() ([]any, error) {
+	dirs := claudeDesktopSkillsDirs(connectionAfs(r.MqlRuntime), r.ConfigPath.Data)
+	return readSkillsFromDirs(r.MqlRuntime, dirs, "claude.code.skill")
+}
+
+// claudeDesktopSkillsDirs returns the skills directories the desktop app syncs
+// from the user's Claude account:
+// local-agent-mode-sessions/skills-plugin/<id>/<id>/skills.
+func claudeDesktopSkillsDirs(afs *afero.Afero, configPath string) []string {
+	root := filepath.Join(configPath, "local-agent-mode-sessions", "skills-plugin")
+	outer, err := listSubdirsAfero(afs, root)
+	if err != nil {
+		return nil
+	}
+	var dirs []string
+	for _, o := range outer {
+		inner, err := listSubdirsAfero(afs, o.path)
+		if err != nil {
+			continue
+		}
+		for _, i := range inner {
+			dirs = append(dirs, filepath.Join(i.path, "skills"))
+		}
+	}
+	return dirs
+}

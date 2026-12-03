@@ -21624,6 +21624,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.desktop.extensions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeDesktop).GetExtensions()).ToDataRes(types.Array(types.Resource("claude.desktop.extension")))
 	},
+	"claude.desktop.skills": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeDesktop).GetSkills()).ToDataRes(types.Array(types.Resource("claude.code.skill")))
+	},
 	"claude.desktop.mcpServer.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeDesktopMcpServer).GetName()).ToDataRes(types.String)
 	},
@@ -50911,6 +50914,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.desktop.extensions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeDesktop).Extensions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.desktop.skills": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeDesktop).Skills, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"claude.desktop.mcpServer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -128797,6 +128804,7 @@ type mqlClaudeDesktop struct {
 	Runtime    plugin.TValue[*mqlExtensionRuntime]
 	McpServers plugin.TValue[[]any]
 	Extensions plugin.TValue[[]any]
+	Skills     plugin.TValue[[]any]
 }
 
 // createClaudeDesktop creates a new instance of this resource
@@ -128901,6 +128909,22 @@ func (c *mqlClaudeDesktop) GetExtensions() *plugin.TValue[[]any] {
 		}
 
 		return c.extensions()
+	})
+}
+
+func (c *mqlClaudeDesktop) GetSkills() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Skills, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.desktop", c.__id, "skills")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.skills()
 	})
 }
 
