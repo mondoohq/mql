@@ -1115,6 +1115,7 @@ k8s.node.osImage 13.0.16
 k8s.node.ownerReferences 13.2.2
 k8s.node.podCIDR 13.0.16
 k8s.node.podCIDRs 13.0.16
+k8s.node.pods 14.4.2
 k8s.node.providerID 13.0.16
 k8s.node.resourceVersion 9.0.0
 k8s.node.runtimeHandlers 13.10.1

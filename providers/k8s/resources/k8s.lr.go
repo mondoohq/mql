@@ -962,6 +962,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.node.supportsSupplementalGroupsPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNode).GetSupportsSupplementalGroupsPolicy()).ToDataRes(types.Bool)
 	},
+	"k8s.node.pods": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNode).GetPods()).ToDataRes(types.Array(types.Resource("k8s.pod")))
+	},
 	"k8s.node.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNode).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
@@ -6896,6 +6899,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.node.supportsSupplementalGroupsPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sNode).SupportsSupplementalGroupsPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.node.pods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNode).Pods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.node.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -16111,6 +16118,7 @@ type mqlK8sNode struct {
 	RuntimeHandlers                  plugin.TValue[[]any]
 	SupportsUserNamespaces           plugin.TValue[bool]
 	SupportsSupplementalGroupsPolicy plugin.TValue[bool]
+	Pods                             plugin.TValue[[]any]
 	Context                          plugin.TValue[*mqlK8sContext]
 }
 
@@ -16400,6 +16408,22 @@ func (c *mqlK8sNode) GetSupportsUserNamespaces() *plugin.TValue[bool] {
 func (c *mqlK8sNode) GetSupportsSupplementalGroupsPolicy() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.SupportsSupplementalGroupsPolicy, func() (bool, error) {
 		return c.supportsSupplementalGroupsPolicy()
+	})
+}
+
+func (c *mqlK8sNode) GetPods() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Pods, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.node", c.__id, "pods")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pods()
 	})
 }
 

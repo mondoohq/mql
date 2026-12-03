@@ -483,6 +483,15 @@ private k8s.node @defaults("name labels['kubernetes.io/arch'] labels['kubernetes
   // from adding group memberships the pod spec did not grant. Null when the
   // kubelet reports no feature block.
   supportsSupplementalGroupsPolicy() bool
+  // Pods scheduled on the node
+  //
+  // Pods whose spec.nodeName names this node, among the pods the asset covers:
+  // every namespace for a cluster asset, only its own namespace for a
+  // namespace asset. Pending pods with no node assigned are in no node's list.
+  // Combine with the pods' security posture to find nodes that run
+  // privileged or host-namespace workloads, for example
+  // `k8s.nodes { name pods.where(runsPrivileged) { namespace name } }`.
+  pods() []k8s.pod
 }
 
 // Kubernetes node taint
