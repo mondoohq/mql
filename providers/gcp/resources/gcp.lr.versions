@@ -2827,6 +2827,7 @@ gcp.project.computeService.sslPolicy.enabledFeatures 11.5.1
 gcp.project.computeService.sslPolicy.id 11.5.1
 gcp.project.computeService.sslPolicy.minTlsVersion 11.5.1
 gcp.project.computeService.sslPolicy.name 11.5.1
+gcp.project.computeService.sslPolicy.postQuantumKeyExchange 14.13.4
 gcp.project.computeService.sslPolicy.profile 11.5.1
 gcp.project.computeService.sslPolicy.region 13.16.3
 gcp.project.computeService.sslPolicy.selfLink 11.5.1

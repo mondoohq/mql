@@ -32959,7 +32959,11 @@ private aws.transfer.connector @defaults("arn connectorId status") {
   // Error message when status is ERRORED
   errorMessage() string
   // Name of the security policy attached to the connector
-  securityPolicyName() string
+  //
+  // Deprecated in favor of securityPolicy, whose name field carries this value.
+  securityPolicyName() @maturity("deprecated") string
+  // Security policy attached to the connector (null when the connector reports none)
+  securityPolicy() aws.transfer.securityPolicy
   // IAM role that grants the connector permissions to invoke AWS APIs
   accessRole() aws.iam.role
   // IAM role used for CloudWatch logging (null when logging is not configured)
@@ -33048,8 +33052,12 @@ private aws.transfer.server @defaults("arn serverId endpointType protocols") {
   state string
   // IP address type for the server: IPV4, DUALSTACK
   ipAddressType() string
-  // Security policy name (e.g., TransferSecurityPolicy-2024-01)
-  securityPolicyName() string
+  // Security policy name
+  //
+  // Deprecated in favor of securityPolicy, whose name field carries this value, for example TransferSecurityPolicy-2024-01.
+  securityPolicyName() @maturity("deprecated") string
+  // Security policy attached to the server (null when the server reports none)
+  securityPolicy() aws.transfer.securityPolicy
   // Number of users associated with the server
   userCount int
   // Certificate for FTPS protocol
@@ -33082,6 +33090,8 @@ private aws.transfer.server @defaults("arn serverId endpointType protocols") {
   sftpAuthenticationMethods() string
   // RSA, ECDSA, or ED25519 key fingerprint of the server's host key
   hostKeyFingerprint() string
+  // Host keys the server presents to SFTP clients
+  hostKeys() []aws.transfer.server.hostKey
   // Banner shown to users before they authenticate
   preAuthenticationLoginBanner() string
   // Banner shown to users after they authenticate
@@ -33092,6 +33102,56 @@ private aws.transfer.server @defaults("arn serverId endpointType protocols") {
   tlsSessionResumptionMode() string
   // Workflows that run when a file upload completes or is only partially uploaded
   workflows() []aws.transfer.workflow
+}
+
+// AWS Transfer Family security policy
+//
+// The algorithms a Transfer Family server or connector accepts, selected by
+// `name`, for example `TransferSecurityPolicy-2025-03`. `sshKexs` lists the
+// SSH key exchange algorithms, including hybrid post-quantum methods such as
+// `mlkem768x25519-sha256` in the policies that offer them. `sshCiphers`,
+// `sshMacs`, `sshHostKeyAlgorithms`, and `tlsCiphers` list the remaining
+// algorithms, and `fips` tells whether the policy allows only FIPS-validated
+// algorithms.
+private aws.transfer.securityPolicy @defaults("name type fips") {
+  // Security policy name
+  name string
+  // Resource type the policy applies to: SERVER or CONNECTOR
+  type string
+  // Whether the policy allows only FIPS-validated algorithms
+  fips bool
+  // File transfer protocols the policy applies to: SFTP, FTPS
+  protocols []string
+  // SSH key exchange algorithms the policy allows
+  sshKexs []string
+  // SSH ciphers the policy allows
+  sshCiphers []string
+  // SSH message authentication codes the policy allows
+  sshMacs []string
+  // SSH host key algorithms the policy allows (connector policies only)
+  sshHostKeyAlgorithms []string
+  // TLS cipher suites the policy allows (server policies only)
+  tlsCiphers []string
+}
+
+// AWS Transfer Family server host key
+private aws.transfer.server.hostKey @defaults("hostKeyId type") {
+  // ARN of the host key
+  arn string
+  // Host key identifier
+  hostKeyId string
+  // Host key algorithm: ssh-rsa, ssh-ed25519, ecdsa-sha2-nistp256, ecdsa-sha2-nistp384, or ecdsa-sha2-nistp521
+  type string
+  // Public key fingerprint
+  fingerprint string
+  // Description of the host key
+  description string
+  // Where the key material is stored: SERVICE_MANAGED or SECRETS_MANAGER
+  storageType string
+  // Secrets Manager secret that stores the key material (null unless storageType is SECRETS_MANAGER)
+  secret() aws.secretsmanager.secret
+  // Date the host key was added to the server
+  importedAt time
 }
 
 // AWS App Mesh

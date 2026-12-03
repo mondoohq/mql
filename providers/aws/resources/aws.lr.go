@@ -981,6 +981,8 @@ const (
 	ResourceAwsTransferWebApp                                                   string = "aws.transfer.webApp"
 	ResourceAwsTransferWorkflow                                                 string = "aws.transfer.workflow"
 	ResourceAwsTransferServer                                                   string = "aws.transfer.server"
+	ResourceAwsTransferSecurityPolicy                                           string = "aws.transfer.securityPolicy"
+	ResourceAwsTransferServerHostKey                                            string = "aws.transfer.server.hostKey"
 	ResourceAwsAppmesh                                                          string = "aws.appmesh"
 	ResourceAwsAppmeshMesh                                                      string = "aws.appmesh.mesh"
 	ResourceAwsAppmeshVirtualService                                            string = "aws.appmesh.virtualService"
@@ -4994,6 +4996,14 @@ func init() {
 		"aws.transfer.server": {
 			Init:   initAwsTransferServer,
 			Create: createAwsTransferServer,
+		},
+		"aws.transfer.securityPolicy": {
+			// to override args, implement: initAwsTransferSecurityPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTransferSecurityPolicy,
+		},
+		"aws.transfer.server.hostKey": {
+			// to override args, implement: initAwsTransferServerHostKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTransferServerHostKey,
 		},
 		"aws.appmesh": {
 			// to override args, implement: initAwsAppmesh(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -37335,6 +37345,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.transfer.connector.securityPolicyName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferConnector).GetSecurityPolicyName()).ToDataRes(types.String)
 	},
+	"aws.transfer.connector.securityPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetSecurityPolicy()).ToDataRes(types.Resource("aws.transfer.securityPolicy"))
+	},
 	"aws.transfer.connector.accessRole": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferConnector).GetAccessRole()).ToDataRes(types.Resource("aws.iam.role"))
 	},
@@ -37428,6 +37441,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.transfer.server.securityPolicyName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServer).GetSecurityPolicyName()).ToDataRes(types.String)
 	},
+	"aws.transfer.server.securityPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServer).GetSecurityPolicy()).ToDataRes(types.Resource("aws.transfer.securityPolicy"))
+	},
 	"aws.transfer.server.userCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServer).GetUserCount()).ToDataRes(types.Int)
 	},
@@ -37470,6 +37486,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.transfer.server.hostKeyFingerprint": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServer).GetHostKeyFingerprint()).ToDataRes(types.String)
 	},
+	"aws.transfer.server.hostKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServer).GetHostKeys()).ToDataRes(types.Array(types.Resource("aws.transfer.server.hostKey")))
+	},
 	"aws.transfer.server.preAuthenticationLoginBanner": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServer).GetPreAuthenticationLoginBanner()).ToDataRes(types.String)
 	},
@@ -37484,6 +37503,57 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.transfer.server.workflows": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServer).GetWorkflows()).ToDataRes(types.Array(types.Resource("aws.transfer.workflow")))
+	},
+	"aws.transfer.securityPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetName()).ToDataRes(types.String)
+	},
+	"aws.transfer.securityPolicy.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetType()).ToDataRes(types.String)
+	},
+	"aws.transfer.securityPolicy.fips": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetFips()).ToDataRes(types.Bool)
+	},
+	"aws.transfer.securityPolicy.protocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"aws.transfer.securityPolicy.sshKexs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetSshKexs()).ToDataRes(types.Array(types.String))
+	},
+	"aws.transfer.securityPolicy.sshCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetSshCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"aws.transfer.securityPolicy.sshMacs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetSshMacs()).ToDataRes(types.Array(types.String))
+	},
+	"aws.transfer.securityPolicy.sshHostKeyAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetSshHostKeyAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"aws.transfer.securityPolicy.tlsCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetTlsCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"aws.transfer.server.hostKey.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerHostKey).GetArn()).ToDataRes(types.String)
+	},
+	"aws.transfer.server.hostKey.hostKeyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerHostKey).GetHostKeyId()).ToDataRes(types.String)
+	},
+	"aws.transfer.server.hostKey.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerHostKey).GetType()).ToDataRes(types.String)
+	},
+	"aws.transfer.server.hostKey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerHostKey).GetFingerprint()).ToDataRes(types.String)
+	},
+	"aws.transfer.server.hostKey.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerHostKey).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.transfer.server.hostKey.storageType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerHostKey).GetStorageType()).ToDataRes(types.String)
+	},
+	"aws.transfer.server.hostKey.secret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerHostKey).GetSecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
+	},
+	"aws.transfer.server.hostKey.importedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerHostKey).GetImportedAt()).ToDataRes(types.Time)
 	},
 	"aws.appmesh.meshes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAppmesh).GetMeshes()).ToDataRes(types.Array(types.Resource("aws.appmesh.mesh")))
@@ -88774,6 +88844,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsTransferConnector).SecurityPolicyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.transfer.connector.securityPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).SecurityPolicy, ok = plugin.RawToTValue[*mqlAwsTransferSecurityPolicy](v.Value, v.Error)
+		return
+	},
 	"aws.transfer.connector.accessRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsTransferConnector).AccessRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
 		return
@@ -88910,6 +88984,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsTransferServer).SecurityPolicyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.transfer.server.securityPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServer).SecurityPolicy, ok = plugin.RawToTValue[*mqlAwsTransferSecurityPolicy](v.Value, v.Error)
+		return
+	},
 	"aws.transfer.server.userCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsTransferServer).UserCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
@@ -88966,6 +89044,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsTransferServer).HostKeyFingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.transfer.server.hostKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServer).HostKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.transfer.server.preAuthenticationLoginBanner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsTransferServer).PreAuthenticationLoginBanner, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -88984,6 +89066,82 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.transfer.server.workflows": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsTransferServer).Workflows, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.transfer.securityPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.fips": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).Fips, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.protocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).Protocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.sshKexs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).SshKexs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.sshCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).SshCiphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.sshMacs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).SshMacs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.sshHostKeyAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).SshHostKeyAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.tlsCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).TlsCiphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.hostKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.transfer.server.hostKey.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.hostKey.hostKeyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).HostKeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.hostKey.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.hostKey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.hostKey.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.hostKey.storageType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).StorageType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.hostKey.secret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).Secret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.hostKey.importedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).ImportedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"aws.appmesh.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -215178,6 +215336,7 @@ type mqlAwsTransferConnector struct {
 	IpAddressType                   plugin.TValue[string]
 	ErrorMessage                    plugin.TValue[string]
 	SecurityPolicyName              plugin.TValue[string]
+	SecurityPolicy                  plugin.TValue[*mqlAwsTransferSecurityPolicy]
 	AccessRole                      plugin.TValue[*mqlAwsIamRole]
 	LoggingRole                     plugin.TValue[*mqlAwsIamRole]
 	ServiceManagedEgressIpAddresses plugin.TValue[[]any]
@@ -215264,6 +215423,22 @@ func (c *mqlAwsTransferConnector) GetErrorMessage() *plugin.TValue[string] {
 func (c *mqlAwsTransferConnector) GetSecurityPolicyName() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.SecurityPolicyName, func() (string, error) {
 		return c.securityPolicyName()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetSecurityPolicy() *plugin.TValue[*mqlAwsTransferSecurityPolicy] {
+	return plugin.GetOrCompute[*mqlAwsTransferSecurityPolicy](&c.SecurityPolicy, func() (*mqlAwsTransferSecurityPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transfer.connector", c.__id, "securityPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsTransferSecurityPolicy), nil
+			}
+		}
+
+		return c.securityPolicy()
 	})
 }
 
@@ -215511,6 +215686,7 @@ type mqlAwsTransferServer struct {
 	State                         plugin.TValue[string]
 	IpAddressType                 plugin.TValue[string]
 	SecurityPolicyName            plugin.TValue[string]
+	SecurityPolicy                plugin.TValue[*mqlAwsTransferSecurityPolicy]
 	UserCount                     plugin.TValue[int64]
 	Certificate                   plugin.TValue[*mqlAwsAcmCertificate]
 	StructuredLogDestinations     plugin.TValue[[]any]
@@ -215525,6 +215701,7 @@ type mqlAwsTransferServer struct {
 	IdentityProviderUrl           plugin.TValue[string]
 	SftpAuthenticationMethods     plugin.TValue[string]
 	HostKeyFingerprint            plugin.TValue[string]
+	HostKeys                      plugin.TValue[[]any]
 	PreAuthenticationLoginBanner  plugin.TValue[string]
 	PostAuthenticationLoginBanner plugin.TValue[string]
 	PassiveIp                     plugin.TValue[string]
@@ -215638,6 +215815,22 @@ func (c *mqlAwsTransferServer) GetIpAddressType() *plugin.TValue[string] {
 func (c *mqlAwsTransferServer) GetSecurityPolicyName() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.SecurityPolicyName, func() (string, error) {
 		return c.securityPolicyName()
+	})
+}
+
+func (c *mqlAwsTransferServer) GetSecurityPolicy() *plugin.TValue[*mqlAwsTransferSecurityPolicy] {
+	return plugin.GetOrCompute[*mqlAwsTransferSecurityPolicy](&c.SecurityPolicy, func() (*mqlAwsTransferSecurityPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transfer.server", c.__id, "securityPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsTransferSecurityPolicy), nil
+			}
+		}
+
+		return c.securityPolicy()
 	})
 }
 
@@ -215803,6 +215996,22 @@ func (c *mqlAwsTransferServer) GetHostKeyFingerprint() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlAwsTransferServer) GetHostKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transfer.server", c.__id, "hostKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.hostKeys()
+	})
+}
+
 func (c *mqlAwsTransferServer) GetPreAuthenticationLoginBanner() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.PreAuthenticationLoginBanner, func() (string, error) {
 		return c.preAuthenticationLoginBanner()
@@ -215841,6 +216050,191 @@ func (c *mqlAwsTransferServer) GetWorkflows() *plugin.TValue[[]any] {
 
 		return c.workflows()
 	})
+}
+
+// mqlAwsTransferSecurityPolicy for the aws.transfer.securityPolicy resource
+type mqlAwsTransferSecurityPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsTransferSecurityPolicyInternal it will be used here
+	Name                 plugin.TValue[string]
+	Type                 plugin.TValue[string]
+	Fips                 plugin.TValue[bool]
+	Protocols            plugin.TValue[[]any]
+	SshKexs              plugin.TValue[[]any]
+	SshCiphers           plugin.TValue[[]any]
+	SshMacs              plugin.TValue[[]any]
+	SshHostKeyAlgorithms plugin.TValue[[]any]
+	TlsCiphers           plugin.TValue[[]any]
+}
+
+// createAwsTransferSecurityPolicy creates a new instance of this resource
+func createAwsTransferSecurityPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTransferSecurityPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.transfer.securityPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTransferSecurityPolicy) MqlName() string {
+	return "aws.transfer.securityPolicy"
+}
+
+func (c *mqlAwsTransferSecurityPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetFips() *plugin.TValue[bool] {
+	return &c.Fips
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetProtocols() *plugin.TValue[[]any] {
+	return &c.Protocols
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetSshKexs() *plugin.TValue[[]any] {
+	return &c.SshKexs
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetSshCiphers() *plugin.TValue[[]any] {
+	return &c.SshCiphers
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetSshMacs() *plugin.TValue[[]any] {
+	return &c.SshMacs
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetSshHostKeyAlgorithms() *plugin.TValue[[]any] {
+	return &c.SshHostKeyAlgorithms
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetTlsCiphers() *plugin.TValue[[]any] {
+	return &c.TlsCiphers
+}
+
+// mqlAwsTransferServerHostKey for the aws.transfer.server.hostKey resource
+type mqlAwsTransferServerHostKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsTransferServerHostKeyInternal
+	Arn         plugin.TValue[string]
+	HostKeyId   plugin.TValue[string]
+	Type        plugin.TValue[string]
+	Fingerprint plugin.TValue[string]
+	Description plugin.TValue[string]
+	StorageType plugin.TValue[string]
+	Secret      plugin.TValue[*mqlAwsSecretsmanagerSecret]
+	ImportedAt  plugin.TValue[*time.Time]
+}
+
+// createAwsTransferServerHostKey creates a new instance of this resource
+func createAwsTransferServerHostKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTransferServerHostKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.transfer.server.hostKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTransferServerHostKey) MqlName() string {
+	return "aws.transfer.server.hostKey"
+}
+
+func (c *mqlAwsTransferServerHostKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTransferServerHostKey) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsTransferServerHostKey) GetHostKeyId() *plugin.TValue[string] {
+	return &c.HostKeyId
+}
+
+func (c *mqlAwsTransferServerHostKey) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsTransferServerHostKey) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
+}
+
+func (c *mqlAwsTransferServerHostKey) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsTransferServerHostKey) GetStorageType() *plugin.TValue[string] {
+	return &c.StorageType
+}
+
+func (c *mqlAwsTransferServerHostKey) GetSecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.Secret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transfer.server.hostKey", c.__id, "secret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.secret()
+	})
+}
+
+func (c *mqlAwsTransferServerHostKey) GetImportedAt() *plugin.TValue[*time.Time] {
+	return &c.ImportedAt
 }
 
 // mqlAwsAppmesh for the aws.appmesh resource

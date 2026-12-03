@@ -12070,7 +12070,8 @@ private gcp.project.computeService.securityPolicy.rule.matcher @defaults("versio
 // version and cipher suites negotiated by HTTPS and SSL proxy load
 // balancers. Query its `profile` (`COMPATIBLE`, `MODERN`, `RESTRICTED`,
 // `FIPS_202205`, or `CUSTOM`), `minTlsVersion`, enabled features, and custom features
-// (when profile is `CUSTOM`). The `weakTls` field evaluates to `true`
+// (when profile is `CUSTOM`), and `postQuantumKeyExchange`, which controls
+// hybrid ML-KEM key exchange. The `weakTls` field evaluates to `true`
 // when the policy permits cipher suites or protocol versions considered
 // cryptographically weak. `warnings` surfaces any API-reported
 // configuration issues.
@@ -12093,6 +12094,10 @@ private gcp.project.computeService.sslPolicy @defaults("name profile minTlsVersi
   customFeatures []string
   // Features enabled in the SSL policy
   enabledFeatures []string
+  // Post-quantum key exchange setting
+  //
+  // Whether the load balancer negotiates the hybrid X25519MLKEM768 key exchange with clients that offer it. One of `ENABLED` (allowed now), `DEFAULT` (disallowed before October 2026, allowed afterward), or `DEFERRED` (disallowed until October 2027, allowed afterward). Empty when the policy does not set it, which behaves as `DEFAULT`.
+  postQuantumKeyExchange string
   // Region the SSL policy lives in (empty for global policies)
   region() gcp.project.computeService.region
   // Self-link URL

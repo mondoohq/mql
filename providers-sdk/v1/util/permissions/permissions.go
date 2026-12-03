@@ -795,6 +795,7 @@ func awsConnectionMethodToService(method string) string {
 		"imagebuilder":             "imagebuilder",
 		"mwaa":                     "mwaa",
 		"ram":                      "ram",
+		"transfer":                 "transfer",
 	}
 	if svc, ok := knownMethods[lower]; ok {
 		return svc

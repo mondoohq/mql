@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.19.0",
-  "generated_at": "2026-12-02T21:40:45Z",
+  "version": "14.20.0",
+  "generated_at": "2026-12-03T12:00:00Z",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -1127,7 +1127,13 @@
     "timestream:ListDatabases",
     "timestream:ListTables",
     "timestream:ListTagsForResource",
+    "transfer:DescribeConnector",
+    "transfer:DescribeSecurityPolicy",
+    "transfer:DescribeServer",
+    "transfer:DescribeWebApp",
+    "transfer:DescribeWorkflow",
     "transfer:ListConnectors",
+    "transfer:ListHostKeys",
     "transfer:ListServers",
     "transfer:ListWebApps",
     "transfer:ListWorkflows",
@@ -8246,9 +8252,45 @@
       "source_file": "aws_timestream.go"
     },
     {
+      "permission": "transfer:DescribeConnector",
+      "service": "transfer",
+      "action": "DescribeConnector",
+      "source_file": "aws_transfer.go"
+    },
+    {
+      "permission": "transfer:DescribeSecurityPolicy",
+      "service": "transfer",
+      "action": "DescribeSecurityPolicy",
+      "source_file": "aws_transfer.go"
+    },
+    {
+      "permission": "transfer:DescribeServer",
+      "service": "transfer",
+      "action": "DescribeServer",
+      "source_file": "aws_transfer.go"
+    },
+    {
+      "permission": "transfer:DescribeWebApp",
+      "service": "transfer",
+      "action": "DescribeWebApp",
+      "source_file": "aws_transfer.go"
+    },
+    {
+      "permission": "transfer:DescribeWorkflow",
+      "service": "transfer",
+      "action": "DescribeWorkflow",
+      "source_file": "aws_transfer.go"
+    },
+    {
       "permission": "transfer:ListConnectors",
       "service": "transfer",
       "action": "ListConnectors",
+      "source_file": "aws_transfer.go"
+    },
+    {
+      "permission": "transfer:ListHostKeys",
+      "service": "transfer",
+      "action": "ListHostKeys",
       "source_file": "aws_transfer.go"
     },
     {
