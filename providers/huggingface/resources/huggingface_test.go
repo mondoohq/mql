@@ -167,7 +167,8 @@ func TestInferenceEndpointArgsSecurityFields(t *testing.T) {
 // would claim the endpoint scales to zero.
 func TestInferenceEndpointArgsAbsentFields(t *testing.T) {
 	args := inferenceEndpointArgs("acme", hfmodels.InferenceEndpoint{Name: "bare"})
-	for _, f := range []string{"type", "revision", "vendor", "region", "instanceType", "minReplica", "maxReplica", "lastUsedAt", "createdBy", "updatedBy", "secretNames"} {
+	for _, f := range []string{"type", "revision", "vendor", "region", "instanceType", "minReplica", "maxReplica", "lastUsedAt", "createdBy", "updatedBy", "secretNames",
+		"accelerator", "instanceSize", "scaleToZeroTimeout", "scalingMetric", "scalingThreshold", "task", "imageType", "imageUrl", "privateServiceName", "cacheHttpResponses", "tags"} {
 		assert.Nil(t, args[f].Value, f)
 	}
 }
@@ -210,4 +211,51 @@ func TestOptionalValues(t *testing.T) {
 
 	assert.Nil(t, stringListPtrOrNull(nil).Value)
 	assert.Equal(t, []any{"mfa"}, stringListPtrOrNull(&[]string{"mfa"}).Value)
+}
+
+// Synthetic: a private endpoint on a custom container that scales to zero on
+// a pending-request threshold, shaped after EndpointWithStatus in the
+// Inference Endpoints OpenAPI document; no live account was checked.
+func TestInferenceEndpointArgsDeploymentFields(t *testing.T) {
+	timeout, threshold := int64(30), 10.0
+	svc := "com.amazonaws.vpce.us-east-1.vpce-svc-0abc"
+	cache := true
+	ep := hfmodels.InferenceEndpoint{
+		Name: "chat",
+		Tags: []string{"prod"},
+		Model: hfmodels.InferenceEndpointModel{
+			Repository: "acme/llm", Task: "text-generation",
+			Image: hfmodels.InferenceEndpointImage{Type: "custom", URL: "registry.example.com/llm:1.2"},
+		},
+		Compute: hfmodels.InferenceEndpointCompute{
+			Accelerator: "gpu", InstanceSize: "x4",
+			Scaling: hfmodels.InferenceEndpointScaling{
+				ScaleToZeroTimeout: &timeout,
+				Measure:            &hfmodels.ScalingMeasure{Metric: "pendingRequests", Threshold: &threshold},
+			},
+		},
+		Status:               hfmodels.InferenceEndpointState{Private: &hfmodels.InferenceEndpointPrivateStatus{ServiceName: &svc}},
+		ExperimentalFeatures: &hfmodels.InferenceEndpointExperimental{CacheHTTPResponses: &cache},
+	}
+	args := inferenceEndpointArgs("acme", ep)
+	assert.Equal(t, "gpu", args["accelerator"].Value)
+	assert.Equal(t, "x4", args["instanceSize"].Value)
+	assert.Equal(t, int64(30), args["scaleToZeroTimeout"].Value)
+	assert.Equal(t, "pendingRequests", args["scalingMetric"].Value)
+	assert.Equal(t, 10.0, args["scalingThreshold"].Value)
+	assert.Equal(t, "text-generation", args["task"].Value)
+	assert.Equal(t, "custom", args["imageType"].Value)
+	assert.Equal(t, "registry.example.com/llm:1.2", args["imageUrl"].Value)
+	assert.Equal(t, svc, args["privateServiceName"].Value)
+	assert.Equal(t, true, args["cacheHttpResponses"].Value)
+	assert.Equal(t, []any{"prod"}, args["tags"].Value)
+
+	// Synthetic: inferenceLoad names a metric but no single threshold, and a
+	// private endpoint whose service is not provisioned yet has no name.
+	ep.Compute.Scaling.Measure = &hfmodels.ScalingMeasure{Metric: "inferenceLoad"}
+	ep.Status.Private = &hfmodels.InferenceEndpointPrivateStatus{}
+	args = inferenceEndpointArgs("acme", ep)
+	assert.Equal(t, "inferenceLoad", args["scalingMetric"].Value)
+	assert.Nil(t, args["scalingThreshold"].Value)
+	assert.Nil(t, args["privateServiceName"].Value)
 }

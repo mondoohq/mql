@@ -332,6 +332,77 @@ huggingface.model @defaults("id author") {
   // Empty on a model that is not gated, and when the credential cannot read
   // the requests.
   accessRequests() []huggingface.accessRequest
+  // Third-party inference providers serving the model
+  //
+  // Empty when no inference provider serves the model.
+  inferenceProviders() []huggingface.model.inferenceProvider
+  // Parameters in the safetensors weights
+  //
+  // Null when the model has no safetensors weights.
+  parameterCount() int
+  // Parameters in the safetensors weights per data type
+  //
+  // Keyed by data type, for example BF16 or F32. Null when the model has no
+  // safetensors weights.
+  parameterDtypes() map[string]int
+  // Architecture recorded in the GGUF weights
+  //
+  // For example llama. Null when the model has no GGUF weights.
+  ggufArchitecture() string
+  // Context length recorded in the GGUF weights
+  //
+  // Null when the model has no GGUF weights.
+  ggufContextLength() int
+  // Parameters in the GGUF weights
+  //
+  // Null when the model has no GGUF weights.
+  ggufParameterCount() int
+  // Size in bytes of the GGUF files
+  //
+  // Null when the model has no GGUF weights.
+  ggufFileSize() int
+  // How the model derives from its base models
+  //
+  // One of adapter, finetune, merge, or quantized. Null when the model names
+  // no base model.
+  baseModelRelation() string
+  // Models this model derives from
+  //
+  // Read from the base_model entry of the model card. A base model that no
+  // longer exists, or that the credential cannot see, is left out.
+  baseModels() []huggingface.model
+  // ID of the organization resource group the model belongs to
+  //
+  // Null when the model is in no resource group.
+  resourceGroupId() string
+  // Name of the organization resource group the model belongs to
+  //
+  // Null when the model is in no resource group.
+  resourceGroupName() string
+  // Storage in bytes the repository uses across all revisions
+  usedStorage() int
+}
+
+// Inference provider serving a Hugging Face model
+//
+// One third-party provider that serves the model through Hugging Face
+// inference providers, with the provider's own ID for the model, the status
+// of the mapping, and the task it serves.
+private huggingface.model.inferenceProvider @defaults("provider status") {
+  // Provider name
+  //
+  // For example together, fireworks-ai, or amazon-bedrock.
+  provider string
+  // Provider's own ID for the model
+  providerModelId string
+  // Status of the mapping
+  //
+  // One of live or staging.
+  status string
+  // Task the provider serves the model for
+  //
+  // For example conversational or text-generation.
+  task string
 }
 
 // Hugging Face dataset repository
@@ -704,6 +775,53 @@ huggingface.inferenceEndpoint @defaults("name status") {
   //
   // Secret values are never exposed.
   secretNames []string
+  // Hardware accelerator of each replica
+  //
+  // One of cpu, gpu, neuron, or zero_gpu.
+  accelerator string
+  // Instance size of each replica
+  //
+  // For example x1 or x4.
+  instanceSize string
+  // Idle minutes after which the endpoint scales to zero
+  //
+  // Applies only when minReplica is zero. Null when not set.
+  scaleToZeroTimeout int
+  // Metric autoscaling follows
+  //
+  // One of hardwareUsage (utilization percent), pendingRequests, or
+  // inferenceLoad (KV cache use and queued requests of a vLLM or SGLang
+  // server). Null when no metric is set.
+  scalingMetric string
+  // Threshold of the autoscaling metric
+  //
+  // Null for inferenceLoad, whose targets are not a single number, and when no
+  // metric is set.
+  scalingThreshold float
+  // Inference task the endpoint serves
+  //
+  // For example text-generation or feature-extraction.
+  task string
+  // Kind of container serving the model
+  //
+  // For example huggingface, tgi, tei, vLLM, sGLang, llamacpp, or custom. A
+  // custom container runs an image the account supplied.
+  imageType string
+  // URL of the container image
+  //
+  // Registry credentials of a custom container are never exposed.
+  imageUrl string
+  // VPC endpoint service name of a private endpoint
+  //
+  // The AWS PrivateLink service clients connect through. Null on public and
+  // authenticated endpoints, and before the service is provisioned.
+  privateServiceName string
+  // Whether identical requests are answered from a response cache
+  //
+  // Null when the endpoint does not report the setting.
+  cacheHttpResponses bool
+  // Tags on the endpoint
+  tags []string
 }
 
 // Hugging Face job

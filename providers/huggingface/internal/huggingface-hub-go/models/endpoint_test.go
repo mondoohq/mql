@@ -77,3 +77,75 @@ func TestSecretNamesUnmarshal(t *testing.T) {
 
 	assert.Error(t, json.Unmarshal([]byte(`["A"]`), &s))
 }
+
+// Synthetic: a private endpoint running a custom container, shaped after
+// EndpointWithStatus in the Inference Endpoints OpenAPI document
+// (https://api.endpoints.huggingface.cloud/openapi.json, read 2026-12-03); no
+// live account was checked. The registry password and the environment values
+// must not survive decoding.
+func TestInferenceEndpointDecodeDeploymentFields(t *testing.T) {
+	data := []byte(`{
+		"name":"chat","type":"private","tags":["prod","team-ml"],
+		"experimentalFeatures":{"cacheHttpResponses":true},
+		"compute":{"accelerator":"gpu","instanceType":"nvidia-l4","instanceSize":"x4",
+			"scaling":{"minReplica":0,"maxReplica":2,"scaleToZeroTimeout":30,"measure":{"pendingRequests":10.5}}},
+		"model":{"repository":"acme/llm","framework":"custom","task":"text-generation",
+			"env":{"DB_URL":"postgres://user:hunter2@db"},
+			"image":{"custom":{"url":"registry.example.com/llm:1.2","port":8080,
+				"credentials":{"username":"bot","password":"hunter2"}}}},
+		"status":{"state":"running","private":{"serviceName":"com.amazonaws.vpce.us-east-1.vpce-svc-0abc"}}
+	}`)
+	var ep InferenceEndpoint
+	require.NoError(t, json.Unmarshal(data, &ep))
+	assert.Equal(t, []string{"prod", "team-ml"}, ep.Tags)
+	require.NotNil(t, ep.ExperimentalFeatures)
+	require.NotNil(t, ep.ExperimentalFeatures.CacheHTTPResponses)
+	assert.True(t, *ep.ExperimentalFeatures.CacheHTTPResponses)
+	assert.Equal(t, "gpu", ep.Compute.Accelerator)
+	assert.Equal(t, "x4", ep.Compute.InstanceSize)
+	require.NotNil(t, ep.Compute.Scaling.ScaleToZeroTimeout)
+	assert.Equal(t, int64(30), *ep.Compute.Scaling.ScaleToZeroTimeout)
+	require.NotNil(t, ep.Compute.Scaling.Measure)
+	assert.Equal(t, "pendingRequests", ep.Compute.Scaling.Measure.Metric)
+	require.NotNil(t, ep.Compute.Scaling.Measure.Threshold)
+	assert.Equal(t, 10.5, *ep.Compute.Scaling.Measure.Threshold)
+	assert.Equal(t, "text-generation", ep.Model.Task)
+	assert.Equal(t, "custom", ep.Model.Image.Type)
+	assert.Equal(t, "registry.example.com/llm:1.2", ep.Model.Image.URL)
+	require.NotNil(t, ep.Status.Private)
+	require.NotNil(t, ep.Status.Private.ServiceName)
+	assert.Equal(t, "com.amazonaws.vpce.us-east-1.vpce-svc-0abc", *ep.Status.Private.ServiceName)
+
+	raw, err := json.Marshal(ep)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "hunter2", "registry credentials and environment values are never held")
+}
+
+// Synthetic: the other union members; no live account was checked.
+func TestInferenceEndpointUnions(t *testing.T) {
+	var img InferenceEndpointImage
+	require.NoError(t, json.Unmarshal([]byte(`{"vLLM":{"url":"ghcr.io/huggingface/vllm:0.9"}}`), &img))
+	assert.Equal(t, "vLLM", img.Type)
+	assert.Equal(t, "ghcr.io/huggingface/vllm:0.9", img.URL)
+
+	img = InferenceEndpointImage{}
+	require.NoError(t, json.Unmarshal([]byte(`{"huggingface":{}}`), &img))
+	assert.Equal(t, "huggingface", img.Type)
+	assert.Equal(t, "", img.URL)
+
+	var m ScalingMeasure
+	require.NoError(t, json.Unmarshal([]byte(`{"inferenceLoad":{"kvCacheUsage":80,"requestsWaiting":5}}`), &m))
+	assert.Equal(t, "inferenceLoad", m.Metric)
+	assert.Nil(t, m.Threshold, "inferenceLoad carries two targets, not one threshold")
+
+	m = ScalingMeasure{}
+	require.NoError(t, json.Unmarshal([]byte(`{"hardwareUsage":80}`), &m))
+	assert.Equal(t, "hardwareUsage", m.Metric)
+	require.NotNil(t, m.Threshold)
+	assert.Equal(t, float64(80), *m.Threshold)
+
+	// Synthetic: a null measure leaves autoscaling unset.
+	var sc InferenceEndpointScaling
+	require.NoError(t, json.Unmarshal([]byte(`{"minReplica":1,"maxReplica":1,"measure":null}`), &sc))
+	assert.Nil(t, sc.Measure)
+}

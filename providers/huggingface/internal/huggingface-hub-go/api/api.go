@@ -660,6 +660,22 @@ func (a *API) GetModelDetail(ctx context.Context, modelID string) (*models.Model
 	return &detail, nil
 }
 
+// GetModelExpanded reads one model with only the named fields (plus id). The
+// detail endpoint takes the same expand[] selector as the list.
+func (a *API) GetModelExpanded(ctx context.Context, modelID string, expand []string) (*models.Model, error) {
+	params := url.Values{}
+	setExpand(params, expand, false)
+	endpoint := fmt.Sprintf("models/%s", escapeRepoID(modelID))
+	if len(params) > 0 {
+		endpoint += "?" + params.Encode()
+	}
+	var model models.Model
+	if err := a.request(ctx, http.MethodGet, endpoint, nil, &model); err != nil {
+		return nil, err
+	}
+	return &model, nil
+}
+
 func (a *API) DownloadModelFile(ctx context.Context, modelID, filePath string) ([]byte, error) {
 	u, err := url.Parse(a.baseURL)
 	if err != nil {

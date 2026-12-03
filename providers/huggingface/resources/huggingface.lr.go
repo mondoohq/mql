@@ -27,6 +27,7 @@ const (
 	ResourceHuggingfaceAccessToken                         string = "huggingface.accessToken"
 	ResourceHuggingfaceAccessTokenScope                    string = "huggingface.accessToken.scope"
 	ResourceHuggingfaceModel                               string = "huggingface.model"
+	ResourceHuggingfaceModelInferenceProvider              string = "huggingface.model.inferenceProvider"
 	ResourceHuggingfaceDataset                             string = "huggingface.dataset"
 	ResourceHuggingfaceSpace                               string = "huggingface.space"
 	ResourceHuggingfaceTrustedPublisher                    string = "huggingface.trustedPublisher"
@@ -88,6 +89,10 @@ func init() {
 		"huggingface.model": {
 			Init:   initHuggingfaceModel,
 			Create: createHuggingfaceModel,
+		},
+		"huggingface.model.inferenceProvider": {
+			// to override args, implement: initHuggingfaceModelInferenceProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createHuggingfaceModelInferenceProvider,
 		},
 		"huggingface.dataset": {
 			// to override args, implement: initHuggingfaceDataset(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -481,6 +486,54 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"huggingface.model.accessRequests": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceModel).GetAccessRequests()).ToDataRes(types.Array(types.Resource("huggingface.accessRequest")))
 	},
+	"huggingface.model.inferenceProviders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetInferenceProviders()).ToDataRes(types.Array(types.Resource("huggingface.model.inferenceProvider")))
+	},
+	"huggingface.model.parameterCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetParameterCount()).ToDataRes(types.Int)
+	},
+	"huggingface.model.parameterDtypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetParameterDtypes()).ToDataRes(types.Map(types.String, types.Int))
+	},
+	"huggingface.model.ggufArchitecture": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetGgufArchitecture()).ToDataRes(types.String)
+	},
+	"huggingface.model.ggufContextLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetGgufContextLength()).ToDataRes(types.Int)
+	},
+	"huggingface.model.ggufParameterCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetGgufParameterCount()).ToDataRes(types.Int)
+	},
+	"huggingface.model.ggufFileSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetGgufFileSize()).ToDataRes(types.Int)
+	},
+	"huggingface.model.baseModelRelation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetBaseModelRelation()).ToDataRes(types.String)
+	},
+	"huggingface.model.baseModels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetBaseModels()).ToDataRes(types.Array(types.Resource("huggingface.model")))
+	},
+	"huggingface.model.resourceGroupId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetResourceGroupId()).ToDataRes(types.String)
+	},
+	"huggingface.model.resourceGroupName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetResourceGroupName()).ToDataRes(types.String)
+	},
+	"huggingface.model.usedStorage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModel).GetUsedStorage()).ToDataRes(types.Int)
+	},
+	"huggingface.model.inferenceProvider.provider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModelInferenceProvider).GetProvider()).ToDataRes(types.String)
+	},
+	"huggingface.model.inferenceProvider.providerModelId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModelInferenceProvider).GetProviderModelId()).ToDataRes(types.String)
+	},
+	"huggingface.model.inferenceProvider.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModelInferenceProvider).GetStatus()).ToDataRes(types.String)
+	},
+	"huggingface.model.inferenceProvider.task": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceModelInferenceProvider).GetTask()).ToDataRes(types.String)
+	},
 	"huggingface.dataset.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceDataset).GetId()).ToDataRes(types.String)
 	},
@@ -759,6 +812,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"huggingface.inferenceEndpoint.secretNames": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceInferenceEndpoint).GetSecretNames()).ToDataRes(types.Array(types.String))
+	},
+	"huggingface.inferenceEndpoint.accelerator": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetAccelerator()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.instanceSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetInstanceSize()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.scaleToZeroTimeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetScaleToZeroTimeout()).ToDataRes(types.Int)
+	},
+	"huggingface.inferenceEndpoint.scalingMetric": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetScalingMetric()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.scalingThreshold": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetScalingThreshold()).ToDataRes(types.Float)
+	},
+	"huggingface.inferenceEndpoint.task": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetTask()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.imageType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetImageType()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.imageUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetImageUrl()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.privateServiceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetPrivateServiceName()).ToDataRes(types.String)
+	},
+	"huggingface.inferenceEndpoint.cacheHttpResponses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetCacheHttpResponses()).ToDataRes(types.Bool)
+	},
+	"huggingface.inferenceEndpoint.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHuggingfaceInferenceEndpoint).GetTags()).ToDataRes(types.Array(types.String))
 	},
 	"huggingface.job.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHuggingfaceJob).GetId()).ToDataRes(types.String)
@@ -1303,6 +1389,74 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHuggingfaceModel).AccessRequests, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"huggingface.model.inferenceProviders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).InferenceProviders, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.parameterCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).ParameterCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.parameterDtypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).ParameterDtypes, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.ggufArchitecture": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).GgufArchitecture, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.ggufContextLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).GgufContextLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.ggufParameterCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).GgufParameterCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.ggufFileSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).GgufFileSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.baseModelRelation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).BaseModelRelation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.baseModels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).BaseModels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.resourceGroupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).ResourceGroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.resourceGroupName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).ResourceGroupName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.usedStorage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModel).UsedStorage, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.inferenceProvider.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModelInferenceProvider).__id, ok = v.Value.(string)
+		return
+	},
+	"huggingface.model.inferenceProvider.provider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModelInferenceProvider).Provider, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.inferenceProvider.providerModelId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModelInferenceProvider).ProviderModelId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.inferenceProvider.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModelInferenceProvider).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.model.inferenceProvider.task": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceModelInferenceProvider).Task, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"huggingface.dataset.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingfaceDataset).__id, ok = v.Value.(string)
 		return
@@ -1713,6 +1867,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"huggingface.inferenceEndpoint.secretNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHuggingfaceInferenceEndpoint).SecretNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.accelerator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).Accelerator, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.instanceSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).InstanceSize, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.scaleToZeroTimeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).ScaleToZeroTimeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.scalingMetric": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).ScalingMetric, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.scalingThreshold": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).ScalingThreshold, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.task": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).Task, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.imageType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).ImageType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.imageUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).ImageUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.privateServiceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).PrivateServiceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.cacheHttpResponses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).CacheHttpResponses, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"huggingface.inferenceEndpoint.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHuggingfaceInferenceEndpoint).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"huggingface.job.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2864,29 +3062,41 @@ type mqlHuggingfaceModel struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlHuggingfaceModelInternal
-	Id                plugin.TValue[string]
-	ModelId           plugin.TValue[string]
-	Author            plugin.TValue[string]
-	Private           plugin.TValue[bool]
-	PipelineTag       plugin.TValue[string]
-	LibraryName       plugin.TValue[string]
-	Tags              plugin.TValue[[]any]
-	Downloads         plugin.TValue[int64]
-	Likes             plugin.TValue[int64]
-	Sha               plugin.TValue[string]
-	CreatedAt         plugin.TValue[*time.Time]
-	LastModified      plugin.TValue[*time.Time]
-	Gated             plugin.TValue[bool]
-	GatedMode         plugin.TValue[string]
-	Disabled          plugin.TValue[bool]
-	License           plugin.TValue[string]
-	CardData          plugin.TValue[any]
-	ModelCard         plugin.TValue[string]
-	Config            plugin.TValue[any]
-	Siblings          plugin.TValue[[]any]
-	SecurityStatus    plugin.TValue[*mqlHuggingfaceRepositoryScan]
-	TrustedPublishers plugin.TValue[[]any]
-	AccessRequests    plugin.TValue[[]any]
+	Id                 plugin.TValue[string]
+	ModelId            plugin.TValue[string]
+	Author             plugin.TValue[string]
+	Private            plugin.TValue[bool]
+	PipelineTag        plugin.TValue[string]
+	LibraryName        plugin.TValue[string]
+	Tags               plugin.TValue[[]any]
+	Downloads          plugin.TValue[int64]
+	Likes              plugin.TValue[int64]
+	Sha                plugin.TValue[string]
+	CreatedAt          plugin.TValue[*time.Time]
+	LastModified       plugin.TValue[*time.Time]
+	Gated              plugin.TValue[bool]
+	GatedMode          plugin.TValue[string]
+	Disabled           plugin.TValue[bool]
+	License            plugin.TValue[string]
+	CardData           plugin.TValue[any]
+	ModelCard          plugin.TValue[string]
+	Config             plugin.TValue[any]
+	Siblings           plugin.TValue[[]any]
+	SecurityStatus     plugin.TValue[*mqlHuggingfaceRepositoryScan]
+	TrustedPublishers  plugin.TValue[[]any]
+	AccessRequests     plugin.TValue[[]any]
+	InferenceProviders plugin.TValue[[]any]
+	ParameterCount     plugin.TValue[int64]
+	ParameterDtypes    plugin.TValue[map[string]any]
+	GgufArchitecture   plugin.TValue[string]
+	GgufContextLength  plugin.TValue[int64]
+	GgufParameterCount plugin.TValue[int64]
+	GgufFileSize       plugin.TValue[int64]
+	BaseModelRelation  plugin.TValue[string]
+	BaseModels         plugin.TValue[[]any]
+	ResourceGroupId    plugin.TValue[string]
+	ResourceGroupName  plugin.TValue[string]
+	UsedStorage        plugin.TValue[int64]
 }
 
 // createHuggingfaceModel creates a new instance of this resource
@@ -3068,6 +3278,162 @@ func (c *mqlHuggingfaceModel) GetAccessRequests() *plugin.TValue[[]any] {
 
 		return c.accessRequests()
 	})
+}
+
+func (c *mqlHuggingfaceModel) GetInferenceProviders() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InferenceProviders, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.model", c.__id, "inferenceProviders")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.inferenceProviders()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetParameterCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.ParameterCount, func() (int64, error) {
+		return c.parameterCount()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetParameterDtypes() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.ParameterDtypes, func() (map[string]any, error) {
+		return c.parameterDtypes()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetGgufArchitecture() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.GgufArchitecture, func() (string, error) {
+		return c.ggufArchitecture()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetGgufContextLength() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.GgufContextLength, func() (int64, error) {
+		return c.ggufContextLength()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetGgufParameterCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.GgufParameterCount, func() (int64, error) {
+		return c.ggufParameterCount()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetGgufFileSize() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.GgufFileSize, func() (int64, error) {
+		return c.ggufFileSize()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetBaseModelRelation() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BaseModelRelation, func() (string, error) {
+		return c.baseModelRelation()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetBaseModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BaseModels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("huggingface.model", c.__id, "baseModels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.baseModels()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetResourceGroupId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ResourceGroupId, func() (string, error) {
+		return c.resourceGroupId()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetResourceGroupName() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ResourceGroupName, func() (string, error) {
+		return c.resourceGroupName()
+	})
+}
+
+func (c *mqlHuggingfaceModel) GetUsedStorage() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.UsedStorage, func() (int64, error) {
+		return c.usedStorage()
+	})
+}
+
+// mqlHuggingfaceModelInferenceProvider for the huggingface.model.inferenceProvider resource
+type mqlHuggingfaceModelInferenceProvider struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlHuggingfaceModelInferenceProviderInternal it will be used here
+	Provider        plugin.TValue[string]
+	ProviderModelId plugin.TValue[string]
+	Status          plugin.TValue[string]
+	Task            plugin.TValue[string]
+}
+
+// createHuggingfaceModelInferenceProvider creates a new instance of this resource
+func createHuggingfaceModelInferenceProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlHuggingfaceModelInferenceProvider{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("huggingface.model.inferenceProvider", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlHuggingfaceModelInferenceProvider) MqlName() string {
+	return "huggingface.model.inferenceProvider"
+}
+
+func (c *mqlHuggingfaceModelInferenceProvider) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlHuggingfaceModelInferenceProvider) GetProvider() *plugin.TValue[string] {
+	return &c.Provider
+}
+
+func (c *mqlHuggingfaceModelInferenceProvider) GetProviderModelId() *plugin.TValue[string] {
+	return &c.ProviderModelId
+}
+
+func (c *mqlHuggingfaceModelInferenceProvider) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlHuggingfaceModelInferenceProvider) GetTask() *plugin.TValue[string] {
+	return &c.Task
 }
 
 // mqlHuggingfaceDataset for the huggingface.dataset resource
@@ -3920,26 +4286,37 @@ type mqlHuggingfaceInferenceEndpoint struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlHuggingfaceInferenceEndpointInternal it will be used here
-	Id            plugin.TValue[string]
-	Name          plugin.TValue[string]
-	Model         plugin.TValue[string]
-	Framework     plugin.TValue[string]
-	Status        plugin.TValue[string]
-	EndpointUrl   plugin.TValue[string]
-	CreatedAt     plugin.TValue[*time.Time]
-	UpdatedAt     plugin.TValue[*time.Time]
-	Type          plugin.TValue[string]
-	DeployedModel plugin.TValue[*mqlHuggingfaceModel]
-	Revision      plugin.TValue[string]
-	Vendor        plugin.TValue[string]
-	Region        plugin.TValue[string]
-	InstanceType  plugin.TValue[string]
-	MinReplica    plugin.TValue[int64]
-	MaxReplica    plugin.TValue[int64]
-	LastUsedAt    plugin.TValue[*time.Time]
-	CreatedBy     plugin.TValue[string]
-	UpdatedBy     plugin.TValue[string]
-	SecretNames   plugin.TValue[[]any]
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Model              plugin.TValue[string]
+	Framework          plugin.TValue[string]
+	Status             plugin.TValue[string]
+	EndpointUrl        plugin.TValue[string]
+	CreatedAt          plugin.TValue[*time.Time]
+	UpdatedAt          plugin.TValue[*time.Time]
+	Type               plugin.TValue[string]
+	DeployedModel      plugin.TValue[*mqlHuggingfaceModel]
+	Revision           plugin.TValue[string]
+	Vendor             plugin.TValue[string]
+	Region             plugin.TValue[string]
+	InstanceType       plugin.TValue[string]
+	MinReplica         plugin.TValue[int64]
+	MaxReplica         plugin.TValue[int64]
+	LastUsedAt         plugin.TValue[*time.Time]
+	CreatedBy          plugin.TValue[string]
+	UpdatedBy          plugin.TValue[string]
+	SecretNames        plugin.TValue[[]any]
+	Accelerator        plugin.TValue[string]
+	InstanceSize       plugin.TValue[string]
+	ScaleToZeroTimeout plugin.TValue[int64]
+	ScalingMetric      plugin.TValue[string]
+	ScalingThreshold   plugin.TValue[float64]
+	Task               plugin.TValue[string]
+	ImageType          plugin.TValue[string]
+	ImageUrl           plugin.TValue[string]
+	PrivateServiceName plugin.TValue[string]
+	CacheHttpResponses plugin.TValue[bool]
+	Tags               plugin.TValue[[]any]
 }
 
 // createHuggingfaceInferenceEndpoint creates a new instance of this resource
@@ -4069,6 +4446,50 @@ func (c *mqlHuggingfaceInferenceEndpoint) GetUpdatedBy() *plugin.TValue[string] 
 
 func (c *mqlHuggingfaceInferenceEndpoint) GetSecretNames() *plugin.TValue[[]any] {
 	return &c.SecretNames
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetAccelerator() *plugin.TValue[string] {
+	return &c.Accelerator
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetInstanceSize() *plugin.TValue[string] {
+	return &c.InstanceSize
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetScaleToZeroTimeout() *plugin.TValue[int64] {
+	return &c.ScaleToZeroTimeout
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetScalingMetric() *plugin.TValue[string] {
+	return &c.ScalingMetric
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetScalingThreshold() *plugin.TValue[float64] {
+	return &c.ScalingThreshold
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetTask() *plugin.TValue[string] {
+	return &c.Task
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetImageType() *plugin.TValue[string] {
+	return &c.ImageType
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetImageUrl() *plugin.TValue[string] {
+	return &c.ImageUrl
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetPrivateServiceName() *plugin.TValue[string] {
+	return &c.PrivateServiceName
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetCacheHttpResponses() *plugin.TValue[bool] {
+	return &c.CacheHttpResponses
+}
+
+func (c *mqlHuggingfaceInferenceEndpoint) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
 }
 
 // mqlHuggingfaceJob for the huggingface.job resource

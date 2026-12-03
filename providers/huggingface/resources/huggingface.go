@@ -167,6 +167,7 @@ func createModelResource(runtime *plugin.Runtime, m hfmodels.Model) (*mqlHugging
 	model.listAuthor = m.Author
 	model.listSha = m.Sha
 	model.listCreatedAt = m.CreatedAt
+	model.listed = &m
 	return model, nil
 }
 
@@ -382,6 +383,19 @@ func (r *mqlHuggingface) inferenceEndpoints() ([]any, error) {
 // name apart in the resource cache.
 func inferenceEndpointArgs(namespace string, ep hfmodels.InferenceEndpoint) map[string]*llx.RawData {
 	id := namespace + "/" + ep.Name
+	var scalingMetric string
+	var scalingThreshold *float64
+	if m := ep.Compute.Scaling.Measure; m != nil {
+		scalingMetric, scalingThreshold = m.Metric, m.Threshold
+	}
+	var privateServiceName *string
+	if ep.Status.Private != nil {
+		privateServiceName = ep.Status.Private.ServiceName
+	}
+	var cacheHTTP *bool
+	if ep.ExperimentalFeatures != nil {
+		cacheHTTP = ep.ExperimentalFeatures.CacheHTTPResponses
+	}
 	return map[string]*llx.RawData{
 		"__id":        llx.StringData("huggingface.inferenceEndpoint/" + id),
 		"id":          llx.StringData(id),
@@ -406,7 +420,20 @@ func inferenceEndpointArgs(namespace string, ep hfmodels.InferenceEndpoint) map[
 		"updatedBy":    optionalString(ep.Status.UpdatedBy.Name),
 		// Only the names of the secrets are decoded; their values never are.
 		// An absent secrets map stays null; an empty one is an empty list.
-		"secretNames": stringListOrNull(ep.Model.Secrets),
+		"secretNames":        stringListOrNull(ep.Model.Secrets),
+		"accelerator":        optionalString(ep.Compute.Accelerator),
+		"instanceSize":       optionalString(ep.Compute.InstanceSize),
+		"scaleToZeroTimeout": llx.IntDataPtr(ep.Compute.Scaling.ScaleToZeroTimeout),
+		"scalingMetric":      optionalString(scalingMetric),
+		"scalingThreshold":   llx.FloatDataPtr(scalingThreshold),
+		"task":               optionalString(ep.Model.Task),
+		// The image is decoded as its kind and URL only; a custom container's
+		// registry credentials never are.
+		"imageType":          optionalString(ep.Model.Image.Type),
+		"imageUrl":           optionalString(ep.Model.Image.URL),
+		"privateServiceName": llx.StringDataPtr(privateServiceName),
+		"cacheHttpResponses": llx.BoolDataPtr(cacheHTTP),
+		"tags":               stringListOrNull(ep.Tags),
 	}
 }
 
@@ -594,10 +621,17 @@ type mqlHuggingfaceModelInternal struct {
 	listAuthor    string
 	listSha       string
 	listCreatedAt string
-	detail        *hfmodels.ModelDetail
-	detailOnce    sync.Once
-	detailErr     error
-	scanCache     repoScanCache
+	// listed is the record the model list returned, which carries the card
+	// data and the metadata fields the list asks for. Nil on a model created
+	// by id.
+	listed     *hfmodels.Model
+	detail     *hfmodels.ModelDetail
+	detailOnce sync.Once
+	detailErr  error
+	extras     *hfmodels.Model
+	extrasOnce sync.Once
+	extrasErr  error
+	scanCache  repoScanCache
 }
 
 func (r *mqlHuggingfaceModel) fetchDetail() (*hfmodels.ModelDetail, error) {
@@ -671,25 +705,33 @@ func (r *mqlHuggingfaceModel) securityStatus() (*mqlHuggingfaceRepositoryScan, e
 }
 
 func (r *mqlHuggingfaceModel) license() (string, error) {
-	detail, err := r.fetchDetail()
+	cd, err := r.fetchCardData()
 	if err != nil {
 		return "", err
 	}
-	if cd := detail.CardData; cd != nil {
-		if v, ok := cd["license"]; ok {
-			return fmt.Sprintf("%v", v), nil
-		}
-	}
-	return "", nil
+	return cardLicense(cd), nil
 }
 
 func (r *mqlHuggingfaceModel) cardData() (any, error) {
-	detail, err := r.fetchDetail()
+	cd, err := r.fetchCardData()
 	if err != nil {
 		return nil, err
 	}
-	if detail.CardData == nil {
+	if cd == nil {
 		return map[string]any{}, nil
+	}
+	return cd, nil
+}
+
+// fetchCardData returns the model card's front matter. The model list asks
+// for it, so a listed model answers without a detail request per model.
+func (r *mqlHuggingfaceModel) fetchCardData() (map[string]any, error) {
+	if r.listed != nil {
+		return r.listed.CardData, nil
+	}
+	detail, err := r.fetchDetail()
+	if err != nil {
+		return nil, err
 	}
 	return detail.CardData, nil
 }
