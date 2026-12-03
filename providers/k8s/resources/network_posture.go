@@ -978,15 +978,58 @@ func nativeNetworkPolicySelectorCovers(candidate, target map[string]any) bool {
 	}
 	candidateLabels := selectorMatchLabels(candidate)
 	targetLabels := selectorMatchLabels(target)
-	if len(candidateLabels) == 0 {
-		return false
-	}
 	for key, value := range candidateLabels {
 		if targetLabels[key] != value {
 			return false
 		}
 	}
+	// Every pod the target selects must also meet each of the candidate's
+	// matchExpressions, or the candidate does not cover all of them.
+	targetExpressions := nestedSlice(target, "matchExpressions")
+	for _, expression := range nestedSlice(candidate, "matchExpressions") {
+		if !labelSelectorRequirementImplied(expression, targetLabels, targetExpressions) {
+			return false
+		}
+	}
 	return true
+}
+
+// labelSelectorRequirementImplied reports whether every pod that has the
+// target's matchLabels and meets the target's matchExpressions also meets the
+// requirement. Only what follows from the target's own terms counts: the same
+// requirement, an In or Exists met by a matchLabels value, or a NotIn that a
+// matchLabels value lies outside of.
+func labelSelectorRequirementImplied(requirement any, targetLabels map[string]string, targetExpressions []any) bool {
+	req, ok := requirement.(map[string]any)
+	if !ok {
+		return false
+	}
+	normalized := normalizedLabelSelectorRequirement(req)
+	for _, expression := range targetExpressions {
+		if other, ok := expression.(map[string]any); ok && slices.Equal(normalized, normalizedLabelSelectorRequirement(other)) {
+			return true
+		}
+	}
+	value, hasLabel := targetLabels[stringValue(req["key"])]
+	values := stringSlice(req["values"])
+	switch stringValue(req["operator"]) {
+	case string(metav1.LabelSelectorOpIn):
+		return hasLabel && slices.Contains(values, value)
+	case string(metav1.LabelSelectorOpNotIn):
+		return hasLabel && !slices.Contains(values, value)
+	case string(metav1.LabelSelectorOpExists):
+		return hasLabel
+	default:
+		return false
+	}
+}
+
+// normalizedLabelSelectorRequirement returns a requirement's key, operator and
+// sorted values, so two spellings of one requirement compare equal.
+func normalizedLabelSelectorRequirement(req map[string]any) []string {
+	values := slices.Clone(stringSlice(req["values"]))
+	slices.Sort(values)
+	return append([]string{stringValue(req["key"]), stringValue(req["operator"])}, values...)
 }
 
 func selectorMatchLabels(selector map[string]any) map[string]string {

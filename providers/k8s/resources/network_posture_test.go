@@ -648,6 +648,87 @@ func TestNetworkPolicyCoverageArgsFromPoliciesFoldsBroaderDefaultDenyEgress(t *t
 	}, apiCoverage["coverageGaps"].Value)
 }
 
+func TestNetworkPolicyCoverageArgsFromPoliciesDoesNotFoldPastMatchExpressions(t *testing.T) {
+	// Synthetic: an egress default deny for app=api pods outside tier
+	// frontend, next to an ingress policy for app=api,tier=frontend pods; no
+	// cluster was read for this.
+	scopedDefaultDeny := &networkingv1.NetworkPolicy{
+		Name: "deny-egress-backend", Namespace: "prod",
+		Spec: networkingv1.NetworkPolicySpec{
+			PodSelector: metav1.LabelSelector{
+				MatchLabels: map[string]string{"app": "api"},
+				MatchExpressions: []metav1.LabelSelectorRequirement{
+					{Key: "tier", Operator: metav1.LabelSelectorOpNotIn, Values: []string{"frontend"}},
+				},
+			},
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeEgress},
+		},
+	}
+	frontendIngress := &networkingv1.NetworkPolicy{
+		Name: "frontend-ingress", Namespace: "prod",
+		Spec: networkingv1.NetworkPolicySpec{
+			PodSelector: metav1.LabelSelector{MatchLabels: map[string]string{"app": "api", "tier": "frontend"}},
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
+		},
+	}
+
+	args, err := networkPolicyCoverageArgsFromPolicies([]any{
+		&mqlK8sNetworkpolicy{obj: scopedDefaultDeny},
+		&mqlK8sNetworkpolicy{obj: frontendIngress},
+	})
+	require.NoError(t, err)
+
+	frontend := coverageArgsWithPolicyRef(t, args, "NetworkPolicy:prod:frontend-ingress")
+	assert.Equal(t, false, frontend["defaultDenyEgress"].Value)
+	assert.Equal(t, []any{"NetworkPolicy:prod:frontend-ingress"}, frontend["nativeNetworkPolicies"].Value)
+}
+
+func TestNativeNetworkPolicySelectorCoversMatchExpressions(t *testing.T) {
+	// Synthetic: label selector shapes; no cluster was read for these.
+	expr := func(key, op string, values ...string) any {
+		vals := []any{}
+		for _, v := range values {
+			vals = append(vals, v)
+		}
+		return map[string]any{"key": key, "operator": op, "values": vals}
+	}
+	sel := func(labels map[string]any, exprs ...any) map[string]any {
+		out := map[string]any{}
+		if labels != nil {
+			out["matchLabels"] = labels
+		}
+		if len(exprs) > 0 {
+			out["matchExpressions"] = exprs
+		}
+		return out
+	}
+	apiFrontend := sel(map[string]any{"app": "api", "tier": "frontend"})
+	cases := []struct {
+		name      string
+		candidate map[string]any
+		target    map[string]any
+		want      bool
+	}{
+		{"matchLabels subset", sel(map[string]any{"app": "api"}), apiFrontend, true},
+		{"NotIn excluding the target's value", sel(map[string]any{"app": "api"}, expr("tier", "NotIn", "frontend")), apiFrontend, false},
+		{"NotIn of another value", sel(map[string]any{"app": "api"}, expr("tier", "NotIn", "backend")), apiFrontend, true},
+		{"NotIn on a label the target leaves open", sel(nil, expr("env", "NotIn", "dev")), apiFrontend, false},
+		{"In holding the target's value", sel(nil, expr("tier", "In", "frontend", "backend")), apiFrontend, true},
+		{"In without the target's value", sel(nil, expr("tier", "In", "backend")), apiFrontend, false},
+		{"Exists on a target label", sel(nil, expr("tier", "Exists")), apiFrontend, true},
+		{"Exists on a label the target leaves open", sel(nil, expr("env", "Exists")), apiFrontend, false},
+		{"DoesNotExist", sel(nil, expr("env", "DoesNotExist")), apiFrontend, false},
+		{"same expression in the target, values reordered",
+			sel(nil, expr("env", "In", "prod", "stage")),
+			sel(map[string]any{"app": "api"}, expr("env", "In", "stage", "prod")), true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, nativeNetworkPolicySelectorCovers(c.candidate, c.target))
+		})
+	}
+}
+
 func TestNetworkPolicyCoverageArgsFromPoliciesPreservesNarrowAllowAllEgress(t *testing.T) {
 	namespaceDefaultDeny := &networkingv1.NetworkPolicy{
 		Name: "deny-egress", Namespace: "prod",
