@@ -201,19 +201,30 @@ func (c *Client) ListConnectors(ctx context.Context) ([]Connector, error) {
 }
 
 // listTokenPaged walks every page of an endpoint that hands back an opaque
-// continuation token: it requests page_size items, follows the token the page
-// reports, and stops when the token comes back null, empty, or unchanged. A
-// server that keeps returning a token it already gave would otherwise loop
-// forever. next extracts the items and the token from one decoded page.
+// continuation token under the page_size and page_token parameters. next
+// extracts the items and the token from one decoded page.
 func listTokenPaged[P any, T any](ctx context.Context, c *Client, path string, next func(P) ([]T, *string)) ([]T, error) {
+	return listCursor(ctx, c, path, nil, "page_size", defaultPageSize, "page_token", next)
+}
+
+// listCursor walks every page of an endpoint that hands back an opaque
+// continuation token: it requests size items under sizeParam, passes the token
+// the page reports back under tokenParam, and stops when the token comes back
+// null, empty, or one it already followed. A server that keeps returning a
+// token it already gave would otherwise loop forever. query carries any fixed
+// parameters; next extracts the items and the token from one decoded page.
+func listCursor[P any, T any](ctx context.Context, c *Client, path string, query url.Values, sizeParam string, size int, tokenParam string, next func(P) ([]T, *string)) ([]T, error) {
 	var all []T
 	token := ""
 	seen := map[string]bool{}
 	for {
 		q := url.Values{}
-		q.Set("page_size", strconv.Itoa(defaultPageSize))
+		for k, v := range query {
+			q[k] = v
+		}
+		q.Set(sizeParam, strconv.Itoa(size))
 		if token != "" {
-			q.Set("page_token", token)
+			q.Set(tokenParam, token)
 		}
 
 		var page P
@@ -313,6 +324,53 @@ func (c *Client) ListAgentAliases(ctx context.Context, agentID string) ([]AgentA
 		return nil, err
 	}
 	return res, nil
+}
+
+// smallPageSize is the page size for the skill and workflow listings, whose
+// published defaults are 50 and whose maximum is not documented.
+const smallPageSize = 50
+
+// ListSkills walks every page of GET /v2/skills. The endpoint takes its paging
+// parameters in camel case and reports the next token as nextPageToken.
+func (c *Client) ListSkills(ctx context.Context) ([]Skill, error) {
+	return listCursor(ctx, c, "/v2/skills", nil, "pageSize", smallPageSize, "pageToken", func(p skillPage) ([]Skill, *string) {
+		return p.Data, p.NextPageToken
+	})
+}
+
+// ListSkillVersions returns every version of a skill. The endpoint is not
+// paginated.
+func (c *Client) ListSkillVersions(ctx context.Context, skillID string) ([]SkillVersion, error) {
+	var resp skillVersionList
+	if err := c.request(ctx, http.MethodGet, "/v2/skills/"+url.PathEscape(skillID)+"/versions", &resp); err != nil {
+		return nil, err
+	}
+	return resp.Data, nil
+}
+
+// ListWorkflows walks every page of GET /v1/workflows, following next_cursor.
+func (c *Client) ListWorkflows(ctx context.Context) ([]Workflow, error) {
+	return listCursor(ctx, c, "/v1/workflows", nil, "limit", smallPageSize, "cursor", func(p workflowPage) ([]Workflow, *string) {
+		return p.Workflows, p.NextCursor
+	})
+}
+
+// ListWorkflowDeployments walks every page of GET /v1/workflows/deployments.
+// The endpoint lists only deployments with a live worker unless active_only is
+// switched off, so it is.
+func (c *Client) ListWorkflowDeployments(ctx context.Context) ([]WorkflowDeployment, error) {
+	q := url.Values{}
+	q.Set("active_only", "false")
+	return listCursor(ctx, c, "/v1/workflows/deployments", q, "limit", defaultPageSize, "cursor", func(p workflowDeploymentPage) ([]WorkflowDeployment, *string) {
+		return p.Deployments, p.NextCursor
+	})
+}
+
+// ListWorkflowSchedules walks every page of GET /v1/workflows/schedules.
+func (c *Client) ListWorkflowSchedules(ctx context.Context) ([]WorkflowSchedule, error) {
+	return listCursor(ctx, c, "/v1/workflows/schedules", nil, "page_size", smallPageSize, "next_page_token", func(p workflowSchedulePage) ([]WorkflowSchedule, *string) {
+		return p.Schedules, p.NextPageToken
+	})
 }
 
 func IsAccessDenied(err error) bool {

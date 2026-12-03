@@ -483,6 +483,121 @@ type TriggerAction struct {
 // agent.
 const TriggerActionStartAgentSession = "start_agent_session"
 
+// Skill is a reusable set of instructions registered in the workspace. The
+// API reports its fields in camel case. The skill body and assets are content
+// and are not decoded; only the model-facing description is. The per-version
+// notes and aliases the listing also carries come from the versions endpoint.
+type Skill struct {
+	ID            string           `json:"id"`
+	Name          string           `json:"name"`
+	Definition    *SkillDefinition `json:"definition"`
+	LatestVersion *int64           `json:"latestVersion"`
+	SharingScope  *string          `json:"sharingScope"`
+	CreatedAt     *time.Time       `json:"createdAt"`
+	UpdatedAt     *time.Time       `json:"updatedAt"`
+}
+
+// SkillDefinition decodes only the description models read to decide when to
+// use a skill.
+type SkillDefinition struct {
+	Description *string `json:"description"`
+}
+
+// DefinitionDescription returns the skill's model-facing description, or nil
+// when the listing did not carry one.
+func (s Skill) DefinitionDescription() *string {
+	if s.Definition == nil {
+		return nil
+	}
+	return s.Definition.Description
+}
+
+type skillPage struct {
+	Data          []Skill `json:"data"`
+	NextPageToken *string `json:"nextPageToken"`
+}
+
+// SkillVersion is one published version of a skill.
+type SkillVersion struct {
+	Version   int64      `json:"version"`
+	Notes     *string    `json:"notes"`
+	Aliases   []string   `json:"aliases"`
+	CreatedAt *time.Time `json:"createdAt"`
+}
+
+type skillVersionList struct {
+	Data []SkillVersion `json:"data"`
+}
+
+// Workflow is a workflow registered in the workspace.
+type Workflow struct {
+	ID          string            `json:"id"`
+	Name        string            `json:"name"`
+	DisplayName string            `json:"display_name"`
+	Description *string           `json:"description"`
+	Archived    bool              `json:"archived"`
+	Tags        []string          `json:"tags"`
+	Metadata    *WorkflowMetadata `json:"metadata"`
+}
+
+type WorkflowMetadata struct {
+	SharedNamespace *string `json:"shared_namespace"`
+}
+
+// SharedNamespace returns the namespace a shared workflow lives in, or nil for
+// a workflow the workspace owns.
+func (w Workflow) SharedNamespace() *string {
+	if w.Metadata == nil || w.Metadata.SharedNamespace == nil || *w.Metadata.SharedNamespace == "" {
+		return nil
+	}
+	return w.Metadata.SharedNamespace
+}
+
+type workflowPage struct {
+	Workflows  []Workflow `json:"workflows"`
+	NextCursor *string    `json:"next_cursor"`
+}
+
+// WorkflowDeployment is a set of workers that runs workflows. The deprecated
+// updated_at and location fields are not decoded.
+type WorkflowDeployment struct {
+	ID                string     `json:"id"`
+	Name              string     `json:"name"`
+	IsActive          bool       `json:"is_active"`
+	IsHardened        bool       `json:"is_hardened"`
+	Owner             *string    `json:"owner"`
+	WorkerCount       int64      `json:"worker_count"`
+	ActiveWorkerCount int64      `json:"active_worker_count"`
+	Locations         []string   `json:"locations"`
+	CreatedAt         *time.Time `json:"created_at"`
+	LastHeartbeat     *time.Time `json:"last_heartbeat"`
+}
+
+type workflowDeploymentPage struct {
+	Deployments []WorkflowDeployment `json:"deployments"`
+	NextCursor  *string              `json:"next_cursor"`
+}
+
+// WorkflowSchedule starts a workflow on a timetable. The input it passes to
+// the workflow is content and is not decoded.
+type WorkflowSchedule struct {
+	ScheduleID          string     `json:"schedule_id"`
+	WorkflowName        string     `json:"workflow_name"`
+	DeploymentName      *string    `json:"deployment_name"`
+	Paused              bool       `json:"paused"`
+	CronExpressions     []string   `json:"cron_expressions"`
+	StartAt             *time.Time `json:"start_at"`
+	EndAt               *time.Time `json:"end_at"`
+	TimeZoneName        *string    `json:"time_zone_name"`
+	RemainingExecutions *int64     `json:"remaining_executions"`
+	UserID              *string    `json:"user_id"`
+}
+
+type workflowSchedulePage struct {
+	Schedules     []WorkflowSchedule `json:"schedules"`
+	NextPageToken *string            `json:"next_page_token"`
+}
+
 type APIError struct {
 	Message string `json:"message"`
 	// Detail carries validation-style error payloads (HTTP 422), which Mistral
