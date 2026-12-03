@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 
 	"go.mondoo.com/mql/llx"
@@ -88,9 +89,58 @@ func subjectMatches(s rbacv1.Subject, kind, namespace, name, fallbackNamespace s
 	return true
 }
 
-func anySubjectMatches(subjects []rbacv1.Subject, kind, namespace, name, fallbackNamespace string) bool {
+const (
+	rbacGroupAuthenticated   = "system:authenticated"
+	rbacGroupUnauthenticated = "system:unauthenticated"
+	rbacGroupServiceAccounts = "system:serviceaccounts"
+	rbacUserAnonymous        = "system:anonymous"
+	rbacServiceAccountPrefix = "system:serviceaccount:"
+)
+
+// subjectGrantsTo reports whether a binding subject s applies to the identity
+// (kind, namespace, name), either by naming it or through a group the API
+// server places that identity in. A service account is the user
+// system:serviceaccount:<ns>:<name> in the groups system:serviceaccounts,
+// system:serviceaccounts:<ns> and system:authenticated; every other user is in
+// system:authenticated, except system:anonymous, which is in
+// system:unauthenticated. A Group identity matches only bindings that name it:
+// what a group's members get through other groups depends on the member.
+func subjectGrantsTo(s rbacv1.Subject, kind, namespace, name, fallbackNamespace string) bool {
+	if subjectMatches(s, kind, namespace, name, fallbackNamespace) {
+		return true
+	}
+	// A User subject named system:serviceaccount:<ns>:<name> is that service
+	// account, and the reverse.
+	if kind == "User" && strings.HasPrefix(name, rbacServiceAccountPrefix) {
+		if ns, sa, ok := strings.Cut(strings.TrimPrefix(name, rbacServiceAccountPrefix), ":"); ok {
+			return subjectGrantsTo(s, "ServiceAccount", ns, sa, fallbackNamespace)
+		}
+	}
+	switch kind {
+	case "ServiceAccount":
+		switch s.Kind {
+		case "User":
+			return s.Name == rbacServiceAccountPrefix+namespace+":"+name
+		case "Group":
+			return s.Name == rbacGroupServiceAccounts ||
+				s.Name == rbacGroupServiceAccounts+":"+namespace ||
+				s.Name == rbacGroupAuthenticated
+		}
+	case "User":
+		if s.Kind != "Group" {
+			return false
+		}
+		if name == rbacUserAnonymous {
+			return s.Name == rbacGroupUnauthenticated
+		}
+		return s.Name == rbacGroupAuthenticated
+	}
+	return false
+}
+
+func anySubjectGrantsTo(subjects []rbacv1.Subject, kind, namespace, name, fallbackNamespace string) bool {
 	for i := range subjects {
-		if subjectMatches(subjects[i], kind, namespace, name, fallbackNamespace) {
+		if subjectGrantsTo(subjects[i], kind, namespace, name, fallbackNamespace) {
 			return true
 		}
 	}
@@ -178,7 +228,8 @@ func (k *mqlK8sRbacSubject) serviceAccount() (*mqlK8sServiceaccount, error) {
 	return r.(*mqlK8sServiceaccount), nil
 }
 
-// roleBindings returns the RoleBindings that name this subject.
+// roleBindings returns the RoleBindings that apply to this subject: those that
+// name it and those bound to a group it belongs to (see subjectGrantsTo).
 func (k *mqlK8sRbacSubject) roleBindings() ([]any, error) {
 	o, err := k.k8sParent()
 	if err != nil {
@@ -194,14 +245,15 @@ func (k *mqlK8sRbacSubject) roleBindings() ([]any, error) {
 		if !ok {
 			continue
 		}
-		if anySubjectMatches(rb.obj.Subjects, k.Kind.Data, k.Namespace.Data, k.Name.Data, rb.obj.Namespace) {
+		if anySubjectGrantsTo(rb.obj.Subjects, k.Kind.Data, k.Namespace.Data, k.Name.Data, rb.obj.Namespace) {
 			out = append(out, rb)
 		}
 	}
 	return out, nil
 }
 
-// clusterRoleBindings returns the ClusterRoleBindings that name this subject.
+// clusterRoleBindings returns the ClusterRoleBindings that apply to this
+// subject: those that name it and those bound to a group it belongs to.
 func (k *mqlK8sRbacSubject) clusterRoleBindings() ([]any, error) {
 	o, err := k.k8sParent()
 	if err != nil {
@@ -217,7 +269,7 @@ func (k *mqlK8sRbacSubject) clusterRoleBindings() ([]any, error) {
 		if !ok {
 			continue
 		}
-		if anySubjectMatches(crb.obj.Subjects, k.Kind.Data, k.Namespace.Data, k.Name.Data, "") {
+		if anySubjectGrantsTo(crb.obj.Subjects, k.Kind.Data, k.Namespace.Data, k.Name.Data, "") {
 			out = append(out, crb)
 		}
 	}
@@ -241,27 +293,50 @@ func (k *mqlK8sRbacSubject) scopedRules() ([]rbacv1.PolicyRule, []rbacv1.PolicyR
 	return k.effectiveRulesData, k.clusterRulesData, k.effectiveRulesErr
 }
 
+// computeEffectiveRules collects the rules of every binding that applies to
+// this subject, including bindings to a group the subject is placed in (for
+// example system:serviceaccounts for a service account), the same bindings
+// roleBindings and clusterRoleBindings list.
 func (k *mqlK8sRbacSubject) computeEffectiveRules() ([]rbacv1.PolicyRule, []rbacv1.PolicyRule, error) {
+	o, err := k.k8sParent()
+	if err != nil {
+		return nil, nil, err
+	}
+	return rulesGrantedTo(o, k.Kind.Data, k.Namespace.Data, k.Name.Data)
+}
+
+// rulesGrantedTo returns the rules of every RoleBinding and ClusterRoleBinding
+// that applies to the identity (see subjectGrantsTo), and separately the subset
+// reached through ClusterRoleBindings.
+func rulesGrantedTo(o *mqlK8s, kind, namespace, name string) ([]rbacv1.PolicyRule, []rbacv1.PolicyRule, error) {
 	var rules, clusterRules []rbacv1.PolicyRule
 
-	rbs := k.GetRoleBindings()
+	rbs := o.GetRolebindings()
 	if rbs.Error != nil {
 		return nil, nil, rbs.Error
 	}
 	for i := range rbs.Data {
-		rr, err := rbs.Data[i].(*mqlK8sRbacRolebinding).referencedRules()
+		rb, ok := rbs.Data[i].(*mqlK8sRbacRolebinding)
+		if !ok || !anySubjectGrantsTo(rb.obj.Subjects, kind, namespace, name, rb.obj.Namespace) {
+			continue
+		}
+		rr, err := rb.referencedRules()
 		if err != nil {
 			return nil, nil, err
 		}
 		rules = append(rules, rr...)
 	}
 
-	crbs := k.GetClusterRoleBindings()
+	crbs := o.GetClusterrolebindings()
 	if crbs.Error != nil {
 		return nil, nil, crbs.Error
 	}
 	for i := range crbs.Data {
-		rr, err := crbs.Data[i].(*mqlK8sRbacClusterrolebinding).referencedRules()
+		crb, ok := crbs.Data[i].(*mqlK8sRbacClusterrolebinding)
+		if !ok || !anySubjectGrantsTo(crb.obj.Subjects, kind, namespace, name, "") {
+			continue
+		}
+		rr, err := crb.referencedRules()
 		if err != nil {
 			return nil, nil, err
 		}

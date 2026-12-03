@@ -108,26 +108,6 @@ func (k *mqlK8sServiceaccount) labels() (map[string]any, error) {
 	return convert.MapToInterfaceMap(k.obj.GetLabels()), nil
 }
 
-// subjectsIncludeServiceAccount reports whether subjects lists the given
-// ServiceAccount. A subject's namespace falls back to fallbackNamespace when
-// omitted (kube-apiserver behavior for RoleBindings; pass "" for the
-// cluster-scoped ClusterRoleBinding, which requires an explicit namespace).
-func subjectsIncludeServiceAccount(subjects []rbacv1.Subject, saName, saNamespace, fallbackNamespace string) bool {
-	for _, s := range subjects {
-		if s.Kind != "ServiceAccount" || s.Name != saName {
-			continue
-		}
-		ns := s.Namespace
-		if ns == "" {
-			ns = fallbackNamespace
-		}
-		if ns == saNamespace {
-			return true
-		}
-	}
-	return false
-}
-
 func (k *mqlK8sServiceaccount) k8sResource() (*mqlK8s, error) {
 	o, err := CreateResource(k.MqlRuntime, "k8s", map[string]*llx.RawData{})
 	if err != nil {
@@ -136,8 +116,9 @@ func (k *mqlK8sServiceaccount) k8sResource() (*mqlK8s, error) {
 	return o.(*mqlK8s), nil
 }
 
-// roleBindings returns the RoleBindings (in this ServiceAccount's namespace)
-// that list it as a subject.
+// roleBindings returns the RoleBindings that grant this ServiceAccount a role,
+// by naming it or through a group it belongs to (system:serviceaccounts,
+// system:serviceaccounts:<namespace>, system:authenticated).
 func (k *mqlK8sServiceaccount) roleBindings() ([]any, error) {
 	o, err := k.k8sResource()
 	if err != nil {
@@ -153,15 +134,15 @@ func (k *mqlK8sServiceaccount) roleBindings() ([]any, error) {
 		if !ok {
 			continue
 		}
-		if subjectsIncludeServiceAccount(rb.obj.Subjects, k.Name.Data, k.Namespace.Data, rb.obj.Namespace) {
+		if anySubjectGrantsTo(rb.obj.Subjects, "ServiceAccount", k.Namespace.Data, k.Name.Data, rb.obj.Namespace) {
 			out = append(out, rb)
 		}
 	}
 	return out, nil
 }
 
-// clusterRoleBindings returns the ClusterRoleBindings that list this
-// ServiceAccount as a subject.
+// clusterRoleBindings returns the ClusterRoleBindings that grant this
+// ServiceAccount a cluster role, by naming it or through a group it belongs to.
 func (k *mqlK8sServiceaccount) clusterRoleBindings() ([]any, error) {
 	o, err := k.k8sResource()
 	if err != nil {
@@ -177,7 +158,7 @@ func (k *mqlK8sServiceaccount) clusterRoleBindings() ([]any, error) {
 		if !ok {
 			continue
 		}
-		if subjectsIncludeServiceAccount(crb.obj.Subjects, k.Name.Data, k.Namespace.Data, "") {
+		if anySubjectGrantsTo(crb.obj.Subjects, "ServiceAccount", k.Namespace.Data, k.Name.Data, "") {
 			out = append(out, crb)
 		}
 	}
