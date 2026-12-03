@@ -3793,6 +3793,12 @@ private k8s.networkpolicy @defaults("namespace name created") @context("k8s.cont
   egress() []dict
   // Normalized policy coverage summary for this NetworkPolicy
   coverage() k8s.networkPolicyCoverage
+  // Pods in the policy's namespace that its podSelector selects
+  //
+  // Matched against matchLabels and matchExpressions. An empty podSelector
+  // selects every pod in the namespace. Pods on the host network are listed
+  // too, although network policies do not restrict their traffic.
+  pods() []k8s.pod
 }
 
 // Normalized Kubernetes network exposure

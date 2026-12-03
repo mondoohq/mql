@@ -1,0 +1,104 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web
+  namespace: team-a
+  labels:
+    app: web
+    tier: frontend
+spec:
+  containers:
+    - name: c
+      image: nginx:1.27
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: api
+  namespace: team-a
+  labels:
+    app: api
+    tier: backend
+spec:
+  containers:
+    - name: c
+      image: nginx:1.27
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: unlabeled
+  namespace: team-a
+spec:
+  containers:
+    - name: c
+      image: nginx:1.27
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web
+  namespace: team-b
+  labels:
+    app: web
+    tier: frontend
+spec:
+  containers:
+    - name: c
+      image: nginx:1.27
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-only
+  namespace: team-a
+spec:
+  podSelector:
+    matchLabels:
+      app: web
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: not-frontend
+  namespace: team-a
+spec:
+  podSelector:
+    matchExpressions:
+      - key: tier
+        operator: NotIn
+        values: [frontend]
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: has-tier
+  namespace: team-a
+spec:
+  podSelector:
+    matchExpressions:
+      - key: tier
+        operator: Exists
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny
+  namespace: team-a
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: nothing-matches
+  namespace: team-a
+spec:
+  podSelector:
+    matchLabels:
+      app: db
+  policyTypes: [Ingress]
