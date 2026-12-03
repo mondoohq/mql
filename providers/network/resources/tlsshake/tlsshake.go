@@ -18,7 +18,6 @@ import (
 	"math/rand"
 	"net"
 	"net/http"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -298,34 +297,38 @@ func (s *Tester) probeCiphers(conf *ScanConfig) error {
 // leaves the group unrecorded, since its support is unknown, and never fails
 // the scan.
 func (s *Tester) probeGroups() {
-	for _, id := range probedGroupIDs() {
-		conf := &ScanConfig{
-			version:       "tls1.3",
-			ciphersFilter: func(string) bool { return true },
-			groupProbe:    id,
-		}
-		if _, err := s.testTLS(s.proto, s.target, conf); err != nil {
-			s.addError("failed to probe key exchange group " + NAMED_GROUPS[id] + ": " + err.Error())
-			continue
-		}
-		s.sync.Lock()
-		if _, ok := s.Findings.Groups[NAMED_GROUPS[id]]; !ok {
-			// no HelloRetryRequest naming the group
-			s.Findings.Groups[NAMED_GROUPS[id]] = false
-		}
-		s.sync.Unlock()
+	var workers sync.WaitGroup
+	// bounds the open connections, so an endpoint that drops probes costs a
+	// few probe timeouts instead of one per group
+	limit := make(chan struct{}, groupProbeConcurrency)
+	for id := range NAMED_GROUPS {
+		workers.Go(func() {
+			limit <- struct{}{}
+			defer func() { <-limit }()
+			s.probeGroup(id)
+		})
 	}
+	workers.Wait()
 }
 
-// probedGroupIDs lists the IDs of NAMED_GROUPS in ascending order, so the
-// probes run in the same order on every scan.
-func probedGroupIDs() []string {
-	ids := make([]string, 0, len(NAMED_GROUPS))
-	for id := range NAMED_GROUPS {
-		ids = append(ids, id)
+const groupProbeConcurrency = 4
+
+func (s *Tester) probeGroup(id string) {
+	conf := &ScanConfig{
+		version:       "tls1.3",
+		ciphersFilter: func(string) bool { return true },
+		groupProbe:    id,
 	}
-	slices.Sort(ids)
-	return ids
+	if _, err := s.testTLS(s.proto, s.target, conf); err != nil {
+		s.addError("failed to probe key exchange group " + NAMED_GROUPS[id] + ": " + err.Error())
+		return
+	}
+	s.sync.Lock()
+	if _, ok := s.Findings.Groups[NAMED_GROUPS[id]]; !ok {
+		// no HelloRetryRequest naming the group
+		s.Findings.Groups[NAMED_GROUPS[id]] = false
+	}
+	s.sync.Unlock()
 }
 
 // recordGroup marks a key exchange group, by its 2-byte ID, as accepted.

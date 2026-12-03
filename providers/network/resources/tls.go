@@ -471,10 +471,6 @@ func nonSniPeerCertificates(dialer *net.Dialer, proto, addr string) ([]*x509.Cer
 	return conn.ConnectionState().PeerCertificates, nil
 }
 
-// we should only detect once if the socket is running on TLS or not, if we have already detected it and, it
-// is NOT a TLS connection, we should exit fast.
-//
-// NOTE that this method should be called by functions once they have locked the Mutex inside `mqlTlsInternal`
 func (s *mqlTls) supportedGroups(params any) ([]any, error) {
 	paramsM, ok := params.(map[string]any)
 	// only happens in case of unexpected errors or null
@@ -503,6 +499,10 @@ func acceptedGroups(params map[string]any) []any {
 	return res
 }
 
+// we should only detect once if the socket is running on TLS or not, if we have already detected it and, it
+// is NOT a TLS connection, we should exit fast.
+//
+// NOTE that this method should be called by functions once they have locked the Mutex inside `mqlTlsInternal`
 func (s *mqlTls) unsafeTLSTest(socket *mqlSocket, domainName string) error {
 	if s.tlsEnabled != nil {
 		return s.Error
