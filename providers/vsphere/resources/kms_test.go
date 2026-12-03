@@ -39,13 +39,10 @@ func TestKmipStatus_Simulator(t *testing.T) {
 
 		clusters, err := mgr.ListKmipServers(ctx, nil)
 		require.NoError(t, err)
-		var kmsA *types.KmipClusterInfo
-		for i := range clusters {
-			if clusters[i].ClusterId.Id == "kms-a" {
-				kmsA = &clusters[i]
-			}
-		}
+		kmsA := findKmipClusterInfo(clusters, "kms-a")
 		require.NotNil(t, kmsA)
+		require.Len(t, kmsA.Servers, 2)
+		assert.Nil(t, findKmipClusterInfo(clusters, "kms-c"))
 
 		statuses, err := mgr.GetStatus(ctx, *kmsA)
 		require.NoError(t, err)
@@ -103,6 +100,21 @@ func TestFindKmipStatus(t *testing.T) {
 
 	assert.Nil(t, findKmipServerStatus(b, "a-1"))
 	assert.Nil(t, findKmipServerStatus(nil, "b-1"))
+}
+
+// Synthetic: key server resource IDs, including a cluster ID that itself
+// contains a slash; no target showed one.
+func TestKmsServerClusterId(t *testing.T) {
+	for _, tc := range []struct{ clusterId, name string }{
+		{"kms-a", "kms-a-1"},
+		{"dc/kms", "server/1"},
+	} {
+		got, ok := kmsServerClusterId(kmsServerId(tc.clusterId, tc.name), tc.name)
+		require.True(t, ok)
+		assert.Equal(t, tc.clusterId, got)
+	}
+	_, ok := kmsServerClusterId("kms-a/other", "kms-a-1")
+	assert.False(t, ok)
 }
 
 // Synthetic: a certificate entry with no expiry; no target showed this.

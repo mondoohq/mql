@@ -5,6 +5,7 @@ package resources
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
@@ -37,10 +38,57 @@ type mqlVsphereKmsClusterInternal struct {
 	// RetrieveKmipServersStatus so vCenter checks exactly these servers.
 	info vimtypes.KmipClusterInfo
 
+	infoLock sync.Mutex
+
 	statusLock sync.Mutex
 	statusDone bool
 	status     *vimtypes.CryptoManagerKmipClusterStatus
 	statusErr  error
+}
+
+func kmipManager(runtime *plugin.Runtime) (*crypto.ManagerKmip, error) {
+	conn := runtime.Connection.(*connection.VsphereConnection)
+	mgr, err := crypto.GetManagerKmip(conn.Client().Client)
+	if err != nil {
+		return nil, classifyVimError(err)
+	}
+	return mgr, nil
+}
+
+// clusterInfo returns the cluster as ListKmipServers reported it. The
+// vsphere.kmsClusters lister attaches it; a resource that arrives without it
+// (restored from the resource cache or a recording) lists the clusters again.
+func (c *mqlVsphereKmsCluster) clusterInfo() (vimtypes.KmipClusterInfo, error) {
+	c.infoLock.Lock()
+	defer c.infoLock.Unlock()
+	if c.info.ClusterId.Id != "" {
+		return c.info, nil
+	}
+	mgr, err := kmipManager(c.MqlRuntime)
+	if err != nil {
+		return vimtypes.KmipClusterInfo{}, err
+	}
+	clusters, err := mgr.ListKmipServers(context.Background(), nil)
+	if err != nil {
+		return vimtypes.KmipClusterInfo{}, classifyVimError(err)
+	}
+	if found := findKmipClusterInfo(clusters, c.ClusterId.Data); found != nil {
+		c.info = *found
+		return c.info, nil
+	}
+	// The cluster is gone from vCenter: ask for its status by ID alone, which
+	// returns no status and reads as null.
+	return vimtypes.KmipClusterInfo{ClusterId: vimtypes.KeyProviderId{Id: c.ClusterId.Data}}, nil
+}
+
+// findKmipClusterInfo picks the cluster with the given ID.
+func findKmipClusterInfo(clusters []vimtypes.KmipClusterInfo, clusterId string) *vimtypes.KmipClusterInfo {
+	for i := range clusters {
+		if clusters[i].ClusterId.Id == clusterId {
+			return &clusters[i]
+		}
+	}
+	return nil
 }
 
 // clusterStatus asks vCenter for the cluster's status once and caches the
@@ -54,13 +102,16 @@ func (c *mqlVsphereKmsCluster) clusterStatus() (*vimtypes.CryptoManagerKmipClust
 		return c.status, c.statusErr
 	}
 
-	conn := c.MqlRuntime.Connection.(*connection.VsphereConnection)
-	mgr, err := crypto.GetManagerKmip(conn.Client().Client)
+	info, err := c.clusterInfo()
 	if err != nil {
-		return nil, classifyVimError(err)
+		return nil, err
 	}
-	statuses, err := mgr.GetStatus(context.Background(), c.info)
-	c.status = findKmipClusterStatus(statuses, c.info.ClusterId.Id)
+	mgr, err := kmipManager(c.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	statuses, err := mgr.GetStatus(context.Background(), info)
+	c.status = findKmipClusterStatus(statuses, info.ClusterId.Id)
 	c.statusErr = classifyVimError(err)
 	c.statusDone = true
 	return c.status, c.statusErr
@@ -131,14 +182,28 @@ func (c *mqlVsphereKmsCluster) clientCertificateNotAfter() (*time.Time, error) {
 // kmsServers builds the cluster's vsphere.kmsCluster.server resources from
 // the servers ListKmipServers returned.
 func (c *mqlVsphereKmsCluster) kmsServers() ([]any, error) {
-	return newKmsServerResources(c.MqlRuntime, c, c.info)
+	info, err := c.clusterInfo()
+	if err != nil {
+		return nil, err
+	}
+	return newKmsServerResources(c.MqlRuntime, c, info)
+}
+
+// kmsServerId is the resource ID of a key server: its cluster ID and name.
+func kmsServerId(clusterId, name string) string {
+	return clusterId + "/" + name
+}
+
+// kmsServerClusterId recovers the cluster ID from a key server's resource ID.
+func kmsServerClusterId(id, name string) (string, bool) {
+	return strings.CutSuffix(id, "/"+name)
 }
 
 func newKmsServerResources(runtime *plugin.Runtime, cluster *mqlVsphereKmsCluster, info vimtypes.KmipClusterInfo) ([]any, error) {
 	res := make([]any, 0, len(info.Servers))
 	for _, s := range info.Servers {
 		r, err := CreateResource(runtime, "vsphere.kmsCluster.server", map[string]*llx.RawData{
-			"__id":    llx.StringData(info.ClusterId.Id + "/" + s.Name),
+			"__id":    llx.StringData(kmsServerId(info.ClusterId.Id, s.Name)),
 			"name":    llx.StringData(s.Name),
 			"address": llx.StringData(s.Address),
 			"port":    llx.IntData(int64(s.Port)),
@@ -153,16 +218,49 @@ func newKmsServerResources(runtime *plugin.Runtime, cluster *mqlVsphereKmsCluste
 }
 
 type mqlVsphereKmsClusterServerInternal struct {
-	cluster *mqlVsphereKmsCluster
+	cluster     *mqlVsphereKmsCluster
+	clusterLock sync.Mutex
+}
+
+// parentCluster returns the cluster this server belongs to. kmsServers
+// attaches it; a server that arrives without it (restored from the resource
+// cache or a recording) finds it among vsphere.kmsClusters by the cluster ID
+// in its resource ID. Nil when the cluster is no longer registered.
+func (s *mqlVsphereKmsClusterServer) parentCluster() (*mqlVsphereKmsCluster, error) {
+	s.clusterLock.Lock()
+	defer s.clusterLock.Unlock()
+	if s.cluster != nil {
+		return s.cluster, nil
+	}
+	clusterId, ok := kmsServerClusterId(s.MqlID(), s.Name.Data)
+	if !ok {
+		return nil, nil
+	}
+	obj, err := CreateResource(s.MqlRuntime, "vsphere", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	clusters := obj.(*mqlVsphere).GetKmsClusters()
+	if clusters.Error != nil {
+		return nil, clusters.Error
+	}
+	for _, c := range clusters.Data {
+		if cluster := c.(*mqlVsphereKmsCluster); cluster.ClusterId.Data == clusterId {
+			s.cluster = cluster
+			return cluster, nil
+		}
+	}
+	return nil, nil
 }
 
 // serverStatus returns this server's entry in the cluster status; nil when
 // vCenter reported none for it.
 func (s *mqlVsphereKmsClusterServer) serverStatus() (*vimtypes.CryptoManagerKmipServerStatus, error) {
-	if s.cluster == nil {
-		return nil, nil
+	cluster, err := s.parentCluster()
+	if err != nil || cluster == nil {
+		return nil, err
 	}
-	status, err := s.cluster.clusterStatus()
+	status, err := cluster.clusterStatus()
 	if err != nil {
 		return nil, err
 	}
