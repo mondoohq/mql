@@ -544,6 +544,60 @@ func (a *mqlAwsTransferConnector) serviceManagedEgressIpAddresses() ([]any, erro
 	return out, nil
 }
 
+// as2Value reads one AS2 setting of the connector. SFTP connectors carry no
+// AS2 configuration, so the field is null for them rather than an empty string.
+func (a *mqlAwsTransferConnector) as2Value(field *plugin.TValue[string], get func(*transfertypes.As2ConnectorConfig) string) (string, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if resp.Connector.As2Config == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return get(resp.Connector.As2Config), nil
+}
+
+func (a *mqlAwsTransferConnector) as2EncryptionAlgorithm() (string, error) {
+	return a.as2Value(&a.As2EncryptionAlgorithm, func(c *transfertypes.As2ConnectorConfig) string { return string(c.EncryptionAlgorithm) })
+}
+
+func (a *mqlAwsTransferConnector) as2SigningAlgorithm() (string, error) {
+	return a.as2Value(&a.As2SigningAlgorithm, func(c *transfertypes.As2ConnectorConfig) string { return string(c.SigningAlgorithm) })
+}
+
+func (a *mqlAwsTransferConnector) as2MdnSigningAlgorithm() (string, error) {
+	return a.as2Value(&a.As2MdnSigningAlgorithm, func(c *transfertypes.As2ConnectorConfig) string { return string(c.MdnSigningAlgorithm) })
+}
+
+func (a *mqlAwsTransferConnector) as2MdnResponse() (string, error) {
+	return a.as2Value(&a.As2MdnResponse, func(c *transfertypes.As2ConnectorConfig) string { return string(c.MdnResponse) })
+}
+
+func (a *mqlAwsTransferConnector) as2Compression() (string, error) {
+	return a.as2Value(&a.As2Compression, func(c *transfertypes.As2ConnectorConfig) string { return string(c.Compression) })
+}
+
+func (a *mqlAwsTransferConnector) as2LocalProfileId() (string, error) {
+	return a.as2Value(&a.As2LocalProfileId, func(c *transfertypes.As2ConnectorConfig) string { return convert.ToValue(c.LocalProfileId) })
+}
+
+func (a *mqlAwsTransferConnector) as2PartnerProfileId() (string, error) {
+	return a.as2Value(&a.As2PartnerProfileId, func(c *transfertypes.As2ConnectorConfig) string { return convert.ToValue(c.PartnerProfileId) })
+}
+
+func (a *mqlAwsTransferConnector) sftpTrustedHostKeys() ([]any, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if resp.Connector.SftpConfig == nil {
+		a.SftpTrustedHostKeys.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return convert.SliceAnyToInterface(resp.Connector.SftpConfig.TrustedHostKeys), nil
+}
+
 func (a *mqlAwsTransferConnector) tags() (map[string]any, error) {
 	resp, err := a.fetchDetail()
 	if err != nil {

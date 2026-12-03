@@ -3469,6 +3469,17 @@ private aws.iam.serverCertificate @defaults("name expiration") {
   uploadedAt time
   // Tags assigned to the server certificate
   tags() map[string]string
+  // X.509 certificate stored for the server certificate
+  //
+  // Parsed from the certificate body IAM stores, so the signing algorithm,
+  // public key algorithm and size, subject, and validity of the certificate
+  // that load balancers and CloudFront distributions serve can be audited.
+  certificate() network.certificate
+  // Intermediate certificates uploaded with the server certificate
+  //
+  // Parsed from the certificate chain IAM stores, in the order it was
+  // uploaded. Empty when no chain was uploaded.
+  certificateChain() []network.certificate
 }
 
 // MFA device assigned to an IAM user
@@ -11970,6 +11981,10 @@ private aws.eventbridge.eventBus @defaults("arn name") {
   // Set when an AWS service created and manages the event bus, for example
   // `events.amazonaws.com`. Null for event buses the account created itself.
   managedBy string
+  // Customer managed KMS key that encrypts events on the event bus
+  //
+  // Null when the event bus uses an AWS owned key.
+  kmsKey() aws.kms.key
 }
 
 // Amazon EventBridge rule
@@ -12095,6 +12110,10 @@ private aws.eventbridge.connection @defaults("arn name authorizationType connect
   // `{key, isValueSecret: bool, valuePresent: bool, value: string?}`;
   // `value` is omitted entirely when `isValueSecret` is true.
   invocationHttpParameters() dict
+  // Customer managed KMS key that encrypts the connection's authorization parameters
+  //
+  // Null when the connection uses an AWS owned key.
+  kmsKey() aws.kms.key
 }
 
 // Amazon EventBridge API destination
@@ -12172,6 +12191,10 @@ private aws.eventbridge.archive @defaults("arn archiveName state retentionDays")
   description() string
   // Event pattern used to filter events recorded into the archive (JSON; empty when no filter is set)
   eventPattern() string
+  // Customer managed KMS key that encrypts the archived events
+  //
+  // Null when the archive uses an AWS owned key.
+  kmsKey() aws.kms.key
 }
 
 // Amazon EventBridge replay
@@ -18313,7 +18336,17 @@ private aws.route53.domain @defaults("domainName autoRenew transferLock") {
   // Whether tech contact privacy protection is enabled
   techPrivacy() bool
   // DNSSEC configuration status
-  dnssec() string
+  //
+  // Deprecated in favor of dnssecKeys. ENABLED when the registry holds at
+  // least one delegation signer (DS) record for the domain, DISABLED
+  // otherwise.
+  dnssec() @maturity("deprecated") string
+  // Delegation signer (DS) records the registry holds for the domain
+  //
+  // One entry per key associated with the domain, carrying the DNSSEC
+  // algorithm and digest type numbers. An empty list means the chain of trust
+  // from the parent zone is not established.
+  dnssecKeys() []aws.route53.domain.dnssecKey
   // EPP status codes (e.g., clientTransferProhibited)
   statusList() []string
   // Nameservers for the domain
@@ -18325,6 +18358,25 @@ private aws.route53.domain @defaults("domainName autoRenew transferLock") {
   registrarName() string
   // Abuse contact email
   abuseContactEmail() string
+}
+
+// Delegation signer record of a Route 53 registered domain
+private aws.route53.domain.dnssecKey @defaults("keyTag algorithm digestType") {
+  // Identifier Route 53 Domains assigned to the DS record
+  id string
+  // DNSSEC algorithm number of the key
+  //
+  // IANA DNS Security Algorithm Number, for example 8 (RSA/SHA-256), 13
+  // (ECDSA P-256 with SHA-256), or 15 (Ed25519). Route 53 DNSSEC signing uses 13.
+  algorithm int
+  // Digest algorithm number of the DS record
+  //
+  // IANA DS RR Type Digest Algorithm number: 1 (SHA-1), 2 (SHA-256), or 4 (SHA-384).
+  digestType int
+  // Digest of the public key, as published in the DS record
+  digest string
+  // Key tag of the DNSKEY record the DS record refers to
+  keyTag int
 }
 
 // Route 53 traffic policy
@@ -33090,6 +33142,44 @@ private aws.transfer.connector @defaults("arn connectorId status") {
   serviceManagedEgressIpAddresses() []string
   // Tags for the connector
   tags() map[string]string
+  // Algorithm that encrypts the AS2 messages the connector sends
+  //
+  // One of AES128_CBC, AES192_CBC, AES256_CBC, DES_EDE3_CBC, or NONE. NONE is
+  // only accepted for an HTTPS partner URL. Null for SFTP connectors.
+  as2EncryptionAlgorithm() string
+  // Algorithm that signs the AS2 messages the connector sends
+  //
+  // One of SHA256, SHA384, SHA512, SHA1, or NONE. Null for SFTP connectors.
+  as2SigningAlgorithm() string
+  // Signing algorithm requested for the partner's MDN receipts
+  //
+  // One of SHA256, SHA384, SHA512, SHA1, NONE, or DEFAULT. DEFAULT means the
+  // value of as2SigningAlgorithm is used. Null for SFTP connectors.
+  as2MdnSigningAlgorithm() string
+  // Whether the partner returns a Message Disposition Notification (MDN)
+  //
+  // One of SYNC, ASYNC, or NONE. NONE means the connector gets no receipt
+  // confirming that the partner received and verified the message. Null for
+  // SFTP connectors.
+  as2MdnResponse() string
+  // Whether AS2 messages are compressed
+  //
+  // One of ZLIB or DISABLED. Null for SFTP connectors.
+  as2Compression() string
+  // Identifier of the AS2 local profile the connector sends as
+  //
+  // Null for SFTP connectors.
+  as2LocalProfileId() string
+  // Identifier of the AS2 partner profile the connector sends to
+  //
+  // Null for SFTP connectors.
+  as2PartnerProfileId() string
+  // Host keys the connector trusts for the remote SFTP server
+  //
+  // Each entry is a public key in `<key type> <base64 body>` form, for example
+  // `ecdsa-sha2-nistp256 AAAAE2Vj...`. An empty list means the connector has
+  // no pinned host key. Null for AS2 connectors.
+  sftpTrustedHostKeys() []string
 }
 
 // AWS Transfer Family web app
