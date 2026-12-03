@@ -83,6 +83,8 @@ const (
 	ResourceClaudeOrganizationPluginInstallationSetting     string = "claude.organization.plugin.installationSetting"
 	ResourceClaudeOrganizationPluginVersion                 string = "claude.organization.plugin.version"
 	ResourceClaudeOrganizationPluginMarketplace             string = "claude.organization.pluginMarketplace"
+	ResourceClaudeClaudeCodeManagedSettings                 string = "claude.claudeCodeManagedSettings"
+	ResourceClaudeClaudeCodeManagedSettingsGroup            string = "claude.claudeCodeManagedSettings.group"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -356,6 +358,14 @@ func init() {
 		"claude.organization.pluginMarketplace": {
 			// to override args, implement: initClaudeOrganizationPluginMarketplace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeOrganizationPluginMarketplace,
+		},
+		"claude.claudeCodeManagedSettings": {
+			// to override args, implement: initClaudeClaudeCodeManagedSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeClaudeCodeManagedSettings,
+		},
+		"claude.claudeCodeManagedSettings.group": {
+			// to override args, implement: initClaudeClaudeCodeManagedSettingsGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeClaudeCodeManagedSettingsGroup,
 		},
 	}
 }
@@ -1483,6 +1493,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.organization.slackWorkspaces": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganization).GetSlackWorkspaces()).ToDataRes(types.Array(types.Resource("claude.organization.slackWorkspace")))
+	},
+	"claude.organization.claudeCodeManagedSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetClaudeCodeManagedSettings()).ToDataRes(types.Resource("claude.claudeCodeManagedSettings"))
 	},
 	"claude.organization.telemetryDestination.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetId()).ToDataRes(types.String)
@@ -2671,6 +2684,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.organization.pluginMarketplace.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationPluginMarketplace).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.claudeCodeManagedSettings.mode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettings).GetMode()).ToDataRes(types.String)
+	},
+	"claude.claudeCodeManagedSettings.modeUpdatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettings).GetModeUpdatedAt()).ToDataRes(types.Time)
+	},
+	"claude.claudeCodeManagedSettings.rbacGroupOrder": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettings).GetRbacGroupOrder()).ToDataRes(types.Array(types.Resource("claude.organization.rbacGroup")))
+	},
+	"claude.claudeCodeManagedSettings.defaultSettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettings).GetDefaultSettings()).ToDataRes(types.Dict)
+	},
+	"claude.claudeCodeManagedSettings.defaultUpdatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettings).GetDefaultUpdatedAt()).ToDataRes(types.Time)
+	},
+	"claude.claudeCodeManagedSettings.groups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettings).GetGroups()).ToDataRes(types.Array(types.Resource("claude.claudeCodeManagedSettings.group")))
+	},
+	"claude.claudeCodeManagedSettings.group.rbacGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettingsGroup).GetRbacGroup()).ToDataRes(types.Resource("claude.organization.rbacGroup"))
+	},
+	"claude.claudeCodeManagedSettings.group.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettingsGroup).GetStatus()).ToDataRes(types.String)
+	},
+	"claude.claudeCodeManagedSettings.group.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettingsGroup).GetSettings()).ToDataRes(types.Dict)
+	},
+	"claude.claudeCodeManagedSettings.group.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettingsGroup).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.claudeCodeManagedSettings.group.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeClaudeCodeManagedSettingsGroup).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 }
 
@@ -4214,6 +4260,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.organization.slackWorkspaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganization).SlackWorkspaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.claudeCodeManagedSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).ClaudeCodeManagedSettings, ok = plugin.RawToTValue[*mqlClaudeClaudeCodeManagedSettings](v.Value, v.Error)
 		return
 	},
 	"claude.organization.telemetryDestination.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -5942,6 +5992,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.organization.pluginMarketplace.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationPluginMarketplace).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettings).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.claudeCodeManagedSettings.mode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettings).Mode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.modeUpdatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettings).ModeUpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.rbacGroupOrder": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettings).RbacGroupOrder, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.defaultSettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettings).DefaultSettings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.defaultUpdatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettings).DefaultUpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.groups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettings).Groups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.group.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettingsGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.claudeCodeManagedSettings.group.rbacGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettingsGroup).RbacGroup, ok = plugin.RawToTValue[*mqlClaudeOrganizationRbacGroup](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.group.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettingsGroup).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.group.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettingsGroup).Settings, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.group.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettingsGroup).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.claudeCodeManagedSettings.group.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeClaudeCodeManagedSettingsGroup).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 }
@@ -9250,6 +9352,7 @@ type mqlClaudeOrganization struct {
 	ComplianceReviewCases      plugin.TValue[[]any]
 	ComplianceReviewNotices    plugin.TValue[[]any]
 	SlackWorkspaces            plugin.TValue[[]any]
+	ClaudeCodeManagedSettings  plugin.TValue[*mqlClaudeClaudeCodeManagedSettings]
 }
 
 // createClaudeOrganization creates a new instance of this resource
@@ -9733,6 +9836,22 @@ func (c *mqlClaudeOrganization) GetSlackWorkspaces() *plugin.TValue[[]any] {
 		}
 
 		return c.slackWorkspaces()
+	})
+}
+
+func (c *mqlClaudeOrganization) GetClaudeCodeManagedSettings() *plugin.TValue[*mqlClaudeClaudeCodeManagedSettings] {
+	return plugin.GetOrCompute[*mqlClaudeClaudeCodeManagedSettings](&c.ClaudeCodeManagedSettings, func() (*mqlClaudeClaudeCodeManagedSettings, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "claudeCodeManagedSettings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeClaudeCodeManagedSettings), nil
+			}
+		}
+
+		return c.claudeCodeManagedSettings()
 	})
 }
 
@@ -14036,4 +14155,179 @@ func (c *mqlClaudeOrganizationPluginMarketplace) GetPlugins() *plugin.TValue[[]a
 
 func (c *mqlClaudeOrganizationPluginMarketplace) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
+}
+
+// mqlClaudeClaudeCodeManagedSettings for the claude.claudeCodeManagedSettings resource
+type mqlClaudeClaudeCodeManagedSettings struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeClaudeCodeManagedSettingsInternal
+	Mode             plugin.TValue[string]
+	ModeUpdatedAt    plugin.TValue[*time.Time]
+	RbacGroupOrder   plugin.TValue[[]any]
+	DefaultSettings  plugin.TValue[any]
+	DefaultUpdatedAt plugin.TValue[*time.Time]
+	Groups           plugin.TValue[[]any]
+}
+
+// createClaudeClaudeCodeManagedSettings creates a new instance of this resource
+func createClaudeClaudeCodeManagedSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeClaudeCodeManagedSettings{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.claudeCodeManagedSettings", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettings) MqlName() string {
+	return "claude.claudeCodeManagedSettings"
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettings) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettings) GetMode() *plugin.TValue[string] {
+	return &c.Mode
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettings) GetModeUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.ModeUpdatedAt
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettings) GetRbacGroupOrder() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RbacGroupOrder, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.claudeCodeManagedSettings", c.__id, "rbacGroupOrder")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rbacGroupOrder()
+	})
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettings) GetDefaultSettings() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.DefaultSettings, func() (any, error) {
+		return c.defaultSettings()
+	})
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettings) GetDefaultUpdatedAt() *plugin.TValue[*time.Time] {
+	return plugin.GetOrCompute[*time.Time](&c.DefaultUpdatedAt, func() (*time.Time, error) {
+		return c.defaultUpdatedAt()
+	})
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettings) GetGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Groups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.claudeCodeManagedSettings", c.__id, "groups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.groups()
+	})
+}
+
+// mqlClaudeClaudeCodeManagedSettingsGroup for the claude.claudeCodeManagedSettings.group resource
+type mqlClaudeClaudeCodeManagedSettingsGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeClaudeCodeManagedSettingsGroupInternal
+	RbacGroup plugin.TValue[*mqlClaudeOrganizationRbacGroup]
+	Status    plugin.TValue[string]
+	Settings  plugin.TValue[any]
+	CreatedAt plugin.TValue[*time.Time]
+	UpdatedAt plugin.TValue[*time.Time]
+}
+
+// createClaudeClaudeCodeManagedSettingsGroup creates a new instance of this resource
+func createClaudeClaudeCodeManagedSettingsGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeClaudeCodeManagedSettingsGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.claudeCodeManagedSettings.group", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettingsGroup) MqlName() string {
+	return "claude.claudeCodeManagedSettings.group"
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettingsGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettingsGroup) GetRbacGroup() *plugin.TValue[*mqlClaudeOrganizationRbacGroup] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationRbacGroup](&c.RbacGroup, func() (*mqlClaudeOrganizationRbacGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.claudeCodeManagedSettings.group", c.__id, "rbacGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationRbacGroup), nil
+			}
+		}
+
+		return c.rbacGroup()
+	})
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettingsGroup) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettingsGroup) GetSettings() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.Settings, func() (any, error) {
+		return c.settings()
+	})
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettingsGroup) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeClaudeCodeManagedSettingsGroup) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }

@@ -1398,6 +1398,11 @@ claude.organization @defaults("id name") {
   complianceReviewNotices() []claude.organization.complianceReviewNotice
   // Slack workspaces set up for Claude in Slack (Claude Tag)
   slackWorkspaces() []claude.organization.slackWorkspace
+  // Claude Code managed settings the organization serves to its members
+  //
+  // Available to Claude Enterprise organizations. Requires an admin API key
+  // with the read:claude_code_managed_settings scope.
+  claudeCodeManagedSettings() claude.claudeCodeManagedSettings
 }
 
 // Claude organization OpenTelemetry destination
@@ -3173,4 +3178,68 @@ claude.organization.pluginMarketplace @defaults("name source ownerType syncStatu
   plugins() []claude.organization.plugin
   // Timestamp when the marketplace was created
   createdAt time
+}
+
+// Claude Code managed settings of a Claude Enterprise organization
+//
+// How the organization serves Claude Code managed settings to its members.
+// In organization `mode` every member receives the organization settings set
+// in claude.ai. In rbac_groups `mode` each member receives the settings of
+// the first RBAC group in `rbacGroupOrder` they belong to, and a member in
+// none of them receives `defaultSettings`. The `groups` field lists each
+// group's settings. Values of `env` and `headers` entries, credential
+// helper commands such as `apiKeyHelper` and `headersHelper`, credentials
+// and header values in MCP server arguments, and URL userinfo, query values
+// and tokens read as "<redacted>"; keys, hook commands and status line
+// commands are kept.
+claude.claudeCodeManagedSettings @defaults("mode") {
+  // How the organization serves managed settings
+  //
+  // One of organization or rbac_groups.
+  mode string
+  // Timestamp when the mode last changed
+  //
+  // Null if it never has.
+  modeUpdatedAt time
+  // RBAC groups with settings, highest precedence first
+  //
+  // Groups since deleted from the organization keep their place in the
+  // order but match no member, and are left out of this list. The `groups`
+  // field includes them.
+  rbacGroupOrder() []claude.organization.rbacGroup
+  // Settings members in no listed RBAC group receive in rbac_groups mode
+  //
+  // Null when no default settings are set, or when the stored document can
+  // no longer be read; `defaultUpdatedAt` is null only in the first case.
+  defaultSettings() dict
+  // Timestamp when the default settings last changed
+  //
+  // Null when no default settings are set.
+  defaultUpdatedAt() time
+  // RBAC groups that have managed settings, highest precedence first
+  groups() []claude.claudeCodeManagedSettings.group
+}
+
+// Claude Code managed settings of one RBAC group
+claude.claudeCodeManagedSettings.group @defaults("status") {
+  // RBAC group the settings apply to
+  //
+  // Null when the group was deleted from the organization.
+  rbacGroup() claude.organization.rbacGroup
+  // Whether the group is still one of the organization's RBAC groups
+  //
+  // One of active, deleted, or unknown when that cannot be checked right
+  // now. A deleted group's settings stay in the order but match no member.
+  status string
+  // Settings document the group's members receive
+  //
+  // Null when the stored document is damaged and can no longer be read.
+  settings() dict
+  // Timestamp when the settings document this group uses was first stored
+  //
+  // Can be earlier than when the group got its settings, and changes when
+  // the group gets a different document.
+  createdAt time
+  // Timestamp when the group's settings or its position in the order last changed
+  updatedAt time
 }
