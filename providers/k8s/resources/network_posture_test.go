@@ -2080,6 +2080,81 @@ func TestServiceNetworkExposureArgsInternetFacingSchemeStaysExposed(t *testing.T
 	assert.Equal(t, "publicLoadBalancerAddress", args[0]["exposureReason"].Value)
 }
 
+// Synthetic: no node in the test cluster has a public address. The cases cover
+// each LoadBalancer outcome that is not internet-facing on its own, with a
+// public node address present.
+func TestServiceNetworkExposureArgsLoadBalancerNodePortsOnPublicNodes(t *testing.T) {
+	internalNLB := map[string]string{"service.beta.kubernetes.io/aws-load-balancer-internal": "true"}
+	internalGKE := map[string]string{"networking.gke.io/load-balancer-type": "Internal"}
+	nlbHostname := []corev1.LoadBalancerIngress{{Hostname: "a1b2c3-0123456789.elb.eu-central-1.amazonaws.com"}}
+	allocated := []corev1.ServicePort{{Port: 443, NodePort: 31443, Protocol: corev1.ProtocolTCP}}
+	unallocated := []corev1.ServicePort{{Port: 443, Protocol: corev1.ProtocolTCP}}
+	off := false
+
+	tests := []struct {
+		name         string
+		annotations  map[string]string
+		ports        []corev1.ServicePort
+		allocate     *bool
+		sourceRanges []string
+		ingress      []corev1.LoadBalancerIngress
+		nodes        []string
+		exposed      bool
+		reason       string
+		addresses    []any
+	}{
+		{
+			name: "internal scheme, public node", annotations: internalNLB, ports: allocated, ingress: nlbHostname,
+			nodes: []string{"1.2.3.4"}, exposed: true, reason: "nodePortPublicNode",
+			addresses: []any{"1.2.3.4", "a1b2c3-0123456789.elb.eu-central-1.amazonaws.com"},
+		},
+		{
+			name: "internal scheme, no public node", annotations: internalNLB, ports: allocated, ingress: nlbHostname,
+			exposed: false, reason: "internalLoadBalancerScheme",
+			addresses: []any{"a1b2c3-0123456789.elb.eu-central-1.amazonaws.com"},
+		},
+		{
+			name: "private address, NodePort not yet allocated, public node", annotations: internalGKE, ports: unallocated,
+			ingress: []corev1.LoadBalancerIngress{{IP: "10.0.0.5"}}, nodes: []string{"1.2.3.4"},
+			exposed: true, reason: "nodePortPublicNode", addresses: []any{"1.2.3.4", "10.0.0.5"},
+		},
+		{
+			name: "NodePort allocation disabled", annotations: internalNLB, ports: unallocated, allocate: &off, ingress: nlbHostname,
+			nodes: []string{"1.2.3.4"}, exposed: false, reason: "internalLoadBalancerScheme",
+			addresses: []any{"a1b2c3-0123456789.elb.eu-central-1.amazonaws.com"},
+		},
+		{
+			name: "restricted source range, public node", ports: allocated, sourceRanges: []string{"10.0.0.0/8"},
+			ingress: []corev1.LoadBalancerIngress{{IP: "8.8.4.4"}}, nodes: []string{"1.2.3.4"},
+			exposed: true, reason: "nodePortPublicNode", addresses: []any{"1.2.3.4", "8.8.4.4"},
+		},
+		{
+			name: "public load balancer keeps its reason", ports: allocated,
+			ingress: []corev1.LoadBalancerIngress{{IP: "8.8.4.4"}}, nodes: []string{"1.2.3.4"},
+			exposed: true, reason: "publicLoadBalancerAddress", addresses: []any{"8.8.4.4"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := &corev1.Service{
+				Name: "api", Namespace: "prod", Annotations: tt.annotations,
+				Spec: corev1.ServiceSpec{
+					Type:                          corev1.ServiceTypeLoadBalancer,
+					Ports:                         tt.ports,
+					AllocateLoadBalancerNodePorts: tt.allocate,
+					LoadBalancerSourceRanges:      tt.sourceRanges,
+				},
+				Status: corev1.ServiceStatus{LoadBalancer: corev1.LoadBalancerStatus{Ingress: tt.ingress}},
+			}
+			args := serviceNetworkExposureArgs(svc, tt.nodes)
+			require.Len(t, args, 1)
+			assert.Equal(t, tt.exposed, args[0]["internetExposed"].Value)
+			assert.Equal(t, tt.reason, args[0]["exposureReason"].Value)
+			assert.Equal(t, tt.addresses, args[0]["addresses"].Value)
+		})
+	}
+}
+
 func TestIngressNetworkExposureArgsInternalSchemeAnnotation(t *testing.T) {
 	// The published address is an internal ALB and the rule host is an ordinary
 	// public-looking name; the declared scheme must keep this off the exposed list.
