@@ -7349,6 +7349,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.ingressclass.ingresses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sIngressclass).GetIngresses()).ToDataRes(types.Array(types.Resource("k8s.ingress")))
 	},
+	"k8s.ingressclass.isDefault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sIngressclass).GetIsDefault()).ToDataRes(types.Bool)
+	},
 	"k8s.ingressclass.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sIngressclass).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
@@ -17089,6 +17092,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.ingressclass.ingresses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sIngressclass).Ingresses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.ingressclass.isDefault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sIngressclass).IsDefault, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"k8s.ingressclass.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -40133,6 +40140,7 @@ type mqlK8sIngressclass struct {
 	Controller        plugin.TValue[string]
 	Parameters        plugin.TValue[any]
 	Ingresses         plugin.TValue[[]any]
+	IsDefault         plugin.TValue[bool]
 	Context           plugin.TValue[*mqlK8sContext]
 }
 
@@ -40287,6 +40295,10 @@ func (c *mqlK8sIngressclass) GetIngresses() *plugin.TValue[[]any] {
 
 		return c.ingresses()
 	})
+}
+
+func (c *mqlK8sIngressclass) GetIsDefault() *plugin.TValue[bool] {
+	return &c.IsDefault
 }
 
 func (c *mqlK8sIngressclass) GetContext() *plugin.TValue[*mqlK8sContext] {

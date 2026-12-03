@@ -17,6 +17,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	extensionsv1beta1 "k8s.io/api/extensions/v1beta1"
 	networkingv1 "k8s.io/api/networking/v1"
+	networkingv1beta1 "k8s.io/api/networking/v1beta1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -317,12 +318,38 @@ func (k *mqlK8sIngress) ingressClass() (*mqlK8sIngressclass, error) {
 	if err != nil {
 		return nil, err
 	}
-	if ing.Spec.IngressClassName == nil || *ing.Spec.IngressClassName == "" {
+
+	name := ""
+	if ing.Spec.IngressClassName != nil {
+		name = *ing.Spec.IngressClassName
+	}
+	if name == "" {
+		// Without spec.ingressClassName the class comes from the legacy
+		// annotation or the default IngressClass, both of which need the
+		// cluster's IngressClasses.
+		obj, err := CreateResource(k.MqlRuntime, "k8s", nil)
+		if err != nil {
+			return nil, err
+		}
+		list := obj.(*mqlK8s).GetIngressClasses()
+		if list.Error != nil {
+			return nil, list.Error
+		}
+		classes := make([]*networkingv1.IngressClass, 0, len(list.Data))
+		for _, c := range list.Data {
+			if ic, ok := c.(*mqlK8sIngressclass); ok && ic.obj != nil {
+				classes = append(classes, ic.obj)
+			}
+		}
+		name = resolveIngressClassName(ing, classes)
+	}
+	if name == "" {
 		k.IngressClass.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
+
 	ic, err := NewResource(k.MqlRuntime, "k8s.ingressclass", map[string]*llx.RawData{
-		"name": llx.StringData(*ing.Spec.IngressClassName),
+		"name": llx.StringData(name),
 	})
 	if err != nil {
 		// IngressClass is cluster-scoped, so it isn't loaded when queried
@@ -335,6 +362,38 @@ func (k *mqlK8sIngress) ingressClass() (*mqlK8sIngressclass, error) {
 		return nil, err
 	}
 	return ic.(*mqlK8sIngressclass), nil
+}
+
+// resolveIngressClassName returns the name of the IngressClass that handles
+// an Ingress without spec.ingressClassName, or "" when none does. The legacy
+// kubernetes.io/ingress.class annotation names the class; it counts only when
+// an IngressClass of that name exists. An Ingress with the annotation never
+// falls back to the default class, matching the API server, which assigns the
+// default only to an Ingress that names no class either way. Otherwise the
+// class is the single IngressClass marked default; with several marked
+// default the API server picks none, so neither does this.
+func resolveIngressClassName(ing *networkingv1.Ingress, classes []*networkingv1.IngressClass) string {
+	if ing.Spec.IngressClassName != nil && *ing.Spec.IngressClassName != "" {
+		return *ing.Spec.IngressClassName
+	}
+	if legacy, ok := ing.GetAnnotations()[networkingv1beta1.AnnotationIngressClass]; ok {
+		for _, c := range classes {
+			if c.GetName() == legacy {
+				return legacy
+			}
+		}
+		return ""
+	}
+	def := ""
+	for _, c := range classes {
+		if ingressClassIsDefault(c) {
+			if def != "" {
+				return ""
+			}
+			def = c.GetName()
+		}
+	}
+	return def
 }
 
 func (k *mqlK8sIngress) loadBalancerIngress() ([]any, error) {

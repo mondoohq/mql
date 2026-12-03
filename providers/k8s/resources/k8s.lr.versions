@@ -1039,6 +1039,7 @@ k8s.ingressclass.finalizers 14.4.2
 k8s.ingressclass.generation 14.4.2
 k8s.ingressclass.id 13.0.16
 k8s.ingressclass.ingresses 14.5.1
+k8s.ingressclass.isDefault 14.5.1
 k8s.ingressclass.kind 13.0.16
 k8s.ingressclass.labels 13.0.16
 k8s.ingressclass.managedFields 13.2.2

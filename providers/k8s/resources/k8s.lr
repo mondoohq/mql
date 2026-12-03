@@ -3673,6 +3673,11 @@ private k8s.ingress @defaults("namespace name created") @context("k8s.context") 
   // Name of the IngressClass that handles this ingress
   ingressClassName() string
   // The IngressClass that handles this ingress
+  //
+  // The class named by ingressClassName. When that is unset, the class named
+  // by the legacy `kubernetes.io/ingress.class` annotation, if an IngressClass
+  // of that name exists. When neither is set, the IngressClass marked as the
+  // cluster default, if exactly one is. Null otherwise.
   ingressClass() k8s.ingressclass
   // Load-balancer addresses published in the ingress status
   //
@@ -7502,6 +7507,12 @@ private k8s.ingressclass @defaults("name controller created") @context("k8s.cont
   // Ingresses that select a class through the kubernetes.io/ingress.class
   // annotation, or that leave it to the default class, are not included.
   ingresses() []k8s.ingress
+  // Whether this is the cluster's default IngressClass
+  //
+  // True when the `ingressclass.kubernetes.io/is-default-class` annotation is
+  // "true". An Ingress that names no class is assigned the default class, as
+  // long as exactly one IngressClass is marked default.
+  isDefault bool
 }
 
 // Kubernetes owner reference
