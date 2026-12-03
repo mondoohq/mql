@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -1692,15 +1693,25 @@ func adminNetworkPolicyCoverageArgs(u *unstructured.Unstructured) map[string]*ll
 	egressCovered := len(egressRules) > 0
 	defaultDenyIngress := adminNetworkPolicyHasCatchAllDenyAction(ingressRules, "from")
 	defaultDenyEgress := adminNetworkPolicyHasCatchAllDenyAction(egressRules, "to")
+	// Only an AdminNetworkPolicy Allow is final. A BaselineAdminNetworkPolicy
+	// is evaluated after NetworkPolicy, so its allows never override a
+	// NetworkPolicy default deny.
+	isBaseline := u.GetKind() == "BaselineAdminNetworkPolicy"
 	gaps := []string{}
 	if !ingressCovered {
 		gaps = append(gaps, "admin network policy ingress was not observed")
 	} else if !defaultDenyIngress {
+		if !isBaseline && adminNetworkPolicyHasCatchAllAllowAction(ingressRules, "from") {
+			gaps = append(gaps, "admin network policy ingress allows all traffic")
+		}
 		gaps = append(gaps, "admin network policy ingress does not define catch-all deny traffic")
 	}
 	if !egressCovered {
 		gaps = append(gaps, "admin network policy egress was not observed")
 	} else if !defaultDenyEgress {
+		if !isBaseline && adminNetworkPolicyHasCatchAllAllowAction(egressRules, "to") {
+			gaps = append(gaps, "admin network policy egress allows all traffic")
+		}
 		gaps = append(gaps, "admin network policy egress does not define catch-all deny traffic")
 	}
 
@@ -1752,6 +1763,130 @@ func adminNetworkPolicyHasCatchAllDenyAction(rules []any, peerField string) bool
 	return false
 }
 
+// adminNetworkPolicyHasCatchAllAllowAction reports whether an AdminNetworkPolicy
+// Allow reaches every pod, every node, or every IPv4 or IPv6 address before a
+// Deny or Pass decides that traffic. Such an Allow is final and overrides a
+// NetworkPolicy default deny. A narrow Allow admits only its peers, and a
+// catch-all Pass hands the traffic to NetworkPolicy, so neither opens the
+// direction. An Allow whose ports cover every port of a protocol counts as
+// having no ports. Networks of Allow rules add up across rules, and a Deny
+// or Pass decides only the peer kinds it covers whole, so a Deny of every
+// namespace still lets a later Allow of every IPv4 address through.
+func adminNetworkPolicyHasCatchAllAllowAction(rules []any, peerField string) bool {
+	var podsDecided, nodesDecided, v4Decided, v6Decided bool
+	var allowedNetworks []string
+	for _, item := range rules {
+		rule, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		ports := nestedSlice(rule, "ports")
+		peers := nestedSlice(rule, peerField)
+		action := stringValue(rule["action"])
+		switch {
+		case strings.EqualFold(action, "Allow"):
+			if len(ports) > 0 && !adminNetworkPolicyPortsCoverAProtocol(ports) {
+				continue
+			}
+			if len(peers) == 0 {
+				return true
+			}
+			for _, peer := range peers {
+				peerMap, ok := peer.(map[string]any)
+				if !ok {
+					continue
+				}
+				if !podsDecided && adminNetworkPolicyPeerSelectsAllPods(peerMap) {
+					return true
+				}
+				if !nodesDecided && adminNetworkPolicyPeerSelectsAllNodes(peerMap) {
+					return true
+				}
+				allowedNetworks = append(allowedNetworks, stringSlice(peerMap["networks"])...)
+			}
+			v4, v6 := networksContainAllAddressesByFamily(allowedNetworks, false)
+			if (v4 && !v4Decided) || (v6 && !v6Decided) {
+				return true
+			}
+		case strings.EqualFold(action, "Deny"),
+			strings.EqualFold(action, "Pass"):
+			// A Deny or Pass with ports decides only those ports, so it
+			// shadows nothing.
+			if len(ports) > 0 {
+				continue
+			}
+			if len(peers) == 0 {
+				return false
+			}
+			var networks []string
+			for _, peer := range peers {
+				peerMap, ok := peer.(map[string]any)
+				if !ok {
+					continue
+				}
+				podsDecided = podsDecided || adminNetworkPolicyPeerSelectsAllPods(peerMap)
+				nodesDecided = nodesDecided || adminNetworkPolicyPeerSelectsAllNodes(peerMap)
+				networks = append(networks, stringSlice(peerMap["networks"])...)
+			}
+			v4, v6 := networksContainAllAddressesByFamily(networks, true)
+			v4Decided = v4Decided || v4
+			v6Decided = v6Decided || v6
+			if podsDecided && nodesDecided && v4Decided && v6Decided {
+				return false
+			}
+		}
+	}
+	return false
+}
+
+// adminNetworkPolicyPortsCoverAProtocol reports whether an AdminNetworkPolicy
+// rule's ports, port numbers and port ranges taken together, hold every port
+// 1 to 65535 of at least one protocol (TCP when none is set). Named ports are
+// not counted.
+func adminNetworkPolicyPortsCoverAProtocol(ports []any) bool {
+	type portInterval struct{ start, end int64 }
+	byProtocol := map[string][]portInterval{}
+	add := func(spec map[string]any, start, end int64) {
+		protocol := strings.ToUpper(stringValue(spec["protocol"]))
+		if protocol == "" {
+			protocol = "TCP"
+		}
+		byProtocol[protocol] = append(byProtocol[protocol], portInterval{start, end})
+	}
+	for _, item := range ports {
+		port, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if number := nestedMap(port, "portNumber"); number != nil {
+			if n, ok := int64Value(number["port"]); ok {
+				add(number, n, n)
+			}
+		}
+		if portRange := nestedMap(port, "portRange"); portRange != nil {
+			start, okStart := int64Value(portRange["start"])
+			end, okEnd := int64Value(portRange["end"])
+			if okStart && okEnd && start <= end {
+				add(portRange, start, end)
+			}
+		}
+	}
+	for _, intervals := range byProtocol {
+		slices.SortFunc(intervals, func(a, b portInterval) int { return cmp.Compare(a.start, b.start) })
+		next := int64(1)
+		for _, iv := range intervals {
+			if iv.start > next {
+				break
+			}
+			next = max(next, iv.end+1)
+		}
+		if next > 65535 {
+			return true
+		}
+	}
+	return false
+}
+
 // adminNetworkPolicyRuleHasCatchAllPeers reports whether a rule's peers match
 // every peer: no peers at all, or networks that together, across all of the
 // rule's peers, hold every IPv4 or every IPv6 address, or an empty
@@ -1777,27 +1912,58 @@ func adminNetworkPolicyRuleHasCatchAllPeers(rule map[string]any, peerField strin
 	return networksContainAllAddresses(networks, strict)
 }
 
-// adminNetworkPolicyPeerSelectsAll reports whether a peer has an empty
-// namespaces or nodes selector, or a pods peer whose namespaceSelector and
-// podSelector are both empty, which selects every one of them.
+// adminNetworkPolicyPeerSelectsAll reports whether a peer selects every pod
+// or every node (see adminNetworkPolicyPeerSelectsAllPods and
+// adminNetworkPolicyPeerSelectsAllNodes).
 func adminNetworkPolicyPeerSelectsAll(peer any) bool {
 	peerMap, ok := peer.(map[string]any)
 	if !ok {
 		return false
 	}
-	for _, field := range []string{"namespaces", "nodes"} {
-		selector := nestedMap(peerMap, field)
-		if selector == nil {
-			continue
-		}
-		if selectorIsEmpty(selector) {
-			return true
-		}
+	return adminNetworkPolicyPeerSelectsAllPods(peerMap) || adminNetworkPolicyPeerSelectsAllNodes(peerMap)
+}
+
+// adminNetworkPolicyPeerSelectsAllPods reports whether a peer has a namespaces
+// selector that matches every namespace, or a pods peer whose
+// namespaceSelector matches every namespace and whose podSelector is empty.
+func adminNetworkPolicyPeerSelectsAllPods(peer map[string]any) bool {
+	if namespaces := nestedMap(peer, "namespaces"); namespaces != nil && selectorMatchesEveryNamespace(namespaces) {
+		return true
 	}
-	if pods := nestedMap(peerMap, "pods"); pods != nil {
-		return selectorIsEmpty(nestedMap(pods, "namespaceSelector")) && selectorIsEmpty(nestedMap(pods, "podSelector"))
+	if pods := nestedMap(peer, "pods"); pods != nil {
+		return selectorMatchesEveryNamespace(nestedMap(pods, "namespaceSelector")) && selectorIsEmpty(nestedMap(pods, "podSelector"))
 	}
 	return false
+}
+
+// adminNetworkPolicyPeerSelectsAllNodes reports whether a peer has an empty
+// nodes selector.
+func adminNetworkPolicyPeerSelectsAllNodes(peer map[string]any) bool {
+	nodes := nestedMap(peer, "nodes")
+	return nodes != nil && selectorIsEmpty(nodes)
+}
+
+// selectorMatchesEveryNamespace reports whether a namespace selector is empty
+// or only requires that kubernetes.io/metadata.name exists, a label that
+// Kubernetes sets on every namespace. A missing selector (nil) also counts
+// as every namespace: the AdminNetworkPolicy API requires
+// pods.namespaceSelector, so nil only comes from invalid input, and reading
+// it as every namespace leans toward reporting an allow-all, the safe side
+// for this check.
+func selectorMatchesEveryNamespace(selector map[string]any) bool {
+	if selectorIsEmpty(selector) {
+		return true
+	}
+	if matchLabels, ok := selector["matchLabels"].(map[string]any); ok && len(matchLabels) > 0 {
+		return false
+	}
+	for _, item := range nestedSlice(selector, "matchExpressions") {
+		expr, ok := item.(map[string]any)
+		if !ok || stringValue(expr["key"]) != "kubernetes.io/metadata.name" || stringValue(expr["operator"]) != "Exists" {
+			return false
+		}
+	}
+	return true
 }
 
 // networksContainAllAddresses reports whether CIDRs, taken together, hold every
@@ -1811,21 +1977,37 @@ func networksContainAllAddresses(cidrs []string, strict bool) bool {
 		set, _ := netx.ParseAddressSet(cidrs, netx.ParseOptions{})
 		return set.ContainsAllAddresses()
 	}
+	v4, v6 := networksContainAllAddressesByFamily(cidrs, true)
+	return v4 && v6
+}
+
+// networksContainAllAddressesByFamily reports, per family, whether CIDRs taken
+// together hold every IPv4 and every IPv6 address. With strict, each entry is
+// read never wider than written, as in networksContainAllAddresses; without,
+// an entry counts as netx reads it, host bits and all.
+func networksContainAllAddressesByFamily(cidrs []string, strict bool) (bool, bool) {
 	var v4, v6 []string
 	for _, c := range cidrs {
-		p, err := netip.ParsePrefix(strings.TrimSpace(c))
-		if err != nil || p != p.Masked() || p.Addr().Is4In6() {
+		c = strings.TrimSpace(c)
+		p, err := netip.ParsePrefix(c)
+		if err != nil {
 			continue
 		}
+		if strict {
+			if p != p.Masked() || p.Addr().Is4In6() {
+				continue
+			}
+			c = p.String()
+		}
 		if p.Addr().Is4() {
-			v4 = append(v4, p.String())
+			v4 = append(v4, c)
 		} else {
-			v6 = append(v6, p.String())
+			v6 = append(v6, c)
 		}
 	}
 	set4, _ := netx.ParseAddressSet(v4, netx.ParseOptions{})
 	set6, _ := netx.ParseAddressSet(v6, netx.ParseOptions{})
-	return set4.ContainsAllAddresses() && set6.ContainsAllAddresses()
+	return set4.ContainsAllAddresses(), set6.ContainsAllAddresses()
 }
 
 func cniPolicyCoverageArgs(u *unstructured.Unstructured, source string) map[string]*llx.RawData {
@@ -2683,8 +2865,10 @@ func selectorHasLabelSelectorFields(selector map[string]any) bool {
 func coverageGapMarksDirectionUnsafe(policy map[string]*llx.RawData, scope, direction string) bool {
 	sources := []string{scope}
 	if scope == "primary" {
-		// Calico and Cilium policies apply to the primary interface.
-		sources = append(sources, "calico", "cilium")
+		// Calico, Cilium and AdminNetworkPolicy apply to the primary
+		// interface. A missing catch-all deny in an AdminNetworkPolicy does
+		// not open a direction: only a catch-all Allow overrides NetworkPolicy.
+		sources = append(sources, "calico", "cilium", "admin network policy")
 	}
 	for _, item := range rawStringArrayData(policy, "coverageGaps") {
 		gap := strings.ToLower(item)
@@ -2692,9 +2876,6 @@ func coverageGapMarksDirectionUnsafe(policy map[string]*llx.RawData, scope, dire
 			if strings.Contains(gap, source+" "+direction+" allows all traffic") {
 				return true
 			}
-		}
-		if strings.Contains(gap, direction+" does not define catch-all deny traffic") {
-			return true
 		}
 	}
 	return false

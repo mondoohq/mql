@@ -930,6 +930,213 @@ func TestPrimaryInterfaceCoverageArgsForPodAppliesBaselineAdminNetworkPolicySubj
 	assert.NotContains(t, args["coverageGaps"].Value, "primary egress is not default-deny for pod prod/api-0")
 }
 
+func TestPrimaryInterfaceCoverageArgsForPodAdminNetworkPolicyNextToNativeDefaultDeny(t *testing.T) {
+	// Synthetic: a namespace-wide NetworkPolicy ingress default deny next to
+	// a cluster-wide AdminNetworkPolicy or BaselineAdminNetworkPolicy whose
+	// subject selects every namespace; no cluster was read.
+	pod := &corev1.Pod{Name: "api-0", Namespace: "prod", Labels: map[string]string{"app": "api"}}
+	nativeDeny, err := networkPolicyCoverageArgsFromPolicies([]any{&mqlK8sNetworkpolicy{obj: &networkingv1.NetworkPolicy{
+		Name: "default-deny", Namespace: "prod",
+		Spec: networkingv1.NetworkPolicySpec{
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
+		},
+	}}})
+	require.NoError(t, err)
+
+	adminPolicy := func(kind string, ingress ...any) *unstructured.Unstructured {
+		return newUnstructured("policy.networking.k8s.io/v1alpha1", kind, "", "guardrail", map[string]any{
+			"subject": map[string]any{"namespaces": map[string]any{}},
+			"ingress": ingress,
+		})
+	}
+	everyNamespace := []any{map[string]any{"namespaces": map[string]any{}}}
+	monitoring := []any{map[string]any{"namespaces": map[string]any{
+		"matchLabels": map[string]any{"kubernetes.io/metadata.name": "monitoring"},
+	}}}
+	const notDefaultDeny = "primary ingress is not default-deny for pod prod/api-0"
+
+	cases := []struct {
+		name         string
+		native       bool
+		policy       *unstructured.Unstructured
+		wantDeny     bool
+		wantAdmin    bool
+		wantAllowGap bool
+	}{
+		{"admin network policy narrow allow", true,
+			adminPolicy("AdminNetworkPolicy", map[string]any{"action": "Allow", "from": monitoring}),
+			true, false, false},
+		{"admin network policy catch-all pass", true,
+			adminPolicy("AdminNetworkPolicy", map[string]any{"action": "Pass", "from": everyNamespace}),
+			true, false, false},
+		{"baseline admin network policy catch-all allow", true,
+			adminPolicy("BaselineAdminNetworkPolicy", map[string]any{"action": "Allow", "from": everyNamespace}),
+			true, false, false},
+		{"admin network policy catch-all allow", true,
+			adminPolicy("AdminNetworkPolicy", map[string]any{"action": "Allow", "from": everyNamespace}),
+			false, false, true},
+		{"admin network policy catch-all allow after a catch-all pass", true,
+			adminPolicy("AdminNetworkPolicy",
+				map[string]any{"action": "Pass", "from": everyNamespace},
+				map[string]any{"action": "Allow", "from": everyNamespace}),
+			true, false, false},
+		{"admin network policy catch-all deny without native policy", false,
+			adminPolicy("AdminNetworkPolicy", map[string]any{"action": "Deny"}),
+			true, true, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			coverage := []map[string]*llx.RawData{}
+			if c.native {
+				coverage = append(coverage, nativeDeny...)
+			}
+			coverage = append(coverage, networkPolicyCoverageArgsFromUnstructured(c.policy)...)
+			args := primaryInterfaceCoverageArgsForPod(pod, coverage)
+
+			assert.Equal(t, []any{c.policy.GetKind() + ":guardrail"}, args["adminNetworkPolicies"].Value)
+			assert.Equal(t, c.wantDeny, args["defaultDenyIngress"].Value)
+			assert.Equal(t, c.wantAdmin, args["adminDefaultDenyIngress"].Value)
+			if c.wantDeny {
+				assert.NotContains(t, args["coverageGaps"].Value, notDefaultDeny)
+			} else {
+				assert.Contains(t, args["coverageGaps"].Value, notDefaultDeny)
+			}
+			policyGaps := networkPolicyCoverageArgsFromUnstructured(c.policy)[0]["coverageGaps"].Value
+			if c.wantAllowGap {
+				assert.Contains(t, policyGaps, "admin network policy ingress allows all traffic")
+			} else {
+				assert.NotContains(t, policyGaps, "admin network policy ingress allows all traffic")
+			}
+		})
+	}
+}
+
+func TestAdminNetworkPolicyHasCatchAllAllowAction(t *testing.T) {
+	// Synthetic: rule lists in the policy.networking.k8s.io/v1alpha1 egress
+	// shape; no cluster was read.
+	rule := func(action string, peers ...any) map[string]any {
+		r := map[string]any{"action": action}
+		if len(peers) > 0 {
+			r["to"] = peers
+		}
+		return r
+	}
+	networksPeer := func(networks ...any) map[string]any { return map[string]any{"networks": networks} }
+	everyNamespace := map[string]any{"namespaces": map[string]any{}}
+	cases := []struct {
+		name  string
+		rules []any
+		want  bool
+	}{
+		{"allow every namespace", []any{rule("Allow", everyNamespace)}, true},
+		{"allow every pod", []any{rule("Allow", map[string]any{"pods": map[string]any{
+			"namespaceSelector": map[string]any{}, "podSelector": map[string]any{},
+		}})}, true},
+		{"allow every address", []any{rule("Allow", networksPeer("0.0.0.0/0", "::/0"))}, true},
+		{"allow labelled namespaces", []any{rule("Allow", map[string]any{"namespaces": map[string]any{
+			"matchLabels": map[string]any{"team": "core"},
+		}})}, false},
+		{"allow private range", []any{rule("Allow", networksPeer("10.0.0.0/8"))}, false},
+		{"allow every namespace on one port", []any{map[string]any{
+			"action": "Allow", "to": []any{everyNamespace},
+			"ports": []any{map[string]any{"portNumber": map[string]any{"port": int64(443), "protocol": "TCP"}}},
+		}}, false},
+		{"pass every namespace", []any{rule("Pass", everyNamespace)}, false},
+		{"deny before allow", []any{rule("Deny"), rule("Allow", everyNamespace)}, false},
+		{"pass before allow", []any{rule("Pass", everyNamespace), rule("Allow", everyNamespace)}, false},
+		{"pass every namespace before allow every address", []any{
+			rule("Pass", everyNamespace),
+			rule("Allow", networksPeer("0.0.0.0/0", "::/0")),
+		}, true},
+		{"narrow deny before allow", []any{rule("Deny", networksPeer("10.0.0.0/8")), rule("Allow", everyNamespace)}, true},
+		// Synthetic: an earlier Deny of every namespace decides only the
+		// cluster's pods, not addresses outside the cluster.
+		{"deny every namespace before allow of every IPv4 address", []any{
+			rule("Deny", everyNamespace),
+			rule("Allow", networksPeer("0.0.0.0/0")),
+		}, true},
+		{"deny every namespace before allow of every IPv6 address", []any{
+			rule("Deny", everyNamespace),
+			rule("Allow", networksPeer("::/0")),
+		}, true},
+		{"deny every namespace before allow of every node", []any{
+			rule("Deny", everyNamespace),
+			rule("Allow", map[string]any{"nodes": map[string]any{}}),
+		}, true},
+		{"deny every namespace before allow of every namespace", []any{
+			rule("Deny", everyNamespace),
+			rule("Allow", everyNamespace),
+		}, false},
+		{"deny every IPv4 address before allow of every IPv4 address", []any{
+			rule("Deny", networksPeer("0.0.0.0/0")),
+			rule("Allow", networksPeer("0.0.0.0/0")),
+		}, false},
+		{"allow of one family", []any{rule("Allow", networksPeer("0.0.0.0/0"))}, true},
+		// Synthetic: ports in the portNumber and portRange shapes.
+		{"allow every namespace on every TCP port", []any{map[string]any{
+			"action": "Allow", "to": []any{everyNamespace},
+			"ports": []any{map[string]any{"portRange": map[string]any{"start": int64(1), "end": int64(65535)}}},
+		}}, true},
+		{"allow every namespace on every UDP port in two ranges", []any{map[string]any{
+			"action": "Allow", "to": []any{everyNamespace},
+			"ports": []any{
+				map[string]any{"portRange": map[string]any{"protocol": "UDP", "start": int64(1024), "end": int64(65535)}},
+				map[string]any{"portRange": map[string]any{"protocol": "UDP", "start": int64(1), "end": int64(1023)}},
+			},
+		}}, true},
+		{"allow every namespace on a partial port range", []any{map[string]any{
+			"action": "Allow", "to": []any{everyNamespace},
+			"ports": []any{map[string]any{"portRange": map[string]any{"start": int64(1), "end": int64(1023)}}},
+		}}, false},
+		{"allow every namespace on TCP and UDP halves", []any{map[string]any{
+			"action": "Allow", "to": []any{everyNamespace},
+			"ports": []any{
+				map[string]any{"portRange": map[string]any{"protocol": "TCP", "start": int64(1), "end": int64(32767)}},
+				map[string]any{"portRange": map[string]any{"protocol": "UDP", "start": int64(32768), "end": int64(65535)}},
+			},
+		}}, false},
+		{"deny on every port does not shadow allow", []any{
+			map[string]any{"action": "Deny", "ports": []any{map[string]any{"portRange": map[string]any{"start": int64(1), "end": int64(65535)}}}},
+			rule("Allow", everyNamespace),
+		}, true},
+		// Synthetic: Kubernetes sets kubernetes.io/metadata.name on every
+		// namespace.
+		{"allow namespaces where the name label exists", []any{rule("Allow", map[string]any{"namespaces": map[string]any{
+			"matchExpressions": []any{map[string]any{"key": "kubernetes.io/metadata.name", "operator": "Exists"}},
+		}})}, true},
+		{"allow pods of namespaces where the name label exists", []any{rule("Allow", map[string]any{"pods": map[string]any{
+			"namespaceSelector": map[string]any{"matchExpressions": []any{map[string]any{"key": "kubernetes.io/metadata.name", "operator": "Exists"}}},
+			"podSelector":       map[string]any{},
+		}})}, true},
+		// Synthetic: invalid input, the API requires namespaceSelector; a
+		// missing one is read as every namespace.
+		{"allow pods peer without namespaceSelector", []any{rule("Allow", map[string]any{"pods": map[string]any{
+			"podSelector": map[string]any{},
+		}})}, true},
+		{"allow namespaces where another label exists", []any{rule("Allow", map[string]any{"namespaces": map[string]any{
+			"matchExpressions": []any{map[string]any{"key": "team", "operator": "Exists"}},
+		}})}, false},
+		{"allow namespaces with the name label not in a list", []any{rule("Allow", map[string]any{"namespaces": map[string]any{
+			"matchExpressions": []any{map[string]any{"key": "kubernetes.io/metadata.name", "operator": "NotIn", "values": []any{"kube-system"}}},
+		}})}, false},
+		// Synthetic: networks of several Allow rules add up.
+		{"allow IPv4 halves across rules", []any{
+			rule("Allow", networksPeer("0.0.0.0/1")),
+			rule("Allow", networksPeer("128.0.0.0/1")),
+		}, true},
+		{"allow IPv4 half then deny every IPv4 address", []any{
+			rule("Allow", networksPeer("0.0.0.0/1")),
+			rule("Deny", networksPeer("0.0.0.0/0")),
+			rule("Allow", networksPeer("128.0.0.0/1")),
+		}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, adminNetworkPolicyHasCatchAllAllowAction(c.rules, "to"))
+		})
+	}
+}
+
 func TestClassifyAddress(t *testing.T) {
 	assert.Equal(t, "internet", classifyAddress("8.8.8.8"))
 	assert.Equal(t, "private", classifyAddress("10.0.0.1"))
@@ -1531,7 +1738,10 @@ func TestAdminNetworkPolicyCoverageArgs(t *testing.T) {
 	assert.Equal(t, false, args[0]["defaultDenyEgress"].Value)
 	assert.Equal(t, true, args[0]["adminDefaultDenyIngress"].Value)
 	assert.Equal(t, false, args[0]["adminDefaultDenyEgress"].Value)
-	assert.Equal(t, []any{"admin network policy egress does not define catch-all deny traffic"}, args[0]["coverageGaps"].Value)
+	assert.Equal(t, []any{
+		"admin network policy egress allows all traffic",
+		"admin network policy egress does not define catch-all deny traffic",
+	}, args[0]["coverageGaps"].Value)
 }
 
 func TestAdminNetworkPolicyCoverageArgsScopedDenyIsNotDefaultDeny(t *testing.T) {
@@ -1568,6 +1778,24 @@ func TestAdminNetworkPolicyCoverageArgsAllowBeforeDenyIsNotDefaultDeny(t *testin
 	require.Len(t, args, 1)
 	assert.Equal(t, false, args[0]["defaultDenyIngress"].Value)
 	assert.Equal(t, false, args[0]["adminDefaultDenyIngress"].Value)
+	assert.Equal(t, []any{
+		"admin network policy egress was not observed",
+		"admin network policy ingress allows all traffic",
+		"admin network policy ingress does not define catch-all deny traffic",
+	}, args[0]["coverageGaps"].Value)
+}
+
+func TestBaselineAdminNetworkPolicyCoverageArgsCatchAllAllowDoesNotAllowAll(t *testing.T) {
+	// Synthetic: a BaselineAdminNetworkPolicy is evaluated after
+	// NetworkPolicy, so its catch-all Allow is not reported as allowing all.
+	policy := newUnstructured("policy.networking.k8s.io/v1alpha1", "BaselineAdminNetworkPolicy", "", "default", map[string]any{
+		"subject": map[string]any{"namespaces": map[string]any{}},
+		"ingress": []any{map[string]any{"action": "Allow", "from": []any{map[string]any{"namespaces": map[string]any{}}}}},
+	})
+
+	args := networkPolicyCoverageArgsFromUnstructured(policy)
+
+	require.Len(t, args, 1)
 	assert.Equal(t, []any{
 		"admin network policy egress was not observed",
 		"admin network policy ingress does not define catch-all deny traffic",
