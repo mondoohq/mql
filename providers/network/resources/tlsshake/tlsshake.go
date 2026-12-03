@@ -905,6 +905,30 @@ func sniMsg(domainName string) []byte {
 	return res.Bytes()
 }
 
+// signatureSchemes are the signature schemes every probe offers in its
+// signature_algorithms extension (RFC 8446 4.2.3): ecdsa_secp256r1_sha256,
+// rsa_pss_rsae_sha256, rsa_pkcs1_sha256, ecdsa_secp384r1_sha384,
+// rsa_pss_rsae_sha384, rsa_pkcs1_sha384, rsa_pss_rsae_sha512,
+// rsa_pkcs1_sha512 and rsa_pkcs1_sha1.
+const signatureSchemes = "\x04\x03\x08\x04\x04\x01\x05\x03\x08\x05\x05\x01\x08\x06\x06\x01\x02\x01"
+
+// signatureSchemesMLDSA are mldsa44, mldsa65 and mldsa87 (IANA TLS
+// SignatureScheme registry, draft-ietf-tls-mldsa), which TLS 1.3 probes offer
+// as well. Without them a server with an ML-DSA certificate, or with a chain
+// signed with ML-DSA, has no signature scheme in common with the probe and
+// fails the handshake. The draft defines them for TLS 1.3 only.
+const signatureSchemesMLDSA = "\x09\x04\x09\x05\x09\x06"
+
+// signatureAlgorithmsMsg returns the body of the signature_algorithms
+// extension for a probe of the given version.
+func signatureAlgorithmsMsg(version string) []byte {
+	schemes := signatureSchemes
+	if version == "tls1.3" {
+		schemes += signatureSchemesMLDSA
+	}
+	return append(int2bytes(len(schemes)), schemes...)
+}
+
 func (s *Tester) helloTLSMsg(conf *ScanConfig) ([]byte, int, error) {
 	var ciphers []byte
 	var cipherCount int
@@ -925,8 +949,7 @@ func (s *Tester) helloTLSMsg(conf *ScanConfig) ([]byte, int, error) {
 			writeExtension(&extensions, EXTENSION_ServerName, sniMsg(domainName))
 		}
 
-		// add signature_algorithms
-		extensions.WriteString("\x00\x0d\x00\x14\x00\x12\x04\x03\x08\x04\x04\x01\x05\x03\x08\x05\x05\x01\x08\x06\x06\x01\x02\x01")
+		writeExtension(&extensions, EXTENSION_SignatureAlgorithms, signatureAlgorithmsMsg(conf.version))
 	}
 
 	if conf.version == "tls1.2" || conf.version == "tls1.3" {
@@ -1285,6 +1308,8 @@ const (
 	EXTENSION_RenegotiationInfo string = "\xff\x01"
 	EXTENSION_KeyShare          string = "\x00\x33"
 	EXTENSION_SupportedGroups   string = "\x00\x0a"
+
+	EXTENSION_SignatureAlgorithms string = "\x00\x0d"
 )
 
 // NAMED_GROUPS maps TLS named group IDs to their human-readable names.

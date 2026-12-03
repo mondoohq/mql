@@ -471,6 +471,32 @@ func nonSniPeerCertificates(dialer *net.Dialer, proto, addr string) ([]*x509.Cer
 	return conn.ConnectionState().PeerCertificates, nil
 }
 
+// explainRefusedHandshake adds the likely cause to a handshake_failure alert
+// a server sent Go's TLS client after it completed TLS 1.3 handshakes with the
+// probes. Both offer the same TLS 1.3 cipher suites, groups and signature
+// schemes. The difference is signature_algorithms_cert: Go's TLS client sends
+// it without ML-DSA, the probes do not send it, and a server whose certificate
+// chain is signed with ML-DSA then has no chain it may present to Go's client.
+// Any other error is returned unchanged.
+func explainRefusedHandshake(err error, tls13 bool) error {
+	if err == nil || !tls13 {
+		return err
+	}
+	var opErr *net.OpError
+	if !errors.As(err, &opErr) || opErr.Op != "remote error" || opErr.Err == nil || opErr.Err.Error() != "tls: handshake failure" {
+		return err
+	}
+	return errors.Wrap(err, "the server completed TLS 1.3 handshakes with the probes but refused Go's TLS client,"+
+		" most likely because its certificate chain is signed with ML-DSA, which Go's TLS client does not offer for certificate signatures;"+
+		" its certificates and negotiated parameters cannot be read")
+}
+
+// tls13Probed reports whether the handshake probes completed a TLS 1.3
+// handshake. Callers hold s.lock.
+func (s *mqlTls) tls13Probed() bool {
+	return s.tester != nil && s.tester.Findings.Versions["tls1.3"]
+}
+
 func (s *mqlTls) supportedGroups(params any) ([]any, error) {
 	paramsM, ok := params.(map[string]any)
 	// only happens in case of unexpected errors or null
@@ -590,6 +616,7 @@ func (s *mqlTls) populateCertificates(socket *mqlSocket, domainName string) erro
 
 	certs, nonSniCerts, nonSniErr, err := gatherTlsCertificates(proto, host, strconv.FormatInt(port, 10), domainName)
 	if err != nil {
+		err = explainRefusedHandshake(err, s.tls13Probed())
 		s.Certificates = plugin.TValue[[]any]{Error: err, State: plugin.StateIsSet}
 		s.NonSniCertificates = plugin.TValue[[]any]{Error: err, State: plugin.StateIsSet}
 		return err
@@ -735,8 +762,8 @@ func (s *mqlTls) getConnectionState(socket *mqlSocket, domainName string) (*tls.
 	}
 	s.connStateDone = true
 	if err != nil {
-		s.connStateErr = err
-		return nil, err
+		s.connStateErr = explainRefusedHandshake(err, s.tls13Probed())
+		return nil, s.connStateErr
 	}
 	cs := conn.ConnectionState()
 	conn.Close()

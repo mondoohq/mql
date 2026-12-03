@@ -182,6 +182,20 @@ func answerGroups(conn net.Conn, accepted []string) {
 // offeredGroups returns the group IDs of a ClientHello's supported_groups
 // extension.
 func offeredGroups(handshake []byte) []string {
+	ext, ok := helloExtension(handshake, EXTENSION_SupportedGroups)
+	if !ok {
+		return nil
+	}
+	var res []string
+	for i := 2; i+2 <= len(ext); i += 2 {
+		res = append(res, string(ext[i:i+2]))
+	}
+	return res
+}
+
+// helloExtension returns the body of the extension of the given type in a
+// ClientHello handshake message, and whether the hello has that extension.
+func helloExtension(handshake []byte, typ string) ([]byte, bool) {
 	// type(1) + length(3) + version(2) + random(32)
 	idx := 4 + 2 + 32
 	idx += 1 + int(handshake[idx])             // session ID
@@ -190,20 +204,68 @@ func offeredGroups(handshake []byte) []string {
 	end := idx + 2 + bytes2int(handshake[idx:idx+2])
 	idx += 2
 	for idx+4 <= end {
-		typ := string(handshake[idx : idx+2])
+		t := string(handshake[idx : idx+2])
 		n := bytes2int(handshake[idx+2 : idx+4])
 		ext := handshake[idx+4 : idx+4+n]
 		idx += 4 + n
-		if typ != EXTENSION_SupportedGroups {
-			continue
+		if t == typ {
+			return ext, true
 		}
-		var res []string
-		for i := 2; i+2 <= len(ext); i += 2 {
-			res = append(res, string(ext[i:i+2]))
-		}
-		return res
 	}
-	return nil
+	return nil, false
+}
+
+func TestHelloTLSMsg_SignatureAlgorithms(t *testing.T) {
+	// The schemes every version offers, in the order of the probes before
+	// ML-DSA was added; a change here changes what every server sees.
+	classic := []byte{
+		0x04, 0x03, 0x08, 0x04, 0x04, 0x01, 0x05, 0x03, 0x08, 0x05,
+		0x05, 0x01, 0x08, 0x06, 0x06, 0x01, 0x02, 0x01,
+	}
+	// Measured: the signature_algorithms extension of an openssl s_client
+	// -tls1_3 ClientHello, OpenSSL 3.5.10 (Alpine 3.22), 2026-12-03, sent
+	// mldsa65, mldsa87 and mldsa44 as 0x0905, 0x0906 and 0x0904, the code
+	// points the IANA TLS SignatureScheme registry assigns them.
+	mldsa := []byte{0x09, 0x04, 0x09, 0x05, 0x09, 0x06}
+
+	cases := []struct {
+		version string
+		schemes []byte
+	}{
+		{"tls1.3", append(slices.Clone(classic), mldsa...)},
+		// Synthetic: the draft defines ML-DSA for TLS 1.3 only, so earlier
+		// probes must not offer it; no target showed this.
+		{"tls1.2", classic},
+		{"tls1.1", classic},
+		{"tls1.0", classic},
+	}
+	for _, tc := range cases {
+		t.Run(tc.version, func(t *testing.T) {
+			s := New("tcp", "example.com", "127.0.0.1", 443)
+			msg, _, err := s.helloTLSMsg(&ScanConfig{
+				version:       tc.version,
+				ciphersFilter: func(string) bool { return true },
+			})
+			require.NoError(t, err)
+
+			// strip the record header
+			ext, ok := helloExtension(msg[5:], EXTENSION_SignatureAlgorithms)
+			require.True(t, ok)
+			assert.Equal(t, append(int2bytes(len(tc.schemes)), tc.schemes...), ext)
+		})
+	}
+
+	t.Run("ssl3", func(t *testing.T) {
+		// Synthetic: SSLv3 has no extensions; no target showed this.
+		s := New("tcp", "example.com", "127.0.0.1", 443)
+		msg, _, err := s.helloTLSMsg(&ScanConfig{
+			version:       "ssl3",
+			ciphersFilter: func(string) bool { return true },
+		})
+		require.NoError(t, err)
+		_, ok := helloExtension(msg[5:], EXTENSION_SignatureAlgorithms)
+		assert.False(t, ok)
+	})
 }
 
 // helloRetryRequest builds a TLS record holding a HelloRetryRequest for the
