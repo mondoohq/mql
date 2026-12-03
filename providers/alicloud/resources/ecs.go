@@ -323,6 +323,16 @@ func ecsInstanceRamRoleName(runtime *plugin.Runtime, region, instanceID string) 
 	return "", nil
 }
 
+// ecsSecureBootEnabled reads EnableSecureBoot from an instance's security
+// options. Nil when the instance reports no security options or leaves the
+// flag out, so the field reads null rather than claiming Secure Boot is off.
+func ecsSecureBootEnabled(opts *ecsclient.DescribeInstancesResponseBodyInstancesInstanceSecurityOptions) *bool {
+	if opts == nil {
+		return nil
+	}
+	return opts.EnableSecureBoot
+}
+
 // newMqlEcsInstance maps one DescribeInstances item to a resource.
 func newMqlEcsInstance(runtime *plugin.Runtime, region string, inst *ecsclient.DescribeInstancesResponseBodyInstancesInstance) (*mqlAlicloudEcsInstance, error) {
 	var vpcId, vswitchId *string
@@ -376,6 +386,8 @@ func newMqlEcsInstance(runtime *plugin.Runtime, region string, inst *ecsclient.D
 		metadataHopLimit = inst.MetadataOptions.HttpPutResponseHopLimit
 	}
 
+	secureBootEnabled := ecsSecureBootEnabled(inst.SecurityOptions)
+
 	args := map[string]*llx.RawData{
 		"__id":                    llx.StringData(region + "/" + instanceId),
 		"instanceId":              llx.StringDataPtr(inst.InstanceId),
@@ -424,6 +436,7 @@ func newMqlEcsInstance(runtime *plugin.Runtime, region string, inst *ecsclient.D
 		"metadataEndpointEnabled": llx.BoolDataPtr(metadataEndpointEnabled),
 		"metadataHttpTokens":      llx.StringDataPtr(metadataHttpTokens),
 		"metadataHopLimit":        llx.IntDataPtr(metadataHopLimit),
+		"secureBootEnabled":       llx.BoolDataPtr(secureBootEnabled),
 	}
 
 	resource, err := CreateResource(runtime, "alicloud.ecs.instance", args)

@@ -946,6 +946,7 @@ alicloud.ecs.instance.ramRole 13.2.5
 alicloud.ecs.instance.regionId 13.0.0
 alicloud.ecs.instance.resourceGroup 13.3.2
 alicloud.ecs.instance.resourceGroupId 13.0.0
+alicloud.ecs.instance.secureBootEnabled 14.9.1
 alicloud.ecs.instance.securityGroups 13.0.0
 alicloud.ecs.instance.serialNumber 13.0.0
 alicloud.ecs.instance.spotDuration 13.0.0
@@ -1902,7 +1903,10 @@ alicloud.polardb.cluster.storageUsed 13.0.0
 alicloud.polardb.cluster.strictConsistency 13.0.0
 alicloud.polardb.cluster.subCategory 13.0.0
 alicloud.polardb.cluster.tags 13.0.0
+alicloud.polardb.cluster.tdeAutomaticRotation 14.9.1
 alicloud.polardb.cluster.tdeEnabled 13.0.0
+alicloud.polardb.cluster.tdeEncryptNewTables 14.9.1
+alicloud.polardb.cluster.tdeEncryptionKey 14.9.1
 alicloud.polardb.cluster.vpc 13.0.0
 alicloud.polardb.cluster.vswitch 13.0.0
 alicloud.polardb.cluster.whitelistAllowsAllAddresses 13.5.1
@@ -2148,7 +2152,9 @@ alicloud.rds.instance.backupMethod 14.3.1
 alicloud.rds.instance.backupRetentionDays 14.3.1
 alicloud.rds.instance.blueGreenDeploymentName 13.4.1
 alicloud.rds.instance.blueInstanceName 13.4.1
+alicloud.rds.instance.caType 14.9.1
 alicloud.rds.instance.category 13.0.0
+alicloud.rds.instance.clientCaEnabled 14.9.1
 alicloud.rds.instance.computeBurstEnabled 13.4.1
 alicloud.rds.instance.connectionMode 13.0.0
 alicloud.rds.instance.connectionString 13.0.0
@@ -2166,6 +2172,7 @@ alicloud.rds.instance.drReplicaInstance 14.2.5
 alicloud.rds.instance.engine 13.0.0
 alicloud.rds.instance.engineVersion 13.0.0
 alicloud.rds.instance.expireTime 13.0.0
+alicloud.rds.instance.forceEncryption 14.9.1
 alicloud.rds.instance.greenInstanceName 13.4.1
 alicloud.rds.instance.highSpaceUsageProtection 14.3.1
 alicloud.rds.instance.immutableBackupEnabled 14.3.1
@@ -2200,10 +2207,12 @@ alicloud.rds.instance.sqlAuditEnabled 13.5.1
 alicloud.rds.instance.sqlAuditRetentionDays 13.5.1
 alicloud.rds.instance.sslEnabled 13.0.0
 alicloud.rds.instance.sslExpireTime 13.0.0
+alicloud.rds.instance.sslRequiresUpdate 14.9.1
 alicloud.rds.instance.tags 13.0.0
 alicloud.rds.instance.tdeEnabled 13.0.0
 alicloud.rds.instance.tdeEncryptionKey 13.5.1
 alicloud.rds.instance.tdeMode 13.5.1
+alicloud.rds.instance.tlsVersion 14.9.1
 alicloud.rds.instance.vectorSupportStatus 13.4.1
 alicloud.rds.instance.vpc 13.0.0
 alicloud.rds.instance.vswitch 13.0.0
@@ -2264,6 +2273,7 @@ alicloud.redis.instance.secondaryZoneId 13.0.0
 alicloud.redis.instance.securityGroups 13.2.5
 alicloud.redis.instance.securityIPList 13.0.0
 alicloud.redis.instance.sslEnabled 13.0.0
+alicloud.redis.instance.sslExpireTime 14.9.1
 alicloud.redis.instance.tags 13.0.0
 alicloud.redis.instance.tdeEnabled 13.0.0
 alicloud.redis.instance.vpc 13.0.0
@@ -3018,7 +3028,9 @@ alicloud.waf.defenseTemplate.updateTime 13.5.1
 alicloud.waf.domain 13.0.1
 alicloud.waf.domain.certExpireTime 13.0.1
 alicloud.waf.domain.certId 13.0.1
+alicloud.waf.domain.cipherSuite 14.9.1
 alicloud.waf.domain.cname 13.0.1
+alicloud.waf.domain.customCiphers 14.9.1
 alicloud.waf.domain.domain 13.0.1
 alicloud.waf.domain.httpPorts 13.0.1
 alicloud.waf.domain.httpsEnabled 13.0.1

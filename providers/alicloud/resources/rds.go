@@ -100,6 +100,7 @@ type mqlAlicloudRdsInstanceInternal struct {
 	sslLock sync.Mutex
 	sslDone bool
 	ssl     *rdsclient.DescribeDBInstanceSSLResponseBody
+	sslErr  error
 
 	tdeLock sync.Mutex
 	tdeDone bool
@@ -522,33 +523,39 @@ func (r *mqlAlicloudRdsInstance) tags() (map[string]any, error) {
 }
 
 // fetchSSL lazily loads the per-instance DescribeDBInstanceSSL detail and
-// caches it. Returns nil when the call fails, so callers fall back to their
-// safe default.
-func (r *mqlAlicloudRdsInstance) fetchSSL() *rdsclient.DescribeDBInstanceSSLResponseBody {
+// caches it together with the error of the call. The body is nil when the call
+// fails or returns nothing. sslEnabled and sslExpireTime ignore the error and
+// fall back to their safe default; the other SSL fields return it.
+func (r *mqlAlicloudRdsInstance) fetchSSL() (*rdsclient.DescribeDBInstanceSSLResponseBody, error) {
 	r.sslLock.Lock()
 	defer r.sslLock.Unlock()
 	if r.sslDone {
-		return r.ssl
+		return r.ssl, r.sslErr
 	}
 	r.sslDone = true
 
 	conn := r.MqlRuntime.Connection.(*connection.AlicloudConnection)
 	client, err := conn.RdsClient(r.region)
 	if err != nil {
-		return nil
+		r.sslErr = err
+		return nil, err
 	}
 	resp, err := client.DescribeDBInstanceSSL(&rdsclient.DescribeDBInstanceSSLRequest{
 		DBInstanceId: new(r.instanceId),
 	})
-	if err != nil || resp == nil || resp.Body == nil {
-		return nil
+	if err != nil {
+		r.sslErr = err
+		return nil, err
+	}
+	if resp == nil || resp.Body == nil {
+		return nil, nil
 	}
 	r.ssl = resp.Body
-	return r.ssl
+	return r.ssl, nil
 }
 
 func (r *mqlAlicloudRdsInstance) sslEnabled() (bool, error) {
-	ssl := r.fetchSSL()
+	ssl, _ := r.fetchSSL()
 	if ssl == nil || ssl.SSLEnabled == nil {
 		return false, nil
 	}
@@ -562,11 +569,104 @@ func (r *mqlAlicloudRdsInstance) sslEnabled() (bool, error) {
 }
 
 func (r *mqlAlicloudRdsInstance) sslExpireTime() (*time.Time, error) {
-	ssl := r.fetchSSL()
+	ssl, _ := r.fetchSSL()
 	if ssl == nil {
 		return nil, nil
 	}
 	return rdsParseTime(ssl.SSLExpireTime), nil
+}
+
+// rdsOptionalString returns the trimmed value, or nil when the API omitted it
+// or sent it empty.
+func rdsOptionalString(v *string) *string {
+	if v == nil {
+		return nil
+	}
+	s := strings.TrimSpace(*v)
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func (r *mqlAlicloudRdsInstance) tlsVersion() (string, error) {
+	ssl, err := r.fetchSSL()
+	if err != nil {
+		return "", err
+	}
+	var v *string
+	if ssl != nil {
+		v = rdsOptionalString(ssl.TlsVersion)
+	}
+	if v == nil {
+		r.TlsVersion.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *v, nil
+}
+
+// forceEncryption decodes ForceEncryption, which the API documents as 1
+// (enabled) or 0 (disabled) and returns for SQL Server only.
+func (r *mqlAlicloudRdsInstance) forceEncryption() (bool, error) {
+	ssl, err := r.fetchSSL()
+	if err != nil {
+		return false, err
+	}
+	var v *bool
+	if ssl != nil {
+		v = rdsTwoState(ssl.ForceEncryption)
+	}
+	if v == nil {
+		r.ForceEncryption.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *v, nil
+}
+
+func (r *mqlAlicloudRdsInstance) caType() (string, error) {
+	ssl, err := r.fetchSSL()
+	if err != nil {
+		return "", err
+	}
+	var v *string
+	if ssl != nil {
+		v = rdsOptionalString(ssl.CAType)
+	}
+	if v == nil {
+		r.CaType.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return *v, nil
+}
+
+func (r *mqlAlicloudRdsInstance) clientCaEnabled() (bool, error) {
+	ssl, err := r.fetchSSL()
+	if err != nil {
+		return false, err
+	}
+	if ssl == nil {
+		r.ClientCaEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return rdsOptionalString(ssl.ClientCACert) != nil, nil
+}
+
+// sslRequiresUpdate decodes RequireUpdate, which MySQL and SQL Server report
+// as Yes/No and PostgreSQL as 1/0.
+func (r *mqlAlicloudRdsInstance) sslRequiresUpdate() (bool, error) {
+	ssl, err := r.fetchSSL()
+	if err != nil {
+		return false, err
+	}
+	var v *bool
+	if ssl != nil {
+		v = rdsTwoState(ssl.RequireUpdate)
+	}
+	if v == nil {
+		r.SslRequiresUpdate.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *v, nil
 }
 
 // fetchTDE lazily loads the per-instance DescribeDBInstanceTDE detail and
@@ -896,16 +996,17 @@ type rdsBackupPolicy struct {
 
 // rdsTwoState decodes an on/off setting that the RDS API returns as a string.
 // The backup policy alone spells it three ways: Enable/Disable,
-// Enable/Disabled, and 1/0. A nil, empty, or unrecognised value is nil, so the
-// field reads null instead of claiming a state nobody reported.
+// Enable/Disabled, and 1/0, and the SSL detail adds Yes/No. A nil, empty, or
+// unrecognised value is nil, so the field reads null instead of claiming a
+// state nobody reported.
 func rdsTwoState(v *string) *bool {
 	if v == nil {
 		return nil
 	}
 	switch strings.ToLower(strings.TrimSpace(*v)) {
-	case "enable", "enabled", "1", "true":
+	case "enable", "enabled", "1", "true", "yes":
 		return new(true)
-	case "disable", "disabled", "0", "false":
+	case "disable", "disabled", "0", "false", "no":
 		return new(false)
 	}
 	return nil

@@ -955,6 +955,11 @@ alicloud.ecs.instance @defaults("instanceId instanceName status instanceType") {
   // A limit of 1 keeps metadata responses on the instance itself, so a
   // containerized workload on a bridged network cannot reach them.
   metadataHopLimit int
+  // Whether UEFI Secure Boot is enabled
+  //
+  // True when the instance boots only firmware and boot loaders signed by a
+  // trusted key. Null when the instance reports no security options.
+  secureBootEnabled bool
   // Startup script and cloud-init data supplied to the instance
   //
   // The user data as plain text, decoded from the base64 form the API returns.
@@ -3391,6 +3396,34 @@ alicloud.rds.instance {
   sslEnabled() bool
   // Expiration time of the server certificate used for SSL/TLS
   sslExpireTime() time
+  // Minimum TLS version accepted for client connections
+  //
+  // One of 1.0, 1.1, or 1.2. Reported by SQL Server instances only, null for
+  // other engines.
+  tlsVersion() string
+  // Whether the instance refuses connections that are not encrypted
+  //
+  // True when forced SSL encryption is on, so a client that does not
+  // negotiate TLS cannot connect. Reported by SQL Server instances only, null
+  // for other engines.
+  forceEncryption() bool
+  // Type of the server certificate
+  //
+  // One of aliyun (a certificate issued by Alibaba Cloud) or custom (a
+  // certificate you uploaded). Reported by PostgreSQL instances with cloud
+  // disks only, null for other engines.
+  caType() string
+  // Whether a client certificate authority is configured
+  //
+  // True when the instance holds a client CA certificate, which lets it
+  // authenticate clients by certificate. False when none is configured.
+  clientCaEnabled() bool
+  // Whether the server certificate has to be renewed
+  //
+  // The server certificate is valid for one year, and clients that connect
+  // over TLS cannot reach the instance once it expires. Null when the
+  // instance reports no renewal state.
+  sslRequiresUpdate() bool
   // Whether Transparent Data Encryption (TDE) is enabled for the instance
   tdeEnabled() bool
   // Key generation method used for Transparent Data Encryption
@@ -3737,6 +3770,10 @@ alicloud.redis.instance {
   tags map[string]string
   // Whether TLS (SSL) encryption is enabled for in-transit traffic
   sslEnabled() bool
+  // Expiration time of the CA certificate used for TLS
+  //
+  // Null when TLS was never configured on the instance.
+  sslExpireTime() time
   // Whether transparent data encryption (TDE) is enabled for data at rest
   tdeEnabled() bool
   // IP addresses and CIDR blocks allowed by the instance whitelists
@@ -4122,6 +4159,20 @@ alicloud.polardb.cluster {
   //
   // True when the cluster TDE status is Enabled. False when TDE is disabled.
   tdeEnabled() bool
+  // Key Management Service key that protects the cluster under TDE
+  //
+  // Null when TDE is disabled or the cluster reports no key.
+  tdeEncryptionKey() alicloud.kms.key
+  // Whether the TDE key is rotated automatically
+  //
+  // Reported by PostgreSQL-compatible and Oracle-compatible clusters only,
+  // null for MySQL-compatible clusters.
+  tdeAutomaticRotation() bool
+  // Whether new tables are encrypted automatically
+  //
+  // True when every newly created table is encrypted under TDE. Reported by
+  // MySQL-compatible clusters only, null for other engines.
+  tdeEncryptNewTables() bool
   // IP access whitelist entries
   //
   // The flattened set of CIDR entries permitted to connect to the cluster,
@@ -7013,6 +7064,17 @@ alicloud.waf.domain {
   tls13Enabled() bool
   // Expiry time of the bound certificate, null when no certificate is configured
   certExpireTime() time
+  // Cipher suite set accepted by the HTTPS listener
+  //
+  // 1 (all cipher suites), 2 (strong cipher suites only, available with
+  // tlsv1.2), or 99 (the suites listed in customCiphers). Null when the domain
+  // reports no cipher suite setting.
+  cipherSuite() int
+  // Custom cipher suites accepted by the HTTPS listener
+  //
+  // The suites in effect when cipherSuite is 99, for example
+  // ECDHE-ECDSA-AES128-GCM-SHA256. Empty for any other cipherSuite setting.
+  customCiphers() []string
 }
 
 // Web Application Firewall protection template
