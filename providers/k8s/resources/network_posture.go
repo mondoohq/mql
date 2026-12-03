@@ -3217,7 +3217,7 @@ func effectiveNetworkPolicyTypes(policy *networkingv1.NetworkPolicy) []string {
 
 func networkPolicyIngressAllowsAll(rules []networkingv1.NetworkPolicyIngressRule) bool {
 	for _, rule := range rules {
-		if len(rule.Ports) == 0 && len(rule.From) == 0 {
+		if len(rule.Ports) == 0 && networkPolicyPeersAllowAll(rule.From) {
 			return true
 		}
 	}
@@ -3226,7 +3226,49 @@ func networkPolicyIngressAllowsAll(rules []networkingv1.NetworkPolicyIngressRule
 
 func networkPolicyEgressAllowsAll(rules []networkingv1.NetworkPolicyEgressRule) bool {
 	for _, rule := range rules {
-		if len(rule.Ports) == 0 && len(rule.To) == 0 {
+		if len(rule.Ports) == 0 && networkPolicyPeersAllowAll(rule.To) {
+			return true
+		}
+	}
+	return false
+}
+
+// networkPolicyPeersAllowAll reports whether a rule's peers admit every
+// address: no peers at all, or ipBlocks that together hold every IPv4 or every
+// IPv6 address (see ipBlocksAllowAll).
+func networkPolicyPeersAllowAll(peers []networkingv1.NetworkPolicyPeer) bool {
+	if len(peers) == 0 {
+		return true
+	}
+	var cidrs, excepts []string
+	for _, peer := range peers {
+		if peer.IPBlock == nil {
+			continue
+		}
+		cidrs = append(cidrs, peer.IPBlock.CIDR)
+		excepts = append(excepts, peer.IPBlock.Except...)
+	}
+	return ipBlocksAllowAll(cidrs, excepts)
+}
+
+// ipBlocksAllowAll reports whether ipBlock CIDRs hold every IPv4 or every IPv6
+// address. Their except entries do not change that: 0.0.0.0/0 except
+// 169.254.169.254/32 blocks one destination and admits every other, so the
+// direction is not default-deny. Only excepts that themselves hold every
+// address of that family leave nothing admitted in it.
+func ipBlocksAllowAll(cidrs, excepts []string) bool {
+	byFamily := func(in []string, v6 bool) []string {
+		out := []string{}
+		for _, c := range in {
+			if strings.Contains(c, ":") == v6 {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+	for _, v6 := range []bool{false, true} {
+		if networksContainAllAddresses(byFamily(cidrs, v6), false) &&
+			!networksContainAllAddresses(byFamily(excepts, v6), false) {
 			return true
 		}
 	}
@@ -3243,17 +3285,44 @@ func unstructuredNetworkPolicyRulesAllowAll(rules []any) bool {
 			return true
 		}
 		allowAll := true
-		for _, value := range rule {
-			if !fieldIsEmpty(value) {
-				allowAll = false
-				break
+		for key, value := range rule {
+			if fieldIsEmpty(value) {
+				continue
 			}
+			if (key == "from" || key == "to") && unstructuredNetworkPolicyPeersAllowAll(value) {
+				continue
+			}
+			allowAll = false
+			break
 		}
 		if allowAll {
 			return true
 		}
 	}
 	return false
+}
+
+// unstructuredNetworkPolicyPeersAllowAll is networkPolicyPeersAllowAll for the
+// peers of an unstructured policy such as a MultiNetworkPolicy.
+func unstructuredNetworkPolicyPeersAllowAll(value any) bool {
+	peers, ok := value.([]any)
+	if !ok {
+		return false
+	}
+	var cidrs, excepts []string
+	for _, item := range peers {
+		peer, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		ipBlock := nestedMap(peer, "ipBlock")
+		if ipBlock == nil {
+			continue
+		}
+		cidrs = append(cidrs, stringValue(ipBlock["cidr"]))
+		excepts = append(excepts, stringSlice(ipBlock["except"])...)
+	}
+	return ipBlocksAllowAll(cidrs, excepts)
 }
 
 func classifyAddresses(addresses []string) []string {

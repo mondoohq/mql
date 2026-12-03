@@ -515,6 +515,62 @@ func TestNetworkPolicyCoverageArgsIngressOnlyGap(t *testing.T) {
 	}, args["coverageGaps"].Value)
 }
 
+func TestNetworkPolicyCoverageArgsAllowAllEgressExceptMetadataIsNotDefaultDeny(t *testing.T) {
+	// Synthetic: the common "allow all egress except the cloud metadata
+	// endpoint" policy; no cluster was read for this.
+	policy := &networkingv1.NetworkPolicy{
+		Name: "egress-except-metadata", Namespace: "prod",
+		Spec: networkingv1.NetworkPolicySpec{
+			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeEgress},
+			Egress: []networkingv1.NetworkPolicyEgressRule{{
+				To: []networkingv1.NetworkPolicyPeer{{
+					IPBlock: &networkingv1.IPBlock{CIDR: "0.0.0.0/0", Except: []string{"169.254.169.254/32"}},
+				}},
+			}},
+		},
+	}
+
+	args, err := networkPolicyCoverageArgs(policy)
+	require.NoError(t, err)
+
+	assert.Equal(t, false, args["defaultDenyEgress"].Value)
+	assert.Contains(t, args["coverageGaps"].Value, "primary egress allows all traffic")
+}
+
+func TestNetworkPolicyRulesAllowAll(t *testing.T) {
+	// Synthetic: NetworkPolicy peer shapes; no cluster was read for these.
+	ipBlock := func(cidr string, except ...string) networkingv1.NetworkPolicyPeer {
+		return networkingv1.NetworkPolicyPeer{IPBlock: &networkingv1.IPBlock{CIDR: cidr, Except: except}}
+	}
+	all := metav1.LabelSelector{}
+	cases := []struct {
+		name  string
+		ports []networkingv1.NetworkPolicyPort
+		peers []networkingv1.NetworkPolicyPeer
+		want  bool
+	}{
+		{"no peers", nil, nil, true},
+		{"0.0.0.0/0", nil, []networkingv1.NetworkPolicyPeer{ipBlock("0.0.0.0/0")}, true},
+		{"::/0", nil, []networkingv1.NetworkPolicyPeer{ipBlock("::/0")}, true},
+		{"0.0.0.0/0 except metadata", nil, []networkingv1.NetworkPolicyPeer{ipBlock("0.0.0.0/0", "169.254.169.254/32")}, true},
+		{"v4 halves across peers", nil, []networkingv1.NetworkPolicyPeer{ipBlock("0.0.0.0/1"), ipBlock("128.0.0.0/1")}, true},
+		{"excepts that empty v4 leave v6 admitted", nil, []networkingv1.NetworkPolicyPeer{
+			ipBlock("0.0.0.0/0", "0.0.0.0/1", "128.0.0.0/1"), ipBlock("::/0"),
+		}, true},
+		{"excepts that empty the only family", nil, []networkingv1.NetworkPolicyPeer{ipBlock("0.0.0.0/0", "0.0.0.0/1", "128.0.0.0/1")}, false},
+		{"one v4 half", nil, []networkingv1.NetworkPolicyPeer{ipBlock("0.0.0.0/1")}, false},
+		{"private range", nil, []networkingv1.NetworkPolicyPeer{ipBlock("10.0.0.0/8")}, false},
+		{"every pod in every namespace is not every address", nil, []networkingv1.NetworkPolicyPeer{{PodSelector: &all, NamespaceSelector: &all}}, false},
+		{"0.0.0.0/0 on one port", []networkingv1.NetworkPolicyPort{{}}, []networkingv1.NetworkPolicyPeer{ipBlock("0.0.0.0/0")}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, networkPolicyEgressAllowsAll([]networkingv1.NetworkPolicyEgressRule{{Ports: c.ports, To: c.peers}}), "egress")
+			assert.Equal(t, c.want, networkPolicyIngressAllowsAll([]networkingv1.NetworkPolicyIngressRule{{Ports: c.ports, From: c.peers}}), "ingress")
+		})
+	}
+}
+
 func TestNetworkPolicyCoverageArgsFromPoliciesAggregatesSameSelector(t *testing.T) {
 	selector := metav1.LabelSelector{MatchLabels: map[string]string{"app": "api"}}
 	ingressPolicy := &networkingv1.NetworkPolicy{
@@ -1032,6 +1088,24 @@ func TestMultiNetworkPolicyCoverageArgsDefaultDenyWhenDirectionHasNoAllowAllRule
 	assert.Equal(t, true, args[0]["secondaryInterfaceIngressCovered"].Value)
 	assert.Equal(t, true, args[0]["secondaryInterfaceEgressCovered"].Value)
 	assert.Empty(t, args[0]["coverageGaps"].Value)
+}
+
+func TestMultiNetworkPolicyCoverageArgsAllowAllIPBlockIsNotCovered(t *testing.T) {
+	// Synthetic: a MultiNetworkPolicy egress rule to 0.0.0.0/0 except the
+	// metadata endpoint; no cluster was read for this.
+	policy := newUnstructured("k8s.cni.cncf.io/v1beta1", "MultiNetworkPolicy", "prod", "egress-except-metadata", map[string]any{
+		"podSelector": map[string]any{"matchLabels": map[string]any{"app": "db"}},
+		"policyTypes": []any{"Egress"},
+		"egress": []any{map[string]any{
+			"to": []any{map[string]any{"ipBlock": map[string]any{"cidr": "0.0.0.0/0", "except": []any{"169.254.169.254/32"}}}},
+		}},
+	})
+
+	args := networkPolicyCoverageArgsFromUnstructured(policy)
+
+	require.Len(t, args, 1)
+	assert.Equal(t, false, args[0]["secondaryInterfaceEgressCovered"].Value)
+	assert.Contains(t, args[0]["coverageGaps"].Value, "secondary egress allows all traffic")
 }
 
 func TestSecondaryInterfaceCoverageArgsForPodUncoveredStringAnnotation(t *testing.T) {
