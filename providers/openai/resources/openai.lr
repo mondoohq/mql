@@ -98,6 +98,10 @@ openai @defaults("organization") @maturity("preview") @root {
   environmentTemplates() []openai.environmentTemplate
   // Scheduled agent runs that start without anyone present
   automations() []openai.automation
+  // Agent sessions in the project
+  agentSessions() []openai.agent.session
+  // OpenAI-hosted agent environments in the project
+  agentEnvironments() []openai.agentEnvironment
 }
 
 // OpenAI certificate
@@ -476,6 +480,22 @@ openai.skill @defaults("name defaultVersion latestVersion") @maturity("preview")
   defaultVersion string
   // Newest uploaded version
   latestVersion string
+  // Creation timestamp
+  createdAt time
+  // Uploaded versions of this skill
+  versions() []openai.skill.version
+}
+
+// Version of an OpenAI skill
+openai.skill.version @defaults("version name") @maturity("preview") {
+  // Skill version identifier
+  id string
+  // Version number
+  version string
+  // Name the skill carries in this version
+  name string
+  // Description the skill carries in this version
+  description string
   // Creation timestamp
   createdAt time
 }
@@ -1514,6 +1534,88 @@ openai.agent @defaults("id name model") @maturity("preview") {
   updatedAt time
   // Automations that start a new session with this agent on a schedule
   automations() []openai.automation
+  // Sessions this agent runs in
+  sessions() []openai.agent.session
+}
+
+// OpenAI agent session
+//
+// Run of an agent in the project, reported without the conversation it holds.
+// The `status` field reports whether the session is idle, working, waiting on
+// an approval, failed, or stopped at its spend limit, and `review` whether
+// eligible actions are reviewed before they run. `spendControlLimit` is the
+// ceiling in USD cents, null when the session has no limit, next to
+// `spendControlConsumed`. The `vaults` list names the credentials the session
+// can use and `environment` the sandbox it runs in, while `accessProgramCyber`
+// reports a cyber access program selected for the session.
+openai.agent.session @defaults("id status") @maturity("preview") {
+  init(id string)
+  // Session identifier
+  id string
+  // Saved agent running in the session
+  //
+  // Null when the agent is no longer listed in the project.
+  agent() openai.agent
+  // Name the agent had when the session was created
+  agentName string
+  // Model the agent runs on in this session
+  model string
+  // Session status
+  //
+  // One of idle, in_progress, requires_action, failed, or budget_reached.
+  status string
+  // Error that caused the session to fail
+  //
+  // Null when the session has not failed.
+  error string
+  // Review applied to eligible actions
+  //
+  // One of none or auto_review.
+  review string
+  // Spend limit in USD cents
+  //
+  // Null when the session has no limit.
+  spendControlLimit int
+  // Recorded spend in USD cents, rounded down
+  //
+  // Null when the API has no figure for the session.
+  spendControlConsumed int
+  // Cyber access program selected for the session
+  //
+  // One of standard, daybreak_blue, or daybreak_red. Null when the session
+  // uses the model default.
+  accessProgramCyber string
+  // Input tokens used by the session
+  //
+  // Null when the API has no usage figure for the session.
+  inputTokens int
+  // Input tokens served from the prompt cache
+  cachedInputTokens int
+  // Output tokens generated in the session
+  outputTokens int
+  // Output tokens spent on reasoning
+  reasoningOutputTokens int
+  // Total input and output tokens
+  totalTokens int
+  // Vaults whose credentials the session can use
+  //
+  // Vaults the project no longer lists are left out.
+  vaults() []openai.vault
+  // Environment type the session runs in
+  //
+  // One of none, openai_hosted, or self_hosted.
+  environmentType string
+  // OpenAI-hosted environment the session runs in
+  //
+  // Null for a self_hosted or none environment, and when the environment is no
+  // longer listed in the project.
+  environment() openai.agentEnvironment
+  // User-provided metadata key-value pairs
+  metadata map[string]string
+  // Creation timestamp
+  createdAt time
+  // Last activity timestamp
+  lastActiveAt time
 }
 
 // Tool available to an OpenAI agent
@@ -1539,6 +1641,10 @@ openai.agent.tool @defaults("type serverLabel name") @maturity("preview") {
   parameters dict
   // Whether a function tool is discovered through tool search instead of loaded up front
   deferLoading bool
+  // Whether the agent continues without waiting for a function tool's result
+  //
+  // Null for every type other than function.
+  async bool
   // Whether tools can be called from model-generated code
   //
   // Carried by a programmatic_tool_calling tool, null for every other type.
@@ -1623,8 +1729,9 @@ openai.vault @defaults("id name") @maturity("preview") {
 // static_bearer carries a token with no expiration and nothing to renew it, so
 // a static_bearer credential against an external `mcpServerUrl` stays valid
 // until someone rotates it by hand.
-// environment_variable hands the secret to the agent's sandbox as an
-// environment variable.
+// environment_variable hands the secret to the agent's sandbox as the variable
+// named in `secretName`, and `networkingType` and `networkingAllowedHosts`
+// report the hosts the secret can be sent to.
 openai.vault.credential @defaults("id name authType mcpServerUrl") @maturity("preview") {
   // Credential identifier
   id string
@@ -1658,6 +1765,23 @@ openai.vault.credential @defaults("id name authType mcpServerUrl") @maturity("pr
   // One of none, client_secret_basic, or client_secret_post. The client secret
   // itself is not reported.
   refreshTokenEndpointAuthType string
+  // Name of the sandbox environment variable an environment_variable credential fills
+  //
+  // The sandbox receives a placeholder, and the secret is substituted only in
+  // requests to an allowed host. Null for every other authentication method.
+  secretName string
+  // Destinations an environment_variable credential's secret can be sent to
+  //
+  // One of unrestricted, where any destination the environment network policy
+  // allows qualifies, or limited, where only `networkingAllowedHosts` qualify.
+  // Null for every other authentication method.
+  networkingType string
+  // Hostnames or IPv4 addresses a limited credential's secret can be sent to
+  //
+  // Null unless `networkingType` is limited.
+  networkingAllowedHosts []string
+  // User-provided metadata key-value pairs
+  metadata map[string]string
   // Creation timestamp
   createdAt time
   // Last update timestamp
@@ -1877,6 +2001,11 @@ openai.automation @defaults("name type status") @maturity("preview") {
   //
   // Null when each session provisions a new environment.
   environmentId string
+  // OpenAI-hosted environment each session reuses
+  //
+  // Null when each session provisions a new environment, for a self_hosted
+  // environment, and when the environment is no longer listed in the project.
+  environment() openai.agentEnvironment
   // Outbound network policy mode
   //
   // One of enabled, where the sandbox reaches any destination, disabled, where
@@ -1930,6 +2059,80 @@ openai.automation @defaults("name type status") @maturity("preview") {
   //
   // Null for every other environment type.
   workspaceDirectory string
+  // Recorded deliveries of this automation
+  invocations() []openai.automation.invocation
+}
+
+// OpenAI agent automation invocation
+//
+// One attempted delivery of an automation, scheduled or started by hand. The
+// `status` field reports whether the delivery was queued, completed, failed,
+// or skipped, where completed means the run was handed to its session, not
+// that the agent's work has finished. A failed delivery carries `errorCode`
+// and `errorMessage`, and `session` is the session the run was delivered to.
+openai.automation.invocation @defaults("id status scheduledAt") @maturity("preview") {
+  // Invocation identifier
+  id string
+  // Delivery status
+  //
+  // One of queued, completed, failed, or skipped.
+  status string
+  // What started the invocation
+  //
+  // One of manual or automation.
+  sourceType string
+  // Occurrence the invocation was scheduled for
+  //
+  // Null for a manual run.
+  scheduledAt time
+  // Reason the occurrence was skipped
+  //
+  // For example pending_delivery. Null when it was not skipped.
+  skipReason string
+  // Machine-readable code of a permanent delivery failure
+  //
+  // Null when no failure occurred.
+  errorCode string
+  // Explanation of a permanent delivery failure
+  //
+  // Null when no failure occurred.
+  errorMessage string
+  // Session the run was delivered to
+  //
+  // Null before one is available, and when the session is no longer listed in
+  // the project.
+  session() openai.agent.session
+  // Creation timestamp
+  createdAt time
+}
+
+// OpenAI agent environment
+//
+// OpenAI-hosted sandbox that agent sessions run in and automations can reuse.
+// The `status` field reports whether it is ready, connected, suspended,
+// expired, or failed, and the `plugins`, `skills` and `files` fields list
+// what is installed in it, without their contents.
+openai.agentEnvironment @defaults("id type status") @maturity("preview") {
+  init(id string)
+  // Environment identifier
+  id string
+  // Hosting type
+  //
+  // One of openai_hosted or self_hosted.
+  type string
+  // Connection status
+  //
+  // One of pending, ready, connected, disconnected, suspended, expired, or
+  // failed.
+  status string
+  // Plugins installed in the environment
+  //
+  // Maps each installed plugin name to the description it declares.
+  plugins map[string]string
+  // Skills installed in the environment
+  skills []openai.environmentTemplate.skill
+  // Files installed in the environment
+  files []openai.environmentTemplate.file
 }
 
 // OpenAI customer-managed external storage

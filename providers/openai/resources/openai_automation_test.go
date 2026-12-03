@@ -223,8 +223,10 @@ func TestAutomationArgsSelfHosted(t *testing.T) {
 	assert.Equal(t, "env_0001", args["environmentId"].Value)
 	assert.Equal(t, []any{"/srv/caps"}, args["capabilityDirectories"].Value)
 	assert.Equal(t, "/srv/work", args["workspaceDirectory"].Value)
-	// a self-hosted environment has no template to resolve
+	// a self-hosted environment has no template to resolve, and is not in
+	// the OpenAI-hosted environment list either
 	assert.Empty(t, refs.templateID)
+	assert.Empty(t, refs.environmentID)
 	assertNullFields(t, args, "networkPolicyType", "networkPolicyAllowedDomains",
 		"desktopEnabled", "containerSize", "npmPackages", "pythonPackages",
 		"systemPackages", "plugins")
@@ -351,4 +353,99 @@ func TestAutomationArgsPauseReason(t *testing.T) {
 			assert.Nil(t, args["pauseReason"].Value)
 		})
 	}
+}
+
+// openai.automation.environment
+
+// Synthetic: openai_hosted automation that reuses an existing environment.
+func TestAutomationArgsHostedReusesEnvironment(t *testing.T) {
+	a := decodeJSON[openai.AutomationUnion](t, `{
+		"id": "auto_0010",
+		"type": "periodic",
+		"target": {
+			"type": "new_session",
+			"agent_id": "agent_0001",
+			"environment": {
+				"type": "openai_hosted",
+				"environment_id": "env_0002",
+				"environment_template_id": "envtpl_0001"
+			}
+		}
+	}`)
+
+	args, refs := automationArgs(a)
+	assert.Equal(t, "env_0002", args["environmentId"].Value)
+	assert.Equal(t, "env_0002", refs.environmentID)
+	assert.Equal(t, "envtpl_0001", refs.templateID)
+}
+
+// openai.automation.invocation
+
+// Synthetic: built from the JSON tags of openai-go v3.109.0
+// (betaagentautomationinvocation.go); no live response was captured.
+func TestAutomationInvocationArgsScheduledCompleted(t *testing.T) {
+	inv := decodeJSON[openai.AutomationInvocation](t, `{
+		"id": "inv_0001",
+		"object": "agent.automation.invocation",
+		"automation_id": "auto_0001",
+		"created_at": 1764720000,
+		"scheduled_at": 1764720000,
+		"session_id": "sess_0001",
+		"status": "completed",
+		"error": null,
+		"skip_reason": null,
+		"source": {"type": "automation"}
+	}`)
+
+	args := automationInvocationArgs("auto_0001", inv)
+	assert.Equal(t, "auto_0001/inv_0001", args["__id"].Value)
+	assert.Equal(t, "inv_0001", args["id"].Value)
+	assert.Equal(t, "completed", args["status"].Value)
+	assert.Equal(t, "automation", args["sourceType"].Value)
+	assert.Equal(t, int64(1764720000), timeValue(t, args, "scheduledAt").Unix())
+	assertNullFields(t, args, "skipReason", "errorCode", "errorMessage")
+}
+
+// Synthetic: a manual run whose delivery failed before a session existed.
+func TestAutomationInvocationArgsManualFailed(t *testing.T) {
+	inv := decodeJSON[openai.AutomationInvocation](t, `{
+		"id": "inv_0002",
+		"automation_id": "auto_0001",
+		"created_at": 1764720000,
+		"scheduled_at": null,
+		"session_id": null,
+		"status": "failed",
+		"error": {"code": "agent_not_found", "message": "The agent no longer exists."},
+		"skip_reason": null,
+		"source": {"type": "manual"}
+	}`)
+
+	args := automationInvocationArgs("auto_0001", inv)
+	assert.Equal(t, "failed", args["status"].Value)
+	assert.Equal(t, "manual", args["sourceType"].Value)
+	assert.Equal(t, "agent_not_found", args["errorCode"].Value)
+	assert.Equal(t, "The agent no longer exists.", args["errorMessage"].Value)
+	// a manual run has no occurrence it was scheduled for; a zero here would
+	// read as a run scheduled in 1970
+	assertNullFields(t, args, "scheduledAt", "skipReason")
+}
+
+// Synthetic: a skipped occurrence.
+func TestAutomationInvocationArgsSkipped(t *testing.T) {
+	inv := decodeJSON[openai.AutomationInvocation](t, `{
+		"id": "inv_0003",
+		"automation_id": "auto_0001",
+		"created_at": 1764720000,
+		"scheduled_at": 1764720000,
+		"session_id": null,
+		"status": "skipped",
+		"error": null,
+		"skip_reason": "pending_delivery",
+		"source": {"type": "automation"}
+	}`)
+
+	args := automationInvocationArgs("auto_0001", inv)
+	assert.Equal(t, "skipped", args["status"].Value)
+	assert.Equal(t, "pending_delivery", args["skipReason"].Value)
+	assertNullFields(t, args, "errorCode", "errorMessage")
 }
