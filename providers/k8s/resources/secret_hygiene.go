@@ -8,7 +8,11 @@ import (
 	"encoding/pem"
 	"time"
 
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	k8sResources "go.mondoo.com/mql/providers/k8s/connection/shared/resources"
 	corev1 "k8s.io/api/core/v1"
+	apimeta "k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/runtime"
 )
 
 func (k *mqlK8sSecret) isServiceAccountToken() (bool, error) {
@@ -20,10 +24,13 @@ func (k *mqlK8sSecret) isImagePullSecret() (bool, error) {
 		k.Type.Data == string(corev1.SecretTypeDockerConfigJson), nil
 }
 
-// isUnused reports whether nothing in the cluster references this Secret: no pod
-// consumes it (usedBy is empty) and no ServiceAccount in its namespace lists it
-// among its tokens or image-pull secrets. The ServiceAccount check keeps mounted
-// service-account-token secrets from being flagged as orphaned.
+// isUnused reports whether nothing in the cluster references this Secret: no
+// pod consumes it (usedBy is empty), no workload's pod template references it
+// (a Deployment scaled to zero or a CronJob between runs has no pods, yet still
+// needs the Secret), no Ingress serves it as a TLS certificate, no
+// PersistentVolume names it as a storage driver credential, and no
+// ServiceAccount in its namespace lists it among its tokens or image-pull
+// secrets.
 func (k *mqlK8sSecret) isUnused() (bool, error) {
 	usedBy := k.GetUsedBy()
 	if usedBy.Error != nil {
@@ -37,13 +44,13 @@ func (k *mqlK8sSecret) isUnused() (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	name := k.Name.Data
+	namespace := k.Namespace.Data
+
 	sas := cluster.GetServiceaccounts()
 	if sas.Error != nil {
 		return false, sas.Error
 	}
-
-	name := k.Name.Data
-	namespace := k.Namespace.Data
 	for i := range sas.Data {
 		sa, ok := sas.Data[i].(*mqlK8sServiceaccount)
 		if !ok || sa.obj == nil || sa.obj.Namespace != namespace {
@@ -60,7 +67,142 @@ func (k *mqlK8sSecret) isUnused() (bool, error) {
 			}
 		}
 	}
+
+	used, err := workloadTemplatesReferenceSecret(cluster, namespace, name)
+	if err != nil || used {
+		return !used, err
+	}
+
+	ingresses := cluster.GetIngresses()
+	if ingresses.Error != nil {
+		return false, ingresses.Error
+	}
+	for i := range ingresses.Data {
+		ing, ok := ingresses.Data[i].(*mqlK8sIngress)
+		if !ok || ing.ingress == nil || ing.ingress.Namespace != namespace {
+			continue
+		}
+		for _, tls := range ing.ingress.Spec.TLS {
+			if tls.SecretName == name {
+				return false, nil
+			}
+		}
+	}
+
+	pvs := cluster.GetPersistentVolumes()
+	if pvs.Error != nil {
+		return false, pvs.Error
+	}
+	for i := range pvs.Data {
+		pv, ok := pvs.Data[i].(*mqlK8sPersistentvolume)
+		if ok && pv.obj != nil && persistentVolumeReferencesSecret(pv.obj, namespace, name) {
+			return false, nil
+		}
+	}
 	return true, nil
+}
+
+// workloadTemplatesReferenceSecret reports whether the pod template of any
+// Deployment, StatefulSet, DaemonSet, ReplicaSet, Job, or CronJob in namespace
+// references the named Secret.
+func workloadTemplatesReferenceSecret(cluster *mqlK8s, namespace, name string) (bool, error) {
+	lists := []func() *plugin.TValue[[]any]{
+		cluster.GetDeployments,
+		cluster.GetStatefulsets,
+		cluster.GetDaemonsets,
+		cluster.GetReplicasets,
+		cluster.GetJobs,
+		cluster.GetCronjobs,
+	}
+	for _, list := range lists {
+		res := list()
+		if res.Error != nil {
+			return false, res.Error
+		}
+		for i := range res.Data {
+			w, ok := res.Data[i].(workloadObject)
+			if !ok {
+				continue
+			}
+			obj := w.workloadObj()
+			if obj == nil {
+				continue
+			}
+			meta, err := apimeta.Accessor(obj)
+			if err != nil || meta.GetNamespace() != namespace {
+				continue
+			}
+			spec, err := k8sResources.GetPodSpec(obj)
+			if err != nil {
+				continue
+			}
+			if podSpecReferencesSecret(spec, name) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// workloadObject is implemented by the resources whose object carries a pod
+// template.
+type workloadObject interface {
+	workloadObj() runtime.Object
+}
+
+func (k *mqlK8sDeployment) workloadObj() runtime.Object  { return k.obj }
+func (k *mqlK8sStatefulset) workloadObj() runtime.Object { return k.obj }
+func (k *mqlK8sDaemonset) workloadObj() runtime.Object   { return k.obj }
+func (k *mqlK8sReplicaset) workloadObj() runtime.Object  { return k.obj }
+func (k *mqlK8sJob) workloadObj() runtime.Object         { return k.obj }
+func (k *mqlK8sCronjob) workloadObj() runtime.Object     { return k.obj }
+
+// persistentVolumeReferencesSecret reports whether a PersistentVolume names
+// the Secret as a credential of its storage driver. A PersistentVolume is
+// cluster-scoped, so each reference carries its own namespace. Some in-tree
+// plugins allow omitting it and resolve it at mount time (for example from the
+// pod's namespace), so a reference without a namespace counts for a Secret of
+// that name in every namespace: isUnused must not flag a Secret in use.
+func persistentVolumeReferencesSecret(pv *corev1.PersistentVolume, namespace, name string) bool {
+	inNamespace := func(ns string) bool {
+		return ns == "" || ns == namespace
+	}
+	secretRef := func(ref *corev1.SecretReference) bool {
+		return ref != nil && ref.Name == name && inNamespace(ref.Namespace)
+	}
+	src := pv.Spec.PersistentVolumeSource
+	if src.CSI != nil {
+		for _, ref := range []*corev1.SecretReference{
+			src.CSI.ControllerPublishSecretRef,
+			src.CSI.NodeStageSecretRef,
+			src.CSI.NodePublishSecretRef,
+			src.CSI.ControllerExpandSecretRef,
+			src.CSI.NodeExpandSecretRef,
+		} {
+			if secretRef(ref) {
+				return true
+			}
+		}
+	}
+	switch {
+	case src.CephFS != nil && secretRef(src.CephFS.SecretRef):
+		return true
+	case src.Cinder != nil && secretRef(src.Cinder.SecretRef):
+		return true
+	case src.FlexVolume != nil && secretRef(src.FlexVolume.SecretRef):
+		return true
+	case src.ISCSI != nil && secretRef(src.ISCSI.SecretRef):
+		return true
+	case src.RBD != nil && secretRef(src.RBD.SecretRef):
+		return true
+	case src.ScaleIO != nil && secretRef(src.ScaleIO.SecretRef):
+		return true
+	case src.AzureFile != nil && src.AzureFile.SecretName == name:
+		return src.AzureFile.SecretNamespace == nil || inNamespace(*src.AzureFile.SecretNamespace)
+	case src.StorageOS != nil && src.StorageOS.SecretRef != nil && src.StorageOS.SecretRef.Name == name:
+		return inNamespace(src.StorageOS.SecretRef.Namespace)
+	}
+	return false
 }
 
 // tlsCertificates parses the certificates in the secret's tls.crt chain. It
