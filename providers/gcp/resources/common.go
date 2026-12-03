@@ -820,3 +820,81 @@ func isProjectNumber(s string) bool {
 	}
 	return true
 }
+
+// joinPem joins PEM blocks into one bundle, leaving out empty ones. It
+// returns "" when no block holds anything.
+func joinPem(pems ...string) string {
+	parts := make([]string, 0, len(pems))
+	for _, p := range pems {
+		if p = strings.TrimSpace(p); p != "" {
+			parts = append(parts, p)
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return strings.Join(parts, "\n") + "\n"
+}
+
+// certificatesFromPem parses PEM-encoded certificates into the certificate
+// resources of the network provider, in the order they appear.
+func certificatesFromPem(runtime *plugin.Runtime, pems ...string) ([]any, error) {
+	bundle := joinPem(pems...)
+	if bundle == "" {
+		return []any{}, nil
+	}
+	certs, err := runtime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(bundle),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := runtime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, ok := list.Value.([]any)
+	if !ok {
+		return []any{}, nil
+	}
+	return items, nil
+}
+
+// locationScopedRefName trims a reference to a location-scoped resource down
+// to its resource name, projects/{project}/locations/{location}/{kind}/{name}.
+// Compute reports these references as URLs with a service prefix, such as
+// //certificatemanager.googleapis.com/projects/... or
+// https://networksecurity.googleapis.com/v1/projects/... . Returns "" when the
+// reference names no project.
+func locationScopedRefName(ref string) string {
+	if strings.HasPrefix(ref, "projects/") {
+		return ref
+	}
+	i := strings.Index(ref, "/projects/")
+	if i < 0 {
+		return ""
+	}
+	return ref[i+1:]
+}
+
+// resolveLocationScopedRef finds the resource a location-scoped reference
+// names among the collection that list returns for the reference's project.
+// nameOf reads an item's full resource name. Returns nil when the reference is
+// empty, malformed, or names a resource the collection does not hold.
+func resolveLocationScopedRef(ref, kind, defaultProject string, list func(projectId string) ([]any, error), nameOf func(any) string) (any, error) {
+	name := locationScopedRefName(ref)
+	projectId := projectOfResourceName(name, kind, defaultProject)
+	if projectId == "" {
+		return nil, nil
+	}
+	items, err := list(projectId)
+	if err != nil {
+		return nil, err
+	}
+	for _, item := range items {
+		if sameLocationScopedName(nameOf(item), name) {
+			return item, nil
+		}
+	}
+	return nil, nil
+}

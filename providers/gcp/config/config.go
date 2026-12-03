@@ -16,6 +16,10 @@ var Config = plugin.Provider{
 	Name:    "gcp",
 	ID:      "go.mondoo.com/mql/providers/gcp",
 	Version: "14.14.0",
+	Requires: []plugin.ProviderDep{
+		// Certificates are handed to the shared certificate resources.
+		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
+	},
 	ConnectionTypes: []string{
 		provider.ConnectionType,
 		string(gcpinstancesnapshot.SnapshotConnectionType),

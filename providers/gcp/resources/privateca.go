@@ -369,6 +369,34 @@ func (g *mqlGcpProjectCertificateAuthorityServiceCertificateAuthority) daysUntil
 	return certDaysUntilExpiry(g.ExpireTime)
 }
 
+func (g *mqlGcpProjectCertificateAuthorityServiceCertificateAuthority) caCertificates() ([]any, error) {
+	if g.PemCaCertificates.Error != nil {
+		return nil, g.PemCaCertificates.Error
+	}
+	return certificatesFromPem(g.MqlRuntime, stringsOf(g.PemCaCertificates.Data)...)
+}
+
+func (g *mqlGcpProjectCertificateAuthorityServiceCertificate) certificates() ([]any, error) {
+	if g.PemCertificate.Error != nil {
+		return nil, g.PemCertificate.Error
+	}
+	if g.PemCertificateChain.Error != nil {
+		return nil, g.PemCertificateChain.Error
+	}
+	return certificatesFromPem(g.MqlRuntime, append([]string{g.PemCertificate.Data}, stringsOf(g.PemCertificateChain.Data)...)...)
+}
+
+// stringsOf returns the string elements of a list field, skipping any other.
+func stringsOf(items []any) []string {
+	res := make([]string, 0, len(items))
+	for _, item := range items {
+		if s, ok := item.(string); ok {
+			res = append(res, s)
+		}
+	}
+	return res
+}
+
 func (g *mqlGcpProjectCertificateAuthorityServiceCaPool) certificates() ([]any, error) {
 	if g.ProjectId.Error != nil {
 		return nil, g.ProjectId.Error

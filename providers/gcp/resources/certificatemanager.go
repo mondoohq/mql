@@ -192,6 +192,40 @@ func (g *mqlGcpProjectCertificateManagerServiceCertificate) daysUntilExpiry() (i
 	return certDaysUntilExpiry(g.ExpireTime)
 }
 
+func (g *mqlGcpProjectCertificateManagerServiceCertificate) certificates() ([]any, error) {
+	if g.PemCertificate.Error != nil {
+		return nil, g.PemCertificate.Error
+	}
+	return certificatesFromPem(g.MqlRuntime, g.PemCertificate.Data)
+}
+
+// certificateMapByRef resolves a certificate map reference, as a target proxy
+// reports it, through the owning project's cached certificate map list.
+// Returns nil for an empty reference or a map the list does not hold.
+func certificateMapByRef(runtime *plugin.Runtime, ref, defaultProject string) (*mqlGcpProjectCertificateManagerServiceCertificateMap, error) {
+	res, err := resolveLocationScopedRef(ref, "certificateMaps", defaultProject,
+		func(projectId string) ([]any, error) {
+			obj, err := CreateResource(runtime, "gcp.project.certificateManagerService", map[string]*llx.RawData{
+				"projectId": llx.StringData(projectId),
+			})
+			if err != nil {
+				return nil, err
+			}
+			maps := obj.(*mqlGcpProjectCertificateManagerService).GetCertificateMaps()
+			return maps.Data, maps.Error
+		},
+		func(item any) string {
+			if m, ok := item.(*mqlGcpProjectCertificateManagerServiceCertificateMap); ok {
+				return m.ResourcePath.Data
+			}
+			return ""
+		})
+	if err != nil || res == nil {
+		return nil, err
+	}
+	return res.(*mqlGcpProjectCertificateManagerServiceCertificateMap), nil
+}
+
 func (g *mqlGcpProjectCertificateManagerService) certificateMaps() ([]any, error) {
 	enabled, err := g.isEnabled()
 	if err != nil {

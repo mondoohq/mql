@@ -741,6 +741,69 @@ func (g *mqlGcpOrganization) networkSecurityProfileGroups() ([]any, error) {
 	return res, nil
 }
 
+// networkSecurityRef resolves a reference to a Network Security resource of
+// the given collection kind through the owning project's cached list, which
+// collection reads from the project's service. Returns nil for an empty
+// reference or a resource the list does not hold.
+func networkSecurityRef(runtime *plugin.Runtime, ref, kind, defaultProject string, collection func(*mqlGcpProjectNetworkSecurityService) *plugin.TValue[[]any], nameOf func(any) string) (any, error) {
+	return resolveLocationScopedRef(ref, kind, defaultProject,
+		func(projectId string) ([]any, error) {
+			obj, err := CreateResource(runtime, "gcp.project.networkSecurityService", map[string]*llx.RawData{
+				"projectId": llx.StringData(projectId),
+			})
+			if err != nil {
+				return nil, err
+			}
+			items := collection(obj.(*mqlGcpProjectNetworkSecurityService))
+			return items.Data, items.Error
+		}, nameOf)
+}
+
+func serverTlsPolicyByRef(runtime *plugin.Runtime, ref, defaultProject string) (*mqlGcpProjectNetworkSecurityServiceServerTlsPolicy, error) {
+	res, err := networkSecurityRef(runtime, ref, "serverTlsPolicies", defaultProject,
+		(*mqlGcpProjectNetworkSecurityService).GetServerTlsPolicies,
+		func(item any) string {
+			if p, ok := item.(*mqlGcpProjectNetworkSecurityServiceServerTlsPolicy); ok {
+				return p.Name.Data
+			}
+			return ""
+		})
+	if err != nil || res == nil {
+		return nil, err
+	}
+	return res.(*mqlGcpProjectNetworkSecurityServiceServerTlsPolicy), nil
+}
+
+func clientTlsPolicyByRef(runtime *plugin.Runtime, ref, defaultProject string) (*mqlGcpProjectNetworkSecurityServiceClientTlsPolicy, error) {
+	res, err := networkSecurityRef(runtime, ref, "clientTlsPolicies", defaultProject,
+		(*mqlGcpProjectNetworkSecurityService).GetClientTlsPolicies,
+		func(item any) string {
+			if p, ok := item.(*mqlGcpProjectNetworkSecurityServiceClientTlsPolicy); ok {
+				return p.Name.Data
+			}
+			return ""
+		})
+	if err != nil || res == nil {
+		return nil, err
+	}
+	return res.(*mqlGcpProjectNetworkSecurityServiceClientTlsPolicy), nil
+}
+
+func authorizationPolicyByRef(runtime *plugin.Runtime, ref, defaultProject string) (*mqlGcpProjectNetworkSecurityServiceAuthorizationPolicy, error) {
+	res, err := networkSecurityRef(runtime, ref, "authorizationPolicies", defaultProject,
+		(*mqlGcpProjectNetworkSecurityService).GetAuthorizationPolicies,
+		func(item any) string {
+			if p, ok := item.(*mqlGcpProjectNetworkSecurityServiceAuthorizationPolicy); ok {
+				return p.Name.Data
+			}
+			return ""
+		})
+	if err != nil || res == nil {
+		return nil, err
+	}
+	return res.(*mqlGcpProjectNetworkSecurityServiceAuthorizationPolicy), nil
+}
+
 // isEnabled reports whether the API is enabled on this project.
 func (g *mqlGcpProjectNetworkSecurityService) isEnabled() (bool, error) {
 	return g.resolveEnabled(g.MqlRuntime, g.ProjectId, service_networksecurity)

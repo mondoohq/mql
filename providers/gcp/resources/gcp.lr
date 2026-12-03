@@ -1,6 +1,8 @@
 // Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
+import network
+
 option provider = "go.mondoo.com/mql/providers/gcp"
 option go_package = "go.mondoo.com/mql/providers/gcp/resources"
 
@@ -3552,9 +3554,37 @@ private gcp.project.computeService.backendService @defaults("name") {
   // Client TLS policy and subject alternative names for the backend service
   securitySettings dict
   // URL of the networksecurity ClientTlsPolicy that describes how clients authenticate with the backends
-  securitySettingsClientTlsPolicy string
+  //
+  // Deprecated in favor of clientTlsPolicy.
+  securitySettingsClientTlsPolicy @maturity("deprecated") @replaced_by("gcp.project.computeService.backendService.clientTlsPolicy") string
+  // Client TLS policy that describes how the load balancer authenticates to the backends
+  //
+  // Null when the backend service sets no client TLS policy in its security settings.
+  clientTlsPolicy() gcp.project.networkSecurityService.clientTlsPolicy
   // Subject Alternative Names the client verifies during a mutual TLS handshake with the backends
   securitySettingsSubjectAltNames []string
+  // Server name indication the load balancer sends in its TLS connection to the backends
+  //
+  // When set, the backend's server certificate must carry this name as a
+  // Subject Alternative Name. Empty when backend authenticated TLS is not configured.
+  tlsSni string
+  // Subject Alternative Names the load balancer accepts on the backend's server certificate
+  //
+  // Each entry is a DNS name or a URI (such as a SPIFFE ID). When set, they
+  // replace `tlsSni` as the names the backend certificate is checked against.
+  tlsSubjectAltNames []string
+  // Backend authentication config used to authenticate the TLS connection to the backends
+  //
+  // Full resource name of a networksecurity BackendAuthenticationConfig,
+  // which carries the trust roots and the client certificate for backend
+  // mTLS. Empty when backend authenticated TLS is not configured.
+  tlsAuthenticationConfig string
+  // Managed workload identity (SPIFFE ID) the load balancer presents to the backends
+  //
+  // When set, certificates and trust roots come from the Managed Workload
+  // Identity system instead of `tlsSni`, `tlsSubjectAltNames`, and
+  // `tlsAuthenticationConfig`.
+  tlsIdentity string
   // Service binding URLs
   serviceBindingUrls []string
   // Session affinity type
@@ -7147,6 +7177,18 @@ private gcp.project.kmsService.keyring.cryptokey @defaults("name purpose") {
   // HSM_SINGLE_TENANT) and `algorithm` (the crypto key version algorithm applied to versions
   // created for this key).
   versionTemplate dict
+  // Protection level of new versions of this key
+  //
+  // One of SOFTWARE, HSM, EXTERNAL, EXTERNAL_VPC, HSM_SINGLE_TENANT, or
+  // PROTECTION_LEVEL_UNSPECIFIED. Empty when the key has no version template.
+  protectionLevel string
+  // Algorithm of new versions of this key
+  //
+  // The crypto key version algorithm, such as GOOGLE_SYMMETRIC_ENCRYPTION,
+  // RSA_SIGN_PSS_3072_SHA256, EC_SIGN_P256_SHA256, the post-quantum
+  // PQ_SIGN_ML_DSA_65 and ML_KEM_768, or the hybrid
+  // KEM_XWING. Empty when the key has no version template.
+  algorithm string
   // User-defined labels
   labels map[string]string
   // Whether this key can contain imported versions only
@@ -7255,7 +7297,13 @@ private gcp.project.kmsService.keyring.cryptokey.version @defaults("name state")
   // Destroy event timestamp
   destroyEventTime time
   // Name of the import job used in the most recent import of the crypto key version
-  importJob string
+  //
+  // Deprecated in favor of lastImportJob.
+  importJob @maturity("deprecated") @replaced_by("gcp.project.kmsService.keyring.cryptokey.version.lastImportJob") string
+  // Import job used in the most recent import of the crypto key version
+  //
+  // Null for key material generated in Cloud KMS.
+  lastImportJob() gcp.project.kmsService.keyring.importJob
   // Time at which this crypto key version's key material was imported
   importTime time
   // The root cause of an import failure
@@ -12145,6 +12193,12 @@ private gcp.project.computeService.sslCertificate @defaults("name type") {
   expired() bool
   // Creation timestamp
   createdAt time
+  // Certificates the load balancer presents, the leaf followed by its chain
+  //
+  // Parsed from the PEM the certificate holds, so key type and size,
+  // signature algorithm, issuer, and validity are queryable. Empty for a
+  // managed certificate that is not yet provisioned.
+  certificates() []network.certificate
 }
 
 // Google Cloud (GCP) Compute HA VPN gateway
@@ -12496,6 +12550,11 @@ private gcp.project.certificateAuthorityService.certificateAuthority @defaults("
   lifetime string
   // PEM-encoded CA certificate chains
   pemCaCertificates []string
+  // CA certificate followed by its issuer chain
+  //
+  // Parsed from `pemCaCertificates`, so the CA's key type and size,
+  // signature algorithm, issuer, and validity are queryable.
+  caCertificates() []network.certificate
   // Subordinate configuration
   //
   // Issuer chain for a SUBORDINATE CA (empty for a SELF_SIGNED root).
@@ -12657,6 +12716,11 @@ private gcp.project.certificateAuthorityService.certificate @defaults("name") {
   pemCertificate string
   // PEM-encoded certificate chain
   pemCertificateChain []string
+  // Issued certificate followed by its chain
+  //
+  // Parsed from `pemCertificate` and `pemCertificateChain`, so key type and
+  // size, signature algorithm, issuer, and validity are queryable.
+  certificates() []network.certificate
   // Revocation details
   //
   // Present once the certificate is revoked. Keys: `revocationState` (the
@@ -12742,6 +12806,12 @@ private gcp.project.certificateManagerService.certificate @defaults("name type m
   sanDnsnames []string
   // Output-only PEM-encoded certificate chain
   pemCertificate string
+  // Certificates served, the leaf followed by its chain
+  //
+  // Parsed from `pemCertificate`, so key type and size, signature
+  // algorithm, issuer, and validity are queryable. Empty for a managed
+  // certificate that is not yet provisioned.
+  certificates() []network.certificate
   // Where the certificate can be served
   //
   // One of DEFAULT, EDGE_CACHE, ALL_REGIONS, or CLIENT_AUTH (a client certificate for backend mTLS).
@@ -14435,15 +14505,28 @@ private gcp.project.computeService.targetHttpsProxy @defaults("name") {
   // QUIC override setting (NONE, ENABLE, DISABLE)
   quicOverride string
   // Certificate Manager certificate map URL presented by this proxy
-  certificateMap string
+  //
+  // Deprecated in favor of tlsCertificateMap.
+  certificateMap @maturity("deprecated") @replaced_by("gcp.project.computeService.targetHttpsProxy.tlsCertificateMap") string
+  // Certificate Manager certificate map that selects the certificates this proxy presents
+  //
+  // Null when the proxy presents `sslCertificates` instead.
+  tlsCertificateMap() gcp.project.certificateManagerService.certificateMap
   // Network Security server TLS policy URL governing inbound TLS termination
   //
-  // References a networksecurity ServerTlsPolicy that authenticates inbound
-  // connections. Empty means the proxy applies no server TLS policy, so
-  // communications are not authenticated by one.
-  serverTlsPolicy string
-  // Network Security authorization policy URL restricting inbound traffic. Empty means no authorization policy is applied.
-  authorizationPolicy string
+  // Deprecated in favor of inboundTlsPolicy.
+  serverTlsPolicy @maturity("deprecated") @replaced_by("gcp.project.computeService.targetHttpsProxy.inboundTlsPolicy") string
+  // Server TLS policy governing inbound TLS termination, including client certificate (mTLS) validation
+  //
+  // Null means the proxy applies no server TLS policy, so clients are not
+  // authenticated with certificates.
+  inboundTlsPolicy() gcp.project.networkSecurityService.serverTlsPolicy
+  // Network Security authorization policy URL restricting inbound traffic
+  //
+  // Deprecated in favor of inboundAuthorizationPolicy.
+  authorizationPolicy @maturity("deprecated") @replaced_by("gcp.project.computeService.targetHttpsProxy.inboundAuthorizationPolicy") string
+  // Authorization policy restricting inbound traffic. Null means no authorization policy is applied.
+  inboundAuthorizationPolicy() gcp.project.networkSecurityService.authorizationPolicy
   // TLS 1.3 early-data (0-RTT) handling
   //
   // One of STRICT, PERMISSIVE, DISABLED, or UNRESTRICTED. PERMISSIVE and
@@ -14846,7 +14929,13 @@ private gcp.project.computeService.targetSslProxy @defaults("name") {
   // SSL policy
   sslPolicy() gcp.project.computeService.sslPolicy
   // Certificate map URL
-  certificateMap string
+  //
+  // Deprecated in favor of tlsCertificateMap.
+  certificateMap @maturity("deprecated") @replaced_by("gcp.project.computeService.targetSslProxy.tlsCertificateMap") string
+  // Certificate Manager certificate map that selects the certificates this proxy presents
+  //
+  // Null when the proxy presents `sslCertificates` instead.
+  tlsCertificateMap() gcp.project.certificateManagerService.certificateMap
   // Self-link URL
   selfLink string
   // Creation timestamp

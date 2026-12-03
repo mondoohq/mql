@@ -246,3 +246,34 @@ func TestFirewallResourceId(t *testing.T) {
 	assert.NotEqual(t, firewallResourceId("host", "123"), firewallResourceId("svc", "123"))
 	assert.Equal(t, "gcloud.compute.firewall/host/123", firewallResourceId("host", "123"))
 }
+
+func TestFlattenBackendServiceTlsSettings(t *testing.T) {
+	// Measured: global EXTERNAL_MANAGED backend service, 2026-12-03, as
+	// gcloud compute backend-services describe returned its tlsSettings.
+	got := flattenBackendServiceTlsSettings(&compute.BackendServiceTlsSettings{
+		AuthenticationConfig: "//networksecurity.googleapis.com/projects/p/locations/global/backendAuthenticationConfigs/mqlv-bac",
+		Sni:                  "backend.mqlv.example.test",
+		SubjectAltNames: []*compute.BackendServiceTlsSettingsSubjectAltName{
+			{DnsName: "backend.mqlv.example.test"},
+			{UniformResourceIdentifier: "spiffe://mqlv.example.test/ns/default/sa/backend"},
+		},
+	})
+	assert.Equal(t, "backend.mqlv.example.test", got.sni)
+	assert.Equal(t, "//networksecurity.googleapis.com/projects/p/locations/global/backendAuthenticationConfigs/mqlv-bac", got.authenticationConfig)
+	assert.Equal(t, []any{"backend.mqlv.example.test", "spiffe://mqlv.example.test/ns/default/sa/backend"}, got.subjectAltNames)
+	assert.Empty(t, got.identity)
+
+	// Synthetic: managed identity set, nil and empty SAN entries; no target showed this.
+	got = flattenBackendServiceTlsSettings(&compute.BackendServiceTlsSettings{
+		Identity:        "//td.example/ns/default/sa/lb",
+		SubjectAltNames: []*compute.BackendServiceTlsSettingsSubjectAltName{nil, {}},
+	})
+	assert.Equal(t, "//td.example/ns/default/sa/lb", got.identity)
+	assert.Equal(t, []any{}, got.subjectAltNames)
+
+	// Synthetic: no TLS settings yields empty values, not a nil list; no target showed this.
+	got = flattenBackendServiceTlsSettings(nil)
+	assert.Empty(t, got.sni)
+	assert.Empty(t, got.authenticationConfig)
+	assert.Equal(t, []any{}, got.subjectAltNames)
+}
