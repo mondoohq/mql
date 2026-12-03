@@ -252,7 +252,15 @@ func TestListUsageReport_GroupsByCaller(t *testing.T) {
 					"workspace_id": "wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ",
 					"api_key_id": "apikey_01Rj2N8SVvo6BePZj99NhmiT",
 					"account_id": "user_01WCz1FkmYMm4gnmykNKUu3Q",
-					"service_account_id": "svac_01Hk3R9TWxq7CfQak00OiVw4"
+					"service_account_id": "svac_01Hk3R9TWxq7CfQak00OiVw4",
+					"cache_creation": {
+						"ephemeral_1h_input_tokens": 40,
+						"ephemeral_5m_input_tokens": 300
+					},
+					"server_tool_use": {"web_search_requests": 10},
+					"context_window": "200k-1M",
+					"inference_geo": "us",
+					"speed": "fast"
 				}, {
 					"uncached_input_tokens": 10,
 					"cache_read_input_tokens": 0,
@@ -278,6 +286,7 @@ func TestListUsageReport_GroupsByCaller(t *testing.T) {
 	// The API returns a dimension as null unless the request groups by it.
 	assert.ElementsMatch(t, []string{
 		"workspace_id", "model", "service_tier", "api_key_id", "account_id", "service_account_id",
+		"context_window", "inference_geo", "speed",
 	}, groupBy)
 	require.Len(t, got, 1)
 	require.Len(t, got[0].Results, 2)
@@ -288,6 +297,13 @@ func TestListUsageReport_GroupsByCaller(t *testing.T) {
 	assert.Equal(t, "apikey_01Rj2N8SVvo6BePZj99NhmiT", res.APIKeyID)
 	assert.Equal(t, "user_01WCz1FkmYMm4gnmykNKUu3Q", res.AccountID)
 	assert.Equal(t, "svac_01Hk3R9TWxq7CfQak00OiVw4", res.ServiceAccountID)
+	// The 5-minute and 1-hour counts differ so a swapped tag fails.
+	assert.Equal(t, int64(300), res.CacheCreation.Ephemeral5mInputTokens)
+	assert.Equal(t, int64(40), res.CacheCreation.Ephemeral1hInputTokens)
+	assert.Equal(t, int64(10), res.ServerToolUse.WebSearchRequests)
+	assert.Equal(t, "200k-1M", res.ContextWindow)
+	assert.Equal(t, "us", res.InferenceGeo)
+	assert.Equal(t, "fast", res.Speed)
 
 	// Synthetic: Console usage in the default workspace carries null ids,
 	// which decode to the empty string the resources treat as absent.
@@ -296,6 +312,9 @@ func TestListUsageReport_GroupsByCaller(t *testing.T) {
 	assert.Empty(t, console.AccountID)
 	assert.Empty(t, console.ServiceAccountID)
 	assert.Empty(t, console.WorkspaceID)
+	// Synthetic: a row without the nested objects reads zero, not an error.
+	assert.Zero(t, console.CacheCreation.Ephemeral5mInputTokens)
+	assert.Zero(t, console.ServerToolUse.WebSearchRequests)
 }
 
 func TestListCostReport_GroupsByDescription(t *testing.T) {
@@ -315,7 +334,23 @@ func TestListCostReport_GroupsByDescription(t *testing.T) {
 					"cost_type": "tokens",
 					"description": "Claude Opus 5.5 Usage - Input Tokens",
 					"model": "claude-opus-5-5",
-					"workspace_id": "wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ"
+					"workspace_id": "wrkspc_01JwQvzr7rXLA5AGx3HKfFUJ",
+					"token_type": "cache_creation.ephemeral_1h_input_tokens",
+					"service_tier": "batch",
+					"context_window": "0-200k",
+					"speed": "standard",
+					"inference_geo": "global"
+				}, {
+					"amount": "50",
+					"currency": "USD",
+					"cost_type": "web_search",
+					"description": "Web Search",
+					"model": null,
+					"workspace_id": null,
+					"token_type": null,
+					"service_tier": null,
+					"context_window": null,
+					"speed": null
 				}]
 			}],
 			"has_more": false,
@@ -331,9 +366,21 @@ func TestListCostReport_GroupsByDescription(t *testing.T) {
 	// The API returns cost_type and model as null unless the request groups by description.
 	assert.ElementsMatch(t, []string{"workspace_id", "description"}, groupBy)
 	require.Len(t, got, 1)
-	require.Len(t, got[0].Results, 1)
+	require.Len(t, got[0].Results, 2)
 	res := got[0].Results[0]
 	assert.Equal(t, "tokens", res.CostType)
 	assert.Equal(t, "claude-opus-5-5", res.Model)
 	assert.Equal(t, "Claude Opus 5.5 Usage - Input Tokens", res.Description)
+	assert.Equal(t, "cache_creation.ephemeral_1h_input_tokens", res.TokenType)
+	assert.Equal(t, "batch", res.ServiceTier)
+	assert.Equal(t, "0-200k", res.ContextWindow)
+	assert.Equal(t, "standard", res.Speed)
+
+	// Synthetic: a web search cost carries no token dimensions.
+	search := got[0].Results[1]
+	assert.Equal(t, "web_search", search.CostType)
+	assert.Empty(t, search.TokenType)
+	assert.Empty(t, search.ServiceTier)
+	assert.Empty(t, search.ContextWindow)
+	assert.Empty(t, search.Speed)
 }

@@ -706,14 +706,20 @@ func (r *mqlClaudeOrganization) usageReport() ([]any, error) {
 
 		for _, result := range b.Results {
 			mqlEntry, err := CreateResource(r.MqlRuntime, "claude.organization.usageEntry", map[string]*llx.RawData{
-				"__id":                 llx.StringData(usageEntryID(b.StartingAt, result)),
-				"startingAt":           llx.TimeDataPtr(nullableTime(startingAt)),
-				"endingAt":             llx.TimeDataPtr(nullableTime(endingAt)),
-				"model":                llx.StringData(result.Model),
-				"serviceTier":          llx.StringData(result.ServiceTier),
-				"uncachedInputTokens":  llx.IntData(result.UncachedInputTokens),
-				"cacheReadInputTokens": llx.IntData(result.CacheReadInputTokens),
-				"outputTokens":         llx.IntData(result.OutputTokens),
+				"__id":                       llx.StringData(usageEntryID(b.StartingAt, result)),
+				"startingAt":                 llx.TimeDataPtr(nullableTime(startingAt)),
+				"endingAt":                   llx.TimeDataPtr(nullableTime(endingAt)),
+				"model":                      llx.StringData(result.Model),
+				"serviceTier":                llx.StringData(result.ServiceTier),
+				"uncachedInputTokens":        llx.IntData(result.UncachedInputTokens),
+				"cacheReadInputTokens":       llx.IntData(result.CacheReadInputTokens),
+				"cacheCreation5mInputTokens": llx.IntData(result.CacheCreation.Ephemeral5mInputTokens),
+				"cacheCreation1hInputTokens": llx.IntData(result.CacheCreation.Ephemeral1hInputTokens),
+				"outputTokens":               llx.IntData(result.OutputTokens),
+				"webSearchRequests":          llx.IntData(result.ServerToolUse.WebSearchRequests),
+				"contextWindow":              llx.StringData(result.ContextWindow),
+				"inferenceGeo":               llx.StringData(result.InferenceGeo),
+				"speed":                      llx.StringData(result.Speed),
 			})
 			if err != nil {
 				return nil, err
@@ -737,7 +743,8 @@ func (r *mqlClaudeOrganization) usageReport() ([]any, error) {
 // dimension reads as the empty string, which no real id equals.
 func usageEntryID(startingAt string, result connection.AdminUsageResult) string {
 	return "usage/" + startingAt + "/" + result.WorkspaceID + "/" + result.Model + "/" + result.ServiceTier +
-		"/" + result.APIKeyID + "/" + result.AccountID + "/" + result.ServiceAccountID
+		"/" + result.APIKeyID + "/" + result.AccountID + "/" + result.ServiceAccountID +
+		"/" + result.ContextWindow + "/" + result.InferenceGeo + "/" + result.Speed
 }
 
 // claude.organization.costEntry
@@ -782,14 +789,18 @@ func (r *mqlClaudeOrganization) costReport() ([]any, error) {
 
 		for _, result := range b.Results {
 			mqlEntry, err := CreateResource(r.MqlRuntime, "claude.organization.costEntry", map[string]*llx.RawData{
-				"__id":        llx.StringData(costEntryID(b.StartingAt, result)),
-				"startingAt":  llx.TimeDataPtr(nullableTime(startingAt)),
-				"endingAt":    llx.TimeDataPtr(nullableTime(endingAt)),
-				"amount":      llx.StringData(result.Amount),
-				"currency":    llx.StringData(result.Currency),
-				"costType":    llx.StringData(result.CostType),
-				"model":       llx.StringData(result.Model),
-				"description": llx.StringData(result.Description),
+				"__id":          llx.StringData(costEntryID(b.StartingAt, result)),
+				"startingAt":    llx.TimeDataPtr(nullableTime(startingAt)),
+				"endingAt":      llx.TimeDataPtr(nullableTime(endingAt)),
+				"amount":        llx.StringData(result.Amount),
+				"currency":      llx.StringData(result.Currency),
+				"costType":      llx.StringData(result.CostType),
+				"model":         llx.StringData(result.Model),
+				"description":   llx.StringData(result.Description),
+				"tokenType":     llx.StringData(result.TokenType),
+				"serviceTier":   llx.StringData(result.ServiceTier),
+				"contextWindow": llx.StringData(result.ContextWindow),
+				"speed":         llx.StringData(result.Speed),
 			})
 			if err != nil {
 				return nil, err
@@ -805,10 +816,13 @@ func (r *mqlClaudeOrganization) costReport() ([]any, error) {
 }
 
 // costEntryID keys a cost report row. The report is grouped by workspace and
-// description, so those two identify a row within a bucket: one model and cost
-// type yields several rows (one per token type, service tier, context window).
+// description; one model and cost type yields several rows (one per token
+// type, service tier, context window and speed), so those are part of the id
+// too, in case two rows share a description. A null dimension reads as the
+// empty string, which no real value equals.
 func costEntryID(startingAt string, result connection.AdminCostResult) string {
-	return "cost/" + startingAt + "/" + result.WorkspaceID + "/" + result.Description
+	return "cost/" + startingAt + "/" + result.WorkspaceID + "/" + result.Description +
+		"/" + result.TokenType + "/" + result.ServiceTier + "/" + result.ContextWindow + "/" + result.Speed
 }
 
 // claude.organization.activity
