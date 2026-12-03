@@ -321,3 +321,12 @@ func TestIndexQuantization(t *testing.T) {
 	assert.Nil(t, indexDistance(nil))
 	assert.Nil(t, indexDistance(map[string]any{"distance": ""}), "an empty distance is absent")
 }
+
+// Synthetic: a server refusing the tenant list; no live server was checked.
+func TestTenantsRefused(t *testing.T) {
+	assertRefusal(t, func(rt *plugin.Runtime) ([]any, error) {
+		res, err := CreateResource(rt, "weaviate.collection", collectionArgs("http://weaviate.test:8080", decodeClass(t, ragClassBody)))
+		require.NoError(t, err)
+		return res.(*mqlWeaviateCollection).tenants()
+	}, "read_tenants")
+}

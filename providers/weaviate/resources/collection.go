@@ -9,6 +9,7 @@ import (
 
 	"github.com/weaviate/weaviate/entities/models"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
 )
 
@@ -323,10 +324,10 @@ func (r *mqlWeaviateCollection) tenants() ([]any, error) {
 	}
 	tenants, err := client.Schema().TenantsGetter().WithClassName(r.Name.Data).Do(weaviateContext())
 	if err != nil {
-		if isForbidden(err) {
+		if !plugin.StructuredErrors() && isForbidden(err) {
 			return []any{}, nil
 		}
-		return nil, err
+		return nil, classifyError(err, "read_tenants")
 	}
 	list := make([]any, 0, len(tenants))
 	for _, t := range tenants {
