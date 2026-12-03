@@ -18,6 +18,7 @@ var (
 	fakeAnthropicKey   = "sk" + "-ant-api03-" + strings.Repeat("b", 26)
 	fakeGoogleAPIKey   = "AI" + "za" + strings.Repeat("c", 35)
 	fakeHuggingFaceTok = "hf" + "_" + strings.Repeat("d", 34)
+	fakeBedrockKey     = "AB" + "SK" + strings.Repeat("f", 40)
 )
 
 // credURL builds scheme://user:password@rest.
@@ -167,12 +168,19 @@ func TestRedactSettings(t *testing.T) {
 	in := map[string]any{
 		"model": "opus",
 		"env": map[string]any{
-			"ANTHROPIC_API_KEY":       fakeAnthropicKey,
-			"ANTHROPIC_AUTH_TOKEN":    "opaque-token-value",
-			"CLAUDE_CODE_USE_BEDROCK": "1",
-			"DISABLE_TELEMETRY":       "1",
-			"ANTHROPIC_BASE_URL":      "https://gateway.example.com",
-			"HTTPS_PROXY":             credURL("http", "user", "pw", "proxy.example.com:3128"),
+			"ANTHROPIC_API_KEY":        fakeAnthropicKey,
+			"ANTHROPIC_AUTH_TOKEN":     "opaque-token-value",
+			"CLAUDE_CODE_USE_BEDROCK":  "1",
+			"DISABLE_TELEMETRY":        "1",
+			"ANTHROPIC_BASE_URL":       "https://gateway.example.com",
+			"HTTPS_PROXY":              credURL("http", "user", "pw", "proxy.example.com:3128"),
+			"AWS_BEARER_TOKEN_BEDROCK": fakeBedrockKey,
+			"MY_CO_PAT":                "opaque-value",
+			"ANTHROPIC_MODEL":          "claude-sonnet-4-5",
+			"BASH_DEFAULT_TIMEOUT_MS":  60000,
+		},
+		"terminal": map[string]any{
+			"environment": map[string]any{"INTERNAL_SVC": "opaque-value", "DEBUG": "true"},
 		},
 		"apiKeyHelper": "/usr/local/bin/get-key.sh",
 		"permissions":  map[string]any{"allow": []any{"Bash(npm run test)"}},
@@ -210,6 +218,16 @@ func TestRedactSettings(t *testing.T) {
 	assert.Equal(t, "1", env["DISABLE_TELEMETRY"])
 	assert.Equal(t, "https://gateway.example.com", env["ANTHROPIC_BASE_URL"])
 	assert.Equal(t, credURL("http", "user", redactedValue, "proxy.example.com:3128"), env["HTTPS_PROXY"])
+	// A credential whose name does not say so is redacted; a model ID and a
+	// number are kept.
+	assert.Equal(t, redactedValue, env["AWS_BEARER_TOKEN_BEDROCK"])
+	assert.Equal(t, redactedValue, env["MY_CO_PAT"])
+	assert.Equal(t, "claude-sonnet-4-5", env["ANTHROPIC_MODEL"])
+	assert.Equal(t, 60000, env["BASH_DEFAULT_TIMEOUT_MS"])
+	// The same rules apply to an env block at any depth.
+	termEnv := got["terminal"].(map[string]any)["environment"].(map[string]any)
+	assert.Equal(t, redactedValue, termEnv["INTERNAL_SVC"])
+	assert.Equal(t, "true", termEnv["DEBUG"])
 	assert.Equal(t, "/usr/local/bin/get-key.sh", got["apiKeyHelper"])
 	assert.Equal(t, []any{"Bash(npm run test)"}, got["permissions"].(map[string]any)["allow"])
 
@@ -242,6 +260,40 @@ func TestRedactSettings(t *testing.T) {
 	// The input is not modified.
 	assert.Equal(t, fakeAnthropicKey, in["env"].(map[string]any)["ANTHROPIC_API_KEY"])
 	assert.Nil(t, redactSettings(nil))
+}
+
+func TestRedactEnvValue(t *testing.T) {
+	tests := []struct{ name, value, want string }{
+		// Synthetic: behavior switches, limits and references stay readable.
+		{"CLAUDE_CODE_USE_BEDROCK", "1", "1"},
+		{"DISABLE_TELEMETRY", "true", "true"},
+		{"CLAUDE_CODE_ENABLE_TELEMETRY", "off", "off"},
+		{"MAX_THINKING_TOKENS_BUDGET", "1.5", "1.5"},
+		{"MY_CO_PAT", "${MY_CO_PAT}", "${MY_CO_PAT}"},
+		{"MY_CO_PAT", "", ""},
+		// Synthetic: model, region and project settings keep free-form text.
+		{"ANTHROPIC_DEFAULT_OPUS_MODEL", "claude-opus-4-1", "claude-opus-4-1"},
+		{"AWS_REGION", "us-east-1", "us-east-1"},
+		{"VERTEX_REGION_CLAUDE_3_5_HAIKU", "us-east5", "us-east5"},
+		{"ANTHROPIC_VERTEX_PROJECT_ID", "my-project", "my-project"},
+		{"aws_profile", "dev", "dev"},
+		// Synthetic: a vendor token in a model-named variable is still caught.
+		{"ANTHROPIC_MODEL", fakeAnthropicKey, redactedValue},
+		// Synthetic: URLs are kept with their credentials removed.
+		{"ANTHROPIC_BASE_URL", "https://gateway.example.com/v1", "https://gateway.example.com/v1"},
+		{"HTTP_PROXY", credURL("http", "u", "pw", "proxy:3128"), credURL("http", "u", redactedValue, "proxy:3128")},
+		// Synthetic: credentials whose names the key heuristic misses.
+		{"AWS_BEARER_TOKEN_BEDROCK", fakeBedrockKey, redactedValue},
+		{"MY_CO_PAT", "opaque-value", redactedValue},
+		{"OTEL_EXPORTER_OTLP_HEADERS", "Authorization=Bearer abc", redactedValue},
+		{"ANTHROPIC_CUSTOM_HEADERS", "X-Api-Key: abc", redactedValue},
+		{"INTERNAL_SVC", "not a url", redactedValue},
+		// Synthetic: a secret-named variable is redacted whatever its shape.
+		{"ANTHROPIC_API_KEY", "12345", redactedValue},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, redactEnvValue(tt.name, tt.value), tt.name+"="+tt.value)
+	}
 }
 
 func TestRedactStringGoogleKeyAnywhere(t *testing.T) {
