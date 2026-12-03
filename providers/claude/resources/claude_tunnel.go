@@ -67,7 +67,7 @@ func (r *mqlClaudeTunnel) certificates() ([]any, error) {
 
 func tunnelCertificateArgs(c anthropic.BetaTunnelCertificate) map[string]*llx.RawData {
 	return map[string]*llx.RawData{
-		"__id":        llx.StringData(c.ID),
+		"__id":        llx.StringData(c.TunnelID + "/" + c.ID),
 		"id":          llx.StringData(c.ID),
 		"fingerprint": llx.StringData(c.Fingerprint),
 		"expiresAt":   llx.TimeDataPtr(nullableTime(c.ExpiresAt)),

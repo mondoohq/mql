@@ -37,6 +37,8 @@ func TestTunnelCertificateArgs(t *testing.T) {
 		"expires_at": null, "created_at": "2026-10-01T00:00:00Z", "archived_at": null
 	}`)
 	args := tunnelCertificateArgs(c)
+	assert.Equal(t, "tnl_01/tcrt_01", args["__id"].Value)
+	assert.Equal(t, "tcrt_01", args["id"].Value)
 	assert.Equal(t, "ab12", args["fingerprint"].Value)
 	assert.Nil(t, args["expiresAt"].Value)
 	assert.Nil(t, args["archivedAt"].Value)
