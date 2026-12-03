@@ -59,11 +59,8 @@ func (r *mqlMistral) models() ([]any, error) {
 	client := conn.Client()
 
 	resp, err := client.ListModels(context.Background())
-	if mistralai.IsAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 
 	res := make([]any, 0, len(resp.Data))
@@ -156,11 +153,8 @@ func (r *mqlMistral) connectors() ([]any, error) {
 	client := conn.Client()
 
 	connectors, err := client.ListConnectors(context.Background())
-	if mistralai.IsAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 
 	res := make([]any, 0, len(connectors))
@@ -203,11 +197,8 @@ func (r *mqlMistral) libraries() ([]any, error) {
 	client := conn.Client()
 
 	libraries, err := client.ListLibraries(context.Background())
-	if mistralai.IsAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 
 	res := make([]any, 0, len(libraries))
@@ -238,11 +229,8 @@ func (r *mqlMistral) fineTuningJobs() ([]any, error) {
 	client := conn.Client()
 
 	jobs, err := client.ListFineTuningJobs(context.Background())
-	if mistralai.IsAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 
 	res := make([]any, 0, len(jobs))
@@ -331,11 +319,8 @@ func (r *mqlMistral) files() ([]any, error) {
 	client := conn.Client()
 
 	files, err := client.ListFiles(context.Background())
-	if mistralai.IsAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 
 	res := make([]any, 0, len(files))
@@ -375,11 +360,8 @@ func (r *mqlMistral) batchJobs() ([]any, error) {
 	client := conn.Client()
 
 	batches, err := client.ListBatchJobs(context.Background())
-	if mistralai.IsAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 
 	res := make([]any, 0, len(batches))
@@ -589,11 +571,8 @@ func (r *mqlMistralLibrary) accesses() ([]any, error) {
 
 	libraryID := r.Id.Data
 	accesses, err := client.ListLibraryAccesses(context.Background(), libraryID)
-	if mistralai.IsAccessDenied(err) {
-		return []any{}, nil
-	}
 	if err != nil {
-		return nil, err
+		return refusedList(err)
 	}
 
 	res := make([]any, 0, len(accesses))
@@ -644,10 +623,14 @@ func (r *mqlMistralModel) replacementModel() (*mqlMistralModel, error) {
 
 	conn := mistralConn(r.MqlRuntime)
 	fetched, err := conn.Client().GetModel(context.Background(), wantID)
+	if err != nil && plugin.StructuredErrors() && mistralai.IsAccessDenied(err) {
+		return nil, refusal(err)
+	}
 	if err != nil {
 		// A replacement that cannot be read is reported as absent rather than
 		// failing the model it hangs off: the deprecation date and every other
-		// field of the deprecated model stay queryable.
+		// field of the deprecated model stay queryable. With StructuredErrors a
+		// refusal is the exception above: it fails this field alone.
 		r.ReplacementModel.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
