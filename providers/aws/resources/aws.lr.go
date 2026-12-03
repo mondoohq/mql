@@ -264,6 +264,7 @@ const (
 	ResourceAwsElbListener                                                      string = "aws.elb.listener"
 	ResourceAwsElbListenerCertificate                                           string = "aws.elb.listener.certificate"
 	ResourceAwsElbListenerRule                                                  string = "aws.elb.listener.rule"
+	ResourceAwsElbLoadbalancerSslNegotiationPolicy                              string = "aws.elb.loadbalancer.sslNegotiationPolicy"
 	ResourceAwsElbLoadbalancerAttribute                                         string = "aws.elb.loadbalancer.attribute"
 	ResourceAwsCodebuild                                                        string = "aws.codebuild"
 	ResourceAwsCodebuildProject                                                 string = "aws.codebuild.project"
@@ -604,6 +605,7 @@ const (
 	ResourceAwsApigatewayApiKey                                                 string = "aws.apigateway.apiKey"
 	ResourceAwsApigatewayUsagePlan                                              string = "aws.apigateway.usagePlan"
 	ResourceAwsApigatewayVpcLink                                                string = "aws.apigateway.vpcLink"
+	ResourceAwsApigatewayDomainName                                             string = "aws.apigateway.domainName"
 	ResourceAwsApigatewayv2                                                     string = "aws.apigatewayv2"
 	ResourceAwsApigatewayv2Api                                                  string = "aws.apigatewayv2.api"
 	ResourceAwsApigatewayv2StageAccessLogConfiguration                          string = "aws.apigatewayv2.stage.accessLogConfiguration"
@@ -2129,6 +2131,10 @@ func init() {
 			// to override args, implement: initAwsElbListenerRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsElbListenerRule,
 		},
+		"aws.elb.loadbalancer.sslNegotiationPolicy": {
+			// to override args, implement: initAwsElbLoadbalancerSslNegotiationPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsElbLoadbalancerSslNegotiationPolicy,
+		},
 		"aws.elb.loadbalancer.attribute": {
 			// to override args, implement: initAwsElbLoadbalancerAttribute(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsElbLoadbalancerAttribute,
@@ -3488,6 +3494,10 @@ func init() {
 		"aws.apigateway.vpcLink": {
 			// to override args, implement: initAwsApigatewayVpcLink(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsApigatewayVpcLink,
+		},
+		"aws.apigateway.domainName": {
+			// to override args, implement: initAwsApigatewayDomainName(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsApigatewayDomainName,
 		},
 		"aws.apigatewayv2": {
 			// to override args, implement: initAwsApigatewayv2(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -13432,6 +13442,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.elb.loadbalancer.healthCheck": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsElbLoadbalancer).GetHealthCheck()).ToDataRes(types.Dict)
 	},
+	"aws.elb.loadbalancer.sslNegotiationPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbLoadbalancer).GetSslNegotiationPolicies()).ToDataRes(types.Array(types.Resource("aws.elb.loadbalancer.sslNegotiationPolicy")))
+	},
 	"aws.network.exposure.internetReachable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsNetworkExposure).GetInternetReachable()).ToDataRes(types.Bool)
 	},
@@ -13548,6 +13561,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.elb.listener.rule.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsElbListenerRule).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).GetName()).ToDataRes(types.String)
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.referenceSecurityPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).GetReferenceSecurityPolicy()).ToDataRes(types.String)
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.sslProtocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).GetSslProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.ciphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).GetCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.serverDefinedCipherOrder": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).GetServerDefinedCipherOrder()).ToDataRes(types.Bool)
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.listenerPorts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).GetListenerPorts()).ToDataRes(types.Array(types.Int))
 	},
 	"aws.elb.loadbalancer.attribute.loadBalancerArn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsElbLoadbalancerAttribute).GetLoadBalancerArn()).ToDataRes(types.String)
@@ -24073,6 +24104,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.apigateway.vpcLinks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigateway).GetVpcLinks()).ToDataRes(types.Array(types.Resource("aws.apigateway.vpcLink")))
 	},
+	"aws.apigateway.domainNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigateway).GetDomainNames()).ToDataRes(types.Array(types.Resource("aws.apigateway.domainName")))
+	},
 	"aws.apigateway.restapi.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigatewayRestapi).GetArn()).ToDataRes(types.String)
 	},
@@ -24468,6 +24502,75 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.apigateway.vpcLink.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigatewayVpcLink).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetArn()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.domainName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetDomainName()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.domainNameId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetDomainNameId()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.securityPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetSecurityPolicy()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.endpointAccessMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetEndpointAccessMode()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.endpointTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetEndpointTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.apigateway.domainName.ipAddressType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetIpAddressType()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.domainNameStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetDomainNameStatus()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.domainNameStatusMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetDomainNameStatusMessage()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.routingMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetRoutingMode()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetCertificate()).ToDataRes(types.Resource("aws.acm.certificate"))
+	},
+	"aws.apigateway.domainName.certificateName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetCertificateName()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.certificateUploadDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetCertificateUploadDate()).ToDataRes(types.Time)
+	},
+	"aws.apigateway.domainName.regionalCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetRegionalCertificate()).ToDataRes(types.Resource("aws.acm.certificate"))
+	},
+	"aws.apigateway.domainName.regionalCertificateName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetRegionalCertificateName()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.regionalDomainName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetRegionalDomainName()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.distributionDomainName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetDistributionDomainName()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.mutualTlsTruststoreUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetMutualTlsTruststoreUri()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.mutualTlsTruststoreVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetMutualTlsTruststoreVersion()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.mutualTlsTruststoreWarnings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetMutualTlsTruststoreWarnings()).ToDataRes(types.Array(types.String))
+	},
+	"aws.apigateway.domainName.ownershipVerificationCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetOwnershipVerificationCertificate()).ToDataRes(types.Resource("aws.acm.certificate"))
+	},
+	"aws.apigateway.domainName.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"aws.apigatewayv2.apis": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigatewayv2).GetApis()).ToDataRes(types.Array(types.Resource("aws.apigatewayv2.api")))
@@ -54084,6 +54187,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsElbLoadbalancer).HealthCheck, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"aws.elb.loadbalancer.sslNegotiationPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbLoadbalancer).SslNegotiationPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.network.exposure.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsNetworkExposure).__id, ok = v.Value.(string)
 		return
@@ -54258,6 +54365,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.elb.listener.rule.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsElbListenerRule).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.referenceSecurityPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).ReferenceSecurityPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.sslProtocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).SslProtocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.ciphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).Ciphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.serverDefinedCipherOrder": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).ServerDefinedCipherOrder, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.listenerPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).ListenerPorts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.elb.loadbalancer.attribute.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -69608,6 +69743,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsApigateway).VpcLinks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.apigateway.domainNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigateway).DomainNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.apigateway.restapi.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsApigatewayRestapi).__id, ok = v.Value.(string)
 		return
@@ -70178,6 +70317,102 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.apigateway.vpcLink.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsApigatewayVpcLink).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.apigateway.domainName.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.domainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).DomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.domainNameId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).DomainNameId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.securityPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).SecurityPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.endpointAccessMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).EndpointAccessMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.endpointTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).EndpointTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.ipAddressType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).IpAddressType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.domainNameStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).DomainNameStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.domainNameStatusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).DomainNameStatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.routingMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).RoutingMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).Certificate, ok = plugin.RawToTValue[*mqlAwsAcmCertificate](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.certificateName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).CertificateName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.certificateUploadDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).CertificateUploadDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.regionalCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).RegionalCertificate, ok = plugin.RawToTValue[*mqlAwsAcmCertificate](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.regionalCertificateName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).RegionalCertificateName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.regionalDomainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).RegionalDomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.distributionDomainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).DistributionDomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.mutualTlsTruststoreUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).MutualTlsTruststoreUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.mutualTlsTruststoreVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).MutualTlsTruststoreVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.mutualTlsTruststoreWarnings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).MutualTlsTruststoreWarnings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.ownershipVerificationCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).OwnershipVerificationCertificate, ok = plugin.RawToTValue[*mqlAwsAcmCertificate](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"aws.apigatewayv2.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -126791,6 +127026,7 @@ type mqlAwsElbLoadbalancer struct {
 	Attribute                                            plugin.TValue[*mqlAwsElbLoadbalancerAttribute]
 	CrossZoneLoadBalancing                               plugin.TValue[bool]
 	HealthCheck                                          plugin.TValue[any]
+	SslNegotiationPolicies                               plugin.TValue[[]any]
 }
 
 // createAwsElbLoadbalancer creates a new instance of this resource
@@ -127052,6 +127288,22 @@ func (c *mqlAwsElbLoadbalancer) GetCrossZoneLoadBalancing() *plugin.TValue[bool]
 
 func (c *mqlAwsElbLoadbalancer) GetHealthCheck() *plugin.TValue[any] {
 	return &c.HealthCheck
+}
+
+func (c *mqlAwsElbLoadbalancer) GetSslNegotiationPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SslNegotiationPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.elb.loadbalancer", c.__id, "sslNegotiationPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sslNegotiationPolicies()
+	})
 }
 
 // mqlAwsNetworkExposure for the aws.network.exposure resource
@@ -127545,6 +127797,75 @@ func (c *mqlAwsElbListenerRule) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
 	})
+}
+
+// mqlAwsElbLoadbalancerSslNegotiationPolicy for the aws.elb.loadbalancer.sslNegotiationPolicy resource
+type mqlAwsElbLoadbalancerSslNegotiationPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsElbLoadbalancerSslNegotiationPolicyInternal it will be used here
+	Name                     plugin.TValue[string]
+	ReferenceSecurityPolicy  plugin.TValue[string]
+	SslProtocols             plugin.TValue[[]any]
+	Ciphers                  plugin.TValue[[]any]
+	ServerDefinedCipherOrder plugin.TValue[bool]
+	ListenerPorts            plugin.TValue[[]any]
+}
+
+// createAwsElbLoadbalancerSslNegotiationPolicy creates a new instance of this resource
+func createAwsElbLoadbalancerSslNegotiationPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsElbLoadbalancerSslNegotiationPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.elb.loadbalancer.sslNegotiationPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsElbLoadbalancerSslNegotiationPolicy) MqlName() string {
+	return "aws.elb.loadbalancer.sslNegotiationPolicy"
+}
+
+func (c *mqlAwsElbLoadbalancerSslNegotiationPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsElbLoadbalancerSslNegotiationPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsElbLoadbalancerSslNegotiationPolicy) GetReferenceSecurityPolicy() *plugin.TValue[string] {
+	return &c.ReferenceSecurityPolicy
+}
+
+func (c *mqlAwsElbLoadbalancerSslNegotiationPolicy) GetSslProtocols() *plugin.TValue[[]any] {
+	return &c.SslProtocols
+}
+
+func (c *mqlAwsElbLoadbalancerSslNegotiationPolicy) GetCiphers() *plugin.TValue[[]any] {
+	return &c.Ciphers
+}
+
+func (c *mqlAwsElbLoadbalancerSslNegotiationPolicy) GetServerDefinedCipherOrder() *plugin.TValue[bool] {
+	return &c.ServerDefinedCipherOrder
+}
+
+func (c *mqlAwsElbLoadbalancerSslNegotiationPolicy) GetListenerPorts() *plugin.TValue[[]any] {
+	return &c.ListenerPorts
 }
 
 // mqlAwsElbLoadbalancerAttribute for the aws.elb.loadbalancer.attribute resource
@@ -167344,10 +167665,11 @@ type mqlAwsApigateway struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsApigatewayInternal it will be used here
-	RestApis   plugin.TValue[[]any]
-	ApiKeys    plugin.TValue[[]any]
-	UsagePlans plugin.TValue[[]any]
-	VpcLinks   plugin.TValue[[]any]
+	RestApis    plugin.TValue[[]any]
+	ApiKeys     plugin.TValue[[]any]
+	UsagePlans  plugin.TValue[[]any]
+	VpcLinks    plugin.TValue[[]any]
+	DomainNames plugin.TValue[[]any]
 }
 
 // createAwsApigateway creates a new instance of this resource
@@ -167448,6 +167770,22 @@ func (c *mqlAwsApigateway) GetVpcLinks() *plugin.TValue[[]any] {
 		}
 
 		return c.vpcLinks()
+	})
+}
+
+func (c *mqlAwsApigateway) GetDomainNames() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DomainNames, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigateway", c.__id, "domainNames")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.domainNames()
 	})
 }
 
@@ -168791,6 +169129,201 @@ func (c *mqlAwsApigatewayVpcLink) GetTags() *plugin.TValue[map[string]any] {
 
 func (c *mqlAwsApigatewayVpcLink) GetRegion() *plugin.TValue[string] {
 	return &c.Region
+}
+
+// mqlAwsApigatewayDomainName for the aws.apigateway.domainName resource
+type mqlAwsApigatewayDomainName struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsApigatewayDomainNameInternal
+	Arn                              plugin.TValue[string]
+	DomainName                       plugin.TValue[string]
+	DomainNameId                     plugin.TValue[string]
+	Region                           plugin.TValue[string]
+	SecurityPolicy                   plugin.TValue[string]
+	EndpointAccessMode               plugin.TValue[string]
+	EndpointTypes                    plugin.TValue[[]any]
+	IpAddressType                    plugin.TValue[string]
+	DomainNameStatus                 plugin.TValue[string]
+	DomainNameStatusMessage          plugin.TValue[string]
+	RoutingMode                      plugin.TValue[string]
+	Certificate                      plugin.TValue[*mqlAwsAcmCertificate]
+	CertificateName                  plugin.TValue[string]
+	CertificateUploadDate            plugin.TValue[*time.Time]
+	RegionalCertificate              plugin.TValue[*mqlAwsAcmCertificate]
+	RegionalCertificateName          plugin.TValue[string]
+	RegionalDomainName               plugin.TValue[string]
+	DistributionDomainName           plugin.TValue[string]
+	MutualTlsTruststoreUri           plugin.TValue[string]
+	MutualTlsTruststoreVersion       plugin.TValue[string]
+	MutualTlsTruststoreWarnings      plugin.TValue[[]any]
+	OwnershipVerificationCertificate plugin.TValue[*mqlAwsAcmCertificate]
+	Tags                             plugin.TValue[map[string]any]
+}
+
+// createAwsApigatewayDomainName creates a new instance of this resource
+func createAwsApigatewayDomainName(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsApigatewayDomainName{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.apigateway.domainName", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsApigatewayDomainName) MqlName() string {
+	return "aws.apigateway.domainName"
+}
+
+func (c *mqlAwsApigatewayDomainName) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsApigatewayDomainName) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsApigatewayDomainName) GetDomainName() *plugin.TValue[string] {
+	return &c.DomainName
+}
+
+func (c *mqlAwsApigatewayDomainName) GetDomainNameId() *plugin.TValue[string] {
+	return &c.DomainNameId
+}
+
+func (c *mqlAwsApigatewayDomainName) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsApigatewayDomainName) GetSecurityPolicy() *plugin.TValue[string] {
+	return &c.SecurityPolicy
+}
+
+func (c *mqlAwsApigatewayDomainName) GetEndpointAccessMode() *plugin.TValue[string] {
+	return &c.EndpointAccessMode
+}
+
+func (c *mqlAwsApigatewayDomainName) GetEndpointTypes() *plugin.TValue[[]any] {
+	return &c.EndpointTypes
+}
+
+func (c *mqlAwsApigatewayDomainName) GetIpAddressType() *plugin.TValue[string] {
+	return &c.IpAddressType
+}
+
+func (c *mqlAwsApigatewayDomainName) GetDomainNameStatus() *plugin.TValue[string] {
+	return &c.DomainNameStatus
+}
+
+func (c *mqlAwsApigatewayDomainName) GetDomainNameStatusMessage() *plugin.TValue[string] {
+	return &c.DomainNameStatusMessage
+}
+
+func (c *mqlAwsApigatewayDomainName) GetRoutingMode() *plugin.TValue[string] {
+	return &c.RoutingMode
+}
+
+func (c *mqlAwsApigatewayDomainName) GetCertificate() *plugin.TValue[*mqlAwsAcmCertificate] {
+	return plugin.GetOrCompute[*mqlAwsAcmCertificate](&c.Certificate, func() (*mqlAwsAcmCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigateway.domainName", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsAcmCertificate), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlAwsApigatewayDomainName) GetCertificateName() *plugin.TValue[string] {
+	return &c.CertificateName
+}
+
+func (c *mqlAwsApigatewayDomainName) GetCertificateUploadDate() *plugin.TValue[*time.Time] {
+	return &c.CertificateUploadDate
+}
+
+func (c *mqlAwsApigatewayDomainName) GetRegionalCertificate() *plugin.TValue[*mqlAwsAcmCertificate] {
+	return plugin.GetOrCompute[*mqlAwsAcmCertificate](&c.RegionalCertificate, func() (*mqlAwsAcmCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigateway.domainName", c.__id, "regionalCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsAcmCertificate), nil
+			}
+		}
+
+		return c.regionalCertificate()
+	})
+}
+
+func (c *mqlAwsApigatewayDomainName) GetRegionalCertificateName() *plugin.TValue[string] {
+	return &c.RegionalCertificateName
+}
+
+func (c *mqlAwsApigatewayDomainName) GetRegionalDomainName() *plugin.TValue[string] {
+	return &c.RegionalDomainName
+}
+
+func (c *mqlAwsApigatewayDomainName) GetDistributionDomainName() *plugin.TValue[string] {
+	return &c.DistributionDomainName
+}
+
+func (c *mqlAwsApigatewayDomainName) GetMutualTlsTruststoreUri() *plugin.TValue[string] {
+	return &c.MutualTlsTruststoreUri
+}
+
+func (c *mqlAwsApigatewayDomainName) GetMutualTlsTruststoreVersion() *plugin.TValue[string] {
+	return &c.MutualTlsTruststoreVersion
+}
+
+func (c *mqlAwsApigatewayDomainName) GetMutualTlsTruststoreWarnings() *plugin.TValue[[]any] {
+	return &c.MutualTlsTruststoreWarnings
+}
+
+func (c *mqlAwsApigatewayDomainName) GetOwnershipVerificationCertificate() *plugin.TValue[*mqlAwsAcmCertificate] {
+	return plugin.GetOrCompute[*mqlAwsAcmCertificate](&c.OwnershipVerificationCertificate, func() (*mqlAwsAcmCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigateway.domainName", c.__id, "ownershipVerificationCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsAcmCertificate), nil
+			}
+		}
+
+		return c.ownershipVerificationCertificate()
+	})
+}
+
+func (c *mqlAwsApigatewayDomainName) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
 }
 
 // mqlAwsApigatewayv2 for the aws.apigatewayv2 resource
