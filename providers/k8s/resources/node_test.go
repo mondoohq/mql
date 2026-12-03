@@ -40,3 +40,43 @@ func TestNodeAddressesKeepEveryAddressOfOneType(t *testing.T) {
 	}
 	assert.Equal(t, []string{"InternalIP 10.0.0.5", "InternalIP fd00::5", "Hostname node-1"}, got)
 }
+
+func nodeTestPod(namespace, name, nodeName string) *mqlK8sPod {
+	p := &mqlK8sPod{}
+	p.obj = &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: namespace},
+		Spec:       corev1.PodSpec{NodeName: nodeName},
+	}
+	p.Name = plugin.TValue[string]{Data: name, State: plugin.StateIsSet}
+	p.Namespace = plugin.TValue[string]{Data: namespace, State: plugin.StateIsSet}
+	return p
+}
+
+func podNames(pods []any) []string {
+	out := make([]string, 0, len(pods))
+	for _, p := range pods {
+		pod := p.(*mqlK8sPod)
+		out = append(out, pod.Namespace.Data+"/"+pod.Name.Data)
+	}
+	return out
+}
+
+func TestPodsByNodeName(t *testing.T) {
+	// Synthetic: two nodes, pods across namespaces, one pending pod with no
+	// node assigned; no target showed this exact mix.
+	k8s := &mqlK8s{}
+	k8s.Pods = plugin.TValue[[]any]{State: plugin.StateIsSet, Data: []any{
+		nodeTestPod("kube-system", "kube-proxy-a", "node-a"),
+		nodeTestPod("default", "web", "node-a"),
+		nodeTestPod("default", "db", "node-b"),
+		nodeTestPod("default", "pending", ""),
+	}}
+
+	index, err := k8s.podsByNodeName()
+	require.NoError(t, err)
+
+	assert.ElementsMatch(t, []string{"kube-system/kube-proxy-a", "default/web"}, podNames(index["node-a"]))
+	assert.ElementsMatch(t, []string{"default/db"}, podNames(index["node-b"]))
+	assert.NotContains(t, index, "", "unscheduled pods must not be grouped under an empty node name")
+	assert.Len(t, index, 2)
+}

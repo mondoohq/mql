@@ -303,3 +303,52 @@ func (k *mqlK8sNode) supportsSupplementalGroupsPolicy() (bool, error) {
 	}
 	return *features.SupplementalGroupsPolicy, nil
 }
+
+// pods returns the pods bound to this node. The cluster's pod list is indexed
+// by node name once, so every node resolves its pods from the same index.
+func (k *mqlK8sNode) pods() ([]any, error) {
+	cluster, err := k8sCluster(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	index, err := cluster.podsByNodeName()
+	if err != nil {
+		return nil, err
+	}
+	pods := index[k.Name.Data]
+	if pods == nil {
+		return []any{}, nil
+	}
+	return pods, nil
+}
+
+// podsByNodeName indexes the cluster's pods by spec.nodeName. Unscheduled
+// pods (empty nodeName) are left out.
+func (k *mqlK8s) podsByNodeName() (map[string][]any, error) {
+	return cachedIndex(k, "podsByNodeName", func() (map[string][]any, error) {
+		pods := k.GetPods()
+		if pods.Error != nil {
+			return nil, pods.Error
+		}
+		return indexPodsByNodeName(pods.Data)
+	})
+}
+
+func indexPodsByNodeName(pods []any) (map[string][]any, error) {
+	index := map[string][]any{}
+	for i := range pods {
+		p, ok := pods[i].(*mqlK8sPod)
+		if !ok {
+			continue
+		}
+		nodeName := p.GetNodeName()
+		if nodeName.Error != nil {
+			return nil, nodeName.Error
+		}
+		if nodeName.Data == "" {
+			continue
+		}
+		index[nodeName.Data] = append(index[nodeName.Data], p)
+	}
+	return index, nil
+}
