@@ -3108,6 +3108,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.containerStatus.resources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sContainerStatus).GetResources()).ToDataRes(types.Dict)
 	},
+	"k8s.containerStatus.userUid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sContainerStatus).GetUserUid()).ToDataRes(types.Int)
+	},
+	"k8s.containerStatus.userGid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sContainerStatus).GetUserGid()).ToDataRes(types.Int)
+	},
+	"k8s.containerStatus.userSupplementalGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sContainerStatus).GetUserSupplementalGroups()).ToDataRes(types.Array(types.Int))
+	},
 	"k8s.initContainer.uid": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sInitContainer).GetUid()).ToDataRes(types.String)
 	},
@@ -10673,6 +10682,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.containerStatus.resources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sContainerStatus).Resources, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.containerStatus.userUid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sContainerStatus).UserUid, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"k8s.containerStatus.userGid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sContainerStatus).UserGid, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"k8s.containerStatus.userSupplementalGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sContainerStatus).UserSupplementalGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.initContainer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -24652,16 +24673,19 @@ type mqlK8sContainerStatus struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlK8sContainerStatusInternal it will be used here
-	Name         plugin.TValue[string]
-	Ready        plugin.TValue[bool]
-	Started      plugin.TValue[bool]
-	RestartCount plugin.TValue[int64]
-	Image        plugin.TValue[string]
-	ImageId      plugin.TValue[string]
-	ContainerId  plugin.TValue[string]
-	State        plugin.TValue[any]
-	LastState    plugin.TValue[any]
-	Resources    plugin.TValue[any]
+	Name                   plugin.TValue[string]
+	Ready                  plugin.TValue[bool]
+	Started                plugin.TValue[bool]
+	RestartCount           plugin.TValue[int64]
+	Image                  plugin.TValue[string]
+	ImageId                plugin.TValue[string]
+	ContainerId            plugin.TValue[string]
+	State                  plugin.TValue[any]
+	LastState              plugin.TValue[any]
+	Resources              plugin.TValue[any]
+	UserUid                plugin.TValue[int64]
+	UserGid                plugin.TValue[int64]
+	UserSupplementalGroups plugin.TValue[[]any]
 }
 
 // createK8sContainerStatus creates a new instance of this resource
@@ -24734,6 +24758,18 @@ func (c *mqlK8sContainerStatus) GetLastState() *plugin.TValue[any] {
 
 func (c *mqlK8sContainerStatus) GetResources() *plugin.TValue[any] {
 	return &c.Resources
+}
+
+func (c *mqlK8sContainerStatus) GetUserUid() *plugin.TValue[int64] {
+	return &c.UserUid
+}
+
+func (c *mqlK8sContainerStatus) GetUserGid() *plugin.TValue[int64] {
+	return &c.UserGid
+}
+
+func (c *mqlK8sContainerStatus) GetUserSupplementalGroups() *plugin.TValue[[]any] {
+	return &c.UserSupplementalGroups
 }
 
 // mqlK8sInitContainer for the k8s.initContainer resource

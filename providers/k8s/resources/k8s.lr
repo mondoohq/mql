@@ -2513,6 +2513,22 @@ private k8s.containerStatus @defaults("name ready restartCount") {
   // as `cpu` or `memory`) to quantity, plus `claims`, a list of
   // resource claim references by name.
   resources dict
+  // Primary user ID of the container's first process, as reported by the container runtime
+  //
+  // Read from the status, so it is the identity the process actually started
+  // with, including a USER set in the image when the pod's securityContext sets
+  // none. 0 means the process runs as root. Null until the container has
+  // started, and when the node does not report it: reporting needs the
+  // SupplementalGroupsPolicy feature (on by default since Kubernetes 1.33) and
+  // a container runtime that supports it.
+  userUid int
+  // Primary group ID of the container's first process, as reported by the container runtime (null when not reported)
+  userGid int
+  // Supplemental group IDs of the container's first process, as reported by the container runtime
+  //
+  // Includes groups from the image's /etc/group unless the pod sets
+  // supplementalGroupsPolicy Strict. Null when not reported.
+  userSupplementalGroups []int
 }
 
 // Kubernetes init container

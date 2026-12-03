@@ -323,6 +323,9 @@ k8s.containerStatus.resources 13.0.16
 k8s.containerStatus.restartCount 11.1.110
 k8s.containerStatus.started 13.0.16
 k8s.containerStatus.state 13.0.16
+k8s.containerStatus.userGid 14.4.2
+k8s.containerStatus.userSupplementalGroups 14.4.2
+k8s.containerStatus.userUid 14.4.2
 k8s.context 13.6.1
 k8s.context.content 13.6.1
 k8s.context.path 13.6.1
