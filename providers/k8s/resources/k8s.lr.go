@@ -5023,6 +5023,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.admission.validatingwebhookconfiguration.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sAdmissionValidatingwebhookconfiguration).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
+	"k8s.app.namespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sApp).GetNamespace()).ToDataRes(types.String)
+	},
 	"k8s.app.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sApp).GetName()).ToDataRes(types.String)
 	},
@@ -12803,6 +12806,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.app.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sApp).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.app.namespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sApp).Namespace, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"k8s.app.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -29795,6 +29802,7 @@ type mqlK8sApp struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlK8sAppInternal it will be used here
+	Namespace  plugin.TValue[string]
 	Name       plugin.TValue[string]
 	Version    plugin.TValue[string]
 	Instance   plugin.TValue[string]
@@ -29833,6 +29841,10 @@ func (c *mqlK8sApp) MqlName() string {
 
 func (c *mqlK8sApp) MqlID() string {
 	return c.__id
+}
+
+func (c *mqlK8sApp) GetNamespace() *plugin.TValue[string] {
+	return &c.Namespace
 }
 
 func (c *mqlK8sApp) GetName() *plugin.TValue[string] {
