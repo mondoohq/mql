@@ -4781,6 +4781,12 @@ private k8s.persistentvolumeclaim @defaults("namespace name phase capacity['stor
   // reason, and message keys. Common type values are Resizing and
   // FileSystemResizePending, which surface an in-progress volume expansion.
   conditions() []dict
+  // Pods that mount this claim
+  //
+  // Pods in the claim's namespace with a volume that names the claim. A claim
+  // created for a pod's generic ephemeral volume, named after the pod and the
+  // volume, lists that pod.
+  pods() []k8s.pod
 }
 
 // Kubernetes EndpointSlice

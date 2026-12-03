@@ -190,3 +190,45 @@ func (k *mqlK8sPersistentvolumeclaim) ownerReferences() ([]any, error) {
 func (k *mqlK8sPersistentvolumeclaim) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
 }
+
+// pods returns the pods that mount the claim, read from an index over the
+// already-fetched pod list built once per scan.
+func (k *mqlK8sPersistentvolumeclaim) pods() ([]any, error) {
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "pods by claim", func() (map[string][]any, error) {
+		pods := root.GetPods()
+		if pods.Error != nil {
+			return nil, pods.Error
+		}
+		return groupBy(pods.Data, func(p *mqlK8sPod) []string {
+			pod, err := p.getPod()
+			if err != nil {
+				return nil
+			}
+			return podClaimKeys(pod)
+		}), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return indexLookup(idx, k.Namespace.Data+"/"+k.Name.Data), nil
+}
+
+// podClaimKeys returns the namespace/name of every PersistentVolumeClaim a
+// pod's volumes use. A generic ephemeral volume uses the claim Kubernetes
+// creates for it, named <pod>-<volume>.
+func podClaimKeys(pod *corev1.Pod) []string {
+	out := []string{}
+	for _, v := range pod.Spec.Volumes {
+		switch {
+		case v.PersistentVolumeClaim != nil && v.PersistentVolumeClaim.ClaimName != "":
+			out = append(out, pod.Namespace+"/"+v.PersistentVolumeClaim.ClaimName)
+		case v.Ephemeral != nil && pod.Name != "":
+			out = append(out, pod.Namespace+"/"+pod.Name+"-"+v.Name)
+		}
+	}
+	return out
+}
