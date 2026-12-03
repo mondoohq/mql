@@ -1686,20 +1686,24 @@ func adminNetworkPolicyRuleHasCatchAllPeers(rule map[string]any, peerField strin
 }
 
 // adminNetworkPolicyPeerSelectsAll reports whether a peer has an empty
-// namespaces, pods or nodes selector, which selects every one of them.
+// namespaces or nodes selector, or a pods peer whose namespaceSelector and
+// podSelector are both empty, which selects every one of them.
 func adminNetworkPolicyPeerSelectsAll(peer any) bool {
 	peerMap, ok := peer.(map[string]any)
 	if !ok {
 		return false
 	}
-	for _, field := range []string{"namespaces", "pods", "nodes"} {
+	for _, field := range []string{"namespaces", "nodes"} {
 		selector := nestedMap(peerMap, field)
 		if selector == nil {
 			continue
 		}
-		if len(selector) == 0 || selectorIsEmpty(selector) {
+		if selectorIsEmpty(selector) {
 			return true
 		}
+	}
+	if pods := nestedMap(peerMap, "pods"); pods != nil {
+		return selectorIsEmpty(nestedMap(pods, "namespaceSelector")) && selectorIsEmpty(nestedMap(pods, "podSelector"))
 	}
 	return false
 }
@@ -2468,14 +2472,19 @@ func splitCalicoSelector(expr, sep string) []string {
 	return parts
 }
 
+// adminNetworkPolicySubjectMatchesPod reports whether an AdminNetworkPolicy or
+// BaselineAdminNetworkPolicy subject selects a pod. The subject sets exactly
+// one of namespaces (a namespace label selector) or pods, which holds a
+// namespaceSelector and a podSelector that must both match.
 func adminNetworkPolicySubjectMatchesPod(subject map[string]any, podLabels, namespaceLabels map[string]string) bool {
 	if namespaceSelector := nestedMap(subject, "namespaces"); namespaceSelector != nil {
 		if !selectorMatchesPodLabels(namespaceSelector, namespaceLabels) {
 			return false
 		}
 	}
-	if podSelector := nestedMap(subject, "pods"); podSelector != nil {
-		return selectorMatchesPodLabels(podSelector, podLabels)
+	if pods := nestedMap(subject, "pods"); pods != nil {
+		return selectorMatchesPodLabels(nestedMap(pods, "namespaceSelector"), namespaceLabels) &&
+			selectorMatchesPodLabels(nestedMap(pods, "podSelector"), podLabels)
 	}
 	return true
 }

@@ -763,6 +763,8 @@ func TestPrimaryInterfaceCoverageArgsForPodReportsUncoveredPod(t *testing.T) {
 }
 
 func TestPrimaryInterfaceCoverageArgsForPodAppliesAdminNetworkPolicySubject(t *testing.T) {
+	// Synthetic: subject in the policy.networking.k8s.io/v1alpha1 shape, where
+	// pods holds a namespaceSelector and a podSelector; no cluster was read.
 	pod := &corev1.Pod{
 		Name:      "api-0",
 		Namespace: "prod",
@@ -770,8 +772,10 @@ func TestPrimaryInterfaceCoverageArgsForPodAppliesAdminNetworkPolicySubject(t *t
 	}
 	policy := newUnstructured("policy.networking.k8s.io/v1alpha1", "AdminNetworkPolicy", "", "cluster-guardrails", map[string]any{
 		"subject": map[string]any{
-			"namespaces": map[string]any{"matchLabels": map[string]any{"team": "core"}},
-			"pods":       map[string]any{"matchLabels": map[string]any{"app": "api"}},
+			"pods": map[string]any{
+				"namespaceSelector": map[string]any{"matchLabels": map[string]any{"team": "core"}},
+				"podSelector":       map[string]any{"matchLabels": map[string]any{"app": "api"}},
+			},
 		},
 		"ingress": []any{map[string]any{"action": "Deny"}},
 	})
@@ -790,6 +794,8 @@ func TestPrimaryInterfaceCoverageArgsForPodAppliesAdminNetworkPolicySubject(t *t
 }
 
 func TestPrimaryInterfaceCoverageArgsForPodRejectsMismatchedAdminNetworkPolicySubject(t *testing.T) {
+	// Synthetic: subject in the policy.networking.k8s.io/v1alpha1 shape, where
+	// pods holds a namespaceSelector and a podSelector; no cluster was read.
 	pod := &corev1.Pod{
 		Name:      "api-0",
 		Namespace: "prod",
@@ -797,8 +803,10 @@ func TestPrimaryInterfaceCoverageArgsForPodRejectsMismatchedAdminNetworkPolicySu
 	}
 	policy := newUnstructured("policy.networking.k8s.io/v1alpha1", "AdminNetworkPolicy", "", "cluster-guardrails", map[string]any{
 		"subject": map[string]any{
-			"namespaces": map[string]any{"matchLabels": map[string]any{"team": "platform"}},
-			"pods":       map[string]any{"matchLabels": map[string]any{"app": "api"}},
+			"pods": map[string]any{
+				"namespaceSelector": map[string]any{"matchLabels": map[string]any{"team": "platform"}},
+				"podSelector":       map[string]any{"matchLabels": map[string]any{"app": "api"}},
+			},
 		},
 		"ingress": []any{map[string]any{"action": "Deny"}},
 	})
@@ -814,6 +822,8 @@ func TestPrimaryInterfaceCoverageArgsForPodRejectsMismatchedAdminNetworkPolicySu
 }
 
 func TestPrimaryInterfaceCoverageArgsForPodAppliesBaselineAdminNetworkPolicySubject(t *testing.T) {
+	// Synthetic: subject in the policy.networking.k8s.io/v1alpha1 shape, where
+	// pods holds a namespaceSelector and a podSelector; no cluster was read.
 	pod := &corev1.Pod{
 		Name:      "api-0",
 		Namespace: "prod",
@@ -821,7 +831,10 @@ func TestPrimaryInterfaceCoverageArgsForPodAppliesBaselineAdminNetworkPolicySubj
 	}
 	policy := newUnstructured("policy.networking.k8s.io/v1alpha1", "BaselineAdminNetworkPolicy", "", "default", map[string]any{
 		"subject": map[string]any{
-			"pods": map[string]any{"matchLabels": map[string]any{"app": "api"}},
+			"pods": map[string]any{
+				"namespaceSelector": map[string]any{},
+				"podSelector":       map[string]any{"matchLabels": map[string]any{"app": "api"}},
+			},
 		},
 		"egress": []any{map[string]any{"action": "Deny"}},
 	})
@@ -1448,7 +1461,10 @@ func TestAdminNetworkPolicyCoverageArgsAllowBeforeDenyIsNotDefaultDeny(t *testin
 
 func TestBaselineAdminNetworkPolicyCoverageArgsMissingEgress(t *testing.T) {
 	policy := newUnstructured("policy.networking.k8s.io/v1alpha1", "BaselineAdminNetworkPolicy", "", "default", map[string]any{
-		"subject": map[string]any{"pods": map[string]any{"matchLabels": map[string]any{"app": "api"}}},
+		"subject": map[string]any{"pods": map[string]any{
+			"namespaceSelector": map[string]any{},
+			"podSelector":       map[string]any{"matchLabels": map[string]any{"app": "api"}},
+		}},
 		"ingress": []any{map[string]any{"action": "Deny"}},
 	})
 
@@ -2154,6 +2170,15 @@ func TestAdminNetworkPolicyHasCatchAllDenyAction(t *testing.T) {
 		{"deny with host bits set is read strictly", []any{rule("Deny", networksPeer("1.2.3.4/0"))}, false},
 		{"deny v4-mapped v6 is not all of v4", []any{rule("Deny", networksPeer("::ffff:0.0.0.0/96"))}, false},
 		{"deny empty namespaces selector", []any{rule("Deny", map[string]any{"namespaces": map[string]any{}})}, true},
+		{"deny pods in every namespace", []any{rule("Deny", map[string]any{"pods": map[string]any{
+			"namespaceSelector": map[string]any{}, "podSelector": map[string]any{},
+		}})}, true},
+		{"deny labelled pods in every namespace", []any{rule("Deny", map[string]any{"pods": map[string]any{
+			"namespaceSelector": map[string]any{}, "podSelector": map[string]any{"matchLabels": map[string]any{"app": "db"}},
+		}})}, false},
+		{"deny every pod of labelled namespaces", []any{rule("Deny", map[string]any{"pods": map[string]any{
+			"namespaceSelector": map[string]any{"matchLabels": map[string]any{"team": "core"}}, "podSelector": map[string]any{},
+		}})}, false},
 		{"allow halves before a catch-all deny", []any{
 			rule("Allow", networksPeer("0.0.0.0/1", "128.0.0.0/1")),
 			rule("Deny"),
