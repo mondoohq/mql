@@ -526,6 +526,37 @@ func TestParseEffectiveSshdConfigRepeatedKeys(t *testing.T) {
 	assert.Equal(t, "aes256-gcm@openssh.com", params["ciphers"])
 }
 
+// Measured: debian:bookworm (OpenSSH_9.2), 2026-12-03, `sshd -T` with
+// "AllowUsers alice bob", "AllowUsers carol", "DenyUsers mallory",
+// "DenyUsers eve trudy", "Port 22", "Port 2222", "AuthorizedKeysFile
+// .ssh/authorized_keys .ssh/ak2" and "PermitOpen host1:22 host2:80" set
+// (only the lines this test reads, in the order sshd printed them).
+const bookwormMultiValueSshdT = `port 22
+port 2222
+authorizedkeysfile .ssh/authorized_keys .ssh/ak2
+allowusers alice
+allowusers bob
+allowusers carol
+denyusers mallory
+denyusers eve
+denyusers trudy
+subsystem foo /bin/foo
+subsystem sftp /usr/lib/openssh/sftp-server
+permitopen host1:22 host2:80
+`
+
+func TestParseEffectiveSshdConfigMultiValueKeywords(t *testing.T) {
+	// Measured: debian:bookworm, see bookwormMultiValueSshdT.
+	params := parseEffectiveSshdConfig(bookwormMultiValueSshdT)
+	assert.Equal(t, "alice,bob,carol", params["allowusers"])
+	assert.Equal(t, "mallory,eve,trudy", params["denyusers"])
+	assert.Equal(t, "22,2222", params["port"])
+	assert.Equal(t, "foo /bin/foo,sftp /usr/lib/openssh/sftp-server", params["subsystem"])
+	// sshd prints these on one line with all their values.
+	assert.Equal(t, ".ssh/authorized_keys .ssh/ak2", params["authorizedkeysfile"])
+	assert.Equal(t, "host1:22 host2:80", params["permitopen"])
+}
+
 func TestSshdConfigEffectiveHostAndPubkeyAlgorithms(t *testing.T) {
 	// Measured: debian:bookworm, see bookwormRestrictedSshdT.
 	runtime := sshdEffectiveConfigMockRuntime(t, map[string]*mock.Command{

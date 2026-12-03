@@ -461,13 +461,24 @@ func (s *mqlSshdConfig) kexs(params map[string]any) ([]any, error) {
 	return parseConfigEntrySlice(rawkexs)
 }
 
-// sshdRepeatedKeywords are the sshd -T keywords printed once per value.
-// Any other keyword printed twice keeps its last value.
+// sshdRepeatedKeywords are the sshd -T keywords printed once per value
+// (servconf.c dump_config: dump_cfg_strarray, plus the port, listenaddress
+// and subsystem loops). Keywords printed on one line with all their values,
+// such as authorizedkeysfile, permitopen, permitlisten, channeltimeout and
+// authenticationmethods, are not listed: any other keyword printed twice
+// keeps its last value.
 var sshdRepeatedKeywords = map[string]bool{
-	"hostkey":         true,
+	"acceptenv":       true,
+	"allowgroups":     true,
+	"allowusers":      true,
+	"denygroups":      true,
+	"denyusers":       true,
 	"hostcertificate": true,
+	"hostkey":         true,
 	"listenaddress":   true,
 	"port":            true,
+	"setenv":          true,
+	"subsystem":       true,
 }
 
 func parseEffectiveSshdConfig(input string) map[string]string {
