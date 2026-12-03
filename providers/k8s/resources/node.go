@@ -178,7 +178,9 @@ func (k *mqlK8sNode) addresses() ([]any, error) {
 	res := make([]any, 0, len(k.obj.Status.Addresses))
 	for _, a := range k.obj.Status.Addresses {
 		r, err := CreateResource(k.MqlRuntime, "k8s.nodeAddress", map[string]*llx.RawData{
-			"__id":    llx.StringData(fmt.Sprintf("%s/address/%s", uid, a.Type)),
+			// A node can report several addresses of one type (a dual-stack node
+			// has an IPv4 and an IPv6 InternalIP), so the address is part of the id.
+			"__id":    llx.StringData(fmt.Sprintf("%s/address/%s/%s", uid, a.Type, a.Address)),
 			"type":    llx.StringData(string(a.Type)),
 			"address": llx.StringData(a.Address),
 		})
