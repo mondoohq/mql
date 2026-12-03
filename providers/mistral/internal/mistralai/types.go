@@ -598,6 +598,37 @@ type workflowSchedulePage struct {
 	NextPageToken *string            `json:"next_page_token"`
 }
 
+// itemsPage is the envelope of endpoints that return their results under
+// "items".
+type itemsPage[T any] struct {
+	Items []T `json:"items"`
+}
+
+// ServiceAccount is a non-human principal of the organization. The payload
+// also carries the billing customer id, which is left undecoded.
+type ServiceAccount struct {
+	ID             string     `json:"id"`
+	Name           string     `json:"name"`
+	Description    *string    `json:"description"`
+	OrganizationID string     `json:"organization_id"`
+	WorkspaceID    string     `json:"workspace_id"`
+	CreatedAt      *time.Time `json:"created_at"`
+	UpdatedAt      *time.Time `json:"updated_at"`
+}
+
+// ServiceAccountRole is one workspace-role binding of a service account.
+type ServiceAccountRole struct {
+	RoleID string `json:"role_id"`
+}
+
+// WorkspaceRole is a role that can be held in a workspace.
+type WorkspaceRole struct {
+	UUID         string `json:"uuid"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	IsCustomRole bool   `json:"is_custom_role"`
+}
+
 type APIError struct {
 	Message string `json:"message"`
 	// Detail carries validation-style error payloads (HTTP 422), which Mistral

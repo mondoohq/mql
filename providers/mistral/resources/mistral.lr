@@ -12,8 +12,9 @@ option root = "mistral"
 // Mistral AI workspace covering the available models, fine-tuning jobs,
 // uploaded files, batch inference jobs, document libraries, the remote
 // servers the models may call, agents, skills, workflows with their
-// deployments and schedules, and the webhooks and triggers that start work
-// on incoming events, all reachable through a single
+// deployments and schedules, the webhooks and triggers that start work on
+// incoming events, and the organization's service accounts, all reachable
+// through a single
 // API key. Backs AI security posture assessment and AI Bill of
 // Materials generation. API keys are scoped to one workspace, so add
 // each workspace as a separate asset to scan an entire organization.
@@ -46,6 +47,11 @@ mistral @defaults("ownedBy") @maturity("preview") @root {
   workflowDeployments() []mistral.workflow.deployment
   // Schedules that start workflows on a timetable
   workflowSchedules() []mistral.workflow.schedule
+  // Service accounts of the organization
+  //
+  // Listing them requires the organization admin role; for any other key
+  // this field fails with a permission error.
+  serviceAccounts() []mistral.serviceAccount
 }
 
 // Mistral AI model
@@ -878,4 +884,48 @@ mistral.workflow.schedule @defaults("id cronExpressions paused") @maturity("prev
   remainingExecutions int
   // Identifier of the user who created the schedule
   creatorId string
+}
+
+// Mistral AI service account
+//
+// Non-human principal of the organization, with its workspace, description,
+// creation and update times, and the workspace roles it holds. Deleted
+// service accounts are not listed. For example,
+// `mistral.serviceAccounts.where(roles.any(isCustomRole))` finds service
+// accounts that hold a custom role.
+mistral.serviceAccount @defaults("name workspaceId") @maturity("preview") {
+  // Service account identifier
+  id string
+  // Display name
+  name string
+  // Description
+  description string
+  // Identifier of the workspace the service account belongs to
+  workspaceId string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Workspace roles the service account holds
+  //
+  // Reading them requires the workspace admin role in the service account's
+  // workspace.
+  roles() []mistral.role
+}
+
+// Mistral AI workspace role
+//
+// Role a principal can hold in a workspace: its name, description, and
+// whether the organization defined it as a custom role. Name, description,
+// and isCustomRole are null for a held role that the workspace no longer
+// offers for assignment.
+mistral.role @defaults("name isCustomRole") @maturity("preview") {
+  // Role identifier
+  id string
+  // Role name
+  name string
+  // Role description
+  description string
+  // Whether the organization defined this role rather than Mistral
+  isCustomRole bool
 }
