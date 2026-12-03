@@ -6,9 +6,7 @@ package resources
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"net/http"
 	"strconv"
 	"time"
 
@@ -363,16 +361,7 @@ func costPages(ctx context.Context, client *openai.Client, start int64) reportPa
 // report, the external key list) into a classified error. Anything else is
 // returned with context and no kind.
 func classifyReportError(err error, report string) error {
-	wrapped := fmt.Errorf("failed to read the %s: %w", report, err)
-	if apiErr, ok := errors.AsType[*openai.Error](err); ok {
-		switch apiErr.StatusCode {
-		case http.StatusUnauthorized:
-			return llx.Unauthenticated(wrapped)
-		case http.StatusForbidden:
-			return llx.Forbidden(wrapped)
-		}
-	}
-	return wrapped
+	return classifyError(fmt.Errorf("failed to read the %s: %w", report, err))
 }
 
 // openai.usageEntry

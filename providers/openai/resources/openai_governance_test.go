@@ -5,11 +5,15 @@ package resources
 
 import (
 	"encoding/json"
+	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/openai/openai-go/v3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func decodeServiceTierSettings(t *testing.T, payload string) openai.ProjectServiceTierSettings {
@@ -78,4 +82,35 @@ func TestModelsWithIds(t *testing.T) {
 	none := modelsWithIds(all, []string{"retired-model"})
 	assert.NotNil(t, none, "a policy naming only unlisted models is an empty list, not null")
 	assert.Empty(t, none)
+}
+
+// Synthetic: a server that refuses or has no spend limit; no live organization
+// was checked.
+func TestSpendLimitRefusalAndAbsence(t *testing.T) {
+	t.Run("an unset spend limit (404) is null with or without structured errors", func(t *testing.T) {
+		for _, on := range []bool{false, true} {
+			setStructuredErrors(t, on)
+			r := &mqlOpenai{MqlRuntime: newRefusingRuntime(t, http.StatusNotFound)}
+			amount, err := r.spendLimitAmount()
+			require.NoError(t, err)
+			assert.Equal(t, int64(0), amount)
+			assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, r.SpendLimitAmount.State)
+		}
+	})
+
+	t.Run("without structured errors a 403 reads as null", func(t *testing.T) {
+		setStructuredErrors(t, false)
+		r := &mqlOpenai{MqlRuntime: newRefusingRuntime(t, http.StatusForbidden)}
+		_, err := r.spendLimitAmount()
+		require.NoError(t, err)
+		assert.Equal(t, plugin.StateIsSet|plugin.StateIsNull, r.SpendLimitAmount.State)
+	})
+
+	t.Run("with structured errors a 403 is Forbidden", func(t *testing.T) {
+		setStructuredErrors(t, true)
+		r := &mqlOpenai{MqlRuntime: newRefusingRuntime(t, http.StatusForbidden)}
+		_, err := r.spendLimitAmount()
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+	})
 }

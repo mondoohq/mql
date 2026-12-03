@@ -6,6 +6,8 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/openai/openai-go/v3"
@@ -97,6 +99,40 @@ func isAccessDenied(err error) bool {
 		return apiErr.StatusCode == 401 || apiErr.StatusCode == 403
 	}
 	return false
+}
+
+// classifyError gives a refused API call its ADR 046 kind: a 401 (the key is
+// invalid or revoked) is Unauthenticated, a 403 (the key lacks the scope or
+// role) is Forbidden, and a 429 (rate limited) is TooManyRequests, carrying
+// the Retry-After delay when the response gives one in seconds. Anything else
+// is returned unchanged, without a kind.
+func classifyError(err error) error {
+	if apiErr, ok := errors.AsType[*openai.Error](err); ok {
+		switch apiErr.StatusCode {
+		case http.StatusUnauthorized:
+			return llx.Unauthenticated(err)
+		case http.StatusForbidden:
+			return llx.Forbidden(err)
+		case http.StatusTooManyRequests:
+			if d, ok := retryAfter(apiErr.Response); ok {
+				return llx.TooManyRequests(err, llx.WithRetryAfter(d))
+			}
+			return llx.TooManyRequests(err)
+		}
+	}
+	return err
+}
+
+// retryAfter reads a Retry-After header given in seconds.
+func retryAfter(resp *http.Response) (time.Duration, bool) {
+	if resp == nil {
+		return 0, false
+	}
+	secs, err := strconv.Atoi(resp.Header.Get("Retry-After"))
+	if err != nil || secs < 0 {
+		return 0, false
+	}
+	return time.Duration(secs) * time.Second, true
 }
 
 func (r *mqlOpenai) id() (string, error) {

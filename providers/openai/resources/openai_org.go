@@ -49,10 +49,10 @@ func (r *mqlOpenai) users() ([]any, error) {
 		res = append(res, mqlUser)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list organization users: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list organization users: %w", err))
 	}
 	return res, nil
 }
@@ -92,10 +92,10 @@ func (r *mqlOpenai) invites() ([]any, error) {
 		res = append(res, mqlInvite)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list invites: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list invites: %w", err))
 	}
 	return res, nil
 }
@@ -371,10 +371,10 @@ func (r *mqlOpenai) auditLogs() ([]any, error) {
 		res = append(res, mqlLog)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list audit logs: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list audit logs: %w", err))
 	}
 	return res, nil
 }

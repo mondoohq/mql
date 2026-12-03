@@ -49,10 +49,10 @@ func (r *mqlOpenai) files() ([]any, error) {
 		res = append(res, mqlFile)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list files: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list files: %w", err))
 	}
 	return res, nil
 }

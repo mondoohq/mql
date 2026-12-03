@@ -156,10 +156,10 @@ func (r *mqlOpenai) batches() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list batches: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list batches: %w", err))
 	}
 	return res, nil
 }
