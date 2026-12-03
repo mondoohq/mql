@@ -279,6 +279,7 @@ tls.negotiatedVersion 13.0.1
 tls.nonSniCertificates 9.0.0
 tls.params 9.0.0
 tls.socket 9.0.0
+tls.supportedGroups 14.0.12
 tls.versions 9.0.0
 url 9.0.5
 url.host 9.0.5

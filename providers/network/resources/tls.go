@@ -263,6 +263,7 @@ func (s *mqlTls) params(socket *mqlSocket, domainName string) (map[string]any, e
 		"versions":   findings.Versions,
 		"ciphers":    findings.Ciphers,
 		"extensions": findings.Extensions,
+		"groups":     findings.Groups,
 	}
 	for field, data := range maps {
 		v := make(map[string]any, len(data))
@@ -468,6 +469,34 @@ func nonSniPeerCertificates(dialer *net.Dialer, proto, addr string) ([]*x509.Cer
 		return nil, err
 	}
 	return conn.ConnectionState().PeerCertificates, nil
+}
+
+func (s *mqlTls) supportedGroups(params any) ([]any, error) {
+	paramsM, ok := params.(map[string]any)
+	// only happens in case of unexpected errors or null
+	if !ok {
+		s.SupportedGroups.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return acceptedGroups(paramsM), nil
+}
+
+// acceptedGroups lists, sorted by name, the key exchange groups the params
+// record as accepted.
+func acceptedGroups(params map[string]any) []any {
+	data, _ := params["groups"].(map[string]any)
+	names := make([]string, 0, len(data))
+	for name, accepted := range data {
+		if b, ok := accepted.(bool); ok && b {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	res := make([]any, len(names))
+	for i := range names {
+		res[i] = names[i]
+	}
+	return res
 }
 
 // we should only detect once if the socket is running on TLS or not, if we have already detected it and, it

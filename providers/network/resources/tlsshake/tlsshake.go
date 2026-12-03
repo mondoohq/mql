@@ -47,6 +47,9 @@ type ScanConfig struct {
 	excludedIDs map[string]struct{}
 	// negotiatedID is the 2-byte ID of the suite the last ServerHello chose.
 	negotiatedID string
+	// groupProbe is the 2-byte ID of the only key exchange group a group probe
+	// offers. Empty for version and cipher probes.
+	groupProbe string
 }
 
 const DefaultTimeout = 2 * time.Second
@@ -96,6 +99,9 @@ type Findings struct {
 	NonSNIcertificates []*x509.Certificate
 	Revocations        map[string]*Revocation
 	NegotiatedGroup    string
+	// Groups maps a TLS 1.3 key exchange group name to whether the server
+	// accepts it.
+	Groups map[string]bool
 }
 
 type Revocation struct {
@@ -116,6 +122,7 @@ func New(proto string, domainName string, host string, port int) *Tester {
 			Ciphers:     map[string]bool{},
 			Extensions:  map[string]bool{},
 			Revocations: map[string]*Revocation{},
+			Groups:      map[string]bool{},
 		},
 		proto:      proto,
 		target:     target,
@@ -212,6 +219,13 @@ func (s *Tester) Test(conf ScanConfig) error {
 
 	workers.Wait()
 
+	s.sync.Lock()
+	tls13 := s.Findings.Versions["tls1.3"]
+	s.sync.Unlock()
+	if tls13 {
+		s.probeGroups()
+	}
+
 	resErr := errs.Deduplicate()
 
 	// After deduplicating all the errors, there is one special case:
@@ -273,6 +287,62 @@ func (s *Tester) probeCiphers(conf *ScanConfig) error {
 			conf.excludedIDs[conf.negotiatedID] = struct{}{}
 		}
 	}
+}
+
+// probeGroups offers each known key exchange group on its own in a TLS 1.3
+// ClientHello with an empty key_share, which RFC 8446 4.2.8 allows a client to
+// send to ask the server to choose a group. A server that accepts the group
+// answers with a HelloRetryRequest naming it; one that does not answers with an
+// alert or closes the connection. A probe that fails, such as on a timeout,
+// leaves the group unrecorded, since its support is unknown, and never fails
+// the scan.
+func (s *Tester) probeGroups() {
+	var workers sync.WaitGroup
+	// bounds the open connections, so an endpoint that drops probes costs a
+	// few probe timeouts instead of one per group
+	limit := make(chan struct{}, groupProbeConcurrency)
+	for id := range NAMED_GROUPS {
+		workers.Go(func() {
+			limit <- struct{}{}
+			defer func() { <-limit }()
+			s.probeGroup(id)
+		})
+	}
+	workers.Wait()
+}
+
+const groupProbeConcurrency = 4
+
+func (s *Tester) probeGroup(id string) {
+	conf := &ScanConfig{
+		version:       "tls1.3",
+		ciphersFilter: func(string) bool { return true },
+		groupProbe:    id,
+	}
+	if _, err := s.testTLS(s.proto, s.target, conf); err != nil {
+		s.addError("failed to probe key exchange group " + NAMED_GROUPS[id] + ": " + err.Error())
+		return
+	}
+	s.sync.Lock()
+	if _, ok := s.Findings.Groups[NAMED_GROUPS[id]]; !ok {
+		// no HelloRetryRequest naming the group
+		s.Findings.Groups[NAMED_GROUPS[id]] = false
+	}
+	s.sync.Unlock()
+}
+
+// recordGroup marks a key exchange group, by its 2-byte ID, as accepted.
+func (s *Tester) recordGroup(id []byte) {
+	name, ok := NAMED_GROUPS[string(id)]
+	if !ok {
+		name = "0x" + hex.EncodeToString(id)
+	}
+	s.sync.Lock()
+	if s.Findings.Groups == nil {
+		s.Findings.Groups = map[string]bool{}
+	}
+	s.Findings.Groups[name] = true
+	s.sync.Unlock()
 }
 
 // Attempts to connect to an endpoint with a given version and records
@@ -338,6 +408,13 @@ func (s *Tester) parseAlert(data []byte, conf *ScanConfig) error {
 		description = "cannot find description"
 	}
 
+	if conf.groupProbe != "" {
+		// A group probe offers every TLS 1.3 cipher suite, so an alert rejects
+		// the group, not the suites; probeGroups records the group as not
+		// accepted.
+		return nil
+	}
+
 	switch description {
 	case "PROTOCOL_VERSION":
 		// here we know the TLS version is not supported
@@ -399,14 +476,14 @@ func hexdump(data []byte) string {
 	return res.String()
 }
 
-func (s *Tester) parseServerHello(data []byte, version string, conf *ScanConfig) error {
+func (s *Tester) parseServerHello(data []byte, version string, conf *ScanConfig) (bool, error) {
 	idx := 0
 
 	// version(2) + random(32) + session-ID-length(1) are mandatory fixed fields.
 	// The whole body length is attacker-controlled, so bounds-check before every
 	// read; an unchecked index here panics and takes down the entire scan.
 	if len(data) < idx+35 {
-		return errors.New("malformed ServerHello (too short for random + session-ID length)")
+		return false, errors.New("malformed ServerHello (too short for random + session-ID length)")
 	}
 	idx += 2
 	random := data[idx : idx+32]
@@ -421,7 +498,7 @@ func (s *Tester) parseServerHello(data []byte, version string, conf *ScanConfig)
 
 	// cipher(2) + compression(1) follow the (variable-length) session ID.
 	if idx+3 > len(data) {
-		return errors.New("malformed ServerHello (truncated before cipher suite)")
+		return false, errors.New("malformed ServerHello (truncated before cipher suite)")
 	}
 	cipherID := string(data[idx : idx+2])
 	cipher, cipherOK := negotiatedCipherName(conf.version, cipherID)
@@ -481,22 +558,30 @@ func (s *Tester) parseServerHello(data []byte, version string, conf *ScanConfig)
 	}
 
 	if isHelloRetryRequest {
-		if len(serverKeyShareGroup) > 0 {
-			serverKeyShareGroupHex := hexdump(serverKeyShareGroup)
-			return errors.New("unexpected HelloRetryRequest. (key_share_selected_group = " + serverKeyShareGroupHex + ")")
+		// The server accepts the offer but wants a key share for the group it
+		// names (RFC 8446 4.1.4). The probe ends here: the cipher suite, the
+		// version and the named group are all accepted, but no group was
+		// negotiated.
+		if len(serverKeyShareGroup) == 0 {
+			return true, errors.New("HelloRetryRequest without a key_share group")
 		}
-		// The server wants us to retry. However, we hardcode a bunch of inputs
-		// so we can't really retry.
-		return errors.New("unexpected HelloRetryRequest")
-	}
-
-	// Store the negotiated key exchange group if we recognized it
-	if len(serverKeyShareGroup) > 0 {
+		s.recordGroup(serverKeyShareGroup)
+		if conf.groupProbe != "" {
+			return true, nil
+		}
+	} else if len(serverKeyShareGroup) > 0 {
+		s.recordGroup(serverKeyShareGroup)
+		// Store the negotiated key exchange group if we recognized it
 		if groupName, ok := NAMED_GROUPS[string(serverKeyShareGroup)]; ok {
 			s.sync.Lock()
 			s.Findings.NegotiatedGroup = groupName
 			s.sync.Unlock()
 		}
+	}
+	if conf.groupProbe != "" {
+		// A group probe sends no key share, so a ServerHello is a protocol
+		// error; record nothing about versions or cipher suites from it.
+		return false, nil
 	}
 
 	// we have to wait for any changes to the detected version (in the extensions)
@@ -510,7 +595,7 @@ func (s *Tester) parseServerHello(data []byte, version string, conf *ScanConfig)
 	s.Findings.Versions[version] = true
 	s.sync.Unlock()
 
-	return nil
+	return isHelloRetryRequest, nil
 }
 
 func (s *Tester) parseCertificate(data []byte, conf *ScanConfig) error {
@@ -609,8 +694,10 @@ func (s *Tester) parseHandshake(data []byte, version string, conf *ScanConfig) (
 		if bodyEnd > len(data) {
 			return true, 0, errors.New("malformed TLS/SSL handshake (ServerHello body exceeds record)")
 		}
-		err := s.parseServerHello(data[4:bodyEnd], version, conf)
-		return false, handshakeLen, err
+		// A HelloRetryRequest ends the exchange: the server waits for a second
+		// ClientHello that the probe never sends.
+		retry, err := s.parseServerHello(data[4:bodyEnd], version, conf)
+		return retry, handshakeLen, err
 	case HANDSHAKE_TYPE_Certificate:
 		if bodyEnd > len(data) {
 			return true, 0, errors.New("malformed TLS/SSL handshake (Certificate body exceeds record)")
@@ -646,6 +733,10 @@ func (s *Tester) parseHello(conn net.Conn, conf *ScanConfig) (bool, error) {
 			if err == io.EOF {
 				break
 			} else if hasConnectionReset {
+				if conf.groupProbe != "" {
+					// the server rejected the group; probeGroups records it
+					return false, nil
+				}
 				// If we get a connection reset, we assume the server doesn't support
 				// any of the ciphers we are testing.
 				names := cipherNames(conf.version, conf.ciphersFilter)
@@ -878,8 +969,21 @@ func (s *Tester) helloTLSMsg(conf *ScanConfig) ([]byte, int, error) {
 
 		// TLSv1.3 Supported Versions extension
 		extensions.WriteString("\x00\x2b\x00\x03\x02\x03\x04")
-		// add supported groups extension
-		extensions.WriteString("\x00\x0a\x00\x08\x00\x06\x00\x1d\x00\x17\x00\x18")
+
+		if conf.groupProbe != "" {
+			// supported_groups with the one probed group, and a key_share with
+			// an empty client_shares list (RFC 8446 4.2.8)
+			writeExtension(&extensions, EXTENSION_SupportedGroups, append(int2bytes(2), conf.groupProbe...))
+			writeExtension(&extensions, EXTENSION_KeyShare, int2bytes(0))
+			break
+		}
+
+		// supported_groups: x25519, secp256r1 and secp384r1, then the hybrid
+		// post-quantum groups X25519MLKEM768, SecP256r1MLKEM768 and
+		// SecP384r1MLKEM1024. Only x25519 and secp256r1 get a key share below,
+		// so a server that requires any other of these groups answers with a
+		// HelloRetryRequest naming it instead of failing the handshake.
+		extensions.WriteString("\x00\x0a\x00\x0e\x00\x0c\x00\x1d\x00\x17\x00\x18\x11\xec\x11\xeb\x11\xed")
 
 		// This is a pre-generated public/private key pair using the x25519 curve:
 		// It was generated from the command line with:
@@ -1180,6 +1284,7 @@ const (
 	EXTENSION_SupportedVersions string = "\x00\x2b"
 	EXTENSION_RenegotiationInfo string = "\xff\x01"
 	EXTENSION_KeyShare          string = "\x00\x33"
+	EXTENSION_SupportedGroups   string = "\x00\x0a"
 )
 
 // NAMED_GROUPS maps TLS named group IDs to their human-readable names.
@@ -1198,6 +1303,8 @@ var NAMED_GROUPS = map[string]string{
 	"\x11\xeb": "SecP256r1MLKEM768",
 	"\x11\xec": "X25519MLKEM768",
 	"\x11\xed": "SecP384r1MLKEM1024",
+	// pre-standard hybrid, still accepted by some servers
+	"\x63\x99": "X25519Kyber768Draft00",
 }
 
 // https://datatracker.ietf.org/doc/html/rfc5246#appendix-A.3

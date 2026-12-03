@@ -223,10 +223,11 @@ tls @defaults("socket domainName") @global {
   domainName string
   // Raw TLS/SSL handshake findings for this connection
   //
-  // Dict with three keys: `versions`, `ciphers`, and `extensions`. Each
-  // maps a protocol version, cipher suite, or extension name to a bool
-  // recording whether the endpoint accepts it. The versions, ciphers, and
-  // extensions fields expose the accepted entries drawn from this bag.
+  // Dict with the keys `versions`, `ciphers`, `extensions`, and `groups`.
+  // Each maps a protocol version, cipher suite, extension, or TLS 1.3 key
+  // exchange group name to a bool recording whether the endpoint accepts it.
+  // The versions, ciphers, extensions, and supportedGroups fields expose the
+  // accepted entries drawn from this bag.
   params(socket, domainName) dict
   // Version of TLS/SSL that is being used
   versions(params) []string
@@ -238,6 +239,15 @@ tls @defaults("socket domainName") @global {
   extensions(params) []string
   // Key exchange group negotiated during the TLS handshake (e.g., X25519, X25519MLKEM768)
   negotiatedGroup(socket, domainName) string
+  // TLS 1.3 key exchange groups the endpoint accepts
+  //
+  // Each named group is offered on its own, so this lists every group the
+  // endpoint accepts, not only the one it prefers. The hybrid post-quantum
+  // groups are X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, and the
+  // pre-standard X25519Kyber768Draft00; the classical groups are x25519, x448,
+  // secp256r1, secp384r1, secp521r1, and ffdhe2048 through ffdhe8192. Empty
+  // when the endpoint does not accept TLS 1.3.
+  supportedGroups(params) []string
   // TLS version negotiated by a modern client (e.g., "TLS 1.3")
   negotiatedVersion(socket, domainName) string
   // Cipher suite negotiated by a modern client (e.g., "TLS_AES_128_GCM_SHA256")
