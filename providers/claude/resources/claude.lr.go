@@ -50,6 +50,10 @@ const (
 	ResourceClaudeOrganizationTelemetryDestination          string = "claude.organization.telemetryDestination"
 	ResourceClaudeOrganizationAnalyticsUsageEntry           string = "claude.organization.analyticsUsageEntry"
 	ResourceClaudeOrganizationAnalyticsCostEntry            string = "claude.organization.analyticsCostEntry"
+	ResourceClaudeOrganizationComplianceReviewCase          string = "claude.organization.complianceReviewCase"
+	ResourceClaudeOrganizationComplianceReviewNotice        string = "claude.organization.complianceReviewNotice"
+	ResourceClaudeOrganizationSlackWorkspace                string = "claude.organization.slackWorkspace"
+	ResourceClaudeOrganizationSlackWorkspaceChannel         string = "claude.organization.slackWorkspace.channel"
 	ResourceClaudeOrganizationWebhook                       string = "claude.organization.webhook"
 	ResourceClaudeOrganizationWorkspace                     string = "claude.organization.workspace"
 	ResourceClaudeOrganizationWorkspaceServiceAccountMember string = "claude.organization.workspace.serviceAccountMember"
@@ -220,6 +224,22 @@ func init() {
 		"claude.organization.analyticsCostEntry": {
 			// to override args, implement: initClaudeOrganizationAnalyticsCostEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createClaudeOrganizationAnalyticsCostEntry,
+		},
+		"claude.organization.complianceReviewCase": {
+			// to override args, implement: initClaudeOrganizationComplianceReviewCase(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationComplianceReviewCase,
+		},
+		"claude.organization.complianceReviewNotice": {
+			// to override args, implement: initClaudeOrganizationComplianceReviewNotice(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationComplianceReviewNotice,
+		},
+		"claude.organization.slackWorkspace": {
+			// to override args, implement: initClaudeOrganizationSlackWorkspace(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationSlackWorkspace,
+		},
+		"claude.organization.slackWorkspace.channel": {
+			// to override args, implement: initClaudeOrganizationSlackWorkspaceChannel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createClaudeOrganizationSlackWorkspaceChannel,
 		},
 		"claude.organization.webhook": {
 			// to override args, implement: initClaudeOrganizationWebhook(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1455,6 +1475,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"claude.organization.analyticsCost": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganization).GetAnalyticsCost()).ToDataRes(types.Array(types.Resource("claude.organization.analyticsCostEntry")))
 	},
+	"claude.organization.complianceReviewCases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetComplianceReviewCases()).ToDataRes(types.Array(types.Resource("claude.organization.complianceReviewCase")))
+	},
+	"claude.organization.complianceReviewNotices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetComplianceReviewNotices()).ToDataRes(types.Array(types.Resource("claude.organization.complianceReviewNotice")))
+	},
+	"claude.organization.slackWorkspaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganization).GetSlackWorkspaces()).ToDataRes(types.Array(types.Resource("claude.organization.slackWorkspace")))
+	},
 	"claude.organization.telemetryDestination.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationTelemetryDestination).GetId()).ToDataRes(types.String)
 	},
@@ -1583,6 +1612,117 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"claude.organization.analyticsCostEntry.requests": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationAnalyticsCostEntry).GetRequests()).ToDataRes(types.Int)
+	},
+	"claude.organization.complianceReviewCase.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetId()).ToDataRes(types.String)
+	},
+	"claude.organization.complianceReviewCase.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetStatus()).ToDataRes(types.String)
+	},
+	"claude.organization.complianceReviewCase.closeReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetCloseReason()).ToDataRes(types.String)
+	},
+	"claude.organization.complianceReviewCase.policyCategories": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetPolicyCategories()).ToDataRes(types.Array(types.String))
+	},
+	"claude.organization.complianceReviewCase.enforcementAction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetEnforcementAction()).ToDataRes(types.String)
+	},
+	"claude.organization.complianceReviewCase.workspace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetWorkspace()).ToDataRes(types.Resource("claude.organization.workspace"))
+	},
+	"claude.organization.complianceReviewCase.userProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetUserProfiles()).ToDataRes(types.Array(types.Resource("claude.userProfile")))
+	},
+	"claude.organization.complianceReviewCase.flaggedMessageCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetFlaggedMessageCount()).ToDataRes(types.Int)
+	},
+	"claude.organization.complianceReviewCase.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.complianceReviewCase.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.complianceReviewCase.notices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewCase).GetNotices()).ToDataRes(types.Array(types.Resource("claude.organization.complianceReviewNotice")))
+	},
+	"claude.organization.complianceReviewNotice.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewNotice).GetId()).ToDataRes(types.String)
+	},
+	"claude.organization.complianceReviewNotice.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewNotice).GetKind()).ToDataRes(types.String)
+	},
+	"claude.organization.complianceReviewNotice.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewNotice).GetMessage()).ToDataRes(types.String)
+	},
+	"claude.organization.complianceReviewNotice.respondBy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewNotice).GetRespondBy()).ToDataRes(types.Time)
+	},
+	"claude.organization.complianceReviewNotice.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewNotice).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.complianceReviewNotice.cases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationComplianceReviewNotice).GetCases()).ToDataRes(types.Array(types.Resource("claude.organization.complianceReviewCase")))
+	},
+	"claude.organization.slackWorkspace.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetId()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.slackWorkspaceId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetSlackWorkspaceId()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"claude.organization.slackWorkspace.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetModel()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.guestPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetGuestPolicy()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.environment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetEnvironment()).ToDataRes(types.Resource("claude.environment"))
+	},
+	"claude.organization.slackWorkspace.instructions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetInstructions()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.slackWorkspace.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.slackWorkspace.channels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspace).GetChannels()).ToDataRes(types.Array(types.Resource("claude.organization.slackWorkspace.channel")))
+	},
+	"claude.organization.slackWorkspace.channel.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetId()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.channel.slackChannelId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetSlackChannelId()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.channel.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"claude.organization.slackWorkspace.channel.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetModel()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.channel.guestPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetGuestPolicy()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.channel.environment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetEnvironment()).ToDataRes(types.Resource("claude.environment"))
+	},
+	"claude.organization.slackWorkspace.channel.instructions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetInstructions()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.channel.replyMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetReplyMode()).ToDataRes(types.String)
+	},
+	"claude.organization.slackWorkspace.channel.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"claude.organization.slackWorkspace.channel.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"claude.organization.webhook.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlClaudeOrganizationWebhook).GetId()).ToDataRes(types.String)
@@ -4034,6 +4174,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlClaudeOrganization).AnalyticsCost, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"claude.organization.complianceReviewCases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).ComplianceReviewCases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewNotices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).ComplianceReviewNotices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganization).SlackWorkspaces, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"claude.organization.telemetryDestination.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationTelemetryDestination).__id, ok = v.Value.(string)
 		return
@@ -4216,6 +4368,170 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"claude.organization.analyticsCostEntry.requests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlClaudeOrganizationAnalyticsCostEntry).Requests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.complianceReviewCase.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.closeReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).CloseReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.policyCategories": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).PolicyCategories, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.enforcementAction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).EnforcementAction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.workspace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).Workspace, ok = plugin.RawToTValue[*mqlClaudeOrganizationWorkspace](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.userProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).UserProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.flaggedMessageCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).FlaggedMessageCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewCase.notices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewCase).Notices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewNotice.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewNotice).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.complianceReviewNotice.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewNotice).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewNotice.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewNotice).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewNotice.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewNotice).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewNotice.respondBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewNotice).RespondBy, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewNotice.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewNotice).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.complianceReviewNotice.cases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationComplianceReviewNotice).Cases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.slackWorkspace.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.slackWorkspaceId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).SlackWorkspaceId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.guestPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).GuestPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.environment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).Environment, ok = plugin.RawToTValue[*mqlClaudeEnvironment](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.instructions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).Instructions, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspace).Channels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).__id, ok = v.Value.(string)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.slackChannelId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).SlackChannelId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.guestPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).GuestPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.environment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).Environment, ok = plugin.RawToTValue[*mqlClaudeEnvironment](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.instructions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).Instructions, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.replyMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).ReplyMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"claude.organization.slackWorkspace.channel.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlClaudeOrganizationSlackWorkspaceChannel).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"claude.organization.webhook.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -8861,6 +9177,9 @@ type mqlClaudeOrganization struct {
 	TelemetryDestinations      plugin.TValue[[]any]
 	AnalyticsUsage             plugin.TValue[[]any]
 	AnalyticsCost              plugin.TValue[[]any]
+	ComplianceReviewCases      plugin.TValue[[]any]
+	ComplianceReviewNotices    plugin.TValue[[]any]
+	SlackWorkspaces            plugin.TValue[[]any]
 }
 
 // createClaudeOrganization creates a new instance of this resource
@@ -9299,6 +9618,54 @@ func (c *mqlClaudeOrganization) GetAnalyticsCost() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlClaudeOrganization) GetComplianceReviewCases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ComplianceReviewCases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "complianceReviewCases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.complianceReviewCases()
+	})
+}
+
+func (c *mqlClaudeOrganization) GetComplianceReviewNotices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ComplianceReviewNotices, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "complianceReviewNotices")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.complianceReviewNotices()
+	})
+}
+
+func (c *mqlClaudeOrganization) GetSlackWorkspaces() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SlackWorkspaces, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization", c.__id, "slackWorkspaces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.slackWorkspaces()
+	})
+}
+
 // mqlClaudeOrganizationTelemetryDestination for the claude.organization.telemetryDestination resource
 type mqlClaudeOrganizationTelemetryDestination struct {
 	MqlRuntime *plugin.Runtime
@@ -9713,6 +10080,431 @@ func (c *mqlClaudeOrganizationAnalyticsCostEntry) GetCurrency() *plugin.TValue[s
 
 func (c *mqlClaudeOrganizationAnalyticsCostEntry) GetRequests() *plugin.TValue[int64] {
 	return &c.Requests
+}
+
+// mqlClaudeOrganizationComplianceReviewCase for the claude.organization.complianceReviewCase resource
+type mqlClaudeOrganizationComplianceReviewCase struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationComplianceReviewCaseInternal
+	Id                  plugin.TValue[string]
+	Status              plugin.TValue[string]
+	CloseReason         plugin.TValue[string]
+	PolicyCategories    plugin.TValue[[]any]
+	EnforcementAction   plugin.TValue[string]
+	Workspace           plugin.TValue[*mqlClaudeOrganizationWorkspace]
+	UserProfiles        plugin.TValue[[]any]
+	FlaggedMessageCount plugin.TValue[int64]
+	CreatedAt           plugin.TValue[*time.Time]
+	UpdatedAt           plugin.TValue[*time.Time]
+	Notices             plugin.TValue[[]any]
+}
+
+// createClaudeOrganizationComplianceReviewCase creates a new instance of this resource
+func createClaudeOrganizationComplianceReviewCase(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationComplianceReviewCase{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.complianceReviewCase", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) MqlName() string {
+	return "claude.organization.complianceReviewCase"
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetCloseReason() *plugin.TValue[string] {
+	return &c.CloseReason
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetPolicyCategories() *plugin.TValue[[]any] {
+	return &c.PolicyCategories
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetEnforcementAction() *plugin.TValue[string] {
+	return &c.EnforcementAction
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetWorkspace() *plugin.TValue[*mqlClaudeOrganizationWorkspace] {
+	return plugin.GetOrCompute[*mqlClaudeOrganizationWorkspace](&c.Workspace, func() (*mqlClaudeOrganizationWorkspace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.complianceReviewCase", c.__id, "workspace")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeOrganizationWorkspace), nil
+			}
+		}
+
+		return c.workspace()
+	})
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetUserProfiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.UserProfiles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.complianceReviewCase", c.__id, "userProfiles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.userProfiles()
+	})
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetFlaggedMessageCount() *plugin.TValue[int64] {
+	return &c.FlaggedMessageCount
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewCase) GetNotices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Notices, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.complianceReviewCase", c.__id, "notices")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.notices()
+	})
+}
+
+// mqlClaudeOrganizationComplianceReviewNotice for the claude.organization.complianceReviewNotice resource
+type mqlClaudeOrganizationComplianceReviewNotice struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationComplianceReviewNoticeInternal
+	Id        plugin.TValue[string]
+	Kind      plugin.TValue[string]
+	Message   plugin.TValue[string]
+	RespondBy plugin.TValue[*time.Time]
+	CreatedAt plugin.TValue[*time.Time]
+	Cases     plugin.TValue[[]any]
+}
+
+// createClaudeOrganizationComplianceReviewNotice creates a new instance of this resource
+func createClaudeOrganizationComplianceReviewNotice(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationComplianceReviewNotice{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.complianceReviewNotice", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewNotice) MqlName() string {
+	return "claude.organization.complianceReviewNotice"
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewNotice) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewNotice) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewNotice) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewNotice) GetMessage() *plugin.TValue[string] {
+	return &c.Message
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewNotice) GetRespondBy() *plugin.TValue[*time.Time] {
+	return &c.RespondBy
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewNotice) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeOrganizationComplianceReviewNotice) GetCases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Cases, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.complianceReviewNotice", c.__id, "cases")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.cases()
+	})
+}
+
+// mqlClaudeOrganizationSlackWorkspace for the claude.organization.slackWorkspace resource
+type mqlClaudeOrganizationSlackWorkspace struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationSlackWorkspaceInternal
+	Id               plugin.TValue[string]
+	SlackWorkspaceId plugin.TValue[string]
+	Enabled          plugin.TValue[bool]
+	Model            plugin.TValue[string]
+	GuestPolicy      plugin.TValue[string]
+	Environment      plugin.TValue[*mqlClaudeEnvironment]
+	Instructions     plugin.TValue[string]
+	CreatedAt        plugin.TValue[*time.Time]
+	UpdatedAt        plugin.TValue[*time.Time]
+	Channels         plugin.TValue[[]any]
+}
+
+// createClaudeOrganizationSlackWorkspace creates a new instance of this resource
+func createClaudeOrganizationSlackWorkspace(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationSlackWorkspace{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.slackWorkspace", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) MqlName() string {
+	return "claude.organization.slackWorkspace"
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetSlackWorkspaceId() *plugin.TValue[string] {
+	return &c.SlackWorkspaceId
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetGuestPolicy() *plugin.TValue[string] {
+	return &c.GuestPolicy
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetEnvironment() *plugin.TValue[*mqlClaudeEnvironment] {
+	return plugin.GetOrCompute[*mqlClaudeEnvironment](&c.Environment, func() (*mqlClaudeEnvironment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.slackWorkspace", c.__id, "environment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeEnvironment), nil
+			}
+		}
+
+		return c.environment()
+	})
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetInstructions() *plugin.TValue[string] {
+	return &c.Instructions
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspace) GetChannels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Channels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.slackWorkspace", c.__id, "channels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.channels()
+	})
+}
+
+// mqlClaudeOrganizationSlackWorkspaceChannel for the claude.organization.slackWorkspace.channel resource
+type mqlClaudeOrganizationSlackWorkspaceChannel struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlClaudeOrganizationSlackWorkspaceChannelInternal
+	Id             plugin.TValue[string]
+	SlackChannelId plugin.TValue[string]
+	Enabled        plugin.TValue[bool]
+	Model          plugin.TValue[string]
+	GuestPolicy    plugin.TValue[string]
+	Environment    plugin.TValue[*mqlClaudeEnvironment]
+	Instructions   plugin.TValue[string]
+	ReplyMode      plugin.TValue[string]
+	CreatedAt      plugin.TValue[*time.Time]
+	UpdatedAt      plugin.TValue[*time.Time]
+}
+
+// createClaudeOrganizationSlackWorkspaceChannel creates a new instance of this resource
+func createClaudeOrganizationSlackWorkspaceChannel(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlClaudeOrganizationSlackWorkspaceChannel{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("claude.organization.slackWorkspace.channel", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) MqlName() string {
+	return "claude.organization.slackWorkspace.channel"
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetSlackChannelId() *plugin.TValue[string] {
+	return &c.SlackChannelId
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetGuestPolicy() *plugin.TValue[string] {
+	return &c.GuestPolicy
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetEnvironment() *plugin.TValue[*mqlClaudeEnvironment] {
+	return plugin.GetOrCompute[*mqlClaudeEnvironment](&c.Environment, func() (*mqlClaudeEnvironment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("claude.organization.slackWorkspace.channel", c.__id, "environment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeEnvironment), nil
+			}
+		}
+
+		return c.environment()
+	})
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetInstructions() *plugin.TValue[string] {
+	return &c.Instructions
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetReplyMode() *plugin.TValue[string] {
+	return &c.ReplyMode
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlClaudeOrganizationSlackWorkspaceChannel) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
 }
 
 // mqlClaudeOrganizationWebhook for the claude.organization.webhook resource
