@@ -147,6 +147,8 @@ k8s @root {
   resourceClaimTemplates() []k8s.resourceclaimtemplate
   // Kubernetes RuntimeClasses
   runtimeClasses() []k8s.runtimeclass
+  // Kubernetes Events
+  events() []k8s.event
 }
 
 // Kubernetes distribution of the cluster
@@ -318,6 +320,8 @@ private k8s.namespace @defaults("name created") @root {
   roles() []k8s.rbac.role
   // RBAC RoleBindings in this namespace
   rolebindings() []k8s.rbac.rolebinding
+  // Events recorded in this namespace
+  events() []k8s.event
   // Pod Security Standards level enforced on this namespace
   //
   // Value of the `pod-security.kubernetes.io/enforce` label (privileged,
@@ -5578,6 +5582,120 @@ private k8s.lease @defaults("namespace name holderIdentity created") @context("k
   strategy string
   // Preferred future holder for the lease
   preferredHolder string
+}
+
+// Kubernetes Event
+//
+// Record of something that happened to a cluster object, selected by namespace
+// and name. Events are how the cluster reports OOM kills, evictions, failed
+// image pulls, failed mounts, probe failures, and pods a controller could not
+// create because admission denied them. The reason and message fields say what
+// happened, type separates Normal from Warning, count, firstTimestamp,
+// lastTimestamp, and series report how often and when it was seen, and
+// sourceComponent and reportingController name who reported it. The
+// involvedObject field holds the object the event is about; pod, node,
+// deployment, replicaset, daemonset, statefulset, job, and cronjob resolve it
+// to the modeled object of that kind, for example
+// `k8s.events.where(type == "Warning" && reason == "Evicted") { pod.name message }`.
+// The API server keeps events for a limited time (one hour by default).
+private k8s.event @defaults("namespace name type reason") @context("k8s.context") {
+  // Mondoo ID for the Kubernetes object
+  id string
+  // Kubernetes object UID
+  uid string
+  // Kubernetes resource version
+  resourceVersion string
+  // Kubernetes labels
+  labels() map[string]string
+  // Kubernetes annotations
+  annotations() map[string]string
+  // Owner references describing the controllers and parent objects that own this object
+  ownerReferences() []k8s.ownerReference
+  // Server-side apply records describing which field managers own which fields
+  managedFields() []k8s.managedField
+  // Kubernetes object name
+  name string
+  // Kubernetes object namespace
+  namespace string
+  // Kubernetes object type
+  kind string
+  // Kubernetes object creation timestamp
+  created time
+  // Full resource manifest
+  manifest() dict
+  // Object the event is about
+  //
+  // Reference with the keys apiVersion, kind, namespace, name, uid,
+  // resourceVersion, and fieldPath. The fieldPath key points into the object,
+  // for example `spec.containers{app}` for one container of a pod.
+  involvedObject dict
+  // Pod the event is about
+  //
+  // Null when involvedObject is not a Pod, or when the pod no longer exists.
+  pod() k8s.pod
+  // Node the event is about
+  //
+  // Null when involvedObject is not a Node, or when the node no longer exists.
+  node() k8s.node
+  // Deployment the event is about
+  //
+  // Null when involvedObject is not a Deployment, or when it no longer exists.
+  deployment() k8s.deployment
+  // ReplicaSet the event is about
+  //
+  // Null when involvedObject is not a ReplicaSet, or when it no longer exists.
+  replicaset() k8s.replicaset
+  // DaemonSet the event is about
+  //
+  // Null when involvedObject is not a DaemonSet, or when it no longer exists.
+  daemonset() k8s.daemonset
+  // StatefulSet the event is about
+  //
+  // Null when involvedObject is not a StatefulSet, or when it no longer exists.
+  statefulset() k8s.statefulset
+  // Job the event is about
+  //
+  // Null when involvedObject is not a Job, or when it no longer exists.
+  job() k8s.job
+  // CronJob the event is about
+  //
+  // Null when involvedObject is not a CronJob, or when it no longer exists.
+  cronjob() k8s.cronjob
+  // Short, machine-readable reason for the event
+  //
+  // For example OOMKilling, Evicted, FailedCreate, FailedScheduling, BackOff,
+  // Unhealthy, or FailedMount. Each component defines its own reasons, so the
+  // set is open.
+  reason string
+  // Human-readable description of the event
+  message string
+  // Event type (Normal or Warning)
+  type string
+  // Number of times the event occurred, as counted by the reporter (0 when the reporter tracks occurrences in series instead)
+  count int
+  // Time the event was first recorded (null when the reporter did not set it)
+  firstTimestamp time
+  // Time the event was most recently recorded (null when the reporter did not set it)
+  lastTimestamp time
+  // Time the event was first observed, with microsecond precision (null when the reporter did not set it)
+  eventTime time
+  // Recurrence of an ongoing event (count, lastObservedTime); null for a single occurrence
+  series dict
+  // Action taken or failed regarding the involved object, for example Binding or Preempting
+  action string
+  // Secondary object the event relates to, as a reference (apiVersion, kind, namespace, name, uid); null when unset
+  related dict
+  // Component that reported the event, for example kubelet or default-scheduler
+  sourceComponent string
+  // Node on which the reporting component ran
+  //
+  // Resolved from the event source's host. Null when the source names no host
+  // or no node of that name exists.
+  sourceNode() k8s.node
+  // Controller that emitted the event, for example kubernetes.io/kubelet
+  reportingController string
+  // Instance of the controller that emitted the event, for example kubelet-node1
+  reportingInstance string
 }
 
 // Kubernetes CertificateSigningRequest
