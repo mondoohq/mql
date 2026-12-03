@@ -7,10 +7,13 @@ import (
 	"bytes"
 	"embed"
 	_ "embed"
+	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	admissionv1 "k8s.io/api/admission/v1"
 	admissionregistrationv1 "k8s.io/api/admissionregistration/v1"
@@ -29,6 +32,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	schedulingv1 "k8s.io/api/scheduling/v1"
 	storagev1 "k8s.io/api/storage/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -168,16 +172,11 @@ func ResourcesFromManifest(r io.Reader) ([]k8sRuntime.Object, error) {
 			continue
 		}
 
-		obj, _, err := uniDecoder.Decode(rawObj.Raw, nil, nil)
+		decoded, err := decodeManifestObject(uniDecoder, rawObj.Raw, 0)
 		if err != nil {
-			obj, _, err = yaml.NewDecodingSerializer(unstructured.UnstructuredJSONScheme).Decode(rawObj.Raw, nil, nil)
-			// unstructuredMap, err := runtime.DefaultUnstructuredConverter.ToUnstructured(obj)
-			if err != nil {
-				return objs, err
-			}
+			return objs, err
 		}
-
-		objs = append(objs, obj)
+		objs = append(objs, decoded...)
 	}
 	// If the error is EOF, it is to be expected since the last iteration of the loop above will always give EOF in
 	// the happy flow.
@@ -185,4 +184,66 @@ func ResourcesFromManifest(r io.Reader) ([]k8sRuntime.Object, error) {
 		err = nil
 	}
 	return objs, err
+}
+
+// maxManifestListDepth bounds how deeply List documents may nest.
+const maxManifestListDepth = 8
+
+// decodeManifestObject decodes one manifest document. A list (`kind: List`
+// as `kubectl get -o yaml` writes it, or a typed list such as
+// DeploymentList) is replaced by its items, so each object in it is scanned
+// like a document of its own. An item that leaves out apiVersion or kind
+// takes them from a typed list, as kubectl does.
+func decodeManifestObject(decoder runtime.Decoder, raw []byte, depth int) ([]k8sRuntime.Object, error) {
+	obj, _, err := decoder.Decode(raw, nil, nil)
+	if err != nil {
+		obj, _, err = yaml.NewDecodingSerializer(unstructured.UnstructuredJSONScheme).Decode(raw, nil, nil)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if !meta.IsListType(obj) {
+		return []k8sRuntime.Object{obj}, nil
+	}
+	if depth >= maxManifestListDepth {
+		return nil, fmt.Errorf("manifest lists are nested more than %d deep", maxManifestListDepth)
+	}
+
+	var list struct {
+		APIVersion string           `json:"apiVersion"`
+		Kind       string           `json:"kind"`
+		Items      []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		return nil, fmt.Errorf("could not read the items of a manifest list: %w", err)
+	}
+	itemKind := ""
+	if list.Kind != "List" {
+		itemKind = strings.TrimSuffix(list.Kind, "List")
+	}
+
+	var out []k8sRuntime.Object
+	for _, item := range list.Items {
+		if item == nil {
+			continue
+		}
+		if itemKind != "" {
+			if _, ok := item["kind"]; !ok {
+				item["kind"] = itemKind
+			}
+			if _, ok := item["apiVersion"]; !ok {
+				item["apiVersion"] = list.APIVersion
+			}
+		}
+		itemRaw, err := json.Marshal(item)
+		if err != nil {
+			return nil, err
+		}
+		objs, err := decodeManifestObject(decoder, itemRaw, depth+1)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, objs...)
+	}
+	return out, nil
 }
