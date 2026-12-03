@@ -1,0 +1,112 @@
+# Synthetic: workloads whose controllers discovery does or does not list.
+# web is a Deployment > ReplicaSet > Pod chain of apps/v1 kinds and nightly a
+# CronJob > Job chain of batch/v1 kinds. kruise-0 and volcano-0 are owned by
+# same-named kinds of other API groups (OpenKruise, Volcano), which discovery
+# never lists. gc-dependent has an apps/v1 ReplicaSet owner reference that is
+# not its controller.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prod
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: prod
+  uid: 0c2d6b1e-0000-4000-8000-000000000001
+spec:
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: web-5d9c
+  namespace: prod
+  uid: 0c2d6b1e-0000-4000-8000-000000000002
+  ownerReferences:
+  - {apiVersion: apps/v1, kind: Deployment, name: web, uid: 0c2d6b1e-0000-4000-8000-000000000001, controller: true, blockOwnerDeletion: true}
+spec:
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web-5d9c-x2k4p
+  namespace: prod
+  uid: 0c2d6b1e-0000-4000-8000-000000000003
+  labels: {app: web}
+  ownerReferences:
+  - {apiVersion: apps/v1, kind: ReplicaSet, name: web-5d9c, uid: 0c2d6b1e-0000-4000-8000-000000000002, controller: true, blockOwnerDeletion: true}
+spec:
+  containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kruise-0
+  namespace: prod
+  uid: 0c2d6b1e-0000-4000-8000-000000000004
+  ownerReferences:
+  - {apiVersion: apps.kruise.io/v1beta1, kind: StatefulSet, name: kruise, uid: 0c2d6b1e-0000-4000-8000-000000000005, controller: true, blockOwnerDeletion: true}
+spec:
+  containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: volcano-0
+  namespace: prod
+  uid: 0c2d6b1e-0000-4000-8000-000000000006
+  ownerReferences:
+  - {apiVersion: batch.volcano.sh/v1alpha1, kind: Job, name: volcano, uid: 0c2d6b1e-0000-4000-8000-000000000007, controller: true, blockOwnerDeletion: true}
+spec:
+  containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: gc-dependent
+  namespace: prod
+  uid: 0c2d6b1e-0000-4000-8000-000000000008
+  ownerReferences:
+  - {apiVersion: apps/v1, kind: ReplicaSet, name: web-5d9c, uid: 0c2d6b1e-0000-4000-8000-000000000002}
+spec:
+  containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: nightly
+  namespace: prod
+  uid: 0c2d6b1e-0000-4000-8000-000000000009
+spec:
+  schedule: "0 3 * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers: [{name: c, image: registry.k8s.io/pause:3.10}]
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nightly-29000000
+  namespace: prod
+  uid: 0c2d6b1e-0000-4000-8000-000000000010
+  ownerReferences:
+  - {apiVersion: batch/v1, kind: CronJob, name: nightly, uid: 0c2d6b1e-0000-4000-8000-000000000009, controller: true, blockOwnerDeletion: true}
+spec:
+  template:
+    spec:
+      restartPolicy: Never
+      containers: [{name: c, image: registry.k8s.io/pause:3.10}]
