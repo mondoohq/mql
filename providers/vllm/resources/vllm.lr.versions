@@ -20,6 +20,16 @@ vllm.metrics.exposedLoraAdapters 13.0.23
 vllm.metrics.exposedModelNames 13.0.23
 vllm.metrics.loadEndpointExposed 13.0.1
 vllm.metrics.loadTrackingVisible 13.0.1
+vllm.metrics.model 14.1.2
+vllm.metrics.model.generationTokens 14.1.2
+vllm.metrics.model.kvCacheUsage 14.1.2
+vllm.metrics.model.model 14.1.2
+vllm.metrics.model.name 14.1.2
+vllm.metrics.model.promptTokens 14.1.2
+vllm.metrics.model.requestsFinished 14.1.2
+vllm.metrics.model.requestsRunning 14.1.2
+vllm.metrics.model.requestsWaiting 14.1.2
+vllm.metrics.models 14.1.2
 vllm.metrics.prometheusExposed 13.0.1
 vllm.model 13.0.7
 vllm.model.adapters 14.0.15

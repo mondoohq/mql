@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/vllm/connection"
+	"go.mondoo.com/mql/types"
 )
 
 type mqlVllmEndpointInternal struct {
@@ -633,6 +635,68 @@ func (m *mqlVllmMetrics) exposedCacheConfig() (map[string]any, error) {
 		return stringMapField(&m.ExposedCacheConfig, nil)
 	}
 	return stringMapField(&m.ExposedCacheConfig, snapshot.CacheConfig)
+}
+
+func (m *mqlVllmMetrics) models() ([]any, error) {
+	snapshot := metricsSnapshot(m.MqlRuntime)
+	if snapshot == nil || !snapshot.Fetched {
+		m.Models.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	names := make([]string, 0, len(snapshot.ModelStats))
+	for name := range snapshot.ModelStats {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	metricsID, err := m.id()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]any, 0, len(names))
+	for _, name := range names {
+		res, err := CreateResource(m.MqlRuntime, "vllm.metrics.model", metricsModelArgs(metricsID, name, snapshot.ModelStats[name]))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, res)
+	}
+	return out, nil
+}
+
+// metricsModelArgs builds the fields of one model's serving counters. A series
+// the scrape did not carry renders as null rather than zero.
+func metricsModelArgs(metricsID, name string, stats *connection.ModelStats) map[string]*llx.RawData {
+	finished := &llx.RawData{Type: types.Map(types.String, types.Int)}
+	if stats.RequestSuccess != nil {
+		m := make(map[string]any, len(stats.RequestSuccess))
+		for reason, n := range stats.RequestSuccess {
+			m[reason] = n
+		}
+		finished = llx.MapData(m, types.Int)
+	}
+	return map[string]*llx.RawData{
+		"__id":             llx.StringData(metricsID + "/model/" + name),
+		"name":             llx.StringData(name),
+		"promptTokens":     llx.IntDataPtr(stats.PromptTokens),
+		"generationTokens": llx.IntDataPtr(stats.GenerationTokens),
+		"requestsRunning":  llx.IntDataPtr(stats.RequestsRunning),
+		"requestsWaiting":  llx.IntDataPtr(stats.RequestsWaiting),
+		"kvCacheUsage":     llx.FloatDataPtr(stats.KVCacheUsage),
+		"requestsFinished": finished,
+	}
+}
+
+func (m *mqlVllmMetricsModel) model() (*mqlVllmModel, error) {
+	models, err := servedModels(m.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	served := findModelByID(models, m.Name.Data)
+	if served == nil {
+		m.Model.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return served, nil
 }
 
 // metricsSnapshot reads the anonymous Prometheus scrape, or nil when the
