@@ -486,3 +486,47 @@ func TestGetModelExpanded(t *testing.T) {
 	require.NotNil(t, m.BaseModels)
 	assert.Equal(t, "adapter", m.BaseModels.Relation)
 }
+
+// Synthetic: the secrets of a Space, shaped after GET
+// /api/spaces/{namespace}/{repo}/secrets in the Hub OpenAPI document (an object
+// keyed by secret name, without values); no live account was checked.
+func TestListSpaceSecrets(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/api/spaces/acme/demo/secrets", r.URL.Path)
+		_, _ = w.Write([]byte(`{"OPENAI_API_KEY":{"key":"OPENAI_API_KEY","description":"chat backend","updatedAt":"2026-05-01T10:00:00.000Z"},"HF_TOKEN":{"key":"HF_TOKEN"}}`))
+	}))
+	defer srv.Close()
+
+	a := NewAPI(srv.URL, srv.Client(), "")
+	secrets, err := a.ListSpaceSecrets(context.Background(), "acme/demo")
+	require.NoError(t, err)
+	require.Len(t, secrets, 2)
+	assert.Equal(t, "HF_TOKEN", secrets[0].Key)
+	assert.Equal(t, "", secrets[0].Description)
+	assert.Equal(t, "OPENAI_API_KEY", secrets[1].Key)
+	assert.Equal(t, "chat backend", secrets[1].Description)
+	assert.Equal(t, "2026-05-01T10:00:00.000Z", secrets[1].UpdatedAt)
+}
+
+// Measured: GET https://huggingface.co/api/spaces/hardware, 2026-12-03 (three
+// of 21 flavors).
+func TestListSpaceHardware(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/api/spaces/hardware", r.URL.Path)
+		_, _ = w.Write([]byte(`[
+			{"name":"cpu-basic","prettyName":"CPU Basic","cpu":"2 vCPU","ram":"16 GB","accelerator":null,"unitCostMicroUSD":0,"unitCostUSD":0,"unitLabel":"minute"},
+			{"name":"cpu-upgrade","prettyName":"CPU Upgrade","cpu":"8 vCPU","ram":"32 GB","accelerator":null,"unitCostMicroUSD":500,"unitCostUSD":0.0005,"unitLabel":"minute"},
+			{"name":"a100x8","prettyName":"8x Nvidia A100","cpu":"132 vCPU","ram":"1136 GB","accelerator":{"type":"gpu","model":"A100","quantity":"8","vram":"640 GB","manufacturer":"Nvidia"},"unitCostMicroUSD":333333,"unitCostUSD":0.333333,"unitLabel":"minute"}]`))
+	}))
+	defer srv.Close()
+
+	a := NewAPI(srv.URL, srv.Client(), "")
+	flavors, err := a.ListSpaceHardware(context.Background())
+	require.NoError(t, err)
+	require.Len(t, flavors, 3)
+	assert.Equal(t, "cpu-basic", flavors[0].Name)
+	require.NotNil(t, flavors[0].UnitCostUSD)
+	assert.Equal(t, float64(0), *flavors[0].UnitCostUSD)
+	assert.Equal(t, 0.333333, *flavors[2].UnitCostUSD)
+	assert.Equal(t, "minute", flavors[2].UnitLabel)
+}
