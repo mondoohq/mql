@@ -1693,6 +1693,9 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
   // Maximum number of pods the job should run in parallel
   parallelism() int
   // Total number of successful completions required to mark the job complete
+  //
+  // Null for a work-queue job, which sets parallelism but not completions:
+  // the success of any one pod completes it.
   completions() int
   // Number of retries before marking a pod failed
   backoffLimit() int
