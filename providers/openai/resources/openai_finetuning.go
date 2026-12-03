@@ -319,9 +319,9 @@ func jobProducingModel(jobs []any, modelID string) *mqlOpenaiFineTuningJob {
 	return nil
 }
 
-// outputModel resolves the model the job produced from the cached model list.
-// A job record outlives a deleted model, so a miss is null and the identifier
-// stays readable in fineTunedModel.
+// baseModel resolves the model being fine-tuned from the cached model list. A
+// base model can be retired from the catalog while the job record remains, so
+// a miss is null and the identifier stays readable in model.
 func (r *mqlOpenaiFineTuningJob) baseModel() (*mqlOpenaiModel, error) {
 	if r.Model.Data == "" {
 		r.BaseModel.State = plugin.StateIsSet | plugin.StateIsNull
@@ -338,6 +338,9 @@ func (r *mqlOpenaiFineTuningJob) baseModel() (*mqlOpenaiModel, error) {
 	return m, nil
 }
 
+// outputModel resolves the model the job produced from the cached model list.
+// A job record outlives a deleted model, so a miss is null and the identifier
+// stays readable in fineTunedModel.
 func (r *mqlOpenaiFineTuningJob) outputModel() (*mqlOpenaiModel, error) {
 	if r.FineTunedModel.Data == "" {
 		r.OutputModel.State = plugin.StateIsSet | plugin.StateIsNull

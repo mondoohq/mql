@@ -107,7 +107,7 @@ func fineTunedBaseModel(id string) string {
 		return ""
 	}
 	parts := strings.SplitN(id, ":", 3)
-	if len(parts) >= 2 {
+	if len(parts) >= 2 && parts[1] != "" {
 		return parts[1]
 	}
 	return ""

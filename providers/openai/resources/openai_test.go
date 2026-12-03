@@ -299,3 +299,18 @@ func TestBothPlanesOnADualKeyConnection(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotNil(t, adminClient)
 }
+
+// Synthetic: fine-tuned id shapes, including degenerate ones that name no base
+// model and must not resolve to an empty model id.
+func TestFineTunedBaseModel(t *testing.T) {
+	for id, want := range map[string]string{
+		"ft:gpt-4o-mini:my-org:custom:abc123": "gpt-4o-mini",
+		"ft:gpt-4o-mini":                      "gpt-4o-mini",
+		"ft:":                                 "",
+		"ft::my-org:custom:abc123":            "",
+		"gpt-4o":                              "",
+		"":                                    "",
+	} {
+		assert.Equal(t, want, fineTunedBaseModel(id), id)
+	}
+}
