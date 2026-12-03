@@ -1440,11 +1440,10 @@ private k8s.statefulset @defaults("namespace name desiredReplicas readyReplicas 
   persistentVolumeClaimRetentionPolicy() dict
   // Claim templates from which a PersistentVolumeClaim is created for each pod
   //
-  // Each template is reported as a k8s.persistentvolumeclaim with the template's
-  // name, labels, annotations, accessModes, storageClassName, storageClass,
-  // volumeMode, resources, selector, and data source. The claim created for a pod
-  // is named `<template>-<statefulset>-<ordinal>` in the StatefulSet's namespace.
-  // A template has no uid, creation time, or status: uid is empty, created is
+  // Each template is reported as a k8s.persistentvolumeclaim whose fields reflect
+  // the template's spec. The claim created for a pod is named
+  // `<template>-<statefulset>-<ordinal>` in the StatefulSet's namespace. A
+  // template has no uid, creation time, or status: uid is empty, created is
   // null, and phase and capacity are empty.
   volumeClaimTemplates() []k8s.persistentvolumeclaim
   // Minimum seconds a newly created pod must be ready without crashes to be considered available
