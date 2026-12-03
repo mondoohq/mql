@@ -343,7 +343,7 @@ func (r *mqlClaudeCode) models() ([]any, error) {
 		return nil, err
 	}
 
-	// Sum each model's usage across every recorded project.
+	// Sum each model's usage across the most recent session of every project.
 	totals := map[string]claudeModelUsage{}
 	for _, project := range state.Projects {
 		for name, usage := range project.LastModelUsage {
@@ -399,8 +399,8 @@ type claudeProjectEntry struct {
 	McpServers map[string]claudeMcpServerEntry `json:"mcpServers"`
 }
 
-// claudeModelUsage is the cumulative usage of a single model, as recorded
-// per project in .claude.json under lastModelUsage.
+// claudeModelUsage is the usage of a single model in a project's most recent
+// session, as recorded per project in .claude.json under lastModelUsage.
 type claudeModelUsage struct {
 	InputTokens              int64   `json:"inputTokens"`
 	OutputTokens             int64   `json:"outputTokens"`

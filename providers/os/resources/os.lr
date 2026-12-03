@@ -24138,11 +24138,11 @@ claude.code @defaults("configPath") @maturity("preview") {
   model() string
   // Observed model usage
   //
-  // AI models Claude Code has actually run on this host, aggregated across
-  // every known project. Each entry pairs a model identifier with its
-  // cumulative token counters and cost, derived from the recorded
-  // per-project usage history, so you can audit which models run on a host
-  // and their relative spend.
+  // AI models Claude Code has run on this host, summed across every known
+  // project from each project's most recent session. Claude Code replaces a
+  // project's record when a new session starts there, so the token counters
+  // and cost cover one session per project, not all usage over time. Shows
+  // which models run on a host and their recent spend.
   models() []claude.code.modelUsage
   // Whether an organization policy manages Claude Code on this host
   //
@@ -24432,19 +24432,20 @@ private claude.code.project @defaults("path") @maturity("preview") {
   hasMemory bool
   // Observed model usage within this project
   //
-  // AI models Claude Code has run while working in this project, each with
-  // its cumulative token counters and cost from the project's recorded
-  // usage history.
+  // AI models Claude Code used in the most recent session in this project,
+  // each with that session's token counters and cost. Earlier sessions in the
+  // project are not included.
   models() []claude.code.modelUsage
 }
 
 // Claude Code model usage
 //
-// Cumulative usage of a single AI model by Claude Code, summed from the
-// recorded usage history. The `name` field is the model identifier (for
+// Usage of a single AI model by Claude Code in the most recent session of a
+// project, or summed over the most recent session of every project when read
+// from `claude.code.models`. The `name` field is the model identifier (for
 // example "claude-opus-4-5-20251101" or "claude-haiku-4-5-20251001"). The
-// token counters and `cost` reveal how heavily each model has been used,
-// so you can audit which models run on a host and their relative spend.
+// token counters and `cost` show how heavily each model was used in those
+// sessions; they are not lifetime totals.
 private claude.code.modelUsage @defaults("name cost") @maturity("preview") {
   // Model identifier
   name string
@@ -24458,7 +24459,7 @@ private claude.code.modelUsage @defaults("name cost") @maturity("preview") {
   cacheCreationInputTokens int
   // Web search requests issued
   webSearchRequests int
-  // Cumulative cost in US dollars
+  // Cost in US dollars
   cost float
 }
 
