@@ -90,6 +90,8 @@ kind: Pod
 metadata:
   name: node-agent-1
   namespace: prod
+  annotations:
+    external-dns.kubernetes.io/hostname: agent.example.com
   labels:
     app: node-agent
 spec:
@@ -112,6 +114,11 @@ kind: Service
 metadata:
   name: web-svc
   namespace: prod
+  annotations:
+    # Several names with spaces, a blank entry, mixed case, a trailing dot and
+    # a duplicate; internal-hostname publishes the ClusterIP and is ignored.
+    external-dns.kubernetes.io/hostname: " Shop.example.com, www.example.com ,, shop.example.com."
+    external-dns.kubernetes.io/internal-hostname: internal.example.com
 spec:
   type: LoadBalancer
   selector:
@@ -156,6 +163,8 @@ kind: Ingress
 metadata:
   name: web-ing
   namespace: prod
+  annotations:
+    external-dns.alpha.kubernetes.io/hostname: app.example.com
 spec:
   rules:
     - host: example.com
@@ -185,6 +194,9 @@ kind: Gateway
 metadata:
   name: gw
   namespace: prod
+  annotations:
+    # external-dns reads the hostname annotation from routes, not Gateways.
+    external-dns.kubernetes.io/hostname: gw.example.com
 spec:
   gatewayClassName: istio
   listeners:
@@ -202,6 +214,8 @@ kind: HTTPRoute
 metadata:
   name: web-route
   namespace: prod
+  annotations:
+    external-dns.kubernetes.io/hostname: route.example.com
 spec:
   parentRefs:
     - name: gw
@@ -216,6 +230,10 @@ kind: GRPCRoute
 metadata:
   name: grpc-route
   namespace: prod
+  annotations:
+    # The current annotation wins over the legacy alpha one.
+    external-dns.kubernetes.io/hostname: grpc.example.com
+    external-dns.alpha.kubernetes.io/hostname: old-grpc.example.com
 spec:
   parentRefs:
     - name: gw

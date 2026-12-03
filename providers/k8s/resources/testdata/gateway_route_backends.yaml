@@ -68,6 +68,8 @@ kind: TLSRoute
 metadata:
   name: tls-route
   namespace: prod
+  annotations:
+    external-dns.kubernetes.io/hostname: tls.example.com
 spec:
   parentRefs:
     - name: gw
@@ -101,6 +103,8 @@ kind: UDPRoute
 metadata:
   name: udp-route
   namespace: prod
+  annotations:
+    external-dns.alpha.kubernetes.io/hostname: dns.example.com, ns.example.com
 spec:
   parentRefs:
     - name: gw

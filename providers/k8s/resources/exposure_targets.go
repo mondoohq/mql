@@ -4,6 +4,9 @@
 package resources
 
 import (
+	"sort"
+	"strings"
+
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	corev1 "k8s.io/api/core/v1"
@@ -445,6 +448,100 @@ func (k *mqlK8sNetworkExposure) tcpRoute() (*mqlK8sTcproute, error) {
 func (k *mqlK8sNetworkExposure) udpRoute() (*mqlK8sUdproute, error) {
 	return exposureSource(k, "UDPRoute", &k.UdpRoute, (*mqlK8s).GetUdpRoutes,
 		func(r *mqlK8sUdproute) (string, string) { return r.Namespace.Data, r.Name.Data })
+}
+
+// External DNS controller annotations naming the public DNS names of an
+// object. Releases before external-dns v0.22.0 read the alpha prefix.
+const (
+	externalDNSHostnameAnnotation       = "external-dns.kubernetes.io/hostname"
+	legacyExternalDNSHostnameAnnotation = "external-dns.alpha.kubernetes.io/hostname"
+)
+
+// annotatedSource is a source object of a network exposure that carries
+// annotations.
+type annotatedSource interface {
+	comparable
+	GetAnnotations() *plugin.TValue[map[string]any]
+}
+
+// sourceAnnotations returns the annotations of an exposure's resolved source
+// object, or nil when the source did not resolve.
+func sourceAnnotations[T annotatedSource](src *plugin.TValue[T]) (map[string]any, error) {
+	if src.Error != nil {
+		return nil, src.Error
+	}
+	var none T
+	if src.Data == none {
+		return nil, nil
+	}
+	annotations := src.Data.GetAnnotations()
+	if annotations.Error != nil {
+		return nil, annotations.Error
+	}
+	return annotations.Data, nil
+}
+
+// dnsNames returns the public DNS names that the external-dns hostname
+// annotation of the exposure's source object asks a DNS controller to publish.
+// external-dns reads the annotation from Services, Ingresses, pods, and Gateway
+// API routes, but not from Gateways, so Gateway and HBN exposures have none.
+func (k *mqlK8sNetworkExposure) dnsNames() ([]any, error) {
+	var annotations map[string]any
+	var err error
+	switch k.SourceKind.Data {
+	case "Service":
+		annotations, err = sourceAnnotations(k.GetService())
+	case "Ingress":
+		annotations, err = sourceAnnotations(k.GetIngress())
+	case "Pod":
+		annotations, err = sourceAnnotations(k.GetPod())
+	case "HTTPRoute":
+		annotations, err = sourceAnnotations(k.GetHttpRoute())
+	case "GRPCRoute":
+		annotations, err = sourceAnnotations(k.GetGrpcRoute())
+	case "TLSRoute":
+		annotations, err = sourceAnnotations(k.GetTlsRoute())
+	case "TCPRoute":
+		annotations, err = sourceAnnotations(k.GetTcpRoute())
+	case "UDPRoute":
+		annotations, err = sourceAnnotations(k.GetUdpRoute())
+	}
+	if err != nil {
+		return nil, err
+	}
+	names := externalDNSHostnames(annotations)
+	out := make([]any, len(names))
+	for i, name := range names {
+		out[i] = name
+	}
+	return out, nil
+}
+
+// externalDNSHostnames parses the external-dns hostname annotation into sorted,
+// lowercased, unique names. Like external-dns, it drops spaces and empty
+// entries of the comma-separated list, and reads the current annotation over
+// the legacy alpha one when both are set. A trailing dot is dropped, since
+// "example.com." and "example.com" are the same name.
+func externalDNSHostnames(annotations map[string]any) []string {
+	value, ok := annotations[externalDNSHostnameAnnotation].(string)
+	if !ok {
+		value, _ = annotations[legacyExternalDNSHostnameAnnotation].(string)
+	}
+	seen := map[string]struct{}{}
+	names := []string{}
+	for _, name := range strings.Split(value, ",") {
+		name = strings.TrimSuffix(strings.ToLower(strings.Join(strings.Fields(name), "")), ".")
+		if name == "" {
+			continue
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
 }
 
 // addBackendServiceKey records a backend reference as a Service key when it
