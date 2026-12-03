@@ -80,6 +80,9 @@ const (
 	ResourceK8sApp                                       string = "k8s.app"
 	ResourceK8sGatewayclass                              string = "k8s.gatewayclass"
 	ResourceK8sGateway                                   string = "k8s.gateway"
+	ResourceK8sBackendTLSPolicy                          string = "k8s.backendTLSPolicy"
+	ResourceK8sBackendTLSPolicyTargetRef                 string = "k8s.backendTLSPolicy.targetRef"
+	ResourceK8sBackendTLSPolicyCaCertificateRef          string = "k8s.backendTLSPolicy.caCertificateRef"
 	ResourceK8sListenerSet                               string = "k8s.listenerSet"
 	ResourceK8sHttproute                                 string = "k8s.httproute"
 	ResourceK8sGrpcroute                                 string = "k8s.grpcroute"
@@ -370,6 +373,18 @@ func init() {
 		"k8s.gateway": {
 			Init:   initK8sGateway,
 			Create: createK8sGateway,
+		},
+		"k8s.backendTLSPolicy": {
+			Init:   initK8sBackendTLSPolicy,
+			Create: createK8sBackendTLSPolicy,
+		},
+		"k8s.backendTLSPolicy.targetRef": {
+			// to override args, implement: initK8sBackendTLSPolicyTargetRef(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createK8sBackendTLSPolicyTargetRef,
+		},
+		"k8s.backendTLSPolicy.caCertificateRef": {
+			// to override args, implement: initK8sBackendTLSPolicyCaCertificateRef(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createK8sBackendTLSPolicyCaCertificateRef,
 		},
 		"k8s.listenerSet": {
 			Init:   initK8sListenerSet,
@@ -701,6 +716,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.referenceGrants": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetReferenceGrants()).ToDataRes(types.Array(types.Resource("k8s.referencegrant")))
+	},
+	"k8s.backendTLSPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8s).GetBackendTLSPolicies()).ToDataRes(types.Array(types.Resource("k8s.backendTLSPolicy")))
 	},
 	"k8s.listenerSets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8s).GetListenerSets()).ToDataRes(types.Array(types.Resource("k8s.listenerSet")))
@@ -5562,6 +5580,96 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.gateway.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sGateway).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
+	"k8s.backendTLSPolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetId()).ToDataRes(types.String)
+	},
+	"k8s.backendTLSPolicy.uid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetUid()).ToDataRes(types.String)
+	},
+	"k8s.backendTLSPolicy.resourceVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetResourceVersion()).ToDataRes(types.String)
+	},
+	"k8s.backendTLSPolicy.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetLabels()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.backendTLSPolicy.annotations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetAnnotations()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.backendTLSPolicy.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
+	},
+	"k8s.backendTLSPolicy.managedFields": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
+	},
+	"k8s.backendTLSPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetName()).ToDataRes(types.String)
+	},
+	"k8s.backendTLSPolicy.namespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetNamespace()).ToDataRes(types.String)
+	},
+	"k8s.backendTLSPolicy.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetKind()).ToDataRes(types.String)
+	},
+	"k8s.backendTLSPolicy.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetCreated()).ToDataRes(types.Time)
+	},
+	"k8s.backendTLSPolicy.manifest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetManifest()).ToDataRes(types.Dict)
+	},
+	"k8s.backendTLSPolicy.targetRefs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetTargetRefs()).ToDataRes(types.Array(types.Resource("k8s.backendTLSPolicy.targetRef")))
+	},
+	"k8s.backendTLSPolicy.hostname": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetHostname()).ToDataRes(types.String)
+	},
+	"k8s.backendTLSPolicy.wellKnownCACertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetWellKnownCACertificates()).ToDataRes(types.String)
+	},
+	"k8s.backendTLSPolicy.caCertificateRefs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetCaCertificateRefs()).ToDataRes(types.Array(types.Resource("k8s.backendTLSPolicy.caCertificateRef")))
+	},
+	"k8s.backendTLSPolicy.subjectAltNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetSubjectAltNames()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.backendTLSPolicy.options": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetOptions()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"k8s.backendTLSPolicy.ancestorStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetAncestorStatus()).ToDataRes(types.Array(types.Dict))
+	},
+	"k8s.backendTLSPolicy.context": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicy).GetContext()).ToDataRes(types.Resource("k8s.context"))
+	},
+	"k8s.backendTLSPolicy.targetRef.group": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicyTargetRef).GetGroup()).ToDataRes(types.String)
+	},
+	"k8s.backendTLSPolicy.targetRef.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicyTargetRef).GetKind()).ToDataRes(types.String)
+	},
+	"k8s.backendTLSPolicy.targetRef.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicyTargetRef).GetName()).ToDataRes(types.String)
+	},
+	"k8s.backendTLSPolicy.targetRef.sectionName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicyTargetRef).GetSectionName()).ToDataRes(types.String)
+	},
+	"k8s.backendTLSPolicy.targetRef.service": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicyTargetRef).GetService()).ToDataRes(types.Resource("k8s.service"))
+	},
+	"k8s.backendTLSPolicy.caCertificateRef.group": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicyCaCertificateRef).GetGroup()).ToDataRes(types.String)
+	},
+	"k8s.backendTLSPolicy.caCertificateRef.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicyCaCertificateRef).GetKind()).ToDataRes(types.String)
+	},
+	"k8s.backendTLSPolicy.caCertificateRef.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicyCaCertificateRef).GetName()).ToDataRes(types.String)
+	},
+	"k8s.backendTLSPolicy.caCertificateRef.configMap": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicyCaCertificateRef).GetConfigMap()).ToDataRes(types.Resource("k8s.configmap"))
+	},
+	"k8s.backendTLSPolicy.caCertificateRef.certificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sBackendTLSPolicyCaCertificateRef).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
+	},
 	"k8s.listenerSet.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sListenerSet).GetId()).ToDataRes(types.String)
 	},
@@ -7406,6 +7514,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.referenceGrants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8s).ReferenceGrants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8s).BackendTLSPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.listenerSets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -14140,6 +14252,138 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sGateway).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
 		return
 	},
+	"k8s.backendTLSPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.backendTLSPolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.uid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).Uid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.resourceVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).ResourceVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).Labels, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.annotations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).Annotations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.ownerReferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).ManagedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.namespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).Namespace, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.manifest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).Manifest, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.targetRefs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).TargetRefs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.hostname": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).Hostname, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.wellKnownCACertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).WellKnownCACertificates, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.caCertificateRefs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).CaCertificateRefs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.subjectAltNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).SubjectAltNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.options": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).Options, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.ancestorStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).AncestorStatus, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicy).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.targetRef.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicyTargetRef).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.backendTLSPolicy.targetRef.group": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicyTargetRef).Group, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.targetRef.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicyTargetRef).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.targetRef.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicyTargetRef).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.targetRef.sectionName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicyTargetRef).SectionName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.targetRef.service": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicyTargetRef).Service, ok = plugin.RawToTValue[*mqlK8sService](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.caCertificateRef.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicyCaCertificateRef).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.backendTLSPolicy.caCertificateRef.group": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicyCaCertificateRef).Group, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.caCertificateRef.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicyCaCertificateRef).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.caCertificateRef.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicyCaCertificateRef).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.caCertificateRef.configMap": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicyCaCertificateRef).ConfigMap, ok = plugin.RawToTValue[*mqlK8sConfigmap](v.Value, v.Error)
+		return
+	},
+	"k8s.backendTLSPolicy.caCertificateRef.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sBackendTLSPolicyCaCertificateRef).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.listenerSet.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sListenerSet).__id, ok = v.Value.(string)
 		return
@@ -16517,6 +16761,7 @@ type mqlK8s struct {
 	TcpRoutes                         plugin.TValue[[]any]
 	UdpRoutes                         plugin.TValue[[]any]
 	ReferenceGrants                   plugin.TValue[[]any]
+	BackendTLSPolicies                plugin.TValue[[]any]
 	ListenerSets                      plugin.TValue[[]any]
 	MutatingWebhookConfigurations     plugin.TValue[[]any]
 	ValidatingAdmissionPolicies       plugin.TValue[[]any]
@@ -17324,6 +17569,22 @@ func (c *mqlK8s) GetReferenceGrants() *plugin.TValue[[]any] {
 		}
 
 		return c.referenceGrants()
+	})
+}
+
+func (c *mqlK8s) GetBackendTLSPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BackendTLSPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s", c.__id, "backendTLSPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.backendTLSPolicies()
 	})
 }
 
@@ -32952,6 +33213,380 @@ func (c *mqlK8sGateway) GetContext() *plugin.TValue[*mqlK8sContext] {
 		}
 
 		return c.context()
+	})
+}
+
+// mqlK8sBackendTLSPolicy for the k8s.backendTLSPolicy resource
+type mqlK8sBackendTLSPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlK8sBackendTLSPolicyInternal
+	Id                      plugin.TValue[string]
+	Uid                     plugin.TValue[string]
+	ResourceVersion         plugin.TValue[string]
+	Labels                  plugin.TValue[map[string]any]
+	Annotations             plugin.TValue[map[string]any]
+	OwnerReferences         plugin.TValue[[]any]
+	ManagedFields           plugin.TValue[[]any]
+	Name                    plugin.TValue[string]
+	Namespace               plugin.TValue[string]
+	Kind                    plugin.TValue[string]
+	Created                 plugin.TValue[*time.Time]
+	Manifest                plugin.TValue[any]
+	TargetRefs              plugin.TValue[[]any]
+	Hostname                plugin.TValue[string]
+	WellKnownCACertificates plugin.TValue[string]
+	CaCertificateRefs       plugin.TValue[[]any]
+	SubjectAltNames         plugin.TValue[[]any]
+	Options                 plugin.TValue[map[string]any]
+	AncestorStatus          plugin.TValue[[]any]
+	Context                 plugin.TValue[*mqlK8sContext]
+}
+
+// createK8sBackendTLSPolicy creates a new instance of this resource
+func createK8sBackendTLSPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sBackendTLSPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.backendTLSPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sBackendTLSPolicy) MqlName() string {
+	return "k8s.backendTLSPolicy"
+}
+
+func (c *mqlK8sBackendTLSPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetUid() *plugin.TValue[string] {
+	return &c.Uid
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetResourceVersion() *plugin.TValue[string] {
+	return &c.ResourceVersion
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetLabels() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Labels, func() (map[string]any, error) {
+		return c.labels()
+	})
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetAnnotations() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Annotations, func() (map[string]any, error) {
+		return c.annotations()
+	})
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetOwnerReferences() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OwnerReferences, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.backendTLSPolicy", c.__id, "ownerReferences")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.ownerReferences()
+	})
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetManagedFields() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ManagedFields, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.backendTLSPolicy", c.__id, "managedFields")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.managedFields()
+	})
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetNamespace() *plugin.TValue[string] {
+	return &c.Namespace
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetManifest() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.Manifest, func() (any, error) {
+		return c.manifest()
+	})
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetTargetRefs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TargetRefs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.backendTLSPolicy", c.__id, "targetRefs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.targetRefs()
+	})
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetHostname() *plugin.TValue[string] {
+	return &c.Hostname
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetWellKnownCACertificates() *plugin.TValue[string] {
+	return &c.WellKnownCACertificates
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetCaCertificateRefs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CaCertificateRefs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.backendTLSPolicy", c.__id, "caCertificateRefs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.caCertificateRefs()
+	})
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetSubjectAltNames() *plugin.TValue[[]any] {
+	return &c.SubjectAltNames
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetOptions() *plugin.TValue[map[string]any] {
+	return &c.Options
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetAncestorStatus() *plugin.TValue[[]any] {
+	return &c.AncestorStatus
+}
+
+func (c *mqlK8sBackendTLSPolicy) GetContext() *plugin.TValue[*mqlK8sContext] {
+	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.backendTLSPolicy", c.__id, "context")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sContext), nil
+			}
+		}
+
+		return c.context()
+	})
+}
+
+// mqlK8sBackendTLSPolicyTargetRef for the k8s.backendTLSPolicy.targetRef resource
+type mqlK8sBackendTLSPolicyTargetRef struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlK8sBackendTLSPolicyTargetRefInternal
+	Group       plugin.TValue[string]
+	Kind        plugin.TValue[string]
+	Name        plugin.TValue[string]
+	SectionName plugin.TValue[string]
+	Service     plugin.TValue[*mqlK8sService]
+}
+
+// createK8sBackendTLSPolicyTargetRef creates a new instance of this resource
+func createK8sBackendTLSPolicyTargetRef(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sBackendTLSPolicyTargetRef{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.backendTLSPolicy.targetRef", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sBackendTLSPolicyTargetRef) MqlName() string {
+	return "k8s.backendTLSPolicy.targetRef"
+}
+
+func (c *mqlK8sBackendTLSPolicyTargetRef) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sBackendTLSPolicyTargetRef) GetGroup() *plugin.TValue[string] {
+	return &c.Group
+}
+
+func (c *mqlK8sBackendTLSPolicyTargetRef) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlK8sBackendTLSPolicyTargetRef) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sBackendTLSPolicyTargetRef) GetSectionName() *plugin.TValue[string] {
+	return &c.SectionName
+}
+
+func (c *mqlK8sBackendTLSPolicyTargetRef) GetService() *plugin.TValue[*mqlK8sService] {
+	return plugin.GetOrCompute[*mqlK8sService](&c.Service, func() (*mqlK8sService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.backendTLSPolicy.targetRef", c.__id, "service")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sService), nil
+			}
+		}
+
+		return c.service()
+	})
+}
+
+// mqlK8sBackendTLSPolicyCaCertificateRef for the k8s.backendTLSPolicy.caCertificateRef resource
+type mqlK8sBackendTLSPolicyCaCertificateRef struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlK8sBackendTLSPolicyCaCertificateRefInternal
+	Group        plugin.TValue[string]
+	Kind         plugin.TValue[string]
+	Name         plugin.TValue[string]
+	ConfigMap    plugin.TValue[*mqlK8sConfigmap]
+	Certificates plugin.TValue[[]any]
+}
+
+// createK8sBackendTLSPolicyCaCertificateRef creates a new instance of this resource
+func createK8sBackendTLSPolicyCaCertificateRef(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sBackendTLSPolicyCaCertificateRef{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.backendTLSPolicy.caCertificateRef", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sBackendTLSPolicyCaCertificateRef) MqlName() string {
+	return "k8s.backendTLSPolicy.caCertificateRef"
+}
+
+func (c *mqlK8sBackendTLSPolicyCaCertificateRef) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sBackendTLSPolicyCaCertificateRef) GetGroup() *plugin.TValue[string] {
+	return &c.Group
+}
+
+func (c *mqlK8sBackendTLSPolicyCaCertificateRef) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlK8sBackendTLSPolicyCaCertificateRef) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlK8sBackendTLSPolicyCaCertificateRef) GetConfigMap() *plugin.TValue[*mqlK8sConfigmap] {
+	return plugin.GetOrCompute[*mqlK8sConfigmap](&c.ConfigMap, func() (*mqlK8sConfigmap, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.backendTLSPolicy.caCertificateRef", c.__id, "configMap")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sConfigmap), nil
+			}
+		}
+
+		return c.configMap()
+	})
+}
+
+func (c *mqlK8sBackendTLSPolicyCaCertificateRef) GetCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Certificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.backendTLSPolicy.caCertificateRef", c.__id, "certificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificates()
 	})
 }
 
