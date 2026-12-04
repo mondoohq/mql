@@ -4,11 +4,17 @@
 package resources
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 func TestServerUnitCandidates(t *testing.T) {
@@ -64,4 +70,77 @@ func TestIsServerInstanceUnit(t *testing.T) {
 	} {
 		assert.Equal(t, want, isServerInstanceUnit(unit), unit)
 	}
+}
+
+// userOptionFilesRuntime is a host with two accounts that each keep a
+// ~/.my.cnf, the server binary at serverBin, and the directories in deny
+// refused to the scan. It is the shape of a SLES host scanned as a non-root
+// user, where /root is 0700.
+func userOptionFilesRuntime(t *testing.T, serverBin string, deny ...string) *plugin.Runtime {
+	t.Helper()
+	files := map[string]*mock.MockFileData{
+		"/etc/passwd": fileEntry("/etc/passwd",
+			"root:x:0:0:root:/root:/bin/bash\nalice:x:1000:1000:Alice:/home/alice:/bin/bash\n"),
+		"/etc/group":          fileEntry("/etc/group", "root:x:0:\nalice:x:1000:\n"),
+		"/root":               dirEntry("/root"),
+		"/root/.my.cnf":       fileEntry("/root/.my.cnf", "[client]\nuser=root\n"),
+		"/home":               dirEntry("/home"),
+		"/home/alice":         dirEntry("/home/alice"),
+		"/home/alice/.my.cnf": fileEntry("/home/alice/.my.cnf", "[client]\nuser=alice\n"),
+	}
+	if serverBin != "" {
+		files[serverBin] = fileEntry(serverBin, "ELF")
+	}
+	conn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix"}},
+	}, mock.WithData(&mock.TomlData{Files: files}))
+	require.NoError(t, err)
+	return &plugin.Runtime{
+		Connection: &deniedDirConn{Connection: conn, fs: &deniedDirFs{Fs: conn.FileSystem(), dirs: deny}},
+		Resources:  &syncx.Map[plugin.Resource]{},
+	}
+}
+
+func userOptionFilePaths(t *testing.T, list []any) []string {
+	t.Helper()
+	paths := make([]string, 0, len(list))
+	for _, entry := range list {
+		f, ok := entry.(*mqlMysqlConfUserOptionFile)
+		require.True(t, ok)
+		paths = append(paths, f.File.Data.Path.Data)
+	}
+	return paths
+}
+
+// Synthetic: a non-root scan refused a stat of /root/.my.cnf; no target was
+// scanned as non-root for this case.
+func TestUserOptionFiles_RefusedFileIsForbiddenWithStructuredErrors(t *testing.T) {
+	withStructuredErrors(t, true)
+	runtime := userOptionFilesRuntime(t, "/usr/sbin/mysqld", "/root")
+
+	_, err := userOptionFiles(runtime, "mysql.conf.userOptionFile")
+	require.Error(t, err)
+	assert.True(t, errors.Is(err, llx.ErrForbidden), "got %v", err)
+}
+
+// Synthetic: the same refusal without structured errors keeps the v13 shape,
+// the files the scan could stat.
+func TestUserOptionFiles_RefusedFileIsSkippedWithoutStructuredErrors(t *testing.T) {
+	withStructuredErrors(t, false)
+	runtime := userOptionFilesRuntime(t, "/usr/sbin/mysqld", "/root")
+
+	list, err := userOptionFiles(runtime, "mysql.conf.userOptionFile")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/home/alice/.my.cnf"}, userOptionFilePaths(t, list))
+}
+
+// Synthetic: with nothing refused, structured errors change nothing and both
+// files are listed.
+func TestUserOptionFiles_ListsEveryReadableFile(t *testing.T) {
+	withStructuredErrors(t, true)
+	runtime := userOptionFilesRuntime(t, "/usr/sbin/mysqld")
+
+	list, err := userOptionFiles(runtime, "mysql.conf.userOptionFile")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/root/.my.cnf", "/home/alice/.my.cnf"}, userOptionFilePaths(t, list))
 }

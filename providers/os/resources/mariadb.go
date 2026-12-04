@@ -99,7 +99,7 @@ func (s *mqlMariadbConf) file() (*mqlFile, error) {
 	if err := s.resolve(s.MqlRuntime, mycnf.FlavorMariaDB, mariadbConfPaths, ""); err != nil {
 		return nil, err
 	}
-	s.nullIfRefused()
+	s.markUnreadFieldsNull()
 	f := s.rootFile()
 	if f == nil {
 		// No MariaDB option file on this host, either because MariaDB is not
@@ -112,15 +112,21 @@ func (s *mqlMariadbConf) file() (*mqlFile, error) {
 
 func (s *mqlMariadbConf) ensure(file *mqlFile) error {
 	err := s.ensureFrom(s.MqlRuntime, mycnf.FlavorMariaDB, mariadbConfPaths, file)
-	s.nullIfRefused()
+	s.markUnreadFieldsNull()
 	return err
 }
 
-// nullIfRefused marks every field that comes from the option files null when
-// the scan was refused them (see mycnfState.refuse). userFiles reads the
-// per-user files on its own and stays.
-func (s *mqlMariadbConf) nullIfRefused() {
-	if s.refused {
+// markUnreadFieldsNull marks every field that comes from the option files
+// null when none could be read: the scan was refused them (see
+// mycnfState.refuse), or an explicitly named file does not exist. userFiles
+// reads the per-user files on its own and stays. When MariaDB is not on the
+// target at all, every field is null, userFiles included, so a host without
+// MariaDB does not read as a server running on its defaults.
+func (s *mqlMariadbConf) markUnreadFieldsNull() {
+	switch {
+	case s.absent:
+		markUnsetFieldsNull(s)
+	case s.refused || s.missing:
 		markUnsetFieldsNull(s, "UserFiles")
 	}
 }
@@ -161,7 +167,15 @@ func (s *mqlMariadbConf) galeraOptions(file *mqlFile) (map[string]any, error) {
 	return s.optionMap("galera"), nil
 }
 
+// userFiles lists the per-user option files, which both products read, so
+// it is null when MariaDB is not on the target. An error resolving the
+// option files does not hide them: the server is there to read them.
 func (s *mqlMariadbConf) userFiles() ([]any, error) {
+	_ = s.ensure(s.File.Data)
+	if s.absent {
+		s.UserFiles.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	return userOptionFiles(s.MqlRuntime, "mariadb.conf.userOptionFile")
 }
 

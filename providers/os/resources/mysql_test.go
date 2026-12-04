@@ -1252,3 +1252,98 @@ func TestMysqlRefusalDoesNotSpillIntoMariadb(t *testing.T) {
 	require.NoError(t, file.Error)
 	assert.Nil(t, file.Data)
 }
+
+// ---------------------------------------------------------------------------
+// MySQL not on the target
+// ---------------------------------------------------------------------------
+
+// Synthetic: a host with MariaDB and per-user option files, as SLES ships it.
+// mysql.conf must not report MySQL's defaults, nor the per-user files MariaDB
+// reads.
+func TestMysqlConf_IsNullWhenMysqlIsAbsent(t *testing.T) {
+	for _, tc := range []struct{ name, serverBin string }{
+		{"mariadb host", "/usr/sbin/mariadbd"},
+		{"no server", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := CreateResource(userOptionFilesRuntime(t, tc.serverBin), "mysql.conf", nil)
+			require.NoError(t, err)
+			conf := raw.(*mqlMysqlConf)
+
+			require.NoError(t, conf.GetFile().Error)
+			assert.Nil(t, conf.GetFile().Data)
+			for name, v := range map[string]interface{ IsNull() bool }{
+				"port":            conf.GetPort(),
+				"skipNetworking":  conf.GetSkipNetworking(),
+				"skipNameResolve": conf.GetSkipNameResolve(),
+				"bindAddress":     conf.GetBindAddress(),
+				"serverOptions":   conf.GetServerOptions(),
+				"userFiles":       conf.GetUserFiles(),
+			} {
+				assert.True(t, v.IsNull(), "%s must be null", name)
+			}
+		})
+	}
+}
+
+// Synthetic: userFiles alone, before any other field resolved the option
+// files, is null as well.
+func TestMysqlConf_UserFilesAloneIsNullWhenMysqlIsAbsent(t *testing.T) {
+	raw, err := CreateResource(userOptionFilesRuntime(t, "/usr/sbin/mariadbd"), "mysql.conf", nil)
+	require.NoError(t, err)
+	userFiles := raw.(*mqlMysqlConf).GetUserFiles()
+	require.NoError(t, userFiles.Error)
+	assert.True(t, userFiles.IsNull())
+}
+
+// Synthetic: a MySQL server binary without any option file runs on its
+// built-in defaults, which are what the fields report.
+func TestMysqlConf_ServerWithoutOptionFileReportsDefaults(t *testing.T) {
+	runtime := newDeniedDirRuntime(t, &mock.TomlData{
+		Files: map[string]*mock.MockFileData{
+			"/usr/sbin/mysqld": fileEntry("/usr/sbin/mysqld", "ELF"),
+		},
+		Commands: map[string]*mock.Command{
+			"mysqld --version": {Command: "mysqld --version", Stdout: "/usr/sbin/mysqld  Ver 8.4.11 for Linux on x86_64 (MySQL Community Server - GPL)\n"},
+		},
+	})
+	raw, err := CreateResource(runtime, "mysql.conf", nil)
+	require.NoError(t, err)
+	conf := raw.(*mqlMysqlConf)
+	assert.Nil(t, conf.GetFile().Data)
+	assert.Equal(t, int64(3306), conf.GetPort().Data)
+	assert.False(t, conf.GetPort().IsNull())
+}
+
+func mysqlConfAtPath(t *testing.T, runtime *plugin.Runtime, p string) *mqlMysqlConf {
+	t.Helper()
+	raw, err := NewResource(runtime, "mysql.conf", map[string]*llx.RawData{"path": llx.StringData(p)})
+	require.NoError(t, err)
+	return raw.(*mqlMysqlConf)
+}
+
+// Synthetic: an explicit path that does not exist is a not-found error with
+// structured errors on, not an empty file running on defaults.
+func TestMysqlConf_MissingExplicitPathIsNotFound(t *testing.T) {
+	withStructuredErrors(t, true)
+	conf := mysqlConfAtPath(t, mycnfRuntime(t, "mysql_oracle80.toml"), "/etc/does-not-exist.cnf")
+
+	port := conf.GetPort()
+	assert.True(t, errors.Is(port.Error, llx.ErrNotFound), "port: %v (%v)", port.Error, port.Data)
+	assert.True(t, errors.Is(conf.GetSkipNetworking().Error, llx.ErrNotFound))
+}
+
+// Synthetic: without structured errors the missing path reports its fields
+// null. userFiles does not come from that file and is still listed.
+func TestMysqlConf_MissingExplicitPathIsNullWithoutStructuredErrors(t *testing.T) {
+	withStructuredErrors(t, false)
+	conf := mysqlConfAtPath(t, userOptionFilesRuntime(t, "/usr/sbin/mysqld"), "/etc/does-not-exist.cnf")
+
+	port := conf.GetPort()
+	require.NoError(t, port.Error)
+	assert.True(t, port.IsNull(), "port must be null, not %d", port.Data)
+	assert.True(t, conf.GetSkipNetworking().IsNull())
+	userFiles := conf.GetUserFiles()
+	require.NoError(t, userFiles.Error)
+	assert.Len(t, userFiles.Data, 2)
+}

@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"path"
@@ -99,6 +100,15 @@ type mycnfState struct {
 	// because the scan was refused, while structured errors are off. The
 	// resource then reports its fields null (see markUnsetFieldsNull).
 	refused bool
+	// missing reports that an explicitly named option file does not exist,
+	// while structured errors are off. The resource then reports its fields
+	// null, as for a refusal.
+	missing bool
+	// absent reports that this product is not on the target: no option file
+	// of its own, no server command line, and no server binary. The
+	// resource then reports every field null, userFiles included, rather
+	// than the server's defaults.
+	absent bool
 	// rootPath is the option file that was parsed, empty when the product
 	// this resource covers is not installed on the target.
 	rootPath string
@@ -146,7 +156,11 @@ func (st *mycnfState) resolve(runtime *plugin.Runtime, wantFlavor string, candid
 	}
 	afs := &afero.Afero{Fs: conn.FileSystem()}
 
-	if err := st.locate(runtime, afs, wantFlavor, candidates, explicitPath); err != nil {
+	err := st.locate(runtime, afs, wantFlavor, candidates, explicitPath)
+	if st.rootPath == "" && st.launch.Binary == "" && !st.refused {
+		st.absent = !serverInstalled(runtime, afs, wantFlavor)
+	}
+	if err != nil {
 		return err
 	}
 	if explicitPath == "" && st.rootPath != "" && wantFlavor == mycnf.FlavorMySQL {
@@ -204,6 +218,17 @@ func (st *mycnfState) locate(runtime *plugin.Runtime, afs *afero.Afero, wantFlav
 	}
 
 	if explicitPath != "" {
+		if _, err := afs.Stat(explicitPath); errors.Is(err, fs.ErrNotExist) {
+			// The file resource reads a missing file as null content,
+			// which would parse as an empty file and report the server's
+			// defaults.
+			if plugin.StructuredErrors() {
+				st.parseErr = llx.NotFound(fmt.Errorf("%s does not exist", explicitPath))
+				return st.parseErr
+			}
+			st.missing = true
+			return nil
+		}
 		conf, err := mycnf.Parse(explicitPath, reader, dirLister)
 		if err != nil {
 			st.parseErr = classifyOptionFileError(err)
@@ -749,6 +774,21 @@ func (st *mycnfState) refuse(runtime *plugin.Runtime, probe mycnf.FileProbe, wan
 	return true
 }
 
+// serverInstalled reports whether a server binary of wantFlavor is on the
+// target, judged from the binaries alone, the way refuse judges a refused
+// option file.
+func serverInstalled(runtime *plugin.Runtime, afs *afero.Afero, wantFlavor string) bool {
+	probe := func(path string) (bool, bool) {
+		fi, err := afs.Stat(path)
+		if err != nil {
+			return false, false
+		}
+		return true, fi.IsDir()
+	}
+	banner := func() string { return installedServerFlavor(runtime) }
+	return mycnf.DetectFlavor(&mycnf.Conf{}, probe, banner) == wantFlavor
+}
+
 // installedServerVersion returns the version of the server the named resource
 // ("mysql" or "mariadb") reports, or the empty string when it reports none.
 // Going through the resource shares its cached version detection.
@@ -874,6 +914,11 @@ var userOptionFileNames = []string{".my.cnf", ".mylogin.cnf"}
 
 // userOptionFiles enumerates the per-user option files across every account's
 // home directory. resourceName selects the product's sub-resource.
+//
+// A file the scan is refused a stat of, such as /root/.my.cnf in a 0700 home
+// on a scan that does not run as root, is a Forbidden error with structured
+// errors on: a check over the list would otherwise decide over part of it.
+// Without them it is skipped, as v13 did.
 func userOptionFiles(runtime *plugin.Runtime, resourceName string) ([]any, error) {
 	raw, err := CreateResource(runtime, "users", nil)
 	if err != nil {
@@ -909,7 +954,11 @@ func userOptionFiles(runtime *plugin.Runtime, resourceName string) ([]any, error
 			if seen[path] {
 				continue
 			}
-			if exists, err := afs.Exists(path); err != nil || !exists {
+			exists, err := afs.Exists(path)
+			if err != nil && errors.Is(err, fs.ErrPermission) && plugin.StructuredErrors() {
+				return nil, llx.Forbidden(err)
+			}
+			if err != nil || !exists {
 				continue
 			}
 			seen[path] = true

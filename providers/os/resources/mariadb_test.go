@@ -136,3 +136,30 @@ func TestMariadbConf_SetPathsAreRead(t *testing.T) {
 	assert.Equal(t, plugin.StateIsSet, pid.State, "an explicitly empty option is not null")
 	assert.Equal(t, "", pid.Data)
 }
+
+// Synthetic: on a host whose only server is MySQL, mariadb.conf reports
+// neither MariaDB's defaults nor the per-user files MySQL reads.
+func TestMariadbConf_IsNullWhenMariadbIsAbsent(t *testing.T) {
+	raw, err := CreateResource(userOptionFilesRuntime(t, "/usr/sbin/mysqld"), "mariadb.conf", nil)
+	require.NoError(t, err)
+	conf := raw.(*mqlMariadbConf)
+
+	assert.Nil(t, conf.GetFile().Data)
+	assert.True(t, conf.GetPort().IsNull(), "port must be null, not 3306")
+	assert.True(t, conf.GetSkipNetworking().IsNull())
+	assert.True(t, conf.GetUserFiles().IsNull())
+}
+
+// Synthetic: with a MariaDB server binary and no option file of its own,
+// the per-user files are MariaDB's to read and are listed.
+func TestMariadbConf_UserFilesListedWhenMariadbIsInstalled(t *testing.T) {
+	raw, err := CreateResource(userOptionFilesRuntime(t, "/usr/sbin/mariadbd"), "mariadb.conf", nil)
+	require.NoError(t, err)
+	userFiles := raw.(*mqlMariadbConf).GetUserFiles()
+	require.NoError(t, userFiles.Error)
+	paths := []string{}
+	for _, entry := range userFiles.Data {
+		paths = append(paths, entry.(*mqlMariadbConfUserOptionFile).File.Data.Path.Data)
+	}
+	assert.ElementsMatch(t, []string{"/root/.my.cnf", "/home/alice/.my.cnf"}, paths)
+}
