@@ -226,6 +226,10 @@ func (k *mqlK8sReplicationcontroller) hostIPC() (bool, error) {
 	return boolFromSpec(spec, err, func(s *corev1.PodSpec) bool { return s != nil && s.HostIPC })
 }
 
+func (k *mqlK8sReplicationcontroller) hostAliases() ([]any, error) {
+	return hostAliasesFromSpec(k.securitySpec())
+}
+
 func (k *mqlK8sReplicationcontroller) securityContext() (map[string]any, error) {
 	return dictFromSpec(k.securitySpec())
 }

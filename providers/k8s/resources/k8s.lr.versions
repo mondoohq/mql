@@ -400,6 +400,7 @@ k8s.cronjob.hasResourceRequests 13.3.1
 k8s.cronjob.hasSeccompProfile 13.3.1
 k8s.cronjob.hasUnsafeSysctls 13.4.1
 k8s.cronjob.hasWritableRootFilesystem 13.2.2
+k8s.cronjob.hostAliases 14.6.1
 k8s.cronjob.hostIPC 13.2.2
 k8s.cronjob.hostNetwork 13.2.2
 k8s.cronjob.hostPID 13.2.2
@@ -560,6 +561,7 @@ k8s.daemonset.hasResourceRequests 13.3.1
 k8s.daemonset.hasSeccompProfile 13.3.1
 k8s.daemonset.hasUnsafeSysctls 13.4.1
 k8s.daemonset.hasWritableRootFilesystem 13.2.2
+k8s.daemonset.hostAliases 14.6.1
 k8s.daemonset.hostIPC 13.2.2
 k8s.daemonset.hostNetwork 13.2.2
 k8s.daemonset.hostPID 13.2.2
@@ -642,6 +644,7 @@ k8s.deployment.hasSeccompProfile 13.3.1
 k8s.deployment.hasUnsafeSysctls 13.4.1
 k8s.deployment.hasWritableRootFilesystem 13.2.2
 k8s.deployment.horizontalPodAutoscalers 14.4.2
+k8s.deployment.hostAliases 14.6.1
 k8s.deployment.hostIPC 13.2.2
 k8s.deployment.hostNetwork 13.2.2
 k8s.deployment.hostPID 13.2.2
@@ -1171,6 +1174,7 @@ k8s.job.hasResourceRequests 13.3.1
 k8s.job.hasSeccompProfile 13.3.1
 k8s.job.hasUnsafeSysctls 13.4.1
 k8s.job.hasWritableRootFilesystem 13.2.2
+k8s.job.hostAliases 14.6.1
 k8s.job.hostIPC 13.2.2
 k8s.job.hostNetwork 13.2.2
 k8s.job.hostPID 13.2.2
@@ -1938,6 +1942,7 @@ k8s.replicaset.hasSeccompProfile 13.3.1
 k8s.replicaset.hasUnsafeSysctls 13.4.1
 k8s.replicaset.hasWritableRootFilesystem 13.2.2
 k8s.replicaset.horizontalPodAutoscalers 14.4.2
+k8s.replicaset.hostAliases 14.6.1
 k8s.replicaset.hostIPC 13.2.2
 k8s.replicaset.hostNetwork 13.2.2
 k8s.replicaset.hostPID 13.2.2
@@ -2011,6 +2016,7 @@ k8s.replicationcontroller.hasResourceRequests 14.4.2
 k8s.replicationcontroller.hasSeccompProfile 14.4.2
 k8s.replicationcontroller.hasUnsafeSysctls 14.4.2
 k8s.replicationcontroller.hasWritableRootFilesystem 14.4.2
+k8s.replicationcontroller.hostAliases 14.6.1
 k8s.replicationcontroller.hostIPC 14.4.2
 k8s.replicationcontroller.hostNetwork 14.4.2
 k8s.replicationcontroller.hostPID 14.4.2
@@ -2380,6 +2386,7 @@ k8s.statefulset.hasSeccompProfile 13.3.1
 k8s.statefulset.hasUnsafeSysctls 13.4.1
 k8s.statefulset.hasWritableRootFilesystem 13.2.2
 k8s.statefulset.horizontalPodAutoscalers 14.4.2
+k8s.statefulset.hostAliases 14.6.1
 k8s.statefulset.hostIPC 13.2.2
 k8s.statefulset.hostNetwork 13.2.2
 k8s.statefulset.hostPID 13.2.2

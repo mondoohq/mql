@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -329,4 +331,160 @@ func TestWorkloadServiceAccount(t *testing.T) {
 			assert.Equal(t, tt.want, sa.Data.GetName().Data)
 		})
 	}
+}
+
+// Synthetic: one pod and one workload of each kind carry the same two
+// hostAliases entries in their pod spec (the cronjob's nested in its
+// jobTemplate), plus a deployment with none; no cluster was scanned.
+const hostAliasesManifest = `
+apiVersion: v1
+kind: Pod
+metadata: {name: pod-aliases, namespace: default}
+spec:
+  hostAliases: [{ip: 10.0.0.10, hostnames: [db.internal, db]}, {ip: "fd00::11", hostnames: [cache.internal]}]
+  containers: [{name: c, image: nginx}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: deploy-aliases, namespace: default}
+spec:
+  selector: {matchLabels: {app: a}}
+  template:
+    metadata: {labels: {app: a}}
+    spec: {hostAliases: [{ip: 10.0.0.10, hostnames: [db.internal, db]}, {ip: "fd00::11", hostnames: [cache.internal]}], containers: [{name: c, image: nginx}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: deploy-noaliases, namespace: default}
+spec:
+  selector: {matchLabels: {app: b}}
+  template:
+    metadata: {labels: {app: b}}
+    spec: {containers: [{name: c, image: nginx}]}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: ds-aliases, namespace: default}
+spec:
+  selector: {matchLabels: {app: a}}
+  template:
+    metadata: {labels: {app: a}}
+    spec: {hostAliases: [{ip: 10.0.0.10, hostnames: [db.internal, db]}, {ip: "fd00::11", hostnames: [cache.internal]}], containers: [{name: c, image: nginx}]}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: sts-aliases, namespace: default}
+spec:
+  selector: {matchLabels: {app: a}}
+  template:
+    metadata: {labels: {app: a}}
+    spec: {hostAliases: [{ip: 10.0.0.10, hostnames: [db.internal, db]}, {ip: "fd00::11", hostnames: [cache.internal]}], containers: [{name: c, image: nginx}]}
+---
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata: {name: rs-aliases, namespace: default}
+spec:
+  selector: {matchLabels: {app: a}}
+  template:
+    metadata: {labels: {app: a}}
+    spec: {hostAliases: [{ip: 10.0.0.10, hostnames: [db.internal, db]}, {ip: "fd00::11", hostnames: [cache.internal]}], containers: [{name: c, image: nginx}]}
+---
+apiVersion: v1
+kind: ReplicationController
+metadata: {name: rc-aliases, namespace: default}
+spec:
+  selector: {app: a}
+  template:
+    metadata: {labels: {app: a}}
+    spec: {hostAliases: [{ip: 10.0.0.10, hostnames: [db.internal, db]}, {ip: "fd00::11", hostnames: [cache.internal]}], containers: [{name: c, image: nginx}]}
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: job-aliases, namespace: default}
+spec:
+  template:
+    spec: {hostAliases: [{ip: 10.0.0.10, hostnames: [db.internal, db]}, {ip: "fd00::11", hostnames: [cache.internal]}], restartPolicy: Never, containers: [{name: c, image: nginx}]}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: cron-aliases, namespace: default}
+spec:
+  schedule: "0 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec: {hostAliases: [{ip: 10.0.0.10, hostnames: [db.internal, db]}, {ip: "fd00::11", hostnames: [cache.internal]}], restartPolicy: Never, containers: [{name: c, image: nginx}]}
+`
+
+func TestWorkloadHostAliases(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hostaliases.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(hostAliasesManifest), 0o600))
+	conn, err := manifest.NewConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{Options: map[string]string{shared.OPTION_NAMESPACE: "default"}}},
+	}, manifest.WithManifestFile(path))
+	require.NoError(t, err)
+	rt := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	rt.Connection = conn
+	obj, err := CreateResource(rt, "k8s", nil)
+	require.NoError(t, err)
+	k8s := obj.(*mqlK8s)
+
+	type withHostAliases interface {
+		GetName() *plugin.TValue[string]
+		GetHostAliases() *plugin.TValue[[]any]
+	}
+	find := func(t *testing.T, list *plugin.TValue[[]any], name string) withHostAliases {
+		t.Helper()
+		require.NoError(t, list.Error)
+		for _, x := range list.Data {
+			if w := x.(withHostAliases); w.GetName().Data == name {
+				return w
+			}
+		}
+		require.FailNowf(t, "workload not found", "%s not found", name)
+		return nil
+	}
+
+	want := []any{
+		map[string]any{"ip": "10.0.0.10", "hostnames": []any{"db.internal", "db"}},
+		map[string]any{"ip": "fd00::11", "hostnames": []any{"cache.internal"}},
+	}
+	podAliases := find(t, k8s.GetPods(), "pod-aliases").GetHostAliases()
+	require.NoError(t, podAliases.Error)
+	require.Equal(t, want, podAliases.Data, "pod hostAliases")
+
+	tests := []struct {
+		workload string
+		list     *plugin.TValue[[]any]
+	}{
+		{"deploy-aliases", k8s.GetDeployments()},
+		{"ds-aliases", k8s.GetDaemonsets()},
+		{"sts-aliases", k8s.GetStatefulsets()},
+		{"rs-aliases", k8s.GetReplicasets()},
+		{"rc-aliases", k8s.GetReplicationcontrollers()},
+		{"job-aliases", k8s.GetJobs()},
+		{"cron-aliases", k8s.GetCronjobs()},
+	}
+	for _, tt := range tests {
+		t.Run(tt.workload, func(t *testing.T) {
+			got := find(t, tt.list, tt.workload).GetHostAliases()
+			require.NoError(t, got.Error)
+			assert.Equal(t, podAliases.Data, got.Data, "same shape as k8s.pod.hostAliases")
+		})
+	}
+
+	t.Run("no aliases is an empty list", func(t *testing.T) {
+		got := find(t, k8s.GetDeployments(), "deploy-noaliases").GetHostAliases()
+		require.NoError(t, got.Error)
+		require.NotNil(t, got.Data)
+		assert.Empty(t, got.Data)
+	})
+
+	t.Run("replicationcontroller without a template is an empty list", func(t *testing.T) {
+		rc := &mqlK8sReplicationcontroller{obj: &corev1.ReplicationController{}}
+		got, err := rc.hostAliases()
+		require.NoError(t, err)
+		require.NotNil(t, got)
+		assert.Empty(t, got)
+	})
 }

@@ -1552,6 +1552,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.deployment.hostIPC": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDeployment).GetHostIPC()).ToDataRes(types.Bool)
 	},
+	"k8s.deployment.hostAliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDeployment).GetHostAliases()).ToDataRes(types.Array(types.Dict))
+	},
 	"k8s.deployment.hostUsers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDeployment).GetHostUsers()).ToDataRes(types.Bool)
 	},
@@ -1798,6 +1801,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.daemonset.hostIPC": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDaemonset).GetHostIPC()).ToDataRes(types.Bool)
 	},
+	"k8s.daemonset.hostAliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDaemonset).GetHostAliases()).ToDataRes(types.Array(types.Dict))
+	},
 	"k8s.daemonset.hostUsers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDaemonset).GetHostUsers()).ToDataRes(types.Bool)
 	},
@@ -2034,6 +2040,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.statefulset.hostIPC": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetHostIPC()).ToDataRes(types.Bool)
+	},
+	"k8s.statefulset.hostAliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sStatefulset).GetHostAliases()).ToDataRes(types.Array(types.Dict))
 	},
 	"k8s.statefulset.hostUsers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetHostUsers()).ToDataRes(types.Bool)
@@ -2296,6 +2305,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.replicaset.hostIPC": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetHostIPC()).ToDataRes(types.Bool)
 	},
+	"k8s.replicaset.hostAliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicaset).GetHostAliases()).ToDataRes(types.Array(types.Dict))
+	},
 	"k8s.replicaset.hostUsers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetHostUsers()).ToDataRes(types.Bool)
 	},
@@ -2524,6 +2536,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.replicationcontroller.hostIPC": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicationcontroller).GetHostIPC()).ToDataRes(types.Bool)
 	},
+	"k8s.replicationcontroller.hostAliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetHostAliases()).ToDataRes(types.Array(types.Dict))
+	},
 	"k8s.replicationcontroller.hostUsers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicationcontroller).GetHostUsers()).ToDataRes(types.Bool)
 	},
@@ -2736,6 +2751,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.job.hostIPC": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetHostIPC()).ToDataRes(types.Bool)
+	},
+	"k8s.job.hostAliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sJob).GetHostAliases()).ToDataRes(types.Array(types.Dict))
 	},
 	"k8s.job.hostUsers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetHostUsers()).ToDataRes(types.Bool)
@@ -2994,6 +3012,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.cronjob.hostIPC": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCronjob).GetHostIPC()).ToDataRes(types.Bool)
+	},
+	"k8s.cronjob.hostAliases": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCronjob).GetHostAliases()).ToDataRes(types.Array(types.Dict))
 	},
 	"k8s.cronjob.hostUsers": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCronjob).GetHostUsers()).ToDataRes(types.Bool)
@@ -9269,6 +9290,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sDeployment).HostIPC, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"k8s.deployment.hostAliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDeployment).HostAliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.deployment.hostUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sDeployment).HostUsers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -9601,6 +9626,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sDaemonset).HostIPC, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"k8s.daemonset.hostAliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDaemonset).HostAliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.daemonset.hostUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sDaemonset).HostUsers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -9919,6 +9948,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.statefulset.hostIPC": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sStatefulset).HostIPC, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.statefulset.hostAliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sStatefulset).HostAliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.statefulset.hostUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10273,6 +10306,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sReplicaset).HostIPC, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"k8s.replicaset.hostAliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicaset).HostAliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.replicaset.hostUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sReplicaset).HostUsers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -10581,6 +10618,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sReplicationcontroller).HostIPC, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"k8s.replicationcontroller.hostAliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).HostAliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.replicationcontroller.hostUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sReplicationcontroller).HostUsers, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -10867,6 +10908,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.job.hostIPC": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sJob).HostIPC, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.job.hostAliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sJob).HostAliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.job.hostUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -11215,6 +11260,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.cronjob.hostIPC": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sCronjob).HostIPC, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.cronjob.hostAliases": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCronjob).HostAliases, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.cronjob.hostUsers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -22042,6 +22091,7 @@ type mqlK8sDeployment struct {
 	HostNetwork                  plugin.TValue[bool]
 	HostPID                      plugin.TValue[bool]
 	HostIPC                      plugin.TValue[bool]
+	HostAliases                  plugin.TValue[[]any]
 	HostUsers                    plugin.TValue[bool]
 	SecurityContext              plugin.TValue[any]
 	RunsPrivileged               plugin.TValue[bool]
@@ -22200,6 +22250,12 @@ func (c *mqlK8sDeployment) GetHostPID() *plugin.TValue[bool] {
 func (c *mqlK8sDeployment) GetHostIPC() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HostIPC, func() (bool, error) {
 		return c.hostIPC()
+	})
+}
+
+func (c *mqlK8sDeployment) GetHostAliases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostAliases, func() ([]any, error) {
+		return c.hostAliases()
 	})
 }
 
@@ -22806,6 +22862,7 @@ type mqlK8sDaemonset struct {
 	HostNetwork                  plugin.TValue[bool]
 	HostPID                      plugin.TValue[bool]
 	HostIPC                      plugin.TValue[bool]
+	HostAliases                  plugin.TValue[[]any]
 	HostUsers                    plugin.TValue[bool]
 	SecurityContext              plugin.TValue[any]
 	RunsPrivileged               plugin.TValue[bool]
@@ -22961,6 +23018,12 @@ func (c *mqlK8sDaemonset) GetHostPID() *plugin.TValue[bool] {
 func (c *mqlK8sDaemonset) GetHostIPC() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HostIPC, func() (bool, error) {
 		return c.hostIPC()
+	})
+}
+
+func (c *mqlK8sDaemonset) GetHostAliases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostAliases, func() ([]any, error) {
+		return c.hostAliases()
 	})
 }
 
@@ -23529,6 +23592,7 @@ type mqlK8sStatefulset struct {
 	HostNetwork                          plugin.TValue[bool]
 	HostPID                              plugin.TValue[bool]
 	HostIPC                              plugin.TValue[bool]
+	HostAliases                          plugin.TValue[[]any]
 	HostUsers                            plugin.TValue[bool]
 	SecurityContext                      plugin.TValue[any]
 	RunsPrivileged                       plugin.TValue[bool]
@@ -23692,6 +23756,12 @@ func (c *mqlK8sStatefulset) GetHostPID() *plugin.TValue[bool] {
 func (c *mqlK8sStatefulset) GetHostIPC() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HostIPC, func() (bool, error) {
 		return c.hostIPC()
+	})
+}
+
+func (c *mqlK8sStatefulset) GetHostAliases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostAliases, func() ([]any, error) {
+		return c.hostAliases()
 	})
 }
 
@@ -24338,6 +24408,7 @@ type mqlK8sReplicaset struct {
 	HostNetwork                  plugin.TValue[bool]
 	HostPID                      plugin.TValue[bool]
 	HostIPC                      plugin.TValue[bool]
+	HostAliases                  plugin.TValue[[]any]
 	HostUsers                    plugin.TValue[bool]
 	SecurityContext              plugin.TValue[any]
 	RunsPrivileged               plugin.TValue[bool]
@@ -24490,6 +24561,12 @@ func (c *mqlK8sReplicaset) GetHostPID() *plugin.TValue[bool] {
 func (c *mqlK8sReplicaset) GetHostIPC() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HostIPC, func() (bool, error) {
 		return c.hostIPC()
+	})
+}
+
+func (c *mqlK8sReplicaset) GetHostAliases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostAliases, func() ([]any, error) {
+		return c.hostAliases()
 	})
 }
 
@@ -25060,6 +25137,7 @@ type mqlK8sReplicationcontroller struct {
 	HostNetwork                  plugin.TValue[bool]
 	HostPID                      plugin.TValue[bool]
 	HostIPC                      plugin.TValue[bool]
+	HostAliases                  plugin.TValue[[]any]
 	HostUsers                    plugin.TValue[bool]
 	SecurityContext              plugin.TValue[any]
 	RunsPrivileged               plugin.TValue[bool]
@@ -25207,6 +25285,12 @@ func (c *mqlK8sReplicationcontroller) GetHostPID() *plugin.TValue[bool] {
 func (c *mqlK8sReplicationcontroller) GetHostIPC() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HostIPC, func() (bool, error) {
 		return c.hostIPC()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetHostAliases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostAliases, func() ([]any, error) {
+		return c.hostAliases()
 	})
 }
 
@@ -25727,6 +25811,7 @@ type mqlK8sJob struct {
 	HostNetwork                  plugin.TValue[bool]
 	HostPID                      plugin.TValue[bool]
 	HostIPC                      plugin.TValue[bool]
+	HostAliases                  plugin.TValue[[]any]
 	HostUsers                    plugin.TValue[bool]
 	SecurityContext              plugin.TValue[any]
 	RunsPrivileged               plugin.TValue[bool]
@@ -25889,6 +25974,12 @@ func (c *mqlK8sJob) GetHostPID() *plugin.TValue[bool] {
 func (c *mqlK8sJob) GetHostIPC() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HostIPC, func() (bool, error) {
 		return c.hostIPC()
+	})
+}
+
+func (c *mqlK8sJob) GetHostAliases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostAliases, func() ([]any, error) {
+		return c.hostAliases()
 	})
 }
 
@@ -26499,6 +26590,7 @@ type mqlK8sCronjob struct {
 	HostNetwork                  plugin.TValue[bool]
 	HostPID                      plugin.TValue[bool]
 	HostIPC                      plugin.TValue[bool]
+	HostAliases                  plugin.TValue[[]any]
 	HostUsers                    plugin.TValue[bool]
 	SecurityContext              plugin.TValue[any]
 	RunsPrivileged               plugin.TValue[bool]
@@ -26649,6 +26741,12 @@ func (c *mqlK8sCronjob) GetHostPID() *plugin.TValue[bool] {
 func (c *mqlK8sCronjob) GetHostIPC() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HostIPC, func() (bool, error) {
 		return c.hostIPC()
+	})
+}
+
+func (c *mqlK8sCronjob) GetHostAliases() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostAliases, func() ([]any, error) {
+		return c.hostAliases()
 	})
 }
 
