@@ -5,9 +5,12 @@ package resources
 
 import (
 	"errors"
+	"path"
 	"slices"
+	"strings"
 	"sync"
 
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -43,6 +46,62 @@ var defaultPrologPackDirs = []string{
 	"/usr/lib/swi-prolog/pack",
 	"/usr/local/share/swi-prolog/pack",
 	"/usr/share/swi-prolog/pack",
+}
+
+// The pack directories of each user, relative to the user's home.
+// SWI-Prolog finds packs through the `pack` search path,
+// `file_search_path(pack, app_data(pack))` (boot/packs.pl), and app_data
+// lists user_app_data before common_app_data (boot/init.pl). With no option,
+// pack_install/2 installs into the first of them that is writable
+// (pack_install_dir/2 in library/prolog_pack.pl): the user's own directory.
+//
+// Since 8.1.15, user_app_data is `$XDG_DATA_HOME/swi-prolog`, by default
+// `~/.local/share/swi-prolog`, on macOS too, and on Windows
+// `%LOCALAPPDATA%\swi-prolog`. $XDG_DATA_HOME is set per login and cannot be
+// read for other users, so its default is used. Before 8.1.15, app_data was
+// `~/lib/swipl` on Unix and `%APPDATA%\SWI-Prolog` on Windows
+// (boot/toplevel.pl).
+var (
+	prologUserPackDirs = []string{
+		".local/share/swi-prolog/pack",
+		"lib/swipl/pack",
+	}
+	prologWindowsUserPackDirs = []string{
+		`AppData\Local\swi-prolog\pack`,
+		`AppData\Roaming\SWI-Prolog\pack`,
+	}
+)
+
+// prologPackDirs returns the system pack directories followed by the pack
+// directories of every home, each directory once.
+func prologPackDirs(homes []string, windows bool) []string {
+	rel := prologUserPackDirs
+	if windows {
+		rel = prologWindowsUserPackDirs
+	}
+	dirs := make([]string, 0, len(defaultPrologPackDirs)+len(homes)*len(rel))
+	seen := map[string]struct{}{}
+	add := func(dir string) {
+		if _, ok := seen[dir]; ok {
+			return
+		}
+		seen[dir] = struct{}{}
+		dirs = append(dirs, dir)
+	}
+	for _, dir := range defaultPrologPackDirs {
+		add(dir)
+	}
+	for _, home := range homes {
+		for _, r := range rel {
+			if windows {
+				// A profile path from the registry uses backslashes.
+				add(strings.TrimRight(home, `\/`) + `\` + r)
+				continue
+			}
+			add(path.Join(home, r))
+		}
+	}
+	return dirs
 }
 
 // scanPrologPackDirs reads the packs in each directory and returns them with
@@ -83,7 +142,8 @@ func (r *mqlPrologPackages) gatherData() error {
 	var packs []packpl.PrologPack
 	var packDirs []string
 	if r.Path.Data == "" {
-		packs, packDirs = scanPrologPackDirs(afs, defaultPrologPackDirs)
+		windows := conn.Asset() != nil && conn.Asset().Platform != nil && conn.Asset().Platform.IsFamily("windows")
+		packs, packDirs = scanPrologPackDirs(afs, prologPackDirs(r.userHomes(), windows))
 	} else {
 		var err error
 		packs, err = packpl.ScanPackDir(afs, r.Path.Data)
@@ -117,6 +177,22 @@ func (r *mqlPrologPackages) gatherData() error {
 
 	r.fetched = true
 	return nil
+}
+
+// userHomes returns the home of every user on the target. The system packs
+// do not depend on the users, so a target whose users cannot be listed still
+// reports those.
+func (r *mqlPrologPackages) userHomes() []string {
+	users, err := targetUserHomes(r.MqlRuntime)
+	if err != nil {
+		log.Debug().Err(err).Msg("mql[prolog]> could not list user homes, reading the system pack directories only")
+		return nil
+	}
+	homes := make([]string, 0, len(users))
+	for _, u := range users {
+		homes = append(homes, u.home)
+	}
+	return homes
 }
 
 func (r *mqlPrologPackages) list() ([]any, error) {
