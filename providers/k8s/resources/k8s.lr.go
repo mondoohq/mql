@@ -1394,6 +1394,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.pod.escapesNetworkPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPod).GetEscapesNetworkPolicy()).ToDataRes(types.Bool)
 	},
+	"k8s.pod.networkPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPod).GetNetworkPolicies()).ToDataRes(types.Array(types.Resource("k8s.networkpolicy")))
+	},
+	"k8s.pod.networkPolicyCoverage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPod).GetNetworkPolicyCoverage()).ToDataRes(types.Resource("k8s.networkPolicyCoverage"))
+	},
 	"k8s.pod.hostPID": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPod).GetHostPID()).ToDataRes(types.Bool)
 	},
@@ -4724,6 +4730,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.networkPolicyCoverage.workloadRef": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNetworkPolicyCoverage).GetWorkloadRef()).ToDataRes(types.String)
 	},
+	"k8s.networkPolicyCoverage.pod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNetworkPolicyCoverage).GetPod()).ToDataRes(types.Resource("k8s.pod"))
+	},
 	"k8s.networkPolicyCoverage.policyRef": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNetworkPolicyCoverage).GetPolicyRef()).ToDataRes(types.String)
 	},
@@ -4738,6 +4747,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.networkPolicyCoverage.nativeNetworkPolicies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNetworkPolicyCoverage).GetNativeNetworkPolicies()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.networkPolicyCoverage.networkPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNetworkPolicyCoverage).GetNetworkPolicies()).ToDataRes(types.Array(types.Resource("k8s.networkpolicy")))
 	},
 	"k8s.networkPolicyCoverage.adminNetworkPolicies": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNetworkPolicyCoverage).GetAdminNetworkPolicies()).ToDataRes(types.Array(types.String))
@@ -8820,6 +8832,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.pod.escapesNetworkPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sPod).EscapesNetworkPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.pod.networkPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPod).NetworkPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.pod.networkPolicyCoverage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPod).NetworkPolicyCoverage, ok = plugin.RawToTValue[*mqlK8sNetworkPolicyCoverage](v.Value, v.Error)
 		return
 	},
 	"k8s.pod.hostPID": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13410,6 +13430,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sNetworkPolicyCoverage).WorkloadRef, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"k8s.networkPolicyCoverage.pod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNetworkPolicyCoverage).Pod, ok = plugin.RawToTValue[*mqlK8sPod](v.Value, v.Error)
+		return
+	},
 	"k8s.networkPolicyCoverage.policyRef": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sNetworkPolicyCoverage).PolicyRef, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -13428,6 +13452,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.networkPolicyCoverage.nativeNetworkPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sNetworkPolicyCoverage).NativeNetworkPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.networkPolicyCoverage.networkPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNetworkPolicyCoverage).NetworkPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.networkPolicyCoverage.adminNetworkPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -20404,6 +20432,8 @@ type mqlK8sPod struct {
 	UsesAzureWorkloadIdentity     plugin.TValue[bool]
 	HostNetwork                   plugin.TValue[bool]
 	EscapesNetworkPolicy          plugin.TValue[bool]
+	NetworkPolicies               plugin.TValue[[]any]
+	NetworkPolicyCoverage         plugin.TValue[*mqlK8sNetworkPolicyCoverage]
 	HostPID                       plugin.TValue[bool]
 	HostIPC                       plugin.TValue[bool]
 	HostUsers                     plugin.TValue[bool]
@@ -21033,6 +21063,38 @@ func (c *mqlK8sPod) GetHostNetwork() *plugin.TValue[bool] {
 func (c *mqlK8sPod) GetEscapesNetworkPolicy() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.EscapesNetworkPolicy, func() (bool, error) {
 		return c.escapesNetworkPolicy()
+	})
+}
+
+func (c *mqlK8sPod) GetNetworkPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.pod", c.__id, "networkPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networkPolicies()
+	})
+}
+
+func (c *mqlK8sPod) GetNetworkPolicyCoverage() *plugin.TValue[*mqlK8sNetworkPolicyCoverage] {
+	return plugin.GetOrCompute[*mqlK8sNetworkPolicyCoverage](&c.NetworkPolicyCoverage, func() (*mqlK8sNetworkPolicyCoverage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.pod", c.__id, "networkPolicyCoverage")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sNetworkPolicyCoverage), nil
+			}
+		}
+
+		return c.networkPolicyCoverage()
 	})
 }
 
@@ -31366,11 +31428,13 @@ type mqlK8sNetworkPolicyCoverage struct {
 	__id       string
 	// optional: if you define mqlK8sNetworkPolicyCoverageInternal it will be used here
 	WorkloadRef                      plugin.TValue[string]
+	Pod                              plugin.TValue[*mqlK8sPod]
 	PolicyRef                        plugin.TValue[string]
 	Namespace                        plugin.TValue[string]
 	PodSelector                      plugin.TValue[any]
 	Interfaces                       plugin.TValue[[]any]
 	NativeNetworkPolicies            plugin.TValue[[]any]
+	NetworkPolicies                  plugin.TValue[[]any]
 	AdminNetworkPolicies             plugin.TValue[[]any]
 	MultiNetworkPolicies             plugin.TValue[[]any]
 	CalicoPolicies                   plugin.TValue[[]any]
@@ -31425,6 +31489,22 @@ func (c *mqlK8sNetworkPolicyCoverage) GetWorkloadRef() *plugin.TValue[string] {
 	return &c.WorkloadRef
 }
 
+func (c *mqlK8sNetworkPolicyCoverage) GetPod() *plugin.TValue[*mqlK8sPod] {
+	return plugin.GetOrCompute[*mqlK8sPod](&c.Pod, func() (*mqlK8sPod, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.networkPolicyCoverage", c.__id, "pod")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sPod), nil
+			}
+		}
+
+		return c.pod()
+	})
+}
+
 func (c *mqlK8sNetworkPolicyCoverage) GetPolicyRef() *plugin.TValue[string] {
 	return &c.PolicyRef
 }
@@ -31443,6 +31523,22 @@ func (c *mqlK8sNetworkPolicyCoverage) GetInterfaces() *plugin.TValue[[]any] {
 
 func (c *mqlK8sNetworkPolicyCoverage) GetNativeNetworkPolicies() *plugin.TValue[[]any] {
 	return &c.NativeNetworkPolicies
+}
+
+func (c *mqlK8sNetworkPolicyCoverage) GetNetworkPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.NetworkPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.networkPolicyCoverage", c.__id, "networkPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.networkPolicies()
+	})
 }
 
 func (c *mqlK8sNetworkPolicyCoverage) GetAdminNetworkPolicies() *plugin.TValue[[]any] {

@@ -119,20 +119,12 @@ func (k *mqlK8sEndpointslice) pods() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	idx, err := cachedIndex(root, "pods by name", func() (map[string][]any, error) {
-		pods := root.GetPods()
-		if pods.Error != nil {
-			return nil, pods.Error
-		}
-		return groupBy(pods.Data, func(p *mqlK8sPod) []string {
-			return []string{p.Namespace.Data + "/" + p.Name.Data}
-		}), nil
-	})
+	idx, err := podsByNamespacedName(root)
 	if err != nil {
 		return nil, err
 	}
 	for _, ref := range refs {
-		for _, item := range idx[ref.Namespace+"/"+ref.Name] {
+		for _, item := range idx[namespacedNameKey(ref.Namespace, ref.Name)] {
 			// A pod recreated under the same name is a different pod; a
 			// stale endpoint must not point at it.
 			if ref.UID != "" && item.(*mqlK8sPod).Uid.Data != "" && string(ref.UID) != item.(*mqlK8sPod).Uid.Data {

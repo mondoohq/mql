@@ -496,6 +496,110 @@ func (k *mqlK8sNetworkpolicy) coverage() (*mqlK8sNetworkPolicyCoverage, error) {
 	return coverage.(*mqlK8sNetworkPolicyCoverage), nil
 }
 
+// primaryInterfaceCoverageID is the __id of a pod's primary-interface coverage.
+func primaryInterfaceCoverageID(namespace, name string) string {
+	return fmt.Sprintf("primary-interface:%s:%s", namespace, name)
+}
+
+// parseNamespacedSourceRef splits a networkSourceRef of the given kind in
+// kind:namespace:name form. Kubernetes names never contain a colon.
+func parseNamespacedSourceRef(ref, kind string) (string, string, bool) {
+	parts := strings.Split(ref, ":")
+	if len(parts) != 3 || parts[0] != kind || parts[1] == "" || parts[2] == "" {
+		return "", "", false
+	}
+	return parts[1], parts[2], true
+}
+
+// networkPolicyCoverage returns the coverage of the pod's primary interface,
+// read from an index over the cluster's coverage list.
+func (k *mqlK8sPod) networkPolicyCoverage() (*mqlK8sNetworkPolicyCoverage, error) {
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "network policy coverages by id", func() (map[string]*mqlK8sNetworkPolicyCoverage, error) {
+		coverages := root.GetNetworkPolicyCoverages()
+		if coverages.Error != nil {
+			return nil, coverages.Error
+		}
+		out := make(map[string]*mqlK8sNetworkPolicyCoverage, len(coverages.Data))
+		for _, item := range coverages.Data {
+			if c, ok := item.(*mqlK8sNetworkPolicyCoverage); ok {
+				out[c.__id] = c
+			}
+		}
+		return out, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if c, ok := idx[primaryInterfaceCoverageID(k.Namespace.Data, k.Name.Data)]; ok {
+		return c, nil
+	}
+	k.NetworkPolicyCoverage.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+// pod resolves workloadRef against the cluster's pod list.
+func (k *mqlK8sNetworkPolicyCoverage) pod() (*mqlK8sPod, error) {
+	namespace, name, ok := parseNamespacedSourceRef(k.WorkloadRef.Data, "Pod")
+	if !ok {
+		k.Pod.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := podsByNamespacedName(root)
+	if err != nil {
+		return nil, err
+	}
+	items := idx[namespacedNameKey(namespace, name)]
+	if len(items) == 0 {
+		k.Pod.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return items[0].(*mqlK8sPod), nil
+}
+
+// networkPolicies resolves nativeNetworkPolicies against the cluster's
+// NetworkPolicy list. A reference with no matching policy is omitted.
+func (k *mqlK8sNetworkPolicyCoverage) networkPolicies() ([]any, error) {
+	out := []any{}
+	if len(k.NativeNetworkPolicies.Data) == 0 {
+		return out, nil
+	}
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "network policies by name", func() (map[string][]any, error) {
+		policies := root.GetNetworkPolicies()
+		if policies.Error != nil {
+			return nil, policies.Error
+		}
+		return groupBy(policies.Data, func(np *mqlK8sNetworkpolicy) []string {
+			return []string{namespacedNameKey(np.Namespace.Data, np.Name.Data)}
+		}), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, raw := range k.NativeNetworkPolicies.Data {
+		ref, _ := raw.(string)
+		namespace, name, ok := parseNamespacedSourceRef(ref, "NetworkPolicy")
+		if !ok {
+			continue
+		}
+		if items := idx[namespacedNameKey(namespace, name)]; len(items) > 0 {
+			out = append(out, items[0])
+		}
+	}
+	return out, nil
+}
+
 // These synthetic resources have no public id field; their deterministic
 // identity is the __id set at construction. The generated __id fallback still
 // references id(), so keep a trivial accessor returning the internal id.
@@ -2348,7 +2452,7 @@ func primaryInterfaceCoverageArgsForPodWithSelectorContext(pod *corev1.Pod, poli
 		gaps = append(gaps, "primary egress is not default-deny for pod "+pod.Namespace+"/"+pod.Name)
 	}
 	args := networkPolicyCoverageRawArgsWithSources(
-		fmt.Sprintf("primary-interface:%s:%s", pod.Namespace, pod.Name),
+		primaryInterfaceCoverageID(pod.Namespace, pod.Name),
 		pod.Namespace,
 		strings.Join(sortedUniqueStrings(policyRefs), ","),
 		podLabelSelectorArgs(pod.Labels),
