@@ -12,6 +12,10 @@
     "optimize_wordpress": false,
     "auto_update_model": true,
     "using_latest_model": true,
-    "ai_bots_protection": "block"
+    "ai_bots_protection": "block",
+    "ai_training": "disallow",
+    "ai_user": "only_on_ad_pages",
+    "ai_search": "disabled",
+    "crawler_protection": "enabled"
   }
 }
