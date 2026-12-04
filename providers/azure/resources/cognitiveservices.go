@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
@@ -378,6 +379,11 @@ func cognitiveServicesAccountToMql(runtime *plugin.Runtime, account *armcognitiv
 type mqlAzureSubscriptionCognitiveServicesServiceAccountInternal struct {
 	cacheSystemData                 any
 	cachePrivateEndpointConnections []*armcognitiveservices.PrivateEndpointConnection
+
+	// raiPoliciesByName holds the policies fetched one at a time because the
+	// list did not return them, nil for a name the account does not have.
+	raiPoliciesLock   sync.Mutex
+	raiPoliciesByName map[string]*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy
 }
 
 func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) privateEndpointConnections() ([]any, error) {
@@ -1105,9 +1111,10 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment) systemMe
 }
 
 // raiPolicy resolves the deployment's content-filter policy by matching raiPolicyName
-// against the account's own policies. Deployments that use a system-managed default
-// (e.g. "Microsoft.DefaultV2") have no account-scoped policy resource, so this returns
-// null in that case while raiPolicyName still carries the name.
+// against the account's policies. A name the list does not return, such as a
+// system-managed default ("Microsoft.Default", "Microsoft.DefaultV2"), is read
+// with a get on the account, so the policy is null only when the account has
+// no policy of that name.
 func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment) raiPolicy() (*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy, error) {
 	policyName := a.RaiPolicyName.Data
 	if policyName == "" || a.cacheAccountId == "" {
@@ -1130,13 +1137,91 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment) raiPolic
 		if !ok {
 			continue
 		}
-		if policy.Name.Data == policyName {
+		if strings.EqualFold(policy.Name.Data, policyName) {
 			return policy, nil
 		}
 	}
 
-	a.RaiPolicy.State = plugin.StateIsSet | plugin.StateIsNull
-	return nil, nil
+	policy, err := account.raiPolicyByName(policyName)
+	if err != nil {
+		return nil, err
+	}
+	if policy == nil {
+		a.RaiPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return policy, nil
+}
+
+// raiPolicyByName reads one content-filter policy of the account by name, for
+// the names its list does not return. Several deployments usually share one
+// policy, so each name is read once per account.
+func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) raiPolicyByName(name string) (*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy, error) {
+	a.raiPoliciesLock.Lock()
+	defer a.raiPoliciesLock.Unlock()
+	if policy, ok := a.raiPoliciesByName[name]; ok {
+		return policy, nil
+	}
+
+	conn, err := azureConn(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := ParseResourceID(a.Id.Data)
+	if err != nil {
+		return nil, err
+	}
+	client, err := armcognitiveservices.NewRaiPoliciesClient(parsed.SubscriptionID, conn.Token(), &arm.ClientOptions{
+		ClientOptions: conn.ClientOptions(),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	const permission = "Microsoft.CognitiveServices/accounts/raiPolicies/read"
+	pol, err := getRaiPolicy(context.Background(), client, parsed.ResourceGroup, parsed.Path["accounts"], name)
+	if err != nil {
+		if !isAzureAccessDenied(err) {
+			return nil, err
+		}
+		if plugin.StructuredErrors() {
+			return nil, classifyAzureRefusal(err, permission)
+		}
+		// Cache the null so other deployments naming this policy don't
+		// repeat the denied call.
+		log.Warn().Err(err).Str("permission", permission).
+			Msg("azure> not permitted to read the content-filter policy, reporting null")
+		pol = nil
+	}
+
+	var policy *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy
+	if pol != nil {
+		policy, err = raiPolicyToMql(a.MqlRuntime, pol)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if a.raiPoliciesByName == nil {
+		a.raiPoliciesByName = map[string]*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy{}
+	}
+	a.raiPoliciesByName[name] = policy
+	return policy, nil
+}
+
+// getRaiPolicy reads one content-filter policy. It returns nil, nil when the
+// account has no policy of that name (or the policy has no id).
+func getRaiPolicy(ctx context.Context, client *armcognitiveservices.RaiPoliciesClient, resourceGroup, accountName, name string) (*armcognitiveservices.RaiPolicy, error) {
+	resp, err := client.Get(ctx, resourceGroup, accountName, name, nil)
+	if err != nil {
+		if isAzureNotFound(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if resp.ID == nil || *resp.ID == "" {
+		return nil, nil
+	}
+	return &resp.RaiPolicy, nil
 }
 
 func raiTopicToMql(runtime *plugin.Runtime, t *armcognitiveservices.RaiTopic) (*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiTopic, error) {
