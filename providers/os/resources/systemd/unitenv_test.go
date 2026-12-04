@@ -575,3 +575,103 @@ func TestUnitNamePrefixes(t *testing.T) {
 	// A trailing dash names the prefix unit itself, which is not its own prefix.
 	assert.Equal(t, []string{"foo-.service"}, unitNamePrefixes("foo-bar-.service"))
 }
+
+// suseMariadbTemplate holds the [Service] lines of
+// /usr/lib/systemd/system/mariadb@.service that matter here.
+// Measured: opensuse/leap:15.6 container, mariadb-10.11.15-150600.4.17.1, 2026-12-04.
+const suseMariadbTemplate = `[Unit]
+Description=MariaDB database server - %I instance
+
+[Service]
+ExecStartPre=/usr/lib/mysql/mysql-systemd-helper  install %i
+ExecStart=/usr/lib/mysql/mysql-systemd-helper     start   %i
+Type=notify
+User=mysql
+`
+
+func TestResolveUnitEnv_InstanceLoadsItsTemplate(t *testing.T) {
+	afs := testFs(map[string]string{
+		"/usr/lib/systemd/system/mariadb@.service": suseMariadbTemplate,
+	})
+
+	env, ok := ResolveUnitEnv(afs, "mariadb@sweep2.service")
+	require.True(t, ok)
+	assert.Equal(t, "/usr/lib/systemd/system/mariadb@.service", env.FragmentPath)
+	assert.Equal(t, "/usr/lib/mysql/mysql-systemd-helper     start   sweep2", env.ExecStart)
+	assert.Equal(t, "mysql", env.User)
+
+	// The template itself is not an instance: nothing is expanded.
+	tmpl, ok := ResolveUnitEnv(afs, "mariadb@.service")
+	require.True(t, ok)
+	assert.Equal(t, "/usr/lib/mysql/mysql-systemd-helper     start   %i", tmpl.ExecStart)
+
+	// Another template's instance is not installed.
+	_, ok = ResolveUnitEnv(afs, "mysqld@sweep2.service")
+	assert.False(t, ok)
+}
+
+// Synthetic: an instance with a unit file of its own and drop-ins for both
+// the instance and its template; no target showed this.
+func TestResolveUnitEnv_InstanceFragmentAndTemplateDropIns(t *testing.T) {
+	afs := testFs(map[string]string{
+		"/usr/lib/systemd/system/mariadb@.service":                    suseMariadbTemplate,
+		"/etc/systemd/system/mariadb@.service.d/10-env.conf":          "[Service]\nEnvironment=DIR=/srv/%i\n",
+		"/etc/systemd/system/mariadb@sweep2.service.d/20-user.conf":   "[Service]\nUser=db-%I\n",
+		"/etc/systemd/system/mariadb@other.service.d/30-ignored.conf": "[Service]\nUser=nobody\n",
+	})
+
+	env, ok := ResolveUnitEnv(afs, "mariadb@sweep2.service")
+	require.True(t, ok)
+	assert.Equal(t, []string{
+		"/etc/systemd/system/mariadb@.service.d/10-env.conf",
+		"/etc/systemd/system/mariadb@sweep2.service.d/20-user.conf",
+	}, env.DropInPaths)
+	assert.Equal(t, "/srv/sweep2", env.Vars["DIR"])
+	assert.Equal(t, "db-sweep2", env.User)
+
+	own := testFs(map[string]string{
+		"/usr/lib/systemd/system/mariadb@.service":   suseMariadbTemplate,
+		"/etc/systemd/system/mariadb@sweep2.service": "[Service]\nExecStart=/usr/sbin/mariadbd --defaults-file=/etc/%i.cnf\n",
+	})
+	env, ok = ResolveUnitEnv(own, "mariadb@sweep2.service")
+	require.True(t, ok)
+	assert.Equal(t, "/etc/systemd/system/mariadb@sweep2.service", env.FragmentPath)
+	assert.Equal(t, "/usr/sbin/mariadbd --defaults-file=/etc/sweep2.cnf", env.ExecStart)
+}
+
+// Synthetic: a unit that is no instance keeps "%" verbatim, as before
+// specifiers were expanded; no target showed this.
+func TestResolveUnitEnv_NonInstanceKeepsPercent(t *testing.T) {
+	afs := testFs(map[string]string{
+		"/usr/lib/systemd/system/foo.service": "[Service]\nExecStart=/usr/bin/foo --fmt=%i%%\n",
+	})
+	env, ok := ResolveUnitEnv(afs, "foo.service")
+	require.True(t, ok)
+	assert.Equal(t, "/usr/bin/foo --fmt=%i%%", env.ExecStart)
+}
+
+func TestExpandSpecifiers(t *testing.T) {
+	// Synthetic: each specifier on an escaped instance name; no target showed this.
+	unit := `db-main@srv-data\x2dx.service`
+	assert.Equal(t, `srv-data\x2dx`, expandSpecifiers("%i", unit))
+	assert.Equal(t, "srv/data-x", expandSpecifiers("%I", unit))
+	assert.Equal(t, unit, expandSpecifiers("%n", unit))
+	assert.Equal(t, `db-main@srv-data\x2dx`, expandSpecifiers("%N", unit))
+	assert.Equal(t, "db-main", expandSpecifiers("%p", unit))
+	assert.Equal(t, "db/main", expandSpecifiers("%P", unit))
+	assert.Equal(t, "100% %H %", expandSpecifiers("100%% %H %", unit))
+}
+
+func TestTemplateOf(t *testing.T) {
+	for name, want := range map[string]string{
+		"mariadb@sweep2.service": "mariadb@.service",
+		"getty@tty1.service":     "getty@.service",
+		"mariadb@.service":       "",
+		"mariadb.service":        "",
+		"@x.service":             "",
+	} {
+		got, ok := templateOf(name)
+		assert.Equal(t, want, got, name)
+		assert.Equal(t, want != "", ok, name)
+	}
+}

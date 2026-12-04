@@ -20,6 +20,7 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/haproxy"
 	"go.mondoo.com/mql/providers/os/resources/mycnf"
+	"go.mondoo.com/mql/providers/os/resources/services"
 	"go.mondoo.com/mql/providers/os/resources/systemd"
 	"go.mondoo.com/mql/types"
 )
@@ -523,13 +524,67 @@ func launchPath(p string) string {
 // be missed.
 var mysqlServerUnits = []string{"mariadb.service", "mysql.service", "mysqld.service"}
 
+// mysqlInstanceTemplates are the template prefixes additional server
+// instances run under: mariadb@<instance>.service from MariaDB's packages,
+// and mysql@ and mysqld@ where those names exist (SUSE links mysql@.service to
+// mariadb@.service). SUSE's mariadb@.service starts
+// `mysql-systemd-helper start %i`, which reads /etc/my<instance>.cnf.
+var mysqlInstanceTemplates = []string{"mariadb@", "mysql@", "mysqld@"}
+
+// serverUnitCandidates returns the systemd services that may start the server,
+// in the order they are consulted when no server is running: the fixed units
+// that are enabled, then the enabled instances of the server templates
+// (sorted), then the fixed units whether enabled or not. An enabled instance
+// thereby wins over a main service that is disabled or not installed, which
+// is what starts at boot, while a host where nothing is enabled, such as a
+// container image, still reads the main service.
+func serverUnitCandidates(afs *afero.Afero) []string {
+	enabled := services.EnabledSystemdUnits(afs.Fs)
+	var out []string
+	for _, unit := range mysqlServerUnits {
+		if enabled[unit] {
+			out = append(out, unit)
+		}
+	}
+	var instances []string
+	for unit := range enabled {
+		if isServerInstanceUnit(unit) {
+			instances = append(instances, unit)
+		}
+	}
+	slices.Sort(instances)
+	out = append(out, instances...)
+	for _, unit := range mysqlServerUnits {
+		if !slices.Contains(out, unit) {
+			out = append(out, unit)
+		}
+	}
+	return out
+}
+
+// isServerInstanceUnit reports whether unit is an instance of one of the
+// server templates, mariadb@extra.service, but not the template itself.
+func isServerInstanceUnit(unit string) bool {
+	stem, ok := strings.CutSuffix(unit, ".service")
+	if !ok {
+		return false
+	}
+	for _, prefix := range mysqlInstanceTemplates {
+		if instance, ok := strings.CutPrefix(stem, prefix); ok && instance != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // mysqlServerPidsCmd lists the server processes. pgrep exits 1 when nothing
 // matches.
 const mysqlServerPidsCmd = "pgrep -x 'mysqld|mariadbd'"
 
 // mysqlServerLaunch returns the command line the wantFlavor server is started
 // with: a running server's own, read from /proc, or else the ExecStart= of
-// its systemd unit with the unit's environment expanded. It reports false
+// its systemd unit with the unit's environment expanded (see
+// serverUnitCandidates for which units). It reports false
 // when neither names a server of this product.
 func mysqlServerLaunch(runtime *plugin.Runtime, afs *afero.Afero, wantFlavor string) (mycnf.ServerLaunch, bool) {
 	for _, argv := range runningServerArgs(runtime, afs) {
@@ -537,7 +592,7 @@ func mysqlServerLaunch(runtime *plugin.Runtime, afs *afero.Afero, wantFlavor str
 			return launch, true
 		}
 	}
-	for _, unit := range mysqlServerUnits {
+	for _, unit := range serverUnitCandidates(afs) {
 		if launch, ok := unitLaunch(afs, unit); ok && launchFlavorMatches(runtime, launch, wantFlavor) {
 			return launch, true
 		}
@@ -991,6 +1046,16 @@ func detectServer(runtime *plugin.Runtime) (version string, flavor string, bin s
 // ---------------------------------------------------------------------------
 // option accessors
 // ---------------------------------------------------------------------------
+
+// optionStringIfSet resolves an option to its string value and reports whether
+// the option files or the command line set it. It is for paths the server
+// derives from its built-in defaults when unset (socket, datadir, pid_file),
+// where an empty string could not be told apart from an explicitly empty
+// option.
+func optionStringIfSet(options map[string]any, key string) (string, bool) {
+	v, ok := options[key].(string)
+	return v, ok
+}
 
 func optionString(options map[string]any, key string) string {
 	v, ok := options[key]
