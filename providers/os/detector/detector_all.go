@@ -477,10 +477,14 @@ var ubuntu = &PlatformResolver{
 
 		afs := &afero.Afero{Fs: conn.FileSystem()}
 
-		// Prefer non-root detection via ESM apt source list files
+		// Prefer non-root detection via ESM apt source files. ubuntu-pro-client
+		// writes one-line .list files up to 22.04 and deb822 .sources files
+		// from 24.04 on.
 		esmFiles := []string{
 			"/etc/apt/sources.list.d/ubuntu-esm-infra.list",
 			"/etc/apt/sources.list.d/ubuntu-esm-apps.list",
+			"/etc/apt/sources.list.d/ubuntu-esm-infra.sources",
+			"/etc/apt/sources.list.d/ubuntu-esm-apps.sources",
 			"/etc/apt/sources.list.d/ubuntu-pro-client.list",
 		}
 		for _, p := range esmFiles {
