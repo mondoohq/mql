@@ -13703,6 +13703,9 @@ sudo @defaults("version path") {
   // Approval plugins (sudo 1.9.1+)
   approvalPlugins(plugins) []sudo.plugin
   // Whether the build supports Python-based plugins
+  //
+  // Null when the scan does not run as root and no Python plugin is loaded,
+  // because sudo prints its configure options only to root.
   pythonSupport() bool
   // Result of `visudo -c`. Null when sudoers files cannot be read (e.g., running unprivileged against a mode-0440 /etc/sudoers).
   validate() sudo.validation

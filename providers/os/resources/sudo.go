@@ -323,6 +323,13 @@ func (s *mqlSudo) pythonSupport() (bool, error) {
 		s.PythonSupport = plugin.TValue[bool]{State: plugin.StateIsSet | plugin.StateIsNull}
 		return false, nil
 	}
+	// sudo prints the "Configure options:" line only when run as root
+	// (src/sudo.c). Without it and without a Python plugin line, the output
+	// does not say whether the build has Python plugin support.
+	if info.Implementation == sudopkg.ImplementationSudo && !info.HasConfigureOptions && !info.PythonSupport {
+		s.PythonSupport = plugin.TValue[bool]{State: plugin.StateIsSet | plugin.StateIsNull}
+		return false, nil
+	}
 	return info.PythonSupport, nil
 }
 
