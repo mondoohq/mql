@@ -416,6 +416,16 @@ func toInterfaceArr(a []string) []any {
 	return res
 }
 
+// arnService returns the service segment of an ARN in any partition (aws,
+// aws-cn, aws-us-gov, ...), or "" when the value is not an ARN.
+func arnService(arnVal string) string {
+	parsed, err := arn.Parse(arnVal)
+	if err != nil {
+		return ""
+	}
+	return parsed.Service
+}
+
 func GetRegionFromArn(arnVal string) (string, error) {
 	parsedArn, err := arn.Parse(arnVal)
 	if err != nil {
