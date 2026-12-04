@@ -7478,7 +7478,8 @@ cassandra.conf {
   // server_encryption_options.legacy_ssl_storage_port_enabled option
   //
   // Opens an encrypted listener on ssl_storage_port, intended only for the
-  // duration of an upgrade to 4.0.
+  // duration of an upgrade to 4.0. Cassandra 4.0 names it
+  // enable_legacy_ssl_storage_port, which is read when the 4.1 name is absent.
   legacySslStoragePortEnabled(params) bool
 
   // transparent_data_encryption_options.enabled option, encrypting commit log and hints on disk
@@ -7520,6 +7521,8 @@ cassandra.conf {
   fullQueryLogAllowNodetoolArchiveCommand(params) bool
 
   // user_defined_functions_enabled option, allowing user code to run in the server
+  //
+  // Cassandra 4.0 names it enable_user_defined_functions, which is read when the 4.1 name is absent.
   userDefinedFunctionsEnabled(params) bool
   // scripted_user_defined_functions_enabled option, allowing JavaScript UDFs
   //
@@ -7528,12 +7531,20 @@ cassandra.conf {
   // and refuses to start when this option is true.
   scriptedUserDefinedFunctionsEnabled(params) bool
   // materialized_views_enabled option
+  //
+  // Cassandra 4.0 names it enable_materialized_views, which is read when the 4.1 name is absent.
   materializedViewsEnabled(params) bool
   // sasi_indexes_enabled option
+  //
+  // Cassandra 4.0 names it enable_sasi_indexes, which is read when the 4.1 name is absent.
   sasiIndexesEnabled(params) bool
   // drop_compact_storage_enabled option
+  //
+  // Cassandra 4.0 names it enable_drop_compact_storage, which is read when the 4.1 name is absent.
   dropCompactStorageEnabled(params) bool
   // transient_replication_enabled option
+  //
+  // Cassandra 4.0 names it enable_transient_replication, which is read when the 4.1 name is absent.
   transientReplicationEnabled(params) bool
 
   // commitlog_sync option (periodic, group, or batch)

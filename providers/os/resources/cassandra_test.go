@@ -5,6 +5,8 @@ package resources
 
 import (
 	"errors"
+	"os"
+	"regexp"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -13,6 +15,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/resources/cassandraconf"
 )
 
 func TestCassandraVersionCommands(t *testing.T) {
@@ -339,4 +342,83 @@ func TestCassandraRackdcTrimsDcAndRack(t *testing.T) {
 	rack, err := c.rack(params)
 	require.NoError(t, err)
 	assert.Equal(t, "rack1", rack)
+}
+
+// TestCassandraRenamedToggles reads the feature toggles Cassandra 4.1 renamed
+// from enable_<feature> to <feature>_enabled (the @Replaces(oldName = ...)
+// annotations in Config.java and EncryptionOptions.java of Cassandra 4.1).
+//
+// Measured: testdata/cassandra holds /etc/cassandra/cassandra.yaml as shipped
+// in the cassandra:4.0 (4.0.21) and cassandra:4.1 (4.1.12) images, read
+// 2026-12-04. Each sets every toggle to false under its own version's names;
+// the cases flip them by editing those lines.
+func TestCassandraRenamedToggles(t *testing.T) {
+	read := func(name string) string {
+		b, err := os.ReadFile("testdata/cassandra/" + name)
+		require.NoError(t, err)
+		return string(b)
+	}
+	stock40, stock41 := read("cassandra-4.0.21.yaml"), read("cassandra-4.1.12.yaml")
+
+	// old and new names of each toggle, keyed by the accessor reading it
+	toggles := []struct {
+		field    string
+		old, new string
+		get      func(c *mqlCassandraConf, p any) (bool, error)
+	}{
+		{"userDefinedFunctionsEnabled", "enable_user_defined_functions", "user_defined_functions_enabled", (*mqlCassandraConf).userDefinedFunctionsEnabled},
+		{"scriptedUserDefinedFunctionsEnabled", "enable_scripted_user_defined_functions", "scripted_user_defined_functions_enabled", (*mqlCassandraConf).scriptedUserDefinedFunctionsEnabled},
+		{"materializedViewsEnabled", "enable_materialized_views", "materialized_views_enabled", (*mqlCassandraConf).materializedViewsEnabled},
+		{"sasiIndexesEnabled", "enable_sasi_indexes", "sasi_indexes_enabled", (*mqlCassandraConf).sasiIndexesEnabled},
+		{"dropCompactStorageEnabled", "enable_drop_compact_storage", "drop_compact_storage_enabled", (*mqlCassandraConf).dropCompactStorageEnabled},
+		{"transientReplicationEnabled", "enable_transient_replication", "transient_replication_enabled", (*mqlCassandraConf).transientReplicationEnabled},
+		{"legacySslStoragePortEnabled", "enable_legacy_ssl_storage_port", "legacy_ssl_storage_port_enabled", (*mqlCassandraConf).legacySslStoragePortEnabled},
+	}
+
+	// set rewrites "<key>: false" to "<key>: <value>" at whatever indentation
+	// the stock file has it, and fails when the key is not there.
+	set := func(t *testing.T, content, key, value string) string {
+		t.Helper()
+		re := regexp.MustCompile(`(?m)^(\s*)` + regexp.QuoteMeta(key) + `: false$`)
+		require.True(t, re.MatchString(content), "%s not in the stock file", key)
+		return re.ReplaceAllString(content, "${1}"+key+": "+value)
+	}
+	remove := func(t *testing.T, content, key string) string {
+		t.Helper()
+		re := regexp.MustCompile(`(?m)^\s*` + regexp.QuoteMeta(key) + `: false\n`)
+		require.True(t, re.MatchString(content), "%s not in the stock file", key)
+		return re.ReplaceAllString(content, "")
+	}
+
+	for _, tg := range toggles {
+		t.Run(tg.field, func(t *testing.T) {
+			cases := []struct {
+				name    string
+				content string
+				want    bool
+			}{
+				// Measured: the stock files as shipped.
+				{"4.0 stock", stock40, false},
+				{"4.1 stock", stock41, false},
+				// Measured file, edited: only the 4.0 name, set.
+				{"4.0 name only", set(t, stock40, tg.old, "true"), true},
+				// Measured file, edited: only the 4.1 name, set.
+				{"4.1 name only", set(t, stock41, tg.new, "true"), true},
+				// Synthetic: a 4.0 file carried to 4.1 with both names, which
+				// 4.1 loads only with cassandra.allow_new_old_config_keys.
+				{"both, 4.1 name wins", set(t, stock41, tg.new, "false\n${1}"+tg.old+": true"), false},
+				// Measured file, edited: the setting removed entirely.
+				{"absent", remove(t, stock41, tg.new), false},
+			}
+			for _, tc := range cases {
+				t.Run(tc.name, func(t *testing.T) {
+					cfg, err := cassandraconf.ParseConf(tc.content)
+					require.NoError(t, err)
+					got, err := tg.get(&mqlCassandraConf{}, cfg.Params)
+					require.NoError(t, err)
+					assert.Equal(t, tc.want, got)
+				})
+			}
+		})
+	}
 }
