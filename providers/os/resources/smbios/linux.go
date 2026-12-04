@@ -106,6 +106,10 @@ func readLinuxSmbios(fs afero.Fs) (*SmBiosInfo, error) {
 			// audits actually ask for.
 			if err := readDmiAttribute(fs, path, dst); err != nil {
 				log.Debug().Err(err).Str("path", path).Msg("could not read dmi attribute")
+				if smInfo.ReadErrors == nil {
+					smInfo.ReadErrors = map[string]error{}
+				}
+				smInfo.ReadErrors[info.Name()] = err
 			}
 		}
 
