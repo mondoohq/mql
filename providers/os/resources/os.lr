@@ -12549,8 +12549,8 @@ jail @defaults("name jid path") {
 
 // Single process on the system
 //
-// Running process identified by its PID. Exposes the executable path, the
-// full command line it was invoked with, its current state, and a map of
+// Running process identified by its PID. Exposes the process name, the full
+// command line it was invoked with, its current state, and a map of
 // additional per-process flags. Select a process with `process(pid: 1)`.
 process @defaults("executable pid state") {
   init(pid int)
@@ -12558,7 +12558,13 @@ process @defaults("executable pid state") {
   pid int
   // State of the process (i.e., sleeping, running, etc)
   state() string
-  // Executable that is running this process
+  // Process name
+  //
+  // The name of the program, not its path: `sshd` for `/usr/sbin/sshd`. On
+  // Linux it is the name in `/proc/<pid>/status`, completed from the command
+  // line when the kernel cut it to 15 characters. On Windows it is the image
+  // name without `.exe`. The full command line is in `command`, and the
+  // executable files of running processes are in `runningBinaries`.
   executable() string
   // Full command used to run this process
   command() string
@@ -12570,7 +12576,7 @@ process @defaults("executable pid state") {
 //
 // Collection of every running process, for filtering by executable,
 // command line, user, or state. For example
-// `processes.where(executable == "/usr/sbin/sshd")` finds all instances of
+// `processes.where(executable == "sshd")` finds all instances of
 // a daemon, or filter on state to spot zombie or stopped processes.
 processes {
   []process
