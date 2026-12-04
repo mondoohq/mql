@@ -9,12 +9,14 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/frr"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 // frrCmdConn answers a fixed set of commands, so the runtime accessors can
@@ -180,4 +182,150 @@ func TestFrrRuleIDsDoNotDependOnPosition(t *testing.T) {
 	assert.Equal(t, id(before[1]), id(after[0]))
 	assert.Equal(t, id(before[2]), id(after[1]))
 	assert.NotEqual(t, id(before[1]), id(before[2]))
+}
+
+// Measured: openSUSE Leap 15.6, FRR 8.5.6 (frr-8.5.6-150500.4.36.1), as a
+// user other than root, 2026-12-04. The packaged PAM policy allows only
+// root. vtysh exits 0 and writes nothing to stdout.
+const frrPAMRefusalStderr = "% Can't open configuration file /etc/frr/vtysh.conf due to 'Permission denied'.\n" +
+	"vtysh_pam: Failure to initialize pam: Permission denied(6)vtysh_pam: Failed in account validation: Permission denied(6)"
+
+// Measured: frrouting/frr:latest (FRR 8.4), as nobody, 2026-12-04. The
+// same answer comes from a host whose daemons are stopped, so it is not
+// classified as a refusal.
+const frrNoDaemonsStderr = "% Can't open configuration file /etc/frr/vtysh.conf due to 'No such file or directory'.\n" +
+	"Exiting: failed to connect to any daemons.\n" +
+	"Hint: if this seems wrong, try running me as a privileged user!\n"
+
+func frrCmdRuntime(conn shared.Connection) *plugin.Runtime {
+	return &plugin.Runtime{
+		Resources:  &syncx.Map[plugin.Resource]{},
+		Connection: conn,
+		Callback:   &providerCallbacks{},
+	}
+}
+
+func TestRunOutput_VtyshRefusal(t *testing.T) {
+	cmd := vtyshCommand("show evpn vni json")
+
+	t.Run("pam refusal with exit 0 is forbidden", func(t *testing.T) {
+		conn := newFrrCmdConn()
+		conn.stderr[cmd] = frrPAMRefusalStderr
+		_, err := runOutput(conn, cmd)
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden), err.Error())
+		assert.Contains(t, err.Error(), "vtysh_pam: Failure to initialize pam")
+	})
+
+	// Synthetic: a PAM refusal with a non-zero exit status; no target
+	// showed this.
+	t.Run("pam refusal with non-zero exit is forbidden", func(t *testing.T) {
+		conn := newFrrCmdConn()
+		conn.stderr[cmd] = frrPAMRefusalStderr
+		conn.status[cmd] = 1
+		_, err := runOutput(conn, cmd)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+	})
+
+	t.Run("no daemons is an unclassified error", func(t *testing.T) {
+		conn := newFrrCmdConn()
+		conn.stderr[cmd] = frrNoDaemonsStderr
+		conn.status[cmd] = 1
+		_, err := runOutput(conn, cmd)
+		require.Error(t, err)
+		assert.False(t, errors.Is(err, llx.ErrForbidden))
+		assert.Contains(t, err.Error(), "failed to connect to any daemons")
+	})
+
+	// Synthetic: a command that legitimately prints nothing while vtysh
+	// warns about its own config; no target showed this.
+	t.Run("empty output with an unrelated warning is not an error", func(t *testing.T) {
+		conn := newFrrCmdConn()
+		conn.stderr[cmd] = "% Can't open configuration file /etc/frr/vtysh.conf due to 'Permission denied'.\n"
+		out, err := runOutput(conn, cmd)
+		require.NoError(t, err)
+		assert.Empty(t, out)
+	})
+}
+
+func TestFrrRouteTable_VtyshRefusal(t *testing.T) {
+	cmd := vtyshCommand("show ip route json")
+	load := func(t *testing.T, conn *frrCmdConn) (*frr.RouteTable, error) {
+		t.Helper()
+		res, err := NewResource(frrCmdRuntime(conn), "frr.routeTable", map[string]*llx.RawData{})
+		require.NoError(t, err)
+		return res.(*mqlFrrRouteTable).load()
+	}
+
+	t.Run("refusal is forbidden with structured errors", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		conn := newFrrCmdConn()
+		conn.stderr[cmd] = frrPAMRefusalStderr
+		_, err := load(t, conn)
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+	})
+
+	t.Run("refusal keeps the empty table without structured errors", func(t *testing.T) {
+		require.False(t, plugin.StructuredErrors())
+		conn := newFrrCmdConn()
+		conn.stderr[cmd] = frrPAMRefusalStderr
+		table, err := load(t, conn)
+		require.NoError(t, err)
+		assert.Equal(t, int64(0), table.Total)
+	})
+
+	t.Run("empty output without a refusal is an empty table", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		table, err := load(t, newFrrCmdConn())
+		require.NoError(t, err)
+		assert.Equal(t, int64(0), table.Total)
+	})
+
+	t.Run("no daemons stays an unclassified error", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		conn := newFrrCmdConn()
+		conn.stderr[cmd] = frrNoDaemonsStderr
+		conn.status[cmd] = 1
+		_, err := load(t, conn)
+		require.Error(t, err)
+		assert.False(t, errors.Is(err, llx.ErrForbidden))
+	})
+
+	// Measured: openSUSE Leap 15.6, FRR 8.5.6, as root, 2026-12-04 (one
+	// prefix of the answer).
+	t.Run("routes are read", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		conn := newFrrCmdConn()
+		conn.out[cmd] = `{"172.17.0.0/16":[{"prefix":"172.17.0.0/16","prefixLen":16,"protocol":"connected","vrfId":0,"vrfName":"default","selected":true,"installed":true,"table":254,"nexthops":[{"flags":3,"fib":true,"directlyConnected":true,"interfaceIndex":11,"interfaceName":"eth0","active":true}]}]}`
+		table, err := load(t, conn)
+		require.NoError(t, err)
+		assert.Equal(t, int64(1), table.Total)
+	})
+}
+
+func TestFrrVrfs_VtyshRefusal(t *testing.T) {
+	newConn := func() *frrVersionConn {
+		conn := &frrVersionConn{frrCmdConn: newFrrCmdConn(), fs: afero.NewMemMapFs()}
+		conn.stderr[vtyshCommand("show vrf")] = frrPAMRefusalStderr
+		conn.out["ip -j link show type vrf"] = "[]"
+		return conn
+	}
+	load := func(t *testing.T, conn *frrVersionConn) error {
+		t.Helper()
+		res, err := NewResource(frrCmdRuntime(conn), "frr", map[string]*llx.RawData{})
+		require.NoError(t, err)
+		_, err = res.(*mqlFrr).loadVRFs()
+		return err
+	}
+
+	t.Run("refusal is forbidden with structured errors", func(t *testing.T) {
+		enableStructuredErrorsForTest(t)
+		assert.True(t, errors.Is(load(t, newConn()), llx.ErrForbidden))
+	})
+
+	t.Run("refusal keeps the kernel view without structured errors", func(t *testing.T) {
+		require.False(t, plugin.StructuredErrors())
+		assert.NoError(t, load(t, newConn()))
+	})
 }
