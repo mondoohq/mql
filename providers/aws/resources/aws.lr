@@ -8463,6 +8463,22 @@ private aws.codebuild.project @defaults("arn name") {
   sourceReportBuildStatus bool
   // Identifier for the primary project source
   sourceIdentifier string
+  // Authorization type for the primary source
+  //
+  // One of OAUTH, CODECONNECTIONS, or SECRETS_MANAGER. Empty when the source
+  // has no auth configured on the project, for example S3, CODECOMMIT, or a
+  // source that uses the account's imported source credentials.
+  sourceAuthType string
+  // Resource that authorizes access to the primary source
+  //
+  // The ARN of the CodeConnections connection for CODECONNECTIONS, or of the
+  // Secrets Manager secret for SECRETS_MANAGER. Empty when no auth resource is
+  // configured.
+  sourceAuthResource string
+  // Secrets Manager secret holding the primary source's credentials
+  //
+  // Set only when `sourceAuthType` is SECRETS_MANAGER.
+  sourceAuthSecret() aws.secretsmanager.secret
   // Secondary build input source configurations
   //
   // Each entry has `Type`, `Location`, `GitCloneDepth`, `Buildspec`, `Auth`,

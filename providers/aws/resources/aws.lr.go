@@ -13815,6 +13815,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.codebuild.project.sourceIdentifier": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCodebuildProject).GetSourceIdentifier()).ToDataRes(types.String)
 	},
+	"aws.codebuild.project.sourceAuthType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCodebuildProject).GetSourceAuthType()).ToDataRes(types.String)
+	},
+	"aws.codebuild.project.sourceAuthResource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCodebuildProject).GetSourceAuthResource()).ToDataRes(types.String)
+	},
+	"aws.codebuild.project.sourceAuthSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCodebuildProject).GetSourceAuthSecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
+	},
 	"aws.codebuild.project.secondarySources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCodebuildProject).GetSecondarySources()).ToDataRes(types.Array(types.Dict))
 	},
@@ -54784,6 +54793,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.codebuild.project.sourceIdentifier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCodebuildProject).SourceIdentifier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.codebuild.project.sourceAuthType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCodebuildProject).SourceAuthType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.codebuild.project.sourceAuthResource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCodebuildProject).SourceAuthResource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.codebuild.project.sourceAuthSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCodebuildProject).SourceAuthSecret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
 		return
 	},
 	"aws.codebuild.project.secondarySources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -128339,6 +128360,9 @@ type mqlAwsCodebuildProject struct {
 	SourceInsecureSsl                   plugin.TValue[bool]
 	SourceReportBuildStatus             plugin.TValue[bool]
 	SourceIdentifier                    plugin.TValue[string]
+	SourceAuthType                      plugin.TValue[string]
+	SourceAuthResource                  plugin.TValue[string]
+	SourceAuthSecret                    plugin.TValue[*mqlAwsSecretsmanagerSecret]
 	SecondarySources                    plugin.TValue[[]any]
 	Webhook                             plugin.TValue[any]
 	BuildBatchConfig                    plugin.TValue[any]
@@ -128692,6 +128716,30 @@ func (c *mqlAwsCodebuildProject) GetSourceReportBuildStatus() *plugin.TValue[boo
 
 func (c *mqlAwsCodebuildProject) GetSourceIdentifier() *plugin.TValue[string] {
 	return &c.SourceIdentifier
+}
+
+func (c *mqlAwsCodebuildProject) GetSourceAuthType() *plugin.TValue[string] {
+	return &c.SourceAuthType
+}
+
+func (c *mqlAwsCodebuildProject) GetSourceAuthResource() *plugin.TValue[string] {
+	return &c.SourceAuthResource
+}
+
+func (c *mqlAwsCodebuildProject) GetSourceAuthSecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.SourceAuthSecret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.codebuild.project", c.__id, "sourceAuthSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.sourceAuthSecret()
+	})
 }
 
 func (c *mqlAwsCodebuildProject) GetSecondarySources() *plugin.TValue[[]any] {
