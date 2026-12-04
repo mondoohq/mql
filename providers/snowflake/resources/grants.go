@@ -394,8 +394,12 @@ func snowflakeGrantID(grant snowflakeGrant) string {
 }
 
 func newMqlSnowflakeGrant(runtime *plugin.Runtime, grant snowflakeGrant) (*mqlSnowflakeGrant, error) {
+	return newMqlSnowflakeGrantWithID(runtime, snowflakeGrantID(grant), grant)
+}
+
+func newMqlSnowflakeGrantWithID(runtime *plugin.Runtime, id string, grant snowflakeGrant) (*mqlSnowflakeGrant, error) {
 	r, err := CreateResource(runtime, "snowflake.grant", map[string]*llx.RawData{
-		"__id":        llx.StringData(snowflakeGrantID(grant)),
+		"__id":        llx.StringData(id),
 		"privilege":   llx.StringData(grant.privilege),
 		"grantedOn":   llx.StringData(grant.grantedOn),
 		"name":        llx.StringData(grant.name),

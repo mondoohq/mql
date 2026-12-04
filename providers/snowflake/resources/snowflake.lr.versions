@@ -17,6 +17,7 @@ snowflake.account.cortexCodeCliDailyEstCreditLimitPerUser 14.0.15
 snowflake.account.cortexCodeDesktopDailyEstCreditLimitPerUser 14.0.15
 snowflake.account.cortexCodeSnowsightDailyEstCreditLimitPerUser 14.0.15
 snowflake.account.cortexEnabledCrossRegion 13.3.7
+snowflake.account.cortexModelRoles 14.1.5
 snowflake.account.cortexModelsAllowlist 14.0.15
 snowflake.account.cortexSearchServices 13.3.7
 snowflake.account.cortexUserRole 14.0.15
@@ -117,9 +118,12 @@ snowflake.applicationRole 13.4.5
 snowflake.applicationRole.applicationName 13.4.5
 snowflake.applicationRole.comment 13.4.5
 snowflake.applicationRole.createdAt 13.4.5
+snowflake.applicationRole.grantees 14.1.5
+snowflake.applicationRole.grants 14.1.5
 snowflake.applicationRole.name 13.4.5
 snowflake.applicationRole.ownerRole 13.4.5
 snowflake.applicationRole.ownerRoleType 13.4.5
+snowflake.applicationRole.reachableFromPublic 14.1.5
 snowflake.authenticationPolicy 13.2.7
 snowflake.authenticationPolicy.authenticationMethods 13.2.7
 snowflake.authenticationPolicy.clientPolicy 13.6.1
