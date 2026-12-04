@@ -2247,6 +2247,109 @@ func TestPrimaryInterfaceCoverageArgsForPodSkipsCiliumHostPolicies(t *testing.T)
 	assert.Equal(t, []any{"CiliumClusterwideNetworkPolicy:endpoint-default-deny"}, args["ciliumPolicies"].Value)
 }
 
+func TestPrimaryInterfaceCoverageArgsForPodAppliesCiliumNamespaceKeys(t *testing.T) {
+	// Synthetic: the "every namespace except kube-system" default deny from
+	// Cilium's documentation; no cluster was read.
+	policy := newUnstructured("cilium.io/v2", "CiliumClusterwideNetworkPolicy", "", "default-deny", map[string]any{
+		"endpointSelector": map[string]any{"matchExpressions": []any{map[string]any{
+			"key": "k8s:io.kubernetes.pod.namespace", "operator": "NotIn", "values": []any{"kube-system"},
+		}}},
+		"ingress": []any{map[string]any{}},
+		"egress":  []any{map[string]any{}},
+	})
+	policyCoverage := networkPolicyCoverageArgsFromUnstructured(policy)
+	appPod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "web-0", Namespace: "default", Labels: map[string]string{"app": "web"}}}
+	systemPod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "coredns-0", Namespace: "kube-system", Labels: map[string]string{"k8s-app": "kube-dns"}}}
+
+	appArgs := primaryInterfaceCoverageArgsForPod(appPod, policyCoverage)
+	assert.Equal(t, true, appArgs["defaultDenyIngress"].Value)
+	assert.Equal(t, true, appArgs["defaultDenyEgress"].Value)
+	assert.Equal(t, []any{"CiliumClusterwideNetworkPolicy:default-deny"}, appArgs["ciliumPolicies"].Value)
+
+	systemArgs := primaryInterfaceCoverageArgsForPod(systemPod, policyCoverage)
+	assert.Equal(t, false, systemArgs["defaultDenyIngress"].Value)
+	assert.Equal(t, false, systemArgs["defaultDenyEgress"].Value)
+	assert.Equal(t, []any{}, systemArgs["ciliumPolicies"].Value)
+}
+
+func TestPrimaryInterfaceCoverageArgsForPodKeepsCiliumNetworkPolicyInItsNamespace(t *testing.T) {
+	// Synthetic: a namespaced policy whose selector names another namespace
+	// still applies only to its own; Cilium adds its namespace to the selector.
+	policy := newUnstructured("cilium.io/v2", "CiliumNetworkPolicy", "prod", "deny", map[string]any{
+		"endpointSelector": map[string]any{"matchLabels": map[string]any{"k8s:io.kubernetes.pod.namespace": "dev"}},
+		"ingress":          []any{map[string]any{}},
+	})
+	policyCoverage := networkPolicyCoverageArgsFromUnstructured(policy)
+	for _, namespace := range []string{"prod", "dev"} {
+		pod := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "api-0", Namespace: namespace}}
+		args := primaryInterfaceCoverageArgsForPod(pod, policyCoverage)
+		assert.Equal(t, false, args["defaultDenyIngress"].Value, namespace)
+	}
+}
+
+func TestCiliumSelectorMatchesPod(t *testing.T) {
+	// Synthetic: selector keys in the forms Cilium's policy documentation
+	// uses; no cluster was read.
+	pod := &corev1.Pod{
+		ObjectMeta: metav1.ObjectMeta{Name: "api-0", Namespace: "prod", Labels: map[string]string{
+			"app": "api",
+			// Cilium drops pod labels under io.cilium.k8s, so a pod can't
+			// claim another namespace's labels.
+			"io.cilium.k8s.namespace.labels.team": "platform",
+		}},
+		Spec: corev1.PodSpec{ServiceAccountName: "api"},
+	}
+	namespaceLabels := map[string]string{"team": "core"}
+	ml := func(key, value string) map[string]any {
+		return map[string]any{"matchLabels": map[string]any{key: value}}
+	}
+	expr := func(key, op string, values ...any) map[string]any {
+		e := map[string]any{"key": key, "operator": op}
+		if len(values) > 0 {
+			e["values"] = values
+		}
+		return map[string]any{"matchExpressions": []any{e}}
+	}
+	cases := []struct {
+		name     string
+		selector map[string]any
+		want     bool
+	}{
+		{"empty selector", map[string]any{}, true},
+		{"plain key", ml("app", "api"), true},
+		{"plain key mismatch", ml("app", "db"), false},
+		{"k8s prefix", ml("k8s:app", "api"), true},
+		{"any prefix", ml("any:app", "api"), true},
+		{"pod namespace with k8s prefix", ml("k8s:io.kubernetes.pod.namespace", "prod"), true},
+		{"pod namespace unprefixed", ml("io.kubernetes.pod.namespace", "prod"), true},
+		{"other pod namespace", ml("k8s:io.kubernetes.pod.namespace", "dev"), false},
+		{"namespace NotIn excludes own", expr("k8s:io.kubernetes.pod.namespace", "NotIn", "prod"), false},
+		{"namespace NotIn other", expr("k8s:io.kubernetes.pod.namespace", "NotIn", "kube-system"), true},
+		{"namespace label", ml("k8s:io.cilium.k8s.namespace.labels.team", "core"), true},
+		{"namespace label from pod ignored", ml("io.cilium.k8s.namespace.labels.team", "platform"), false},
+		{"namespace metadata name", ml("k8s:io.cilium.k8s.namespace.labels.kubernetes.io/metadata.name", "prod"), true},
+		{"service account", ml("k8s:io.cilium.k8s.policy.serviceaccount", "api"), true},
+		{"other service account", ml("io.cilium.k8s.policy.serviceaccount", "default"), false},
+		{"reserved key never matches", expr("reserved:host", "Exists"), false},
+		{"reserved short form never matches", expr("$host", "Exists"), false},
+		{"reserved key absent", expr("reserved:host", "DoesNotExist"), true},
+		{"reserved NotIn with plain key", map[string]any{"matchLabels": map[string]any{"app": "api"}, "matchExpressions": []any{map[string]any{"key": "reserved:world", "operator": "NotIn", "values": []any{""}}}}, true},
+		{"reserved matchLabels", ml("reserved:host", ""), false},
+		{"prefixed and plain both required", map[string]any{"matchLabels": map[string]any{"k8s:app": "api", "app": "db"}}, false},
+		{"prefixed and plain agree", map[string]any{"matchLabels": map[string]any{"k8s:app": "api", "any:app": "api"}}, true},
+		{"no label selector fields", map[string]any{"nodeSelector": map[string]any{}}, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, ciliumSelectorMatchesPod(c.selector, pod, namespaceLabels))
+		})
+	}
+
+	// Synthetic: a pod without serviceAccountName gets "default" on admission.
+	bare := &corev1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "web-0", Namespace: "prod"}}
+	assert.True(t, ciliumSelectorMatchesPod(ml("k8s:io.cilium.k8s.policy.serviceaccount", "default"), bare, nil))
+}
+
 func TestCniRuleIsCatchAllDenyCiliumEntities(t *testing.T) {
 	// Synthetic: Cilium deny rule shapes; no cluster was read for these.
 	cases := []struct {
