@@ -128,6 +128,24 @@ func subBlockShutdown(block string) (shutdown, set bool) {
 	return shutdown, set
 }
 
+// vrfSubBlockEnabled reports whether a nested `vrf <name>` sub-block of a
+// management service enables the service in that non-default instance. An
+// explicit `shutdown` or `no shutdown` decides. Otherwise `default shutdown`,
+// the form `show running-config all` renders for an instance left at its
+// shipped-off default, does not enable it, and a sub-block stating neither
+// counts as enabled, since it exists to enable the service there.
+func vrfSubBlockEnabled(block string) bool {
+	if shutdown, set := subBlockShutdown(block); set {
+		return !shutdown
+	}
+	for sub := range strings.SplitSeq(block, "\n") {
+		if strings.TrimSpace(sub) == "default shutdown" {
+			return false
+		}
+	}
+	return true
+}
+
 // serviceVrfs lists the routing instances a management service answers in:
 // the default instance first when the service runs there, then every other
 // instance in configuration order.
@@ -368,21 +386,13 @@ func ParseEapiContainment(runningConfig string) *EapiContainment {
 			if name == "" {
 				return
 			}
-			shutdown, set := subBlockShutdown(block)
 			if name == DefaultVrf {
-				if set {
+				if shutdown, set := subBlockShutdown(block); set {
 					defaultOverride, defaultOverridden = !shutdown, true
 				}
 				return
 			}
-			// A sub-block exists to enable eAPI in that instance, so it
-			// counts unless it shuts it down. `default shutdown` is the
-			// shipped-off state of an instance and does not enable it.
-			enabled := !shutdown
-			if !set && strings.Contains(block, "default shutdown") {
-				enabled = false
-			}
-			if enabled {
+			if vrfSubBlockEnabled(block) {
 				others = append(others, name)
 			}
 			return

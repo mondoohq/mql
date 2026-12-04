@@ -312,6 +312,23 @@ func TestParseSshSettings_ShutdownAnswersNowhere(t *testing.T) {
 	assert.Empty(t, s.Vrfs)
 }
 
+// Synthetic: as for eAPI, a non-default instance rendered `default shutdown`
+// by `show running-config all` is off, so SSH does not answer there; no
+// target showed this.
+func TestParseSshSettings_VrfDefaultShutdownForm(t *testing.T) {
+	s := ParseSshSettings(`management ssh
+   no shutdown
+   !
+   vrf MGMT
+      default shutdown
+   !
+   vrf OOB
+      no shutdown
+!
+`)
+	assert.Equal(t, []string{"default", "OOB"}, s.Vrfs)
+}
+
 // Synthetic: a `vrf default` sub-block that states no shutdown state, such
 // as the `default shutdown` form or one holding only an ACL, leaves the
 // default instance to the service-level state.
@@ -359,6 +376,23 @@ func TestParseEapiContainment_DefaultSubBlockDefersToService(t *testing.T) {
 !
 `)
 	assert.Equal(t, []string{"default"}, e.Vrfs)
+}
+
+// Synthetic: `show running-config all` renders a non-default instance left at
+// its shipped-off state as `default shutdown`, which does not enable eAPI
+// there; no target showed this.
+func TestParseEapiContainment_VrfDefaultShutdownForm(t *testing.T) {
+	e := ParseEapiContainment(`management api http-commands
+   no shutdown
+   !
+   vrf MGMT
+      default shutdown
+   !
+   vrf OOB
+      no shutdown
+!
+`)
+	assert.Equal(t, []string{"default", "OOB"}, e.Vrfs)
 }
 
 // Synthetic: eAPI shut down at the top level and enabled only in MGMT answers

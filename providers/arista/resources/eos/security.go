@@ -329,16 +329,13 @@ func ParseSshSettings(runningConfig string) *SshSettings {
 			if name == "" {
 				return
 			}
-			shutdown, set := subBlockShutdown(block)
 			if name == DefaultVrf {
-				if set {
+				if shutdown, set := subBlockShutdown(block); set {
 					defaultOverride, defaultOverridden = !shutdown, true
 				}
 				return
 			}
-			// A sub-block exists to enable the service in that instance, so
-			// it counts unless it explicitly shuts it down.
-			if !shutdown {
+			if vrfSubBlockEnabled(block) {
 				others = append(others, name)
 			}
 			return
