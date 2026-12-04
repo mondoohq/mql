@@ -220,39 +220,45 @@ func (p *mqlOsUpdate) id() (string, error) {
 }
 
 func (p *mqlOs) updates() ([]any, error) {
-	// find suitable system updates
-	conn := p.MqlRuntime.Connection.(shared.Connection)
+	return listOsUpdates(p.MqlRuntime)
+}
+
+// listOsUpdates asks the platform's update manager for the pending updates.
+func listOsUpdates(runtime *plugin.Runtime) ([]any, error) {
+	conn := runtime.Connection.(shared.Connection)
 	um, err := updates.ResolveSystemUpdateManager(conn)
 	if um == nil || err != nil {
-		return nil, fmt.Errorf("could not detect suitable update manager for platform")
+		return nil, fmt.Errorf("could not detect suitable update manager for platform: %w", err)
 	}
 
-	// retrieve all system updates
-	updates, err := um.List()
+	list, err := um.List()
 	if err != nil {
-		return nil, fmt.Errorf("could not retrieve updates list for platform")
+		return nil, fmt.Errorf("could not retrieve updates list for platform: %w", err)
 	}
 
-	// create MQL update resources for each update
-	osupdates := make([]any, len(updates))
-	log.Debug().Int("updates", len(updates)).Msg("mql[updates]> found system updates")
-	for i, update := range updates {
-
-		o, err := CreateResource(p.MqlRuntime, "os.update", map[string]*llx.RawData{
+	osupdates := make([]any, len(list))
+	log.Debug().Int("updates", len(list)).Msg("mql[updates]> found system updates")
+	for i, update := range list {
+		severity := llx.StringData(update.Severity)
+		if update.SeverityUnknown {
+			severity = llx.NilData
+		}
+		restart := llx.BoolData(update.Restart)
+		if update.RestartUnknown {
+			restart = llx.NilData
+		}
+		o, err := CreateResource(runtime, "os.update", map[string]*llx.RawData{
 			"name":     llx.StringData(update.Name),
-			"severity": llx.StringData(update.Severity),
+			"severity": severity,
 			"category": llx.StringData(update.Category),
-			"restart":  llx.BoolData(update.Restart),
+			"restart":  restart,
 			"format":   llx.StringData(update.Format),
 		})
 		if err != nil {
 			return nil, err
 		}
-
 		osupdates[i] = o.(*mqlOsUpdate)
 	}
-
-	// return the packages as new entries
 	return osupdates, nil
 }
 
@@ -557,40 +563,7 @@ func (p *mqlOsBase) uptime() (*time.Time, error) {
 }
 
 func (p *mqlOsBase) updates() ([]any, error) {
-	// find suitable system updates
-	conn := p.MqlRuntime.Connection.(shared.Connection)
-	um, err := updates.ResolveSystemUpdateManager(conn)
-	if um == nil || err != nil {
-		return nil, fmt.Errorf("could not detect suitable update manager for platform")
-	}
-
-	// retrieve all system updates
-	updates, err := um.List()
-	if err != nil {
-		return nil, fmt.Errorf("could not retrieve updates list for platform")
-	}
-
-	// create MQL update resources for each update
-	osupdates := make([]any, len(updates))
-	log.Debug().Int("updates", len(updates)).Msg("mql[updates]> found system updates")
-	for i, update := range updates {
-
-		o, err := CreateResource(p.MqlRuntime, "os.update", map[string]*llx.RawData{
-			"name":     llx.StringData(update.Name),
-			"severity": llx.StringData(update.Severity),
-			"category": llx.StringData(update.Category),
-			"restart":  llx.BoolData(update.Restart),
-			"format":   llx.StringData(update.Format),
-		})
-		if err != nil {
-			return nil, err
-		}
-
-		osupdates[i] = o.(*mqlOsUpdate)
-	}
-
-	// return the packages as new entries
-	return osupdates, nil
+	return listOsUpdates(p.MqlRuntime)
 }
 
 func (s *mqlOsBase) hostname() (string, error) {
