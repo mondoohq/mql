@@ -16,6 +16,9 @@ type SmBiosInfo struct {
 	SysInfo       SysInfo
 	BaseBoardInfo BaseBoardInfo
 	ChassisInfo   ChassisInfo
+	// SharedSerial is set when SysInfo.SerialNumber belongs to the physical
+	// host the system runs on as a partition, so other partitions share it.
+	SharedSerial bool
 }
 
 type BiosInfo struct {
