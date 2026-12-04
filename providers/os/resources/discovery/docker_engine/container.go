@@ -106,6 +106,11 @@ type ImageInfo struct {
 	PlatformID string
 	Labels     map[string]string
 	Arch       string
+	// OS, Architecture and Variant are the image's platform as the engine
+	// reports it (Architecture is "amd64", not "x86_64" like Arch).
+	OS           string
+	Architecture string
+	Variant      string
 	// Size in megabytes
 	Size int64
 }
@@ -127,6 +132,9 @@ func (e *dockerEngineDiscovery) ImageInfo(name string) (ImageInfo, error) {
 		ii.Arch = "x86_64"
 	}
 
+	ii.OS = res.Os
+	ii.Architecture = res.Architecture
+	ii.Variant = res.Variant
 	ii.Size = res.Size / 1024 / 1024
 
 	labels := map[string]string{}
