@@ -377,6 +377,29 @@ func TestLoadNtpConfigReadCap(t *testing.T) {
 	assert.Len(t, cfg.files, 6)
 }
 
+// Synthetic: six included files of 900 KiB each; no target showed this.
+// Four fit in ntpMaxTotalBytes, the fifth would pass it, so the walk stops
+// there and keeps the settings already read.
+func TestLoadNtpConfigTotalBytesBudget(t *testing.T) {
+	padding := "#" + strings.Repeat("x", 900<<10) + "\n"
+	files := map[string]string{"/etc/ntp.conf": ""}
+	for i := 1; i <= 6; i++ {
+		name := fmt.Sprintf("/etc/ntp.d/%d.conf", i)
+		files["/etc/ntp.conf"] += "includefile " + name + "\n"
+		files[name] = fmt.Sprintf("server 192.0.2.%d\n", i) + padding
+	}
+
+	cfg := loadNtp(t, files, false)
+	assert.True(t, cfg.capped)
+	assert.LessOrEqual(t, cfg.bytes, ntpMaxTotalBytes)
+	assert.Equal(t, []string{
+		"/etc/ntp.conf", "/etc/ntp.d/1.conf", "/etc/ntp.d/2.conf",
+		"/etc/ntp.d/3.conf", "/etc/ntp.d/4.conf",
+	}, cfg.files)
+	servers := directiveValues(llx.TArr2Raw(cfg.settings), "server")
+	assert.Equal(t, []any{"192.0.2.1", "192.0.2.2", "192.0.2.3", "192.0.2.4"}, servers)
+}
+
 // ntpModeFs reports the given modes for paths and records which files are
 // opened, to stand in for FIFOs and devices.
 type ntpModeFs struct {

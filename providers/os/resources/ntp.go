@@ -207,6 +207,8 @@ type ntpConfig struct {
 	settings []string
 	// reads counts the files parsed, a file included twice counting twice.
 	reads int
+	// bytes counts the bytes of the files parsed.
+	bytes int
 	// capped is set once reads reached ntpMaxReads.
 	capped bool
 }
@@ -219,6 +221,10 @@ const ntpMaxReads = 256
 
 // ntpMaxFileSize caps the size of each configuration file read.
 const ntpMaxFileSize = 1 << 20
+
+// ntpMaxTotalBytes caps the bytes parsed across all files of one
+// configuration, far above any real ntp configuration.
+const ntpMaxTotalBytes = 4 << 20
 
 // ntpIsNtpsec reports whether the configuration at mainPath is read by
 // NTPsec, whose includefile resolves relative paths and directories
@@ -303,6 +309,12 @@ func (c *ntpConfig) read(afs *afero.Afero, name string, level int, stack []strin
 		log.Warn().Str("path", name).Int("limit", ntpMaxFileSize).Msg("ntp.conf> skipping file larger than the size limit")
 		return nil
 	}
+	if c.bytes+len(data) > ntpMaxTotalBytes {
+		c.capped = true
+		log.Warn().Str("path", name).Int("limit", ntpMaxTotalBytes).Msg("ntp.conf> included files exceed the total size limit, ignoring the rest")
+		return nil
+	}
+	c.bytes += len(data)
 	// ntpd parses a file again each time it is included, so its settings
 	// repeat, but it is one file of the configuration.
 	if !slices.Contains(c.files, name) {
