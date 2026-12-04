@@ -197,6 +197,11 @@ func TestQuoteXMLPrologAttributes(t *testing.T) {
 		assert.Contains(t, got, `<string>/usr/libexec/example</string>`)
 	})
 
+	t.Run("a self-closing plist tag keeps its slash", func(t *testing.T) {
+		got := string(QuoteXMLPrologAttributes([]byte(`<?xml version=1.0?><plist version=1.0/>`)))
+		assert.Equal(t, `<?xml version="1.0"?><plist version="1.0"/>`, got)
+	})
+
 	unchanged := map[string][]byte{
 		"quoted xml":   []byte(xmlPlist(`<key>a</key><string>x=y</string>`)),
 		"openstep":     []byte(`{ Label = "com.example.agent"; }`),

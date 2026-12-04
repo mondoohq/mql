@@ -37,9 +37,13 @@ func KeepUnparsableDates(data []byte) []byte {
 }
 
 var (
+	// The regexp package matches UTF-8, so \x{FEFF} is the three-byte BOM
+	// EF BB BF.
 	xmlPrologStart = regexp.MustCompile(`\A(?:\x{FEFF})?\s*<\?xml\b`)
 	plistStartTag  = regexp.MustCompile(`<plist\b[^>]*>`)
-	unquotedAttr   = regexp.MustCompile(`(\s[A-Za-z_:][\w.:-]*)=([^\s"'?>]+)`)
+	// An unquoted value ends at whitespace or at a character that cannot be
+	// part of one, so `<plist version=1.0/>` keeps its slash outside.
+	unquotedAttr = regexp.MustCompile(`(\s[A-Za-z_:][\w.:-]*)=([^\s"'?<>&/=]+)`)
 )
 
 // QuoteXMLPrologAttributes quotes unquoted attribute values in the XML
