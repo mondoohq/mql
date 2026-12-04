@@ -33,6 +33,8 @@ func ShadowLinksLibeconf(fs afero.Fs) (links bool, found bool) {
 // pamLibDirs are the library directories Linux-PAM installs libpam and its
 // security/ modules in: /lib64 and /usr/lib64 on SUSE and RHEL, /lib and
 // /usr/lib elsewhere, and the multiarch directories of Debian and Ubuntu.
+// The triplets are listed by hand: a Debian architecture missing here (for
+// example loongarch64-linux-gnu) is not probed and has to be added.
 var pamLibDirs = func() []string {
 	dirs := []string{"/usr/lib64", "/lib64", "/usr/lib", "/lib"}
 	for _, triplet := range []string{

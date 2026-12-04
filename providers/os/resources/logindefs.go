@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/spf13/afero"
@@ -114,9 +115,9 @@ func (s *mqlLogindefs) dropIns() ([]string, error) {
 		links, found := logindefs.ShadowLinksLibeconf(fs)
 		econf = links
 		if suse && !found {
-			// Nothing to probe: keep the drop-ins, as SUSE's shadow links
-			// libeconf from SLES 15 on.
-			econf = true
+			// Nothing to probe (a minimal image without useradd): SUSE's
+			// shadow links libeconf from SLES 15 on, so decide by release.
+			econf = !suseShadowPredatesLibeconf(platform.Name, platform.Version)
 		}
 	}
 	mode := loginDefsDropInMode(platform, file.Data.Path.Data, econf)
@@ -124,6 +125,26 @@ func (s *mqlLogindefs) dropIns() ([]string, error) {
 		return nil, nil
 	}
 	return loginDefsDropInPaths(fs, mode == loginDefsVendorAndEtcDropIns)
+}
+
+// suseShadowPredatesLibeconf reports whether a SUSE release ships a shadow
+// that does not link libeconf and so reads /etc/login.defs alone: SLES 12
+// (shadow 4.2.1) and openSUSE releases built from it (Leap 42, openSUSE 13
+// and older). Other names, and versions that don't parse, report false.
+// Tumbleweed versions are snapshot dates.
+func suseShadowPredatesLibeconf(name string, version string) bool {
+	majorStr, _, _ := strings.Cut(version, ".")
+	major, err := strconv.Atoi(majorStr)
+	if err != nil {
+		return false
+	}
+	switch name {
+	case "sles", "sled":
+		return major < 15
+	case "opensuse", "opensuse-leap":
+		return major == 42 || major < 15
+	}
+	return false
 }
 
 // loginDefsDropIns says which login.defs.d directories the shadow tools read
