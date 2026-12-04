@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/ssh"
 )
 
 const (
@@ -150,4 +151,15 @@ func TestParseAuthorizedKeyDSABits(t *testing.T) {
 	assert.Equal(t, "ssh-dss", algorithm)
 	assert.Equal(t, int64(1024), bits)
 	assert.Equal(t, "legacy-dsa", comment)
+}
+
+// parseRawKeyLine tells a new key type from a broken known one by the error
+// text of golang.org/x/crypto/ssh, which is not API. This fails if an
+// upgrade changes it.
+func TestUnknownKeyAlgorithmError(t *testing.T) {
+	// Synthetic: a blob whose type string no implementation knows.
+	blob := ssh.Marshal(struct{ Type string }{"ssh-future@example.com"})
+	_, err := ssh.ParsePublicKey(blob)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), errUnknownKeyAlgorithm)
 }

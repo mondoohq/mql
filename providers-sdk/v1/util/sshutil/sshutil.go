@@ -36,6 +36,11 @@ func ParseAuthorizedKey(line string) (algorithm string, bits int64, comment stri
 	return key.Algorithm, key.Bits, key.Comment, ok
 }
 
+// errUnknownKeyAlgorithm is the text golang.org/x/crypto/ssh puts in the
+// error for a key type it does not know. It is not API;
+// TestUnknownKeyAlgorithmError fails if the wording changes.
+const errUnknownKeyAlgorithm = "unknown key algorithm"
+
 // keyAlgoDSA is the ssh-dss key type (RFC 4253 section 6.6).
 const keyAlgoDSA = "ssh-dss"
 
@@ -117,7 +122,7 @@ func parseRawKeyLine(line string) (PublicKey, bool) {
 	}
 	// A type golang.org/x/crypto/ssh knows but could not read is a broken
 	// key, not a new type.
-	if _, err := ssh.ParsePublicKey(blob); err == nil || !strings.Contains(err.Error(), "unknown key algorithm") {
+	if _, err := ssh.ParsePublicKey(blob); err == nil || !strings.Contains(err.Error(), errUnknownKeyAlgorithm) {
 		return PublicKey{}, false
 	}
 	return key, true
