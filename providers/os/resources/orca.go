@@ -4,7 +4,6 @@
 package resources
 
 import (
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -13,7 +12,6 @@ import (
 	"strings"
 	"sync"
 
-	_ "github.com/glebarez/go-sqlite" // registers the "sqlite" database/sql driver
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -129,6 +127,7 @@ func readOrcaStateDB(afs *afero.Afero, dbPath string) (orcaProfileState, error) 
 	defer os.RemoveAll(tmpDir)
 
 	localDB := filepath.Join(tmpDir, "profile-state.db")
+	hasWAL := false
 	for _, suffix := range []string{"", "-wal"} {
 		data, err := readBoundedRegularFile(afs, dbPath+suffix, orcaStateDBMaxSize)
 		if err != nil {
@@ -140,22 +139,32 @@ func readOrcaStateDB(afs *afero.Afero, dbPath string) (orcaProfileState, error) 
 		if err := os.WriteFile(localDB+suffix, data, 0o600); err != nil {
 			return orcaProfileState{}, err
 		}
+		hasWAL = suffix != ""
 	}
 
-	// Not opened read-only: replaying the copied log needs a shared-memory
-	// file next to the copy. Only the temporary copy is ever written.
-	db, err := sql.Open("sqlite", "file:"+localDB)
+	db, err := openUntrustedSQLite(localDB, hasWAL)
 	if err != nil {
-		return orcaProfileState{}, err
+		return orcaProfileState{}, fmt.Errorf("cannot open Orca profile database %s: %w", dbPath, err)
 	}
 	defer db.Close()
+
+	// A view or anything else under the table's name is not Orca's data.
+	ok, err := untrustedSQLiteHasTable(db, "profile_state_documents")
+	if err != nil {
+		return orcaProfileState{}, fmt.Errorf("cannot read Orca profile database %s: %w", dbPath, err)
+	}
+	if !ok {
+		return orcaProfileState{}, nil
+	}
 
 	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(orcaDomains)), ",")
 	args := make([]any, len(orcaDomains))
 	for i, d := range orcaDomains {
 		args[i] = d
 	}
-	rows, err := db.Query("SELECT domain, payload FROM profile_state_documents WHERE domain IN ("+placeholders+")", args...)
+	ctx, cancel := untrustedSQLiteContext()
+	defer cancel()
+	rows, err := db.QueryContext(ctx, "SELECT domain, payload FROM profile_state_documents WHERE domain IN ("+placeholders+")", args...)
 	if err != nil {
 		return orcaProfileState{}, fmt.Errorf("cannot read Orca profile database %s: %w", dbPath, err)
 	}
@@ -275,7 +284,11 @@ func orcaAgentSettingsList(settings map[string]any) []orcaAgentSettings {
 		if p := orcaPermission(overrides[name]); p != "" {
 			a.permissionMode = p
 		}
-		a.command, _ = commands[name].(string)
+		if c, ok := commands[name].(string); ok && c != "" {
+			// An override is a command line, which can carry a credential
+			// (`claude --api-key ...`, `env TOKEN=... codex`).
+			a.command = strings.Join(redactArgs(strings.Fields(c)), " ")
+		}
 		if s, ok := argStrings[name].(string); ok {
 			a.args = redactArgs(strings.Fields(s))
 		}

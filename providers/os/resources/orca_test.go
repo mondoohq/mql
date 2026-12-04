@@ -26,7 +26,7 @@ const orcaTestSettings = `{
 	"agentPermissionOverrides": {"codex": "ask"},
 	"defaultTuiAgent": "claude",
 	"disabledTuiAgents": ["pi"],
-	"agentCmdOverrides": {"claude": "/opt/claude/bin/claude"},
+	"agentCmdOverrides": {"claude": "/opt/claude/bin/claude", "codex": "env OPENAI_API_KEY=sk-proj-inline codex --auth secret-value"},
 	"agentDefaultArgs": {"claude": "--model opus --api-key sk-ant-api03-abcdefghijklmnopqrstuvwxyz"},
 	"agentDefaultEnv": {"codex": {"OPENAI_API_KEY": "sk-proj-secret", "CODEX_HOME": "/tmp/codex"}},
 	"agentStatusHooksEnabled": false,
@@ -162,6 +162,7 @@ func TestOrcaAgentSettingsList(t *testing.T) {
 	codex := agents[1]
 	assert.Equal(t, "codex", codex.name)
 	assert.Equal(t, "ask", codex.permissionMode)
+	assert.Equal(t, "env OPENAI_API_KEY="+redactedValue+" codex --auth "+redactedValue, codex.command)
 	assert.Equal(t, []string{"CODEX_HOME", "OPENAI_API_KEY"}, codex.envNames)
 
 	pi := agents[2]
@@ -237,4 +238,23 @@ func writeOrcaFile(t *testing.T, base, rel, content string) {
 	p := filepath.Join(base, rel)
 	require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o755))
 	require.NoError(t, os.WriteFile(p, []byte(content), 0o644))
+}
+
+func TestReadOrcaProfileStateSkipsView(t *testing.T) {
+	dir := t.TempDir()
+	writeOrcaFile(t, dir, "orca-profile-index.json", `{"activeProfileId": "p1"}`)
+	path := filepath.Join(dir, "profiles", "p1", "profile-state.db")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	db, err := sql.Open("sqlite", "file:"+path)
+	require.NoError(t, err)
+	// A recursive view under the table's name would never finish if queried.
+	_, err = db.Exec(`CREATE VIEW profile_state_documents AS
+		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n)
+		SELECT 'settings' AS domain, '{}' AS payload FROM n`)
+	require.NoError(t, err)
+	require.NoError(t, db.Close())
+
+	state, err := readOrcaProfileState(testAfero(), dir)
+	require.NoError(t, err)
+	assert.Nil(t, state.settings)
 }
