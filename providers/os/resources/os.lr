@@ -79,6 +79,7 @@ alias os.base.qualia = qualia
 alias os.base.rmm = rmm
 alias os.base.roo = roo
 alias os.base.squid = squid
+alias os.base.t3code = t3code
 alias os.base.tomcat = tomcat
 alias os.base.trae = trae
 alias os.base.vscode = vscode
