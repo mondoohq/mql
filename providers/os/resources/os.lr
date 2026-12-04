@@ -14047,8 +14047,8 @@ private selinux.module @defaults("name status") {
 // System-wide polkit (formerly PolicyKit) authorization state: the `actions`
 // that privileged operations are registered under, the JavaScript `rules`
 // that decide who may invoke them, the legacy local-authority grants in
-// `localAuthorityRules`, and the `adminIdentities` the local authority
-// treats as administrators. Polkit governs whether an unprivileged session
+// `localAuthorityRules`, and the `adminIdentities` polkit treats as
+// administrators. Polkit governs whether an unprivileged session
 // may restart a unit, mount a disk, or install a package, so an over-broad
 // grant is a local privilege escalation path. Read `version` before drawing
 // conclusions: polkit 0.106 and later evaluate the JavaScript rules and
@@ -14074,12 +14074,18 @@ polkit @defaults("installed version") {
   rules() []polkit.rule
   // Grants from the legacy local-authority .pkla files
   localAuthorityRules() []polkit.localAuthorityRule
-  // Identities the local authority treats as administrators
+  // Identities polkit treats as administrators
   //
-  // AdminIdentities from /etc/polkit-1/localauthority.conf.d, for example
-  // `unix-group:sudo` or `unix-user:root`. Honored only by polkit 0.105 and
-  // earlier. On newer releases administrator selection moves into a rule that
-  // calls polkit.addAdminRule, which `rules` reports through `adminRule`.
+  // The users and groups polkit asks to authenticate when an action requires
+  // `auth_admin`, for example `unix-group:wheel` or `unix-user:0`. On polkit
+  // 0.105 and earlier these are the AdminIdentities from
+  // /etc/polkit-1/localauthority.conf.d. On 0.106 and later they come from
+  // the first polkit.addAdminRule rule, in `rules` order, that returns a list,
+  // falling back to `unix-user:0` when none does. With polkit-pkla-compat
+  // installed, its rule returns the localauthority.conf.d identities when any
+  // are set. Null when `version` is unknown, or when a rule that could decide
+  // the result computes it at run time (a condition or a variable) rather
+  // than returning a fixed list of strings.
   adminIdentities() []string
 }
 
