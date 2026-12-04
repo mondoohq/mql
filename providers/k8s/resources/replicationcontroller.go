@@ -137,14 +137,10 @@ func (k *mqlK8sReplicationcontroller) pods() ([]any, error) {
 	return workloadPods(k.MqlRuntime, &metav1.LabelSelector{MatchLabels: sel}, k.obj.Namespace, directOwners(k.obj.UID))
 }
 
-// exposures returns the network exposures that route to any pod backing this
-// ReplicationController.
+// exposures returns the network exposures that route to this
+// ReplicationController's pods or, through a Service, to its pod template.
 func (k *mqlK8sReplicationcontroller) exposures() ([]any, error) {
-	pods := k.GetPods()
-	if pods.Error != nil {
-		return nil, pods.Error
-	}
-	return exposuresForPods(k.MqlRuntime, pods.Data)
+	return exposuresForWorkload(k.MqlRuntime, k.GetPods(), k.GetServices())
 }
 
 func (k *mqlK8sReplicationcontroller) desiredReplicas() (int64, error) {

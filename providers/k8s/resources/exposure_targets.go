@@ -139,46 +139,173 @@ func exposuresForPods(runtime *plugin.Runtime, pods []any) ([]any, error) {
 	return out, nil
 }
 
-// exposures returns the network exposures that route to any pod backing this
-// deployment. This is what lets a controller-managed workload be attributed
-// the internet exposure its pods serve: the pods themselves are represented
-// by their controller, so the exposure has to surface here.
+// exposuresForWorkload returns the network exposures that route to a
+// workload, in the cluster's stable exposure order and without duplicates:
+// the exposures that reach one of its pods, and the exposures whose backing
+// Service is one of the workload's services, the Services selecting its pod
+// template labels. The second set keeps the answer from depending on pods
+// existing, which they don't in manifest scans, admission reviews, or for a
+// workload scaled to zero.
+func exposuresForWorkload(runtime *plugin.Runtime, pods *plugin.TValue[[]any], services *plugin.TValue[[]any]) ([]any, error) {
+	if pods.Error != nil {
+		return nil, pods.Error
+	}
+	if services.Error != nil {
+		return nil, services.Error
+	}
+	byPods, err := exposuresForPods(runtime, pods.Data)
+	if err != nil {
+		return nil, err
+	}
+	if len(services.Data) == 0 {
+		return byPods, nil
+	}
+
+	cluster, err := k8sCluster(runtime)
+	if err != nil {
+		return nil, err
+	}
+	exps := cluster.GetNetworkExposures()
+	if exps.Error != nil {
+		return nil, exps.Error
+	}
+	byService, err := cluster.exposurePositionsByBackingService()
+	if err != nil {
+		return nil, err
+	}
+
+	hit := make([]bool, len(exps.Data))
+	for _, item := range services.Data {
+		s, ok := item.(*mqlK8sService)
+		if !ok {
+			continue
+		}
+		svc, err := s.getService()
+		if err != nil {
+			return nil, err
+		}
+		for _, i := range byService[serviceKey{svc.Namespace, svc.Name}] {
+			hit[i] = true
+		}
+	}
+	podHits := make(map[string]struct{}, len(byPods))
+	for _, e := range byPods {
+		if exp, ok := e.(*mqlK8sNetworkExposure); ok {
+			podHits[exp.MqlID()] = struct{}{}
+		}
+	}
+
+	out := []any{}
+	for i := range exps.Data {
+		exp, ok := exps.Data[i].(*mqlK8sNetworkExposure)
+		if !ok {
+			continue
+		}
+		if _, viaPod := podHits[exp.MqlID()]; viaPod || hit[i] {
+			out = append(out, exp)
+		}
+	}
+	return out, nil
+}
+
+// exposurePositionsByBackingService maps each Service to the positions, in
+// the cluster's network exposure list, of the exposures that route through
+// it. It is built once per cluster, since every workload's exposures read it.
+func (k *mqlK8s) exposurePositionsByBackingService() (map[serviceKey][]int, error) {
+	return cachedIndex(k, "network exposure positions by backing service", func() (map[serviceKey][]int, error) {
+		exps := k.GetNetworkExposures()
+		if exps.Error != nil {
+			return nil, exps.Error
+		}
+		out := map[serviceKey][]int{}
+		for i := range exps.Data {
+			exp, ok := exps.Data[i].(*mqlK8sNetworkExposure)
+			if !ok {
+				continue
+			}
+			keys, err := exposureBackingServiceKeys(k, exp)
+			if err != nil {
+				return nil, err
+			}
+			for key := range keys {
+				out[key] = append(out[key], i)
+			}
+		}
+		return out, nil
+	})
+}
+
+// exposureBackingServiceKeys returns the Services an exposure routes through,
+// following the same paths as k8s.networkExposure.pods: a Service exposure is
+// its own backing Service, an Ingress routes to the Services of its rules and
+// default backend, a Gateway to the backends of the routes attached to it, and
+// a Gateway API route to its backend references. Pod-sourced (hostNetwork,
+// hostPort) and HBN exposures route through no Service.
+func exposureBackingServiceKeys(cluster *mqlK8s, exp *mqlK8sNetworkExposure) (map[serviceKey]struct{}, error) {
+	keys := map[serviceKey]struct{}{}
+	ns, name := exp.Namespace.Data, exp.Name.Data
+	switch exp.SourceKind.Data {
+	case "Service":
+		keys[serviceKey{ns, name}] = struct{}{}
+	case "Ingress":
+		ing := exp.GetIngress()
+		if ing.Error != nil {
+			return nil, ing.Error
+		}
+		if ing.Data == nil {
+			break
+		}
+		obj, err := ing.Data.getIngress()
+		if err != nil {
+			return nil, err
+		}
+		for _, svcName := range ingressServiceNames(obj) {
+			keys[serviceKey{obj.Namespace, svcName}] = struct{}{}
+		}
+	case "Gateway":
+		gw := exp.GetGateway()
+		if gw.Error != nil {
+			return nil, gw.Error
+		}
+		if gw.Data == nil || gw.Data.obj == nil {
+			break
+		}
+		if err := gatewayBackendServiceKeys(cluster, gw.Data.obj, keys); err != nil {
+			return nil, err
+		}
+	case "HTTPRoute", "GRPCRoute", "TLSRoute", "TCPRoute", "UDPRoute":
+		if err := gatewayRouteBackendServiceKeys(cluster, exp.SourceKind.Data, ns, name, keys); err != nil {
+			return nil, err
+		}
+	}
+	return keys, nil
+}
+
+// exposures returns the network exposures that route to this deployment's
+// pods or, through a Service, to its pod template. This is what lets a
+// controller-managed workload be attributed the internet exposure its pods
+// serve: the pods themselves are represented by their controller, so the
+// exposure has to surface here.
 func (k *mqlK8sDeployment) exposures() ([]any, error) {
-	pods := k.GetPods()
-	if pods.Error != nil {
-		return nil, pods.Error
-	}
-	return exposuresForPods(k.MqlRuntime, pods.Data)
+	return exposuresForWorkload(k.MqlRuntime, k.GetPods(), k.GetServices())
 }
 
-// exposures returns the network exposures that route to any pod backing this
-// DaemonSet.
+// exposures returns the network exposures that route to this DaemonSet's pods
+// or, through a Service, to its pod template.
 func (k *mqlK8sDaemonset) exposures() ([]any, error) {
-	pods := k.GetPods()
-	if pods.Error != nil {
-		return nil, pods.Error
-	}
-	return exposuresForPods(k.MqlRuntime, pods.Data)
+	return exposuresForWorkload(k.MqlRuntime, k.GetPods(), k.GetServices())
 }
 
-// exposures returns the network exposures that route to any pod backing this
-// StatefulSet.
+// exposures returns the network exposures that route to this StatefulSet's pods
+// or, through a Service, to its pod template.
 func (k *mqlK8sStatefulset) exposures() ([]any, error) {
-	pods := k.GetPods()
-	if pods.Error != nil {
-		return nil, pods.Error
-	}
-	return exposuresForPods(k.MqlRuntime, pods.Data)
+	return exposuresForWorkload(k.MqlRuntime, k.GetPods(), k.GetServices())
 }
 
-// exposures returns the network exposures that route to any pod backing this
-// ReplicaSet.
+// exposures returns the network exposures that route to this ReplicaSet's pods
+// or, through a Service, to its pod template.
 func (k *mqlK8sReplicaset) exposures() ([]any, error) {
-	pods := k.GetPods()
-	if pods.Error != nil {
-		return nil, pods.Error
-	}
-	return exposuresForPods(k.MqlRuntime, pods.Data)
+	return exposuresForWorkload(k.MqlRuntime, k.GetPods(), k.GetServices())
 }
 
 // pods returns the pods behind the ingress, resolved through the services its
@@ -209,16 +336,25 @@ func (k *mqlK8sIngress) pods() ([]any, error) {
 // backends are read from every namespace, also on an asset scoped to the
 // gateway's namespace (see k8sAllNamespacesRoot).
 func (k *mqlK8sGateway) pods() ([]any, error) {
-	gw := k.obj
 	cluster, err := k8sAllNamespacesRoot(k.MqlRuntime)
 	if err != nil {
 		return nil, err
 	}
+	keys := map[serviceKey]struct{}{}
+	if err := gatewayBackendServiceKeys(cluster, k.obj, keys); err != nil {
+		return nil, err
+	}
+	return podsForServiceKeys(cluster, keys)
+}
 
+// gatewayBackendServiceKeys adds to keys the Services that the HTTPRoutes and
+// GRPCRoutes attached to the gateway route to, under the attachment and
+// ReferenceGrant rules described on k8s.gateway.pods.
+func gatewayBackendServiceKeys(cluster *mqlK8s, gw *gatewayv1.Gateway, keys map[serviceKey]struct{}) error {
 	routes := []gatewayRoute{}
 	httpRoutes := cluster.GetHttpRoutes()
 	if httpRoutes.Error != nil {
-		return nil, httpRoutes.Error
+		return httpRoutes.Error
 	}
 	for i := range httpRoutes.Data {
 		if hr, ok := httpRoutes.Data[i].(*mqlK8sHttproute); ok && hr.obj != nil {
@@ -227,7 +363,7 @@ func (k *mqlK8sGateway) pods() ([]any, error) {
 	}
 	grpcRoutes := cluster.GetGrpcRoutes()
 	if grpcRoutes.Error != nil {
-		return nil, grpcRoutes.Error
+		return grpcRoutes.Error
 	}
 	for i := range grpcRoutes.Data {
 		if gr, ok := grpcRoutes.Data[i].(*mqlK8sGrpcroute); ok && gr.obj != nil {
@@ -236,21 +372,19 @@ func (k *mqlK8sGateway) pods() ([]any, error) {
 	}
 
 	ctx := clusterGatewayAttachmentContext(cluster)
-	keys := map[serviceKey]struct{}{}
 	for _, route := range routes {
 		attached, err := route.attachesTo(gw, ctx)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		if !attached {
 			continue
 		}
 		if err := route.backendServiceKeys(keys, ctx); err != nil {
-			return nil, err
+			return err
 		}
 	}
-
-	return podsForServiceKeys(cluster, keys)
+	return nil
 }
 
 // clusterGatewayAttachmentContext reads namespace labels, ReferenceGrants and

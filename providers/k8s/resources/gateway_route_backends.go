@@ -13,19 +13,29 @@ import (
 // backendRef into another namespace only counts when a ReferenceGrant there
 // allows it.
 func gatewayRouteExposurePods(cluster *mqlK8s, kind, namespace, name string) ([]any, error) {
+	keys := map[serviceKey]struct{}{}
+	if err := gatewayRouteBackendServiceKeys(cluster, kind, namespace, name, keys); err != nil {
+		return nil, err
+	}
+	return podsForServiceKeys(cluster, keys)
+}
+
+// gatewayRouteBackendServiceKeys adds to keys the Services that the route's
+// backend references point at, skipping cross-namespace references no
+// ReferenceGrant allows. A route the cluster doesn't list adds none.
+func gatewayRouteBackendServiceKeys(cluster *mqlK8s, kind, namespace, name string, keys map[serviceKey]struct{}) error {
 	obj, err := findGatewayRouteObject(cluster, kind, namespace, name)
 	if err != nil || obj == nil {
-		return []any{}, err
+		return err
 	}
 	refs, err := permittedServiceBackendRefs(kind, namespace, gatewayRouteBackendRefs(obj), clusterGatewayAttachmentContext(cluster).referenceGrants)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	keys := map[serviceKey]struct{}{}
 	for _, ref := range refs {
 		addBackendServiceKey(keys, ref, namespace)
 	}
-	return podsForServiceKeys(cluster, keys)
+	return nil
 }
 
 // findGatewayRouteObject returns the route's object as a JSON-shaped map, or
