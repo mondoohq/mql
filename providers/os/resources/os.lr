@@ -12665,17 +12665,35 @@ secpol {
 // `restrict` reports the access control directives that govern which peers
 // and clients may interact with the daemon, and `fudge` carries
 // reference-clock adjustments. `settings` returns every effective directive
-// line. The default file is /etc/ntp.conf, or /etc/ntpsec/ntp.conf where
-// NTPsec keeps it (Debian 12 and later, Ubuntu 24.04 and later). Select a
-// file with `ntp.conf("...")`.
+// line, including those of files read through `includefile` (and NTPsec's
+// `ntp.d` directory), and `files` lists the files read. The default file is
+// /etc/ntp.conf, or /etc/ntpsec/ntp.conf where NTPsec keeps it (Debian 12 and
+// later, Ubuntu 24.04 and later). Select a file with `ntp.conf("...")`.
 ntp.conf {
   init(path string)
-  // File of the NTP service configuration
+  // Main file of the NTP service configuration
   file() file
-  // Raw contents of the NTP service configuration
+  // Files that make up the NTP service configuration
+  //
+  // The main file first, then every file read through `includefile`
+  // directives, in the order ntpd first reads them. Includes nest up to five
+  // levels below the main file. A relative path is resolved against / for
+  // classic ntpd and against the including file's directory for NTPsec.
+  // NTPsec also reads the `.conf` files of an included directory and of the
+  // `ntp.d` directory next to the main file. An included file that does not
+  // exist is skipped, as ntpd skips it.
+  files(file) []file
+  // Raw contents of the main NTP service configuration file
+  //
+  // Only the main file. Included files are listed in `files`, and their
+  // directives are part of `settings`.
   content(file) string
-  // List of settings for the NTP service
-  settings(content) []string
+  // Effective settings with comments and blank lines removed
+  //
+  // Directives from the main file and every included file, in the order
+  // ntpd reads them. Each `includefile` directive is followed by the settings
+  // of the file it pulls in.
+  settings(file) []string
   // List of servers for the NTP service
   servers(settings) []string
   // List of pools for the NTP service

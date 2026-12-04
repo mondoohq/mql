@@ -13521,6 +13521,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"ntp.conf.file": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNtpConf).GetFile()).ToDataRes(types.Resource("file"))
 	},
+	"ntp.conf.files": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNtpConf).GetFiles()).ToDataRes(types.Array(types.Resource("file")))
+	},
 	"ntp.conf.content": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNtpConf).GetContent()).ToDataRes(types.String)
 	},
@@ -38721,6 +38724,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"ntp.conf.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNtpConf).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"ntp.conf.files": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNtpConf).Files, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"ntp.conf.content": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -94215,8 +94222,9 @@ func (c *mqlSecpol) GetPrivilegerights() *plugin.TValue[map[string]any] {
 type mqlNtpConf struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlNtpConfInternal it will be used here
+	mqlNtpConfInternal
 	File     plugin.TValue[*mqlFile]
+	Files    plugin.TValue[[]any]
 	Content  plugin.TValue[string]
 	Settings plugin.TValue[[]any]
 	Servers  plugin.TValue[[]any]
@@ -94279,6 +94287,27 @@ func (c *mqlNtpConf) GetFile() *plugin.TValue[*mqlFile] {
 	})
 }
 
+func (c *mqlNtpConf) GetFiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Files, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("ntp.conf", c.__id, "files")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		vargFile := c.GetFile()
+		if vargFile.Error != nil {
+			return nil, vargFile.Error
+		}
+
+		return c.files(vargFile.Data)
+	})
+}
+
 func (c *mqlNtpConf) GetContent() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Content, func() (string, error) {
 		vargFile := c.GetFile()
@@ -94292,12 +94321,12 @@ func (c *mqlNtpConf) GetContent() *plugin.TValue[string] {
 
 func (c *mqlNtpConf) GetSettings() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.Settings, func() ([]any, error) {
-		vargContent := c.GetContent()
-		if vargContent.Error != nil {
-			return nil, vargContent.Error
+		vargFile := c.GetFile()
+		if vargFile.Error != nil {
+			return nil, vargFile.Error
 		}
 
-		return c.settings(vargContent.Data)
+		return c.settings(vargFile.Data)
 	})
 }
 
