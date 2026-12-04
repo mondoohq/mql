@@ -308,3 +308,19 @@ func TestReadT3CodeStateRejectsOversizedValues(t *testing.T) {
 		require.ErrorContains(t, err, "orchestration_v2_projection_threads")
 	})
 }
+
+func TestT3CodeSettingsErrorIsNotADefault(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	writeMemFSFile(t, mockFS, "/home/alice/.t3/userdata/settings.json", []byte(`{not json`))
+	r := t3CodeResource(t, mockFS)
+
+	mode, err := r.defaultRuntimeMode()
+	require.Error(t, err)
+	assert.Empty(t, mode)
+	browser, err := r.agentBrowserAccess()
+	require.Error(t, err)
+	assert.False(t, browser, "no default alongside an error")
+	tunnel, err := r.previewTunnel()
+	require.Error(t, err)
+	assert.False(t, tunnel)
+}

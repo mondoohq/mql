@@ -137,7 +137,8 @@ func (r *mqlT3code) defaultRuntimeMode() (string, error) {
 	return s.DefaultRuntimeMode, nil
 }
 
-func boolOr(b *bool, def bool) bool {
+// t3CodeBoolOr returns *b, or def when settings.json leaves the key unset.
+func t3CodeBoolOr(b *bool, def bool) bool {
 	if b == nil {
 		return def
 	}
@@ -146,17 +147,26 @@ func boolOr(b *bool, def bool) bool {
 
 func (r *mqlT3code) agentBrowserAccess() (bool, error) {
 	s, err := r.loadSettings()
-	return boolOr(s.EnableAgentBrowserAccess, true), err
+	if err != nil {
+		return false, err
+	}
+	return t3CodeBoolOr(s.EnableAgentBrowserAccess, true), nil
 }
 
 func (r *mqlT3code) previewTunnel() (bool, error) {
 	s, err := r.loadSettings()
-	return boolOr(s.EnablePreviewTunnel, true), err
+	if err != nil {
+		return false, err
+	}
+	return t3CodeBoolOr(s.EnablePreviewTunnel, true), nil
 }
 
 func (r *mqlT3code) guestSharing() (bool, error) {
 	s, err := r.loadSettings()
-	return boolOr(s.GuestSharingEnabled, false), err
+	if err != nil {
+		return false, err
+	}
+	return t3CodeBoolOr(s.GuestSharingEnabled, false), nil
 }
 
 func (r *mqlT3code) loadState() (t3CodeState, error) {
@@ -185,7 +195,7 @@ func t3CodeAgents(s t3CodeSettings, threadsByProvider map[string]int) []t3CodeAg
 		if driver == "" {
 			driver = id
 		}
-		byID[id] = &t3CodeAgent{id: id, driver: driver, displayName: inst.DisplayName, enabled: boolOr(inst.Enabled, true)}
+		byID[id] = &t3CodeAgent{id: id, driver: driver, displayName: inst.DisplayName, enabled: t3CodeBoolOr(inst.Enabled, true)}
 	}
 	for id, n := range threadsByProvider {
 		if a, ok := byID[id]; ok {
