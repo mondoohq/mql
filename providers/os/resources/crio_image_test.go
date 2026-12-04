@@ -134,6 +134,68 @@ func TestCrioRepoDigests(t *testing.T) {
 		"docker.io/kindest/kindnetd@sha256:2bdc3188f2ddc8e54841f69ef900a8dde1280057c97500f966a7ef31364021f1",
 	}, crioRepoDigests(images[crioKindnetdID]))
 	assert.Empty(t, crioRepoDigests(crioStorageImage{Digest: "sha256:aa"}), "an untagged image has no repository")
+
+	// Measured: the fixture records carry their current name in names-history.
+	assert.Equal(t, []string{"docker.io/kindest/kindnetd:v20250512-df8de77b"}, images[crioKindnetdID].NamesHistory)
+}
+
+// containers/storage keeps names-history newest first and without duplicates,
+// and leaves it in place when the image loses its last name. CRI-O reports such
+// an image to crictl as the repository of the newest entry with the image
+// digest (server/image_list.go, ConvertImage).
+func TestCrioRepoDigestsNamesHistory(t *testing.T) {
+	// Measured: Podman 6.2.1 (quay.io/podman/stable on Docker Desktop,
+	// 2026-12-04), after `podman pull busybox:1.36`, `podman pull busybox:1.37`
+	// and `podman tag busybox:1.37 busybox:1.36`. The busybox:1.36 image lost
+	// its only name; this is its images.json record, unchanged.
+	images, err := parseCrioStorageImages(`[{"id":"b7c873bd97bdc9046fc894e0b216c8aef31e0db4c5b761fb53022e40577ab6c0","digest":"sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662","names-history":["docker.io/library/busybox:1.36"],"layer":"6d0cc19a6875e48bdb50fd93fbd8c4ba85d1024d1a35552a1f61e1e286c39afd","metadata":"{}","big-data-names":["sha256:b7c873bd97bdc9046fc894e0b216c8aef31e0db4c5b761fb53022e40577ab6c0","manifest-sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662","manifest-sha256:bd44eb136a95dcc8dc58995e43abc40a413f2e8e3d4a2aae6bccbe94686acb05","manifest"],"big-data-sizes":{"manifest":610,"manifest-sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662":9535,"manifest-sha256:bd44eb136a95dcc8dc58995e43abc40a413f2e8e3d4a2aae6bccbe94686acb05":610,"sha256:b7c873bd97bdc9046fc894e0b216c8aef31e0db4c5b761fb53022e40577ab6c0":477},"big-data-digests":{"manifest":"sha256:bd44eb136a95dcc8dc58995e43abc40a413f2e8e3d4a2aae6bccbe94686acb05","manifest-sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662":"sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662","manifest-sha256:bd44eb136a95dcc8dc58995e43abc40a413f2e8e3d4a2aae6bccbe94686acb05":"sha256:bd44eb136a95dcc8dc58995e43abc40a413f2e8e3d4a2aae6bccbe94686acb05","sha256:b7c873bd97bdc9046fc894e0b216c8aef31e0db4c5b761fb53022e40577ab6c0":"sha256:b7c873bd97bdc9046fc894e0b216c8aef31e0db4c5b761fb53022e40577ab6c0"},"created":"2023-05-18T22:34:17Z"}]`)
+	require.NoError(t, err)
+	require.Len(t, images, 1)
+	assert.Empty(t, images[0].Names)
+	assert.Equal(t, []string{"docker.io/library/busybox:1.36"}, images[0].NamesHistory)
+	assert.Equal(t, []string{
+		"docker.io/library/busybox@sha256:73aaf090f3d85aa34ee199857f03fa3a95c8ede2ffd4cc2cdb5b94e566b11662",
+	}, crioRepoDigests(images[0]), "the image digest, not the platform manifest's")
+
+	// Synthetic: a repository listed twice in the history (two former tags)
+	// gives one reference.
+	assert.Equal(t, []string{"quay.io/app@sha256:aa"}, crioRepoDigests(crioStorageImage{
+		Digest:       "sha256:aa",
+		NamesHistory: []string{"quay.io/app:2", "quay.io/app:1"},
+	}))
+
+	// Measured record (minikube CRI-O 1.35.7, see the fixture header) with its
+	// names removed, as a pull of the same tag for a newer image leaves it.
+	// Synthetic: the untagging itself.
+	kindnetd := crioFixtureImages(t)[crioKindnetdID]
+	kindnetd.Names = nil
+	assert.Equal(t, []string{
+		"docker.io/kindest/kindnetd@sha256:07a4b3fe0077a0ae606cc0a200fc25a28fa64dcc30b8d311b461089969449f9a",
+	}, crioRepoDigests(kindnetd), "only the image digest, not every manifest digest, as CRI-O reports it")
+
+	// Synthetic: current names win over the history.
+	tagged := crioStorageImage{
+		Digest:       "sha256:aa",
+		Names:        []string{"quay.io/app:2"},
+		NamesHistory: []string{"quay.io/app:2", "docker.io/library/old:1"},
+	}
+	assert.Equal(t, []string{"quay.io/app@sha256:aa"}, crioRepoDigests(tagged))
+
+	// Synthetic: an empty history gives no references.
+	assert.Empty(t, crioRepoDigests(crioStorageImage{Digest: "sha256:aa", NamesHistory: []string{}}))
+
+	// Synthetic: the newest entry is used, and a registry port stays in the repository.
+	assert.Equal(t, []string{"localhost:5000/app@sha256:aa"}, crioRepoDigests(crioStorageImage{
+		Digest:       "sha256:aa",
+		NamesHistory: []string{"localhost:5000/app:2", "quay.io/older:1"},
+	}))
+
+	// Synthetic: without a digest field, the digest of the manifest big data item.
+	assert.Equal(t, []string{"quay.io/app@sha256:bb"}, crioRepoDigests(crioStorageImage{
+		NamesHistory:  []string{"quay.io/app:1"},
+		BigDataDigest: map[string]string{"manifest": "sha256:bb"},
+	}))
+	assert.Empty(t, crioRepoDigests(crioStorageImage{NamesHistory: []string{"quay.io/app:1"}}), "no digest, no reference")
 }
 
 func TestImageRepository(t *testing.T) {

@@ -74,6 +74,7 @@ type crioStorageImage struct {
 	Digest        string            `json:"digest"`
 	Digests       []string          `json:"digests"`
 	Names         []string          `json:"names"`
+	NamesHistory  []string          `json:"names-history"`
 	Layer         string            `json:"layer"`
 	BigDataNames  []string          `json:"big-data-names"`
 	BigDataSizes  map[string]int64  `json:"big-data-sizes"`
@@ -168,7 +169,9 @@ func crioImageConfigKey(img crioStorageImage) string {
 
 // crioRepoDigests lists the content-addressed references of an image: the
 // repository of each of its names with each manifest digest it is stored
-// under, as Podman reports them.
+// under, as Podman reports them. An image without names (a dangling image)
+// gets the repository of its most recent former name with its manifest
+// digest, as CRI-O reports it to crictl.
 func crioRepoDigests(img crioStorageImage) []string {
 	digests := []string{}
 	seenDigest := map[string]bool{}
@@ -198,6 +201,16 @@ func crioRepoDigests(img crioStorageImage) []string {
 				seen[ref] = true
 				res = append(res, ref)
 			}
+		}
+	}
+	if len(res) == 0 && len(img.NamesHistory) > 0 {
+		// names-history is newest first and holds no duplicates.
+		d := img.Digest
+		if d == "" {
+			d = img.BigDataDigest["manifest"]
+		}
+		if repo := imageRepository(img.NamesHistory[0]); repo != "" && d != "" {
+			res = append(res, repo+"@"+d)
 		}
 	}
 	sort.Strings(res)
