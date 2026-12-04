@@ -2001,6 +2001,8 @@ aws.bedrock.foundationModels 13.10.0
 aws.bedrock.guardrail 13.10.0
 aws.bedrock.guardrail.arn 13.10.0
 aws.bedrock.guardrail.automatedReasoningPolicy 14.5.6
+aws.bedrock.guardrail.blockedInputMessaging 14.22.1
+aws.bedrock.guardrail.blockedOutputsMessaging 14.22.1
 aws.bedrock.guardrail.contentPolicy 13.10.0
 aws.bedrock.guardrail.contextualGroundingPolicy 14.5.6
 aws.bedrock.guardrail.crossRegionProfileArn 14.5.6
@@ -2186,7 +2188,10 @@ aws.bedrock.modelImportJob.lastModifiedTime 13.26.3
 aws.bedrock.modelImportJob.modelDataSource 13.26.3
 aws.bedrock.modelImportJob.region 13.26.3
 aws.bedrock.modelImportJob.roleArn 13.26.3
+aws.bedrock.modelImportJob.securityGroups 14.22.1
 aws.bedrock.modelImportJob.status 13.26.3
+aws.bedrock.modelImportJob.subnets 14.22.1
+aws.bedrock.modelImportJob.vpc 14.22.1
 aws.bedrock.modelImportJobs 13.26.3
 aws.bedrock.modelInvocationLoggingConfiguration 13.10.0
 aws.bedrock.modelInvocationLoggingConfiguration.audioDataDeliveryEnabled 14.5.6
