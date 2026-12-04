@@ -7,22 +7,19 @@ import (
 	"bufio"
 	"io"
 	"math"
-	"regexp"
 	"strings"
+	"unicode"
 
 	"github.com/rs/zerolog/log"
 )
-
-// ignore line if it starts with a comment, allow trailing comments though.
-// Compiled once: matched against every line of login.defs.
-var logindefEntry = regexp.MustCompile(`^\s*([^#]\S+)\s+(\S+)\s*(?:#.*)?$`)
 
 // Entry is one setting line of login.defs.
 type Entry struct {
 	// Line is the line number, counted from 1.
 	Line int
 	Key  string
-	// Value is the first word after the key.
+	// Value is the rest of the line after the key, as shadow reads it: see
+	// parseLine.
 	Value string
 }
 
@@ -49,11 +46,8 @@ func Entries(r io.Reader) []Entry {
 	line := 0
 	for scanner.Scan() {
 		line++
-		noWhitespace := strings.TrimSpace(scanner.Text())
-
-		m := logindefEntry.FindStringSubmatch(noWhitespace)
-		if len(m) == 3 {
-			res = append(res, Entry{Line: line, Key: m[1], Value: m[2]})
+		if key, value, ok := parseLine(scanner.Text()); ok {
+			res = append(res, Entry{Line: line, Key: key, Value: value})
 		}
 	}
 	if err := scanner.Err(); err != nil {
@@ -61,4 +55,29 @@ func Entries(r io.Reader) []Entry {
 	}
 
 	return res
+}
+
+// parseLine splits one line of login.defs the way def_load in shadow's
+// getdef.c does. The key is the first field, ended by a space or tab. The
+// value is the rest of the line without the blanks and double quotes that
+// lead it, up to the next double quote or the end of the line, trailing
+// white space removed. A # starts a comment only at the start of a line, so
+// `PASS_MIN_DAYS 3 # c` has the value `3 # c`, which shadow then rejects as
+// a number. A line with only a key sets nothing.
+func parseLine(text string) (key string, value string, ok bool) {
+	text = strings.TrimRightFunc(text, unicode.IsSpace)
+	text = strings.TrimLeft(text, " \t")
+	if text == "" || text[0] == '#' {
+		return "", "", false
+	}
+	i := strings.IndexAny(text, " \t")
+	if i < 0 {
+		return "", "", false
+	}
+	key = text[:i]
+	value = strings.TrimLeft(text[i+1:], " \t\"")
+	if j := strings.IndexByte(value, '"'); j >= 0 {
+		value = value[:j]
+	}
+	return key, value, true
 }

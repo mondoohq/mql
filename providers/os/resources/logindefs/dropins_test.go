@@ -42,7 +42,7 @@ func TestDropInPaths(t *testing.T) {
 
 func TestOverlayDropIns(t *testing.T) {
 	main := Parse(strings.NewReader("PASS_MAX_DAYS\t90\nUID_MIN\t\t1000\n"))
-	dropIn := Parse(strings.NewReader("PASS_MAX_DAYS 99999 # relaxed\n"))
+	dropIn := Parse(strings.NewReader("PASS_MAX_DAYS 99999\n"))
 	later := Parse(strings.NewReader("UID_MIN 5000\n"))
 
 	got := Overlay(main, dropIn, later)
