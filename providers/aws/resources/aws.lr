@@ -36956,8 +36956,12 @@ private aws.bedrock.modelImportJob @defaults("jobName status") {
   // Null when the job does not run in a VPC.
   vpc() aws.vpc
   // Subnets the model-import job attaches to
+  //
+  // Empty when the job does not run in a VPC.
   subnets() []aws.vpc.subnet
   // Security groups applied to the model-import job
+  //
+  // Empty when the job does not run in a VPC.
   securityGroups() []aws.ec2.securitygroup
 }
 
