@@ -119,3 +119,54 @@ func TestEventObjectReference(t *testing.T) {
 	assert.Equal(t, "p", m["name"])
 	assert.Equal(t, "v1", m["apiVersion"])
 }
+
+func testEvent(ref corev1.ObjectReference) *mqlK8sEvent {
+	ev := &mqlK8sEvent{}
+	ev.obj = &corev1.Event{InvolvedObject: ref}
+	return ev
+}
+
+func TestEventsAbout(t *testing.T) {
+	// Synthetic: kubelet BackOff on the current pod, which carries its uid.
+	current := testEvent(corev1.ObjectReference{APIVersion: "v1", Kind: "Pod", Namespace: "prod", Name: "web", UID: "uid-web"})
+	// Synthetic: an event about an earlier pod of the same name.
+	earlier := testEvent(corev1.ObjectReference{APIVersion: "v1", Kind: "Pod", Namespace: "prod", Name: "web", UID: "uid-old"})
+	// Synthetic: a manifest event without uid.
+	noUID := testEvent(corev1.ObjectReference{Kind: "Pod", Namespace: "prod", Name: "web"})
+	otherNs := testEvent(corev1.ObjectReference{APIVersion: "v1", Kind: "Pod", Namespace: "dev", Name: "web"})
+	// Synthetic: a CRD kind named Pod in another group.
+	otherGroup := testEvent(corev1.ObjectReference{APIVersion: "example.com/v1", Kind: "Pod", Namespace: "prod", Name: "web"})
+	deploy := testEvent(corev1.ObjectReference{APIVersion: "apps/v1", Kind: "Deployment", Namespace: "prod", Name: "web", UID: "uid-d"})
+	idx := indexEvents([]any{current, earlier, noUID, otherNs, otherGroup, deploy})
+
+	pod := namespacedEventObject("Pod", "", "prod", "web", "uid-web")
+	got := eventsAbout(idx, pod)
+	require.Len(t, got, 2)
+	assert.Same(t, current, got[0])
+	assert.Same(t, noUID, got[1])
+
+	// Synthetic: a manifest pod without uid gets every event naming it.
+	got = eventsAbout(idx, namespacedEventObject("Pod", "", "prod", "web", ""))
+	assert.Len(t, got, 3)
+
+	got = eventsAbout(idx, namespacedEventObject("Deployment", "apps", "prod", "web", "uid-d"))
+	require.Len(t, got, 1)
+	assert.Same(t, deploy, got[0])
+
+	assert.Empty(t, eventsAbout(idx, namespacedEventObject("Pod", "", "prod", "gone", "")))
+}
+
+func TestEventsAboutNode(t *testing.T) {
+	// Synthetic: the kubelet writes node events with the node name as uid and
+	// no namespace (pkg/kubelet nodeRef); the node lifecycle controller has
+	// written them into the default namespace.
+	kubelet := testEvent(corev1.ObjectReference{Kind: "Node", Name: "n1", UID: "n1"})
+	controller := testEvent(corev1.ObjectReference{APIVersion: "v1", Kind: "Node", Namespace: "default", Name: "n1", UID: "uid-real"})
+	other := testEvent(corev1.ObjectReference{Kind: "Node", Name: "n2", UID: "n2"})
+	idx := indexEvents([]any{kubelet, controller, other})
+
+	got := eventsAbout(idx, eventObject{kind: "Node", name: "n1", uid: "uid-real", clusterScoped: true})
+	require.Len(t, got, 2)
+	assert.Same(t, kubelet, got[0])
+	assert.Same(t, controller, got[1])
+}

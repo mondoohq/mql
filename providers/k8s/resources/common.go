@@ -368,7 +368,16 @@ func k8sOwnerReferences(runtime *plugin.Runtime, obj any) ([]any, error) {
 		return nil, err
 	}
 
-	parentUID := string(m.GetUID())
+	// Manifests usually carry no UIDs, so fall back to the owning object's
+	// kind, namespace, and name to keep references of different objects apart.
+	parentKey := string(m.GetUID())
+	if parentKey == "" {
+		kind := ""
+		if t, err := meta.TypeAccessor(obj); err == nil {
+			kind = strings.ToLower(t.GetKind())
+		}
+		parentKey = kind + ":" + m.GetNamespace() + "/" + m.GetName()
+	}
 	refs := m.GetOwnerReferences()
 	out := make([]any, 0, len(refs))
 	for i := range refs {
@@ -384,7 +393,7 @@ func k8sOwnerReferences(runtime *plugin.Runtime, obj any) ([]any, error) {
 		}
 
 		r, err := CreateResource(runtime, "k8s.ownerReference", map[string]*llx.RawData{
-			"__id":               llx.StringData(parentUID + "/ownerref/" + refKey),
+			"__id":               llx.StringData(parentKey + "/ownerref/" + refKey),
 			"apiVersion":         llx.StringData(ref.APIVersion),
 			"kind":               llx.StringData(ref.Kind),
 			"name":               llx.StringData(ref.Name),
@@ -395,6 +404,9 @@ func k8sOwnerReferences(runtime *plugin.Runtime, obj any) ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		owned := r.(*mqlK8sOwnerReference)
+		owned.ref = ref
+		owned.ownerNamespace = m.GetNamespace()
 		out = append(out, r)
 	}
 	return out, nil
