@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -725,8 +726,34 @@ func versionCommand(binary string) string {
 // version), so we probe the binary. The output is e.g. "codex-cli 0.44.0"; we
 // keep the first token MQL's semver parser recognizes. Best-effort: unknown when
 // the binary is absent or the output carries no recognizable version.
+//
+// The ChatGPT macOS app ships its own Codex, which is not on the PATH. When the
+// probe finds nothing, the version is read from that copy's codex-package.json.
 func inferCodexVersion(runtime *plugin.Runtime, configPath string) (string, error) {
-	return commandSemver(runtime, toolVersionCommand(runtime, "codex")), nil
+	if v := commandSemver(runtime, toolVersionCommand(runtime, "codex")); v != "" {
+		return v, nil
+	}
+	return chatGPTCodexVersion(connectionAfs(runtime)), nil
+}
+
+// chatGPTCodexPackageFile describes the Codex bundled in the ChatGPT macOS app.
+const chatGPTCodexPackageFile = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/codex-package.json"
+
+// chatGPTCodexVersion returns the "version" of the Codex bundled in the ChatGPT
+// macOS app, or "" when the app or the file is absent or the value is not a
+// version. The file is read, never executed.
+func chatGPTCodexVersion(afs *afero.Afero) string {
+	data, err := afs.ReadFile(chatGPTCodexPackageFile)
+	if err != nil {
+		return ""
+	}
+	var pkg struct {
+		Version string `json:"version"`
+	}
+	if json.Unmarshal(data, &pkg) != nil || !isSemverVersion(pkg.Version) {
+		return ""
+	}
+	return pkg.Version
 }
 
 // inferClaudeVersion runs `claude --version` through the command resource
