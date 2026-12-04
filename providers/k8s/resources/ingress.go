@@ -590,40 +590,31 @@ func getTLS(ingress *networkingv1.Ingress, objId string, runtime *plugin.Runtime
 			secrets[secret.Name.Data] = secret
 		}
 
-		// There is the potential for no Secret to be found or that a Secret
-		// is found (can happen when scanning static manifest files or simply an Ingress
-		// which references a non-existent Secret) but either improperly-formatted
-		// or simply not containing TLS data. In either event just keep trying to
-		// process as much as we can.
+		// Every spec.tls entry is listed as written. The Secret it names may be
+		// missing (always the case in a manifest scan, or in a cluster when the
+		// Secret was never created), or its tls.crt may be absent or not
+		// parseable. Then the entry keeps its hosts and secretName, the secret is
+		// null, and certificates is empty.
 		for i, tls := range ingress.Spec.TLS {
-			secret, ok := secrets[tls.SecretName]
-			if !ok {
-				continue
-			}
-
-			certs := secret.GetCertificates()
-			if certs.Error != nil {
-				// A Secret whose tls.crt is absent or not parseable as PEM is a
-				// property of this one entry, not of the Ingress. Skip it and keep
-				// the remaining entries, the same way a missing Secret and a Secret
-				// with no TLS data are handled.
-				log.Debug().Err(certs.Error).
-					Str("ingress", ingress.Name).
-					Str("secret", tls.SecretName).
-					Msg("skipping ingress TLS entry whose certificate could not be read")
-				continue
-			}
-			if len(certs.Data) == 0 {
-				// no TLS data in Secret referenced
-				// k8s will allow this, so we'll just follow along with this being
-				// a non-critical issue and skip processing the Secret
-				continue
+			secret := secrets[tls.SecretName]
+			certs := []any{}
+			if secret != nil {
+				c := secret.GetCertificates()
+				if c.Error != nil {
+					log.Debug().Err(c.Error).
+						Str("ingress", ingress.Name).
+						Str("secret", tls.SecretName).
+						Msg("ingress TLS entry's certificate could not be read")
+				} else if c.Data != nil {
+					certs = c.Data
+				}
 			}
 
 			ingressTls, err := CreateResource(runtime, "k8s.ingresstls", map[string]*llx.RawData{
 				"id":           llx.StringData(fmt.Sprintf("%s-tls%d", objId, i)),
 				"hosts":        llx.ArrayData(convert.SliceAnyToInterface(tls.Hosts), types.String),
-				"certificates": llx.ArrayData(secret.Certificates.Data, types.Resource("network.certificate")),
+				"secretName":   llx.StringData(tls.SecretName),
+				"certificates": llx.ArrayData(certs, types.Resource("network.certificate")),
 			})
 			if err != nil {
 				return nil, fmt.Errorf("error creating k8s.ingresstls: %s", err)

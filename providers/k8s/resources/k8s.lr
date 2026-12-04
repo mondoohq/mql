@@ -3921,20 +3921,31 @@ private k8s.ingressrule {
 
 // Kubernetes Ingress TLS termination
 //
-// TLS settings for a single entry in an Ingress spec, pairing the hostnames
-// served over HTTPS with the certificate material resolved from the referenced
-// TLS Secret. The hosts field lists the names the certificate is expected to
-// cover, and certificates exposes the parsed certificate data so you can audit
-// expiry, issuer, key strength, and hostname coverage for traffic terminated at
-// the ingress.
+// A single entry of an Ingress's spec.tls, pairing the hostnames served over
+// HTTPS with the TLS Secret that holds their certificate. The hosts and
+// secretName fields are read from the entry as written. An entry with no hosts
+// applies to every host the Ingress serves. The certificates field exposes the
+// parsed certificate data so you can audit expiry, issuer, key strength, and
+// hostname coverage for traffic terminated at the ingress. It is empty when the
+// Secret is absent (as in a manifest scan) or its tls.crt does not hold a
+// readable certificate.
 private k8s.ingresstls {
   // Mondoo ID for object
   id string
   // List of hosts associated with TLS certificate
   hosts []string
+  // Name of the Secret holding the TLS certificate and key
+  //
+  // Empty when the entry names no Secret, in which case the ingress controller
+  // uses its default certificate.
+  secretName string
   // Certificates data from the TLS Secret
+  //
+  // Empty when the Secret is absent or its tls.crt holds no readable certificate.
   certificates []network.certificate
   // The Secret holding the TLS certificate and key
+  //
+  // Null when no Secret named secretName exists in the Ingress's namespace.
   secret() k8s.secret
 }
 
@@ -3992,13 +4003,16 @@ private k8s.ingress @defaults("namespace name created") @context("k8s.context") 
   defaultBackend() k8s.ingressbackend
   // Ingress rules
   rules []k8s.ingressrule
-  // Ingress TLS data
+  // TLS entries of the Ingress
+  //
+  // One entry per item of `spec.tls`, in order, as written. An entry whose
+  // Secret is absent or holds no readable certificate is still listed, with an
+  // empty certificates list, so certificate checks should filter on it, for
+  // example `tls.where(certificates != empty)`.
   tls() []k8s.ingresstls
   // Hosts the Ingress declares TLS for, from its spec
   //
-  // Read from `spec.tls` without the Secrets, so it reports the hosts when the
-  // scan may not read Secrets or a referenced Secret is missing, cases in
-  // which `tls` leaves the entry out.
+  // Each host named by an entry of `spec.tls`, listed once.
   tlsHosts() []string
   // Name of the IngressClass that handles this ingress
   ingressClassName() string

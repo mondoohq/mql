@@ -4105,6 +4105,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.ingresstls.hosts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sIngresstls).GetHosts()).ToDataRes(types.Array(types.String))
 	},
+	"k8s.ingresstls.secretName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sIngresstls).GetSecretName()).ToDataRes(types.String)
+	},
 	"k8s.ingresstls.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sIngresstls).GetCertificates()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
@@ -12759,6 +12762,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.ingresstls.hosts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sIngresstls).Hosts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.ingresstls.secretName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sIngresstls).SecretName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"k8s.ingresstls.certificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -29916,6 +29923,7 @@ type mqlK8sIngresstls struct {
 	mqlK8sIngresstlsInternal
 	Id           plugin.TValue[string]
 	Hosts        plugin.TValue[[]any]
+	SecretName   plugin.TValue[string]
 	Certificates plugin.TValue[[]any]
 	Secret       plugin.TValue[*mqlK8sSecret]
 }
@@ -29963,6 +29971,10 @@ func (c *mqlK8sIngresstls) GetId() *plugin.TValue[string] {
 
 func (c *mqlK8sIngresstls) GetHosts() *plugin.TValue[[]any] {
 	return &c.Hosts
+}
+
+func (c *mqlK8sIngresstls) GetSecretName() *plugin.TValue[string] {
+	return &c.SecretName
 }
 
 func (c *mqlK8sIngresstls) GetCertificates() *plugin.TValue[[]any] {

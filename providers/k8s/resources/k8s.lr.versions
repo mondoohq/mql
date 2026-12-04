@@ -1096,6 +1096,7 @@ k8s.ingresstls.certificates 9.0.0
 k8s.ingresstls.hosts 9.0.0
 k8s.ingresstls.id 9.0.0
 k8s.ingresstls.secret 14.4.2
+k8s.ingresstls.secretName 14.6.1
 k8s.initContainer 9.0.0
 k8s.initContainer.addedCapabilities 13.1.2
 k8s.initContainer.allowPrivilegeEscalation 13.1.2
