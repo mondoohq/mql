@@ -2385,7 +2385,131 @@ func primaryPolicyCoversPodWithServiceAccount(policy map[string]*llx.RawData, po
 	if !contains(rawStringArrayData(policy, "interfaces"), "primary") {
 		return false
 	}
+	if len(rawStringArrayData(policy, "ciliumPolicies")) > 0 {
+		return ciliumSelectorMatchesPod(rawMapData(policy, "podSelector"), pod, namespaceLabels)
+	}
 	return selectorOrSubjectMatchesPod(rawMapData(policy, "podSelector"), pod, namespaceLabels, serviceAccountLabels)
+}
+
+// Labels Cilium adds to every pod endpoint, all with the k8s source. Cilium
+// strips any pod label under ciliumLabelPrefix before adding them, so a pod
+// can't claim another namespace.
+const (
+	ciliumLabelPrefix               = "io.cilium.k8s"
+	ciliumPodNamespaceLabel         = "io.kubernetes.pod.namespace"
+	ciliumNamespaceLabelsPrefix     = ciliumLabelPrefix + ".namespace.labels."
+	ciliumPolicyServiceAccountLabel = ciliumLabelPrefix + ".policy.serviceaccount"
+)
+
+// ciliumSelectorMatchesPod reports whether a Cilium endpointSelector selects
+// a pod. Cilium selector keys aren't plain pod labels: they can carry a
+// source prefix (k8s:app, any:app) and name labels Cilium synthesizes for the
+// endpoint (k8s:io.kubernetes.pod.namespace). The selector keys and the pod
+// labels are both brought into Cilium's form before matching. The cluster
+// name label (io.cilium.k8s.policy.cluster) isn't known here and stays absent.
+func ciliumSelectorMatchesPod(selector map[string]any, pod *corev1.Pod, namespaceLabels map[string]string) bool {
+	if pod == nil {
+		return false
+	}
+	normalized, ok := normalizeCiliumSelector(selector)
+	if !ok {
+		return false
+	}
+	return selectorMatchesPodLabels(normalized, ciliumEndpointLabels(pod, namespaceLabels))
+}
+
+// ciliumEndpointLabels returns the k8s-source labels Cilium gives a pod's
+// endpoint: the pod labels without Cilium-owned keys, the pod namespace, the
+// namespace labels under io.cilium.k8s.namespace.labels, and the service
+// account.
+func ciliumEndpointLabels(pod *corev1.Pod, namespaceLabels map[string]string) map[string]string {
+	out := make(map[string]string, len(pod.Labels)+len(namespaceLabels)+2)
+	for k, v := range pod.Labels {
+		if strings.HasPrefix(k, ciliumLabelPrefix) {
+			continue
+		}
+		out[k] = v
+	}
+	for k, v := range namespaceLabels {
+		out[ciliumNamespaceLabelsPrefix+k] = v
+	}
+	if pod.Namespace != "" {
+		// The API server sets kubernetes.io/metadata.name on every namespace;
+		// a namespace from a manifest may not carry it.
+		out[ciliumNamespaceLabelsPrefix+corev1.LabelMetadataName] = pod.Namespace
+	}
+	out[ciliumPodNamespaceLabel] = pod.Namespace
+	serviceAccount := pod.Spec.ServiceAccountName
+	if serviceAccount == "" {
+		// The API server sets this on admission; manifests often omit it.
+		serviceAccount = "default"
+	}
+	out[ciliumPolicyServiceAccountLabel] = serviceAccount
+	return out
+}
+
+// normalizeCiliumSelector rewrites a Cilium endpoint selector into a plain
+// label selector over ciliumEndpointLabels. The k8s: and any: source prefixes
+// are stripped, since every label of a pod endpoint has the k8s source. A key
+// of any other source (reserved:host, $host, cidr:...) names a label no pod
+// endpoint carries: an In or Exists on it, or a matchLabels entry, selects no
+// pod (ok is false), and a NotIn or DoesNotExist on it always holds and is
+// dropped. matchLabels become In expressions so that k8s:app and app in one
+// selector are both required instead of one overwriting the other.
+func normalizeCiliumSelector(selector map[string]any) (normalized map[string]any, ok bool) {
+	if len(selector) == 0 || !selectorHasLabelSelectorFields(selector) {
+		return selector, true
+	}
+	expressions := []any{}
+	matchLabels := nestedMap(selector, "matchLabels")
+	for _, key := range slices.Sorted(maps.Keys(matchLabels)) {
+		podKey, isPodKey := ciliumSelectorKey(key)
+		if !isPodKey {
+			return nil, false
+		}
+		expressions = append(expressions, map[string]any{
+			"key":      podKey,
+			"operator": string(metav1.LabelSelectorOpIn),
+			"values":   []any{matchLabels[key]},
+		})
+	}
+	for _, item := range nestedSlice(selector, "matchExpressions") {
+		expression, isMap := item.(map[string]any)
+		if !isMap {
+			expressions = append(expressions, item)
+			continue
+		}
+		podKey, isPodKey := ciliumSelectorKey(stringValue(expression["key"]))
+		if !isPodKey {
+			switch metav1.LabelSelectorOperator(stringValue(expression["operator"])) {
+			case metav1.LabelSelectorOpNotIn, metav1.LabelSelectorOpDoesNotExist:
+				continue
+			default:
+				return nil, false
+			}
+		}
+		rewritten := maps.Clone(expression)
+		rewritten["key"] = podKey
+		expressions = append(expressions, rewritten)
+	}
+	return map[string]any{"matchExpressions": expressions}, true
+}
+
+// ciliumSelectorKey returns the pod endpoint label a Cilium selector key
+// names, and false when the key has a source other than k8s or any, or the
+// $ short form of the reserved source.
+func ciliumSelectorKey(key string) (string, bool) {
+	if strings.HasPrefix(key, "$") {
+		return "", false
+	}
+	source, rest, hasSource := strings.Cut(key, ":")
+	if !hasSource {
+		return key, true
+	}
+	if source == "k8s" || source == "any" {
+		return rest, true
+	}
+	return "", false
 }
 
 const (

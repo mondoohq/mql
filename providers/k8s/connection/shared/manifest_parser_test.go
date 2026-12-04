@@ -100,6 +100,59 @@ func TestNamespace_StandaloneObjectLookup(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestManifestParserListsCustomResourceByPlural(t *testing.T) {
+	// Synthetic: custom resources with no CRD in the manifest, listed by the
+	// plural the API server serves them under.
+	manifest := []byte(`apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata:
+  name: default-deny
+spec:
+  endpointSelector: {}
+---
+apiVersion: networking.istio.io/v1
+kind: Gateway
+metadata:
+  name: edge
+  namespace: default
+---
+apiVersion: example.com/v1
+kind: Ingress
+metadata:
+  name: lb
+  namespace: default
+`)
+	parser, err := NewManifestParser(manifest, "", "")
+	require.NoError(t, err)
+
+	for kind, want := range map[string]string{
+		"ciliumclusterwidenetworkpolicies.v2.cilium.io": "default-deny",
+		"gateways.v1.networking.istio.io":               "edge",
+		"ingresses.v1.example.com":                      "lb",
+	} {
+		result, err := parser.Resources(kind, "", "")
+		require.NoError(t, err, kind)
+		require.Len(t, result.Resources, 1, kind)
+		obj, err := meta.Accessor(result.Resources[0])
+		require.NoError(t, err)
+		assert.Equal(t, want, obj.GetName(), kind)
+	}
+}
+
+func TestGuessKindPlural(t *testing.T) {
+	// Synthetic: kinds whose CRDs declare these plurals.
+	for kind, want := range map[string]string{
+		"CiliumNetworkPolicy": "ciliumnetworkpolicies",
+		"Gateway":             "gateways",
+		"Ingress":             "ingresses",
+		"Mailbox":             "mailboxes",
+		"Pod":                 "pods",
+		"":                    "",
+	} {
+		assert.Equal(t, want, guessKindPlural(kind), kind)
+	}
+}
+
 func keysOf(m map[string]v1.Namespace) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {

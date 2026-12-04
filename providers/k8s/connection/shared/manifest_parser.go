@@ -268,9 +268,7 @@ func (t *ManifestParser) resourceIndex() (*resources.ApiResourceIndex, error) {
 				apiRes := resources.ApiResource{
 					GroupVersion: unstr.GroupVersionKind().GroupVersion(),
 					Resource: metav1.APIResource{
-						// The k8s API doesn't add just 's'. For kinds that end on 's' the suffix is 'es' but
-						// that doesn't change anything for us. That's why only the basic logic is implemented.
-						Name:         strings.ToLower(gvk.Kind) + "s",
+						Name:         guessKindPlural(gvk.Kind),
 						SingularName: strings.ToLower(gvk.Kind),
 						Verbs:        []string{"list"},
 						Kind:         gvk.Kind,
@@ -284,6 +282,25 @@ func (t *ManifestParser) resourceIndex() (*resources.ApiResourceIndex, error) {
 	}
 
 	return resTypes, nil
+}
+
+// guessKindPlural returns the resource name the API server most likely serves
+// a kind under, the plural its CRD declares by convention:
+// CiliumNetworkPolicy is listed as ciliumnetworkpolicies, Gateway as gateways
+// and Ingress as ingresses.
+func guessKindPlural(kind string) string {
+	name := strings.ToLower(kind)
+	switch {
+	case name == "":
+		return ""
+	case strings.HasSuffix(name, "y") && len(name) > 1 && !strings.ContainsRune("aeiou", rune(name[len(name)-2])):
+		return strings.TrimSuffix(name, "y") + "ies"
+	case strings.HasSuffix(name, "s"), strings.HasSuffix(name, "x"), strings.HasSuffix(name, "z"),
+		strings.HasSuffix(name, "ch"), strings.HasSuffix(name, "sh"):
+		return name + "es"
+	default:
+		return name + "s"
+	}
 }
 
 // Resources retrieves the cluster resources. If the connection has a global namespace set, then that's used
