@@ -1413,6 +1413,9 @@ func (a *mqlAwsVpcSubnet) routeTable() (*mqlAwsVpcRoutetable, error) {
 			SubnetIds: []string{a.Id.Data},
 		})
 		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, llx.Forbidden(err, llx.WithPermissions("ec2:DescribeSubnets"))
+			}
 			return nil, err
 		}
 		if len(subnets.Subnets) > 0 {
@@ -1429,6 +1432,10 @@ func (a *mqlAwsVpcSubnet) routeTable() (*mqlAwsVpcRoutetable, error) {
 	vpc, err := a.vpc()
 	if err != nil {
 		return nil, err
+	}
+	if vpc == nil {
+		a.RouteTable.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
 	}
 	tables := vpc.GetRouteTables()
 	if tables.Error != nil {
