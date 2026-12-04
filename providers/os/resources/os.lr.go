@@ -87240,7 +87240,7 @@ func (c *mqlContainerdContainerMount) GetOptions() *plugin.TValue[[]any] {
 type mqlCrio struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlCrioInternal it will be used here
+	mqlCrioInternal
 	Version                    plugin.TValue[string]
 	ConfigFiles                plugin.TValue[[]any]
 	Configuration              plugin.TValue[any]
