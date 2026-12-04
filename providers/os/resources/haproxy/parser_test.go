@@ -109,6 +109,137 @@ frontend www
 	assert.Equal(t, []string{"set-header", "X-Long", "value-part-1 value-part-2", "if", "some_acl"}, d.Args)
 }
 
+func TestParse_EscapedSpaceInHTTPCheck(t *testing.T) {
+	// Measured: SLES 12 SP5 haproxy 1.8.31, from the issue report. haproxy
+	// 1.8.31 (haproxy:1.8 image, 2026-12-04) sent this check as
+	// "GET /health HTTP/1.1\r\nHost: app.example.test\r\n\r\n".
+	cfg, err := Parse("test.cfg", strings.NewReader(`
+backend app
+    option httpchk GET /health HTTP/1.1\r\nHost:\ app.example.test
+`))
+	require.NoError(t, err)
+	require.Len(t, cfg.Sections, 1)
+	d := cfg.Sections[0].Directives
+	require.Len(t, d, 1)
+	assert.Equal(t, []string{"httpchk", "GET", "/health", "HTTP/1.1\r\nHost: app.example.test"}, d[0].Args)
+
+	hc := ParseHTTPCheck(d)
+	assert.Equal(t, "GET", hc.Method)
+	assert.Equal(t, "/health", hc.URI)
+	assert.Equal(t, "HTTP/1.1\r\nHost: app.example.test", hc.Version)
+
+	enabled, _ := CollectOptions(d)
+	assert.Equal(t, []string{"httpchk GET /health HTTP/1.1\r\nHost: app.example.test"}, enabled)
+}
+
+func TestSplitArgs(t *testing.T) {
+	// Measured: haproxy 1.8.31 (reqadd X-N:<arg>, captured on the backend)
+	// and haproxy 3.2.28 (http-request return ... string <arg>), haproxy:1.8
+	// and haproxy:3.2 images, 2026-12-04. Both versions gave the same value
+	// for every case.
+	measured := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"unquoted escaped space", `a\ b`, "a b"},
+		{"unquoted escaped backslash", `a\\b`, `a\b`},
+		{"unquoted escaped hash", `a\#b`, "a#b"},
+		{"unquoted escaped double quote", `a\"b`, `a"b`},
+		{"unquoted escaped single quote", `a\'b`, "a'b"},
+		{"unquoted backslash dollar is kept", `a\$b`, `a\$b`},
+		{"unquoted hex", `a\x41b`, "aAb"},
+		{"unquoted tab", `a\tb`, "a\tb"},
+		{"unquoted unknown escape is kept", `a\1b`, `a\1b`},
+		{"double-quoted escaped space", `"a\ b"`, "a b"},
+		{"double-quoted escaped backslash", `"a\\b"`, `a\b`},
+		{"double-quoted escaped hash", `"a\#b"`, "a#b"},
+		{"double-quoted escaped double quote", `"a\"b"`, `a"b`},
+		{"double-quoted escaped single quote", `"a\'b"`, "a'b"},
+		{"double-quoted escaped dollar", `"a\$b"`, "a$b"},
+		{"double-quoted hex", `"a\x41b"`, "aAb"},
+		{"double-quoted tab", `"a\tb"`, "a\tb"},
+		{"double-quoted unknown escape is kept", `"a\1b"`, `a\1b`},
+		{"single-quoted space escape is literal", `'a\ b'`, `a\ b`},
+		{"single-quoted backslash escape is literal", `'a\\b'`, `a\\b`},
+		{"single-quoted hash escape is literal", `'a\#b'`, `a\#b`},
+		{"single-quoted double quote escape is literal", `'a\"b'`, `a\"b`},
+		{"single-quoted dollar escape is literal", `'a\$b'`, `a\$b`},
+		{"single-quoted hex is literal", `'a\x41b'`, `a\x41b`},
+		{"single-quoted tab is literal", `'a\tb'`, `a\tb`},
+		{"quotes inside a word", `a"b c"d`, "ab cd"},
+	}
+	for _, tc := range measured {
+		t.Run(tc.name, func(t *testing.T) {
+			args, _, perr := splitArgs(tc.in)
+			assert.Empty(t, perr)
+			assert.Equal(t, []string{tc.want}, args)
+		})
+	}
+
+	// Measured: haproxy 3.2.28 only, since a CR or LF can't be carried in a
+	// 1.8 reqadd header line. 1.8 decodes them too: see the httpchk check
+	// request in TestParse_EscapedSpaceInHTTPCheck.
+	measured32 := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"unquoted CR", `a\rb`, "a\rb"},
+		{"unquoted LF", `a\nb`, "a\nb"},
+		{"double-quoted CR", `"a\rb"`, "a\rb"},
+		{"double-quoted LF", `"a\nb"`, "a\nb"},
+	}
+	for _, tc := range measured32 {
+		t.Run(tc.name, func(t *testing.T) {
+			args, _, perr := splitArgs(tc.in)
+			assert.Empty(t, perr)
+			assert.Equal(t, []string{tc.want}, args)
+		})
+	}
+
+	// Synthetic: argument splitting and error edges; no target showed these.
+	synthetic := []struct {
+		name     string
+		in       string
+		want     []string
+		wantPerr string
+	}{
+		{"whitespace separates", "a  b\tc", []string{"a", "b", "c"}, ""},
+		{"empty quoted arg", `a "" b`, []string{"a", "", "b"}, ""},
+		{"lowercase hex", `\x6a`, []string{"j"}, ""},
+		{"trailing backslash is kept", `a\`, []string{`a\`}, ""},
+		{"escaped space next to a separator", `a\  b`, []string{"a ", "b"}, ""},
+		{"incomplete hex", `a\x4`, []string{`a\x4`}, `invalid or incomplete '\x' sequence`},
+		{"non-hex digits", `a\xzz`, []string{`a\xzz`}, `invalid or incomplete '\x' sequence`},
+		{"unterminated double quote", `a "b c`, []string{"a"}, `unterminated " quote`},
+		{"escaped quote does not close", `"a\"`, nil, `unterminated " quote`},
+	}
+	for _, tc := range synthetic {
+		t.Run(tc.name, func(t *testing.T) {
+			args, _, perr := splitArgs(tc.in)
+			assert.Equal(t, tc.wantPerr, perr)
+			assert.Equal(t, tc.want, args)
+		})
+	}
+}
+
+func TestParse_EscapedHashIsNotAComment(t *testing.T) {
+	// Synthetic: `\#` outside single quotes is a literal `#`, a bare `#`
+	// starts a comment, and `'\'` is a complete single-quoted backslash.
+	cfg, err := Parse("test.cfg", strings.NewReader(`
+frontend www
+    http-request set-header X-A a\#b # comment
+    http-request set-header X-B '\' # comment
+`))
+	require.NoError(t, err)
+	require.Len(t, cfg.Sections, 1)
+	d := cfg.Sections[0].Directives
+	require.Len(t, d, 2)
+	assert.Equal(t, []string{"set-header", "X-A", "a#b"}, d[0].Args)
+	assert.Equal(t, []string{"set-header", "X-B", `\`}, d[1].Args)
+}
+
 func TestParse_NamedDefaultsAndFrom(t *testing.T) {
 	src := `
 defaults strict
