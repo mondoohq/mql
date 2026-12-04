@@ -125064,7 +125064,7 @@ func (c *mqlCrontabEntry) GetFile() *plugin.TValue[*mqlFile] {
 type mqlJetbrains struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlJetbrainsInternal it will be used here
+	mqlJetbrainsInternal
 	Plugins plugin.TValue[[]any]
 	Paths   plugin.TValue[[]any]
 }
