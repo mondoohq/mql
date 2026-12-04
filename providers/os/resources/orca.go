@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/types"
 )
 
 // Orca (https://github.com/stablyai/orca) is an Electron app, so its state
@@ -357,8 +358,8 @@ func (r *mqlOrca) agents() ([]any, error) {
 			"disabled":       llx.BoolData(a.disabled),
 			"permissionMode": llx.StringData(a.permissionMode),
 			"command":        llx.StringData(a.command),
-			"args":           llx.ArrayData(llx.TArr2Raw(a.args), "string"),
-			"envNames":       llx.ArrayData(llx.TArr2Raw(a.envNames), "string"),
+			"args":           llx.ArrayData(llx.TArr2Raw(a.args), types.String),
+			"envNames":       llx.ArrayData(llx.TArr2Raw(a.envNames), types.String),
 		})
 		if err != nil {
 			return nil, err
