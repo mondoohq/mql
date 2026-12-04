@@ -1181,15 +1181,17 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) raiPolicyByName(na
 	const permission = "Microsoft.CognitiveServices/accounts/raiPolicies/read"
 	pol, err := getRaiPolicy(context.Background(), client, parsed.ResourceGroup, parsed.Path["accounts"], name)
 	if err != nil {
-		if isAzureAccessDenied(err) {
-			if !plugin.StructuredErrors() {
-				log.Warn().Err(err).Str("permission", permission).
-					Msg("azure> not permitted to read the content-filter policy, reporting null")
-				return nil, nil
-			}
+		if !isAzureAccessDenied(err) {
+			return nil, err
+		}
+		if plugin.StructuredErrors() {
 			return nil, classifyAzureRefusal(err, permission)
 		}
-		return nil, err
+		// Cache the null so other deployments naming this policy don't
+		// repeat the denied call.
+		log.Warn().Err(err).Str("permission", permission).
+			Msg("azure> not permitted to read the content-filter policy, reporting null")
+		pol = nil
 	}
 
 	var policy *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy
