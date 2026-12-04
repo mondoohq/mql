@@ -345,3 +345,125 @@ pull-from-mirror = "digest-only"
 	require.NoError(t, err)
 	assert.Len(t, list, 1)
 }
+
+func TestShortNameAliasesCachePath(t *testing.T) {
+	cases := []struct {
+		name string
+		out  string
+		want string
+	}{
+		// Measured: quay.io/podman/stable (Fedora 45, Podman 6.2.1), root, 2026-12-04.
+		// A root `podman pull` with a short name recorded its alias in this file.
+		{"root", "0\n\n\n/root\n", "/var/cache/containers/short-name-aliases.conf"},
+		// Synthetic: root with XDG_CACHE_HOME set still uses /var/cache.
+		{"root with XDG_CACHE_HOME", "0\n\n/root/.xdg\n/root\n", "/var/cache/containers/short-name-aliases.conf"},
+		// Measured: the same container over SSH as the podman user (uid 1000),
+		// whose rootless `podman pull` recorded its alias in this file.
+		{"user", "1000\n\n\n/home/podman\n", "/home/podman/.cache/containers/short-name-aliases.conf"},
+		// Synthetic: XDG_CACHE_HOME wins over HOME.
+		{"user with XDG_CACHE_HOME", "1000\n\n/tmp/xdg\n/home/scanner\n", "/tmp/xdg/containers/short-name-aliases.conf"},
+		// Synthetic: inside Podman's user namespace euid is 0, the recorded uid decides.
+		{"rootless user namespace", "0\n1000\n\n/home/scanner\n", "/home/scanner/.cache/containers/short-name-aliases.conf"},
+		// Synthetic: a user without HOME or XDG_CACHE_HOME has no cache.
+		{"user without home", "1000\n\n\n\n", ""},
+		// Synthetic: output that does not parse falls back to root's cache.
+		{"garbage", "uid=1000\n", "/var/cache/containers/short-name-aliases.conf"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, shortNameAliasesCachePath(tc.out))
+		})
+	}
+}
+
+// aliasesCacheFS is a host where root pulled with a short name, so the
+// aliases cache exists, and the configuration sets aliases of its own.
+func aliasesCacheFS(t *testing.T) afero.Fs {
+	mockFS := afero.NewMemMapFs()
+	writeMemFSFile(t, mockFS, "/etc/containers/registries.conf", []byte(`unqualified-search-registries = ["registry.suse.com", "docker.io"]
+short-name-mode = "enforcing"
+
+[[registry]]
+location = "registry.example.com"
+insecure = true
+
+[aliases]
+"fedora" = "registry.fedoraproject.org/fedora"
+`))
+	writeMemFSFile(t, mockFS, containersShortNameAliasesCache, []byte("[aliases]\n\"alpine\" = \"docker.io/library/alpine\"\n"))
+	return mockFS
+}
+
+// Synthetic: the cache directory is 0700 root, as a root `podman pull`
+// leaves it, and a non-root scan may not even stat the file in it. Every
+// field but aliases resolves; aliases is Forbidden with structured errors and
+// null without.
+func TestContainersRegistriesAliasesCacheRefused(t *testing.T) {
+	denied := func(t *testing.T) *mqlContainersRegistries {
+		fsys := &bootDirDeniedFs{Fs: aliasesCacheFS(t), dirs: []string{"/var/cache/containers"}}
+		return &mqlContainersRegistries{MqlRuntime: memFSRuntime(t, fsys)}
+	}
+	checkOtherFields := func(t *testing.T, r *mqlContainersRegistries) {
+		list, err := r.list()
+		require.NoError(t, err)
+		assert.Len(t, list, 1)
+		mode, err := r.shortNameMode()
+		require.NoError(t, err)
+		assert.Equal(t, "enforcing", mode)
+		search, err := r.unqualifiedSearchRegistries()
+		require.NoError(t, err)
+		assert.Equal(t, []any{"registry.suse.com", "docker.io"}, search)
+		files, err := r.files()
+		require.NoError(t, err)
+		require.Len(t, files, 1, "the unread cache is not listed as applied")
+		assert.Equal(t, "/etc/containers/registries.conf", files[0].(*mqlFile).Path.Data)
+	}
+
+	t.Run("structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		r := denied(t)
+		checkOtherFields(t, r)
+		_, err := r.aliases()
+		require.Error(t, err)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(err))
+		assert.Contains(t, err.Error(), containersShortNameAliasesCache)
+	})
+
+	t.Run("legacy", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		r := denied(t)
+		checkOtherFields(t, r)
+		aliases, err := r.aliases()
+		require.NoError(t, err)
+		assert.Nil(t, aliases)
+		assert.True(t, r.Aliases.IsNull(), "unknown aliases are null, not empty")
+	})
+
+	t.Run("readable cache", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		r := &mqlContainersRegistries{MqlRuntime: memFSRuntime(t, aliasesCacheFS(t))}
+		aliases, err := r.aliases()
+		require.NoError(t, err)
+		assert.Equal(t, map[string]any{
+			"fedora": "registry.fedoraproject.org/fedora",
+			"alpine": "docker.io/library/alpine",
+		}, aliases)
+		files, err := r.files()
+		require.NoError(t, err)
+		require.Len(t, files, 2)
+		assert.Equal(t, containersShortNameAliasesCache, files[1].(*mqlFile).Path.Data)
+	})
+
+	t.Run("no cache", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		fsys := aliasesCacheFS(t)
+		require.NoError(t, fsys.Remove(containersShortNameAliasesCache))
+		r := &mqlContainersRegistries{MqlRuntime: memFSRuntime(t, fsys)}
+		aliases, err := r.aliases()
+		require.NoError(t, err)
+		assert.Equal(t, map[string]any{"fedora": "registry.fedoraproject.org/fedora"}, aliases)
+		files, err := r.files()
+		require.NoError(t, err)
+		assert.Len(t, files, 1)
+	})
+}

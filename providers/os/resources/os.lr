@@ -10492,7 +10492,14 @@ containers.registries {
   // there is no terminal to ask, and "disabled" always tries them all. When
   // the configuration sets none, the tools use "permissive", which is reported.
   shortNameMode() string
-  // Short image names and the fully qualified images they stand for (for example "fedora": "registry.fedoraproject.org/fedora")
+  // Short image names and the fully qualified images they stand for
+  //
+  // For example "fedora": "registry.fedoraproject.org/fedora". Includes the
+  // aliases the tools recorded after short-name pulls, in
+  // /var/cache/containers/short-name-aliases.conf for root and in
+  // $XDG_CACHE_HOME/containers/short-name-aliases.conf (by default under
+  // ~/.cache) for other users. When the scan is not allowed to read that file,
+  // the aliases are not reported, and the other fields still are.
   aliases() map[string]string
 }
 
