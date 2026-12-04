@@ -131,7 +131,12 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 	// follow it are lost. Raise the cap so a long Depends line cannot shorten
 	// the package list.
 	scanner.Buffer(nil, dpkgMaxLine)
-	pkg := Package{Format: DpkgPkgFormat}
+	// Every package starts the same way, the first one included: dpkg keeps
+	// each package's file list in /var/lib/dpkg/info, read on demand.
+	newPkg := func() Package {
+		return Package{Format: DpkgPkgFormat, FilesAvailable: PkgFilesAsync}
+	}
+	pkg := newPkg()
 	state := STATE_RESET
 	for scanner.Scan() {
 		// Bytes avoids one string allocation per line. Every field we keep is
@@ -141,10 +146,7 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 		// reset package definition once we reach a newline
 		if len(line) == 0 {
 			add(pkg)
-			pkg = Package{
-				Format:         DpkgPkgFormat,
-				FilesAvailable: PkgFilesAsync,
-			}
+			pkg = newPkg()
 		}
 
 		key, value, ok := dpkgControlField(line)
