@@ -429,6 +429,8 @@ type mqlPodmanContainerInternal struct {
 	inspect    *podmanInspectEntry
 	inspectErr error
 	cachePodID string
+	// cacheNetworks are the networks podman ps lists for the container
+	cacheNetworks []string
 }
 
 func (c *mqlPodmanContainer) id() (string, error) {
@@ -481,7 +483,6 @@ func newPodmanContainerResource(runtime *plugin.Runtime, entry podmanPsEntry) (p
 		"isInfra":   llx.BoolData(entry.IsInfra),
 		"exitCode":  llx.IntData(entry.ExitCode),
 		"createdAt": llx.TimeDataPtr(podmanUnixTime(entry.Created)),
-		"networks":  llx.ArrayData(convert.SliceAnyToInterface(entry.Networks), types.String),
 		"ports":     llx.ArrayData(ports, types.Dict),
 	})
 	if err != nil {
@@ -489,9 +490,61 @@ func newPodmanContainerResource(runtime *plugin.Runtime, entry podmanPsEntry) (p
 	}
 
 	// the pod id comes from the listing but is resolved only when asked for
-	resource.(*mqlPodmanContainer).cachePodID = entry.Pod
+	c := resource.(*mqlPodmanContainer)
+	c.cachePodID = entry.Pod
+	c.cacheNetworks = entry.Networks
 
 	return resource, nil
+}
+
+// networks returns the networks podman ps lists for the container, or, for a
+// container in another container's network namespace, that container's. The
+// owner is looked up in the container list, which podman.containers reads
+// once.
+func (c *mqlPodmanContainer) networks() ([]any, error) {
+	if len(c.cacheNetworks) > 0 {
+		return convert.SliceAnyToInterface(c.cacheNetworks), nil
+	}
+
+	podman, err := CreateResource(c.MqlRuntime, "podman", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	list := podman.(*mqlPodman).GetContainers()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	byID := make(map[string]*mqlPodmanContainer, len(list.Data))
+	for _, x := range list.Data {
+		if other, ok := x.(*mqlPodmanContainer); ok {
+			byID[other.Id.Data] = other
+		}
+	}
+	byID[c.Id.Data] = c
+
+	networks, err := podmanJoinedNetworks(c.Id.Data,
+		func(id string) ([]string, bool) {
+			other, ok := byID[id]
+			if !ok {
+				return nil, false
+			}
+			return other.cacheNetworks, true
+		},
+		func(id string) (string, error) {
+			other, ok := byID[id]
+			if !ok {
+				return "", fmt.Errorf("podman.container with id %q not found", id)
+			}
+			inspect, err := other.loadInspect()
+			if err != nil {
+				return "", err
+			}
+			return inspect.HostConfig.NetworkMode, nil
+		})
+	if err != nil {
+		return nil, err
+	}
+	return convert.SliceAnyToInterface(networks), nil
 }
 
 func initPodmanContainer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
