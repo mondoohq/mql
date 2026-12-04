@@ -560,10 +560,13 @@ func (a *mqlAristaEosSnmpSetting) contact() (string, error) {
 	return cfg.Contact, nil
 }
 
+// chassisId is the identifier the device reports over SNMP, which is the
+// serial number when `snmp-server chassis-id` is left unset. The configured
+// value is passed along for devices that cannot report it themselves.
 func (a *mqlAristaEosSnmpSetting) chassisId() (string, error) {
 	cfg, err := snmpConfig(a.MqlRuntime)
 	if err != nil {
 		return "", err
 	}
-	return cfg.ChassisID, nil
+	return aristaClient(a.MqlRuntime).SnmpChassisID(cfg.ChassisID)
 }
