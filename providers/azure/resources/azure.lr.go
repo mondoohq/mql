@@ -26,6 +26,7 @@ const (
 	ResourceAzureSubscriptionResourcegroup                                                              string = "azure.subscription.resourcegroup"
 	ResourceAzureSubscriptionLock                                                                       string = "azure.subscription.lock"
 	ResourceAzureSubscriptionResource                                                                   string = "azure.subscription.resource"
+	ResourceAzureSubscriptionLocation                                                                   string = "azure.subscription.location"
 	ResourceAzureSubscriptionSystemData                                                                 string = "azure.subscription.systemData"
 	ResourceAzureSubscriptionDeployment                                                                 string = "azure.subscription.deployment"
 	ResourceAzureSubscriptionDeploymentTemplateSource                                                   string = "azure.subscription.deployment.templateSource"
@@ -708,6 +709,10 @@ func init() {
 		"azure.subscription.resource": {
 			// to override args, implement: initAzureSubscriptionResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAzureSubscriptionResource,
+		},
+		"azure.subscription.location": {
+			// to override args, implement: initAzureSubscriptionLocation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAzureSubscriptionLocation,
 		},
 		"azure.subscription.systemData": {
 			// to override args, implement: initAzureSubscriptionSystemData(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -3469,6 +3474,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"azure.subscription.resourceGroups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscription).GetResourceGroups()).ToDataRes(types.Array(types.Resource("azure.subscription.resourcegroup")))
 	},
+	"azure.subscription.locations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscription).GetLocations()).ToDataRes(types.Array(types.Resource("azure.subscription.location")))
+	},
 	"azure.subscription.deployments": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscription).GetDeployments()).ToDataRes(types.Array(types.Resource("azure.subscription.deployment")))
 	},
@@ -3762,6 +3770,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"azure.subscription.resource.systemMetadata": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionResource).GetSystemMetadata()).ToDataRes(types.Resource("azure.subscription.systemData"))
+	},
+	"azure.subscription.location.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionLocation).GetId()).ToDataRes(types.String)
+	},
+	"azure.subscription.location.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionLocation).GetName()).ToDataRes(types.String)
+	},
+	"azure.subscription.location.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionLocation).GetDisplayName()).ToDataRes(types.String)
+	},
+	"azure.subscription.location.regionalDisplayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionLocation).GetRegionalDisplayName()).ToDataRes(types.String)
+	},
+	"azure.subscription.location.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionLocation).GetType()).ToDataRes(types.String)
+	},
+	"azure.subscription.location.regionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionLocation).GetRegionType()).ToDataRes(types.String)
+	},
+	"azure.subscription.location.regionCategory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionLocation).GetRegionCategory()).ToDataRes(types.String)
+	},
+	"azure.subscription.location.geography": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionLocation).GetGeography()).ToDataRes(types.String)
+	},
+	"azure.subscription.location.geographyGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionLocation).GetGeographyGroup()).ToDataRes(types.String)
+	},
+	"azure.subscription.location.physicalLocation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionLocation).GetPhysicalLocation()).ToDataRes(types.String)
+	},
+	"azure.subscription.location.latitude": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionLocation).GetLatitude()).ToDataRes(types.Float)
+	},
+	"azure.subscription.location.longitude": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionLocation).GetLongitude()).ToDataRes(types.Float)
+	},
+	"azure.subscription.location.pairedRegions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionLocation).GetPairedRegions()).ToDataRes(types.Array(types.Resource("azure.subscription.location")))
+	},
+	"azure.subscription.location.availabilityZoneMappings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionLocation).GetAvailabilityZoneMappings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"azure.subscription.location.resources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAzureSubscriptionLocation).GetResources()).ToDataRes(types.Array(types.Resource("azure.subscription.resource")))
 	},
 	"azure.subscription.systemData.createdBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAzureSubscriptionSystemData).GetCreatedBy()).ToDataRes(types.String)
@@ -26919,6 +26972,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAzureSubscription).ResourceGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"azure.subscription.locations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscription).Locations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"azure.subscription.deployments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscription).Deployments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -27325,6 +27382,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"azure.subscription.resource.systemMetadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAzureSubscriptionResource).SystemMetadata, ok = plugin.RawToTValue[*mqlAzureSubscriptionSystemData](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.location.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionLocation).__id, ok = v.Value.(string)
+		return
+	},
+	"azure.subscription.location.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionLocation).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.location.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionLocation).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.location.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionLocation).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.location.regionalDisplayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionLocation).RegionalDisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.location.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionLocation).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.location.regionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionLocation).RegionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.location.regionCategory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionLocation).RegionCategory, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.location.geography": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionLocation).Geography, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.location.geographyGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionLocation).GeographyGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.location.physicalLocation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionLocation).PhysicalLocation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.location.latitude": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionLocation).Latitude, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.location.longitude": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionLocation).Longitude, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.location.pairedRegions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionLocation).PairedRegions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.location.availabilityZoneMappings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionLocation).AvailabilityZoneMappings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"azure.subscription.location.resources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAzureSubscriptionLocation).Resources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"azure.subscription.systemData.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -60984,7 +61105,7 @@ func (c *mqlAzureEntraPrincipal) GetManagedIdentity() *plugin.TValue[*mqlAzureSu
 type mqlAzureSubscription struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAzureSubscriptionInternal it will be used here
+	mqlAzureSubscriptionInternal
 	Id                    plugin.TValue[string]
 	Name                  plugin.TValue[string]
 	SubscriptionId        plugin.TValue[string]
@@ -60996,6 +61117,7 @@ type mqlAzureSubscription struct {
 	SubscriptionsPolicies plugin.TValue[any]
 	Resources             plugin.TValue[[]any]
 	ResourceGroups        plugin.TValue[[]any]
+	Locations             plugin.TValue[[]any]
 	Deployments           plugin.TValue[[]any]
 	ManagementGroups      plugin.TValue[[]any]
 	Locks                 plugin.TValue[[]any]
@@ -61159,6 +61281,22 @@ func (c *mqlAzureSubscription) GetResourceGroups() *plugin.TValue[[]any] {
 		}
 
 		return c.resourceGroups()
+	})
+}
+
+func (c *mqlAzureSubscription) GetLocations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Locations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription", c.__id, "locations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.locations()
 	})
 }
 
@@ -62529,6 +62667,149 @@ func (c *mqlAzureSubscriptionResource) GetSystemMetadata() *plugin.TValue[*mqlAz
 		}
 
 		return c.systemMetadata()
+	})
+}
+
+// mqlAzureSubscriptionLocation for the azure.subscription.location resource
+type mqlAzureSubscriptionLocation struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAzureSubscriptionLocationInternal
+	Id                       plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	DisplayName              plugin.TValue[string]
+	RegionalDisplayName      plugin.TValue[string]
+	Type                     plugin.TValue[string]
+	RegionType               plugin.TValue[string]
+	RegionCategory           plugin.TValue[string]
+	Geography                plugin.TValue[string]
+	GeographyGroup           plugin.TValue[string]
+	PhysicalLocation         plugin.TValue[string]
+	Latitude                 plugin.TValue[float64]
+	Longitude                plugin.TValue[float64]
+	PairedRegions            plugin.TValue[[]any]
+	AvailabilityZoneMappings plugin.TValue[map[string]any]
+	Resources                plugin.TValue[[]any]
+}
+
+// createAzureSubscriptionLocation creates a new instance of this resource
+func createAzureSubscriptionLocation(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAzureSubscriptionLocation{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("azure.subscription.location", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAzureSubscriptionLocation) MqlName() string {
+	return "azure.subscription.location"
+}
+
+func (c *mqlAzureSubscriptionLocation) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAzureSubscriptionLocation) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAzureSubscriptionLocation) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAzureSubscriptionLocation) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlAzureSubscriptionLocation) GetRegionalDisplayName() *plugin.TValue[string] {
+	return &c.RegionalDisplayName
+}
+
+func (c *mqlAzureSubscriptionLocation) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAzureSubscriptionLocation) GetRegionType() *plugin.TValue[string] {
+	return &c.RegionType
+}
+
+func (c *mqlAzureSubscriptionLocation) GetRegionCategory() *plugin.TValue[string] {
+	return &c.RegionCategory
+}
+
+func (c *mqlAzureSubscriptionLocation) GetGeography() *plugin.TValue[string] {
+	return &c.Geography
+}
+
+func (c *mqlAzureSubscriptionLocation) GetGeographyGroup() *plugin.TValue[string] {
+	return &c.GeographyGroup
+}
+
+func (c *mqlAzureSubscriptionLocation) GetPhysicalLocation() *plugin.TValue[string] {
+	return &c.PhysicalLocation
+}
+
+func (c *mqlAzureSubscriptionLocation) GetLatitude() *plugin.TValue[float64] {
+	return &c.Latitude
+}
+
+func (c *mqlAzureSubscriptionLocation) GetLongitude() *plugin.TValue[float64] {
+	return &c.Longitude
+}
+
+func (c *mqlAzureSubscriptionLocation) GetPairedRegions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PairedRegions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.location", c.__id, "pairedRegions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pairedRegions()
+	})
+}
+
+func (c *mqlAzureSubscriptionLocation) GetAvailabilityZoneMappings() *plugin.TValue[map[string]any] {
+	return &c.AvailabilityZoneMappings
+}
+
+func (c *mqlAzureSubscriptionLocation) GetResources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Resources, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("azure.subscription.location", c.__id, "resources")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.resources()
 	})
 }
 

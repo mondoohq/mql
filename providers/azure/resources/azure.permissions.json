@@ -1,7 +1,7 @@
 {
   "provider": "azure",
-  "version": "14.19.0",
-  "generated_at": "2026-12-03T14:41:18Z",
+  "version": "14.20.0",
+  "generated_at": "2026-12-04T09:43:19Z",
   "permissions": [
     "Microsoft.Advisor/recommendations/read",
     "Microsoft.ApiManagement/service/apis/policies/read",
@@ -2098,6 +2098,12 @@
       "service": "Microsoft.Resources",
       "action": "NewListAtSubscriptionScopePager",
       "source_file": "deployments.go"
+    },
+    {
+      "permission": "Microsoft.Resources/subscriptions/locations/read",
+      "service": "Microsoft.Resources",
+      "action": "NewListLocationsPager",
+      "source_file": "locations.go"
     },
     {
       "permission": "Microsoft.Resources/subscriptions/locations/read",
