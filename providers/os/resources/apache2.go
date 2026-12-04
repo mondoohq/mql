@@ -1051,8 +1051,12 @@ func apacheLaunch(afs *afero.Afero, dirs systemd.DropInDirs) (*apache2.Launch, e
 	if l := apacheRunningLaunch(afs); l != nil {
 		return l, nil
 	}
-	if ok, _ := afs.Exists(apacheSUSEStartScript); ok {
-		return apacheSUSELaunch(afs, dirs)
+	script, err := afs.ReadFile(apacheSUSEStartScript)
+	if err == nil || !errors.Is(err, fs.ErrNotExist) {
+		// a start_apache2 that exists but cannot be read still builds the
+		// command line; apacheSUSELaunch then applies only what every
+		// release of it applies
+		return apacheSUSELaunch(afs, dirs, string(script))
 	}
 	return apacheUnitLaunch(afs, dirs), nil
 }
@@ -1115,8 +1119,9 @@ func apacheRunningLaunch(afs *afero.Afero) *apache2.Launch {
 }
 
 // apacheSUSELaunch returns the command line SUSE's start_apache2 runs httpd
-// with, built from /etc/sysconfig/apache2, or nil on any other layout.
-func apacheSUSELaunch(afs *afero.Afero, dirs systemd.DropInDirs) (*apache2.Launch, error) {
+// with, built from /etc/sysconfig/apache2, or nil on any other layout. script
+// is the text of start_apache2, "" when it cannot be read.
+func apacheSUSELaunch(afs *afero.Afero, dirs systemd.DropInDirs, script string) (*apache2.Launch, error) {
 	data, err := afs.ReadFile(apacheSUSESysconfig)
 	if errors.Is(err, fs.ErrNotExist) {
 		// start_apache2 then leaves out -DSYSCONFIG, and httpd.conf loads
@@ -1139,6 +1144,7 @@ func apacheSUSELaunch(afs *afero.Afero, dirs systemd.DropInDirs) (*apache2.Launc
 		Vars:     vars,
 		MPM:      mpm,
 		UnitArgs: unitArgs,
+		Script:   script,
 		Exists: func(p string) bool {
 			ok, _ := afs.Exists(p)
 			return ok
