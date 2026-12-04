@@ -1929,6 +1929,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gitlab.project.ciPipelineVariablesMinimumOverrideRole": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabProject).GetCiPipelineVariablesMinimumOverrideRole()).ToDataRes(types.String)
 	},
+	"gitlab.project.restrictUserDefinedVariables": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabProject).GetRestrictUserDefinedVariables()).ToDataRes(types.Bool)
+	},
 	"gitlab.project.ciPushRepositoryForJobTokenAllowed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabProject).GetCiPushRepositoryForJobTokenAllowed()).ToDataRes(types.Bool)
 	},
@@ -6194,6 +6197,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gitlab.project.ciPipelineVariablesMinimumOverrideRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGitlabProject).CiPipelineVariablesMinimumOverrideRole, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gitlab.project.restrictUserDefinedVariables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabProject).RestrictUserDefinedVariables, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gitlab.project.ciPushRepositoryForJobTokenAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -12908,6 +12915,7 @@ type mqlGitlabProject struct {
 	MarkedForDeletionOn                             plugin.TValue[*time.Time]
 	Topics                                          plugin.TValue[[]any]
 	CiPipelineVariablesMinimumOverrideRole          plugin.TValue[string]
+	RestrictUserDefinedVariables                    plugin.TValue[bool]
 	CiPushRepositoryForJobTokenAllowed              plugin.TValue[bool]
 	CiSeparatedCaches                               plugin.TValue[bool]
 	AllowPipelineTriggerApproveDeployment           plugin.TValue[bool]
@@ -13865,6 +13873,12 @@ func (c *mqlGitlabProject) GetTopics() *plugin.TValue[[]any] {
 func (c *mqlGitlabProject) GetCiPipelineVariablesMinimumOverrideRole() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.CiPipelineVariablesMinimumOverrideRole, func() (string, error) {
 		return c.ciPipelineVariablesMinimumOverrideRole()
+	})
+}
+
+func (c *mqlGitlabProject) GetRestrictUserDefinedVariables() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.RestrictUserDefinedVariables, func() (bool, error) {
+		return c.restrictUserDefinedVariables()
 	})
 }
 

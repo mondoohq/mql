@@ -1455,6 +1455,13 @@ gitlab.project @defaults("fullName visibility webURL") @root {
   // One of no_one_allowed, developer, maintainer, or owner. Null when the token
   // cannot read the project's CI/CD settings.
   ciPipelineVariablesMinimumOverrideRole() string
+  // Whether only users with sufficient permissions can override pipeline variables
+  //
+  // When true, a user can set or override variables when running a pipeline
+  // only if their role meets ciPipelineVariablesMinimumOverrideRole. On GitLab
+  // 17.1 to 17.7, ciPipelineVariablesMinimumOverrideRole takes effect only when
+  // this is true. Null when the token cannot read the project's CI/CD settings.
+  restrictUserDefinedVariables() bool
   // Whether a job token may push to this project's repository
   //
   // Null when the token cannot read the project's CI/CD settings.

@@ -150,6 +150,7 @@ func TestProjectCIPolicyDecodesHardeningSettings(t *testing.T) {
 	ci := &projectCIPolicy{}
 	require.NoError(t, json.Unmarshal([]byte(`{
 		"ci_pipeline_variables_minimum_override_role": "maintainer",
+		"restrict_user_defined_variables": false,
 		"ci_push_repository_for_job_token_allowed": true,
 		"ci_separated_caches": false,
 		"allow_pipeline_trigger_approve_deployment": true,
@@ -165,6 +166,8 @@ func TestProjectCIPolicyDecodesHardeningSettings(t *testing.T) {
 	}`), ci))
 
 	assert.Equal(t, "maintainer", *ci.PipelineVariablesMinimumOverrideRole)
+	require.NotNil(t, ci.RestrictUserDefinedVariables)
+	assert.False(t, *ci.RestrictUserDefinedVariables)
 	assert.True(t, *ci.PushRepositoryForJobTokenAllowed)
 	assert.False(t, *ci.SeparatedCaches)
 	assert.True(t, *ci.AllowPipelineTriggerApproveDeployment)
@@ -195,6 +198,13 @@ func TestProjectCIPolicyDefaultsAndWithheldSettings(t *testing.T) {
 	assert.Nil(t, withheld.ciDeletePipelinesInSeconds())
 	assert.Nil(t, withheld.SeparatedCaches)
 	assert.Nil(t, withheld.BuildTimeout)
+	assert.Nil(t, withheld.RestrictUserDefinedVariables, "a withheld setting must read null, not unrestricted")
+
+	// Synthetic: an Owner on GitLab 17.1 to 17.7 who enabled the restriction.
+	restricted := &projectCIPolicy{}
+	require.NoError(t, json.Unmarshal([]byte(`{"restrict_user_defined_variables": true}`), restricted))
+	require.NotNil(t, restricted.RestrictUserDefinedVariables)
+	assert.True(t, *restricted.RestrictUserDefinedVariables)
 }
 
 func TestProjectSettingsPolicyDecode(t *testing.T) {
