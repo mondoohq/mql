@@ -252,8 +252,8 @@ func pamIncludeCandidates(name string) []string {
 // @include lines of a pam.d-format file give.
 func pamIncludeTargets(content string) []string {
 	var res []string
-	for line := range strings.SplitSeq(content, "\n") {
-		entry, err := pam.ParseLine(line)
+	for _, line := range pam.Lines(content) {
+		entry, err := pam.ParseLine(line.Text)
 		if err != nil || entry == nil {
 			continue
 		}
@@ -423,11 +423,9 @@ func (s *mqlPamConf) services(files []any) (map[string]any, error) {
 
 	services := map[string]any{}
 	for basename, content := range contents {
-		lines := strings.Split(content, "\n")
 		settings := []any{}
-		var line string
-		for i := range lines {
-			line = lines[i]
+		for _, l := range pam.Lines(content) {
+			line := l.Text
 
 			if idx := strings.Index(line, "#"); idx >= 0 {
 				line = line[0:idx]
@@ -819,8 +817,8 @@ func isPamSingleFileFormat(filePath, content string) bool {
 		return false
 	}
 	typeFirst, typeSecond := 0, 0
-	for line := range strings.SplitSeq(content, "\n") {
-		fields := strings.Fields(pam.StripComments(line))
+	for _, line := range pam.Lines(content) {
+		fields := strings.Fields(pam.StripComments(line.Text))
 		switch {
 		case len(fields) == 0:
 		case fields[0] == "@include" || pam.IsType(fields[0]):
@@ -845,9 +843,9 @@ func parsePamFile(runtime *plugin.Runtime, filePath, content string, singleFile 
 		}
 	}
 
-	lines := strings.Split(content, "\n")
-	for i := range lines {
-		line := lines[i]
+	for _, l := range pam.Lines(content) {
+		line := l.Text
+		i := l.Number
 		service := filePath
 
 		if singleFile {

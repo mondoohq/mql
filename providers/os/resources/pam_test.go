@@ -824,6 +824,37 @@ func TestPamConfEntryIgnoreMissing(t *testing.T) {
 	assert.False(t, list[1].(*mqlPamConfServiceEntry).IgnoreMissing.Data)
 }
 
+// Linux-PAM joins a line that ends in a backslash with the next one. The
+// continuation used to become an entry of its own, and the module got `\`
+// as an argument.
+func TestPamConfEntryContinuedLine(t *testing.T) {
+	// Synthetic: the issue's pam_faillock line; Linux-PAM's joining of it was
+	// measured with pam_exec.so (see pam.TestLines).
+	rt := newPamVendorRuntime(t, map[string]string{
+		"/etc/pam.d/system-auth": "auth required pam_faillock.so \\\n    preauth deny=5 unlock_time=900\nauth required pam_unix.so\n",
+	})
+	res, err := NewResource(rt, "pam.conf", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	entries := res.(*mqlPamConf).GetEntries()
+	require.NoError(t, entries.Error)
+	list := entries.Data["/etc/pam.d/system-auth"].([]any)
+	require.Len(t, list, 2)
+	faillock := list[0].(*mqlPamConfServiceEntry)
+	assert.Equal(t, "pam_faillock.so", faillock.Module.Data)
+	assert.Equal(t, []any{"preauth", "deny=5", "unlock_time=900"}, faillock.Options.Data)
+	assert.Equal(t, int64(0), faillock.LineNumber.Data)
+	unix := list[1].(*mqlPamConfServiceEntry)
+	assert.Equal(t, "pam_unix.so", unix.Module.Data)
+	assert.Equal(t, int64(2), unix.LineNumber.Data)
+
+	services := res.(*mqlPamConf).GetServices()
+	require.NoError(t, services.Error)
+	assert.Equal(t, []any{
+		"auth required pam_faillock.so      preauth deny=5 unlock_time=900",
+		"auth required pam_unix.so",
+	}, services.Data["/etc/pam.d/system-auth"])
+}
+
 // An authselect profile template is pam.d format outside a pam.d directory.
 // It used to be read in the single-file layout, taking the type as the service.
 func TestPamConfPathReadsPamDFormatOutsidePamD(t *testing.T) {
