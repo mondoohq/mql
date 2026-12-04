@@ -110,6 +110,107 @@ func TestParseShellCommands(t *testing.T) {
 	}
 }
 
+func TestShellSubcommand(t *testing.T) {
+	cases := []struct {
+		name string
+		argv []string
+		want string
+	}{
+		{
+			// Measured: SUSE BCI-style Dockerfile, from the issue report
+			name: "zypper global option value before the command",
+			argv: []string{"zypper", "-n", "--installroot", "/target", "--gpg-auto-import-keys", "install", "--no-recommends", "bash"},
+			want: "install",
+		},
+		{
+			// Synthetic: value-taking option is the last letter of a short cluster; no target showed this.
+			name: "zypper combined short options",
+			argv: []string{"zypper", "-nR", "/target", "install", "bash"},
+			want: "install",
+		},
+		{
+			// Synthetic: the program is called by path; no target showed this.
+			name: "binary given as a path",
+			argv: []string{"/usr/bin/zypper", "--root", "/target", "install", "bash"},
+			want: "install",
+		},
+		{
+			// Synthetic: the mode is not the subcommand; no target showed this.
+			name: "install -d -m",
+			argv: []string{"install", "-d", "-m", "0755", "/opt/app"},
+			want: "/opt/app",
+		},
+		{
+			// Synthetic: -m inside a cluster takes the next argument; no target showed this.
+			name: "install -dm cluster",
+			argv: []string{"install", "-dm", "0755", "/opt/app"},
+			want: "/opt/app",
+		},
+		{
+			// Synthetic: a value joined to its option does not consume the next argument; no target showed this.
+			name: "install joined short value",
+			argv: []string{"install", "-m0755", "-o", "root", "app", "/usr/local/bin/app"},
+			want: "app",
+		},
+		{
+			// Synthetic: set has no subcommand; no target showed this.
+			name: "set -euo pipefail",
+			argv: []string{"set", "-euo", "pipefail"},
+			want: "",
+		},
+		{
+			// Synthetic: set has no subcommand; no target showed this.
+			name: "set -o pipefail",
+			argv: []string{"set", "-o", "pipefail"},
+			want: "",
+		},
+		{
+			// Synthetic: apt option before the command; no target showed this.
+			name: "apt-get -o",
+			argv: []string{"apt-get", "-o", "Dpkg::Options::=--force-confold", "install", "-y", "nginx"},
+			want: "install",
+		},
+		{
+			// Synthetic: dnf --setopt with a separate value; no target showed this.
+			name: "dnf --setopt x=y",
+			argv: []string{"dnf", "--setopt", "install_weak_deps=False", "install", "-y", "bash"},
+			want: "install",
+		},
+		{
+			// Synthetic: --setopt=x=y carries its value, --releasever takes the next one; no target showed this.
+			name: "dnf --setopt=x=y",
+			argv: []string{"dnf", "--setopt=install_weak_deps=False", "--releasever", "9", "install", "bash"},
+			want: "install",
+		},
+		{
+			// Synthetic: apk repository option before the command; no target showed this.
+			name: "apk -X url add",
+			argv: []string{"apk", "-X", "https://dl-cdn.alpinelinux.org/alpine/edge/testing", "add", "bash"},
+			want: "add",
+		},
+		{
+			// Synthetic: microdnf option before the command; no target showed this.
+			name: "microdnf --installroot",
+			argv: []string{"microdnf", "--installroot", "/target", "install", "bash"},
+			want: "install",
+		},
+		{
+			// Synthetic: a program without a table keeps the first non-flag
+			// argument, so -o is not borrowed from apt or install; no target
+			// showed this.
+			name: "unknown binary",
+			argv: []string{"curl", "-o", "/tmp/app.tgz", "https://example.com/app.tgz"},
+			want: "/tmp/app.tgz",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, shellSubcommand(tc.argv[0], tc.argv[1:]))
+		})
+	}
+}
+
 func TestStripEnvAssignments(t *testing.T) {
 	assert.Equal(t, []string{"make"}, stripEnvAssignments([]string{"A=1", "make"}))
 	assert.Equal(t, []string{"apt-get", "install"}, stripEnvAssignments([]string{"apt-get", "install"}))

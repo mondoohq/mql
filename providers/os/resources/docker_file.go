@@ -927,14 +927,12 @@ func (p *mqlDockerFile) runCommandResources(parentID string, argvs [][]string) (
 		cmdArgs := argv[1:]
 
 		flags := []any{}
-		subcommand := ""
+		subcommand := shellSubcommand(argv[0], cmdArgs)
 		args := make([]any, len(cmdArgs))
 		for j, a := range cmdArgs {
 			args[j] = a
 			if strings.HasPrefix(a, "-") {
 				flags = append(flags, a)
-			} else if subcommand == "" {
-				subcommand = a
 			}
 		}
 

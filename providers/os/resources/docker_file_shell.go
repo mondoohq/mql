@@ -4,9 +4,123 @@
 package resources
 
 import (
+	"path"
 	"regexp"
 	"strings"
 )
+
+// dnfValueFlags are the options of dnf 4 (dnf-4.14.0, `dnf --help` on Rocky
+// Linux 9) and dnf 5 (dnf5-5.2.17, `dnf --help` on Fedora 41) that take a
+// value. yum is dnf 4 on EL 8 and later and shares the yum 3 short options.
+var dnfValueFlags = shellFlagSet(
+	"-c", "--config", "--installroot", "--releasever", "--releasever-major", "--releasever-minor",
+	"--setopt", "--setvar", "-R", "--randomwait", "-d", "--debuglevel", "-e", "--errorlevel",
+	"--rpmverbosity", "--repo", "--repoid", "--enablerepo", "--disablerepo", "--enable-repo",
+	"--disable-repo", "--enableplugin", "--disableplugin", "--enable-plugin", "--disable-plugin",
+	"-x", "--exclude", "--excludepkgs", "--disableexcludes", "--disableexcludepkgs",
+	"--repofrompath", "--color", "--destdir", "--downloaddir", "--comment", "--advisory",
+	"--advisories", "--bz", "--bzs", "--cve", "--cves", "--sec-severity", "--secseverity",
+	"--forcearch", "--dump-repo-config",
+)
+
+// aptValueFlags are the apt and apt-get options that take a value (apt 2.6.2,
+// apt-private/private-cmndline.cc and apt-get(8)).
+var aptValueFlags = shellFlagSet(
+	"-o", "--option", "-c", "--config-file", "-t", "--target-release", "--default-release",
+	"-a", "--host-architecture", "-P", "--build-profiles",
+)
+
+// shellValueFlags lists, per program, the options that may appear before the
+// subcommand and take their value as the next argument. Options with an
+// optional value (`--backup[=CONTROL]`) only accept it joined with `=`, so
+// they are left out. Programs not listed here are treated as having no
+// value-taking options.
+var shellValueFlags = map[string]map[string]bool{
+	// zypper 1.14.94, `zypper --help` in registry.suse.com/bci/bci-base:15.6
+	"zypper": shellFlagSet(
+		"-c", "--config", "--userdata", "-s", "--table-style", "-D", "--reposd-dir",
+		"-C", "--cache-dir", "--raw-cache-dir", "--solv-cache-dir", "--pkg-cache-dir",
+		"-p", "--plus-repo", "--plus-content", "--releasever", "-R", "--root", "--installroot",
+	),
+	"apt":     aptValueFlags,
+	"apt-get": aptValueFlags,
+	"dnf":     dnfValueFlags,
+	"dnf5":    dnfValueFlags,
+	"yum":     dnfValueFlags,
+	// microdnf-3.9.1, `microdnf --help` on UBI 9 minimal
+	"microdnf": shellFlagSet(
+		"--config", "--disablerepo", "--disableplugin", "--enablerepo", "--enableplugin",
+		"--installroot", "--releasever", "--setopt",
+	),
+	// apk-tools 2.14.13 (Alpine 3.21) and 3.0.11 (Alpine edge), global
+	// options from `apk add --help`
+	"apk": shellFlagSet(
+		"-p", "--root", "-X", "--repository", "--arch", "--cache-dir", "--cache-max-age",
+		"--keys-dir", "--progress-fd", "--repositories-file", "--repository-config",
+		"--preupgrade-depends", "--timeout", "--wait", "--uvol-manager",
+	),
+	// GNU coreutils 9.1 install, `install --help`
+	"install": shellFlagSet(
+		"-g", "--group", "-m", "--mode", "-o", "--owner", "-S", "--suffix",
+		"-t", "--target-directory", "--strip-program",
+	),
+}
+
+// shellNoSubcommand lists programs whose arguments never name a subcommand.
+// `set -euo pipefail` sets shell options and `set -- a b` positional
+// parameters.
+var shellNoSubcommand = map[string]bool{
+	"set": true,
+}
+
+func shellFlagSet(flags ...string) map[string]bool {
+	m := make(map[string]bool, len(flags))
+	for _, f := range flags {
+		m[f] = true
+	}
+	return m
+}
+
+// shellSubcommand returns the first argument of a command that is neither an
+// option nor the value of an option, for example `install` for
+// `zypper -n --installroot /target install bash`.
+func shellSubcommand(binary string, args []string) string {
+	name := path.Base(binary)
+	if shellNoSubcommand[name] {
+		return ""
+	}
+	valueFlags := shellValueFlags[name]
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if !strings.HasPrefix(a, "-") {
+			return a
+		}
+		if shellFlagTakesNextArg(valueFlags, a) {
+			i++
+		}
+	}
+	return ""
+}
+
+// shellFlagTakesNextArg reports whether the option a consumes the argument
+// after it. `--opt=value` carries its value. In a cluster of short options
+// (`-yR`), an option that takes a value uses the rest of the cluster (`-ofoo`)
+// or, when it is the last letter, the next argument.
+func shellFlagTakesNextArg(valueFlags map[string]bool, a string) bool {
+	if len(valueFlags) == 0 || a == "-" || a == "--" {
+		return false
+	}
+	if strings.HasPrefix(a, "--") {
+		return !strings.Contains(a, "=") && valueFlags[a]
+	}
+	letters := a[1:]
+	for j := 0; j < len(letters); j++ {
+		if valueFlags["-"+letters[j:j+1]] {
+			return j == len(letters)-1
+		}
+	}
+	return false
+}
 
 // shellToken is a single lexed token from a shell script. Operator tokens
 // (&&, ||, ;, |, &, newline) separate commands; everything else is a word.
