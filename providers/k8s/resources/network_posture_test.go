@@ -2622,6 +2622,197 @@ func TestServiceNetworkExposureArgsLoadBalancerNodePortsOnPublicNodes(t *testing
 	}
 }
 
+// Synthetic: no cluster was read for these. Hostnames follow the AWS
+// documented layouts: Classic and Application Load Balancers
+// <name>-<id>.<region>.elb.amazonaws.com (internal ones prefixed internal-),
+// Network Load Balancers <name>-<id>.elb.<region>.amazonaws.com.
+func TestAddressIsUnambiguouslyPublic(t *testing.T) {
+	tests := []struct {
+		address string
+		want    bool
+	}{
+		{"8.8.4.4", true},
+		{"2001:4860:4860::8888", true},
+		{"10.0.0.5", false},
+		{"100.64.0.1", false},
+		{"a1b2c3d4e5f6-1234567890.eu-central-1.elb.amazonaws.com", true},
+		{"A1B2C3D4E5F6-1234567890.EU-CENTRAL-1.ELB.AMAZONAWS.COM.", true},
+		{"dualstack.web-1234567890.us-east-1.elb.amazonaws.com", true},
+		{"dualstack.internal-web-1234567890.eu-central-1.elb.amazonaws.com", false},
+		{"web-1234567890.cn-north-1.elb.amazonaws.com.cn", true},
+		{"internal-web-1234567890.eu-central-1.elb.amazonaws.com", false},
+		{"internal-web-1234567890.cn-north-1.elb.amazonaws.com.cn", false},
+		{"web-0123456789abcdef.elb.eu-central-1.amazonaws.com", false},
+		{"lb.example.net", false},
+		{"", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.address, func(t *testing.T) {
+			assert.Equal(t, tt.want, addressIsUnambiguouslyPublic(tt.address))
+		})
+	}
+}
+
+// Synthetic: no cluster was read for these. Each case pairs an internal-LB
+// annotation, loadBalancerSourceRanges and spec.externalIPs with a published
+// status address, covering where the annotation must and must not decide.
+func TestServiceNetworkExposureArgsInternalAnnotationVersusStatus(t *testing.T) {
+	awsScheme := map[string]string{"service.beta.kubernetes.io/aws-load-balancer-scheme": "internal"}
+	azureInternal := map[string]string{"service.beta.kubernetes.io/azure-load-balancer-internal": "true"}
+	host := func(h string) []corev1.LoadBalancerIngress { return []corev1.LoadBalancerIngress{{Hostname: h}} }
+	ip := func(a string) []corev1.LoadBalancerIngress { return []corev1.LoadBalancerIngress{{IP: a}} }
+	const (
+		clb         = "a1b2c3d4e5f6-1234567890.eu-central-1.elb.amazonaws.com"
+		internalCLB = "internal-a1b2c3d4e5f6-1234567890.eu-central-1.elb.amazonaws.com"
+		nlb         = "web-0123456789abcdef.elb.eu-central-1.amazonaws.com"
+	)
+
+	tests := []struct {
+		name         string
+		annotations  map[string]string
+		ingress      []corev1.LoadBalancerIngress
+		externalIPs  []string
+		sourceRanges []string
+		exposed      bool
+		reason       string
+		confidence   string
+	}{
+		{
+			name:        "aws scheme annotation ignored by the in-tree controller, internet-facing CLB",
+			annotations: awsScheme, ingress: host(clb),
+			exposed: true, reason: "publicLoadBalancerAddress", confidence: "high",
+		},
+		{
+			name:        "azure internal annotation on another cloud, public IP",
+			annotations: azureInternal, ingress: ip("8.8.4.4"),
+			exposed: true, reason: "publicLoadBalancerAddress", confidence: "high",
+		},
+		{
+			name:        "annotation ignored, public IP behind private source ranges",
+			annotations: azureInternal, ingress: ip("8.8.4.4"), sourceRanges: []string{"10.0.0.0/8"},
+			exposed: false, reason: "restrictedLoadBalancerSourceRange", confidence: "high",
+		},
+		{
+			name:        "annotation on an NLB name keeps the internal scheme",
+			annotations: awsScheme, ingress: host(nlb),
+			exposed: false, reason: "internalLoadBalancerScheme", confidence: "high",
+		},
+		{
+			name:        "annotation on a non-AWS hostname keeps the internal scheme",
+			annotations: azureInternal, ingress: host("lb.example.net"),
+			exposed: false, reason: "internalLoadBalancerScheme", confidence: "high",
+		},
+		{
+			name:        "internal- CLB name is private on its own",
+			annotations: awsScheme, ingress: host(internalCLB),
+			exposed: false, reason: "privateLoadBalancerAddress", confidence: "high",
+		},
+		{
+			name:        "private IP with annotation",
+			annotations: azureInternal, ingress: ip("10.0.0.5"),
+			exposed: false, reason: "privateLoadBalancerAddress", confidence: "high",
+		},
+		{
+			name:        "public externalIP is served despite the internal scheme",
+			annotations: awsScheme, ingress: host(nlb), externalIPs: []string{"8.8.8.8"},
+			exposed: true, reason: "externalIP", confidence: "medium",
+		},
+		{
+			name:    "public externalIP is served despite private source ranges",
+			ingress: ip("8.8.4.4"), externalIPs: []string{"8.8.8.8"}, sourceRanges: []string{"10.0.0.0/8"},
+			exposed: true, reason: "externalIP", confidence: "medium",
+		},
+		{
+			name:        "private externalIP does not lift the internal scheme",
+			annotations: awsScheme, ingress: host(nlb), externalIPs: []string{"10.0.0.9"},
+			exposed: false, reason: "internalLoadBalancerScheme", confidence: "high",
+		},
+		{
+			name:        "public externalIP while the load balancer is pending",
+			externalIPs: []string{"8.8.8.8"},
+			exposed:     true, reason: "externalIP", confidence: "medium",
+		},
+		{
+			name:        "private externalIP does not hide a pending load balancer",
+			externalIPs: []string{"10.0.0.9"},
+			exposed:     false, reason: "loadBalancerPending", confidence: "low",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			off := false
+			svc := &corev1.Service{
+				Name: "web", Namespace: "prod", Annotations: tt.annotations,
+				Spec: corev1.ServiceSpec{
+					Type:                          corev1.ServiceTypeLoadBalancer,
+					Ports:                         []corev1.ServicePort{{Port: 443, Protocol: corev1.ProtocolTCP}},
+					AllocateLoadBalancerNodePorts: &off,
+					ExternalIPs:                   tt.externalIPs,
+					LoadBalancerSourceRanges:      tt.sourceRanges,
+				},
+				Status: corev1.ServiceStatus{LoadBalancer: corev1.LoadBalancerStatus{Ingress: tt.ingress}},
+			}
+			args := serviceNetworkExposureArgs(svc, nil)
+			require.Len(t, args, 1)
+			assert.Equal(t, tt.exposed, args[0]["internetExposed"].Value)
+			assert.Equal(t, tt.reason, args[0]["exposureReason"].Value)
+			assert.Equal(t, tt.confidence, args[0]["confidence"].Value)
+		})
+	}
+}
+
+// Synthetic: no cluster was read for these. A stale ALB scheme annotation
+// on an Ingress that another controller published.
+func TestIngressNetworkExposureArgsInternalAnnotationVersusStatus(t *testing.T) {
+	scheme := map[string]string{"alb.ingress.kubernetes.io/scheme": "internal"}
+	tests := []struct {
+		name    string
+		ingress []networkingv1.IngressLoadBalancerIngress
+		exposed bool
+		reason  string
+	}{
+		{
+			name:    "public IP from another controller",
+			ingress: []networkingv1.IngressLoadBalancerIngress{{IP: "8.8.4.4"}},
+			exposed: true, reason: "publicIngressAddress",
+		},
+		{
+			name:    "internet-facing ALB name",
+			ingress: []networkingv1.IngressLoadBalancerIngress{{Hostname: "k8s-web-1234567890.eu-central-1.elb.amazonaws.com"}},
+			exposed: true, reason: "publicIngressAddress",
+		},
+		{
+			name:    "NLB name stays internal",
+			ingress: []networkingv1.IngressLoadBalancerIngress{{Hostname: "web-0123456789abcdef.elb.eu-central-1.amazonaws.com"}},
+			exposed: false, reason: "internalLoadBalancerScheme",
+		},
+		{
+			name:    "private IP",
+			ingress: []networkingv1.IngressLoadBalancerIngress{{IP: "10.0.0.5"}},
+			exposed: false, reason: "internalLoadBalancerScheme",
+		},
+		{
+			name:    "no published address, public rule host",
+			exposed: false, reason: "internalLoadBalancerScheme",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ing := &networkingv1.Ingress{
+				Name: "web", Namespace: "prod", Annotations: scheme,
+				Spec: networkingv1.IngressSpec{Rules: []networkingv1.IngressRule{{Host: "app.example.com"}}},
+				Status: networkingv1.IngressStatus{
+					LoadBalancer: networkingv1.IngressLoadBalancerStatus{Ingress: tt.ingress},
+				},
+			}
+			args := ingressNetworkExposureArgs(ing)
+			require.Len(t, args, 1)
+			assert.Equal(t, tt.exposed, args[0]["internetExposed"].Value)
+			assert.Equal(t, tt.reason, args[0]["exposureReason"].Value)
+		})
+	}
+}
+
 func TestIngressNetworkExposureArgsInternalSchemeAnnotation(t *testing.T) {
 	// The published address is an internal ALB and the rule host is an ordinary
 	// public-looking name; the declared scheme must keep this off the exposed list.
