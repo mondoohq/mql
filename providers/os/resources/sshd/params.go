@@ -26,8 +26,20 @@ type Context struct {
 	curLine int
 }
 
+// setParam records a keyword's value with sshd's first-match-wins rule, or
+// appends it for keywords sshd accumulates. Keywords are case-insensitive:
+// known ones arrive canonicalized through SSH_Keywords, and an unknown one
+// merges into an entry already stored under a different case.
 func setParam(m map[string]any, key string, value string) {
 	v, ok := m[key]
+	if !ok {
+		for k := range m {
+			if strings.EqualFold(k, key) {
+				key, v, ok = k, m[k], true
+				break
+			}
+		}
+	}
 	if !ok {
 		m[key] = value
 	} else if isMultiParam[key] {
@@ -437,11 +449,13 @@ var SSH_Keywords = map[string]string{
 	"banner":                          "Banner",
 	"casignaturealgorithms":           "CASignatureAlgorithms",
 	"challengeresponseauthentication": "ChallengeResponseAuthentication",
+	"channeltimeout":                  "ChannelTimeout",
 	"chrootdirectory":                 "ChrootDirectory",
 	"ciphers":                         "Ciphers",
 	"clientalivecountmax":             "ClientAliveCountMax",
 	"clientaliveinterval":             "ClientAliveInterval",
 	"compression":                     "Compression",
+	"debianbanner":                    "DebianBanner",
 	"denygroups":                      "DenyGroups",
 	"denyusers":                       "DenyUsers",
 	"disableforwarding":               "DisableForwarding",
@@ -452,6 +466,10 @@ var SSH_Keywords = map[string]string{
 	"gssapicleanupcredentials":        "GSSAPICleanupCredentials",
 	"gssapistrictacceptorcheck":       "GSSAPIStrictAcceptorCheck",
 	"gatewayports":                    "GatewayPorts",
+	"gssapikexalgorithms":             "GSSAPIKexAlgorithms",
+	"gssapikeyexchange":               "GSSAPIKeyExchange",
+	"gssapistorecredentialsonrekey":   "GSSAPIStoreCredentialsOnRekey",
+	"hostbasedacceptedalgorithms":     "HostbasedAcceptedAlgorithms",
 	"hostcertificate":                 "HostCertificate",
 	"hostkey":                         "HostKey",
 	"hostkeyagent":                    "HostKeyAgent",
@@ -472,11 +490,14 @@ var SSH_Keywords = map[string]string{
 	"listenaddress":                   "ListenAddress",
 	"loglevel":                        "LogLevel",
 	"logingracetime":                  "LoginGraceTime",
+	"logverbose":                      "LogVerbose",
 	"macs":                            "MACs",
 	"match":                           "Match",
 	"maxauthtries":                    "MaxAuthTries",
 	"maxsessions":                     "MaxSessions",
 	"maxstartups":                     "MaxStartups",
+	"modulifile":                      "ModuliFile",
+	"pamservicename":                  "PAMServiceName",
 	"passwordauthentication":          "PasswordAuthentication",
 	"permitemptypasswords":            "PermitEmptyPasswords",
 	"permitlisten":                    "PermitListen",
@@ -486,18 +507,27 @@ var SSH_Keywords = map[string]string{
 	"permittunnel":                    "PermitTunnel",
 	"permituserenvironment":           "PermitUserEnvironment",
 	"permituserrc":                    "PermitUserRC",
+	"persourcemaxstartups":            "PerSourceMaxStartups",
+	"persourcenetblocksize":           "PerSourceNetBlockSize",
+	"persourcepenalties":              "PerSourcePenalties",
+	"persourcepenaltyexemptlist":      "PerSourcePenaltyExemptList",
 	"pidfile":                         "PidFile",
 	"port":                            "Port",
 	"printlastlog":                    "PrintLastLog",
 	"printmotd":                       "PrintMotd",
+	"pubkeyacceptedalgorithms":        "PubkeyAcceptedAlgorithms",
 	"pubkeyacceptedkeytypes":          "PubkeyAcceptedKeyTypes",
 	"pubkeyauthoptions":               "PubkeyAuthOptions",
 	"pubkeyauthentication":            "PubkeyAuthentication",
 	"rdomain":                         "RDomain",
+	"refuseconnection":                "RefuseConnection",
 	"rekeylimit":                      "RekeyLimit",
+	"requiredrsasize":                 "RequiredRSASize",
 	"revokedkeys":                     "RevokedKeys",
 	"securitykeyprovider":             "SecurityKeyProvider",
 	"setenv":                          "SetEnv",
+	"sshdauthpath":                    "SshdAuthPath",
+	"sshdsessionpath":                 "SshdSessionPath",
 	"streamlocalbindmask":             "StreamLocalBindMask",
 	"streamlocalbindunlink":           "StreamLocalBindUnlink",
 	"strictmodes":                     "StrictModes",
@@ -505,6 +535,7 @@ var SSH_Keywords = map[string]string{
 	"syslogfacility":                  "SyslogFacility",
 	"tcpkeepalive":                    "TCPKeepAlive",
 	"trustedusercakeys":               "TrustedUserCAKeys",
+	"unusedconnectiontimeout":         "UnusedConnectionTimeout",
 	"usedns":                          "UseDNS",
 	"usepam":                          "UsePAM",
 	"versionaddendum":                 "VersionAddendum",
