@@ -16755,6 +16755,22 @@ private gcp.project.vertexaiService.reasoningEngine @defaults("displayName agent
   serviceAccountEmail string
   // Service account the agent runs as
   serviceAccount() gcp.project.iamService.serviceAccount
+  // Kind of identity the agent runs as
+  //
+  // One of IDENTITY_TYPE_UNSPECIFIED, SERVICE_ACCOUNT, or AGENT_IDENTITY.
+  // AGENT_IDENTITY runs the agent under its own per-agent Agent Identity
+  // principal. SERVICE_ACCOUNT and IDENTITY_TYPE_UNSPECIFIED run it as
+  // serviceAccountEmail when set, otherwise as the project's Vertex AI
+  // Reasoning Engine service agent. Empty when the API does not report it.
+  identityType() string
+  // Principal the agent runs as, as resolved by Vertex AI
+  //
+  // A service account email for the SERVICE_ACCOUNT identity type (the
+  // project's Reasoning Engine service agent when no service account is set),
+  // or an Agent Identity principal such as
+  // `agents.global.org-123.system.id.goog/resources/aiplatform/projects/123/locations/us-central1/reasoningEngines/456`
+  // for AGENT_IDENTITY.
+  effectiveIdentity() string
   // Agent framework the agent was built with (e.g., google-adk, langchain)
   agentFramework string
   // Full deployment specification (package spec, deployment spec, class methods)

@@ -17277,6 +17277,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.vertexaiService.reasoningEngine.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
 	},
+	"gcp.project.vertexaiService.reasoningEngine.identityType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetIdentityType()).ToDataRes(types.String)
+	},
+	"gcp.project.vertexaiService.reasoningEngine.effectiveIdentity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetEffectiveIdentity()).ToDataRes(types.String)
+	},
 	"gcp.project.vertexaiService.reasoningEngine.agentFramework": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectVertexaiServiceReasoningEngine).GetAgentFramework()).ToDataRes(types.String)
 	},
@@ -42106,6 +42112,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.vertexaiService.reasoningEngine.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).ServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.identityType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).IdentityType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.vertexaiService.reasoningEngine.effectiveIdentity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectVertexaiServiceReasoningEngine).EffectiveIdentity, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gcp.project.vertexaiService.reasoningEngine.agentFramework": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -98532,6 +98546,8 @@ type mqlGcpProjectVertexaiServiceReasoningEngine struct {
 	Description         plugin.TValue[string]
 	ServiceAccountEmail plugin.TValue[string]
 	ServiceAccount      plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	IdentityType        plugin.TValue[string]
+	EffectiveIdentity   plugin.TValue[string]
 	AgentFramework      plugin.TValue[string]
 	Spec                plugin.TValue[any]
 	EncryptionSpec      plugin.TValue[any]
@@ -98619,6 +98635,18 @@ func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetServiceAccount() *plugi
 		}
 
 		return c.serviceAccount()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetIdentityType() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.IdentityType, func() (string, error) {
+		return c.identityType()
+	})
+}
+
+func (c *mqlGcpProjectVertexaiServiceReasoningEngine) GetEffectiveIdentity() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.EffectiveIdentity, func() (string, error) {
+		return c.effectiveIdentity()
 	})
 }
 

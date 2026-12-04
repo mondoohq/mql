@@ -6302,10 +6302,12 @@ gcp.project.vertexaiService.reasoningEngine.containerImage 14.7.5
 gcp.project.vertexaiService.reasoningEngine.createdAt 13.20.2
 gcp.project.vertexaiService.reasoningEngine.description 13.20.2
 gcp.project.vertexaiService.reasoningEngine.displayName 13.20.2
+gcp.project.vertexaiService.reasoningEngine.effectiveIdentity 14.15.1
 gcp.project.vertexaiService.reasoningEngine.encryptionSpec 13.20.2
 gcp.project.vertexaiService.reasoningEngine.envVarNames 14.7.5
 gcp.project.vertexaiService.reasoningEngine.etag 13.20.2
 gcp.project.vertexaiService.reasoningEngine.iamPolicy 14.7.5
+gcp.project.vertexaiService.reasoningEngine.identityType 14.15.1
 gcp.project.vertexaiService.reasoningEngine.kmsKey 13.20.2
 gcp.project.vertexaiService.reasoningEngine.labels 13.20.2
 gcp.project.vertexaiService.reasoningEngine.maxInstances 14.7.5

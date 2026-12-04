@@ -19,6 +19,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/gcp/connection"
 	"go.mondoo.com/mql/types"
+	aiplatformrest "google.golang.org/api/aiplatform/v1"
 	"google.golang.org/api/iterator"
 	"google.golang.org/api/option"
 	locationpb "google.golang.org/genproto/googleapis/cloud/location"
@@ -71,6 +72,11 @@ const vertexaiMaxConcurrency = 10
 
 func vertexaiEndpoint(region string) string {
 	return fmt.Sprintf("%s-aiplatform.googleapis.com:443", region)
+}
+
+// vertexaiRESTEndpoint is the regional base URL of the Vertex AI REST API.
+func vertexaiRESTEndpoint(region string) string {
+	return fmt.Sprintf("https://%s-aiplatform.googleapis.com/", region)
 }
 
 type mqlGcpProjectVertexaiServiceInternal struct {
@@ -2407,6 +2413,75 @@ func (a *mqlGcpProjectVertexaiServiceReasoningEngine) serviceAccount() (*mqlGcpP
 	return res.(*mqlGcpProjectIamServiceServiceAccount), nil
 }
 
+// reasoningEngineIdentity is the identity a reasoning engine runs as.
+type reasoningEngineIdentity struct {
+	identityType      string
+	effectiveIdentity string
+}
+
+// reasoningEngineIdentityOf reads the identity settings of a reasoning engine
+// spec. The gRPC ReasoningEngineSpec does not carry them; the REST v1 one does.
+func reasoningEngineIdentityOf(engine *aiplatformrest.GoogleCloudAiplatformV1ReasoningEngine) reasoningEngineIdentity {
+	if engine == nil || engine.Spec == nil {
+		return reasoningEngineIdentity{}
+	}
+	return reasoningEngineIdentity{
+		identityType:      engine.Spec.IdentityType,
+		effectiveIdentity: engine.Spec.EffectiveIdentity,
+	}
+}
+
+// fetchIdentity reads the engine through the Vertex AI REST v1 API once and
+// caches the answer for identityType and effectiveIdentity.
+func (a *mqlGcpProjectVertexaiServiceReasoningEngine) fetchIdentity() (reasoningEngineIdentity, error) {
+	a.identityLock.Lock()
+	defer a.identityLock.Unlock()
+	if a.identityFetched {
+		return a.identity, a.identityErr
+	}
+	a.identity, a.identityErr = a.readIdentity()
+	a.identityFetched = true
+	return a.identity, a.identityErr
+}
+
+func (a *mqlGcpProjectVertexaiServiceReasoningEngine) readIdentity() (reasoningEngineIdentity, error) {
+	if a.Name.Error != nil {
+		return reasoningEngineIdentity{}, a.Name.Error
+	}
+	name := a.Name.Data
+	conn := a.MqlRuntime.Connection.(*connection.GcpConnection)
+	client, err := conn.Client(aiplatformrest.CloudPlatformScope)
+	if err != nil {
+		return reasoningEngineIdentity{}, err
+	}
+	ctx := context.Background()
+	svc, err := aiplatformrest.NewService(ctx,
+		option.WithHTTPClient(client),
+		option.WithEndpoint(vertexaiRESTEndpoint(vertexaiRegionFromName(name))),
+	)
+	if err != nil {
+		return reasoningEngineIdentity{}, err
+	}
+	engine, err := svc.Projects.Locations.ReasoningEngines.Get(name).Context(ctx).Do()
+	if err != nil {
+		if rerr := classifyRefusal(err, "aiplatform.reasoningEngines.get"); rerr != nil {
+			return reasoningEngineIdentity{}, rerr
+		}
+		return reasoningEngineIdentity{}, err
+	}
+	return reasoningEngineIdentityOf(engine), nil
+}
+
+func (a *mqlGcpProjectVertexaiServiceReasoningEngine) identityType() (string, error) {
+	id, err := a.fetchIdentity()
+	return id.identityType, err
+}
+
+func (a *mqlGcpProjectVertexaiServiceReasoningEngine) effectiveIdentity() (string, error) {
+	id, err := a.fetchIdentity()
+	return id.effectiveIdentity, err
+}
+
 func (g *mqlGcpProjectVertexaiService) ragCorpora() ([]any, error) {
 	enabled, err := g.isEnabled()
 	if err != nil {
@@ -3952,6 +4027,11 @@ type mqlGcpProjectVertexaiServiceReasoningEngineInternal struct {
 	cacheKmsKeyName string
 	cacheProjectId  string
 	cacheSecrets    []reasoningEngineSecretRef
+
+	identityLock    sync.Mutex
+	identityFetched bool
+	identity        reasoningEngineIdentity
+	identityErr     error
 }
 
 // reasoningEngineSecretRef is a Secret Manager secret a reasoning engine

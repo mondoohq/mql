@@ -80,6 +80,7 @@ var validatedGCPPermissions = []string{
 	"aiplatform.pipelineJobs.get",
 	"aiplatform.pipelineJobs.list",
 	"aiplatform.ragCorpora.list",
+	"aiplatform.reasoningEngines.get",
 	"aiplatform.reasoningEngines.getIamPolicy",
 	"aiplatform.reasoningEngines.list",
 	"aiplatform.schedules.get",
