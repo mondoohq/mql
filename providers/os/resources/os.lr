@@ -15160,6 +15160,7 @@ registrykey.property @defaults("path name") {
 // source `repository`. Records exactly which image a running container
 // or scan target was built from.
 container.image @defaults("name") {
+  init(reference? string)
   // Original image reference as provided
   reference string
   // Fully-qualified reference name
