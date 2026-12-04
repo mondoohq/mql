@@ -13272,15 +13272,28 @@ private aws.cloudwatch.loggroup.metricsfilter @defaults("filterName") {
   applyOnTransformedLogs bool
   // Creation time of the metric filter
   createdAt time
+  // Whether the filter pattern is a JSON pattern
+  //
+  // True when the pattern is enclosed in curly braces, for example
+  // `{ $.eventName = "ConsoleLogin" }`. False for plain-text, regular
+  // expression, and space-delimited (`[...]`) patterns.
+  isJsonPattern() bool
+  // Comparison terms of the JSON filter pattern
+  //
+  // One entry per comparison term, in the order they appear in the pattern,
+  // each with its field, operator, and value. Whether terms are joined with
+  // `&&` or `||` is not kept. Empty when the pattern is not a JSON pattern.
+  // For example, `selectors.contains(field == "userIdentity.invokedBy" && op == "NOT EXISTS")`.
+  selectors() []aws.cloudwatch.loggroup.metricsfilter.selector
   // Event names the filter pattern selects on
   //
-  // The values extracted from `$.eventName = "…"` terms in the filter pattern.
+  // The values of `$.eventName = …` terms in the JSON filter pattern.
   // Empty when the pattern does not constrain the event name.
   monitoredEventNames() []string
   // Event sources the filter pattern selects on
   //
-  // The values extracted from `$.eventSource = "…"` terms in the filter
-  // pattern. Empty when the pattern does not constrain the event source.
+  // The values of `$.eventSource = …` terms in the JSON filter pattern.
+  // Empty when the pattern does not constrain the event source.
   monitoredEventSources() []string
   // Whether a triggered alarm notifies an active subscriber
   //
@@ -13289,6 +13302,26 @@ private aws.cloudwatch.loggroup.metricsfilter @defaults("filterName") {
   // (non-pending, non-deleted) subscription. An alarm whose actions are
   // disabled sends no notifications and does not count.
   hasActiveAlarm() bool
+}
+
+// Comparison term of a CloudWatch Logs JSON filter pattern
+private aws.cloudwatch.loggroup.metricsfilter.selector @defaults("field op value") {
+  // Property selector without the leading `$.`
+  //
+  // As written in the pattern, for example `eventName`, `userIdentity.type`,
+  // `arrayKey[0]`, or `['cluster.name']`.
+  field string
+  // Comparison operator
+  //
+  // One of `=`, `!=`, `>`, `<`, `>=`, `<=`, `NOT EXISTS`, `IS NULL`,
+  // `IS TRUE`, or `IS FALSE`. Keyword operators are reported in upper case.
+  op string
+  // Compared value
+  //
+  // A quoted value without its quotes, a bare value as written (wildcards such
+  // as `*UnauthorizedOperation` are kept), or a regular expression with its
+  // surrounding `%`, such as `%Trail%`. Empty for `NOT EXISTS` and `IS` operators.
+  value string
 }
 
 // Amazon CloudWatch log group subscription filter
