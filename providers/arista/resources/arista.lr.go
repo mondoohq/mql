@@ -10662,7 +10662,9 @@ func (c *mqlAristaEosLogging) GetConsoleSeverity() *plugin.TValue[string] {
 }
 
 func (c *mqlAristaEosLogging) GetMonitorSeverity() *plugin.TValue[string] {
-	return &c.MonitorSeverity
+	return plugin.GetOrCompute[string](&c.MonitorSeverity, func() (string, error) {
+		return c.monitorSeverity()
+	})
 }
 
 func (c *mqlAristaEosLogging) GetBufferedSeverity() *plugin.TValue[string] {

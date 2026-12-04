@@ -2226,10 +2226,8 @@ arista.eos.startupConfig {
 // collector keeps its log messages on-box, where a reboot loses them and no
 // central system can correlate them.
 //
-// Severity fields carry the token as configured, such as `informational`,
-// `errors`, `disabled`, or a numeric level. An empty severity means the
-// running-config did not set that destination and the release default
-// applies, which is reported as unset rather than filled in with a guess.
+// Severity fields carry a token such as `informational`, `errors`,
+// `disabled`, or a numeric level.
 private arista.eos.logging {
   // Whether system logging is enabled
   //
@@ -2240,8 +2238,11 @@ private arista.eos.logging {
   trapSeverity string
   // Severity threshold for the console (`logging console`)
   consoleSeverity string
-  // Severity threshold for terminal monitors (`logging monitor`)
-  monitorSeverity string
+  // Severity threshold for terminal monitors
+  //
+  // The level the device applies, from `logging monitor` when configured and
+  // otherwise as `show logging` reports it, for example `informational`.
+  monitorSeverity() string
   // Severity threshold for the on-box buffer (`logging buffered`)
   bufferedSeverity string
   // On-box log buffer size in bytes (0 = unset)
@@ -2261,8 +2262,8 @@ private arista.eos.logging {
   timestampFormat string
   // Hostname format applied to messages
   //
-  // Token from `logging format hostname`, for example `fqdn` or `ipv4`.
-  // Empty when unset.
+  // One of `hostname` (the bare hostname, used when no
+  // `logging format hostname` is configured), `fqdn`, or `ipv4`.
   hostnameFormat string
   // Whether messages are emitted in RFC 5424 syslog format
   rfc5424Format bool
