@@ -8767,19 +8767,27 @@ func (c *mqlAristaEosSshSettings) GetAuthenticationMode() *plugin.TValue[string]
 }
 
 func (c *mqlAristaEosSshSettings) GetCiphers() *plugin.TValue[[]any] {
-	return &c.Ciphers
+	return plugin.GetOrCompute[[]any](&c.Ciphers, func() ([]any, error) {
+		return c.ciphers()
+	})
 }
 
 func (c *mqlAristaEosSshSettings) GetKeyExchange() *plugin.TValue[[]any] {
-	return &c.KeyExchange
+	return plugin.GetOrCompute[[]any](&c.KeyExchange, func() ([]any, error) {
+		return c.keyExchange()
+	})
 }
 
 func (c *mqlAristaEosSshSettings) GetMacs() *plugin.TValue[[]any] {
-	return &c.Macs
+	return plugin.GetOrCompute[[]any](&c.Macs, func() ([]any, error) {
+		return c.macs()
+	})
 }
 
 func (c *mqlAristaEosSshSettings) GetHostkeyAlgorithms() *plugin.TValue[[]any] {
-	return &c.HostkeyAlgorithms
+	return plugin.GetOrCompute[[]any](&c.HostkeyAlgorithms, func() ([]any, error) {
+		return c.hostkeyAlgorithms()
+	})
 }
 
 func (c *mqlAristaEosSshSettings) GetFipsRestrictions() *plugin.TValue[bool] {

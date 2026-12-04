@@ -589,3 +589,148 @@ management telnet
 	assert.Contains(t, body, "protocol version 2")
 	assert.NotContains(t, body, "telnet")
 }
+
+// Measured: cEOS 4.33.8M, from issue #12622. Output of
+// `bash timeout 10 grep -E '^(HostKey|KexAlgorithms)' /etc/ssh/sshd_config`
+// with `fips restrictions` and a key-exchange list that includes curve25519.
+const sshdFipsExcerpt = `KexAlgorithms ecdh-sha2-nistp521,ecdh-sha2-nistp384,ecdh-sha2-nistp256
+HostKey /persist/secure/ssh_host_rsa_key
+HostKey /persist/secure/ssh_host_ecdsa_key
+`
+
+// Measured: cEOS 4.33.8M, from issue #12622. The `management ssh` lines the
+// issue quotes, with the `hostkey server` line EOS 4.33 renders by default.
+const sshFipsBlock = `management ssh
+   key-exchange curve25519-sha256@libssh.org ecdh-sha2-nistp521 ecdh-sha2-nistp384 ecdh-sha2-nistp256
+   hostkey server ecdsa-nistp521 ed25519 rsa
+   fips restrictions
+!
+`
+
+func TestParseSshdAlgorithms(t *testing.T) {
+	a := ParseSshdAlgorithms(sshdFipsExcerpt)
+	assert.Equal(t, []string{"ecdh-sha2-nistp521", "ecdh-sha2-nistp384", "ecdh-sha2-nistp256"}, a.KexAlgorithms)
+	assert.Equal(t, []string{"/persist/secure/ssh_host_rsa_key", "/persist/secure/ssh_host_ecdsa_key"}, a.HostKeys)
+	assert.Nil(t, a.Ciphers)
+	assert.Nil(t, a.Macs)
+	assert.Nil(t, a.HostKeyAlgorithms)
+
+	// Synthetic: case-insensitive keywords, first occurrence wins, comments
+	// skipped, nothing read past a Match block; no target showed this.
+	a = ParseSshdAlgorithms(`# Ciphers chacha20-poly1305@openssh.com
+ciphers aes256-gcm@openssh.com,aes256-ctr
+Ciphers aes128-ctr
+MACs hmac-sha2-512-etm@openssh.com
+Match Address 10.0.0.0/8
+    KexAlgorithms curve25519-sha256
+    HostKey /etc/ssh/ssh_host_ed25519_key
+`)
+	assert.Equal(t, []string{"aes256-gcm@openssh.com", "aes256-ctr"}, a.Ciphers)
+	assert.Equal(t, []string{"hmac-sha2-512-etm@openssh.com"}, a.Macs)
+	assert.Nil(t, a.KexAlgorithms)
+	assert.Empty(t, a.HostKeys)
+
+	// Synthetic: a list that modifies the built-in default cannot be resolved
+	// from the file, so it reads as unset; no target showed this.
+	a = ParseSshdAlgorithms("KexAlgorithms -diffie-hellman-group14-sha1\nCiphers +aes128-cbc\nMACs ^hmac-sha2-512\n")
+	assert.Nil(t, a.KexAlgorithms)
+	assert.Nil(t, a.Ciphers)
+	assert.Nil(t, a.Macs)
+}
+
+func TestEffectiveSshAlgorithms_Fips(t *testing.T) {
+	s := ParseSshSettings(sshFipsBlock)
+	sshd := ParseSshdAlgorithms(sshdFipsExcerpt)
+	ciphers, kex, macs, hostkeys := EffectiveSshAlgorithms(s, &sshd)
+	assert.Equal(t, []string{"ecdh-sha2-nistp521", "ecdh-sha2-nistp384", "ecdh-sha2-nistp256"}, kex)
+	assert.Equal(t, []string{"ecdsa-nistp521", "rsa"}, hostkeys)
+	// The excerpt has no Ciphers or MACs line, so the configured (empty)
+	// lists stand.
+	assert.Empty(t, ciphers)
+	assert.Empty(t, macs)
+}
+
+func TestEffectiveSshAlgorithms_NonFips(t *testing.T) {
+	// Synthetic: a non-FIPS block whose sshd_config offers everything
+	// configured, ed25519 host key included; no target showed this.
+	s := ParseSshSettings(`management ssh
+   cipher aes256-gcm@openssh.com aes256-ctr
+   key-exchange curve25519-sha256 ecdh-sha2-nistp521
+   mac hmac-sha2-512-etm@openssh.com
+   hostkey server ecdsa-nistp521 ed25519 rsa
+!
+`)
+	sshd := ParseSshdAlgorithms(`Ciphers aes256-gcm@openssh.com,aes256-ctr
+KexAlgorithms curve25519-sha256,ecdh-sha2-nistp521
+MACs hmac-sha2-512-etm@openssh.com
+HostKey /persist/secure/ssh_host_rsa_key
+HostKey /persist/secure/ssh_host_ecdsa_key
+HostKey /persist/secure/ssh_host_ed25519_key
+`)
+	ciphers, kex, macs, hostkeys := EffectiveSshAlgorithms(s, &sshd)
+	assert.Equal(t, []string{"aes256-gcm@openssh.com", "aes256-ctr"}, ciphers)
+	assert.Equal(t, []string{"curve25519-sha256", "ecdh-sha2-nistp521"}, kex)
+	assert.Equal(t, []string{"hmac-sha2-512-etm@openssh.com"}, macs)
+	assert.Equal(t, []string{"ecdsa-nistp521", "ed25519", "rsa"}, hostkeys)
+}
+
+func TestEffectiveSshAlgorithms_HostKeyAlgorithms(t *testing.T) {
+	// Synthetic: a HostKeyAlgorithms line narrows the loaded keys further,
+	// and its OpenSSH names map onto the EOS ones; no target showed this.
+	s := ParseSshSettings("management ssh\n   hostkey server ecdsa-nistp521 ecdsa-nistp256 ed25519 rsa\n!\n")
+	sshd := ParseSshdAlgorithms(`HostKeyAlgorithms ecdsa-sha2-nistp256,rsa-sha2-512
+HostKey /persist/secure/ssh_host_rsa_key
+HostKey /persist/secure/ssh_host_ecdsa_key
+HostKey /persist/secure/ssh_host_ed25519_key
+`)
+	_, _, _, hostkeys := EffectiveSshAlgorithms(s, &sshd)
+	assert.Equal(t, []string{"ecdsa-nistp256", "rsa"}, hostkeys)
+}
+
+func TestEffectiveSshAlgorithms_FallsBackToConfigured(t *testing.T) {
+	s := ParseSshSettings(sshFipsBlock)
+	wantKex := []string{"curve25519-sha256@libssh.org", "ecdh-sha2-nistp521", "ecdh-sha2-nistp384", "ecdh-sha2-nistp256"}
+	wantHostkeys := []string{"ecdsa-nistp521", "ed25519", "rsa"}
+
+	// Synthetic: the file could not be read (bash denied); no target showed this.
+	_, kex, _, hostkeys := EffectiveSshAlgorithms(s, nil)
+	assert.Equal(t, wantKex, kex)
+	assert.Equal(t, wantHostkeys, hostkeys)
+
+	// Synthetic: the file sets none of the lines, so sshd runs its built-in
+	// defaults, which the file does not say; no target showed this.
+	sshd := ParseSshdAlgorithms("Protocol 2\nPort 22\nClientAliveInterval 200\n")
+	_, kex, _, hostkeys = EffectiveSshAlgorithms(s, &sshd)
+	assert.Equal(t, wantKex, kex)
+	assert.Equal(t, wantHostkeys, hostkeys)
+}
+
+func TestHostkeyType(t *testing.T) {
+	for in, want := range map[string]string{
+		"/persist/secure/ssh_host_rsa_key":     "rsa",
+		"/persist/secure/ssh_host_ecdsa_key":   "ecdsa",
+		"/persist/secure/ssh_host_ed25519_key": "ed25519",
+		"/etc/ssh/ssh_host_dsa_key":            "dsa",
+		"ecdsa-nistp521":                       "ecdsa",
+		"ed25519":                              "ed25519",
+		"rsa":                                  "rsa",
+		"cert":                                 "",
+	} {
+		assert.Equal(t, want, hostkeyType(in), in)
+	}
+}
+
+func TestEosHostkeyName(t *testing.T) {
+	for in, want := range map[string]string{
+		"ssh-ed25519":                      "ed25519",
+		"ssh-ed25519-cert-v01@openssh.com": "ed25519",
+		"ecdsa-sha2-nistp521":              "ecdsa-nistp521",
+		"rsa-sha2-512":                     "rsa",
+		"rsa-sha2-256":                     "rsa",
+		"ssh-rsa":                          "rsa",
+		"ssh-dss":                          "dsa",
+		"sk-ssh-ed25519@openssh.com":       "",
+	} {
+		assert.Equal(t, want, eosHostkeyName(in), in)
+	}
+}

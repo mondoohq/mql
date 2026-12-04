@@ -73,8 +73,9 @@ func configTextFromResponse(res map[string]any, config string) (string, error) {
 // SshdConfig returns the sshd configuration EOS generates from
 // `management ssh`. No show command reports the effective client-alive
 // settings, and the running-config renders them as `default client-alive
-// interval` without the number, so this reads the file through the `bash`
-// command. It fails where command authorization denies `bash`.
+// interval` without the number. Nor does one report the algorithms the daemon
+// offers, which `fips restrictions` narrows below the configured lists. So
+// this reads the file through the `bash` command. It fails where command authorization denies `bash`.
 func (eos *Eos) SshdConfig() (string, error) {
 	cmd := "bash timeout 10 cat " + SshdConfigPath
 	res, err := eos.node.RunCommands([]string{cmd}, "text")

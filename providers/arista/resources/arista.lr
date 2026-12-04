@@ -1520,17 +1520,34 @@ private arista.eos.sshSettings {
   // For example "keyboard-interactive public-key", from
   // `authentication protocol` (or `authentication mode` on older releases).
   authenticationMode string
-  // Allowed cipher algorithms
-  ciphers []string
-  // Allowed key-exchange algorithms
-  keyExchange []string
-  // Allowed MAC algorithms
-  macs []string
-  // Host key algorithms the server is configured to offer, one per entry
+  // Cipher algorithms the server offers
   //
-  // For example ["ecdsa-nistp521", "ed25519", "rsa"] from
-  // `hostkey server ecdsa-nistp521 ed25519 rsa`.
-  hostkeyAlgorithms []string
+  // Read from the Ciphers line of the device's generated sshd_config, which
+  // leaves out what `fips restrictions` forbids. Where that file cannot be
+  // read or sets no Ciphers line, the `cipher` list of the block.
+  ciphers() []string
+  // Key-exchange algorithms the server offers
+  //
+  // Read from the KexAlgorithms line of the device's generated sshd_config,
+  // which leaves out what `fips restrictions` forbids (such as
+  // curve25519-sha256). Where that file cannot be read or sets no
+  // KexAlgorithms line, the `key-exchange` list of the block.
+  keyExchange() []string
+  // MAC algorithms the server offers
+  //
+  // Read from the MACs line of the device's generated sshd_config, which
+  // leaves out what `fips restrictions` forbids. Where that file cannot be
+  // read or sets no MACs line, the `mac` list of the block.
+  macs() []string
+  // Host key algorithms the server offers, one per entry
+  //
+  // Entries of `hostkey server`, for example ["ecdsa-nistp521", "ed25519",
+  // "rsa"] from `hostkey server ecdsa-nistp521 ed25519 rsa`, kept only where
+  // the device's generated sshd_config loads a host key of that type (and
+  // offers it in HostKeyAlgorithms, when set). With `fips restrictions` that
+  // drops ed25519. Where that file cannot be read, the configured list.
+  // Empty when the block sets no `hostkey server` list.
+  hostkeyAlgorithms() []string
   // Whether `fips restrictions` is enabled on the SSH service
   fipsRestrictions bool
   // Routing instances the block enables SSH in
