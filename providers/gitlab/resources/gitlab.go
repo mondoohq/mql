@@ -84,6 +84,29 @@ func gatedError(err error) error {
 	}
 }
 
+// gatedUnauthorizedError is gatedError for an endpoint that GitLab gates by
+// license tier with a 401 instead of a 404, as external status checks do on
+// GitLab.com. A 401 also means a missing, revoked, or expired token, so it only
+// reads as "does not apply here" when probe, a call to an endpoint the token
+// is known to reach with the same client, succeeds. When the probe answers 401
+// too, the token is the problem and the original error comes back as
+// llx.Unauthenticated. Any other probe failure leaves the cause unknown, and
+// the original error is returned unchanged.
+func gatedUnauthorizedError(err error, probe func() error) error {
+	if !isGitlabStatus(err, 401) {
+		return gatedError(err)
+	}
+	probeErr := probe()
+	switch {
+	case probeErr == nil:
+		return nil
+	case isGitlabStatus(probeErr, 401):
+		return llx.Unauthenticated(err)
+	default:
+		return err
+	}
+}
+
 // listRawPages walks an offset-paginated GitLab collection through the SDK
 // client and returns the raw JSON elements from every page, for callers that
 // decode each element more than once.
