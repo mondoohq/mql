@@ -1151,6 +1151,63 @@ func TestKernelFilters(t *testing.T) {
 			runningKernel: "4.19.97-1.ph3",
 			wantOK:        false,
 		},
+		{
+			name:          "photon: linux-api-headers is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-api-headers", Version: "6.1.79-6.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-esx-devel is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-esx-devel", Version: "6.12.111-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-devel is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-devel", Version: "6.12.111-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-docs is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-docs", Version: "6.12.111-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-drivers-gpu is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-drivers-gpu", Version: "6.12.111-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-tools is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-tools", Version: "6.12.111-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-firmware is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-firmware", Version: "20240521-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: the rt flavor is recognised",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-rt", Version: "6.1.83-1.ph5"},
+			runningKernel: "6.1.83-1.ph5-rt",
+			wantOK:        true,
+			want:          KernelVersion{Name: "linux-rt", Version: "6.1.83-1.ph5-rt", Running: true},
+		},
 
 		// --- suse (regression) ---
 		{
