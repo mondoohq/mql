@@ -10841,7 +10841,11 @@ podman.container @defaults("name state imageName") {
   // Pod the container belongs to, null when it belongs to none
   pod() podman.pod
   // Names of the networks the container is attached to
-  networks []string
+  //
+  // A container that joins another container's network namespace reports the
+  // networks of that container, so a pod member reports the networks of its
+  // pod. A container on the host network, or without networking, reports none.
+  networks() []string
   // Published port mappings
   //
   // One entry per mapping, each carrying `hostIp` and `protocol` as strings,

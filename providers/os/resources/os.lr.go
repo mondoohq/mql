@@ -89308,7 +89308,9 @@ func (c *mqlPodmanContainer) GetPod() *plugin.TValue[*mqlPodmanPod] {
 }
 
 func (c *mqlPodmanContainer) GetNetworks() *plugin.TValue[[]any] {
-	return &c.Networks
+	return plugin.GetOrCompute[[]any](&c.Networks, func() ([]any, error) {
+		return c.networks()
+	})
 }
 
 func (c *mqlPodmanContainer) GetPorts() *plugin.TValue[[]any] {
