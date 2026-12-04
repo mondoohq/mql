@@ -201,12 +201,12 @@ func parseFlagsToFiltersOpts(m map[string]*llx.Primitive) map[string]string {
 func parseFlagsToOptions(m map[string]*llx.Primitive) map[string]string {
 	o := make(map[string]string, 0)
 	for k, v := range m {
-		if k == "profile" || k == "region" || k == "role" || k == "endpoint-url" || k == "no-setup" || k == "scope" {
+		switch k {
+		case "profile", "region", "role", "endpoint-url", "no-setup", "scope":
 			if val := string(v.Value); val != "" {
-				o[k] = string(v.Value)
+				o[k] = val
 			}
-		}
-		if k == resources.OptionSshAgent {
+		case resources.OptionSshAgent:
 			if b, ok := v.RawData().Value.(bool); ok && b {
 				o[k] = "true"
 			}
