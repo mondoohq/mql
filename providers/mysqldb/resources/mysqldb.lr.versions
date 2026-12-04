@@ -30,6 +30,10 @@ mysqldb.instance.secureFilePriv 13.0.0
 mysqldb.instance.serverUuid 13.0.0
 mysqldb.instance.sqlMode 13.0.0
 mysqldb.instance.ssl 13.0.0
+mysqldb.instance.sslCipherConfigured 14.0.17
+mysqldb.instance.sslCiphers 14.0.17
+mysqldb.instance.tlsCiphersuites 14.0.17
+mysqldb.instance.tlsCiphersuitesConfigured 14.0.17
 mysqldb.instance.tlsVersion 13.0.0
 mysqldb.instance.users 13.0.0
 mysqldb.instance.variables 13.0.0

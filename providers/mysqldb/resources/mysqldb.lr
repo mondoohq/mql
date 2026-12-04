@@ -43,6 +43,35 @@ mysqldb.instance @defaults("version flavor") {
   requireSecureTransport bool
   // Accepted TLS protocol versions (tls_version)
   tlsVersion string
+  // Cipher list the server allows for TLS connections (ssl_cipher)
+  //
+  // The ssl_cipher value split into its entries, in order, for example
+  // `["ECDHE-RSA-AES256-GCM-SHA384", "!aNULL"]`. OpenSSL keywords and
+  // modifiers such as HIGH, !aNULL, or @STRENGTH are kept as written, not
+  // expanded into cipher names. On MySQL and Percona the list applies to
+  // TLSv1.2 and earlier; MariaDB also accepts TLSv1.3 suite names here. Empty
+  // when the variable is unset; sslCipherConfigured tells an unset variable
+  // from a configured list.
+  sslCiphers []string
+  // Whether ssl_cipher is set
+  //
+  // False when the variable is NULL, which leaves the server's compiled-in
+  // cipher defaults in effect.
+  sslCipherConfigured bool
+  // TLSv1.3 cipher suites the server allows (tls_ciphersuites)
+  //
+  // The tls_ciphersuites value split on colons, in order, for example
+  // `["TLS_AES_256_GCM_SHA384", "TLS_CHACHA20_POLY1305_SHA256"]`. Empty when
+  // the variable is unset, set to the empty string (which disables TLSv1.3),
+  // or not supported by the server (MariaDB); tlsCiphersuitesConfigured tells
+  // these apart.
+  tlsCiphersuites []string
+  // Whether tls_ciphersuites is set
+  //
+  // False when the variable is NULL, which leaves the default TLSv1.3 suites
+  // in effect, and on servers without the variable (MariaDB). True for an
+  // empty value, which disables TLSv1.3.
+  tlsCiphersuitesConfigured bool
   // Value of the sql_mode variable
   sqlMode string
   // Value of the secure_file_priv variable
