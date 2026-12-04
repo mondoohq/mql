@@ -291,6 +291,24 @@ func TestLoggedInUsers(t *testing.T) {
 		assert.Equal(t, map[string]bool{"alice": true}, users)
 	})
 
+	t.Run("no platform: who only", func(t *testing.T) {
+		// Synthetic: an asset whose platform was not detected; no target
+		// showed this. Platform.IsFamily is nil-safe, so this takes the
+		// `who` path and skips logind, as before logind support.
+		conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
+			Commands: map[string]*mock.Command{"who": {Stdout: "bob      tty1         Dec  4 21:07\n"}},
+			Files: map[string]*mock.MockFileData{
+				"/run/systemd/sessions":    logindSessionsDirEntry,
+				"/run/systemd/sessions/c5": {Path: "/run/systemd/sessions/c5", Content: logindSessionUbuntu2604SSH},
+			},
+		}))
+		require.NoError(t, err)
+		rt := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+		users, err := loggedInUsers(rt, conn)
+		require.NoError(t, err)
+		assert.Equal(t, map[string]bool{"bob": true}, users)
+	})
+
 	t.Run("windows: query user exits 1 with no session", func(t *testing.T) {
 		// Synthetic: unchanged Windows behaviour, `query user` exits 1 when
 		// nobody is logged in; no Windows target was scanned for this change.
