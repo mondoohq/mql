@@ -1352,7 +1352,7 @@ user @defaults("name uid gid") {
 // stored in user home directories.
 privatekey {
   // PEM data
-  pem string
+  pem() string
   // Path to the private key file
   //
   // Deprecated in favor of the `file` field.
@@ -1360,7 +1360,7 @@ privatekey {
   // File on disk for this private key
   file file
   // Whether the key material is passphrase-encrypted
-  encrypted bool
+  encrypted() bool
   // Public key algorithm of the key material (e.g., RSA, ECDSA, Ed25519, DSA, ML-DSA)
   publicKeyAlgorithm() string
   // Key size in bits (e.g., 2048, 256, 384, 521)

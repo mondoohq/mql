@@ -12,6 +12,7 @@ import (
 	"crypto/rsa"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"sync"
 
 	"github.com/rs/zerolog/log"
@@ -195,6 +196,46 @@ func (r *mqlPrivatekey) id() (string, error) {
 	}
 
 	return "privatekey:" + file.Data.Path.Data, nil
+}
+
+// pem reads the key file. user.sshkeys sets pem when it creates the resource,
+// so this runs only for a key created from a path.
+func (r *mqlPrivatekey) pem() (string, error) {
+	file := r.GetFile()
+	if file.Error != nil {
+		return "", file.Error
+	}
+	if file.Data == nil {
+		r.Pem.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	content := file.Data.GetContent()
+	if content.Error != nil {
+		return "", classifyFsError(content.Error)
+	}
+	// file.content is null, without an error, for a file that does not exist.
+	if content.IsNull() {
+		err := fmt.Errorf("private key %s does not exist", file.Data.Path.Data)
+		if plugin.StructuredErrors() {
+			err = llx.NotFound(err)
+		}
+		return "", err
+	}
+	return content.Data, nil
+}
+
+// encrypted reports whether the key is passphrase-protected. A key that
+// cannot be decoded reads as not encrypted, as it does in user.sshkeys.
+func (r *mqlPrivatekey) encrypted() (bool, error) {
+	info, err := r.parseKey()
+	if err != nil {
+		return false, err
+	}
+	if r.Pem.IsNull() {
+		r.Encrypted.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return info.Encrypted, nil
 }
 
 // parseKey inspects the resource's PEM payload once and caches the result, so
