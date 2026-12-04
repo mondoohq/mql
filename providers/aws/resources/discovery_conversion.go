@@ -533,6 +533,7 @@ func addConnectionInfoToEc2Asset(instance *mqlAwsEc2Instance, accountId string, 
 		privateIp:  instance.PrivateIp.Data,
 		running:    instance.State.Data == string(types.InstanceStateNameRunning),
 		ssmOnline:  ssmOnline,
+		sshAgent:   conn.ConnectionOptions()[OptionSshAgent] == "true",
 		user:       getProbableUsernameFromImageName(imageName),
 		options: map[string]string{
 			"region":   instance.Region.Data,
@@ -543,6 +544,10 @@ func addConnectionInfoToEc2Asset(instance *mqlAwsEc2Instance, accountId string, 
 	return asset
 }
 
+// OptionSshAgent is the aws connection option, set by --ssh-agent, that adds
+// the local ssh agent as a credential for discovered EC2 instances.
+const OptionSshAgent = "ssh-agent"
+
 // ec2ConnectionTarget is what ec2InstanceConnections needs to know about a
 // discovered instance.
 type ec2ConnectionTarget struct {
@@ -551,21 +556,22 @@ type ec2ConnectionTarget struct {
 	privateIp  string
 	running    bool
 	ssmOnline  bool
+	sshAgent   bool
 	user       string
 	options    map[string]string
 }
 
 // ec2InstanceConnections builds the connections for a discovered instance.
 //
-// A running instance with a public IP gets an ssh connection. It tries EC2
-// Instance Connect first, then the local ssh agent: Instance Connect only
-// works where the instance runs its agent (Amazon Linux, Ubuntu, and RHEL or
-// CentOS once installed), so on others, such as SUSE, the pushed key is never
-// read and the agent is what a plain ssh login would use. The ssh connection
-// puts every key into one publickey attempt, so the agent keys are tried
-// after the Instance Connect key. When SSM is online, an SSM session is
-// added as the last credential, or as the only connection when there is no
-// public IP.
+// A running instance with a public IP gets an ssh connection through EC2
+// Instance Connect. Instance Connect only works where the instance runs its
+// agent (Amazon Linux, Ubuntu, and RHEL or CentOS once installed); on others,
+// such as SUSE, the pushed key is never read. With --ssh-agent the local ssh
+// agent is tried next, which is what a plain ssh login would use. It is
+// opt-in: discovered hosts are connected without verifying their host key,
+// and agent keys are long-lived, unlike the one-time Instance Connect key.
+// When SSM is online, an SSM session is added as the last credential, or as
+// the only connection when there is no public IP.
 func ec2InstanceConnections(t ec2ConnectionTarget) []*inventory.Config {
 	var conns []*inventory.Config
 	if t.publicIp != "" && t.running {
@@ -576,10 +582,12 @@ func ec2InstanceConnections(t ec2ConnectionTarget) []*inventory.Config {
 			Runtime:  "ssh",
 			Credentials: []*vault.Credential{
 				{Type: vault.CredentialType_aws_ec2_instance_connect, User: t.user},
-				{Type: vault.CredentialType_ssh_agent, User: t.user},
 			},
 			Options: maps.Clone(t.options),
 		})
+		if t.sshAgent {
+			conns[0].Credentials = append(conns[0].Credentials, &vault.Credential{Type: vault.CredentialType_ssh_agent, User: t.user})
+		}
 	}
 	if !t.ssmOnline {
 		return conns

@@ -114,7 +114,7 @@ func TestEc2InstanceConnections(t *testing.T) {
 		options:    opts,
 	}
 
-	t.Run("public ip: instance connect, then the ssh agent", func(t *testing.T) {
+	t.Run("public ip: instance connect only by default", func(t *testing.T) {
 		target := base
 		target.publicIp = "203.0.113.10"
 		target.running = true
@@ -123,6 +123,19 @@ func TestEc2InstanceConnections(t *testing.T) {
 		require.Len(t, conns, 1)
 		assert.Equal(t, "ssh", conns[0].Type)
 		assert.Equal(t, "203.0.113.10", conns[0].Host)
+		assert.Equal(t, []vault.CredentialType{
+			vault.CredentialType_aws_ec2_instance_connect,
+		}, credentialTypes(conns[0].Credentials))
+	})
+
+	t.Run("public ip with --ssh-agent: instance connect, then the ssh agent", func(t *testing.T) {
+		target := base
+		target.publicIp = "203.0.113.10"
+		target.running = true
+		target.sshAgent = true
+
+		conns := ec2InstanceConnections(target)
+		require.Len(t, conns, 1)
 		assert.Equal(t, []vault.CredentialType{
 			vault.CredentialType_aws_ec2_instance_connect,
 			vault.CredentialType_ssh_agent,
@@ -142,9 +155,28 @@ func TestEc2InstanceConnections(t *testing.T) {
 		require.Len(t, conns, 1)
 		assert.Equal(t, []vault.CredentialType{
 			vault.CredentialType_aws_ec2_instance_connect,
+			vault.CredentialType_aws_ec2_ssm_session,
+		}, credentialTypes(conns[0].Credentials))
+
+		target.sshAgent = true
+		conns = ec2InstanceConnections(target)
+		require.Len(t, conns, 1)
+		assert.Equal(t, []vault.CredentialType{
+			vault.CredentialType_aws_ec2_instance_connect,
 			vault.CredentialType_ssh_agent,
 			vault.CredentialType_aws_ec2_ssm_session,
 		}, credentialTypes(conns[0].Credentials))
+	})
+
+	t.Run("ssm only: --ssh-agent adds nothing without an ssh connection", func(t *testing.T) {
+		target := base
+		target.running = true
+		target.ssmOnline = true
+		target.sshAgent = true
+
+		conns := ec2InstanceConnections(target)
+		require.Len(t, conns, 1)
+		assert.Equal(t, []vault.CredentialType{vault.CredentialType_aws_ec2_ssm_session}, credentialTypes(conns[0].Credentials))
 	})
 
 	t.Run("no public ip, ssm online: one ssm connection to the private ip", func(t *testing.T) {
