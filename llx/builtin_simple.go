@@ -2060,7 +2060,7 @@ func mapOrStringV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 // string + T
 
 func stringPlusStringV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
-	return dataOpV2(e, bind, chunk, ref, types.Time, func(left any, right any) *RawData {
+	return dataOpV2(e, bind, chunk, ref, types.String, func(left any, right any) *RawData {
 		l := left.(string)
 		r := right.(string)
 
