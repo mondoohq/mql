@@ -120,19 +120,26 @@ func photonKernelMatchesRunning(pkgVersion, pkgName, runningKernelVersion string
 // describes the currently running kernel.
 //
 // SUSE's running-kernel string from /proc/version looks like
-// "4.12.14-122.23-default" — version + "-flavor". The package version is a
-// slightly longer "4.12.14-122.23.1-default" (one extra dpkg-release
-// segment), so the match uses HasSuffix on the flavor + HasPrefix on the
-// trimmed running version against the package version. stripRPMEpoch
-// keeps the HasPrefix check working if a SUSE kernel rpm ever declares an
-// epoch (none do today, but the algebra is identical).
+// "4.12.14-122.23-default": version + "-flavor". The package version is
+// longer, "4.12.14-122.23.1" (the rpm release carries one more segment), so
+// the match checks the flavor suffix and then that the trimmed running
+// version is the package version up to a "." boundary. Without the boundary
+// a running "6.12.0-160000.3-default" would also match an installed
+// "6.12.0-160000.35.1". stripRPMEpoch keeps the comparison working if a SUSE
+// kernel rpm ever declares an epoch (none do today).
+//
+// kernel-default-base boots as the "-default" flavor, and its release
+// appends a second build segment ("6.4.0-150600.23.103.1.150600.12.48.1" for
+// "6.4.0-150600.23.103-default"), so the flavor drops "-base" and the
+// boundary check still holds.
 func suseKernelMatchesRunning(pkgVersion, pkgName, runningKernelVersion string) bool {
-	kernelType := strings.TrimPrefix(pkgName, "kernel")
+	kernelType := strings.TrimSuffix(strings.TrimPrefix(pkgName, "kernel"), "-base")
 	if !strings.HasSuffix(runningKernelVersion, kernelType) {
 		return false
 	}
 	versionPrefix := strings.TrimSuffix(runningKernelVersion, kernelType)
-	return strings.HasPrefix(stripRPMEpoch(pkgVersion), versionPrefix)
+	version := stripRPMEpoch(pkgVersion)
+	return version == versionPrefix || strings.HasPrefix(version, versionPrefix+".")
 }
 
 // suseKernelName reports the flavor a SUSE kernel package carries, and whether
