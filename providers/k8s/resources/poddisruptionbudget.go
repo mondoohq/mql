@@ -234,7 +234,7 @@ func policyV1DisruptionBudget(resource runtime.Object) (*policyv1.PodDisruptionB
 			Spec: policyv1.PodDisruptionBudgetSpec{
 				MinAvailable:   x.Spec.MinAvailable,
 				MaxUnavailable: x.Spec.MaxUnavailable,
-				Selector:       x.Spec.Selector,
+				Selector:       v1beta1SelectorToV1(x.Spec.Selector),
 			},
 			Status: policyv1.PodDisruptionBudgetStatus{
 				ObservedGeneration: x.Status.ObservedGeneration,
@@ -250,7 +250,6 @@ func policyV1DisruptionBudget(resource runtime.Object) (*policyv1.PodDisruptionB
 			p := policyv1.UnhealthyPodEvictionPolicyType(*x.Spec.UnhealthyPodEvictionPolicy)
 			out.Spec.UnhealthyPodEvictionPolicy = &p
 		}
-		out.Spec.Selector = v1beta1SelectorToV1(x.Spec.Selector)
 		return out, nil
 	default:
 		return nil, errors.New("not a k8s poddisruptionbudget")
