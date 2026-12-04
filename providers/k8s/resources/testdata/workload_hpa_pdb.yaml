@@ -182,3 +182,112 @@ metadata:
 spec:
   minAvailable: 1
   selector: {}
+---
+apiVersion: policy/v1beta1
+kind: PodDisruptionBudget
+metadata:
+  name: legacy-empty
+  namespace: team-a
+spec:
+  minAvailable: 1
+  selector: {}
+---
+apiVersion: policy/v1beta1
+kind: PodDisruptionBudget
+metadata:
+  name: legacy-web
+  namespace: team-a
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: web
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: agent
+  namespace: team-a
+spec:
+  selector:
+    matchLabels:
+      app: agent
+  template:
+    metadata:
+      labels:
+        app: agent
+        tier: frontend
+    spec:
+      containers:
+        - name: c
+          image: nginx:1.27
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  namespace: team-a
+spec:
+  template:
+    metadata:
+      labels:
+        app: migrate
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: c
+          image: nginx:1.27
+---
+apiVersion: v1
+kind: ReplicationController
+metadata:
+  name: legacy-rc
+  namespace: team-a
+spec:
+  replicas: 1
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: c
+          image: nginx:1.27
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web-1
+  namespace: team-a
+  labels:
+    app: web
+    tier: frontend
+spec:
+  containers:
+    - name: c
+      image: nginx:1.27
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: db-0
+  namespace: team-a
+  labels:
+    app: db
+spec:
+  containers:
+    - name: c
+      image: nginx:1.27
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web-1
+  namespace: team-b
+  labels:
+    app: web
+    tier: frontend
+spec:
+  containers:
+    - name: c
+      image: nginx:1.27
