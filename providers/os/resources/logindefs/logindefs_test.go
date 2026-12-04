@@ -78,6 +78,18 @@ func TestLoginDefsValues(t *testing.T) {
 		"UID_MIN":       "2000 # c",
 	}, logindefs.Parse(strings.NewReader(content)))
 
+	// Measured: Debian 12 (shadow 4.13), Debian 13 and Ubuntu 26.04 (4.17.4)
+	// and Ubuntu 22.04 (4.8.1), 2026-12-04. useradd -P with this file set
+	// PASS_MAX_DAYS 66, PASS_MIN_DAYS 5 and PASS_WARN_AGE 4: def_load skips
+	// every blank and double quote before the value, then ends it at the next
+	// double quote.
+	content = "PASS_MAX_DAYS \"\" 66\nPASS_MIN_DAYS \"5\" 9\nPASS_WARN_AGE \"\"4\"\n"
+	assert.Equal(t, map[string]string{
+		"PASS_MAX_DAYS": "66",
+		"PASS_MIN_DAYS": "5",
+		"PASS_WARN_AGE": "4",
+	}, logindefs.Parse(strings.NewReader(content)))
+
 	// Synthetic: quoting and blank edge cases of def_load; no target showed
 	// these.
 	content = "ENV_PATH\t\"PATH=/usr/bin:/bin\"  \r\n" + // trailing blanks and CR go
