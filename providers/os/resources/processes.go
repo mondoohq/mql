@@ -135,7 +135,8 @@ func (p *mqlProcess) flags() (map[string]any, error) {
 // managers that only have the space-joined command from ps (SSH). It runs cat
 // rather than going through the file system, whose stat of a /proc file
 // fails over SSH on some targets (RHEL 9). It returns nil when the file
-// cannot be read.
+// cannot be read. pid is numeric, which is what keeps the command line safe
+// to build by concatenation.
 func readProcArgv(conn shared.Connection, pid int64, command string) []string {
 	c, err := conn.RunCommand("cat /proc/" + strconv.FormatInt(pid, 10) + "/cmdline")
 	if err != nil || c == nil || c.ExitStatus != 0 {
@@ -253,7 +254,12 @@ func (p *mqlProcesses) list() ([]any, error) {
 			return nil, err
 		}
 
-		o.(*mqlProcess).argv = proc.Argv
+		// CreateResource returns the cached process when this pid was already
+		// created, so another query may be reading it.
+		mql := o.(*mqlProcess)
+		mql.lock.Lock()
+		mql.argv = proc.Argv
+		mql.lock.Unlock()
 
 		result[i] = o
 	}
