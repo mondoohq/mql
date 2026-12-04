@@ -372,3 +372,22 @@ func TestParseServerHello_HelloRetryRequest(t *testing.T) {
 		assert.Empty(t, s.Findings.Groups)
 	})
 }
+
+func TestNew_TargetBracketsIPv6(t *testing.T) {
+	tests := []struct {
+		host string
+		want string
+	}{
+		// Synthetic: hosts as the port and socket resources pass them; no
+		// target showed these.
+		{"127.0.0.1", "127.0.0.1:8443"},
+		{"example.com", "example.com:8443"},
+		{"::1", "[::1]:8443"},
+		{"fe80::1%eth0", "[fe80::1%eth0]:8443"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.host, func(t *testing.T) {
+			assert.Equal(t, tt.want, New("tcp", "", tt.host, 8443).target)
+		})
+	}
+}
