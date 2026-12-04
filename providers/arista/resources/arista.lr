@@ -289,9 +289,10 @@ arista.eos.snmpSetting {
   //
   // Empty when unset.
   contact() string
-  // Configured chassis identifier reported over SNMP
+  // Chassis identifier reported over SNMP
   //
-  // Empty when unset, in which case the device reports its serial number.
+  // The `snmp-server chassis-id` string when one is configured, otherwise the
+  // switch's serial number, as `show snmp v2-mib chassis` reports it.
   chassisId() string
 }
 
