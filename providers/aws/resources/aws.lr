@@ -36245,6 +36245,10 @@ private aws.bedrock.guardrail @defaults("id name status") {
   crossRegionProfileArn() string
   // Tags assigned to the guardrail
   tags() map[string]string
+  // Message returned to the user when the guardrail blocks a prompt
+  blockedInputMessaging() string
+  // Message returned to the user when the guardrail blocks a model response
+  blockedOutputsMessaging() string
 }
 
 // Amazon Bedrock model invocation logging configuration
@@ -36947,6 +36951,14 @@ private aws.bedrock.modelImportJob @defaults("jobName status") {
   lastModifiedTime time
   // Time the import job ended
   endTime time
+  // VPC the model-import job runs in
+  //
+  // Null when the job does not run in a VPC.
+  vpc() aws.vpc
+  // Subnets the model-import job attaches to
+  subnets() []aws.vpc.subnet
+  // Security groups applied to the model-import job
+  securityGroups() []aws.ec2.securitygroup
 }
 
 // Amazon Bedrock batch inference job

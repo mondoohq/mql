@@ -40299,6 +40299,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.guardrail.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockGuardrail).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.bedrock.guardrail.blockedInputMessaging": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrail).GetBlockedInputMessaging()).ToDataRes(types.String)
+	},
+	"aws.bedrock.guardrail.blockedOutputsMessaging": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrail).GetBlockedOutputsMessaging()).ToDataRes(types.String)
+	},
 	"aws.bedrock.modelInvocationLoggingConfiguration.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockModelInvocationLoggingConfiguration).GetRegion()).ToDataRes(types.String)
 	},
@@ -40898,6 +40904,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.modelImportJob.endTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockModelImportJob).GetEndTime()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.modelImportJob.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockModelImportJob).GetVpc()).ToDataRes(types.Resource("aws.vpc"))
+	},
+	"aws.bedrock.modelImportJob.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockModelImportJob).GetSubnets()).ToDataRes(types.Array(types.Resource("aws.vpc.subnet")))
+	},
+	"aws.bedrock.modelImportJob.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockModelImportJob).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
 	},
 	"aws.bedrock.batchInferenceJob.jobArn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockBatchInferenceJob).GetJobArn()).ToDataRes(types.String)
@@ -93266,6 +93281,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockGuardrail).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.guardrail.blockedInputMessaging": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrail).BlockedInputMessaging, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.guardrail.blockedOutputsMessaging": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrail).BlockedOutputsMessaging, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.modelInvocationLoggingConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockModelInvocationLoggingConfiguration).__id, ok = v.Value.(string)
 		return
@@ -94116,6 +94139,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.modelImportJob.endTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockModelImportJob).EndTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.modelImportJob.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockModelImportJob).Vpc, ok = plugin.RawToTValue[*mqlAwsVpc](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.modelImportJob.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockModelImportJob).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.modelImportJob.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockModelImportJob).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.batchInferenceJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -227047,6 +227082,8 @@ type mqlAwsBedrockGuardrail struct {
 	AutomatedReasoningPolicy   plugin.TValue[any]
 	CrossRegionProfileArn      plugin.TValue[string]
 	Tags                       plugin.TValue[map[string]any]
+	BlockedInputMessaging      plugin.TValue[string]
+	BlockedOutputsMessaging    plugin.TValue[string]
 }
 
 // createAwsBedrockGuardrail creates a new instance of this resource
@@ -227171,6 +227208,18 @@ func (c *mqlAwsBedrockGuardrail) GetCrossRegionProfileArn() *plugin.TValue[strin
 func (c *mqlAwsBedrockGuardrail) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsBedrockGuardrail) GetBlockedInputMessaging() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BlockedInputMessaging, func() (string, error) {
+		return c.blockedInputMessaging()
+	})
+}
+
+func (c *mqlAwsBedrockGuardrail) GetBlockedOutputsMessaging() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BlockedOutputsMessaging, func() (string, error) {
+		return c.blockedOutputsMessaging()
 	})
 }
 
@@ -229207,6 +229256,9 @@ type mqlAwsBedrockModelImportJob struct {
 	CreatedAt             plugin.TValue[*time.Time]
 	LastModifiedTime      plugin.TValue[*time.Time]
 	EndTime               plugin.TValue[*time.Time]
+	Vpc                   plugin.TValue[*mqlAwsVpc]
+	Subnets               plugin.TValue[[]any]
+	SecurityGroups        plugin.TValue[[]any]
 }
 
 // createAwsBedrockModelImportJob creates a new instance of this resource
@@ -229320,6 +229372,54 @@ func (c *mqlAwsBedrockModelImportJob) GetLastModifiedTime() *plugin.TValue[*time
 
 func (c *mqlAwsBedrockModelImportJob) GetEndTime() *plugin.TValue[*time.Time] {
 	return &c.EndTime
+}
+
+func (c *mqlAwsBedrockModelImportJob) GetVpc() *plugin.TValue[*mqlAwsVpc] {
+	return plugin.GetOrCompute[*mqlAwsVpc](&c.Vpc, func() (*mqlAwsVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.modelImportJob", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlAwsBedrockModelImportJob) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.modelImportJob", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlAwsBedrockModelImportJob) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.modelImportJob", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
 }
 
 // mqlAwsBedrockBatchInferenceJob for the aws.bedrock.batchInferenceJob resource
