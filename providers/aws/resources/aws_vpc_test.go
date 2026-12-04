@@ -795,3 +795,112 @@ func TestVpcNetworkFirewallAssociations(t *testing.T) {
 	assert.Equal(t, "pending", b.OnboardingStatus.Data)
 	assert.NotSame(t, a, b)
 }
+
+func TestSubnetRouteTable(t *testing.T) {
+	associated := &ec2types.RouteTableAssociationState{State: ec2types.RouteTableAssociationStateCodeAssociated}
+	table := func(id string, assocs ...ec2types.RouteTableAssociation) *mqlAwsVpcRoutetable {
+		rt := &mqlAwsVpcRoutetable{Id: plugin.TValue[string]{Data: id, State: plugin.StateIsSet}}
+		rt.cacheAssociations = assocs
+		return rt
+	}
+	mainAssoc := func(state *ec2types.RouteTableAssociationState) ec2types.RouteTableAssociation {
+		return ec2types.RouteTableAssociation{Main: aws.Bool(true), AssociationState: state}
+	}
+	subnetAssoc := func(subnetId string, state *ec2types.RouteTableAssociationState) ec2types.RouteTableAssociation {
+		return ec2types.RouteTableAssociation{Main: aws.Bool(false), SubnetId: aws.String(subnetId), AssociationState: state}
+	}
+
+	// Measured: us-east-1 VPC with an internet gateway, 2026-12-04. The main
+	// table routes 0.0.0.0/0 to the gateway; a second, local-only table is
+	// explicitly associated with the two subnets an RDS instance and an
+	// internet-facing ALB were placed in. describe-route-tables returned these
+	// associations.
+	measuredMain := table("rtb-03d490212d91bc881", mainAssoc(associated))
+	measuredExplicit := table("rtb-05c4aca347f55cc6f",
+		subnetAssoc("subnet-01ca2568b24aa75db", associated),
+		subnetAssoc("subnet-02277acb15d46d6d4", associated))
+	measured := []*mqlAwsVpcRoutetable{measuredMain, measuredExplicit}
+
+	tests := []struct {
+		name     string
+		tables   []*mqlAwsVpcRoutetable
+		subnetId string
+		want     string
+	}{
+		{
+			name:     "explicit association wins over the main table",
+			tables:   measured,
+			subnetId: "subnet-02277acb15d46d6d4",
+			want:     "rtb-05c4aca347f55cc6f",
+		},
+		{
+			// Measured: subnet-0cde (the third subnet of the same VPC) had no
+			// explicit association.
+			name:     "subnet without an association gets the main table",
+			tables:   measured,
+			subnetId: "subnet-0cde68b225371bae4",
+			want:     "rtb-03d490212d91bc881",
+		},
+		{
+			// Synthetic: list order must not decide; no target showed this.
+			name:     "explicit association listed before the main table",
+			tables:   []*mqlAwsVpcRoutetable{measuredExplicit, measuredMain},
+			subnetId: "subnet-01ca2568b24aa75db",
+			want:     "rtb-05c4aca347f55cc6f",
+		},
+		{
+			// Synthetic: an association on its way out no longer applies; no target showed this.
+			name: "disassociating association falls back to the main table",
+			tables: []*mqlAwsVpcRoutetable{
+				measuredMain,
+				table("rtb-0aaaaaaaaaaaaaaaa", subnetAssoc("subnet-01ca2568b24aa75db",
+					&ec2types.RouteTableAssociationState{State: ec2types.RouteTableAssociationStateCodeDisassociating})),
+			},
+			subnetId: "subnet-01ca2568b24aa75db",
+			want:     "rtb-03d490212d91bc881",
+		},
+		{
+			// Synthetic: a failed association never took effect; no target showed this.
+			name: "failed association falls back to the main table",
+			tables: []*mqlAwsVpcRoutetable{
+				measuredMain,
+				table("rtb-0aaaaaaaaaaaaaaaa", subnetAssoc("subnet-01ca2568b24aa75db",
+					&ec2types.RouteTableAssociationState{State: ec2types.RouteTableAssociationStateCodeFailed})),
+			},
+			subnetId: "subnet-01ca2568b24aa75db",
+			want:     "rtb-03d490212d91bc881",
+		},
+		{
+			// Synthetic: an association reported without a state is in effect; no target showed this.
+			name:     "association without a state applies",
+			tables:   []*mqlAwsVpcRoutetable{measuredMain, table("rtb-0bbbbbbbbbbbbbbbb", subnetAssoc("subnet-01ca2568b24aa75db", nil))},
+			subnetId: "subnet-01ca2568b24aa75db",
+			want:     "rtb-0bbbbbbbbbbbbbbbb",
+		},
+		{
+			// Synthetic: a VPC whose route tables could not all be listed has no main table; no target showed this.
+			name:     "no explicit association and no main table",
+			tables:   []*mqlAwsVpcRoutetable{measuredExplicit},
+			subnetId: "subnet-0cde68b225371bae4",
+			want:     "",
+		},
+		{
+			// Synthetic: an empty subnet ID must not match a main association, which has no subnet.
+			name:     "empty subnet id gets the main table",
+			tables:   []*mqlAwsVpcRoutetable{table("rtb-0ccccccccccccccc", ec2types.RouteTableAssociation{SubnetId: aws.String("")}), measuredMain},
+			subnetId: "",
+			want:     "rtb-03d490212d91bc881",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := subnetRouteTable(tt.tables, tt.subnetId)
+			if tt.want == "" {
+				assert.Nil(t, got)
+				return
+			}
+			require.NotNil(t, got)
+			assert.Equal(t, tt.want, got.Id.Data)
+		})
+	}
+}
