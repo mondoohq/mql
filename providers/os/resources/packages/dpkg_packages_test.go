@@ -50,11 +50,11 @@ func TestDpkgParser(t *testing.T) {
 		Description: `collection of partitioning utilities
 This package contains the classic fdisk, sfdisk and cfdisk partitioning
 utilities from the util-linux suite.
-.
+
 The utilities included in this package allow you to partition
 your hard disk. The utilities supports both modern and legacy
 partition tables (eg. GPT, MBR, etc).
-.
+
 The fdisk utility is the classical text-mode utility.
 The cfdisk utility gives a more userfriendly curses based interface.
 The sfdisk utility is mostly for automation and scripting uses.`,
@@ -105,7 +105,7 @@ security related events.`,
 libss provides a simple command-line interface parser which will
 accept input from the user, parse the command into an argv argument
 vector, and then dispatch it to a handler function.
-.
+
 It was originally inspired by the Multics SubSystem library.`,
 		PUrl: "pkg:deb/ubuntu/libss2@1.44.1-1?arch=amd64&distro=ubuntu-18.04",
 		CPEs: []string{
@@ -380,6 +380,77 @@ and the standard math library, as well as many others.`, pkgs[0].Description)
 GnuPG is GNU's tool for secure communication and data storage.
 For more information see: https://wiki.gnupg.org/WKS
 It is a tool to provide digital encryption.`, pkgs[1].Description)
+}
+
+// Debian policy 5.6.13: a continuation line of only " ." is an empty line,
+// and only the single leading space that marks a continuation is dropped, so
+// list indentation survives.
+func TestDpkgParserDescriptionParagraphs(t *testing.T) {
+	pf := &inventory.Platform{Name: "debian", Version: "13", Arch: "arm64"}
+
+	// Measured: apt 3.0.4 on a Debian 13 container, 2026-12-04
+	// (dpkg-query -W -f '${Description}' apt). Debian 12 (apt 2.6.2) and
+	// Ubuntu 24.04 and 26.04 carry the same paragraph and list layout.
+	status := `Package: apt
+Status: install ok installed
+Architecture: arm64
+Version: 3.0.4
+Description: commandline package manager
+ This package provides commandline tools for searching and
+ managing as well as querying information about packages
+ as a low-level access to all features of the libapt-pkg library.
+ .
+ These include:
+  * apt-get for retrieval of packages and information about them
+    from authenticated sources and for installation, upgrade and
+    removal of packages together with their dependencies
+  * apt-cache for querying available information about installed
+    as well as installable packages
+  * apt-cdrom to use removable media as a source for packages
+  * apt-config as an interface to the configuration settings
+  * apt-extracttemplates is used by debconf to prompt for configuration
+    questions before installation.
+
+Package: synthetic
+Status: install ok installed
+Architecture: all
+Version: 1.0
+Description: tab continuation and trailing blanks
+	tab-marked continuation line
+ trailing blanks are dropped   
+	.
+ last line
+`
+
+	pkgs, err := ParseDpkgPackages(pf, bytes.NewReader([]byte(status)))
+	require.NoError(t, err)
+	require.Len(t, pkgs, 2)
+
+	// Expected: the dpkg-query output above passed through
+	// sed '1!s/^ //; s/^\.$//' on the same host.
+	assert.Equal(t, `commandline package manager
+This package provides commandline tools for searching and
+managing as well as querying information about packages
+as a low-level access to all features of the libapt-pkg library.
+
+These include:
+ * apt-get for retrieval of packages and information about them
+   from authenticated sources and for installation, upgrade and
+   removal of packages together with their dependencies
+ * apt-cache for querying available information about installed
+   as well as installable packages
+ * apt-cdrom to use removable media as a source for packages
+ * apt-config as an interface to the configuration settings
+ * apt-extracttemplates is used by debconf to prompt for configuration
+   questions before installation.`, pkgs[0].Description)
+
+	// Synthetic: deb822 allows a tab to mark a continuation, and a "."
+	// paragraph line marked by one; no target showed either.
+	assert.Equal(t, `tab continuation and trailing blanks
+tab-marked continuation line
+trailing blanks are dropped
+
+last line`, pkgs[1].Description)
 }
 
 func TestDpkgControlField(t *testing.T) {
