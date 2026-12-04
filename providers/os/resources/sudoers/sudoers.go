@@ -4,6 +4,7 @@
 package sudoers
 
 import (
+	"net/netip"
 	"regexp"
 	"slices"
 	"strings"
@@ -24,10 +25,14 @@ var (
 
 const tagNames = `NOPASSWD|PASSWD|NOEXEC|EXEC|SETENV|NOSETENV|LOG_INPUT|NOLOG_INPUT|LOG_OUTPUT|NOLOG_OUTPUT|MAIL|NOMAIL|FOLLOW|NOFOLLOW|INTERCEPT|NOINTERCEPT`
 
-// UserSpec represents a user specification entry in sudoers
+// UserSpec represents a user specification entry in sudoers. A line that
+// gives several host specs separated by ':' (`alice ALL = /bin/ls : web1 =
+// /bin/df`) yields one UserSpec per host spec; they share File, LineNumber
+// and Users, and Index is the host spec's position in the line.
 type UserSpec struct {
 	File        string
 	LineNumber  int
+	Index       int
 	Users       []string
 	Hosts       []string
 	RunasUsers  []string
@@ -53,10 +58,13 @@ type Default struct {
 	Negated    bool
 }
 
-// Alias represents an alias definition in sudoers
+// Alias represents an alias definition in sudoers. A line that defines
+// several aliases separated by ':' (`User_Alias A = alice : B = bob`) yields
+// one Alias per definition, and Index is its position in the line.
 type Alias struct {
 	File       string
 	LineNumber int
+	Index      int
 	Type       string
 	Name       string
 	Members    []string
@@ -107,16 +115,29 @@ func ParseUserSpecs(filePath string, content string) []UserSpec {
 			continue
 		}
 
-		entries = append(entries, UserSpec{
-			File:        filePath,
-			LineNumber:  actualLineNum,
-			Users:       parsed.users,
-			Hosts:       parsed.hosts,
-			RunasUsers:  parsed.runasUsers,
-			RunasGroups: parsed.runasGroups,
-			Tags:        parsed.tags,
-			Commands:    parsed.commands,
-		})
+		// The host specs after the first, each with its own runas specs and
+		// tags; the users are those the line starts with.
+		specs := []*parsedLine{parsed}
+		for _, hostSpec := range splitEntries(line)[1:] {
+			if p := parseHostSpec(hostSpec); p != nil {
+				p.users = parsed.users
+				specs = append(specs, p)
+			}
+		}
+
+		for i, p := range specs {
+			entries = append(entries, UserSpec{
+				File:        filePath,
+				LineNumber:  actualLineNum,
+				Index:       i,
+				Users:       p.users,
+				Hosts:       p.hosts,
+				RunasUsers:  p.runasUsers,
+				RunasGroups: p.runasGroups,
+				Tags:        p.tags,
+				Commands:    p.commands,
+			})
+		}
 	}
 
 	return entries
@@ -223,22 +244,29 @@ func ParseAliases(filePath string, content string) []Alias {
 		}
 
 		aliasType := matches[1] // User_Alias, Host_Alias, etc.
-		aliasName := matches[2]
-		aliasValue := matches[3]
 
 		// Convert alias type to lowercase without "_Alias" suffix
 		typeStr := strings.ToLower(strings.TrimSuffix(aliasType, "_Alias"))
 
-		// Parse members
-		memberList := splitAndTrim(aliasValue, ",")
+		// One line can define several aliases of its type, separated by ':'
+		index := 0
+		for _, spec := range splitEntries(line[len(aliasType):]) {
+			aliasName, aliasValue, ok := strings.Cut(spec, "=")
+			aliasName = strings.TrimSpace(aliasName)
+			if !ok || aliasName == "" {
+				continue
+			}
 
-		aliases = append(aliases, Alias{
-			File:       filePath,
-			LineNumber: actualLineNum,
-			Type:       typeStr,
-			Name:       aliasName,
-			Members:    memberList,
-		})
+			aliases = append(aliases, Alias{
+				File:       filePath,
+				LineNumber: actualLineNum,
+				Index:      index,
+				Type:       typeStr,
+				Name:       aliasName,
+				Members:    splitAndTrim(aliasValue, ","),
+			})
+			index++
+		}
 	}
 
 	return aliases
@@ -487,6 +515,9 @@ func parseLine(line string) *parsedLine {
 		entryType: "user_spec",
 	}
 
+	// Only the first host spec; see splitEntries for the others
+	line = splitEntries(line)[0]
+
 	// The first `=` separates the "user host" portion from the command
 	// specification. Whitespace around it is optional, so both
 	// `bob ALL=(root) /bin/ls` and `bob ALL = (root) /bin/ls` are valid; the
@@ -540,6 +571,116 @@ func parseLine(line string) *parsedLine {
 	// Extract tags and commands from remaining
 	extractTagsAndCommands(result, remaining)
 	return result
+}
+
+// parseHostSpec parses one `Host_List = Cmnd_Spec_List` that follows a ':'
+// in a user specification. The users are left for the caller to fill in.
+func parseHostSpec(spec string) *parsedLine {
+	hosts, cmnds, ok := strings.Cut(spec, "=")
+	if !ok {
+		return nil
+	}
+	result := &parsedLine{
+		entryType: "user_spec",
+		hosts:     splitAndTrim(hosts, ","),
+	}
+	extractTagsAndCommands(result, strings.TrimSpace(cmnds))
+	return result
+}
+
+// splitEntries splits a user specification or alias line on the ':' that
+// separates its entries, as sudoers(5) defines them:
+//
+//	User_Spec ::= User_List Host_List '=' Cmnd_Spec_List \
+//	              (':' Host_List '=' Cmnd_Spec_List)*
+//	Alias     ::= 'User_Alias' User_Alias_Spec (':' User_Alias_Spec)* | ...
+//
+// A ':' does not separate entries when it is escaped (`\:`), quoted, inside
+// a runas spec such as `(root:wheel)`, ends a tag (`NOPASSWD:`) or digest
+// (`sha256:`), starts a non-Unix group (`%:admins`), or is part of an IPv6
+// address or prefix. A line without a separator is returned whole.
+func splitEntries(line string) []string {
+	var res []string
+	start := 0
+	depth := 0
+	inQuote := false
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
+		case c == '\\':
+			i++ // the escaped character is literal
+		case c == '"':
+			inQuote = !inQuote
+		case inQuote:
+		case c == '(':
+			depth++
+		case c == ')':
+			if depth > 0 {
+				depth--
+			}
+		case c == ':' && depth == 0 && isEntrySeparator(line, i):
+			res = append(res, line[start:i])
+			start = i + 1
+		}
+	}
+	return append(res, line[start:])
+}
+
+// colonWords are the words a ':' ends without separating entries: the tags
+// and the digest algorithms of a Cmnd_Spec.
+var colonWords = func() map[string]bool {
+	res := map[string]bool{"sha224": true, "sha256": true, "sha384": true, "sha512": true}
+	for _, tag := range strings.Split(tagNames, "|") {
+		res[tag] = true
+	}
+	return res
+}()
+
+// isEntrySeparator reports whether the unquoted ':' at line[i], outside
+// parentheses, separates two entries; see splitEntries.
+func isEntrySeparator(line string, i int) bool {
+	if i > 0 && line[i-1] == '%' {
+		return false
+	}
+
+	// the word before the ':', blanks allowed in between (`NOPASSWD :`)
+	end := i
+	for end > 0 && (line[end-1] == ' ' || line[end-1] == '\t') {
+		end--
+	}
+	begin := end
+	for begin > 0 && isWordChar(line[begin-1]) {
+		begin--
+	}
+	if colonWords[line[begin:end]] {
+		return false
+	}
+
+	// an IPv6 address such as fe80::1 or 2001:db8::/32
+	begin = i
+	for begin > 0 && isIPv6Char(line[begin-1]) {
+		begin--
+	}
+	end = i + 1
+	for end < len(line) && isIPv6Char(line[end]) {
+		end++
+	}
+	addr := line[begin:end]
+	if strings.Contains(addr, "/") {
+		if p, err := netip.ParsePrefix(addr); err == nil && p.Addr().Is6() {
+			return false
+		}
+	} else if a, err := netip.ParseAddr(addr); err == nil && a.Is6() {
+		return false
+	}
+	return true
+}
+
+func isWordChar(c byte) bool {
+	return c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+func isIPv6Char(c byte) bool {
+	return c == ':' || c == '.' || c == '/' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
 }
 
 // tagPrefixRegex matches one tag at the start of a command spec.
