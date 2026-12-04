@@ -164,15 +164,14 @@ func blankQuoted(line string) string {
 // source file and the line number of the opening token so callers can
 // point findings at the directive head, not the closing paren.
 func coalesceParenBlocks(sourceFile, content string, isBlockStart func(string) bool) []rsyslogLine {
-	rawLines := strings.Split(content, "\n")
 	var out []rsyslogLine
 	var pending strings.Builder
 	openParens := 0
 	pendingLineNo := 0
 
-	for i, raw := range rawLines {
-		ln := i + 1
-		line := stripRsyslogComment(raw)
+	for _, joined := range joinRsyslogContinuations(content) {
+		ln := joined.sourceLine
+		line := stripRsyslogComment(joined.text)
 		line = strings.TrimSpace(line)
 		if line == "" && openParens == 0 {
 			continue
@@ -214,6 +213,44 @@ func coalesceParenBlocks(sourceFile, content string, isBlockStart func(string) b
 			sourceFile: sourceFile,
 			sourceLine: pendingLineNo,
 		})
+	}
+	return out
+}
+
+// joinRsyslogContinuations splits content into lines and joins every line
+// ending in a backslash with the next one, as rsyslog's readConfFile
+// (grammar/rainerscript.c) does before the lexer sees the file: trailing
+// whitespace is dropped from each line, a final `\` is removed and the next
+// line is appended without its leading whitespace and without a separator.
+// The join is textual: it applies inside quotes and comments too, so a `#`
+// comment ending in `\` swallows the next line, as it does in rsyslog. A
+// blank line ends a continuation. Each joined line keeps the line number of
+// its first line.
+func joinRsyslogContinuations(content string) []rsyslogLine {
+	var out []rsyslogLine
+	var cur strings.Builder
+	continued := false
+	first := 0
+	for i, raw := range strings.Split(content, "\n") {
+		line := raw
+		if continued {
+			line = strings.TrimLeft(line, " \t\r\v\f")
+		} else {
+			first = i + 1
+		}
+		line = strings.TrimRight(line, " \t\r\v\f")
+		if strings.HasSuffix(line, `\`) {
+			cur.WriteString(line[:len(line)-1])
+			continued = true
+			continue
+		}
+		cur.WriteString(line)
+		out = append(out, rsyslogLine{text: cur.String(), sourceLine: first})
+		cur.Reset()
+		continued = false
+	}
+	if continued {
+		out = append(out, rsyslogLine{text: cur.String(), sourceLine: first})
 	}
 	return out
 }
@@ -282,10 +319,137 @@ var kvRegexp = regexp.MustCompile(`([\w.]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^
 // action half of a filter line (`*.* action(...)`, `if ... then action(...)`).
 var rsyslogActionStmt = regexp.MustCompile(`^action\s*\((.*)\)\s*$`)
 
-// rsyslogIfThen matches a single-line RainerScript conditional,
-// `if <expression> then <action>`. The action half may be a legacy target,
-// an `action(...)` statement, `stop`, or the opening of a `{` block.
-var rsyslogIfThen = regexp.MustCompile(`^if\s+(.+?)\s+then(?:\s+(.*))?$`)
+// splitRsyslogIf splits a RainerScript conditional, `if <expression> then
+// <rest>`, into its expression and what follows `then`. The rest may be a
+// legacy target, an `action(...)` statement, `stop`, or the opening of a `{`
+// block. As in rsyslog's lexer (grammar/lexer.l, the EXPR state), the
+// expression ends at the first `then` keyword outside quoted strings and
+// `/* */` comments. The expression is returned normalized by
+// normalizeRsyslogExpr.
+func splitRsyslogIf(line string) (cond, rest string, ok bool) {
+	if len(line) < 3 || !strings.EqualFold(line[:2], "if") || (line[2] != '(' && !isRsyslogSpace(line[2])) {
+		return "", "", false
+	}
+	expr := line[2:]
+	var quote byte
+	for i := 0; i < len(expr); i++ {
+		c := expr[i]
+		switch {
+		case quote != 0:
+			if c == '\\' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '"' || c == '\'' || c == '`':
+			quote = c
+		case c == '/' && i+1 < len(expr) && expr[i+1] == '*':
+			end := strings.Index(expr[i+2:], "*/")
+			if end < 0 {
+				return "", "", false
+			}
+			i += end + 3
+		case isRsyslogThen(expr, i):
+			cond = normalizeRsyslogExpr(expr[:i])
+			if cond == "" {
+				return "", "", false
+			}
+			return cond, strings.TrimSpace(expr[i+4:]), true
+		}
+	}
+	return "", "", false
+}
+
+// isRsyslogThen reports whether the `then` keyword starts at s[i]. Like a
+// flex token it must not run on into an identifier, and it cannot be the
+// tail of a variable or function name.
+func isRsyslogThen(s string, i int) bool {
+	if i+4 > len(s) || !strings.EqualFold(s[i:i+4], "then") {
+		return false
+	}
+	if i > 0 && isRsyslogWordByte(s[i-1]) {
+		return false
+	}
+	return i+4 == len(s) || !isRsyslogWordByte(s[i+4])
+}
+
+func isRsyslogWordByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
+		strings.IndexByte("_-.!@$[]", c) >= 0
+}
+
+func isRsyslogSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f'
+}
+
+// normalizeRsyslogExpr drops `/* */` comments from an expression, collapses
+// each run of whitespace to a single space, and removes the space just inside
+// parentheses. Quoted strings are kept as written.
+func normalizeRsyslogExpr(expr string) string {
+	var b strings.Builder
+	space := false
+	var last byte
+	emit := func(c byte) {
+		if space && b.Len() > 0 && last != '(' && c != ')' {
+			b.WriteByte(' ')
+		}
+		space = false
+		b.WriteByte(c)
+		last = c
+	}
+	for i := 0; i < len(expr); i++ {
+		c := expr[i]
+		switch {
+		case c == '"' || c == '\'' || c == '`':
+			emit(c)
+			for i++; i < len(expr); i++ {
+				b.WriteByte(expr[i])
+				if expr[i] == '\\' && i+1 < len(expr) {
+					i++
+					b.WriteByte(expr[i])
+				} else if expr[i] == c {
+					break
+				}
+			}
+			last = c
+		case c == '/' && i+1 < len(expr) && expr[i+1] == '*':
+			end := strings.Index(expr[i+2:], "*/")
+			if end < 0 {
+				i = len(expr)
+			} else {
+				i += end + 3
+			}
+			space = true
+		case isRsyslogSpace(c):
+			space = true
+		default:
+			emit(c)
+		}
+	}
+	return b.String()
+}
+
+// isRsyslogBareAction reports whether a line is a legacy action on its own,
+// the form a statement inside an `if ... then { }` block takes:
+// `/var/log/x`, `-/var/log/x`, `|/dev/xconsole`, `@host`, `:omusrmsg:*`,
+// `~` or `stop`.
+func isRsyslogBareAction(line string) bool {
+	if line == "" || strings.ContainsAny(line, " \t") {
+		return false
+	}
+	switch {
+	case line == "~" || line == "stop":
+		return true
+	case strings.HasPrefix(line, "/*"):
+		return false
+	case strings.HasPrefix(line, "/") || strings.HasPrefix(line, "-/") ||
+		strings.HasPrefix(line, "|") || strings.HasPrefix(line, "@"):
+		return true
+	case strings.HasPrefix(line, ":"):
+		return strings.Index(line[1:], ":") > 0
+	}
+	return false
+}
 
 // rsyslogPropertyFilter matches a property-based filter,
 // `:property, [!]operation, "value" <action>`.
@@ -582,8 +746,8 @@ func (p *rsyslogParser) statement(l rsyslogLine) []rsyslogEntry {
 
 	// Filters without a selector: the action is surfaced, but there is no
 	// facility/severity rule to attach it to.
-	if m := rsyslogIfThen.FindStringSubmatch(line); m != nil {
-		return p.ifThen(l, strings.TrimSpace(m[1]), strings.TrimSpace(m[2]))
+	if cond, rest, ok := splitRsyslogIf(line); ok {
+		return p.ifThen(l, cond, rest)
 	}
 	if m := rsyslogPropertyFilter.FindStringSubmatch(line); m != nil {
 		cond := strings.TrimSpace(strings.TrimSuffix(line, m[3]))
@@ -629,6 +793,13 @@ func (p *rsyslogParser) statement(l rsyslogLine) []rsyslogEntry {
 		return append(rules, actions...)
 	}
 
+	// A legacy action with no filter of its own, usually a statement in an
+	// `if ... then { }` block, runs under the enclosing conditions.
+	if isRsyslogBareAction(line) {
+		p.lastCondition = p.withBlockConditions("")
+		return p.actionsFor(l, line, p.lastCondition)
+	}
+
 	return nil
 }
 
@@ -663,10 +834,10 @@ func (p *rsyslogParser) closeBlock(l rsyslogLine) []rsyslogEntry {
 	if closed.condition != "" {
 		elseCond = "not (" + closed.condition + ")"
 	}
+	if cond, then, ok := splitRsyslogIf(rest); ok {
+		return p.ifThen(l, joinRsyslogConditions(elseCond, cond), then)
+	}
 	switch {
-	case rsyslogIfThen.MatchString(rest):
-		m := rsyslogIfThen.FindStringSubmatch(rest)
-		return p.ifThen(l, joinRsyslogConditions(elseCond, strings.TrimSpace(m[1])), strings.TrimSpace(m[2]))
 	case strings.HasPrefix(rest, "{"):
 		return p.openBlock(l, rsyslogBlock{condition: elseCond}, strings.TrimSpace(rest[1:]))
 	case rest == "":

@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -1070,4 +1071,187 @@ $DefaultNetstreamDriverCAFile /etc/ssl/ca.pem
 	assert.Equal(t, map[string]any{"privdrop.user.name": "syslog"}, globals[1].parameters)
 	assert.Equal(t, "gtls", globals[2].parameters["defaultnetstreamdriver"])
 	assert.Equal(t, map[string]any{"defaultnetstreamdrivercafile": "/etc/ssl/ca.pem"}, globals[3].parameters)
+}
+
+// Measured: SLES 15 SP7 / 16.0 stock /etc/rsyslog.conf, from the issue report
+const suseConsoleRule = "if\t( \\\n" +
+	"\t    /* kernel up to warning except of firewall  */ \\\n" +
+	"\t    ($syslogfacility-text == 'kern')      and      \\\n" +
+	"\t    ($syslogseverity <= 4 /* warning */ ) and not  \\\n" +
+	"\t    ($msg contains 'IN=' and $msg contains 'OUT=') \\\n" +
+	"\t) or ( \\\n" +
+	"\t    /* up to errors except of facility authpriv */ \\\n" +
+	"\t    ($syslogseverity <= 3 /* errors  */ ) and not  \\\n" +
+	"\t    ($syslogfacility-text == 'authpriv')           \\\n" +
+	"\t) \\\n" +
+	"then {\n" +
+	"\t/dev/tty10\n" +
+	"\t|/dev/xconsole\n" +
+	"}\n"
+
+const suseConsoleCondition = `(($syslogfacility-text == 'kern') and ($syslogseverity <= 4) and not ($msg contains 'IN=' and $msg contains 'OUT=')) or (($syslogseverity <= 3) and not ($syslogfacility-text == 'authpriv'))`
+
+func TestParseRsyslogFile_BackslashContinuedIf(t *testing.T) {
+	got := parseRsyslogFile("/etc/rsyslog.conf", suseConsoleRule)
+	actions := entriesOfKind(got, rsyslogKindAction)
+	require.Len(t, actions, 2)
+	assert.Equal(t, "/dev/tty10", actions[0].target)
+	assert.Equal(t, "omfile", actions[0].moduleType)
+	assert.Equal(t, 12, actions[0].sourceLine)
+	assert.Equal(t, "/dev/xconsole", actions[1].target)
+	assert.Equal(t, "ompipe", actions[1].moduleType)
+	assert.Equal(t, 13, actions[1].sourceLine)
+	for _, a := range actions {
+		assert.Equal(t, suseConsoleCondition, a.condition)
+	}
+}
+
+func TestJoinRsyslogContinuations(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want []rsyslogLine
+	}{
+		{
+			// Measured: rsyslogd 8.2406.0 (SLES 15 SP6) `-N1 -o` full-config
+			// dump of the same input joins the lines with nothing between them.
+			name: "joins without a separator and keeps the first line number",
+			in:   "*.* \\\n   /tmp/a\n*.* /tmp/c",
+			want: []rsyslogLine{{text: "*.* /tmp/a", sourceLine: 1}, {text: "*.* /tmp/c", sourceLine: 3}},
+		},
+		{
+			// Measured: rsyslogd 8.2406.0 joins `\` followed by trailing spaces.
+			name: "whitespace after the backslash",
+			in:   "if $msg contains \"x\" \\  \nthen /tmp/a",
+			want: []rsyslogLine{{text: "if $msg contains \"x\" then /tmp/a", sourceLine: 1}},
+		},
+		{
+			// Measured: rsyslogd 8.2406.0 accepts `"a\\b"` and does not join.
+			name: "backslash inside a quoted string is not a continuation",
+			in:   "if $msg contains \"a\\\\b\" then /tmp/a\n*.* /tmp/b",
+			want: []rsyslogLine{{text: "if $msg contains \"a\\\\b\" then /tmp/a", sourceLine: 1}, {text: "*.* /tmp/b", sourceLine: 2}},
+		},
+		{
+			// Measured: rsyslogd 8.2406.0 folds the next line into a comment
+			// that ends in `\`; only /tmp/c is configured.
+			name: "comment ending in a backslash swallows the next line",
+			in:   "# a comment \\\n*.* /tmp/b\n*.* /tmp/c",
+			want: []rsyslogLine{{text: "# a comment *.* /tmp/b", sourceLine: 1}, {text: "*.* /tmp/c", sourceLine: 3}},
+		},
+		{
+			// Synthetic: readConfFile ends a continuation at a blank line.
+			name: "blank line ends a continuation",
+			in:   "*.* \\\n\n/tmp/a",
+			want: []rsyslogLine{{text: "*.* ", sourceLine: 1}, {text: "/tmp/a", sourceLine: 3}},
+		},
+		{
+			// Synthetic: a backslash on the last line keeps the text.
+			name: "backslash at end of file",
+			in:   "*.* /var/log/x \\",
+			want: []rsyslogLine{{text: "*.* /var/log/x ", sourceLine: 1}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, joinRsyslogContinuations(tt.in))
+		})
+	}
+}
+
+func TestSplitRsyslogIf(t *testing.T) {
+	// Synthetic: each case covers one rule of rsyslog's EXPR lexer state.
+	tests := []struct {
+		in, cond, rest string
+		ok             bool
+	}{
+		{`if $msg contains 'x' then /var/log/x`, `$msg contains 'x'`, "/var/log/x", true},
+		{"if\t( $a == 1 /* then not here */ ) then {", "($a == 1)", "{", true},
+		{`if $msg contains ' then ' then stop`, `$msg contains ' then '`, "stop", true},
+		{`if $msg contains "a\"then" then stop`, `$msg contains "a\"then"`, "stop", true},
+		{`if $!thenx == 1 then stop`, `$!thenx == 1`, "stop", true},
+		{`if ($a==1)then stop`, "($a==1)", "stop", true},
+		{"if $a   ==\t 'x  y'  THEN stop", "$a == 'x  y'", "stop", true},
+		{`if $a == 1`, "", "", false},
+		{`ifx then stop`, "", "", false},
+		{`if /* unterminated then stop`, "", "", false},
+	}
+	for _, tt := range tests {
+		cond, rest, ok := splitRsyslogIf(tt.in)
+		assert.Equal(t, tt.ok, ok, tt.in)
+		assert.Equal(t, tt.cond, cond, tt.in)
+		assert.Equal(t, tt.rest, rest, tt.in)
+	}
+}
+
+func TestParseRsyslogFile_BareActionsInBlock(t *testing.T) {
+	// Synthetic: legacy actions as statements of an if block and its else.
+	content := `if $programname == 'sshd' then {
+  -/var/log/sshd.log
+  @@logs.example.com:514
+  :omusrmsg:*
+  stop
+} else {
+  /var/log/other.log
+}
+`
+	actions := entriesOfKind(parseRsyslogFile("/etc/rsyslog.conf", content), rsyslogKindAction)
+	want := []struct{ typ, target, condition string }{
+		{"omfile", "/var/log/sshd.log", `$programname == 'sshd'`},
+		{"omfwd", "logs.example.com", `$programname == 'sshd'`},
+		{"omusrmsg", "*", `$programname == 'sshd'`},
+		{"discard", "stop", `$programname == 'sshd'`},
+		{"omfile", "/var/log/other.log", `not ($programname == 'sshd')`},
+	}
+	require.Len(t, actions, len(want))
+	for i, w := range want {
+		assert.Equal(t, w.typ, actions[i].moduleType, "type @ %d", i)
+		assert.Equal(t, w.target, actions[i].target, "target @ %d", i)
+		assert.Equal(t, w.condition, actions[i].condition, "condition @ %d", i)
+	}
+}
+
+func TestParseRsyslogFile_SLES15SP6Stock(t *testing.T) {
+	// Measured: /etc/rsyslog.conf of registry.suse.com/bci/bci-base:15.6 after
+	// `zypper install rsyslog` (rsyslog-8.2406.0-150600.12.8.1), 2026-12-04.
+	data, err := os.ReadFile("testdata/rsyslog/sles15sp6-rsyslog.conf")
+	require.NoError(t, err)
+	actions := entriesOfKind(parseRsyslogFile("/etc/rsyslog.conf", string(data)), rsyslogKindAction)
+	want := []struct {
+		typ, target, condition string
+		line                   int
+	}{
+		{"omfile", "/dev/tty10", suseConsoleCondition, 84},
+		{"ompipe", "/dev/xconsole", suseConsoleCondition, 85},
+		{"omusrmsg", "*", "", 90},
+		{"omfile", "/var/log/mail", "", 106},
+		{"omfile", "/var/log/mail.info", "", 107},
+		{"omfile", "/var/log/mail.warn", "", 108},
+		{"omfile", "/var/log/mail.err", "", 109},
+		{"omfile", "/var/log/warn", "", 126},
+		{"omfile", "/var/log/warn", "", 127},
+		{"omfile", "/var/log/messages", "", 133},
+		{"omfile", "/var/log/localmessages", "", 145},
+		{"omfile", "/var/log/localmessages", "", 146},
+		{"omfile", "/var/log/localmessages", "", 147},
+		{"omfile", "/var/log/localmessages", "", 148},
+	}
+	require.Len(t, actions, len(want))
+	for i, w := range want {
+		assert.Equal(t, w.typ, actions[i].moduleType, "type @ %d", i)
+		assert.Equal(t, w.target, actions[i].target, "target @ %d", i)
+		assert.Equal(t, w.condition, actions[i].condition, "condition @ %d", i)
+		assert.Equal(t, w.line, actions[i].sourceLine, "line @ %d", i)
+	}
+
+	// Measured: /etc/rsyslog.d/acpid.frule from the same image.
+	data, err = os.ReadFile("testdata/rsyslog/sles15sp6-acpid.frule")
+	require.NoError(t, err)
+	actions = entriesOfKind(parseRsyslogFile("/etc/rsyslog.d/acpid.frule", string(data)), rsyslogKindAction)
+	require.Len(t, actions, 2)
+	const acpid = `($programname == 'acpid' or $syslogtag == '[acpid]:') and ($syslogseverity <= 5)`
+	assert.Equal(t, "/var/log/acpid", actions[0].target)
+	assert.Equal(t, acpid, actions[0].condition)
+	assert.Equal(t, 12, actions[0].sourceLine)
+	assert.Equal(t, "discard", actions[1].moduleType)
+	assert.Equal(t, acpid, actions[1].condition)
 }
