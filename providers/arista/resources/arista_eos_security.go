@@ -160,6 +160,11 @@ type mqlAristaEosSshSettingsInternal struct {
 	sshdOnce sync.Once
 	sshdConf string
 	sshdOk   bool
+
+	// sshdAlgs is the parsed algorithm settings of sshdConf, nil when the
+	// file could not be read.
+	sshdAlgsOnce sync.Once
+	sshdAlgs     *eos.SshdAlgorithms
 }
 
 // sshdConfig returns the sshd_config EOS generates from `management ssh`.
@@ -203,12 +208,20 @@ func (a *mqlAristaEosSshSettings) effectiveAlgorithms() (ciphers, kex, macs, hos
 	if s == nil {
 		s = &eos.SshSettings{}
 	}
-	var sshd *eos.SshdAlgorithms
-	if conf, ok := a.sshdConfig(); ok {
-		parsed := eos.ParseSshdAlgorithms(conf)
-		sshd = &parsed
-	}
-	return eos.EffectiveSshAlgorithms(s, sshd)
+	return eos.EffectiveSshAlgorithms(s, a.sshdAlgorithms())
+}
+
+// sshdAlgorithms returns the algorithm settings of the generated sshd_config,
+// parsed once for all four algorithm fields. nil when the file could not be
+// read.
+func (a *mqlAristaEosSshSettings) sshdAlgorithms() *eos.SshdAlgorithms {
+	a.sshdAlgsOnce.Do(func() {
+		if conf, ok := a.sshdConfig(); ok {
+			parsed := eos.ParseSshdAlgorithms(conf)
+			a.sshdAlgs = &parsed
+		}
+	})
+	return a.sshdAlgs
 }
 
 func (a *mqlAristaEosSshSettings) ciphers() ([]any, error) {
