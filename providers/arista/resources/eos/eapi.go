@@ -19,6 +19,9 @@ type showManagementApiHttpCommands struct {
 	HttpsServer      EapiServer `json:"httpsServer"`
 	LocalHttpServer  EapiServer `json:"localHttpServer"`
 	UnixSocketServer EapiServer `json:"unixSocketServer"`
+	// Vrfs are the routing instances eAPI answers in, as the device itself
+	// reports them. Nil when the response carries no `vrfs` key.
+	Vrfs []string `json:"vrfs"`
 }
 
 func (s *showManagementApiHttpCommands) GetCmd() string {

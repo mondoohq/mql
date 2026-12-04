@@ -47,11 +47,24 @@ logging synchronous
 	assert.True(t, c.Synchronous)
 
 	require.Len(t, c.Hosts, 4)
-	// Port and protocol fall back to what EOS uses when the line omits them.
-	assert.Equal(t, LoggingHost{Host: "192.168.100.201", Port: 514, Protocol: "udp"}, c.Hosts[0])
-	assert.Equal(t, LoggingHost{Host: "192.168.100.202", Port: 514, Protocol: "udp"}, c.Hosts[1])
-	assert.Equal(t, LoggingHost{Host: "192.168.100.203", Port: 601, Protocol: "tcp"}, c.Hosts[2])
+	// Port and protocol fall back to what EOS uses when the line omits them,
+	// and a line naming no routing instance uses the default one.
+	assert.Equal(t, LoggingHost{Host: "192.168.100.201", Port: 514, Protocol: "udp", VRF: "default"}, c.Hosts[0])
+	assert.Equal(t, LoggingHost{Host: "192.168.100.202", Port: 514, Protocol: "udp", VRF: "default"}, c.Hosts[1])
+	assert.Equal(t, LoggingHost{Host: "192.168.100.203", Port: 601, Protocol: "tcp", VRF: "default"}, c.Hosts[2])
 	assert.Equal(t, LoggingHost{Host: "10.9.9.9", Port: 514, Protocol: "udp", VRF: "MGMT"}, c.Hosts[3])
+}
+
+// Synthetic: EOS accepts `logging vrf default host X` and `logging host X` for
+// the same collector, so a `no` line written one way removes a host
+// configured the other way; no target showed this.
+func TestParseLoggingConfig_DefaultVrfSpelledOut(t *testing.T) {
+	c := ParseLoggingConfig(`logging vrf default host 10.0.0.1
+logging host 10.0.0.2
+no logging vrf default host 10.0.0.2
+`)
+	require.Len(t, c.Hosts, 1)
+	assert.Equal(t, LoggingHost{Host: "10.0.0.1", Port: 514, Protocol: "udp", VRF: "default"}, c.Hosts[0])
 }
 
 func TestParseLoggingConfig_NoConfig(t *testing.T) {

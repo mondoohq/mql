@@ -249,7 +249,7 @@ func TestParseSshSettings_Containment(t *testing.T) {
 	assert.Equal(t, 666, s.ClientAliveInterval)
 	assert.Equal(t, 42, s.ClientAliveCountMax)
 	assert.True(t, s.FipsRestrictions)
-	assert.Equal(t, []string{"MGMT", "default"}, s.Vrfs)
+	assert.Equal(t, []string{"default", "MGMT"}, s.Vrfs)
 }
 
 func TestParseSshSettings_ShutdownVrfIsNotReported(t *testing.T) {
@@ -290,10 +290,40 @@ func TestParseSshSettings_EmptyPasswordsDefaultsToAuto(t *testing.T) {
 	assert.Equal(t, "auto", ParseSshSettings("hostname switch\n").EmptyPasswords)
 }
 
+// Synthetic: the shape of the device in issue #12618 (`management ssh` with
+// no `vrf` sub-block), where `show management ssh` reports "SSHD status for
+// Default VRF: enabled"; the issue quotes no running-config.
 func TestParseSshSettings_NoVrfSubBlocks(t *testing.T) {
-	s := ParseSshSettings("management ssh\n   idle-timeout 30\n!\n")
-	assert.Empty(t, s.Vrfs)
+	s := ParseSshSettings("management ssh\n   idle-timeout 30\n   no shutdown\n!\n")
+	assert.Equal(t, []string{"default"}, s.Vrfs)
 	assert.Equal(t, 30, s.IdleTimeout)
+}
+
+// Synthetic: SSH is on unless shut down, so a config with no
+// `management ssh` block still answers in the default instance.
+func TestParseSshSettings_NoBlockAnswersInDefault(t *testing.T) {
+	assert.Equal(t, []string{"default"}, ParseSshSettings("hostname switch\n").Vrfs)
+}
+
+// Synthetic: a shut-down service answers in no instance at all.
+func TestParseSshSettings_ShutdownAnswersNowhere(t *testing.T) {
+	s := ParseSshSettings("management ssh\n   shutdown\n!\n")
+	assert.False(t, s.Enabled)
+	assert.Empty(t, s.Vrfs)
+}
+
+// Synthetic: a `vrf default` sub-block that states no shutdown state, such
+// as the `default shutdown` form or one holding only an ACL, leaves the
+// default instance to the service-level state.
+func TestParseSshSettings_DefaultSubBlockWithoutShutdownState(t *testing.T) {
+	s := ParseSshSettings(`management ssh
+   no shutdown
+   !
+   vrf default
+      ip access-group ACL-SSH in
+!
+`)
+	assert.Equal(t, []string{"default"}, s.Vrfs)
 }
 
 func TestParseEapiContainment(t *testing.T) {
@@ -302,6 +332,45 @@ func TestParseEapiContainment(t *testing.T) {
 	assert.Equal(t, 60, e.SessionTimeout)
 	// The default instance is explicitly shut down here, so eAPI is reachable
 	// only through MGMT.
+	assert.Equal(t, []string{"MGMT"}, e.Vrfs)
+}
+
+// Synthetic: the shape of the device in issue #12618 (`management api
+// http-commands` with no `vrf` sub-block), where the device reports "VRFs:
+// default"; the issue quotes no running-config.
+func TestParseEapiContainment_NoVrfSubBlocks(t *testing.T) {
+	e := ParseEapiContainment(`management api http-commands
+   protocol https
+   no shutdown
+!
+`)
+	assert.Equal(t, []string{"default"}, e.Vrfs)
+}
+
+// Synthetic: `show running-config all` renders a sub-block left at its
+// defaults as `default shutdown`. Under `vrf default` that states nothing, so
+// the block's own `no shutdown` still governs the default instance.
+func TestParseEapiContainment_DefaultSubBlockDefersToService(t *testing.T) {
+	e := ParseEapiContainment(`management api http-commands
+   no shutdown
+   !
+   vrf default
+      default shutdown
+!
+`)
+	assert.Equal(t, []string{"default"}, e.Vrfs)
+}
+
+// Synthetic: eAPI shut down at the top level and enabled only in MGMT answers
+// in MGMT alone.
+func TestParseEapiContainment_ShutdownWithVrfSubBlock(t *testing.T) {
+	e := ParseEapiContainment(`management api http-commands
+   shutdown
+   !
+   vrf MGMT
+      no shutdown
+!
+`)
 	assert.Equal(t, []string{"MGMT"}, e.Vrfs)
 }
 

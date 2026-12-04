@@ -314,7 +314,7 @@ private arista.eos.snmpHost @defaults("host vrf version securityLevel") {
   host string
   // Routing instance used to reach the destination
   //
-  // Empty means the default instance.
+  // `default` when the line names no instance.
   vrf string
   // Protocol version used toward this destination
   //
@@ -574,7 +574,9 @@ arista.eos.ntp {
 private arista.eos.ntp.server @defaults("address vrf prefer") {
   // Server hostname or IP address as configured
   address string
-  // Routing instance used to reach the server (empty = default VRF)
+  // Routing instance used to reach the server
+  //
+  // `default` when the line names no instance.
   vrf string
   // Whether this server is marked as the preferred synchronization source
   prefer bool
@@ -1425,7 +1427,9 @@ private arista.eos.aaa {
 private arista.eos.aaa.tacacsServer @defaults("host vrf keyEncryptionType") {
   // Server hostname or IP address as configured
   host string
-  // Routing instance used to reach the server (empty = default VRF)
+  // Routing instance used to reach the server
+  //
+  // `default` when the line names no instance.
   vrf string
   // TACACS+ port (49 when the configuration omits it)
   port int
@@ -1453,7 +1457,9 @@ private arista.eos.aaa.tacacsServer @defaults("host vrf keyEncryptionType") {
 private arista.eos.aaa.radiusServer @defaults("host vrf keyEncryptionType") {
   // Server hostname or IP address as configured
   host string
-  // Routing instance used to reach the server (empty = default VRF)
+  // Routing instance used to reach the server
+  //
+  // `default` when the line names no instance.
   vrf string
   // Authentication port (1812 when the configuration omits it)
   authPort int
@@ -1533,15 +1539,14 @@ private arista.eos.sshSettings {
   hostkeyAlgorithms []string
   // Whether `fips restrictions` is enabled on the SSH service
   fipsRestrictions bool
-  // Routing instances the block enables SSH in
+  // Routing instances SSH answers in
   //
-  // One entry per nested `vrf` sub-block that is not shut down. Which
-  // instances a management service answers in is how EOS expresses
-  // management-plane separation, so an entry for the instance carrying
-  // production traffic means SSH is reachable from the data plane.
-  //
-  // Empty when the block names no routing instance, in which case SSH is
-  // reachable in the default instance only.
+  // Includes `default` while the service is not shut down and no
+  // `vrf default` sub-block shuts it down, plus one entry per other nested
+  // `vrf` sub-block that is not shut down. Which instances a management
+  // service answers in is how EOS expresses management-plane separation, so
+  // an entry for the instance carrying production traffic means SSH is
+  // reachable from the data plane.
   vrfs []string
   // Seconds a connection has to finish authenticating before it is dropped
   //
@@ -1795,15 +1800,19 @@ private arista.eos.eapi @defaults("enabled httpsServerRunning httpServerRunning"
   unixSocketServerConfigured bool
   // Whether the Unix-domain-socket eAPI server is currently running
   unixSocketServerRunning bool
-  // Routing instances the configuration enables eAPI in
+  // Routing instances eAPI answers in
   //
-  // One entry per nested `vrf` sub-block of `management api http-commands`
+  // As the device reports them in `show management api http-commands`,
+  // `default` included when eAPI runs in the default instance. On a release
+  // that does not report them, read from `management api http-commands`:
+  // `default` when the block is not shut down and no `vrf default`
+  // sub-block shuts it down, plus one entry per other nested `vrf` sub-block
   // that is not shut down. The transport fields above report which
   // listeners are running but not where they can be reached from, and eAPI
   // answering in the instance that carries production traffic is reachable
   // from the data plane.
   //
-  // Empty when the configuration names no routing instance.
+  // Empty when eAPI runs in no routing instance.
   vrfs() []string
   // Minutes an authenticated eAPI session stays usable
   //
@@ -2059,7 +2068,9 @@ private arista.eos.sflow.destination @defaults("address port vrf") {
   address string
   // Collector port (6343 when the configuration omits it)
   port int
-  // Routing instance used to reach the collector (empty = default VRF)
+  // Routing instance used to reach the collector
+  //
+  // `default` when the line names no instance.
   vrf string
 }
 
@@ -2246,6 +2257,8 @@ private arista.eos.logging.host @defaults("host port protocol vrf") {
   port int
   // Transport protocol, `udp` or `tcp` (`udp` when the configuration omits it)
   protocol string
-  // Routing instance used to reach the collector (empty = default VRF)
+  // Routing instance used to reach the collector
+  //
+  // `default` when the line names no instance.
   vrf string
 }

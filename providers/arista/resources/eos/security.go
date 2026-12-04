@@ -189,10 +189,10 @@ type SshSettings struct {
 	// service, from which routing instances, and how hard it may be
 	// hammered. The crypto suite above says nothing about any of them.
 
-	// Vrfs are the routing instances the block explicitly enables SSH in,
-	// via a nested `vrf <name>` sub-block that is not shut down. Empty when
-	// the block names none, in which case SSH is reachable in the default
-	// instance only.
+	// Vrfs are the routing instances SSH answers in. The default instance
+	// is listed while the service itself is not shut down and no
+	// `vrf default` sub-block shuts it down; every other instance is listed
+	// for a nested `vrf <name>` sub-block that is not shut down.
 	Vrfs []string
 	// LoginTimeout is the `login timeout` value, the window a connection has
 	// to complete authentication before it is dropped. 0 when unset; EOS
@@ -314,8 +314,14 @@ func ParseSshSettings(runningConfig string) *SshSettings {
 	if body == "" {
 		// No explicit `management ssh` section in the diffed running-config; can
 		// still be on by default — leave Enabled=true and other fields empty.
+		s.Vrfs = serviceVrfs(s.Enabled, nil)
 		return s
 	}
+
+	// SSH runs in the default instance while the service is not shut down,
+	// unless a `vrf default` sub-block states its own shutdown state.
+	defaultOverride, defaultOverridden := false, false
+	others := []string{}
 
 	eachSubBlock(body, func(line, block string) {
 		if name, ok := strings.CutPrefix(line, "vrf "); ok {
@@ -323,19 +329,17 @@ func ParseSshSettings(runningConfig string) *SshSettings {
 			if name == "" {
 				return
 			}
+			shutdown, set := subBlockShutdown(block)
+			if name == DefaultVrf {
+				if set {
+					defaultOverride, defaultOverridden = !shutdown, true
+				}
+				return
+			}
 			// A sub-block exists to enable the service in that instance, so
 			// it counts unless it explicitly shuts it down.
-			enabled := true
-			for sub := range strings.SplitSeq(block, "\n") {
-				switch strings.TrimSpace(sub) {
-				case "shutdown":
-					enabled = false
-				case "no shutdown":
-					enabled = true
-				}
-			}
-			if enabled {
-				s.Vrfs = append(s.Vrfs, name)
+			if !shutdown {
+				others = append(others, name)
 			}
 			return
 		}
@@ -402,6 +406,12 @@ func ParseSshSettings(runningConfig string) *SshSettings {
 			s.FipsRestrictions = true
 		}
 	})
+
+	defaultEnabled := s.Enabled
+	if defaultOverridden {
+		defaultEnabled = defaultOverride
+	}
+	s.Vrfs = serviceVrfs(defaultEnabled, others)
 	return s
 }
 

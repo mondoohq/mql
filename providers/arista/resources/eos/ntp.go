@@ -50,8 +50,8 @@ func (eos *Eos) NtpStatus() (*showNtpStatus, error) {
 type NtpServer struct {
 	// Address is the server hostname or IP as configured.
 	Address string
-	// VRF is the routing instance used to reach the server. Empty means the
-	// default VRF.
+	// VRF is the routing instance used to reach the server, DefaultVrf when
+	// the line names none.
 	VRF string
 	// Prefer marks the server as the preferred sync source.
 	Prefer bool
@@ -104,7 +104,7 @@ func ParseNtpServers(runningConfig string) []NtpServer {
 			continue
 		}
 
-		s := NtpServer{}
+		s := NtpServer{VRF: DefaultVrf}
 		// `ntp server vrf <name> <host> ...` puts the VRF ahead of the host.
 		if fields[0] == "vrf" && len(fields) >= 3 {
 			s.VRF = fields[1]
