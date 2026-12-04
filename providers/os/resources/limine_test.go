@@ -353,6 +353,32 @@ func TestReadLimineConfig(t *testing.T) {
 		assert.True(t, errors.Is(err, llx.ErrMalformedData))
 	})
 
+	// Synthetic: a file larger than the read bound; no target showed this.
+	t.Run("oversized file", func(t *testing.T) {
+		mem := afero.NewMemMapFs()
+		big := "timeout: 1\n" + strings.Repeat("#", limineMaxConfigSize)
+		require.NoError(t, afero.WriteFile(mem, "/boot/limine.conf", []byte(big), 0o600))
+
+		cfg, err := readLimineConfig(mem, "/boot/limine.conf")
+		require.Error(t, err)
+		assert.Nil(t, cfg)
+		assert.True(t, errors.Is(err, llx.ErrMalformedData))
+	})
+
+	// Synthetic: a macro bomb, a long macro referenced thousands of times on
+	// one line, that would expand to about 60 MB; no target showed this.
+	t.Run("macro bomb", func(t *testing.T) {
+		bomb := "${A}=" + strings.Repeat("x", 2047) + "\n/Alpine\n    cmdline: " +
+			strings.Repeat("${A}", 30000) + "\n"
+		mem := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(mem, "/boot/limine.conf", []byte(bomb), 0o600))
+
+		cfg, err := readLimineConfig(mem, "/boot/limine.conf")
+		require.Error(t, err)
+		assert.Nil(t, cfg)
+		assert.True(t, errors.Is(err, llx.ErrMalformedData))
+	})
+
 	// Measured: the Alpine 3.24 file read through the filesystem.
 	t.Run("alpine", func(t *testing.T) {
 		mem := afero.NewMemMapFs()
@@ -362,4 +388,47 @@ func TestReadLimineConfig(t *testing.T) {
 		require.Len(t, cfg.Entries, 1)
 		assert.Equal(t, "boot():/vmlinuz-virt", cfg.Entries[0].Kernel)
 	})
+}
+
+// Synthetic: many lines, each under the line bound, whose expansions together
+// pass the bound on the whole file; no target showed this.
+func TestParseLimineConfig_ExpansionBounds(t *testing.T) {
+	value := strings.Repeat("x", 2047)
+	// 32 references of a 2047-byte macro expand to 65,504 bytes, just within
+	// the bound on one line; 80 such lines are 5.2 MB, past the bound on the
+	// whole file.
+	line := "cmdline: " + strings.Repeat("${A}", 32)
+	var b strings.Builder
+	b.WriteString("${A}=" + value + "\n/Alpine\n")
+	for i := 0; i < 80; i++ {
+		b.WriteString(line + "\n")
+	}
+	_, err := parseLimineConfig(b.String())
+	require.ErrorIs(t, err, errLimineTooLarge)
+
+	// One such line is within both bounds, and its value is truncated where
+	// Limine truncates it.
+	cfg, err := parseLimineConfig("${A}=" + value + "\n/Alpine\n" + line + "\n")
+	require.NoError(t, err)
+	assert.Len(t, cfg.Entries[0].Cmdline, 4095)
+
+	// 33 references pass the bound on one line.
+	_, err = parseLimineConfig("${A}=" + value + "\n/Alpine\ncmdline: " + strings.Repeat("${A}", 33) + "\n")
+	require.ErrorIs(t, err, errLimineTooLarge)
+}
+
+// Synthetic: a macro value longer than Limine accepts; no target showed this.
+func TestParseLimineConfig_MacroValueTooLong(t *testing.T) {
+	_, err := parseLimineConfig("${A}=" + strings.Repeat("x", 2048) + "\n")
+	require.Error(t, err)
+	_, err = parseLimineConfig("${A}=" + strings.Repeat("x", 2047) + "\n")
+	require.NoError(t, err)
+}
+
+// Synthetic: a macro whose value references another macro. Limine substitutes
+// once and does not expand the substituted text; no target showed this.
+func TestParseLimineConfig_SinglePassExpansion(t *testing.T) {
+	cfg, err := parseLimineConfig("${B}=inner\n${A}=x ${B} y\n/Alpine\n    cmdline: ${A}\n")
+	require.NoError(t, err)
+	assert.Equal(t, "x ${B} y", cfg.Entries[0].Cmdline)
 }

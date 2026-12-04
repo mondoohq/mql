@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path"
 	"regexp"
@@ -32,6 +33,32 @@ import (
 
 // limineMaxNesting is the deepest menu nesting Limine accepts.
 const limineMaxNesting = 64
+
+// Bounds on what the parser reads and produces. A limine.conf is a few hundred
+// bytes; the bounds keep a crafted file from exhausting the scan's memory.
+// Expansion substitutes each reference once and never re-expands what it
+// substituted, as Limine does (expand_macros in common/lib/config.c), but one
+// line can still reference a long macro thousands of times.
+const (
+	// limineMaxConfigSize is the most bytes read from the file. Limine itself
+	// reads the whole file into a buffer of its size, with no fixed limit.
+	limineMaxConfigSize = 1 << 20
+	// limineMaxMacroName and limineMaxMacroValue are the longest macro name
+	// and value Limine accepts (struct macro in common/lib/config.c); it
+	// refuses to boot with a longer one.
+	limineMaxMacroName  = 1023
+	limineMaxMacroValue = 2047
+	// limineMaxOptionValue is where Limine truncates an option's value
+	// (CONFIG.md, Options).
+	limineMaxOptionValue = 4095
+	// limineMaxExpandedLine and limineMaxExpandedSize bound the result of
+	// macro expansion for one line and for the whole file.
+	limineMaxExpandedLine = 64 << 10
+	limineMaxExpandedSize = 4 << 20
+)
+
+// errLimineTooLarge marks a configuration that exceeds one of the bounds.
+var errLimineTooLarge = errors.New("limine configuration exceeds the parser's size limit")
 
 // limineVolumes are the mount points of the FAT partitions Limine reads its
 // configuration from, in the order they are searched. Limine reads FAT and ISO
@@ -108,7 +135,10 @@ type limineEntry struct {
 func parseLimineConfig(content string) (*limineConfig, error) {
 	lines := normalizeLimineLines(content)
 
-	macros := limineMacroDefinitions(lines)
+	macros, err := limineMacroDefinitions(lines)
+	if err != nil {
+		return nil, err
+	}
 	expanded, err := expandLimineMacros(lines, macros)
 	if err != nil {
 		return nil, err
@@ -216,23 +246,36 @@ func limineMacroDefinition(line string) (string, string, bool) {
 }
 
 // limineMacroDefinitions collects the macro definitions. A macro defined more
-// than once takes its last value, as Limine looks up the most recent one.
-func limineMacroDefinitions(lines []string) map[string]string {
+// than once takes its last value, as Limine looks up the most recent one. A
+// name or value longer than Limine accepts is an error, as Limine refuses to
+// boot with it.
+func limineMacroDefinitions(lines []string) (map[string]string, error) {
 	macros := map[string]string{}
 	for _, line := range lines {
-		if name, value, ok := limineMacroDefinition(line); ok {
-			macros[name] = value
+		name, value, ok := limineMacroDefinition(line)
+		if !ok {
+			continue
 		}
+		if len(name) > limineMaxMacroName {
+			return nil, fmt.Errorf("limine macro name is longer than %d bytes", limineMaxMacroName)
+		}
+		if len(value) > limineMaxMacroValue {
+			return nil, fmt.Errorf("limine macro %q value is longer than %d bytes", name, limineMaxMacroValue)
+		}
+		macros[name] = value
 	}
-	return macros
+	return macros, nil
 }
 
 // expandLimineMacros replaces each macro reference with its value. Definition
 // lines are dropped. A macro that is not defined expands to nothing, as in
 // Limine, except for the built-in macros, whose value depends on the machine
-// Limine runs on.
+// Limine runs on. Each reference is substituted once: the substituted text is
+// not searched for further references. A line or a file whose expansion
+// exceeds the bounds is an error.
 func expandLimineMacros(lines []string, macros map[string]string) ([]string, error) {
 	res := make([]string, 0, len(lines))
+	total := 0
 	for _, line := range lines {
 		if _, _, ok := limineMacroDefinition(line); ok {
 			res = append(res, "")
@@ -262,7 +305,17 @@ func expandLimineMacros(lines []string, macros map[string]string) ([]string, err
 			} else if limineBuiltinMacros[name] {
 				b.WriteString(rest[start : start+end+1])
 			}
+			if b.Len() > limineMaxExpandedLine {
+				return nil, fmt.Errorf("%w: a line expands to more than %d bytes", errLimineTooLarge, limineMaxExpandedLine)
+			}
 			rest = rest[start+end+1:]
+		}
+		if b.Len() > limineMaxExpandedLine {
+			return nil, fmt.Errorf("%w: a line expands to more than %d bytes", errLimineTooLarge, limineMaxExpandedLine)
+		}
+		total += b.Len()
+		if total > limineMaxExpandedSize {
+			return nil, fmt.Errorf("%w: the file expands to more than %d bytes", errLimineTooLarge, limineMaxExpandedSize)
 		}
 		res = append(res, b.String())
 	}
@@ -281,10 +334,14 @@ func limineOptions(lines []string) (map[string]string, map[string][]string) {
 			continue
 		}
 		key := strings.ToLower(m[1])
-		if _, ok := first[key]; !ok {
-			first[key] = m[2]
+		value := m[2]
+		if len(value) > limineMaxOptionValue {
+			value = value[:limineMaxOptionValue]
 		}
-		all[key] = append(all[key], m[2])
+		if _, ok := first[key]; !ok {
+			first[key] = value
+		}
+		all[key] = append(all[key], value)
 	}
 	return first, all
 }
@@ -381,15 +438,18 @@ func findLimineConfig(fs afero.Fs) (string, error) {
 
 // readLimineConfig reads and parses the configuration at p. A file that does
 // not exist yields no configuration and no error, a file the scan may not read
-// is a refusal, and one Limine would refuse to load is malformed.
+// is a refusal, and one Limine would refuse to load, or one past the parser's
+// bounds, is malformed.
 func readLimineConfig(fs afero.Fs, p string) (*limineConfig, error) {
-	data, err := afero.ReadFile(fs, p)
+	data, err := readLimineFile(fs, p)
 	if err != nil {
 		switch {
 		case errors.Is(err, os.ErrPermission):
 			return nil, llx.Forbidden(fmt.Errorf("cannot read the limine configuration %s: %w", p, err))
 		case errors.Is(err, os.ErrNotExist):
 			return nil, nil
+		case errors.Is(err, errLimineTooLarge):
+			return nil, llx.MalformedData(fmt.Errorf("cannot read the limine configuration %s: %w", p, err))
 		default:
 			return nil, err
 		}
@@ -400,6 +460,26 @@ func readLimineConfig(fs afero.Fs, p string) (*limineConfig, error) {
 		return nil, llx.MalformedData(fmt.Errorf("cannot parse the limine configuration %s: %w", p, err))
 	}
 	return cfg, nil
+}
+
+// readLimineFile reads at most limineMaxConfigSize bytes of the file at p.
+func readLimineFile(fs afero.Fs, p string) ([]byte, error) {
+	f, err := fs.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if info, err := f.Stat(); err == nil && info.Size() > limineMaxConfigSize {
+		return nil, fmt.Errorf("%w: the file is larger than %d bytes", errLimineTooLarge, limineMaxConfigSize)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, limineMaxConfigSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > limineMaxConfigSize {
+		return nil, fmt.Errorf("%w: the file is larger than %d bytes", errLimineTooLarge, limineMaxConfigSize)
+	}
+	return data, nil
 }
 
 type mqlLimineInternal struct {
