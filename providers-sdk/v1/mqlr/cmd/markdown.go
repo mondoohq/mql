@@ -212,9 +212,9 @@ func (l *lrSchemaRenderer) renderResourcePage(resource *lrcore.Resource, schema 
 	displayName := l.names.displayName(resource.ID)
 
 	builder.WriteString("---\n")
-	builder.WriteString("title: " + displayName + "\n")
+	builder.WriteString("title: " + trimColon(displayName) + "\n")
 	builder.WriteString("id: " + resource.ID + "\n")
-	builder.WriteString("sidebar_label: " + displayName + "\n")
+	builder.WriteString("sidebar_label: " + trimColon(displayName) + "\n")
 	builder.WriteString("displayed_sidebar: MQL\n")
 
 	headerDesc := sanitizeMarkdownText(schema.Resources[resource.ID].Title)
@@ -599,6 +599,7 @@ func (l *lrSchemaRenderer) renderAccess(builder *strings.Builder, r *lrcore.Reso
 			returnedBy = append(returnedBy, path)
 		}
 	}
+	sort.Strings(returnedBy)
 	if len(returnedBy) > 0 {
 		builder.WriteString("**Returned by**: " + codeList(returnedBy) + "\n\n")
 	}

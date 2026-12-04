@@ -88,6 +88,8 @@ private cloud.keyVaultService.vault {
 cloud.batch {
   // Vault the service encrypts with
   keyVault() cloud.keyVaultService.vault
+  // Vault the service backs up to
+  backupVault() cloud.keyVaultService.vault
   // Creation metadata
   meta() cloud.systemData
 }
@@ -197,7 +199,8 @@ func TestRenderResourcePageAccess(t *testing.T) {
 	page = r.renderResourcePage(byID["cloud.keyVaultService.vault"], schema)
 	assert.Contains(t, page, "# cloud.keyVaultService.vault\n")
 	assert.NotContains(t, page, "**Query as**")
-	assert.Contains(t, page, "**Returned by**: `cloud.batch.keyVault`, `cloud.keyVault.vaults`\n")
+	// backupVault is declared after keyVault, so this order comes from sorting
+	assert.Contains(t, page, "**Returned by**: `cloud.batch.backupVault`, `cloud.batch.keyVault`, `cloud.keyVault.vaults`\n")
 
 	page = r.renderResourcePage(byID["cloud.systemData"], schema)
 	assert.Contains(t, page, "# cloud.systemData\n")
