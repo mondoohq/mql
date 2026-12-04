@@ -13284,9 +13284,10 @@ private aws.cloudwatch.loggroup.metricsfilter @defaults("filterName") {
   monitoredEventSources() []string
   // Whether a triggered alarm notifies an active subscriber
   //
-  // True when one of the filter's metrics has an alarm whose actions include an
-  // SNS topic with at least one confirmed (non-pending, non-deleted)
-  // subscription.
+  // True when one of the filter's metrics has an alarm with actions enabled
+  // whose actions include an SNS topic with at least one confirmed
+  // (non-pending, non-deleted) subscription. An alarm whose actions are
+  // disabled sends no notifications and does not count.
   hasActiveAlarm() bool
 }
 

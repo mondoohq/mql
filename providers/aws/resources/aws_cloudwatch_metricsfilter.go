@@ -5,7 +5,6 @@ package resources
 
 import (
 	"regexp"
-	"strings"
 )
 
 // Compiled once for the two fields the metric-filter accessors select on,
@@ -70,9 +69,35 @@ func isActiveSubscriptionArn(arn string) bool {
 	return arn != "" && arn != "PendingConfirmation" && arn != "Deleted"
 }
 
-// hasActiveAlarm reports whether any of the filter's metrics has an alarm that
-// notifies a confirmed SNS subscriber. It walks metrics -> alarms -> SNS topic
-// actions -> subscriptions, the same chain CIS monitoring controls assert.
+// alarmNotifiesActiveSubscriber reports whether an alarm notifies at least one
+// confirmed SNS subscriber. An alarm whose actions are disabled notifies nobody,
+// so its actions are not inspected. Actions that are not SNS topics (Auto
+// Scaling policies, EC2 actions, Systems Manager OpsItems) are skipped, in every
+// partition. subscriptionArns returns the subscription ARNs of one topic.
+func alarmNotifiesActiveSubscriber(actionsEnabled bool, actionArns []string, subscriptionArns func(topicArn string) ([]string, error)) (bool, error) {
+	if !actionsEnabled {
+		return false, nil
+	}
+	for _, actionArn := range actionArns {
+		if arnService(actionArn) != "sns" {
+			continue
+		}
+		subs, err := subscriptionArns(actionArn)
+		if err != nil {
+			return false, err
+		}
+		for _, subArn := range subs {
+			if isActiveSubscriptionArn(subArn) {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+// hasActiveAlarm reports whether any of the filter's metrics has an alarm with
+// actions enabled that notifies a confirmed SNS subscriber. It walks metrics ->
+// alarms -> SNS topic actions -> subscriptions.
 func (a *mqlAwsCloudwatchLoggroupMetricsfilter) hasActiveAlarm() (bool, error) {
 	metrics := a.GetMetrics()
 	if metrics.Error != nil {
@@ -86,33 +111,45 @@ func (a *mqlAwsCloudwatchLoggroupMetricsfilter) hasActiveAlarm() (bool, error) {
 		}
 		for _, al := range alarms.Data {
 			alarm := al.(*mqlAwsCloudwatchMetricsalarm)
+			enabled := alarm.GetActionsEnabled()
+			if enabled.Error != nil {
+				return false, enabled.Error
+			}
 			actions := alarm.GetActions()
 			if actions.Error != nil {
 				return false, actions.Error
 			}
+			actionArns := make([]string, 0, len(actions.Data))
+			topics := make(map[string]*mqlAwsSnsTopic, len(actions.Data))
 			for _, ac := range actions.Data {
 				topic := ac.(*mqlAwsSnsTopic)
 				arn := topic.GetArn()
 				if arn.Error != nil {
 					return false, arn.Error
 				}
-				if !strings.HasPrefix(arn.Data, "arn:aws:sns:") {
-					continue
-				}
-				subs := topic.GetSubscriptions()
+				actionArns = append(actionArns, arn.Data)
+				topics[arn.Data] = topic
+			}
+			active, err := alarmNotifiesActiveSubscriber(enabled.Data, actionArns, func(topicArn string) ([]string, error) {
+				subs := topics[topicArn].GetSubscriptions()
 				if subs.Error != nil {
-					return false, subs.Error
+					return nil, subs.Error
 				}
+				res := make([]string, 0, len(subs.Data))
 				for _, s := range subs.Data {
-					sub := s.(*mqlAwsSnsSubscription)
-					subArn := sub.GetArn()
+					subArn := s.(*mqlAwsSnsSubscription).GetArn()
 					if subArn.Error != nil {
-						return false, subArn.Error
+						return nil, subArn.Error
 					}
-					if isActiveSubscriptionArn(subArn.Data) {
-						return true, nil
-					}
+					res = append(res, subArn.Data)
 				}
+				return res, nil
+			})
+			if err != nil {
+				return false, err
+			}
+			if active {
+				return true, nil
 			}
 		}
 	}
