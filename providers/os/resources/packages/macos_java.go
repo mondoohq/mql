@@ -13,8 +13,8 @@ import (
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 	"go.mondoo.com/mql/providers/os/resources/purl"
-	plist "howett.net/plist"
 )
 
 // macOSJavaVMDir is where the JDK and JRE installers of every vendor (Azul
