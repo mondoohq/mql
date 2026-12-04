@@ -36,21 +36,30 @@ type mqlDockerContainerInternal struct {
 }
 
 type mqlDockerInternal struct {
-	lock             sync.Mutex
-	infoFetched      atomic.Bool
-	daemonSeccompVal dockerDaemonSeccomp
-	daemonInfoErr    error
+	lock          sync.Mutex
+	infoFetched   atomic.Bool
+	daemonSecVal  dockerDaemonSecurity
+	daemonInfoErr error
 }
 
-// daemonSeccomp reads the daemon's seccomp setting once per scan.
-func (p *mqlDocker) daemonSeccomp() (dockerDaemonSeccomp, error) {
+// dockerDaemonSecurity holds the daemon's security defaults, which apply to
+// every container that does not set its own.
+type dockerDaemonSecurity struct {
+	seccomp dockerDaemonSeccomp
+	// noNewPrivileges is the daemon's no-new-privileges setting, from
+	// daemon.json or the --no-new-privileges flag.
+	noNewPrivileges bool
+}
+
+// daemonSecurity reads the daemon's security defaults once per scan.
+func (p *mqlDocker) daemonSecurity() (dockerDaemonSecurity, error) {
 	if p.infoFetched.Load() {
-		return p.daemonSeccompVal, p.daemonInfoErr
+		return p.daemonSecVal, p.daemonInfoErr
 	}
 	p.lock.Lock()
 	defer p.lock.Unlock()
 	if p.infoFetched.Load() {
-		return p.daemonSeccompVal, p.daemonInfoErr
+		return p.daemonSecVal, p.daemonInfoErr
 	}
 
 	cl, err := dockerClient(p.MqlRuntime)
@@ -62,11 +71,24 @@ func (p *mqlDocker) daemonSeccomp() (dockerDaemonSeccomp, error) {
 		if err != nil {
 			p.daemonInfoErr = classifyDockerError(err)
 		} else {
-			p.daemonSeccompVal = parseDockerDaemonSeccomp(info.Info.SecurityOptions)
+			p.daemonSecVal = dockerDaemonSecurity{
+				seccomp:         parseDockerDaemonSeccomp(info.Info.SecurityOptions),
+				noNewPrivileges: parseDockerDaemonNoNewPrivileges(info.Info.SecurityOptions),
+			}
 		}
 	}
 	p.infoFetched.Store(true)
-	return p.daemonSeccompVal, p.daemonInfoErr
+	return p.daemonSecVal, p.daemonInfoErr
+}
+
+// dockerDaemonSecurityOf reads the security defaults of the daemon that runs
+// the containers.
+func dockerDaemonSecurityOf(runtime *plugin.Runtime) (dockerDaemonSecurity, error) {
+	d, err := NewResource(runtime, "docker", map[string]*llx.RawData{})
+	if err != nil {
+		return dockerDaemonSecurity{}, err
+	}
+	return d.(*mqlDocker).daemonSecurity()
 }
 
 // classifyDockerError turns a refusal from the Docker daemon into a typed
@@ -232,15 +254,11 @@ func (p *mqlDockerContainer) seccompProfile() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	d, err := NewResource(p.MqlRuntime, "docker", map[string]*llx.RawData{})
+	daemon, err := dockerDaemonSecurityOf(p.MqlRuntime)
 	if err != nil {
 		return "", err
 	}
-	daemon, err := d.(*mqlDocker).daemonSeccomp()
-	if err != nil {
-		return "", err
-	}
-	return dockerSeccompProfile(inspect.HostConfig, daemon), nil
+	return dockerSeccompProfile(inspect.HostConfig, daemon.seccomp), nil
 }
 
 func (p *mqlDockerContainer) apparmorProfile() (string, error) {
@@ -256,7 +274,21 @@ func (p *mqlDockerContainer) noNewPrivileges() (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return securityOptNoNewPrivileges(inspect.HostConfig.SecurityOpt), nil
+	return dockerNoNewPrivileges(inspect.HostConfig.SecurityOpt, func() (bool, error) {
+		daemon, err := dockerDaemonSecurityOf(p.MqlRuntime)
+		return daemon.noNewPrivileges, err
+	})
+}
+
+// dockerNoNewPrivileges reports whether a container runs with
+// no-new-privileges. The container's own security option wins; without one,
+// the daemon's default applies. daemonDefault is only called then, so a
+// container that sets the option needs no call to the daemon.
+func dockerNoNewPrivileges(opts []string, daemonDefault func() (bool, error)) (bool, error) {
+	if enabled, set := securityOptNoNewPrivilegesSet(opts); set {
+		return enabled, nil
+	}
+	return daemonDefault()
 }
 
 func (p *mqlDockerContainer) readOnlyRootfs() (bool, error) {
@@ -628,15 +660,37 @@ func seccompAllowsAll(profileJSON string) bool {
 	return true
 }
 
+// parseDockerDaemonNoNewPrivileges reports whether the daemon applies
+// no-new-privileges to containers by default. The Engine API's /info lists
+// `name=no-new-privileges` in SecurityOptions when it does.
+func parseDockerDaemonNoNewPrivileges(securityOptions []string) bool {
+	for _, opt := range securityOptions {
+		for kv := range strings.SplitSeq(opt, ",") {
+			if k, v, _ := strings.Cut(kv, "="); k == "name" && v == "no-new-privileges" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // securityOptNoNewPrivileges reports whether the no-new-privileges security option
 // is on. The daemon accepts it bare, or with a boolean value after `:` or `=`.
 func securityOptNoNewPrivileges(opts []string) bool {
-	enabled := false
+	enabled, _ := securityOptNoNewPrivilegesSet(opts)
+	return enabled
+}
+
+// securityOptNoNewPrivilegesSet reads the no-new-privileges security option
+// and whether the options set it at all. A container that does not set it
+// runs with the daemon's setting. The last occurrence wins, as in the daemon.
+func securityOptNoNewPrivilegesSet(opts []string) (enabled bool, set bool) {
 	for _, opt := range opts {
 		key, value, ok := splitSecurityOpt(opt)
 		if key != "no-new-privileges" {
 			continue
 		}
+		set = true
 		if !ok {
 			enabled = true
 			continue
@@ -644,7 +698,7 @@ func securityOptNoNewPrivileges(opts []string) bool {
 		b, err := strconv.ParseBool(value)
 		enabled = err == nil && b
 	}
-	return enabled
+	return enabled, set
 }
 
 // splitSecurityOpt splits a security option into its key and value. The
