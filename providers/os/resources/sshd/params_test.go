@@ -5,6 +5,7 @@ package sshd
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -208,4 +209,95 @@ func TestSSHParseIncludeInsideMatchBlock(t *testing.T) {
 	assert.Equal(t, "yes", adminBlock.Params["PermitRootLogin"])
 	assert.Equal(t, "no", adminBlock.Params["PasswordAuthentication"])
 	assert.Contains(t, adminBlock.Context.Path, "match_include_nested.conf")
+}
+
+// TestSSHKeywordsCoverSshdT checks that every keyword `sshd -T` prints is
+// canonicalized, so that keywords written in any case land under one key.
+func TestSSHKeywordsCoverSshdT(t *testing.T) {
+	// Measured: `sshd -T` on ubuntu:26.10 (OpenSSH_10.5p1), 2026-12-04. It
+	// prints keywords in their canonical case.
+	openssh105 := strings.Fields(`
+	AcceptEnv AddressFamily AllowAgentForwarding
+	AllowStreamLocalForwarding AllowTcpForwarding AuthenticationMethods
+	AuthorizedKeysCommand AuthorizedKeysCommandUser AuthorizedKeysFile
+	AuthorizedPrincipalsCommand AuthorizedPrincipalsCommandUser
+	AuthorizedPrincipalsFile Banner CASignatureAlgorithms ChannelTimeout
+	ChrootDirectory Ciphers ClientAliveCountMax ClientAliveInterval
+	Compression DebianBanner DisableForwarding ExposeAuthInfo
+	FingerprintHash ForceCommand GatewayPorts HostbasedAcceptedAlgorithms
+	HostbasedAuthentication HostbasedUsesNameFromPacketOnly HostKey
+	HostKeyAgent HostKeyAlgorithms IgnoreRhosts IgnoreUserKnownHosts
+	IPQoS KbdInteractiveAuthentication KexAlgorithms ListenAddress
+	LoginGraceTime LogLevel Macs MaxAuthTries MaxSessions MaxStartups
+	ModuliFile PAMServiceName PasswordAuthentication PermitEmptyPasswords
+	PermitListen PermitOpen PermitRootLogin PermitTTY PermitTunnel
+	PermitUserEnvironment PermitUserRC PerSourceMaxStartups
+	PerSourceNetBlockSize PerSourcePenalties PerSourcePenaltyExemptList
+	PidFile Port PrintLastLog PrintMotd PubkeyAcceptedAlgorithms
+	PubkeyAuthentication PubkeyAuthOptions RefuseConnection RekeyLimit
+	RequiredRSASize SecurityKeyProvider SshdAuthPath SshdSessionPath
+	StreamLocalBindMask StreamLocalBindUnlink StrictModes Subsystem
+	SyslogFacility TCPKeepAlive TrustedUserCAKeys UnusedConnectionTimeout
+	UseDNS UsePAM VersionAddendum X11DisplayOffset X11Forwarding
+	X11UseLocalhost XAuthLocation
+`)
+	for _, kw := range openssh105 {
+		want := kw
+		if kw == "Macs" {
+			// sshd_config(5) spells it MACs, which is the established key.
+			want = "MACs"
+		}
+		assert.Equal(t, want, SSH_Keywords[strings.ToLower(kw)], kw)
+	}
+
+	// Measured: keywords `sshd -T` printed on debian:bookworm (OpenSSH_9.2p1),
+	// debian:trixie (10.0p2), ubuntu:22.04 (8.9p1), ubuntu:24.04 (9.6p1) or
+	// ubuntu:26.04 but not on ubuntu:26.10, 2026-12-04. These versions print
+	// keywords in lowercase; the canonical case is from sshd_config(5).
+	older := map[string]string{
+		"gssapiauthentication":          "GSSAPIAuthentication",
+		"gssapicleanupcredentials":      "GSSAPICleanupCredentials",
+		"gssapikexalgorithms":           "GSSAPIKexAlgorithms",
+		"gssapikeyexchange":             "GSSAPIKeyExchange",
+		"gssapistorecredentialsonrekey": "GSSAPIStoreCredentialsOnRekey",
+		"gssapistrictacceptorcheck":     "GSSAPIStrictAcceptorCheck",
+		"kerberosauthentication":        "KerberosAuthentication",
+		"kerberosorlocalpasswd":         "KerberosOrLocalPasswd",
+		"kerberosticketcleanup":         "KerberosTicketCleanup",
+		"revokedkeys":                   "RevokedKeys",
+	}
+	for kw, want := range older {
+		assert.Equal(t, want, SSH_Keywords[kw], kw)
+	}
+}
+
+// sshd uses the first value it reads for a keyword, whatever its case.
+func TestSSHParseKeywordCaseFirstMatchWins(t *testing.T) {
+	files := map[string]string{
+		"/etc/ssh/sshd_config":             "Include /etc/ssh/sshd_config.d/*.conf\nPubkeyAcceptedAlgorithms rsa-sha2-512\n",
+		"/etc/ssh/sshd_config.d/05-x.conf": "pubkeyacceptedalgorithms ssh-ed25519\n",
+	}
+	fileContent := func(path string) (string, error) { return files[path], nil }
+	globExpand := func(pattern string) ([]string, error) {
+		if pattern == "/etc/ssh/sshd_config.d/*.conf" {
+			return []string{"/etc/ssh/sshd_config.d/05-x.conf"}, nil
+		}
+		return []string{pattern}, nil
+	}
+
+	// Measured: `sshd -T -f` on this layout printed
+	// "pubkeyacceptedalgorithms ssh-ed25519" on ubuntu:22.04 (OpenSSH_8.9p1)
+	// and ubuntu:26.10 (OpenSSH_10.5p1), 2026-12-04.
+	blocks, err := ParseBlocksWithGlob("/etc/ssh/sshd_config", fileContent, globExpand)
+	require.NoError(t, err)
+	params := blocks.Flatten()
+	assert.Equal(t, "ssh-ed25519", params["PubkeyAcceptedAlgorithms"])
+	assert.NotContains(t, params, "pubkeyacceptedalgorithms")
+
+	// Synthetic: a keyword missing from SSH_Keywords, in two cases, merges
+	// into the first one seen and keeps its value; no target showed this.
+	blocks, err = ParseBlocks("/etc/ssh/sshd_config", "FutureKeyword first\nfuturekeyword second\nFUTUREKEYWORD third\n")
+	require.NoError(t, err)
+	params = blocks.Flatten()
+	assert.Equal(t, map[string]any{"FutureKeyword": "first"}, params)
 }
