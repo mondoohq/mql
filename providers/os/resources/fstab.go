@@ -77,8 +77,8 @@ func (f *mqlFstab) entries() ([]any, error) {
 			"mountpoint": llx.StringData(entry.Mountpoint),
 			"fstype":     llx.StringData(entry.Fstype),
 			"options":    llx.StringData(strings.Join(entry.Options, ",")),
-			"dump":       llx.IntDataPtr(entry.Dump),
-			"fsck":       llx.IntDataPtr(entry.Fsck),
+			"dump":       llx.IntData(entry.Dump),
+			"fsck":       llx.IntData(entry.Fsck),
 		})
 		if err != nil {
 			return nil, err
