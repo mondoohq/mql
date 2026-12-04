@@ -967,3 +967,57 @@ func readSudoersFixture(t *testing.T, path string) string {
 	require.Contains(t, string(raw), "\t", "fixture lost its tabs")
 	return string(raw)
 }
+
+// A ':' separates host specs of a user specification and aliases of an alias
+// line. Each becomes its own entry.
+func TestParseColonSeparatedEntries(t *testing.T) {
+	// Measured: Debian 13 (sudo 1.9.16p2), 2026-12-04. visudo -c -f accepts
+	// this file, and cvtsudoers -f json reports the aliases and user specs
+	// expected below.
+	content := `User_Alias ADMINS = alice, bob : OPS = carol
+Cmnd_Alias C1 = /bin/a, /bin/b:C2 = /bin/c
+ADMINS ALL = (root) NOPASSWD: /usr/bin/psql : web1 = (root) /bin/ls
+dave ALL = (root:adm) /bin/x : h2 = SETENV : /bin/y : h3=sha256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU= /bin/z
+`
+	assert.Equal(t, []sudoers.Alias{
+		{File: "f", LineNumber: 1, Index: 0, Type: "user", Name: "ADMINS", Members: []string{"alice", "bob"}},
+		{File: "f", LineNumber: 1, Index: 1, Type: "user", Name: "OPS", Members: []string{"carol"}},
+		{File: "f", LineNumber: 2, Index: 0, Type: "cmnd", Name: "C1", Members: []string{"/bin/a", "/bin/b"}},
+		{File: "f", LineNumber: 2, Index: 1, Type: "cmnd", Name: "C2", Members: []string{"/bin/c"}},
+	}, sudoers.ParseAliases("f", content))
+
+	type spec struct {
+		line, index int
+		users       []string
+		hosts       []string
+		runasUsers  []string
+		runasGroups []string
+		tags        []string
+		commands    []string
+	}
+	var got []spec
+	for _, u := range sudoers.ParseUserSpecs("f", content) {
+		got = append(got, spec{u.LineNumber, u.Index, u.Users, u.Hosts, u.RunasUsers, u.RunasGroups, u.Tags, u.Commands})
+	}
+	assert.Equal(t, []spec{
+		{3, 0, []string{"ADMINS"}, []string{"ALL"}, []string{"root"}, nil, []string{"NOPASSWD"}, []string{"/usr/bin/psql"}},
+		{3, 1, []string{"ADMINS"}, []string{"web1"}, []string{"root"}, nil, nil, []string{"/bin/ls"}},
+		{4, 0, []string{"dave"}, []string{"ALL"}, []string{"root"}, []string{"adm"}, nil, []string{"/bin/x"}},
+		// runas specs and tags do not carry over a ':'
+		{4, 1, []string{"dave"}, []string{"h2"}, nil, nil, []string{"SETENV"}, []string{"/bin/y"}},
+		// the digest stays in the command until it is parsed on its own
+		{4, 2, []string{"dave"}, []string{"h3"}, nil, nil, nil, []string{"sha256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU= /bin/z"}},
+	}, got)
+
+	// Synthetic: colons that do not separate entries. visudo -c accepts the
+	// line on Debian 13 and cvtsudoers reads these users, hosts and runas specs.
+	specs := sudoers.ParseUserSpecs("f", `%:admins fe80::1, 2001:db8::/32 = (root : wheel) NOPASSWD : /bin/echo a\:b
+`)
+	require.Len(t, specs, 1)
+	assert.Equal(t, []string{"%:admins"}, specs[0].Users)
+	assert.Equal(t, []string{"fe80::1", "2001:db8::/32"}, specs[0].Hosts)
+	assert.Equal(t, []string{"root"}, specs[0].RunasUsers)
+	assert.Equal(t, []string{"wheel"}, specs[0].RunasGroups)
+	assert.Equal(t, []string{"NOPASSWD"}, specs[0].Tags)
+	assert.Equal(t, []string{`/bin/echo a\:b`}, specs[0].Commands)
+}

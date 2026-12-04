@@ -101,3 +101,26 @@ func TestSudoersDefaultsList(t *testing.T) {
 	assert.Equal(t, "Defaults env_reset, timestamp_timeout=15",
 		defaults.Data[1].(*mqlSudoersDefault).Raw.Data)
 }
+
+// Entries split from one line on ':' are separate resources, not the cached
+// first entry of their line.
+func TestSudoersColonSeparatedEntryIDs(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{})
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+
+	content := "User_Alias ADMINS = alice : OPS = carol\nADMINS ALL = /bin/a : web1 = /bin/b\n"
+	aliases, err := parseSudoersAliases(runtime, "/etc/sudoers", content)
+	require.NoError(t, err)
+	require.Len(t, aliases, 2)
+	assert.Equal(t, "ADMINS", aliases[0].(*mqlSudoersAlias).Name.Data)
+	assert.Equal(t, "OPS", aliases[1].(*mqlSudoersAlias).Name.Data)
+	assert.Equal(t, "/etc/sudoers:1:user_alias", aliases[0].(*mqlSudoersAlias).__id)
+
+	specs, err := parseSudoersUserSpecs(runtime, "/etc/sudoers", content)
+	require.NoError(t, err)
+	require.Len(t, specs, 2)
+	assert.Equal(t, []any{"/bin/a"}, specs[0].(*mqlSudoersUserSpec).Commands.Data)
+	assert.Equal(t, []any{"/bin/b"}, specs[1].(*mqlSudoersUserSpec).Commands.Data)
+	assert.Equal(t, "/etc/sudoers:2:user_spec", specs[0].(*mqlSudoersUserSpec).__id)
+}
