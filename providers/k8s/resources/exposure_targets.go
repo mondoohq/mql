@@ -497,7 +497,13 @@ func (k *mqlK8sNetworkExposure) pods() ([]any, error) {
 			}
 		}
 	case "HTTPRoute", "GRPCRoute", "TLSRoute", "TCPRoute", "UDPRoute":
-		return gatewayRouteExposurePods(cluster, k.SourceKind.Data, ns, name)
+		// A route may send traffic to a Service in another namespace that a
+		// ReferenceGrant allows, which a namespace-scoped asset does not list.
+		all, err := k8sAllNamespacesRoot(k.MqlRuntime)
+		if err != nil {
+			return nil, err
+		}
+		return gatewayRouteExposurePods(all, k.SourceKind.Data, ns, name)
 	}
 
 	// HBN and other non-Kubernetes sources have no in-cluster workload to

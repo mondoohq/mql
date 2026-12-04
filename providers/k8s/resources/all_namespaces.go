@@ -8,8 +8,6 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
-	"k8s.io/apimachinery/pkg/api/meta"
-	"k8s.io/apimachinery/pkg/runtime"
 )
 
 // allNamespacesRootID is the __id of the k8s root whose lists cross the
@@ -73,7 +71,8 @@ func (k *mqlK8s) optionalResourcesToMql(kind string, fn resourceConvertFn) ([]an
 // of the connection's namespace scope when the wider list is refused.
 // Namespace-scoped RBAC refuses a list across namespaces: with structured
 // errors on that is an error, and the scoped list is used instead; without,
-// the connection returns an empty list, so the scoped objects are merged in.
+// the connection returns an empty list (never a partial one on the first
+// page), so only an empty answer is followed by the scoped list.
 func allNamespacesResources(kt shared.Connection, lister shared.AllNamespacesLister, kind string) (*shared.ResourceResult, error) {
 	all, err := lister.AllNamespacesResources(kind)
 	if err != nil {
@@ -83,42 +82,8 @@ func allNamespacesResources(kt shared.Connection, lister shared.AllNamespacesLis
 		}
 		return nil, err
 	}
-	scoped, err := scopedResources(kt, kind)
-	if err != nil {
-		return nil, err
+	if len(all.Resources) > 0 || plugin.StructuredErrors() {
+		return all, nil
 	}
-	merged := *all
-	merged.Resources = mergeObjects(all.Resources, scoped.Resources)
-	return &merged, nil
-}
-
-// mergeObjects returns the objects of a followed by those of b that are not
-// in a, by namespace and name. Both lists hold objects of one kind.
-func mergeObjects(a, b []runtime.Object) []runtime.Object {
-	key := func(o runtime.Object) (string, bool) {
-		m, err := meta.Accessor(o)
-		if err != nil {
-			return "", false
-		}
-		return m.GetNamespace() + "/" + m.GetName(), true
-	}
-	seen := make(map[string]struct{}, len(a))
-	for _, o := range a {
-		if k, ok := key(o); ok {
-			seen[k] = struct{}{}
-		}
-	}
-	out := append([]runtime.Object{}, a...)
-	for _, o := range b {
-		k, ok := key(o)
-		if !ok {
-			continue
-		}
-		if _, dup := seen[k]; dup {
-			continue
-		}
-		seen[k] = struct{}{}
-		out = append(out, o)
-	}
-	return out
+	return scopedResources(kt, kind)
 }
