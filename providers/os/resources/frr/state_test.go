@@ -127,6 +127,97 @@ func TestEnrichBGPPeers(t *testing.T) {
 	assert.Equal(t, int64(9), evpn.PrefixesSent)
 }
 
+// TestBGPPeers_LocalASAcrossVersions reads the same topology from FRR 7 and
+// FRR 10. Each router has an eBGP session to the other, an idle iBGP peer and
+// an idle eBGP peer with `neighbor 192.0.2.97 local-as 64999`.
+//
+// Measured: frr:v7.5.1 and quay.io/frrouting/frr:10.2.1 in Docker, 2026-12-04,
+// `vtysh -c 'show bgp summary json'` and `vtysh -c 'show bgp neighbors json'`.
+func TestBGPPeers_LocalASAcrossVersions(t *testing.T) {
+	type want struct {
+		name                   string
+		remoteAS, localAS      int64
+		state                  string
+		established            bool
+		hostname               string
+		uptimeMsec             int64
+		msgRcvd, msgSent       int64
+		connectionsEstablished int64
+		prefixesReceived       int64
+		prefixesSent           int64
+		prefixesAccepted       int64
+		routeMapIn             string
+		prefixListOut          string
+	}
+	cases := []struct {
+		version string
+		// summaryLocalAS is what the summary alone yields for the local-as
+		// peer. FRR 7 has no per-peer localAs there, so it is the instance AS.
+		summaryLocalAS int64
+		peers          []want
+	}{
+		{
+			version:        "7.5.1",
+			summaryLocalAS: 65154,
+			peers: []want{
+				{"172.30.99.10", 65210, 65154, "Established", true, "fa4d87034dc5", 22000, 6, 9, 1, 1, 2, 1, "RM-IN", "PL-OUT"},
+				{"192.0.2.97", 65300, 64999, "Active", false, "", 0, 0, 0, 0, 0, 0, 0, "", ""},
+				{"192.0.2.98", 65154, 65154, "Active", false, "", 0, 0, 0, 0, 0, 0, 0, "", ""},
+			},
+		},
+		{
+			version:        "10.2.1",
+			summaryLocalAS: 64999,
+			peers: []want{
+				{"172.30.99.7", 65154, 65210, "Established", true, "000944f70305", 22000, 8, 6, 1, 1, 2, 1, "RM-IN", "PL-OUT"},
+				{"192.0.2.97", 65300, 64999, "Active", false, "", 0, 0, 0, 0, 0, 0, 0, "", ""},
+				{"192.0.2.98", 65210, 65210, "Connect", false, "", 0, 0, 0, 0, 0, 0, 0, "", ""},
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.version, func(t *testing.T) {
+			peers, err := ParseBGPSummary("", readFixture(t, "show_bgp_summary_frr"+tc.version+".json"))
+			require.NoError(t, err)
+			require.Len(t, peers, len(tc.peers))
+
+			override := peerFor(peers, "192.0.2.97", "ipv4")
+			require.NotNil(t, override)
+			assert.Equal(t, tc.summaryLocalAS, override.LocalAS, "local AS from the summary alone")
+
+			require.NoError(t, EnrichBGPPeers(peers, readFixture(t, "show_bgp_neighbors_frr"+tc.version+".json")))
+			for _, w := range tc.peers {
+				p := peerFor(peers, w.name, "ipv4")
+				require.NotNil(t, p, w.name)
+				assert.Equal(t, w.remoteAS, p.RemoteAS, w.name)
+				assert.Equal(t, w.localAS, p.LocalAS, w.name)
+				assert.Equal(t, w.state, p.State, w.name)
+				assert.Equal(t, w.established, p.Established, w.name)
+				assert.Equal(t, w.hostname, p.Hostname, w.name)
+				assert.Equal(t, w.uptimeMsec, p.UptimeMsec, w.name)
+				assert.Equal(t, w.msgRcvd, p.MessagesReceived, w.name)
+				assert.Equal(t, w.msgSent, p.MessagesSent, w.name)
+				assert.Equal(t, w.connectionsEstablished, p.ConnectionsEstablished, w.name)
+				assert.Equal(t, "ipv4", p.IDType, w.name)
+				assert.Equal(t, w.prefixesReceived, p.PrefixesReceived, w.name)
+				assert.Equal(t, w.prefixesSent, p.PrefixesSent, w.name)
+				assert.Equal(t, w.prefixesAccepted, p.PrefixesAccepted, w.name)
+				assert.Equal(t, w.routeMapIn, p.RouteMapIn, w.name)
+				assert.Equal(t, w.prefixListOut, p.PrefixListOut, w.name)
+			}
+		})
+	}
+}
+
+// Synthetic: a neighbor detail without localAs keeps the summary value; no
+// target showed this.
+func TestEnrichBGPPeers_DetailWithoutLocalAS(t *testing.T) {
+	peers := []BGPPeer{{Name: "10.0.0.1", AFI: "ipv4", SAFI: "unicast", LocalAS: 65001}}
+	src := []byte(`{"10.0.0.1":{"remoteAs":65002,"addressFamilyInfo":{}}}`)
+	require.NoError(t, EnrichBGPPeers(peers, src))
+	assert.Equal(t, int64(65001), peers[0].LocalAS)
+}
+
 func TestEnrichBGPPeers_DirectFilteredCounter(t *testing.T) {
 	peers := []BGPPeer{{Name: "swp1", AFI: "ipv4", SAFI: "unicast", PrefixesAccepted: 5}}
 	src := []byte(`{"swp1":{"addressFamilyInfo":{"ipv4Unicast":{"filteredPrefixCounter":7}}}}`)

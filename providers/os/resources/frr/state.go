@@ -192,6 +192,14 @@ func ParseBGPSummary(vrf string, data []byte) ([]BGPPeer, error) {
 			if state == "" {
 				state = p.PeerState
 			}
+			// FRR adds the per-peer localAs to the summary only in 8.x. An
+			// older summary leaves it out, so the instance AS stands in
+			// until the neighbor detail supplies the per-peer value, which
+			// differs for a peer with `neighbor <x> local-as`.
+			localAS := p.LocalAS
+			if localAS == 0 {
+				localAS = af.AS
+			}
 			out = append(out, BGPPeer{
 				VRF:                    vrfName,
 				AFI:                    afi,
@@ -199,7 +207,7 @@ func ParseBGPSummary(vrf string, data []byte) ([]BGPPeer, error) {
 				Name:                   name,
 				SummaryKey:             key,
 				RemoteAS:               p.RemoteAS,
-				LocalAS:                p.LocalAS,
+				LocalAS:                localAS,
 				Hostname:               p.Hostname,
 				State:                  state,
 				Established:            strings.EqualFold(state, "Established"),
@@ -235,6 +243,9 @@ var (
 // neighborDetail is the part of `show bgp neighbors json` that the resources
 // use. Everything else stays in the raw per address family object.
 type neighborDetail struct {
+	// LocalAS is the AS this router presents to the peer, including a
+	// `local-as` override. Every supported FRR version reports it here.
+	LocalAS           *int64                    `json:"localAs"`
 	AddressFamilyInfo map[string]map[string]any `json:"addressFamilyInfo"`
 }
 
@@ -252,6 +263,9 @@ func EnrichBGPPeers(peers []BGPPeer, data []byte) error {
 		detail, ok := raw[p.Name]
 		if !ok {
 			continue
+		}
+		if detail.LocalAS != nil && *detail.LocalAS != 0 {
+			p.LocalAS = *detail.LocalAS
 		}
 		af, ok := lookupAddressFamily(detail.AddressFamilyInfo, p)
 		if !ok {
