@@ -78,6 +78,37 @@ func TestLoginDefsParamsDropIns(t *testing.T) {
 		assert.Equal(t, "90", passMaxDays(t, mem))
 	})
 
+	t.Run("SUSE release decides without useradd", func(t *testing.T) {
+		for _, tc := range []struct {
+			name, version, want string
+		}{
+			// Synthetic: SLES 12 SP5 ships shadow 4.2.1 without libeconf
+			// (measured on registry.suse.com/suse/sles12sp5); this image has
+			// no useradd to probe.
+			{"sles", "12.5", "99999"},
+			{"sled", "12.5", "99999"},
+			{"opensuse-leap", "42.3", "99999"},
+			{"opensuse", "13.2", "99999"},
+			{"sles", "15.5", "90"},
+			{"opensuse-leap", "15.6", "90"},
+			{"sles", "16.0", "90"},
+			{"opensuse-tumbleweed", "20261201", "90"},
+			{"sles", "", "90"},
+		} {
+			t.Run(tc.name+" "+tc.version, func(t *testing.T) {
+				mem := afero.NewMemMapFs()
+				writeMemFSFile(t, mem, "/etc/login.defs", []byte("PASS_MAX_DAYS\t99999\n"))
+				writeMemFSFile(t, mem, "/etc/login.defs.d/50-test.defs", []byte("PASS_MAX_DAYS 90\n"))
+				platform := &inventory.Platform{Name: tc.name, Version: tc.version, Family: []string{"suse", "linux", "unix", "os"}}
+				raw, err := CreateResource(memFSRuntimeOn(t, mem, platform), "logindefs", map[string]*llx.RawData{})
+				require.NoError(t, err)
+				params := raw.(*mqlLogindefs).GetParams()
+				require.NoError(t, params.Error)
+				assert.Equal(t, tc.want, params.Data["PASS_MAX_DAYS"])
+			})
+		}
+	})
+
 	t.Run("vendor drop-ins only", func(t *testing.T) {
 		// Synthetic: no /etc/login.defs.d, so the probe must look at the
 		// vendor drop-in directory to decide
