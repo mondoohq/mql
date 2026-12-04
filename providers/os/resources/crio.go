@@ -196,7 +196,11 @@ func (c *mqlCrio) configuration() (map[string]any, error) {
 	}
 	merged := map[string]any{}
 	for _, p := range paths {
-		cfg, err := parseCrioConfig(readKubeletFile(c.MqlRuntime, p))
+		content, err := readTargetFile(c.MqlRuntime, p)
+		if err != nil {
+			return nil, err
+		}
+		cfg, err := parseCrioConfig(content)
 		if err != nil {
 			return nil, err
 		}
@@ -471,7 +475,11 @@ func (c *mqlCrio) containers() ([]any, error) {
 	sandboxes := &crioSpecCache{runtime: c.MqlRuntime, specs: map[string]*ociSpec{}}
 	res := []any{}
 	for _, list := range []string{"volatile-containers.json", "containers.json"} {
-		containers, err := parseCrioStorageContainers(readKubeletFile(c.MqlRuntime, path.Join(dir, list)))
+		content, err := readCrioStorageList(c.MqlRuntime, path.Join(dir, list))
+		if err != nil {
+			return nil, err
+		}
+		containers, err := parseCrioStorageContainers(content)
 		if err != nil {
 			return nil, err
 		}

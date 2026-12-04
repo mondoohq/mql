@@ -43,7 +43,11 @@ func (c *mqlCrio) signaturePolicy() (*mqlContainersPolicy, error) {
 			return nil, err
 		}
 	}
-	if readKubeletFile(c.MqlRuntime, p) == "" {
+	content, err := readTargetFile(c.MqlRuntime, p)
+	if err != nil {
+		return nil, err
+	}
+	if content == "" {
 		c.SignaturePolicy.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}

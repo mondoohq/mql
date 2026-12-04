@@ -15,10 +15,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rs/zerolog/log"
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/types"
 )
 
@@ -89,6 +90,26 @@ type crioStorageLayer struct {
 }
 
 var crioImageID = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// readCrioStorageList reads one of containers/storage's lists (images.json,
+// layers.json, containers.json). A missing list is empty. A list that cannot
+// be read is an error, a refusal classified as forbidden, so that an
+// unreadable storage never reads as one without images or containers.
+// Without structured errors a refusal reads as empty, as in v13.
+func readCrioStorageList(runtime *plugin.Runtime, p string) (string, error) {
+	conn, ok := runtime.Connection.(shared.Connection)
+	if !ok {
+		return "", nil
+	}
+	b, err := readBoundedRegularFile(&afero.Afero{Fs: conn.FileSystem()}, p, maxStorageListSize)
+	if err != nil {
+		if isAbsentPath(err) || isLegacyRefusal(err) {
+			return "", nil
+		}
+		return "", fmt.Errorf("cannot read %s: %w", p, err)
+	}
+	return string(b), nil
+}
 
 func parseCrioStorageImages(content string) ([]crioStorageImage, error) {
 	if strings.TrimSpace(content) == "" {
@@ -237,10 +258,9 @@ func (c *mqlCrio) images() ([]any, error) {
 	}
 
 	imagesFile := path.Join(root, driver+"-images", "images.json")
-	content, ok := readSmallRegularFile(c.MqlRuntime, imagesFile, maxStorageListSize)
-	if !ok {
-		log.Debug().Str("path", imagesFile).Msg("crio> cannot read the image list")
-		return []any{}, nil
+	content, err := readCrioStorageList(c.MqlRuntime, imagesFile)
+	if err != nil {
+		return nil, err
 	}
 	images, err := parseCrioStorageImages(content)
 	if err != nil {
@@ -249,7 +269,10 @@ func (c *mqlCrio) images() ([]any, error) {
 
 	layers := map[string]crioStorageLayer{}
 	for _, list := range []string{"layers.json", "volatile-layers.json"} {
-		content, _ := readSmallRegularFile(c.MqlRuntime, path.Join(root, driver+"-layers", list), maxStorageListSize)
+		content, err := readCrioStorageList(c.MqlRuntime, path.Join(root, driver+"-layers", list))
+		if err != nil {
+			return nil, err
+		}
 		parsed, err := parseCrioStorageLayers(content)
 		if err != nil {
 			return nil, err
