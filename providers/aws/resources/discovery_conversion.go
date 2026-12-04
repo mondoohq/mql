@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -522,66 +523,88 @@ func addConnectionInfoToEc2Asset(instance *mqlAwsEc2Instance, accountId string, 
 	if instance.GetImage().Data != nil {
 		imageName = instance.GetImage().Data.Name.Data
 	}
-	probableUsername := getProbableUsernameFromImageName(imageName)
+	ssmOnline := isSsmOnline(instance)
+	if ssmOnline {
+		asset.Labels[MondooSsmConnection] = "Online"
+	}
+	asset.Connections = ec2InstanceConnections(ec2ConnectionTarget{
+		instanceId: instance.InstanceId.Data,
+		publicIp:   instance.PublicIp.Data,
+		privateIp:  instance.PrivateIp.Data,
+		running:    instance.State.Data == string(types.InstanceStateNameRunning),
+		ssmOnline:  ssmOnline,
+		user:       getProbableUsernameFromImageName(imageName),
+		options: map[string]string{
+			"region":   instance.Region.Data,
+			"profile":  conn.Profile(),
+			"instance": instance.InstanceId.Data,
+		},
+	})
+	return asset
+}
 
-	// if there is a public ip & it is running, we assume ssh is an option
-	if instance.PublicIp.Data != "" && instance.State.Data == string(types.InstanceStateNameRunning) {
-		asset.Connections = []*inventory.Config{{
+// ec2ConnectionTarget is what ec2InstanceConnections needs to know about a
+// discovered instance.
+type ec2ConnectionTarget struct {
+	instanceId string
+	publicIp   string
+	privateIp  string
+	running    bool
+	ssmOnline  bool
+	user       string
+	options    map[string]string
+}
+
+// ec2InstanceConnections builds the connections for a discovered instance.
+//
+// A running instance with a public IP gets an ssh connection. It tries EC2
+// Instance Connect first, then the local ssh agent: Instance Connect only
+// works where the instance runs its agent (Amazon Linux, Ubuntu, and RHEL or
+// CentOS once installed), so on others, such as SUSE, the pushed key is never
+// read and the agent is what a plain ssh login would use. The ssh connection
+// puts every key into one publickey attempt, so the agent keys are tried
+// after the Instance Connect key. When SSM is online, an SSM session is
+// added as the last credential, or as the only connection when there is no
+// public IP.
+func ec2InstanceConnections(t ec2ConnectionTarget) []*inventory.Config {
+	var conns []*inventory.Config
+	if t.publicIp != "" && t.running {
+		conns = append(conns, &inventory.Config{
 			Type:     "ssh",
-			Host:     instance.PublicIp.Data,
+			Host:     t.publicIp,
 			Insecure: true,
 			Runtime:  "ssh",
 			Credentials: []*vault.Credential{
-				{
-					Type: vault.CredentialType_aws_ec2_instance_connect,
-					User: probableUsername,
-				},
+				{Type: vault.CredentialType_aws_ec2_instance_connect, User: t.user},
+				{Type: vault.CredentialType_ssh_agent, User: t.user},
 			},
-			Options: map[string]string{
-				"region":   instance.Region.Data,
-				"profile":  conn.Profile(),
-				"instance": instance.InstanceId.Data,
-			},
-		}}
+			Options: maps.Clone(t.options),
+		})
 	}
-	// if the ssm agent indicates it is online, we assume ssm is an option
-	if isSsmOnline(instance) {
-		asset.Labels[MondooSsmConnection] = "Online"
-		if len(asset.Connections) > 0 {
-			asset.Connections[0].Credentials = append(asset.Connections[0].Credentials, &vault.Credential{
-				User: probableUsername,
-				Type: vault.CredentialType_aws_ec2_ssm_session,
-			})
-		} else {
-			// if we don't have a connection already, we need to add one
-			creds := []*vault.Credential{
-				{
-					User: probableUsername,
-					Type: vault.CredentialType_aws_ec2_ssm_session,
-				},
-			}
+	if !t.ssmOnline {
+		return conns
+	}
 
-			// try the public ip first, the private ip last.
-			host := instance.InstanceId.Data
-			if instance.PublicIp.Data != "" {
-				host = instance.PublicIp.Data
-			} else if instance.PrivateIp.Data != "" {
-				host = instance.PrivateIp.Data
-			}
-			asset.Connections = []*inventory.Config{{
-				Host:        host,
-				Insecure:    true,
-				Runtime:     "aws_ec2",
-				Credentials: creds,
-				Options: map[string]string{
-					"region":   instance.Region.Data,
-					"profile":  conn.Profile(),
-					"instance": instance.InstanceId.Data,
-				},
-			}}
-		}
+	ssmCred := &vault.Credential{Type: vault.CredentialType_aws_ec2_ssm_session, User: t.user}
+	if len(conns) > 0 {
+		conns[0].Credentials = append(conns[0].Credentials, ssmCred)
+		return conns
 	}
-	return asset
+
+	// try the public ip first, the private ip last.
+	host := t.instanceId
+	if t.publicIp != "" {
+		host = t.publicIp
+	} else if t.privateIp != "" {
+		host = t.privateIp
+	}
+	return []*inventory.Config{{
+		Host:        host,
+		Insecure:    true,
+		Runtime:     "aws_ec2",
+		Credentials: []*vault.Credential{ssmCred},
+		Options:     maps.Clone(t.options),
+	}}
 }
 
 // ec2InstanceIsDiscoverable reports whether an EC2 instance in this state can
