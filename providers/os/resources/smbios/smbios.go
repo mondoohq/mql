@@ -19,6 +19,10 @@ type SmBiosInfo struct {
 	// SharedSerial is set when SysInfo.SerialNumber belongs to the physical
 	// host the system runs on as a partition, so other partitions share it.
 	SharedSerial bool
+	// ReadErrors holds why an attribute that exists could not be read, keyed
+	// by its name under /sys/class/dmi/id (product_serial). The field it
+	// fills keeps its zero value. Only the Linux manager sets it.
+	ReadErrors map[string]error
 }
 
 type BiosInfo struct {
