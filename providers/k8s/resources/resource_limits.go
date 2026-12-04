@@ -10,6 +10,7 @@ package resources
 //
 //   hasCpuLimit / hasMemoryLimit  every container sets that limit
 //   hasResourceLimits             every container sets both CPU and memory limits
+//   hasCpuRequest / hasMemoryRequest  every container sets that request
 //   hasResourceRequests           every container sets both CPU and memory requests
 //
 // A request counts as set when the container sets the matching limit: the API
@@ -106,9 +107,16 @@ func specHasResourceLimits(spec *corev1.PodSpec) bool {
 	return specHasCPULimit(spec) && specHasMemoryLimit(spec)
 }
 
+func specHasCPURequest(spec *corev1.PodSpec) bool {
+	return specAllContainersHave(spec, false, corev1.ResourceCPU)
+}
+
+func specHasMemoryRequest(spec *corev1.PodSpec) bool {
+	return specAllContainersHave(spec, false, corev1.ResourceMemory)
+}
+
 func specHasResourceRequests(spec *corev1.PodSpec) bool {
-	return specAllContainersHave(spec, false, corev1.ResourceCPU) &&
-		specAllContainersHave(spec, false, corev1.ResourceMemory)
+	return specHasCPURequest(spec) && specHasMemoryRequest(spec)
 }
 
 // ---- per-kind wiring ----
@@ -121,6 +129,16 @@ func (k *mqlK8sPod) hasCpuLimit() (bool, error) {
 func (k *mqlK8sPod) hasMemoryLimit() (bool, error) {
 	spec, err := k.podSpecTyped()
 	return boolFromSpec(spec, err, specHasMemoryLimit)
+}
+
+func (k *mqlK8sPod) hasCpuRequest() (bool, error) {
+	spec, err := k.podSpecTyped()
+	return boolFromSpec(spec, err, specHasCPURequest)
+}
+
+func (k *mqlK8sPod) hasMemoryRequest() (bool, error) {
+	spec, err := k.podSpecTyped()
+	return boolFromSpec(spec, err, specHasMemoryRequest)
 }
 
 func (k *mqlK8sPod) hasResourceLimits() (bool, error) {
@@ -143,6 +161,16 @@ func (k *mqlK8sDeployment) hasMemoryLimit() (bool, error) {
 	return boolFromSpec(spec, err, specHasMemoryLimit)
 }
 
+func (k *mqlK8sDeployment) hasCpuRequest() (bool, error) {
+	spec, err := k.securitySpec()
+	return boolFromSpec(spec, err, specHasCPURequest)
+}
+
+func (k *mqlK8sDeployment) hasMemoryRequest() (bool, error) {
+	spec, err := k.securitySpec()
+	return boolFromSpec(spec, err, specHasMemoryRequest)
+}
+
 func (k *mqlK8sDeployment) hasResourceLimits() (bool, error) {
 	spec, err := k.securitySpec()
 	return boolFromSpec(spec, err, specHasResourceLimits)
@@ -161,6 +189,16 @@ func (k *mqlK8sDaemonset) hasCpuLimit() (bool, error) {
 func (k *mqlK8sDaemonset) hasMemoryLimit() (bool, error) {
 	spec, err := k.securitySpec()
 	return boolFromSpec(spec, err, specHasMemoryLimit)
+}
+
+func (k *mqlK8sDaemonset) hasCpuRequest() (bool, error) {
+	spec, err := k.securitySpec()
+	return boolFromSpec(spec, err, specHasCPURequest)
+}
+
+func (k *mqlK8sDaemonset) hasMemoryRequest() (bool, error) {
+	spec, err := k.securitySpec()
+	return boolFromSpec(spec, err, specHasMemoryRequest)
 }
 
 func (k *mqlK8sDaemonset) hasResourceLimits() (bool, error) {
@@ -183,6 +221,16 @@ func (k *mqlK8sStatefulset) hasMemoryLimit() (bool, error) {
 	return boolFromSpec(spec, err, specHasMemoryLimit)
 }
 
+func (k *mqlK8sStatefulset) hasCpuRequest() (bool, error) {
+	spec, err := k.securitySpec()
+	return boolFromSpec(spec, err, specHasCPURequest)
+}
+
+func (k *mqlK8sStatefulset) hasMemoryRequest() (bool, error) {
+	spec, err := k.securitySpec()
+	return boolFromSpec(spec, err, specHasMemoryRequest)
+}
+
 func (k *mqlK8sStatefulset) hasResourceLimits() (bool, error) {
 	spec, err := k.securitySpec()
 	return boolFromSpec(spec, err, specHasResourceLimits)
@@ -201,6 +249,16 @@ func (k *mqlK8sReplicaset) hasCpuLimit() (bool, error) {
 func (k *mqlK8sReplicaset) hasMemoryLimit() (bool, error) {
 	spec, err := k.securitySpec()
 	return boolFromSpec(spec, err, specHasMemoryLimit)
+}
+
+func (k *mqlK8sReplicaset) hasCpuRequest() (bool, error) {
+	spec, err := k.securitySpec()
+	return boolFromSpec(spec, err, specHasCPURequest)
+}
+
+func (k *mqlK8sReplicaset) hasMemoryRequest() (bool, error) {
+	spec, err := k.securitySpec()
+	return boolFromSpec(spec, err, specHasMemoryRequest)
 }
 
 func (k *mqlK8sReplicaset) hasResourceLimits() (bool, error) {
@@ -223,6 +281,16 @@ func (k *mqlK8sJob) hasMemoryLimit() (bool, error) {
 	return boolFromSpec(spec, err, specHasMemoryLimit)
 }
 
+func (k *mqlK8sJob) hasCpuRequest() (bool, error) {
+	spec, err := k.securitySpec()
+	return boolFromSpec(spec, err, specHasCPURequest)
+}
+
+func (k *mqlK8sJob) hasMemoryRequest() (bool, error) {
+	spec, err := k.securitySpec()
+	return boolFromSpec(spec, err, specHasMemoryRequest)
+}
+
 func (k *mqlK8sJob) hasResourceLimits() (bool, error) {
 	spec, err := k.securitySpec()
 	return boolFromSpec(spec, err, specHasResourceLimits)
@@ -241,6 +309,16 @@ func (k *mqlK8sCronjob) hasCpuLimit() (bool, error) {
 func (k *mqlK8sCronjob) hasMemoryLimit() (bool, error) {
 	spec, err := k.securitySpec()
 	return boolFromSpec(spec, err, specHasMemoryLimit)
+}
+
+func (k *mqlK8sCronjob) hasCpuRequest() (bool, error) {
+	spec, err := k.securitySpec()
+	return boolFromSpec(spec, err, specHasCPURequest)
+}
+
+func (k *mqlK8sCronjob) hasMemoryRequest() (bool, error) {
+	spec, err := k.securitySpec()
+	return boolFromSpec(spec, err, specHasMemoryRequest)
 }
 
 func (k *mqlK8sCronjob) hasResourceLimits() (bool, error) {

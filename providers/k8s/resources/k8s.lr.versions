@@ -394,7 +394,9 @@ k8s.cronjob.failedJobsHistoryLimit 13.0.16
 k8s.cronjob.finalizers 14.4.2
 k8s.cronjob.generation 14.4.2
 k8s.cronjob.hasCpuLimit 13.3.1
+k8s.cronjob.hasCpuRequest 14.6.1
 k8s.cronjob.hasMemoryLimit 13.3.1
+k8s.cronjob.hasMemoryRequest 14.6.1
 k8s.cronjob.hasResourceLimits 13.3.1
 k8s.cronjob.hasResourceRequests 13.3.1
 k8s.cronjob.hasSeccompProfile 13.3.1
@@ -554,7 +556,9 @@ k8s.daemonset.exposures 13.8.6
 k8s.daemonset.finalizers 14.4.2
 k8s.daemonset.generation 14.4.2
 k8s.daemonset.hasCpuLimit 13.3.1
+k8s.daemonset.hasCpuRequest 14.6.1
 k8s.daemonset.hasMemoryLimit 13.3.1
+k8s.daemonset.hasMemoryRequest 14.6.1
 k8s.daemonset.hasResourceLimits 13.3.1
 k8s.daemonset.hasResourceRequests 13.3.1
 k8s.daemonset.hasSeccompProfile 13.3.1
@@ -635,7 +639,9 @@ k8s.deployment.exposures 13.8.6
 k8s.deployment.finalizers 14.4.2
 k8s.deployment.generation 14.4.2
 k8s.deployment.hasCpuLimit 13.3.1
+k8s.deployment.hasCpuRequest 14.6.1
 k8s.deployment.hasMemoryLimit 13.3.1
+k8s.deployment.hasMemoryRequest 14.6.1
 k8s.deployment.hasResourceLimits 13.3.1
 k8s.deployment.hasResourceRequests 13.3.1
 k8s.deployment.hasSeccompProfile 13.3.1
@@ -1165,7 +1171,9 @@ k8s.job.failedIndexes 13.0.16
 k8s.job.finalizers 14.4.2
 k8s.job.generation 14.4.2
 k8s.job.hasCpuLimit 13.3.1
+k8s.job.hasCpuRequest 14.6.1
 k8s.job.hasMemoryLimit 13.3.1
+k8s.job.hasMemoryRequest 14.6.1
 k8s.job.hasResourceLimits 13.3.1
 k8s.job.hasResourceRequests 13.3.1
 k8s.job.hasSeccompProfile 13.3.1
@@ -1616,8 +1624,10 @@ k8s.pod.exposures 13.3.4
 k8s.pod.finalizers 14.4.2
 k8s.pod.generation 14.4.2
 k8s.pod.hasCpuLimit 13.3.1
+k8s.pod.hasCpuRequest 14.6.1
 k8s.pod.hasImageDigestDrift 13.3.1
 k8s.pod.hasMemoryLimit 13.3.1
+k8s.pod.hasMemoryRequest 14.6.1
 k8s.pod.hasResourceLimits 13.3.1
 k8s.pod.hasResourceRequests 13.3.1
 k8s.pod.hasSeccompProfile 13.3.1
@@ -1931,7 +1941,9 @@ k8s.replicaset.finalizers 14.4.2
 k8s.replicaset.fullyLabeledReplicas 13.0.16
 k8s.replicaset.generation 14.4.2
 k8s.replicaset.hasCpuLimit 13.3.1
+k8s.replicaset.hasCpuRequest 14.6.1
 k8s.replicaset.hasMemoryLimit 13.3.1
+k8s.replicaset.hasMemoryRequest 14.6.1
 k8s.replicaset.hasResourceLimits 13.3.1
 k8s.replicaset.hasResourceRequests 13.3.1
 k8s.replicaset.hasSeccompProfile 13.3.1
@@ -2005,7 +2017,9 @@ k8s.replicationcontroller.events 14.6.1
 k8s.replicationcontroller.exposures 14.4.2
 k8s.replicationcontroller.fullyLabeledReplicas 14.4.2
 k8s.replicationcontroller.hasCpuLimit 14.4.2
+k8s.replicationcontroller.hasCpuRequest 14.6.1
 k8s.replicationcontroller.hasMemoryLimit 14.4.2
+k8s.replicationcontroller.hasMemoryRequest 14.6.1
 k8s.replicationcontroller.hasResourceLimits 14.4.2
 k8s.replicationcontroller.hasResourceRequests 14.4.2
 k8s.replicationcontroller.hasSeccompProfile 14.4.2
@@ -2373,7 +2387,9 @@ k8s.statefulset.finalizers 14.4.2
 k8s.statefulset.generation 14.4.2
 k8s.statefulset.governingService 14.5.1
 k8s.statefulset.hasCpuLimit 13.3.1
+k8s.statefulset.hasCpuRequest 14.6.1
 k8s.statefulset.hasMemoryLimit 13.3.1
+k8s.statefulset.hasMemoryRequest 14.6.1
 k8s.statefulset.hasResourceLimits 13.3.1
 k8s.statefulset.hasResourceRequests 13.3.1
 k8s.statefulset.hasSeccompProfile 13.3.1

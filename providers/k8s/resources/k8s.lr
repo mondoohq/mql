@@ -713,6 +713,14 @@ private k8s.pod @defaults("namespace name created") @context("k8s.context") @roo
   hasCpuLimit() bool
   // Whether a memory limit bounds every regular and init container, set per container or at the pod level
   hasMemoryLimit() bool
+  // Whether every regular and init container has a CPU request
+  //
+  // Set per container or at the pod level (spec.resources). A CPU limit stands in where no CPU request is set; an explicit zero request does not count.
+  hasCpuRequest() bool
+  // Whether every regular and init container has a memory request
+  //
+  // Set per container or at the pod level (spec.resources). A memory limit stands in where no memory request is set; an explicit zero request does not count.
+  hasMemoryRequest() bool
   // Whether CPU and memory limits bound every container, set per container or at the pod level
   hasResourceLimits() bool
   // Whether every container has CPU and memory requests, set directly, defaulted from its limits, or set at the pod level
@@ -1108,6 +1116,14 @@ private k8s.deployment @defaults("namespace name desiredReplicas readyReplicas c
   hasCpuLimit() bool
   // Whether a memory limit bounds every regular and init container, set per container or at the pod level
   hasMemoryLimit() bool
+  // Whether every regular and init container has a CPU request
+  //
+  // Set per container or at the pod level (spec.resources). A CPU limit stands in where no CPU request is set; an explicit zero request does not count.
+  hasCpuRequest() bool
+  // Whether every regular and init container has a memory request
+  //
+  // Set per container or at the pod level (spec.resources). A memory limit stands in where no memory request is set; an explicit zero request does not count.
+  hasMemoryRequest() bool
   // Whether CPU and memory limits bound every container, set per container or at the pod level
   hasResourceLimits() bool
   // Whether every container has CPU and memory requests, set directly, defaulted from its limits, or set at the pod level
@@ -1368,6 +1384,14 @@ private k8s.daemonset @defaults("namespace name desiredNumberScheduled numberRea
   hasCpuLimit() bool
   // Whether a memory limit bounds every regular and init container, set per container or at the pod level
   hasMemoryLimit() bool
+  // Whether every regular and init container has a CPU request
+  //
+  // Set per container or at the pod level (spec.resources). A CPU limit stands in where no CPU request is set; an explicit zero request does not count.
+  hasCpuRequest() bool
+  // Whether every regular and init container has a memory request
+  //
+  // Set per container or at the pod level (spec.resources). A memory limit stands in where no memory request is set; an explicit zero request does not count.
+  hasMemoryRequest() bool
   // Whether CPU and memory limits bound every container, set per container or at the pod level
   hasResourceLimits() bool
   // Whether every container has CPU and memory requests, set directly, defaulted from its limits, or set at the pod level
@@ -1607,6 +1631,14 @@ private k8s.statefulset @defaults("namespace name desiredReplicas readyReplicas 
   hasCpuLimit() bool
   // Whether a memory limit bounds every regular and init container, set per container or at the pod level
   hasMemoryLimit() bool
+  // Whether every regular and init container has a CPU request
+  //
+  // Set per container or at the pod level (spec.resources). A CPU limit stands in where no CPU request is set; an explicit zero request does not count.
+  hasCpuRequest() bool
+  // Whether every regular and init container has a memory request
+  //
+  // Set per container or at the pod level (spec.resources). A memory limit stands in where no memory request is set; an explicit zero request does not count.
+  hasMemoryRequest() bool
   // Whether CPU and memory limits bound every container, set per container or at the pod level
   hasResourceLimits() bool
   // Whether every container has CPU and memory requests, set directly, defaulted from its limits, or set at the pod level
@@ -1882,6 +1914,14 @@ private k8s.replicaset @defaults("namespace name desiredReplicas readyReplicas c
   hasCpuLimit() bool
   // Whether a memory limit bounds every regular and init container, set per container or at the pod level
   hasMemoryLimit() bool
+  // Whether every regular and init container has a CPU request
+  //
+  // Set per container or at the pod level (spec.resources). A CPU limit stands in where no CPU request is set; an explicit zero request does not count.
+  hasCpuRequest() bool
+  // Whether every regular and init container has a memory request
+  //
+  // Set per container or at the pod level (spec.resources). A memory limit stands in where no memory request is set; an explicit zero request does not count.
+  hasMemoryRequest() bool
   // Whether CPU and memory limits bound every container, set per container or at the pod level
   hasResourceLimits() bool
   // Whether every container has CPU and memory requests, set directly, defaulted from its limits, or set at the pod level
@@ -2133,6 +2173,14 @@ private k8s.replicationcontroller @defaults("namespace name desiredReplicas read
   hasCpuLimit() bool
   // Whether a memory limit bounds every regular and init container, set per container or at the pod level
   hasMemoryLimit() bool
+  // Whether every regular and init container has a CPU request
+  //
+  // Set per container or at the pod level (spec.resources). A CPU limit stands in where no CPU request is set; an explicit zero request does not count.
+  hasCpuRequest() bool
+  // Whether every regular and init container has a memory request
+  //
+  // Set per container or at the pod level (spec.resources). A memory limit stands in where no memory request is set; an explicit zero request does not count.
+  hasMemoryRequest() bool
   // Whether CPU and memory limits bound every container, set per container or at the pod level
   hasResourceLimits() bool
   // Whether every container has CPU and memory requests, set directly, defaulted from its limits, or set at the pod level
@@ -2359,6 +2407,14 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
   hasCpuLimit() bool
   // Whether a memory limit bounds every regular and init container, set per container or at the pod level
   hasMemoryLimit() bool
+  // Whether every regular and init container has a CPU request
+  //
+  // Set per container or at the pod level (spec.resources). A CPU limit stands in where no CPU request is set; an explicit zero request does not count.
+  hasCpuRequest() bool
+  // Whether every regular and init container has a memory request
+  //
+  // Set per container or at the pod level (spec.resources). A memory limit stands in where no memory request is set; an explicit zero request does not count.
+  hasMemoryRequest() bool
   // Whether CPU and memory limits bound every container, set per container or at the pod level
   hasResourceLimits() bool
   // Whether every container has CPU and memory requests, set directly, defaulted from its limits, or set at the pod level
@@ -2621,6 +2677,14 @@ private k8s.cronjob @defaults("namespace name schedule suspend created") @contex
   hasCpuLimit() bool
   // Whether a memory limit bounds every regular and init container, set per container or at the pod level
   hasMemoryLimit() bool
+  // Whether every regular and init container has a CPU request
+  //
+  // Set per container or at the pod level (spec.resources). A CPU limit stands in where no CPU request is set; an explicit zero request does not count.
+  hasCpuRequest() bool
+  // Whether every regular and init container has a memory request
+  //
+  // Set per container or at the pod level (spec.resources). A memory limit stands in where no memory request is set; an explicit zero request does not count.
+  hasMemoryRequest() bool
   // Whether CPU and memory limits bound every container, set per container or at the pod level
   hasResourceLimits() bool
   // Whether every container has CPU and memory requests, set directly, defaulted from its limits, or set at the pod level
