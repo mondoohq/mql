@@ -256,6 +256,36 @@ func TestParseVisudoErrors_ColonFormat(t *testing.T) {
 	assert.Equal(t, "Invalid Defaults entry: badparam", errs[0].Message)
 }
 
+func TestParseVisudoErrors_SudoRsPosition(t *testing.T) {
+	// Measured: sudo-rs 0.2.13-0ubuntu1.2 on ubuntu:26.04, 2026-12-04,
+	// `visudo -c -f /tmp/t` on a file holding only the Defaults line.
+	out := `/tmp/t:1:10: syntax error: unknown setting: 'logfile'
+Defaults logfile="/var/log/sudo.log"
+         ^~~~~~~
+visudo: invalid sudoers file
+`
+	errs := sudo.ParseVisudoErrors(out)
+	require.Len(t, errs, 1)
+	assert.Equal(t, "/tmp/t", errs[0].File)
+	assert.Equal(t, 1, errs[0].Line)
+	assert.Equal(t, "syntax error: unknown setting: 'logfile'", errs[0].Message)
+}
+
+func TestParseVisudoErrors_SudoRsPathWithColonMessage(t *testing.T) {
+	// Synthetic: two sudo-rs errors, the second in an include whose message
+	// itself holds "a:1:2"; no target showed this.
+	out := `/etc/sudoers:3:1: syntax error: expected command
+/etc/sudoers.d/extra:12:5: syntax error: unknown host a:1:2
+`
+	errs := sudo.ParseVisudoErrors(out)
+	require.Len(t, errs, 2)
+	assert.Equal(t, "/etc/sudoers", errs[0].File)
+	assert.Equal(t, 3, errs[0].Line)
+	assert.Equal(t, "/etc/sudoers.d/extra", errs[1].File)
+	assert.Equal(t, 12, errs[1].Line)
+	assert.Equal(t, "syntax error: unknown host a:1:2", errs[1].Message)
+}
+
 func TestParseVisudoErrors_MixedFormats(t *testing.T) {
 	// Both formats can appear in the same run (e.g., a syntax error in
 	// one included file and an unknown defaults entry in another).

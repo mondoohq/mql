@@ -88,6 +88,9 @@ var (
 	// The positional form carries a line number; the colon form does not.
 	reVisudoErrorPositional = regexp.MustCompile(`^>>>\s+(\S+?):\s+(.*?)\s+near\s+line\s+(\d+)\s+<<<`)
 	reVisudoErrorColon      = regexp.MustCompile(`^(/\S+):\s+(.+?)$`)
+	// sudo-rs: `<file>:<line>:<col>: <message>`, followed by the source line
+	// and a caret marker, neither of which starts with a path.
+	reVisudoErrorRs = regexp.MustCompile(`^(/\S+?):(\d+):\d+:\s+(.+)$`)
 	// `parsed OK` lines (and their localized forms) are emitted by
 	// visudo on success and must not be treated as errors.
 	reVisudoOK = regexp.MustCompile(`:\s+parsed OK\s*$`)
@@ -214,6 +217,15 @@ func ParseVisudoErrors(output string) []ValidationError {
 				File:    m[1],
 				Line:    lineNum,
 				Message: m[2],
+			})
+			continue
+		}
+		if m := reVisudoErrorRs.FindStringSubmatch(line); m != nil {
+			lineNum, _ := strconv.Atoi(m[2])
+			errs = append(errs, ValidationError{
+				File:    m[1],
+				Line:    lineNum,
+				Message: m[3],
 			})
 			continue
 		}
