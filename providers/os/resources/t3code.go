@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"os"
@@ -332,12 +333,22 @@ func parseT3CodeTime(s string) *time.Time {
 	return &t
 }
 
+// t3CodeQueryTimeout bounds every query against the state database. The file
+// comes from the scanned machine, so a crafted database must not stall a scan.
+const t3CodeQueryTimeout = 5 * time.Second
+
 // readT3CodeState reads projects and per-project thread counts from the state
-// database. The database may be on a remote connection, so it is copied to a
-// local temp directory together with its write-ahead log, which holds the
-// most recent changes while the app runs. A missing database is no error: the
-// app creates it on first start. Only metadata columns are selected; thread
-// titles and messages are never read.
+// database. A missing database is no error: the app creates it on first start.
+// Only metadata columns are selected; thread titles and messages are never
+// read.
+//
+// The file comes from the scanned machine, so it is treated as untrusted. It
+// is copied to a local temp file (it may be on a remote connection) and opened
+// read-only and immutable, with query_only and trusted_schema off. Each table
+// is read only when sqlite_master lists it as a table, so a view or trigger
+// planted under one of the names is never run, and every query has a deadline.
+// Immutable mode skips the write-ahead log, so changes the app has not yet
+// checkpointed into the main file are not seen.
 func readT3CodeState(afs *afero.Afero, dbPath string) (t3CodeState, error) {
 	state := t3CodeState{threadsByProvider: map[string]int{}}
 	data, err := afs.ReadFile(dbPath)
@@ -348,30 +359,38 @@ func readT3CodeState(afs *afero.Afero, dbPath string) (t3CodeState, error) {
 		return state, err
 	}
 
-	tmpDir, err := os.MkdirTemp("", "t3code-state-*")
+	tmp, err := os.CreateTemp("", "t3code-*.sqlite")
 	if err != nil {
 		return state, err
 	}
-	defer os.RemoveAll(tmpDir)
-	local := filepath.Join(tmpDir, t3CodeStateDB)
-	if err := os.WriteFile(local, data, 0o600); err != nil {
+	defer os.Remove(tmp.Name())
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
 		return state, err
 	}
-	if wal, err := afs.ReadFile(dbPath + "-wal"); err == nil {
-		if err := os.WriteFile(local+"-wal", wal, 0o600); err != nil {
-			return state, err
-		}
+	if err := tmp.Close(); err != nil {
+		return state, err
 	}
 
-	// The private copy is opened read-write so SQLite can apply the WAL.
-	db, err := sql.Open("sqlite", "file:"+local)
+	db, err := sql.Open("sqlite", "file:"+tmp.Name()+
+		"?mode=ro&immutable=1&_pragma=query_only(1)&_pragma=trusted_schema(0)")
 	if err != nil {
 		return state, err
 	}
 	defer db.Close()
 
-	byProject := map[string]*t3CodeProjectRow{}
-	rows, err := db.Query(`SELECT project_id, title, workspace_root, created_at, updated_at, archived_at
+	ctx, cancel := context.WithTimeout(context.Background(), t3CodeQueryTimeout)
+	defer cancel()
+
+	isTable, err := t3CodeIsTable(ctx, db, "projection_projects")
+	if err != nil || !isTable {
+		if err != nil {
+			log.Debug().Err(err).Msg("cannot inspect t3code state database")
+		}
+		return state, nil
+	}
+
+	rows, err := db.QueryContext(ctx, `SELECT project_id, title, workspace_root, created_at, updated_at, archived_at
 		FROM projection_projects WHERE deleted_at IS NULL ORDER BY created_at, project_id`)
 	if err != nil {
 		return state, err
@@ -392,17 +411,21 @@ func readT3CodeState(afs *afero.Afero, dbPath string) (t3CodeState, error) {
 	if err := rows.Err(); err != nil {
 		return state, err
 	}
+	byProject := make(map[string]*t3CodeProjectRow, len(state.projects))
 	for i := range state.projects {
 		byProject[state.projects[i].id] = &state.projects[i]
 	}
 
-	threads, err := db.Query(`SELECT project_id, default_provider, runtime_mode
+	// Builds from before the orchestration v2 schema have no threads table;
+	// their projects are still worth reporting.
+	isTable, err = t3CodeIsTable(ctx, db, "orchestration_v2_projection_threads")
+	if err != nil || !isTable {
+		return state, nil
+	}
+	threads, err := db.QueryContext(ctx, `SELECT project_id, default_provider, runtime_mode
 		FROM orchestration_v2_projection_threads WHERE deleted_at IS NULL`)
 	if err != nil {
-		// Builds from before the orchestration v2 schema have no such table;
-		// their projects are still worth reporting.
-		log.Debug().Err(err).Msg("cannot read t3code threads")
-		return state, nil
+		return state, err
 	}
 	defer threads.Close()
 	for threads.Next() {
@@ -417,4 +440,13 @@ func readT3CodeState(afs *afero.Afero, dbPath string) (t3CodeState, error) {
 		}
 	}
 	return state, threads.Err()
+}
+
+// t3CodeIsTable reports whether sqlite_master lists name as a table, not a
+// view or anything else.
+func t3CodeIsTable(ctx context.Context, db *sql.DB, name string) (bool, error) {
+	var n int
+	err := db.QueryRowContext(ctx,
+		`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&n)
+	return n == 1, err
 }

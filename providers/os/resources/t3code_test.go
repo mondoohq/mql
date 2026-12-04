@@ -199,3 +199,39 @@ func TestParseT3CodeTime(t *testing.T) {
 	assert.Nil(t, parseT3CodeTime(""))
 	assert.Nil(t, parseT3CodeTime("yesterday"))
 }
+
+// A database from the scanned machine is untrusted: a view planted under a
+// table name the reader expects must be skipped, never run.
+func TestReadT3CodeStateSkipsViews(t *testing.T) {
+	t.Run("projects", func(t *testing.T) {
+		dbPath := filepath.Join(t.TempDir(), "statev2.sqlite")
+		db, err := sql.Open("sqlite", dbPath)
+		require.NoError(t, err)
+		_, err = db.Exec(`CREATE VIEW projection_projects AS
+			SELECT 'p' AS project_id, 't' AS title, '/x' AS workspace_root,
+			       '' AS created_at, '' AS updated_at, NULL AS archived_at, NULL AS deleted_at`)
+		require.NoError(t, err)
+		require.NoError(t, db.Close())
+
+		state, err := readT3CodeState(testAfero(), dbPath)
+		require.NoError(t, err)
+		assert.Empty(t, state.projects)
+	})
+
+	t.Run("threads", func(t *testing.T) {
+		dbPath := createT3CodeStateDB(t, false)
+		db, err := sql.Open("sqlite", dbPath)
+		require.NoError(t, err)
+		_, err = db.Exec(`CREATE VIEW orchestration_v2_projection_threads AS
+			SELECT 'p-api' AS project_id, 'codex' AS default_provider,
+			       'full-access' AS runtime_mode, NULL AS deleted_at`)
+		require.NoError(t, err)
+		require.NoError(t, db.Close())
+
+		state, err := readT3CodeState(testAfero(), dbPath)
+		require.NoError(t, err)
+		require.Len(t, state.projects, 2, "projects are still read")
+		assert.Equal(t, 0, state.projects[1].threads)
+		assert.Empty(t, state.threadsByProvider)
+	})
+}
