@@ -6,6 +6,8 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"io/fs"
+	"path"
 	"regexp"
 	"sort"
 	"strconv"
@@ -13,8 +15,10 @@ import (
 	"sync"
 
 	"github.com/BurntSushi/toml"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/types"
 )
 
@@ -22,10 +26,14 @@ const (
 	containersRegistriesConf       = "/etc/containers/registries.conf"
 	containersRegistriesConfVendor = "/usr/share/containers/registries.conf"
 	// containersShortNameAliasesCache holds the aliases the tools record
-	// after a short name pull. Its aliases take precedence over the
-	// configuration's.
+	// after a short name pull, for root. Its aliases take precedence over the
+	// configuration's. Other users have their own, see
+	// shortNameAliasesCachePath.
 	containersShortNameAliasesCache = "/var/cache/containers/short-name-aliases.conf"
-	containersDefaultShortNameMode  = "permissive"
+	// containersUserShortNamesFile is the aliases cache below a user's cache
+	// directory.
+	containersUserShortNamesFile   = "containers/short-name-aliases.conf"
+	containersDefaultShortNameMode = "permissive"
 )
 
 // containersRegistriesDropInDirs are the drop-in directories root reads,
@@ -411,6 +419,9 @@ type mqlContainersRegistriesInternal struct {
 	paths  []string
 	conf   registriesConf
 	err    error
+	// aliasesErr is set when the aliases cache exists but the scan may not
+	// read it. The aliases are then unknown; every other setting is not.
+	aliasesErr error
 }
 
 // load reads and merges the configuration once for all fields.
@@ -433,7 +444,9 @@ func (r *mqlContainersRegistries) load() ([]string, registriesConf, error) {
 
 // read finds and merges the configuration files. A file that exists but
 // cannot be checked or read is an error, never an empty configuration, so
-// that settings the tools apply are not silently left out.
+// that settings the tools apply are not silently left out. The one
+// exception is a refusal to read the aliases cache, which only leaves the
+// aliases unknown (see aliasesErr).
 func (r *mqlContainersRegistries) read() ([]string, registriesConf, error) {
 	main := containersRegistriesConf
 	ok, err := registriesFileExists(r.MqlRuntime, main)
@@ -466,19 +479,82 @@ func (r *mqlContainersRegistries) read() ([]string, registriesConf, error) {
 		mergeRegistriesConf(&conf, c)
 	}
 
-	ok, err = registriesFileExists(r.MqlRuntime, containersShortNameAliasesCache)
-	if err != nil {
-		return nil, registriesConf{}, err
+	cachePath := r.shortNameAliasesCache()
+	if cachePath == "" {
+		return paths, conf, nil
 	}
-	if ok {
-		aliases, err := readShortNameAliasesCache(r.MqlRuntime, containersShortNameAliasesCache)
-		if err != nil {
-			return nil, registriesConf{}, err
-		}
+	aliases, ok, err := readShortNameAliasesCache(r.MqlRuntime, cachePath)
+	switch {
+	case err != nil && errors.Is(err, fs.ErrPermission):
+		r.aliasesErr = err
+	case err != nil:
+		return nil, registriesConf{}, err
+	case ok:
 		mergeRegistryAliases(&conf, aliases)
-		paths = append(paths, containersShortNameAliasesCache)
+		paths = append(paths, cachePath)
 	}
 	return paths, conf, nil
+}
+
+// shortNameAliasesCacheCommand prints what containers/image picks the
+// aliases cache by: the effective user ID, the user ID Podman records when it
+// runs rootless in a user namespace, XDG_CACHE_HOME and HOME.
+const shortNameAliasesCacheCommand = `/bin/sh -c 'id -u; printf "%s\n" "${_CONTAINERS_ROOTLESS_UID-}" "${XDG_CACHE_HOME-}" "${HOME-}"'`
+
+// shortNameAliasesCache is the aliases cache the tools use for the user the
+// scan runs as. A connection that cannot run commands reads a filesystem,
+// an image or a snapshot, which has no user, so it gets root's.
+func (r *mqlContainersRegistries) shortNameAliasesCache() string {
+	conn, ok := r.MqlRuntime.Connection.(shared.Connection)
+	if !ok || !conn.Capabilities().Has(shared.Capability_RunCommand) {
+		return containersShortNameAliasesCache
+	}
+	o, err := CreateResource(r.MqlRuntime, "command", map[string]*llx.RawData{
+		"command": llx.StringData(shortNameAliasesCacheCommand),
+	})
+	if err != nil {
+		log.Debug().Err(err).Msg("containers.registries> cannot determine the scan user")
+		return containersShortNameAliasesCache
+	}
+	cmd := o.(*mqlCommand)
+	if exit := cmd.GetExitcode(); exit.Error != nil || exit.Data != 0 {
+		log.Debug().Msg("containers.registries> cannot determine the scan user, using root's aliases cache")
+		return containersShortNameAliasesCache
+	}
+	return shortNameAliasesCachePath(cmd.GetStdout().Data)
+}
+
+// shortNameAliasesCachePath picks the aliases cache from the output of
+// shortNameAliasesCacheCommand, as containers/image does: root's in /var/cache,
+// any other user's in $XDG_CACHE_HOME, or $HOME/.cache without it. The user is
+// the one Podman recorded in _CONTAINERS_ROOTLESS_UID if set, the effective
+// user otherwise. A user without either directory has no cache, as the tools
+// then fail to resolve one, and the result is "".
+// https://github.com/containers/container-libs/blob/3679c607fdb12065658fc5258040528299edc5e3/image/pkg/sysregistriesv2/shortnames.go#L31-L49
+// https://github.com/containers/container-libs/blob/3679c607fdb12065658fc5258040528299edc5e3/image/internal/rootless/rootless.go#L17-L24
+// https://github.com/containers/container-libs/blob/3679c607fdb12065658fc5258040528299edc5e3/storage/pkg/homedir/homedir.go#L28-L37
+func shortNameAliasesCachePath(out string) string {
+	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")
+	for len(lines) < 4 {
+		lines = append(lines, "")
+	}
+	euid, rootlessUID, xdgCacheHome, home := strings.TrimSpace(lines[0]), lines[1], lines[2], lines[3]
+	uid := euid
+	if rootlessUID != "" {
+		uid = rootlessUID
+	}
+	if n, err := strconv.Atoi(uid); err != nil || n == 0 {
+		// Atoi of an unset or unparsable value gives 0 in containers/image too
+		return containersShortNameAliasesCache
+	}
+	switch {
+	case xdgCacheHome != "":
+		return path.Join(xdgCacheHome, containersUserShortNamesFile)
+	case home != "":
+		return path.Join(home, ".cache", containersUserShortNamesFile)
+	default:
+		return ""
+	}
 }
 
 func registriesFile(runtime *plugin.Runtime, p string) (*mqlFile, error) {
@@ -534,21 +610,29 @@ func parseRegistriesDropIn(content string, isDropIn bool) (registriesConf, error
 
 // readShortNameAliasesCache reads the aliases the tools recorded. Only the
 // aliases table of this file is read, and its aliases are checked like those
-// of the configuration.
-func readShortNameAliasesCache(runtime *plugin.Runtime, p string) (map[string]string, error) {
+// of the configuration. A cache that does not exist has no aliases, and ok is
+// false.
+func readShortNameAliasesCache(runtime *plugin.Runtime, p string) (map[string]string, bool, error) {
 	f, err := registriesFile(runtime, p)
 	if err != nil {
-		return nil, err
+		return nil, false, err
+	}
+	exists := f.GetExists()
+	if exists.Error != nil {
+		return nil, false, exists.Error
+	}
+	if !exists.Data {
+		return nil, false, nil
 	}
 	content := f.GetContent()
 	if content.Error != nil {
-		return nil, content.Error
+		return nil, false, content.Error
 	}
 	aliases, err := parseShortNameAliasesCache(content.Data)
 	if err != nil {
-		return nil, llx.MalformedData(fmt.Errorf("loading short-name aliases config file %q: %w", p, err))
+		return nil, false, llx.MalformedData(fmt.Errorf("loading short-name aliases config file %q: %w", p, err))
 	}
-	return aliases, nil
+	return aliases, true, nil
 }
 
 func parseShortNameAliasesCache(content string) (map[string]string, error) {
@@ -606,6 +690,13 @@ func (r *mqlContainersRegistries) aliases() (map[string]any, error) {
 	_, conf, err := r.load()
 	if err != nil {
 		return nil, err
+	}
+	if r.aliasesErr != nil {
+		if !plugin.StructuredErrors() {
+			r.Aliases.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		return nil, llx.Forbidden(fmt.Errorf("cannot read the short-name aliases cache: %w", r.aliasesErr))
 	}
 	res := map[string]any{}
 	for k, v := range conf.Aliases {
