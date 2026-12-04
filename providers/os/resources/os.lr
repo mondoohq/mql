@@ -13419,6 +13419,11 @@ logindefs {
   // Content of the configuration file
   content(file) string
   // Parsed login.defs parameters as a name/value map (e.g. PASS_MAX_DAYS, UMASK, ENCRYPT_METHOD)
+  //
+  // Each value is the rest of the line after the name, without surrounding
+  // double quotes, as the shadow tools read it. login.defs has no inline
+  // comments: `PASS_MIN_DAYS 3 # x` has the value `3 # x`, which the shadow
+  // tools reject as a number.
   params(content) map[string]string
 }
 
