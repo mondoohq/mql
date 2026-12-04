@@ -722,8 +722,29 @@ private k8s.pod @defaults("namespace name created") @context("k8s.context") @roo
   usesSecretsAsEnv() bool
   // Whether the workload mounts a Secret as a volume (including projected secret sources)
   mountsSecretVolumes() bool
-  // Names of every Secret the workload references (env vars, mounted/projected volumes, and image-pull secrets)
-  consumedSecrets() []string
+  // Names of every Secret the workload references
+  //
+  // Deprecated in favor of `secrets`.
+  consumedSecrets() @maturity("deprecated") []string
+  // Secrets the workload references
+  //
+  // Every Secret in the workload's namespace that the pod spec names: secret
+  // volumes, secret sources of projected volumes, the nodePublishSecretRef of
+  // CSI volumes, the secretRef or secretName of in-tree volume plugins (cephfs,
+  // cinder, flexVolume, iscsi, rbd, scaleIO, storageos, azureFile),
+  // imagePullSecrets, and the env secretKeyRef and envFrom secretRef of every
+  // container, init container, and ephemeral container. A referenced Secret
+  // that does not exist in the namespace, such as an optional one, is absent
+  // from the list.
+  secrets() []k8s.secret
+  // ConfigMaps the workload references
+  //
+  // Every ConfigMap in the workload's namespace that the pod spec names:
+  // configMap volumes, configMap sources of projected volumes, and the env
+  // configMapKeyRef and envFrom configMapRef of every container, init
+  // container, and ephemeral container. A referenced ConfigMap that does not
+  // exist in the namespace, such as an optional one, is absent from the list.
+  configMaps() []k8s.configmap
   // Whether every container image is pinned by digest (immutable)
   usesImageDigest() bool
   // Whether any container image uses the mutable "latest" tag (explicitly or implicitly)
@@ -1050,8 +1071,29 @@ private k8s.deployment @defaults("namespace name desiredReplicas readyReplicas c
   usesSecretsAsEnv() bool
   // Whether the workload mounts a Secret as a volume (including projected secret sources)
   mountsSecretVolumes() bool
-  // Names of every Secret the workload references (env vars, mounted/projected volumes, and image-pull secrets)
-  consumedSecrets() []string
+  // Names of every Secret the workload references
+  //
+  // Deprecated in favor of `secrets`.
+  consumedSecrets() @maturity("deprecated") []string
+  // Secrets the workload references
+  //
+  // Every Secret in the workload's namespace that the pod spec names: secret
+  // volumes, secret sources of projected volumes, the nodePublishSecretRef of
+  // CSI volumes, the secretRef or secretName of in-tree volume plugins (cephfs,
+  // cinder, flexVolume, iscsi, rbd, scaleIO, storageos, azureFile),
+  // imagePullSecrets, and the env secretKeyRef and envFrom secretRef of every
+  // container, init container, and ephemeral container. A referenced Secret
+  // that does not exist in the namespace, such as an optional one, is absent
+  // from the list.
+  secrets() []k8s.secret
+  // ConfigMaps the workload references
+  //
+  // Every ConfigMap in the workload's namespace that the pod spec names:
+  // configMap volumes, configMap sources of projected volumes, and the env
+  // configMapKeyRef and envFrom configMapRef of every container, init
+  // container, and ephemeral container. A referenced ConfigMap that does not
+  // exist in the namespace, such as an optional one, is absent from the list.
+  configMaps() []k8s.configmap
   // Whether every container image is pinned by digest (immutable)
   usesImageDigest() bool
   // Whether any container image uses the mutable "latest" tag (explicitly or implicitly)
@@ -1278,8 +1320,29 @@ private k8s.daemonset @defaults("namespace name desiredNumberScheduled numberRea
   usesSecretsAsEnv() bool
   // Whether the workload mounts a Secret as a volume (including projected secret sources)
   mountsSecretVolumes() bool
-  // Names of every Secret the workload references (env vars, mounted/projected volumes, and image-pull secrets)
-  consumedSecrets() []string
+  // Names of every Secret the workload references
+  //
+  // Deprecated in favor of `secrets`.
+  consumedSecrets() @maturity("deprecated") []string
+  // Secrets the workload references
+  //
+  // Every Secret in the workload's namespace that the pod spec names: secret
+  // volumes, secret sources of projected volumes, the nodePublishSecretRef of
+  // CSI volumes, the secretRef or secretName of in-tree volume plugins (cephfs,
+  // cinder, flexVolume, iscsi, rbd, scaleIO, storageos, azureFile),
+  // imagePullSecrets, and the env secretKeyRef and envFrom secretRef of every
+  // container, init container, and ephemeral container. A referenced Secret
+  // that does not exist in the namespace, such as an optional one, is absent
+  // from the list.
+  secrets() []k8s.secret
+  // ConfigMaps the workload references
+  //
+  // Every ConfigMap in the workload's namespace that the pod spec names:
+  // configMap volumes, configMap sources of projected volumes, and the env
+  // configMapKeyRef and envFrom configMapRef of every container, init
+  // container, and ephemeral container. A referenced ConfigMap that does not
+  // exist in the namespace, such as an optional one, is absent from the list.
+  configMaps() []k8s.configmap
   // Whether every container image is pinned by digest (immutable)
   usesImageDigest() bool
   // Whether any container image uses the mutable "latest" tag (explicitly or implicitly)
@@ -1479,8 +1542,29 @@ private k8s.statefulset @defaults("namespace name desiredReplicas readyReplicas 
   usesSecretsAsEnv() bool
   // Whether the workload mounts a Secret as a volume (including projected secret sources)
   mountsSecretVolumes() bool
-  // Names of every Secret the workload references (env vars, mounted/projected volumes, and image-pull secrets)
-  consumedSecrets() []string
+  // Names of every Secret the workload references
+  //
+  // Deprecated in favor of `secrets`.
+  consumedSecrets() @maturity("deprecated") []string
+  // Secrets the workload references
+  //
+  // Every Secret in the workload's namespace that the pod spec names: secret
+  // volumes, secret sources of projected volumes, the nodePublishSecretRef of
+  // CSI volumes, the secretRef or secretName of in-tree volume plugins (cephfs,
+  // cinder, flexVolume, iscsi, rbd, scaleIO, storageos, azureFile),
+  // imagePullSecrets, and the env secretKeyRef and envFrom secretRef of every
+  // container, init container, and ephemeral container. A referenced Secret
+  // that does not exist in the namespace, such as an optional one, is absent
+  // from the list.
+  secrets() []k8s.secret
+  // ConfigMaps the workload references
+  //
+  // Every ConfigMap in the workload's namespace that the pod spec names:
+  // configMap volumes, configMap sources of projected volumes, and the env
+  // configMapKeyRef and envFrom configMapRef of every container, init
+  // container, and ephemeral container. A referenced ConfigMap that does not
+  // exist in the namespace, such as an optional one, is absent from the list.
+  configMaps() []k8s.configmap
   // Whether every container image is pinned by digest (immutable)
   usesImageDigest() bool
   // Whether any container image uses the mutable "latest" tag (explicitly or implicitly)
@@ -1722,8 +1806,29 @@ private k8s.replicaset @defaults("namespace name desiredReplicas readyReplicas c
   usesSecretsAsEnv() bool
   // Whether the workload mounts a Secret as a volume (including projected secret sources)
   mountsSecretVolumes() bool
-  // Names of every Secret the workload references (env vars, mounted/projected volumes, and image-pull secrets)
-  consumedSecrets() []string
+  // Names of every Secret the workload references
+  //
+  // Deprecated in favor of `secrets`.
+  consumedSecrets() @maturity("deprecated") []string
+  // Secrets the workload references
+  //
+  // Every Secret in the workload's namespace that the pod spec names: secret
+  // volumes, secret sources of projected volumes, the nodePublishSecretRef of
+  // CSI volumes, the secretRef or secretName of in-tree volume plugins (cephfs,
+  // cinder, flexVolume, iscsi, rbd, scaleIO, storageos, azureFile),
+  // imagePullSecrets, and the env secretKeyRef and envFrom secretRef of every
+  // container, init container, and ephemeral container. A referenced Secret
+  // that does not exist in the namespace, such as an optional one, is absent
+  // from the list.
+  secrets() []k8s.secret
+  // ConfigMaps the workload references
+  //
+  // Every ConfigMap in the workload's namespace that the pod spec names:
+  // configMap volumes, configMap sources of projected volumes, and the env
+  // configMapKeyRef and envFrom configMapRef of every container, init
+  // container, and ephemeral container. A referenced ConfigMap that does not
+  // exist in the namespace, such as an optional one, is absent from the list.
+  configMaps() []k8s.configmap
   // Whether every container image is pinned by digest (immutable)
   usesImageDigest() bool
   // Whether any container image uses the mutable "latest" tag (explicitly or implicitly)
@@ -1941,8 +2046,29 @@ private k8s.replicationcontroller @defaults("namespace name desiredReplicas read
   usesSecretsAsEnv() bool
   // Whether the workload mounts a Secret as a volume (including projected secret sources)
   mountsSecretVolumes() bool
-  // Names of every Secret the workload references (env vars, mounted/projected volumes, and image-pull secrets)
-  consumedSecrets() []string
+  // Names of every Secret the workload references
+  //
+  // Deprecated in favor of `secrets`.
+  consumedSecrets() @maturity("deprecated") []string
+  // Secrets the workload references
+  //
+  // Every Secret in the workload's namespace that the pod spec names: secret
+  // volumes, secret sources of projected volumes, the nodePublishSecretRef of
+  // CSI volumes, the secretRef or secretName of in-tree volume plugins (cephfs,
+  // cinder, flexVolume, iscsi, rbd, scaleIO, storageos, azureFile),
+  // imagePullSecrets, and the env secretKeyRef and envFrom secretRef of every
+  // container, init container, and ephemeral container. A referenced Secret
+  // that does not exist in the namespace, such as an optional one, is absent
+  // from the list.
+  secrets() []k8s.secret
+  // ConfigMaps the workload references
+  //
+  // Every ConfigMap in the workload's namespace that the pod spec names:
+  // configMap volumes, configMap sources of projected volumes, and the env
+  // configMapKeyRef and envFrom configMapRef of every container, init
+  // container, and ephemeral container. A referenced ConfigMap that does not
+  // exist in the namespace, such as an optional one, is absent from the list.
+  configMaps() []k8s.configmap
   // Whether every container image is pinned by digest (immutable)
   usesImageDigest() bool
   // Whether any container image uses the mutable "latest" tag (explicitly or implicitly)
@@ -2129,8 +2255,29 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
   usesSecretsAsEnv() bool
   // Whether the workload mounts a Secret as a volume (including projected secret sources)
   mountsSecretVolumes() bool
-  // Names of every Secret the workload references (env vars, mounted/projected volumes, and image-pull secrets)
-  consumedSecrets() []string
+  // Names of every Secret the workload references
+  //
+  // Deprecated in favor of `secrets`.
+  consumedSecrets() @maturity("deprecated") []string
+  // Secrets the workload references
+  //
+  // Every Secret in the workload's namespace that the pod spec names: secret
+  // volumes, secret sources of projected volumes, the nodePublishSecretRef of
+  // CSI volumes, the secretRef or secretName of in-tree volume plugins (cephfs,
+  // cinder, flexVolume, iscsi, rbd, scaleIO, storageos, azureFile),
+  // imagePullSecrets, and the env secretKeyRef and envFrom secretRef of every
+  // container, init container, and ephemeral container. A referenced Secret
+  // that does not exist in the namespace, such as an optional one, is absent
+  // from the list.
+  secrets() []k8s.secret
+  // ConfigMaps the workload references
+  //
+  // Every ConfigMap in the workload's namespace that the pod spec names:
+  // configMap volumes, configMap sources of projected volumes, and the env
+  // configMapKeyRef and envFrom configMapRef of every container, init
+  // container, and ephemeral container. A referenced ConfigMap that does not
+  // exist in the namespace, such as an optional one, is absent from the list.
+  configMaps() []k8s.configmap
   // Whether every container image is pinned by digest (immutable)
   usesImageDigest() bool
   // Whether any container image uses the mutable "latest" tag (explicitly or implicitly)
@@ -2353,8 +2500,29 @@ private k8s.cronjob @defaults("namespace name schedule suspend created") @contex
   usesSecretsAsEnv() bool
   // Whether the workload mounts a Secret as a volume (including projected secret sources)
   mountsSecretVolumes() bool
-  // Names of every Secret the workload references (env vars, mounted/projected volumes, and image-pull secrets)
-  consumedSecrets() []string
+  // Names of every Secret the workload references
+  //
+  // Deprecated in favor of `secrets`.
+  consumedSecrets() @maturity("deprecated") []string
+  // Secrets the workload references
+  //
+  // Every Secret in the workload's namespace that the pod spec names: secret
+  // volumes, secret sources of projected volumes, the nodePublishSecretRef of
+  // CSI volumes, the secretRef or secretName of in-tree volume plugins (cephfs,
+  // cinder, flexVolume, iscsi, rbd, scaleIO, storageos, azureFile),
+  // imagePullSecrets, and the env secretKeyRef and envFrom secretRef of every
+  // container, init container, and ephemeral container. A referenced Secret
+  // that does not exist in the namespace, such as an optional one, is absent
+  // from the list.
+  secrets() []k8s.secret
+  // ConfigMaps the workload references
+  //
+  // Every ConfigMap in the workload's namespace that the pod spec names:
+  // configMap volumes, configMap sources of projected volumes, and the env
+  // configMapKeyRef and envFrom configMapRef of every container, init
+  // container, and ephemeral container. A referenced ConfigMap that does not
+  // exist in the namespace, such as an optional one, is absent from the list.
+  configMaps() []k8s.configmap
   // Whether every container image is pinned by digest (immutable)
   usesImageDigest() bool
   // Whether any container image uses the mutable "latest" tag (explicitly or implicitly)

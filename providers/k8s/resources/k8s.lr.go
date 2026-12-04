@@ -1244,6 +1244,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.pod.consumedSecrets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPod).GetConsumedSecrets()).ToDataRes(types.Array(types.String))
 	},
+	"k8s.pod.secrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPod).GetSecrets()).ToDataRes(types.Array(types.Resource("k8s.secret")))
+	},
+	"k8s.pod.configMaps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPod).GetConfigMaps()).ToDataRes(types.Array(types.Resource("k8s.configmap")))
+	},
 	"k8s.pod.usesImageDigest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPod).GetUsesImageDigest()).ToDataRes(types.Bool)
 	},
@@ -1592,6 +1598,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.deployment.consumedSecrets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDeployment).GetConsumedSecrets()).ToDataRes(types.Array(types.String))
 	},
+	"k8s.deployment.secrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDeployment).GetSecrets()).ToDataRes(types.Array(types.Resource("k8s.secret")))
+	},
+	"k8s.deployment.configMaps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDeployment).GetConfigMaps()).ToDataRes(types.Array(types.Resource("k8s.configmap")))
+	},
 	"k8s.deployment.usesImageDigest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDeployment).GetUsesImageDigest()).ToDataRes(types.Bool)
 	},
@@ -1826,6 +1838,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.daemonset.consumedSecrets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDaemonset).GetConsumedSecrets()).ToDataRes(types.Array(types.String))
 	},
+	"k8s.daemonset.secrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDaemonset).GetSecrets()).ToDataRes(types.Array(types.Resource("k8s.secret")))
+	},
+	"k8s.daemonset.configMaps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDaemonset).GetConfigMaps()).ToDataRes(types.Array(types.Resource("k8s.configmap")))
+	},
 	"k8s.daemonset.usesImageDigest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDaemonset).GetUsesImageDigest()).ToDataRes(types.Bool)
 	},
@@ -2047,6 +2065,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.statefulset.consumedSecrets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetConsumedSecrets()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.statefulset.secrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sStatefulset).GetSecrets()).ToDataRes(types.Array(types.Resource("k8s.secret")))
+	},
+	"k8s.statefulset.configMaps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sStatefulset).GetConfigMaps()).ToDataRes(types.Array(types.Resource("k8s.configmap")))
 	},
 	"k8s.statefulset.usesImageDigest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetUsesImageDigest()).ToDataRes(types.Bool)
@@ -2297,6 +2321,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.replicaset.consumedSecrets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetConsumedSecrets()).ToDataRes(types.Array(types.String))
 	},
+	"k8s.replicaset.secrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicaset).GetSecrets()).ToDataRes(types.Array(types.Resource("k8s.secret")))
+	},
+	"k8s.replicaset.configMaps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicaset).GetConfigMaps()).ToDataRes(types.Array(types.Resource("k8s.configmap")))
+	},
 	"k8s.replicaset.usesImageDigest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetUsesImageDigest()).ToDataRes(types.Bool)
 	},
@@ -2513,6 +2543,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.replicationcontroller.consumedSecrets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicationcontroller).GetConsumedSecrets()).ToDataRes(types.Array(types.String))
 	},
+	"k8s.replicationcontroller.secrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetSecrets()).ToDataRes(types.Array(types.Resource("k8s.secret")))
+	},
+	"k8s.replicationcontroller.configMaps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetConfigMaps()).ToDataRes(types.Array(types.Resource("k8s.configmap")))
+	},
 	"k8s.replicationcontroller.usesImageDigest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicationcontroller).GetUsesImageDigest()).ToDataRes(types.Bool)
 	},
@@ -2710,6 +2746,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.job.consumedSecrets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetConsumedSecrets()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.job.secrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sJob).GetSecrets()).ToDataRes(types.Array(types.Resource("k8s.secret")))
+	},
+	"k8s.job.configMaps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sJob).GetConfigMaps()).ToDataRes(types.Array(types.Resource("k8s.configmap")))
 	},
 	"k8s.job.usesImageDigest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetUsesImageDigest()).ToDataRes(types.Bool)
@@ -2953,6 +2995,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.cronjob.consumedSecrets": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCronjob).GetConsumedSecrets()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.cronjob.secrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCronjob).GetSecrets()).ToDataRes(types.Array(types.Resource("k8s.secret")))
+	},
+	"k8s.cronjob.configMaps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCronjob).GetConfigMaps()).ToDataRes(types.Array(types.Resource("k8s.configmap")))
 	},
 	"k8s.cronjob.usesImageDigest": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCronjob).GetUsesImageDigest()).ToDataRes(types.Bool)
@@ -8622,6 +8670,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sPod).ConsumedSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.pod.secrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPod).Secrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.pod.configMaps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPod).ConfigMaps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.pod.usesImageDigest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sPod).UsesImageDigest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -9090,6 +9146,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sDeployment).ConsumedSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.deployment.secrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDeployment).Secrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.deployment.configMaps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDeployment).ConfigMaps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.deployment.usesImageDigest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sDeployment).UsesImageDigest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -9406,6 +9470,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sDaemonset).ConsumedSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.daemonset.secrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDaemonset).Secrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.daemonset.configMaps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDaemonset).ConfigMaps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.daemonset.usesImageDigest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sDaemonset).UsesImageDigest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -9704,6 +9776,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.statefulset.consumedSecrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sStatefulset).ConsumedSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.statefulset.secrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sStatefulset).Secrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.statefulset.configMaps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sStatefulset).ConfigMaps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.statefulset.usesImageDigest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10042,6 +10122,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sReplicaset).ConsumedSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.replicaset.secrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicaset).Secrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicaset.configMaps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicaset).ConfigMaps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.replicaset.usesImageDigest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sReplicaset).UsesImageDigest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -10334,6 +10422,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sReplicationcontroller).ConsumedSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.replicationcontroller.secrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Secrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.configMaps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).ConfigMaps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.replicationcontroller.usesImageDigest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sReplicationcontroller).UsesImageDigest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -10600,6 +10696,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.job.consumedSecrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sJob).ConsumedSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.job.secrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sJob).Secrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.job.configMaps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sJob).ConfigMaps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.job.usesImageDigest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10928,6 +11032,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.cronjob.consumedSecrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sCronjob).ConsumedSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.cronjob.secrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCronjob).Secrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.cronjob.configMaps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCronjob).ConfigMaps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.cronjob.usesImageDigest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -20354,6 +20466,8 @@ type mqlK8sPod struct {
 	UsesSecretsAsEnv              plugin.TValue[bool]
 	MountsSecretVolumes           plugin.TValue[bool]
 	ConsumedSecrets               plugin.TValue[[]any]
+	Secrets                       plugin.TValue[[]any]
+	ConfigMaps                    plugin.TValue[[]any]
 	UsesImageDigest               plugin.TValue[bool]
 	UsesLatestTag                 plugin.TValue[bool]
 	ImageRegistries               plugin.TValue[[]any]
@@ -20629,6 +20743,38 @@ func (c *mqlK8sPod) GetMountsSecretVolumes() *plugin.TValue[bool] {
 func (c *mqlK8sPod) GetConsumedSecrets() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ConsumedSecrets, func() ([]any, error) {
 		return c.consumedSecrets()
+	})
+}
+
+func (c *mqlK8sPod) GetSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Secrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.pod", c.__id, "secrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secrets()
+	})
+}
+
+func (c *mqlK8sPod) GetConfigMaps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConfigMaps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.pod", c.__id, "configMaps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.configMaps()
 	})
 }
 
@@ -21352,6 +21498,8 @@ type mqlK8sDeployment struct {
 	UsesSecretsAsEnv             plugin.TValue[bool]
 	MountsSecretVolumes          plugin.TValue[bool]
 	ConsumedSecrets              plugin.TValue[[]any]
+	Secrets                      plugin.TValue[[]any]
+	ConfigMaps                   plugin.TValue[[]any]
 	UsesImageDigest              plugin.TValue[bool]
 	UsesLatestTag                plugin.TValue[bool]
 	ImageRegistries              plugin.TValue[[]any]
@@ -21631,6 +21779,38 @@ func (c *mqlK8sDeployment) GetMountsSecretVolumes() *plugin.TValue[bool] {
 func (c *mqlK8sDeployment) GetConsumedSecrets() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ConsumedSecrets, func() ([]any, error) {
 		return c.consumedSecrets()
+	})
+}
+
+func (c *mqlK8sDeployment) GetSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Secrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.deployment", c.__id, "secrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secrets()
+	})
+}
+
+func (c *mqlK8sDeployment) GetConfigMaps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConfigMaps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.deployment", c.__id, "configMaps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.configMaps()
 	})
 }
 
@@ -22048,6 +22228,8 @@ type mqlK8sDaemonset struct {
 	UsesSecretsAsEnv             plugin.TValue[bool]
 	MountsSecretVolumes          plugin.TValue[bool]
 	ConsumedSecrets              plugin.TValue[[]any]
+	Secrets                      plugin.TValue[[]any]
+	ConfigMaps                   plugin.TValue[[]any]
 	UsesImageDigest              plugin.TValue[bool]
 	UsesLatestTag                plugin.TValue[bool]
 	ImageRegistries              plugin.TValue[[]any]
@@ -22323,6 +22505,38 @@ func (c *mqlK8sDaemonset) GetMountsSecretVolumes() *plugin.TValue[bool] {
 func (c *mqlK8sDaemonset) GetConsumedSecrets() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ConsumedSecrets, func() ([]any, error) {
 		return c.consumedSecrets()
+	})
+}
+
+func (c *mqlK8sDaemonset) GetSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Secrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.daemonset", c.__id, "secrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secrets()
+	})
+}
+
+func (c *mqlK8sDaemonset) GetConfigMaps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConfigMaps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.daemonset", c.__id, "configMaps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.configMaps()
 	})
 }
 
@@ -22686,6 +22900,8 @@ type mqlK8sStatefulset struct {
 	UsesSecretsAsEnv                     plugin.TValue[bool]
 	MountsSecretVolumes                  plugin.TValue[bool]
 	ConsumedSecrets                      plugin.TValue[[]any]
+	Secrets                              plugin.TValue[[]any]
+	ConfigMaps                           plugin.TValue[[]any]
 	UsesImageDigest                      plugin.TValue[bool]
 	UsesLatestTag                        plugin.TValue[bool]
 	ImageRegistries                      plugin.TValue[[]any]
@@ -22970,6 +23186,38 @@ func (c *mqlK8sStatefulset) GetMountsSecretVolumes() *plugin.TValue[bool] {
 func (c *mqlK8sStatefulset) GetConsumedSecrets() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ConsumedSecrets, func() ([]any, error) {
 		return c.consumedSecrets()
+	})
+}
+
+func (c *mqlK8sStatefulset) GetSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Secrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.statefulset", c.__id, "secrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secrets()
+	})
+}
+
+func (c *mqlK8sStatefulset) GetConfigMaps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConfigMaps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.statefulset", c.__id, "configMaps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.configMaps()
 	})
 }
 
@@ -23427,6 +23675,8 @@ type mqlK8sReplicaset struct {
 	UsesSecretsAsEnv             plugin.TValue[bool]
 	MountsSecretVolumes          plugin.TValue[bool]
 	ConsumedSecrets              plugin.TValue[[]any]
+	Secrets                      plugin.TValue[[]any]
+	ConfigMaps                   plugin.TValue[[]any]
 	UsesImageDigest              plugin.TValue[bool]
 	UsesLatestTag                plugin.TValue[bool]
 	ImageRegistries              plugin.TValue[[]any]
@@ -23700,6 +23950,38 @@ func (c *mqlK8sReplicaset) GetMountsSecretVolumes() *plugin.TValue[bool] {
 func (c *mqlK8sReplicaset) GetConsumedSecrets() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ConsumedSecrets, func() ([]any, error) {
 		return c.consumedSecrets()
+	})
+}
+
+func (c *mqlK8sReplicaset) GetSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Secrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicaset", c.__id, "secrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secrets()
+	})
+}
+
+func (c *mqlK8sReplicaset) GetConfigMaps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConfigMaps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicaset", c.__id, "configMaps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.configMaps()
 	})
 }
 
@@ -24081,6 +24363,8 @@ type mqlK8sReplicationcontroller struct {
 	UsesSecretsAsEnv             plugin.TValue[bool]
 	MountsSecretVolumes          plugin.TValue[bool]
 	ConsumedSecrets              plugin.TValue[[]any]
+	Secrets                      plugin.TValue[[]any]
+	ConfigMaps                   plugin.TValue[[]any]
 	UsesImageDigest              plugin.TValue[bool]
 	UsesLatestTag                plugin.TValue[bool]
 	ImageRegistries              plugin.TValue[[]any]
@@ -24348,6 +24632,38 @@ func (c *mqlK8sReplicationcontroller) GetMountsSecretVolumes() *plugin.TValue[bo
 func (c *mqlK8sReplicationcontroller) GetConsumedSecrets() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ConsumedSecrets, func() ([]any, error) {
 		return c.consumedSecrets()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Secrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicationcontroller", c.__id, "secrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secrets()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetConfigMaps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConfigMaps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicationcontroller", c.__id, "configMaps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.configMaps()
 	})
 }
 
@@ -24663,6 +24979,8 @@ type mqlK8sJob struct {
 	UsesSecretsAsEnv             plugin.TValue[bool]
 	MountsSecretVolumes          plugin.TValue[bool]
 	ConsumedSecrets              plugin.TValue[[]any]
+	Secrets                      plugin.TValue[[]any]
+	ConfigMaps                   plugin.TValue[[]any]
 	UsesImageDigest              plugin.TValue[bool]
 	UsesLatestTag                plugin.TValue[bool]
 	ImageRegistries              plugin.TValue[[]any]
@@ -24945,6 +25263,38 @@ func (c *mqlK8sJob) GetMountsSecretVolumes() *plugin.TValue[bool] {
 func (c *mqlK8sJob) GetConsumedSecrets() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ConsumedSecrets, func() ([]any, error) {
 		return c.consumedSecrets()
+	})
+}
+
+func (c *mqlK8sJob) GetSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Secrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.job", c.__id, "secrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secrets()
+	})
+}
+
+func (c *mqlK8sJob) GetConfigMaps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConfigMaps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.job", c.__id, "configMaps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.configMaps()
 	})
 }
 
@@ -25350,6 +25700,8 @@ type mqlK8sCronjob struct {
 	UsesSecretsAsEnv             plugin.TValue[bool]
 	MountsSecretVolumes          plugin.TValue[bool]
 	ConsumedSecrets              plugin.TValue[[]any]
+	Secrets                      plugin.TValue[[]any]
+	ConfigMaps                   plugin.TValue[[]any]
 	UsesImageDigest              plugin.TValue[bool]
 	UsesLatestTag                plugin.TValue[bool]
 	ImageRegistries              plugin.TValue[[]any]
@@ -25621,6 +25973,38 @@ func (c *mqlK8sCronjob) GetMountsSecretVolumes() *plugin.TValue[bool] {
 func (c *mqlK8sCronjob) GetConsumedSecrets() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ConsumedSecrets, func() ([]any, error) {
 		return c.consumedSecrets()
+	})
+}
+
+func (c *mqlK8sCronjob) GetSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Secrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.cronjob", c.__id, "secrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secrets()
+	})
+}
+
+func (c *mqlK8sCronjob) GetConfigMaps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ConfigMaps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.cronjob", c.__id, "configMaps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.configMaps()
 	})
 }
 
