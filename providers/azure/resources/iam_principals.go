@@ -470,11 +470,11 @@ func (a *mqlAzureEntraPrincipal) managedIdentity() (*mqlAzureSubscriptionManaged
 		return mi, nil
 	}
 
-	resources := sub.GetResources()
-	if resources.Error != nil {
-		return nil, resources.Error
+	resources, err := resourcesWithTagFilteredOut(sub)
+	if err != nil {
+		return nil, err
 	}
-	owner := systemIdentityOwner(resources.Data, a.Id.Data)
+	owner := systemIdentityOwner(resources, a.Id.Data)
 	if owner == nil {
 		a.ManagedIdentity.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
