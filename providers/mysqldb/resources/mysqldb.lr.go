@@ -189,6 +189,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"mysqldb.instance.tlsVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMysqldbInstance).GetTlsVersion()).ToDataRes(types.String)
 	},
+	"mysqldb.instance.sslCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbInstance).GetSslCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"mysqldb.instance.sslCipherConfigured": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbInstance).GetSslCipherConfigured()).ToDataRes(types.Bool)
+	},
+	"mysqldb.instance.tlsCiphersuites": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbInstance).GetTlsCiphersuites()).ToDataRes(types.Array(types.String))
+	},
+	"mysqldb.instance.tlsCiphersuitesConfigured": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMysqldbInstance).GetTlsCiphersuitesConfigured()).ToDataRes(types.Bool)
+	},
 	"mysqldb.instance.sqlMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMysqldbInstance).GetSqlMode()).ToDataRes(types.String)
 	},
@@ -523,6 +535,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"mysqldb.instance.tlsVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMysqldbInstance).TlsVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"mysqldb.instance.sslCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbInstance).SslCiphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mysqldb.instance.sslCipherConfigured": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbInstance).SslCipherConfigured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"mysqldb.instance.tlsCiphersuites": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbInstance).TlsCiphersuites, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"mysqldb.instance.tlsCiphersuitesConfigured": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMysqldbInstance).TlsCiphersuitesConfigured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"mysqldb.instance.sqlMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1034,26 +1062,30 @@ type mqlMysqldbInstance struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlMysqldbInstanceInternal it will be used here
-	Version                plugin.TValue[string]
-	VersionComment         plugin.TValue[string]
-	Flavor                 plugin.TValue[string]
-	ServerUuid             plugin.TValue[string]
-	Ssl                    plugin.TValue[bool]
-	RequireSecureTransport plugin.TValue[bool]
-	TlsVersion             plugin.TValue[string]
-	SqlMode                plugin.TValue[string]
-	SecureFilePriv         plugin.TValue[string]
-	LocalInfile            plugin.TValue[bool]
-	BindAddress            plugin.TValue[string]
-	Variables              plugin.TValue[[]any]
-	Users                  plugin.TValue[[]any]
-	Schemas                plugin.TValue[[]any]
-	Plugins                plugin.TValue[[]any]
-	Components             plugin.TValue[[]any]
-	ReplicationChannels    plugin.TValue[[]any]
-	KeyringComponentStatus plugin.TValue[*mqlMysqldbKeyringComponentStatus]
-	AuditLogFilters        plugin.TValue[[]any]
-	AuditLogUsers          plugin.TValue[[]any]
+	Version                   plugin.TValue[string]
+	VersionComment            plugin.TValue[string]
+	Flavor                    plugin.TValue[string]
+	ServerUuid                plugin.TValue[string]
+	Ssl                       plugin.TValue[bool]
+	RequireSecureTransport    plugin.TValue[bool]
+	TlsVersion                plugin.TValue[string]
+	SslCiphers                plugin.TValue[[]any]
+	SslCipherConfigured       plugin.TValue[bool]
+	TlsCiphersuites           plugin.TValue[[]any]
+	TlsCiphersuitesConfigured plugin.TValue[bool]
+	SqlMode                   plugin.TValue[string]
+	SecureFilePriv            plugin.TValue[string]
+	LocalInfile               plugin.TValue[bool]
+	BindAddress               plugin.TValue[string]
+	Variables                 plugin.TValue[[]any]
+	Users                     plugin.TValue[[]any]
+	Schemas                   plugin.TValue[[]any]
+	Plugins                   plugin.TValue[[]any]
+	Components                plugin.TValue[[]any]
+	ReplicationChannels       plugin.TValue[[]any]
+	KeyringComponentStatus    plugin.TValue[*mqlMysqldbKeyringComponentStatus]
+	AuditLogFilters           plugin.TValue[[]any]
+	AuditLogUsers             plugin.TValue[[]any]
 }
 
 // createMysqldbInstance creates a new instance of this resource
@@ -1114,6 +1146,22 @@ func (c *mqlMysqldbInstance) GetRequireSecureTransport() *plugin.TValue[bool] {
 
 func (c *mqlMysqldbInstance) GetTlsVersion() *plugin.TValue[string] {
 	return &c.TlsVersion
+}
+
+func (c *mqlMysqldbInstance) GetSslCiphers() *plugin.TValue[[]any] {
+	return &c.SslCiphers
+}
+
+func (c *mqlMysqldbInstance) GetSslCipherConfigured() *plugin.TValue[bool] {
+	return &c.SslCipherConfigured
+}
+
+func (c *mqlMysqldbInstance) GetTlsCiphersuites() *plugin.TValue[[]any] {
+	return &c.TlsCiphersuites
+}
+
+func (c *mqlMysqldbInstance) GetTlsCiphersuitesConfigured() *plugin.TValue[bool] {
+	return &c.TlsCiphersuitesConfigured
 }
 
 func (c *mqlMysqldbInstance) GetSqlMode() *plugin.TValue[string] {

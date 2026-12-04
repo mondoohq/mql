@@ -11,6 +11,7 @@ import (
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/types"
 )
 
 // initMysqldbInstance fetches the server's core metadata once and populates the
@@ -46,7 +47,8 @@ func initMysqldbInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 	rows, err := db.QueryContext(mysqldbContext(),
 		`SHOW GLOBAL VARIABLES WHERE Variable_name IN
 		 ('have_ssl','require_secure_transport','tls_version','sql_mode',
-		  'secure_file_priv','local_infile','bind_address')`)
+		  'secure_file_priv','local_infile','bind_address','ssl_cipher',
+		  'tls_ciphersuites')`)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -62,6 +64,28 @@ func initMysqldbInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 	if err := rows.Err(); err != nil {
 		return nil, nil, err
 	}
+
+	// SHOW GLOBAL VARIABLES prints NULL as an empty string, and NULL (the
+	// compiled-in default applies) differs from an explicit empty value
+	// (tls_ciphersuites = '' disables TLSv1.3). @@global tells them apart, but
+	// errors on a variable the server does not have (MariaDB has no
+	// tls_ciphersuites), so only the variables SHOW listed are read.
+	_, hasSSLCipher := vars["ssl_cipher"]
+	_, hasTLSSuites := vars["tls_ciphersuites"]
+	var sslCipher, tlsSuites sql.NullString
+	switch {
+	case hasSSLCipher && hasTLSSuites:
+		err = db.QueryRowContext(mysqldbContext(), "SELECT @@global.ssl_cipher, @@global.tls_ciphersuites").Scan(&sslCipher, &tlsSuites)
+	case hasSSLCipher:
+		err = db.QueryRowContext(mysqldbContext(), "SELECT @@global.ssl_cipher").Scan(&sslCipher)
+	case hasTLSSuites:
+		err = db.QueryRowContext(mysqldbContext(), "SELECT @@global.tls_ciphersuites").Scan(&tlsSuites)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	sslCiphers := splitCipherList(sslCipher.String, ":, \t")
+	tlsCiphersuites := splitCipherList(tlsSuites.String, ":")
 
 	args["__id"] = llx.StringData(serverID)
 	args["version"] = llx.StringData(version)
@@ -91,6 +115,10 @@ func initMysqldbInstance(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 	args["ssl"] = llx.BoolData(sslAvailable(haveSSL, haveSSLSet, channelEnabled, sessionTLS))
 	args["requireSecureTransport"] = llx.BoolData(isYes(vars["require_secure_transport"]))
 	args["tlsVersion"] = llx.StringData(vars["tls_version"])
+	args["sslCiphers"] = llx.ArrayData(sslCiphers, types.String)
+	args["sslCipherConfigured"] = llx.BoolData(sslCipher.Valid)
+	args["tlsCiphersuites"] = llx.ArrayData(tlsCiphersuites, types.String)
+	args["tlsCiphersuitesConfigured"] = llx.BoolData(tlsSuites.Valid)
 	args["sqlMode"] = llx.StringData(vars["sql_mode"])
 	args["secureFilePriv"] = llx.StringData(vars["secure_file_priv"])
 	args["localInfile"] = llx.BoolData(isYes(vars["local_infile"]))
@@ -303,6 +331,24 @@ func sslAvailable(haveSSL string, haveSSLSet bool, channelEnabled, sessionTLSVer
 		return isYes(strings.ToUpper(channelEnabled))
 	}
 	return sessionTLSVersion != ""
+}
+
+// splitCipherList splits a cipher variable into its entries, dropping the
+// empty ones and surrounding whitespace, so an unset or empty variable is an
+// empty list. OpenSSL accepts colons, commas, and spaces between ssl_cipher
+// entries, while tls_ciphersuites is colon-separated. Keywords and modifiers
+// (HIGH, !aNULL, @STRENGTH) are kept as written: expanding them needs the
+// server's own OpenSSL build.
+func splitCipherList(value, separators string) []any {
+	list := []any{}
+	for _, entry := range strings.FieldsFunc(value, func(r rune) bool {
+		return strings.ContainsRune(separators, r)
+	}) {
+		if entry = strings.TrimSpace(entry); entry != "" {
+			list = append(list, entry)
+		}
+	}
+	return list
 }
 
 // keyringComponent reads the rows of performance_schema.keyring_component_status
