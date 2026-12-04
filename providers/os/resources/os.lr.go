@@ -60047,7 +60047,9 @@ func (c *mqlPrivatekey) MqlID() string {
 }
 
 func (c *mqlPrivatekey) GetPem() *plugin.TValue[string] {
-	return &c.Pem
+	return plugin.GetOrCompute[string](&c.Pem, func() (string, error) {
+		return c.pem()
+	})
 }
 
 func (c *mqlPrivatekey) GetPath() *plugin.TValue[string] {
@@ -60059,7 +60061,9 @@ func (c *mqlPrivatekey) GetFile() *plugin.TValue[*mqlFile] {
 }
 
 func (c *mqlPrivatekey) GetEncrypted() *plugin.TValue[bool] {
-	return &c.Encrypted
+	return plugin.GetOrCompute[bool](&c.Encrypted, func() (bool, error) {
+		return c.encrypted()
+	})
 }
 
 func (c *mqlPrivatekey) GetPublicKeyAlgorithm() *plugin.TValue[string] {

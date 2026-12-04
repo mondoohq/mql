@@ -13,11 +13,16 @@ import (
 	"crypto/x509"
 	"encoding/asn1"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/youmark/pkcs8"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -325,4 +330,174 @@ func TestPrivatekeyUnparsableKeyIsNull(t *testing.T) {
 	_, err = pk.publicKeyAlgorithm()
 	require.NoError(t, err)
 	require.True(t, pk.PublicKeyAlgorithm.IsNull())
+}
+
+// privatekeyFromPath creates privatekey(path: path) on a mock connection
+// holding files, the way a query does.
+func privatekeyFromPath(t *testing.T, runtime *plugin.Runtime, path string) *mqlPrivatekey {
+	t.Helper()
+	raw, err := NewResource(runtime, "privatekey", map[string]*llx.RawData{"path": llx.StringData(path)})
+	require.NoError(t, err)
+	return raw.(*mqlPrivatekey)
+}
+
+func TestPrivatekeyFromPath(t *testing.T) {
+	// Synthetic (generated): each key is generated when the test runs, in the
+	// formats ssh-keygen and openssl write (legacy PEM with a passphrase,
+	// OpenSSH with and without one, encrypted PKCS#8). Private keys are never
+	// committed, not even for tests.
+	tests := []struct {
+		fixture   string
+		make      func(t *testing.T) []byte
+		encrypted bool
+		algorithm string // "" means null
+		bits      int64  // 0 means null
+	}{
+		{fixture: "rsa_pem_encrypted", make: rsaLegacyPEMEncrypted, encrypted: true, algorithm: "RSA"},
+		{fixture: "ed25519_unencrypted", make: ed25519OpenSSH, encrypted: false, algorithm: "Ed25519", bits: 256},
+		{fixture: "rsa_openssh_encrypted", make: rsaOpenSSHEncrypted, encrypted: true, algorithm: "RSA", bits: 3072},
+		{fixture: "pkcs8_encrypted.pem", make: rsaPKCS8Encrypted, encrypted: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.fixture, func(t *testing.T) {
+			data := tc.make(t)
+			path := "/home/alice/.ssh/" + tc.fixture
+			runtime := newDeniedDirRuntime(t, &mock.TomlData{Files: map[string]*mock.MockFileData{
+				path: {Path: path, Content: string(data), StatData: mock.FileInfo{Mode: 0o600}},
+			}})
+			pk := privatekeyFromPath(t, runtime, path)
+
+			pemData := pk.GetPem()
+			require.NoError(t, pemData.Error)
+			assert.Equal(t, string(data), pemData.Data)
+
+			encrypted := pk.GetEncrypted()
+			require.NoError(t, encrypted.Error)
+			assert.False(t, encrypted.IsNull())
+			assert.Equal(t, tc.encrypted, encrypted.Data)
+
+			algo := pk.GetPublicKeyAlgorithm()
+			require.NoError(t, algo.Error)
+			if tc.algorithm == "" {
+				assert.True(t, algo.IsNull(), "algorithm must be null, got %q", algo.Data)
+			} else {
+				assert.Equal(t, tc.algorithm, algo.Data)
+			}
+
+			bits := pk.GetPublicKeyBits()
+			require.NoError(t, bits.Error)
+			if tc.bits == 0 {
+				assert.True(t, bits.IsNull(), "bits must be null, got %d", bits.Data)
+			} else {
+				assert.Equal(t, tc.bits, bits.Data)
+			}
+		})
+	}
+}
+
+// rsaLegacyPEMEncrypted is an RSA key in the legacy PEM format with a
+// passphrase, as ssh-keygen -m PEM -N writes it.
+func rsaLegacyPEMEncrypted(t *testing.T) []byte {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	//nolint:staticcheck // the deprecated legacy format is the input under test
+	block, err := x509.EncryptPEMBlock(rand.Reader, "RSA PRIVATE KEY", x509.MarshalPKCS1PrivateKey(key), []byte("secret"), x509.PEMCipherAES128)
+	require.NoError(t, err)
+	return pem.EncodeToMemory(block)
+}
+
+// ed25519OpenSSH is an unencrypted Ed25519 key in the OpenSSH format.
+func ed25519OpenSSH(t *testing.T) []byte {
+	t.Helper()
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	block, err := ssh.MarshalPrivateKey(key, "")
+	require.NoError(t, err)
+	return pem.EncodeToMemory(block)
+}
+
+// rsaOpenSSHEncrypted is a 3072-bit RSA key in the OpenSSH format with a
+// passphrase, as ssh-keygen -t rsa -b 3072 -N writes it.
+func rsaOpenSSHEncrypted(t *testing.T) []byte {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 3072)
+	require.NoError(t, err)
+	block, err := ssh.MarshalPrivateKeyWithPassphrase(key, "", []byte("secret"))
+	require.NoError(t, err)
+	return pem.EncodeToMemory(block)
+}
+
+// rsaPKCS8Encrypted is an RSA key in encrypted PKCS#8, as
+// openssl genpkey -aes-256-cbc writes it.
+func rsaPKCS8Encrypted(t *testing.T) []byte {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	der, err := pkcs8.MarshalPrivateKey(key, []byte("secret"), nil)
+	require.NoError(t, err)
+	return pem.EncodeToMemory(&pem.Block{Type: "ENCRYPTED PRIVATE KEY", Bytes: der})
+}
+
+// Synthetic: a path with no file names the path in the error of every field
+// that needs the key.
+func TestPrivatekeyFromPath_MissingFile(t *testing.T) {
+	const path = "/home/alice/.ssh/id_missing"
+
+	t.Run("v13 behavior", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		pk := privatekeyFromPath(t, newDeniedDirRuntime(t, &mock.TomlData{Files: map[string]*mock.MockFileData{}}), path)
+		pemData := pk.GetPem()
+		require.Error(t, pemData.Error)
+		assert.Equal(t, "private key "+path+" does not exist", pemData.Error.Error())
+		assert.False(t, errors.Is(pemData.Error, llx.ErrNotFound))
+		assert.Equal(t, pemData.Error, pk.GetEncrypted().Error)
+	})
+
+	t.Run("structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		pk := privatekeyFromPath(t, newDeniedDirRuntime(t, &mock.TomlData{Files: map[string]*mock.MockFileData{}}), path)
+		pemData := pk.GetPem()
+		require.Error(t, pemData.Error)
+		assert.Contains(t, pemData.Error.Error(), "private key "+path+" does not exist")
+		assert.True(t, errors.Is(pemData.Error, llx.ErrNotFound), "a missing key file is NotFound")
+		assert.True(t, errors.Is(pk.GetEncrypted().Error, llx.ErrNotFound))
+		assert.True(t, errors.Is(pk.GetPublicKeyAlgorithm().Error, llx.ErrNotFound))
+	})
+}
+
+// Synthetic: a key in a directory the scan cannot read is a refusal, in both
+// modes (v13 failed these fields with "field was never set").
+func TestPrivatekeyFromPath_Unreadable(t *testing.T) {
+	const path = "/home/alice/.ssh/id_ed25519"
+	for _, structured := range []bool{false, true} {
+		withStructuredErrors(t, structured)
+		runtime := newDeniedDirRuntime(t, &mock.TomlData{Files: map[string]*mock.MockFileData{
+			"/home/alice/.ssh": dirEntry("/home/alice/.ssh"),
+			path:               {Path: path, Content: "-----BEGIN OPENSSH PRIVATE KEY-----\n", StatData: mock.FileInfo{Mode: 0o600}},
+		}}, "/home/alice/.ssh")
+		pk := privatekeyFromPath(t, runtime, path)
+		pemData := pk.GetPem()
+		require.Error(t, pemData.Error)
+		assert.True(t, errors.Is(pemData.Error, llx.ErrForbidden), "structured=%v: %v", structured, pemData.Error)
+		assert.True(t, errors.Is(pk.GetEncrypted().Error, llx.ErrForbidden), "structured=%v", structured)
+	}
+}
+
+// Synthetic: user.sshkeys sets pem and encrypted when it creates the
+// resource; those values are kept and the file is not read again.
+func TestPrivatekeyPresetPemIsKept(t *testing.T) {
+	const path = "/home/alice/.ssh/id_rsa"
+	runtime := newDeniedDirRuntime(t, &mock.TomlData{Files: map[string]*mock.MockFileData{}})
+	raw, err := NewResource(runtime, "privatekey", map[string]*llx.RawData{
+		"pem":       llx.StringData("preset"),
+		"encrypted": llx.BoolData(true),
+		"path":      llx.StringData(path),
+	})
+	require.NoError(t, err)
+	pk := raw.(*mqlPrivatekey)
+	require.NoError(t, pk.GetPem().Error)
+	assert.Equal(t, "preset", pk.GetPem().Data)
+	require.NoError(t, pk.GetEncrypted().Error)
+	assert.True(t, pk.GetEncrypted().Data)
 }
