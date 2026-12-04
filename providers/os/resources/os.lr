@@ -7764,7 +7764,7 @@ journald.config.section.param @defaults("name value") {
 //
 // Single init/service-manager unit (systemd, SysV, launchd, and others),
 // selected by name (e.g., `service(name: "sshd")`). Exposes install,
-// enable, and run state plus the unit type and mask/static metadata, so
+// enable, and run state plus the service manager and mask/static metadata, so
 // you can assert that required services run and unwanted ones stay off.
 service @defaults("name running enabled type") {
   init(name string)
@@ -7783,10 +7783,13 @@ service @defaults("name running enabled type") {
   // subsystem or group an S script of /etc/rc.d/rc2.d starts. A start line
   // that runs only under a condition (nfsd only with an /etc/exports) counts.
   enabled bool
-  // Service type (e.g., simple, forking, oneshot, notify)
+  // Service manager that runs this service
   //
-  // On AIX, aix for a subsystem of the System Resource Controller and
-  // inittab for a daemon that init keeps running, such as cron.
+  // One of systemd, sysv, upstart, openrc, launchd, smf, windows, bsd,
+  // openbsd, or netbsd. On AIX, aix for a subsystem of the System Resource
+  // Controller and inittab for a daemon that init keeps running, such as
+  // cron. This is not the start-up type of a systemd unit (simple, forking,
+  // oneshot, notify); read that from `systemd.unit(name: "ssh.service").type`.
   type string
   // Whether the service is masked (symlinked to /dev/null so it cannot start)
   masked bool
