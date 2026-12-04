@@ -11,6 +11,7 @@ import (
 	"time"
 
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -209,4 +210,69 @@ func TestImageRepository(t *testing.T) {
 	} {
 		assert.Equal(t, want, imageRepository(ref), ref)
 	}
+}
+
+// Synthetic: the default graphroot /var/lib/containers/storage is mode 0700,
+// so a non-root scan cannot stat anything under it. The container and image
+// lists are then forbidden with structured errors, and empty without, as in
+// v13. A storage that does not exist has no containers or images in either
+// mode.
+func TestCrioStorageUnreadable(t *testing.T) {
+	denied := &denyFs{Fs: crioStorageFS(t), deny: "/var/lib/containers/storage"}
+
+	for _, structured := range []bool{true, false} {
+		withStructuredErrors(t, structured)
+
+		c := &mqlCrio{MqlRuntime: memFSRuntime(t, denied)}
+		containers, err := c.containers()
+		if structured {
+			assert.ErrorIs(t, err, llx.ErrForbidden)
+			assert.Contains(t, err.Error(), "/var/lib/containers/storage/overlay-containers/volatile-containers.json")
+		} else {
+			require.NoError(t, err)
+			assert.Empty(t, containers)
+		}
+		images, err := c.images()
+		if structured {
+			assert.ErrorIs(t, err, llx.ErrForbidden)
+			assert.Contains(t, err.Error(), "/var/lib/containers/storage/overlay-images/images.json")
+		} else {
+			require.NoError(t, err)
+			assert.Empty(t, images)
+		}
+
+		c = &mqlCrio{MqlRuntime: memFSRuntime(t, afero.NewMemMapFs())}
+		containers, err = c.containers()
+		require.NoError(t, err)
+		assert.Empty(t, containers)
+		images, err = c.images()
+		require.NoError(t, err)
+		assert.Empty(t, images)
+	}
+
+	// the readable storage still lists its containers
+	c := &mqlCrio{MqlRuntime: memFSRuntime(t, crioStorageFS(t))}
+	containers, err := c.containers()
+	require.NoError(t, err)
+	assert.NotEmpty(t, containers)
+}
+
+// Synthetic: CRI-O's configuration files are readable by root only on the
+// reported hosts; with structured errors the configuration is forbidden,
+// without it reads as empty, as in v13.
+func TestCrioConfigurationUnreadable(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	writeMemFSFile(t, mem, "/etc/crio/crio.conf.d/10-crio.conf", []byte("[crio.runtime]\nallowed_devices = [\"/dev/fuse\"]\n"))
+	fs := &openDeniedFs{Fs: mem, path: "/etc/crio/crio.conf.d/10-crio.conf"}
+
+	withStructuredErrors(t, true)
+	c := &mqlCrio{MqlRuntime: memFSRuntime(t, fs)}
+	_, err := c.configuration()
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+
+	withStructuredErrors(t, false)
+	c = &mqlCrio{MqlRuntime: memFSRuntime(t, fs)}
+	cfg, err := c.configuration()
+	require.NoError(t, err)
+	assert.Empty(t, cfg)
 }
