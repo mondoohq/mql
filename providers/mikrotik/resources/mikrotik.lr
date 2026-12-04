@@ -466,20 +466,32 @@ mikrotik.interface.wifi @defaults("name ssid channelBand disabled") {
   defaultName string
   // MAC address of the radio
   macAddress string
-  // Effective broadcast network name (configuration.ssid)
-  ssid string
-  // Operating mode (configuration.mode), e.g. ap or station
-  mode string
+  // Effective broadcast network name
+  //
+  // The configuration.ssid value set on the interface, or else the ssid of its
+  // configuration profile. Empty when neither sets one.
+  ssid() string
+  // Effective operating mode, for example ap or station
+  //
+  // The configuration.mode value set on the interface, or else the mode of its
+  // configuration profile. Defaults to ap when neither sets one.
+  mode() string
   // Frequency band (channel.band), e.g. 2ghz-ax or 5ghz-ax
   channelBand string
   // Operating frequency in MHz (channel.frequency)
   channelFrequency string
   // Channel width (channel.width)
   channelWidth string
-  // Accepted authentication types (security.authentication-types)
+  // Effective accepted authentication types
   //
-  // For example wpa2-psk, wpa3-psk, or wpa2-eap.
-  authenticationTypes []string
+  // For example wpa2-psk, wpa3-psk, or wpa2-eap. Resolved in RouterOS order:
+  // security.authentication-types on the interface, the security profile
+  // assigned to the interface, security.authentication-types on the
+  // configuration profile, then the security profile assigned to the
+  // configuration profile. When none of them sets it, a passphrase adds
+  // wpa2-psk (wpa-psk and wpa2-psk in station modes), an EAP username and
+  // password add wpa-eap and wpa2-eap, and an empty list means an open network.
+  authenticationTypes() []string
   // Whether the interface is currently running
   running bool
   // Whether the interface is disabled
