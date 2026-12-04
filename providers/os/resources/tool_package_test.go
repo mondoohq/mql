@@ -178,6 +178,9 @@ func TestToolPackageCandidates(t *testing.T) {
 		{"qualia", "qualia"},                     // deb
 		{"Qualia", "qualia"},                     // Qualia.app
 		{"Builder.io", "builderio"},              // pkg:windows/windows/Builder.io, Builder.io.app
+		{"T3 Code (Beta)", "t3code"},             // T3 Code (Beta).app, NSIS install directory
+		{"T3 Code", "t3code"},                    // stable releases drop the channel
+		{"t3code-bin", "t3code"},                 // AUR
 		{"devin-cli", "devin.cli"},               // pkg:brew/homebrew/cask/devin-cli
 		{"cursor-cli", "cursor.cli"},             // pkg:brew/homebrew/cask/cursor-cli
 		{"coderabbit", "coderabbit.cli"},         // pkg:brew/homebrew/cask/coderabbit
@@ -207,6 +210,7 @@ func TestToolPackageCandidates(t *testing.T) {
 		{"ant", ""},                          // Apache Ant (formula, deb, rpm) AND the Claude Platform CLI's cask
 		{"ZCode 3.15.1", ""},                 // versioned name; versionedCandidates reaches it
 		{"Qualia 0.8.14", ""},                // versioned name; versionedCandidates reaches it
+		{"T3 Code (Beta) 0.1.0", ""},         // versioned name; versionedCandidates reaches it
 		{"Visual Studio Code", ""},           // a runtime host, not a tool
 		{"Microsoft Visual Studio Code", ""}, // a runtime host, not a tool
 	}
