@@ -254,7 +254,22 @@ func TestReasoningEngineIdentityOf(t *testing.T) {
 }
 
 func TestVertexaiRESTEndpoint(t *testing.T) {
-	assert.Equal(t, "https://europe-west4-aiplatform.googleapis.com/", vertexaiRESTEndpoint("europe-west4"))
+	// Synthetic: region names in the GCP shape.
+	for region, want := range map[string]string{
+		"europe-west4":            "https://europe-west4-aiplatform.googleapis.com/",
+		"us-central1":             "https://us-central1-aiplatform.googleapis.com/",
+		"northamerica-northeast2": "https://northamerica-northeast2-aiplatform.googleapis.com/",
+	} {
+		got, err := vertexaiRESTEndpoint(region)
+		require.NoError(t, err, region)
+		assert.Equal(t, want, got)
+	}
+	// Synthetic: values that are not a region must never reach the host name.
+	for _, region := range []string{"", "evil.com/x", "us-central1.attacker", "us-central1/", "US-CENTRAL1", "global", "us-central1@x"} {
+		got, err := vertexaiRESTEndpoint(region)
+		assert.Error(t, err, region)
+		assert.Empty(t, got, region)
+	}
 }
 
 func TestParseReasoningEngineSecret(t *testing.T) {

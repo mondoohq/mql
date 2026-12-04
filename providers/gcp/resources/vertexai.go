@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -74,9 +75,17 @@ func vertexaiEndpoint(region string) string {
 	return fmt.Sprintf("%s-aiplatform.googleapis.com:443", region)
 }
 
+// gcpRegionPattern is the shape of a GCP region name, e.g. us-central1.
+var gcpRegionPattern = regexp.MustCompile(`^[a-z]+(-[a-z]+)*[0-9]+$`)
+
 // vertexaiRESTEndpoint is the regional base URL of the Vertex AI REST API.
-func vertexaiRESTEndpoint(region string) string {
-	return fmt.Sprintf("https://%s-aiplatform.googleapis.com/", region)
+// The region comes from a resource name, so anything that is not a region is
+// refused rather than placed in the host name.
+func vertexaiRESTEndpoint(region string) (string, error) {
+	if !gcpRegionPattern.MatchString(region) {
+		return "", fmt.Errorf("invalid Vertex AI region %q", region)
+	}
+	return fmt.Sprintf("https://%s-aiplatform.googleapis.com/", region), nil
 }
 
 type mqlGcpProjectVertexaiServiceInternal struct {
@@ -2449,6 +2458,10 @@ func (a *mqlGcpProjectVertexaiServiceReasoningEngine) readIdentity() (reasoningE
 		return reasoningEngineIdentity{}, a.Name.Error
 	}
 	name := a.Name.Data
+	endpoint, err := vertexaiRESTEndpoint(vertexaiRegionFromName(name))
+	if err != nil {
+		return reasoningEngineIdentity{}, err
+	}
 	conn := a.MqlRuntime.Connection.(*connection.GcpConnection)
 	client, err := conn.Client(aiplatformrest.CloudPlatformScope)
 	if err != nil {
@@ -2457,7 +2470,7 @@ func (a *mqlGcpProjectVertexaiServiceReasoningEngine) readIdentity() (reasoningE
 	ctx := context.Background()
 	svc, err := aiplatformrest.NewService(ctx,
 		option.WithHTTPClient(client),
-		option.WithEndpoint(vertexaiRESTEndpoint(vertexaiRegionFromName(name))),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return reasoningEngineIdentity{}, err
