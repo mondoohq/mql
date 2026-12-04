@@ -38,10 +38,24 @@ func TestDebianImageKernelName(t *testing.T) {
 		// Bare name, no release and no trailing dash.
 		{"linux-image", "", false, "bare metapackage"},
 
-		// Unsigned builds: ubuntu puts the marker in front of the release,
-		// debian appends it, so only ubuntu needs the prefix stripped.
+		// Unsigned builds boot as the plain release, which is what uname -r
+		// reports: ubuntu puts the marker in front of the release, debian
+		// appends it.
 		{"linux-image-unsigned-6.17.0-1019-aws", "6.17.0-1019-aws", true, "ubuntu unsigned"},
-		{"linux-image-5.10.0-46-cloud-amd64-unsigned", "5.10.0-46-cloud-amd64-unsigned", true, "debian unsigned"},
+		{"linux-image-5.10.0-46-cloud-amd64-unsigned", "5.10.0-46-cloud-amd64", true, "debian unsigned"},
+		// Measured: apt-cache pkgnames on Debian 12 and 13 containers, 2026-12-04.
+		{"linux-image-6.1.0-47-cloud-arm64-unsigned", "6.1.0-47-cloud-arm64", true, "debian 12 unsigned"},
+		{"linux-image-6.12.107+deb13-arm64-16k-unsigned", "6.12.107+deb13-arm64-16k", true, "debian 13 unsigned"},
+
+		// Debug-symbol packages name a release but hold no kernel.
+		// Measured: apt-cache pkgnames on Debian 12 and 13 containers, 2026-12-04.
+		{"linux-image-6.1.0-47-arm64-dbg", "", false, "debian 12 dbg"},
+		{"linux-image-6.12.107+deb13-cloud-arm64-dbg", "", false, "debian 13 dbg"},
+		// Synthetic: Ubuntu ddebs archive names; no container had it configured.
+		{"linux-image-6.17.0-1019-aws-dbgsym", "", false, "ubuntu dbgsym"},
+		{"linux-image-unsigned-6.17.0-1019-aws-dbgsym", "", false, "ubuntu unsigned dbgsym"},
+		// Debian's dbg metapackage was already dropped by the digit check.
+		{"linux-image-cloud-amd64-dbg", "", false, "debian dbg metapackage"},
 
 		// Neighbours that share the prefix but hold no kernel.
 		{"linux-image-extra-virtual", "", false, "extra metapackage"},
@@ -71,6 +85,11 @@ func TestDebianImageKernelNameMatchesRunning(t *testing.T) {
 	// why it looked like a second kernel. It must not be considered at all.
 	_, ok = debianImageKernelName("linux-image-cloud-amd64")
 	assert.False(t, ok, "the metapackage is never a kernel, matching or not")
+
+	// Debian's unsigned build of the running release is the running kernel.
+	name, ok = debianImageKernelName("linux-image-" + running + "-unsigned")
+	assert.True(t, ok)
+	assert.Equal(t, running, name, "the unsigned image is the running kernel")
 }
 
 // TestParseModprobeConfig locks down the modprobe.d parser used by the
