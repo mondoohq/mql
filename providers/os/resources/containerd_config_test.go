@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // containerdTestFS returns a filesystem with the files of a directory of
@@ -361,15 +362,111 @@ func TestIsContainerdProcess(t *testing.T) {
 
 func TestResolveContainerdImports(t *testing.T) {
 	fsys := containerdTestFS(t, nil, "imports", "/etc/containerd")
+	resolve := func(imports ...string) []string {
+		t.Helper()
+		res, err := resolveContainerdImports(fsys, "/etc/containerd/config.toml", imports)
+		require.NoError(t, err)
+		return res
+	}
 	assert.Equal(t, []string{
 		"/etc/containerd/conf.d/10-kata.toml",
 		"/etc/containerd/conf.d/20-selinux.toml",
 		"/etc/other.toml",
 		"/etc/containerd/x.toml",
-	}, resolveContainerdImports(fsys, "/etc/containerd/config.toml", []string{"conf.d/*.toml", "/etc/other.toml", "./x.toml"}))
-	assert.Empty(t, resolveContainerdImports(fsys, "/etc/containerd/config.toml", []string{"/etc/containerd/none.d/*.toml"}))
-	assert.Equal(t, []string{"/etc/containerd/conf.d/20-selinux.toml"},
-		resolveContainerdImports(fsys, "/etc/containerd/config.toml", []string{"/etc/*/conf.d/2*.toml"}))
+	}, resolve("conf.d/*.toml", "/etc/other.toml", "./x.toml"))
+	assert.Empty(t, resolve("/etc/containerd/none.d/*.toml"))
+	assert.Equal(t, []string{"/etc/containerd/conf.d/20-selinux.toml"}, resolve("/etc/*/conf.d/2*.toml"))
+
+	// a directory the scan may not list may hold files containerd loads
+	denied := &denyFs{Fs: fsys, deny: "/etc/containerd/conf.d"}
+	_, err := resolveContainerdImports(denied, "/etc/containerd/config.toml", []string{"conf.d/*.toml"})
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+}
+
+// dockerContainerdConfig is the configuration dockerd writes for the
+// containerd it starts, in a directory only root may enter.
+const dockerContainerdConfig = "/var/run/docker/containerd/containerd.toml"
+
+func TestLoadContainerdConfigRefused(t *testing.T) {
+	// Synthetic: docker's bundled containerd as a non-root scan sees it, the
+	// file in a 0700 directory, so stat fails with EACCES.
+	fsys := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(fsys, dockerContainerdConfig, []byte(`version = 2
+root = "/var/lib/docker/containerd/daemon"
+disabled_plugins = ["io.containerd.grpc.v1.cri"]
+[grpc]
+  address = "/var/run/docker/containerd/containerd.sock"
+`), 0o644))
+	denied := &denyFs{Fs: fsys, deny: "/var/run/docker/containerd"}
+
+	// the refusal is an error in both modes: containerd's defaults are not
+	// what it runs with, and v13 already failed on a file it could stat but
+	// not read
+	for _, structured := range []bool{false, true} {
+		t.Run(map[bool]string{false: "v13", true: "structured"}[structured], func(t *testing.T) {
+			withStructuredErrors(t, structured)
+			cfg, err := loadContainerdConfig(denied, dockerContainerdConfig, 1)
+			assert.Nil(t, cfg)
+			assert.ErrorIs(t, err, llx.ErrForbidden)
+			assert.ErrorIs(t, err, os.ErrPermission)
+			assert.Contains(t, err.Error(), dockerContainerdConfig)
+		})
+	}
+
+	// root reads it
+	cfg, err := loadContainerdConfig(fsys, dockerContainerdConfig, 1)
+	require.NoError(t, err)
+	assert.Equal(t, "/var/lib/docker/containerd/daemon", cfg.merged["root"])
+
+	// a file that does not exist is still containerd's defaults
+	cfg, err = loadContainerdConfig(denied, "/etc/containerd/config.toml", 1)
+	require.NoError(t, err)
+	assert.Empty(t, cfg.files)
+	assert.Empty(t, cfg.merged)
+}
+
+func TestLoadContainerdConfigRefusedImport(t *testing.T) {
+	// Synthetic: an import the scan may not read sets what the main file
+	// does not show, so the main file alone is not the configuration.
+	fsys := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(fsys, containerdConfigFile, []byte(`version = 2
+imports = ["/etc/containerd/conf.d/99.toml", "/etc/containerd/missing.toml"]
+`), 0o644))
+	require.NoError(t, afero.WriteFile(fsys, "/etc/containerd/conf.d/99.toml", []byte(`version = 2
+disabled_plugins = ["io.containerd.grpc.v1.cri"]
+`), 0o600))
+	denied := &denyFs{Fs: fsys, deny: "/etc/containerd/conf.d/99.toml"}
+
+	for _, structured := range []bool{false, true} {
+		t.Run(map[bool]string{false: "v13", true: "structured"}[structured], func(t *testing.T) {
+			withStructuredErrors(t, structured)
+			_, err := loadContainerdConfig(denied, containerdConfigFile, 2)
+			assert.ErrorIs(t, err, llx.ErrForbidden)
+			assert.Contains(t, err.Error(), "/etc/containerd/conf.d/99.toml")
+		})
+	}
+
+	// readable, the import applies and the missing one is skipped
+	cfg, err := loadContainerdConfig(fsys, containerdConfigFile, 2)
+	require.NoError(t, err)
+	assert.Equal(t, []string{containerdConfigFile, "/etc/containerd/conf.d/99.toml"}, cfg.files)
+	assert.Equal(t, []any{"io.containerd.grpc.v1.cri"}, cfg.merged["disabled_plugins"])
+}
+
+func TestFindContainerdConfigFile(t *testing.T) {
+	const k3s = "/var/lib/rancher/k3s/agent/etc/containerd/config.toml"
+	fsys := afero.NewMemMapFs()
+	assert.Equal(t, containerdConfigFile, findContainerdConfigFile(fsys))
+
+	require.NoError(t, afero.WriteFile(fsys, k3s, []byte("version = 3\n"), 0o600))
+	assert.Equal(t, k3s, findContainerdConfigFile(fsys))
+	// Synthetic: a file the scan may not stat is not known to be absent, so
+	// it is the one loaded rather than the default
+	assert.Equal(t, k3s, findContainerdConfigFile(&denyFs{Fs: fsys, deny: "/var/lib/rancher"}))
+
+	// the standalone containerd's file comes first
+	require.NoError(t, afero.WriteFile(fsys, containerdConfigFile, []byte("version = 2\n"), 0o644))
+	assert.Equal(t, containerdConfigFile, findContainerdConfigFile(fsys))
 }
 
 func TestEffectiveContainerdRuntimesMigration(t *testing.T) {
