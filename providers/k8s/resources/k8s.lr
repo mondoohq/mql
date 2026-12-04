@@ -411,6 +411,13 @@ private k8s.node @defaults("name labels['kubernetes.io/arch'] labels['kubernetes
   annotations() map[string]string
   // Owner references describing the controllers and parent objects that own this object
   ownerReferences() []k8s.ownerReference
+  // Events about this node
+  //
+  // Events whose involvedObject is this node, matched on uid, or on kind,
+  // namespace, and name when the event carries no uid. The API server keeps
+  // events for a limited time (one hour by default). The kubelet records
+  // node events with the node name as uid, so they are matched on name.
+  events() []k8s.event
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
   // Finalizers that must be removed before the object is deleted
@@ -752,6 +759,12 @@ private k8s.pod @defaults("namespace name created") @context("k8s.context") @roo
   annotations() map[string]string
   // Owner references describing the controllers and parent objects that own this object
   ownerReferences() []k8s.ownerReference
+  // Events about this pod
+  //
+  // Events whose involvedObject is this pod, matched on uid, or on kind,
+  // namespace, and name when the event carries no uid. The API server keeps
+  // events for a limited time (one hour by default).
+  events() []k8s.event
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
   // Finalizers that must be removed before the object is deleted
@@ -1113,6 +1126,12 @@ private k8s.deployment @defaults("namespace name desiredReplicas readyReplicas c
   annotations() map[string]string
   // Owner references describing the controllers and parent objects that own this object
   ownerReferences() []k8s.ownerReference
+  // Events about this Deployment
+  //
+  // Events whose involvedObject is this Deployment, matched on uid, or on kind,
+  // namespace, and name when the event carries no uid. The API server keeps
+  // events for a limited time (one hour by default).
+  events() []k8s.event
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
   // Finalizers that must be removed before the object is deleted
@@ -1346,6 +1365,12 @@ private k8s.daemonset @defaults("namespace name desiredNumberScheduled numberRea
   annotations() map[string]string
   // Owner references describing the controllers and parent objects that own this object
   ownerReferences() []k8s.ownerReference
+  // Events about this DaemonSet
+  //
+  // Events whose involvedObject is this DaemonSet, matched on uid, or on kind,
+  // namespace, and name when the event carries no uid. The API server keeps
+  // events for a limited time (one hour by default).
+  events() []k8s.event
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
   // Finalizers that must be removed before the object is deleted
@@ -1552,6 +1577,12 @@ private k8s.statefulset @defaults("namespace name desiredReplicas readyReplicas 
   annotations() map[string]string
   // Owner references describing the controllers and parent objects that own this object
   ownerReferences() []k8s.ownerReference
+  // Events about this StatefulSet
+  //
+  // Events whose involvedObject is this StatefulSet, matched on uid, or on kind,
+  // namespace, and name when the event carries no uid. The API server keeps
+  // events for a limited time (one hour by default).
+  events() []k8s.event
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
   // Finalizers that must be removed before the object is deleted
@@ -1800,6 +1831,12 @@ private k8s.replicaset @defaults("namespace name desiredReplicas readyReplicas c
   annotations() map[string]string
   // Owner references describing the controllers and parent objects that own this object
   ownerReferences() []k8s.ownerReference
+  // Events about this ReplicaSet
+  //
+  // Events whose involvedObject is this ReplicaSet, matched on uid, or on kind,
+  // namespace, and name when the event carries no uid. The API server keeps
+  // events for a limited time (one hour by default).
+  events() []k8s.event
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
   // Finalizers that must be removed before the object is deleted
@@ -2024,6 +2061,12 @@ private k8s.replicationcontroller @defaults("namespace name desiredReplicas read
   annotations() map[string]string
   // Owner references describing the controllers and parent objects that own this object
   ownerReferences() []k8s.ownerReference
+  // Events about this ReplicationController
+  //
+  // Events whose involvedObject is this ReplicationController, matched on uid, or on kind,
+  // namespace, and name when the event carries no uid. The API server keeps
+  // events for a limited time (one hour by default).
+  events() []k8s.event
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
   // Kubernetes object name
@@ -2217,6 +2260,12 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
   annotations() map[string]string
   // Owner references describing the controllers and parent objects that own this object
   ownerReferences() []k8s.ownerReference
+  // Events about this Job
+  //
+  // Events whose involvedObject is this Job, matched on uid, or on kind,
+  // namespace, and name when the event carries no uid. The API server keeps
+  // events for a limited time (one hour by default).
+  events() []k8s.event
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
   // Finalizers that must be removed before the object is deleted
@@ -2446,6 +2495,12 @@ private k8s.cronjob @defaults("namespace name schedule suspend created") @contex
   annotations() map[string]string
   // Owner references describing the controllers and parent objects that own this object
   ownerReferences() []k8s.ownerReference
+  // Events about this CronJob
+  //
+  // Events whose involvedObject is this CronJob, matched on uid, or on kind,
+  // namespace, and name when the event carries no uid. The API server keeps
+  // events for a limited time (one hour by default).
+  events() []k8s.event
   // Server-side apply records describing which field managers own which fields
   managedFields() []k8s.managedField
   // Finalizers that must be removed before the object is deleted
@@ -7244,8 +7299,10 @@ private k8s.lease @defaults("namespace name holderIdentity created") @context("k
 // lastTimestamp, and series report how often and when it was seen, and
 // sourceComponent and reportingController name who reported it. The
 // involvedObject field holds the object the event is about; pod, node,
-// deployment, replicaset, daemonset, statefulset, job, and cronjob resolve it
-// to the modeled object of that kind, for example
+// deployment, replicaset, daemonset, statefulset, job, cronjob,
+// replicationController, service, ingress, persistentVolumeClaim,
+// persistentVolume, involvedNamespace, and horizontalPodAutoscaler resolve it to the
+// modeled object of that kind, for example
 // `k8s.events.where(type == "Warning" && reason == "Evicted") { pod.name message }`.
 // The API server keeps events for a limited time (one hour by default).
 private k8s.event @defaults("namespace name type reason") @context("k8s.context") {
@@ -7311,6 +7368,37 @@ private k8s.event @defaults("namespace name type reason") @context("k8s.context"
   //
   // Null when involvedObject is not a CronJob, or when it no longer exists.
   cronjob() k8s.cronjob
+  // ReplicationController the event is about
+  //
+  // Null when involvedObject is not a ReplicationController, or when it no longer exists.
+  replicationController() k8s.replicationcontroller
+  // Service the event is about
+  //
+  // Null when involvedObject is not a Service, or when it no longer exists.
+  service() k8s.service
+  // Ingress the event is about
+  //
+  // Null when involvedObject is not a Ingress, or when it no longer exists.
+  ingress() k8s.ingress
+  // PersistentVolumeClaim the event is about
+  //
+  // Null when involvedObject is not a PersistentVolumeClaim, or when it no longer exists.
+  persistentVolumeClaim() k8s.persistentvolumeclaim
+  // PersistentVolume the event is about
+  //
+  // Null when involvedObject is not a PersistentVolume, or when it no longer exists.
+  persistentVolume() k8s.persistentvolume
+  // Namespace the event is about
+  //
+  // Set when involvedObject is itself a Namespace, for example an event about
+  // namespace deletion. Null when involvedObject is another kind, or when the
+  // namespace no longer exists. The namespace field holds the namespace the
+  // event is stored in.
+  involvedNamespace() k8s.namespace
+  // HorizontalPodAutoscaler the event is about
+  //
+  // Null when involvedObject is not a HorizontalPodAutoscaler, or when it no longer exists.
+  horizontalPodAutoscaler() k8s.horizontalpodautoscaler
   // Short, machine-readable reason for the event
   //
   // For example OOMKilling, Evicted, FailedCreate, FailedScheduling, BackOff,
@@ -7705,7 +7793,10 @@ private k8s.ingressclass @defaults("name controller created") @context("k8s.cont
 // name, and uid, with flags for whether it is the managing controller and
 // whether it blocks foreground cascading deletion. Correlate uid against the
 // uid of any modeled object to trace provenance and ownership chains across
-// the cluster.
+// the cluster. The deployment, replicaset, statefulset, daemonset, job,
+// cronjob, replicationController, node, and customResource fields resolve the
+// reference to the owning object, for example
+// `k8s.pods { ownerReferences.where(controller) { replicaset.name } }`.
 private k8s.ownerReference @defaults("kind name") {
   // API version of the referent
   apiVersion string
@@ -7719,6 +7810,53 @@ private k8s.ownerReference @defaults("kind name") {
   controller bool
   // Whether the referent blocks foreground cascading deletion
   blockOwnerDeletion bool
+  // Deployment the reference points at
+  //
+  // Null when the reference is not to an apps/v1 Deployment, or when no Deployment with that
+  // name and uid exists in the owning object's namespace.
+  deployment() k8s.deployment
+  // ReplicaSet the reference points at
+  //
+  // Null when the reference is not to an apps/v1 ReplicaSet, or when no ReplicaSet with that
+  // name and uid exists in the owning object's namespace.
+  replicaset() k8s.replicaset
+  // StatefulSet the reference points at
+  //
+  // Null when the reference is not to an apps/v1 StatefulSet, or when no StatefulSet with that
+  // name and uid exists in the owning object's namespace.
+  statefulset() k8s.statefulset
+  // DaemonSet the reference points at
+  //
+  // Null when the reference is not to an apps/v1 DaemonSet, or when no DaemonSet with that
+  // name and uid exists in the owning object's namespace.
+  daemonset() k8s.daemonset
+  // Job the reference points at
+  //
+  // Null when the reference is not to a batch/v1 Job, or when no Job with that
+  // name and uid exists in the owning object's namespace.
+  job() k8s.job
+  // CronJob the reference points at
+  //
+  // Null when the reference is not to a batch/v1 CronJob, or when no CronJob with that
+  // name and uid exists in the owning object's namespace.
+  cronjob() k8s.cronjob
+  // ReplicationController the reference points at
+  //
+  // Null when the reference is not to a v1 ReplicationController, or when no ReplicationController with that
+  // name and uid exists in the owning object's namespace.
+  replicationController() k8s.replicationcontroller
+  // Node the reference points at
+  //
+  // Set on mirror pods, which the kubelet creates for static pods. Null when
+  // the reference is not to a v1 Node, or when no node with that name and uid
+  // exists.
+  node() k8s.node
+  // Custom resource the reference points at
+  //
+  // Matched on API group, kind, name, and uid, in the owning object's
+  // namespace or at cluster scope. Null for built-in kinds, whose API groups
+  // have no dot, and when no such custom resource exists.
+  customResource() k8s.customresource
 }
 
 // Kubernetes managed field entry

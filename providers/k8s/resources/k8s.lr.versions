@@ -388,6 +388,7 @@ k8s.cronjob.context 13.6.1
 k8s.cronjob.created 9.0.0
 k8s.cronjob.deletionTimestamp 14.4.2
 k8s.cronjob.dropsAllCapabilities 13.2.2
+k8s.cronjob.events 14.6.1
 k8s.cronjob.failedJobsHistoryLimit 13.0.16
 k8s.cronjob.finalizers 14.4.2
 k8s.cronjob.generation 14.4.2
@@ -545,6 +546,7 @@ k8s.daemonset.currentNumberScheduled 13.0.16
 k8s.daemonset.deletionTimestamp 14.4.2
 k8s.daemonset.desiredNumberScheduled 13.0.16
 k8s.daemonset.dropsAllCapabilities 13.2.2
+k8s.daemonset.events 14.6.1
 k8s.daemonset.exposures 13.8.6
 k8s.daemonset.finalizers 14.4.2
 k8s.daemonset.generation 14.4.2
@@ -622,6 +624,7 @@ k8s.deployment.created 9.0.0
 k8s.deployment.deletionTimestamp 14.4.2
 k8s.deployment.desiredReplicas 13.0.16
 k8s.deployment.dropsAllCapabilities 13.2.2
+k8s.deployment.events 14.6.1
 k8s.deployment.exposures 13.8.6
 k8s.deployment.finalizers 14.4.2
 k8s.deployment.generation 14.4.2
@@ -811,7 +814,10 @@ k8s.event.daemonset 14.4.2
 k8s.event.deployment 14.4.2
 k8s.event.eventTime 14.4.2
 k8s.event.firstTimestamp 14.4.2
+k8s.event.horizontalPodAutoscaler 14.6.1
 k8s.event.id 14.4.2
+k8s.event.ingress 14.6.1
+k8s.event.involvedNamespace 14.6.1
 k8s.event.involvedObject 14.4.2
 k8s.event.job 14.4.2
 k8s.event.kind 14.4.2
@@ -824,14 +830,18 @@ k8s.event.name 14.4.2
 k8s.event.namespace 14.4.2
 k8s.event.node 14.4.2
 k8s.event.ownerReferences 14.4.2
+k8s.event.persistentVolume 14.6.1
+k8s.event.persistentVolumeClaim 14.6.1
 k8s.event.pod 14.4.2
 k8s.event.reason 14.4.2
 k8s.event.related 14.4.2
 k8s.event.replicaset 14.4.2
+k8s.event.replicationController 14.6.1
 k8s.event.reportingController 14.4.2
 k8s.event.reportingInstance 14.4.2
 k8s.event.resourceVersion 14.4.2
 k8s.event.series 14.4.2
+k8s.event.service 14.6.1
 k8s.event.sourceComponent 14.4.2
 k8s.event.sourceNode 14.4.2
 k8s.event.statefulset 14.4.2
@@ -1141,6 +1151,7 @@ k8s.job.created 9.0.0
 k8s.job.cronJob 14.4.2
 k8s.job.deletionTimestamp 14.4.2
 k8s.job.dropsAllCapabilities 13.2.2
+k8s.job.events 14.6.1
 k8s.job.failed 13.0.16
 k8s.job.failedIndexes 13.0.16
 k8s.job.finalizers 14.4.2
@@ -1415,6 +1426,7 @@ k8s.node.containerRuntimeVersion 13.0.16
 k8s.node.context 13.6.1
 k8s.node.created 11.1.42
 k8s.node.deletionTimestamp 14.4.2
+k8s.node.events 14.6.1
 k8s.node.exposures 14.5.1
 k8s.node.finalizers 14.4.2
 k8s.node.generation 14.4.2
@@ -1473,8 +1485,17 @@ k8s.ownerReference 13.2.2
 k8s.ownerReference.apiVersion 13.2.2
 k8s.ownerReference.blockOwnerDeletion 13.2.2
 k8s.ownerReference.controller 13.2.2
+k8s.ownerReference.cronjob 14.6.1
+k8s.ownerReference.customResource 14.6.1
+k8s.ownerReference.daemonset 14.6.1
+k8s.ownerReference.deployment 14.6.1
+k8s.ownerReference.job 14.6.1
 k8s.ownerReference.kind 13.2.2
 k8s.ownerReference.name 13.2.2
+k8s.ownerReference.node 14.6.1
+k8s.ownerReference.replicaset 14.6.1
+k8s.ownerReference.replicationController 14.6.1
+k8s.ownerReference.statefulset 14.6.1
 k8s.ownerReference.uid 13.2.2
 k8s.persistentVolumeClaims 11.1.139
 k8s.persistentVolumes 11.1.139
@@ -1579,6 +1600,7 @@ k8s.pod.dropsAllCapabilities 13.2.2
 k8s.pod.enableServiceLinks 13.0.16
 k8s.pod.ephemeralContainers 9.0.0
 k8s.pod.escapesNetworkPolicy 13.4.1
+k8s.pod.events 14.6.1
 k8s.pod.exposures 13.3.4
 k8s.pod.finalizers 14.4.2
 k8s.pod.generation 14.4.2
@@ -1888,6 +1910,7 @@ k8s.replicaset.deletionTimestamp 14.4.2
 k8s.replicaset.deployment 14.4.2
 k8s.replicaset.desiredReplicas 13.0.16
 k8s.replicaset.dropsAllCapabilities 13.2.2
+k8s.replicaset.events 14.6.1
 k8s.replicaset.exposures 13.8.6
 k8s.replicaset.finalizers 14.4.2
 k8s.replicaset.fullyLabeledReplicas 13.0.16
@@ -1961,6 +1984,7 @@ k8s.replicationcontroller.context 14.4.2
 k8s.replicationcontroller.created 14.4.2
 k8s.replicationcontroller.desiredReplicas 14.4.2
 k8s.replicationcontroller.dropsAllCapabilities 14.4.2
+k8s.replicationcontroller.events 14.6.1
 k8s.replicationcontroller.exposures 14.4.2
 k8s.replicationcontroller.fullyLabeledReplicas 14.4.2
 k8s.replicationcontroller.hasCpuLimit 14.4.2
@@ -2323,6 +2347,7 @@ k8s.statefulset.currentRevision 13.0.16
 k8s.statefulset.deletionTimestamp 14.4.2
 k8s.statefulset.desiredReplicas 13.0.16
 k8s.statefulset.dropsAllCapabilities 13.2.2
+k8s.statefulset.events 14.6.1
 k8s.statefulset.exposures 13.8.6
 k8s.statefulset.finalizers 14.4.2
 k8s.statefulset.generation 14.4.2

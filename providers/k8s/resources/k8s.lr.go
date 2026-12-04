@@ -1009,6 +1009,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.node.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNode).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
 	},
+	"k8s.node.events": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNode).GetEvents()).ToDataRes(types.Array(types.Resource("k8s.event")))
+	},
 	"k8s.node.managedFields": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNode).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
 	},
@@ -1290,6 +1293,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.pod.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPod).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
+	},
+	"k8s.pod.events": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPod).GetEvents()).ToDataRes(types.Array(types.Resource("k8s.event")))
 	},
 	"k8s.pod.managedFields": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPod).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
@@ -1654,6 +1660,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.deployment.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDeployment).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
 	},
+	"k8s.deployment.events": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDeployment).GetEvents()).ToDataRes(types.Array(types.Resource("k8s.event")))
+	},
 	"k8s.deployment.managedFields": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDeployment).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
 	},
@@ -1891,6 +1900,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.daemonset.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDaemonset).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
 	},
+	"k8s.daemonset.events": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDaemonset).GetEvents()).ToDataRes(types.Array(types.Resource("k8s.event")))
+	},
 	"k8s.daemonset.managedFields": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDaemonset).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
 	},
@@ -2115,6 +2127,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.statefulset.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
+	},
+	"k8s.statefulset.events": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sStatefulset).GetEvents()).ToDataRes(types.Array(types.Resource("k8s.event")))
 	},
 	"k8s.statefulset.managedFields": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
@@ -2368,6 +2383,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.replicaset.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
 	},
+	"k8s.replicaset.events": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicaset).GetEvents()).ToDataRes(types.Array(types.Resource("k8s.event")))
+	},
 	"k8s.replicaset.managedFields": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
 	},
@@ -2587,6 +2605,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.replicationcontroller.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicationcontroller).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
 	},
+	"k8s.replicationcontroller.events": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetEvents()).ToDataRes(types.Array(types.Resource("k8s.event")))
+	},
 	"k8s.replicationcontroller.managedFields": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicationcontroller).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
 	},
@@ -2787,6 +2808,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.job.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
+	},
+	"k8s.job.events": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sJob).GetEvents()).ToDataRes(types.Array(types.Resource("k8s.event")))
 	},
 	"k8s.job.managedFields": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
@@ -3033,6 +3057,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.cronjob.ownerReferences": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCronjob).GetOwnerReferences()).ToDataRes(types.Array(types.Resource("k8s.ownerReference")))
+	},
+	"k8s.cronjob.events": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCronjob).GetEvents()).ToDataRes(types.Array(types.Resource("k8s.event")))
 	},
 	"k8s.cronjob.managedFields": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCronjob).GetManagedFields()).ToDataRes(types.Array(types.Resource("k8s.managedField")))
@@ -7087,6 +7114,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.event.cronjob": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sEvent).GetCronjob()).ToDataRes(types.Resource("k8s.cronjob"))
 	},
+	"k8s.event.replicationController": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sEvent).GetReplicationController()).ToDataRes(types.Resource("k8s.replicationcontroller"))
+	},
+	"k8s.event.service": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sEvent).GetService()).ToDataRes(types.Resource("k8s.service"))
+	},
+	"k8s.event.ingress": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sEvent).GetIngress()).ToDataRes(types.Resource("k8s.ingress"))
+	},
+	"k8s.event.persistentVolumeClaim": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sEvent).GetPersistentVolumeClaim()).ToDataRes(types.Resource("k8s.persistentvolumeclaim"))
+	},
+	"k8s.event.persistentVolume": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sEvent).GetPersistentVolume()).ToDataRes(types.Resource("k8s.persistentvolume"))
+	},
+	"k8s.event.involvedNamespace": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sEvent).GetInvolvedNamespace()).ToDataRes(types.Resource("k8s.namespace"))
+	},
+	"k8s.event.horizontalPodAutoscaler": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sEvent).GetHorizontalPodAutoscaler()).ToDataRes(types.Resource("k8s.horizontalpodautoscaler"))
+	},
 	"k8s.event.reason": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sEvent).GetReason()).ToDataRes(types.String)
 	},
@@ -7473,6 +7521,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.ownerReference.blockOwnerDeletion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sOwnerReference).GetBlockOwnerDeletion()).ToDataRes(types.Bool)
+	},
+	"k8s.ownerReference.deployment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sOwnerReference).GetDeployment()).ToDataRes(types.Resource("k8s.deployment"))
+	},
+	"k8s.ownerReference.replicaset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sOwnerReference).GetReplicaset()).ToDataRes(types.Resource("k8s.replicaset"))
+	},
+	"k8s.ownerReference.statefulset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sOwnerReference).GetStatefulset()).ToDataRes(types.Resource("k8s.statefulset"))
+	},
+	"k8s.ownerReference.daemonset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sOwnerReference).GetDaemonset()).ToDataRes(types.Resource("k8s.daemonset"))
+	},
+	"k8s.ownerReference.job": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sOwnerReference).GetJob()).ToDataRes(types.Resource("k8s.job"))
+	},
+	"k8s.ownerReference.cronjob": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sOwnerReference).GetCronjob()).ToDataRes(types.Resource("k8s.cronjob"))
+	},
+	"k8s.ownerReference.replicationController": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sOwnerReference).GetReplicationController()).ToDataRes(types.Resource("k8s.replicationcontroller"))
+	},
+	"k8s.ownerReference.node": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sOwnerReference).GetNode()).ToDataRes(types.Resource("k8s.node"))
+	},
+	"k8s.ownerReference.customResource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sOwnerReference).GetCustomResource()).ToDataRes(types.Resource("k8s.customresource"))
 	},
 	"k8s.managedField.manager": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sManagedField).GetManager()).ToDataRes(types.String)
@@ -8387,6 +8462,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sNode).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.node.events": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNode).Events, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.node.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sNode).ManagedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -8777,6 +8856,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.pod.ownerReferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sPod).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.pod.events": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPod).Events, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.pod.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9267,6 +9350,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sDeployment).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.deployment.events": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDeployment).Events, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.deployment.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sDeployment).ManagedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -9587,6 +9674,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sDaemonset).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.daemonset.events": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDaemonset).Events, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.daemonset.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sDaemonset).ManagedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -9889,6 +9980,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.statefulset.ownerReferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sStatefulset).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.statefulset.events": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sStatefulset).Events, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.statefulset.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10231,6 +10326,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sReplicaset).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.replicaset.events": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicaset).Events, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.replicaset.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sReplicaset).ManagedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -10527,6 +10626,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sReplicationcontroller).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.replicationcontroller.events": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).Events, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.replicationcontroller.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sReplicationcontroller).ManagedFields, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -10797,6 +10900,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.job.ownerReferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sJob).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.job.events": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sJob).Events, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.job.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -11129,6 +11236,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.cronjob.ownerReferences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sCronjob).OwnerReferences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.cronjob.events": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCronjob).Events, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.cronjob.managedFields": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -16819,6 +16930,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sEvent).Cronjob, ok = plugin.RawToTValue[*mqlK8sCronjob](v.Value, v.Error)
 		return
 	},
+	"k8s.event.replicationController": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sEvent).ReplicationController, ok = plugin.RawToTValue[*mqlK8sReplicationcontroller](v.Value, v.Error)
+		return
+	},
+	"k8s.event.service": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sEvent).Service, ok = plugin.RawToTValue[*mqlK8sService](v.Value, v.Error)
+		return
+	},
+	"k8s.event.ingress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sEvent).Ingress, ok = plugin.RawToTValue[*mqlK8sIngress](v.Value, v.Error)
+		return
+	},
+	"k8s.event.persistentVolumeClaim": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sEvent).PersistentVolumeClaim, ok = plugin.RawToTValue[*mqlK8sPersistentvolumeclaim](v.Value, v.Error)
+		return
+	},
+	"k8s.event.persistentVolume": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sEvent).PersistentVolume, ok = plugin.RawToTValue[*mqlK8sPersistentvolume](v.Value, v.Error)
+		return
+	},
+	"k8s.event.involvedNamespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sEvent).InvolvedNamespace, ok = plugin.RawToTValue[*mqlK8sNamespace](v.Value, v.Error)
+		return
+	},
+	"k8s.event.horizontalPodAutoscaler": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sEvent).HorizontalPodAutoscaler, ok = plugin.RawToTValue[*mqlK8sHorizontalpodautoscaler](v.Value, v.Error)
+		return
+	},
 	"k8s.event.reason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sEvent).Reason, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -17361,6 +17500,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.ownerReference.blockOwnerDeletion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sOwnerReference).BlockOwnerDeletion, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.ownerReference.deployment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sOwnerReference).Deployment, ok = plugin.RawToTValue[*mqlK8sDeployment](v.Value, v.Error)
+		return
+	},
+	"k8s.ownerReference.replicaset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sOwnerReference).Replicaset, ok = plugin.RawToTValue[*mqlK8sReplicaset](v.Value, v.Error)
+		return
+	},
+	"k8s.ownerReference.statefulset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sOwnerReference).Statefulset, ok = plugin.RawToTValue[*mqlK8sStatefulset](v.Value, v.Error)
+		return
+	},
+	"k8s.ownerReference.daemonset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sOwnerReference).Daemonset, ok = plugin.RawToTValue[*mqlK8sDaemonset](v.Value, v.Error)
+		return
+	},
+	"k8s.ownerReference.job": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sOwnerReference).Job, ok = plugin.RawToTValue[*mqlK8sJob](v.Value, v.Error)
+		return
+	},
+	"k8s.ownerReference.cronjob": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sOwnerReference).Cronjob, ok = plugin.RawToTValue[*mqlK8sCronjob](v.Value, v.Error)
+		return
+	},
+	"k8s.ownerReference.replicationController": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sOwnerReference).ReplicationController, ok = plugin.RawToTValue[*mqlK8sReplicationcontroller](v.Value, v.Error)
+		return
+	},
+	"k8s.ownerReference.node": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sOwnerReference).Node, ok = plugin.RawToTValue[*mqlK8sNode](v.Value, v.Error)
+		return
+	},
+	"k8s.ownerReference.customResource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sOwnerReference).CustomResource, ok = plugin.RawToTValue[*mqlK8sCustomresource](v.Value, v.Error)
 		return
 	},
 	"k8s.managedField.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -19908,6 +20083,7 @@ type mqlK8sNode struct {
 	Labels                           plugin.TValue[map[string]any]
 	Annotations                      plugin.TValue[map[string]any]
 	OwnerReferences                  plugin.TValue[[]any]
+	Events                           plugin.TValue[[]any]
 	ManagedFields                    plugin.TValue[[]any]
 	Finalizers                       plugin.TValue[[]any]
 	DeletionTimestamp                plugin.TValue[*time.Time]
@@ -20025,6 +20201,22 @@ func (c *mqlK8sNode) GetOwnerReferences() *plugin.TValue[[]any] {
 		}
 
 		return c.ownerReferences()
+	})
+}
+
+func (c *mqlK8sNode) GetEvents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Events, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.node", c.__id, "events")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.events()
 	})
 }
 
@@ -20607,6 +20799,7 @@ type mqlK8sPod struct {
 	Labels                        plugin.TValue[map[string]any]
 	Annotations                   plugin.TValue[map[string]any]
 	OwnerReferences               plugin.TValue[[]any]
+	Events                        plugin.TValue[[]any]
 	ManagedFields                 plugin.TValue[[]any]
 	Finalizers                    plugin.TValue[[]any]
 	DeletionTimestamp             plugin.TValue[*time.Time]
@@ -20955,6 +21148,22 @@ func (c *mqlK8sPod) GetOwnerReferences() *plugin.TValue[[]any] {
 		}
 
 		return c.ownerReferences()
+	})
+}
+
+func (c *mqlK8sPod) GetEvents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Events, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.pod", c.__id, "events")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.events()
 	})
 }
 
@@ -21674,6 +21883,7 @@ type mqlK8sDeployment struct {
 	Labels                       plugin.TValue[map[string]any]
 	Annotations                  plugin.TValue[map[string]any]
 	OwnerReferences              plugin.TValue[[]any]
+	Events                       plugin.TValue[[]any]
 	ManagedFields                plugin.TValue[[]any]
 	Finalizers                   plugin.TValue[[]any]
 	DeletionTimestamp            plugin.TValue[*time.Time]
@@ -22041,6 +22251,22 @@ func (c *mqlK8sDeployment) GetOwnerReferences() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlK8sDeployment) GetEvents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Events, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.deployment", c.__id, "events")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.events()
+	})
+}
+
 func (c *mqlK8sDeployment) GetManagedFields() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ManagedFields, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -22387,6 +22613,7 @@ type mqlK8sDaemonset struct {
 	Labels                       plugin.TValue[map[string]any]
 	Annotations                  plugin.TValue[map[string]any]
 	OwnerReferences              plugin.TValue[[]any]
+	Events                       plugin.TValue[[]any]
 	ManagedFields                plugin.TValue[[]any]
 	Finalizers                   plugin.TValue[[]any]
 	DeletionTimestamp            plugin.TValue[*time.Time]
@@ -22750,6 +22977,22 @@ func (c *mqlK8sDaemonset) GetOwnerReferences() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlK8sDaemonset) GetEvents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Events, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.daemonset", c.__id, "events")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.events()
+	})
+}
+
 func (c *mqlK8sDaemonset) GetManagedFields() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ManagedFields, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -23042,6 +23285,7 @@ type mqlK8sStatefulset struct {
 	Labels                               plugin.TValue[map[string]any]
 	Annotations                          plugin.TValue[map[string]any]
 	OwnerReferences                      plugin.TValue[[]any]
+	Events                               plugin.TValue[[]any]
 	ManagedFields                        plugin.TValue[[]any]
 	Finalizers                           plugin.TValue[[]any]
 	DeletionTimestamp                    plugin.TValue[*time.Time]
@@ -23411,6 +23655,22 @@ func (c *mqlK8sStatefulset) GetOwnerReferences() *plugin.TValue[[]any] {
 		}
 
 		return c.ownerReferences()
+	})
+}
+
+func (c *mqlK8sStatefulset) GetEvents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Events, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.statefulset", c.__id, "events")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.events()
 	})
 }
 
@@ -23800,6 +24060,7 @@ type mqlK8sReplicaset struct {
 	Labels                       plugin.TValue[map[string]any]
 	Annotations                  plugin.TValue[map[string]any]
 	OwnerReferences              plugin.TValue[[]any]
+	Events                       plugin.TValue[[]any]
 	ManagedFields                plugin.TValue[[]any]
 	Finalizers                   plugin.TValue[[]any]
 	DeletionTimestamp            plugin.TValue[*time.Time]
@@ -24161,6 +24422,22 @@ func (c *mqlK8sReplicaset) GetOwnerReferences() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlK8sReplicaset) GetEvents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Events, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicaset", c.__id, "events")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.events()
+	})
+}
+
 func (c *mqlK8sReplicaset) GetManagedFields() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ManagedFields, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -24471,6 +24748,7 @@ type mqlK8sReplicationcontroller struct {
 	Labels                       plugin.TValue[map[string]any]
 	Annotations                  plugin.TValue[map[string]any]
 	OwnerReferences              plugin.TValue[[]any]
+	Events                       plugin.TValue[[]any]
 	ManagedFields                plugin.TValue[[]any]
 	Name                         plugin.TValue[string]
 	Namespace                    plugin.TValue[string]
@@ -24826,6 +25104,22 @@ func (c *mqlK8sReplicationcontroller) GetOwnerReferences() *plugin.TValue[[]any]
 	})
 }
 
+func (c *mqlK8sReplicationcontroller) GetEvents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Events, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicationcontroller", c.__id, "events")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.events()
+	})
+}
+
 func (c *mqlK8sReplicationcontroller) GetManagedFields() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ManagedFields, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -25070,6 +25364,7 @@ type mqlK8sJob struct {
 	Labels                       plugin.TValue[map[string]any]
 	Annotations                  plugin.TValue[map[string]any]
 	OwnerReferences              plugin.TValue[[]any]
+	Events                       plugin.TValue[[]any]
 	ManagedFields                plugin.TValue[[]any]
 	Finalizers                   plugin.TValue[[]any]
 	DeletionTimestamp            plugin.TValue[*time.Time]
@@ -25440,6 +25735,22 @@ func (c *mqlK8sJob) GetOwnerReferences() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlK8sJob) GetEvents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Events, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.job", c.__id, "events")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.events()
+	})
+}
+
 func (c *mqlK8sJob) GetManagedFields() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.ManagedFields, func() ([]any, error) {
 		if c.MqlRuntime.HasRecording {
@@ -25774,6 +26085,7 @@ type mqlK8sCronjob struct {
 	Labels                       plugin.TValue[map[string]any]
 	Annotations                  plugin.TValue[map[string]any]
 	OwnerReferences              plugin.TValue[[]any]
+	Events                       plugin.TValue[[]any]
 	ManagedFields                plugin.TValue[[]any]
 	Finalizers                   plugin.TValue[[]any]
 	DeletionTimestamp            plugin.TValue[*time.Time]
@@ -26130,6 +26442,22 @@ func (c *mqlK8sCronjob) GetOwnerReferences() *plugin.TValue[[]any] {
 		}
 
 		return c.ownerReferences()
+	})
+}
+
+func (c *mqlK8sCronjob) GetEvents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Events, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.cronjob", c.__id, "events")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.events()
 	})
 }
 
@@ -39619,42 +39947,49 @@ type mqlK8sEvent struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlK8sEventInternal
-	Id                  plugin.TValue[string]
-	Uid                 plugin.TValue[string]
-	ResourceVersion     plugin.TValue[string]
-	Labels              plugin.TValue[map[string]any]
-	Annotations         plugin.TValue[map[string]any]
-	OwnerReferences     plugin.TValue[[]any]
-	ManagedFields       plugin.TValue[[]any]
-	Name                plugin.TValue[string]
-	Namespace           plugin.TValue[string]
-	Kind                plugin.TValue[string]
-	Created             plugin.TValue[*time.Time]
-	Manifest            plugin.TValue[any]
-	InvolvedObject      plugin.TValue[any]
-	Pod                 plugin.TValue[*mqlK8sPod]
-	Node                plugin.TValue[*mqlK8sNode]
-	Deployment          plugin.TValue[*mqlK8sDeployment]
-	Replicaset          plugin.TValue[*mqlK8sReplicaset]
-	Daemonset           plugin.TValue[*mqlK8sDaemonset]
-	Statefulset         plugin.TValue[*mqlK8sStatefulset]
-	Job                 plugin.TValue[*mqlK8sJob]
-	Cronjob             plugin.TValue[*mqlK8sCronjob]
-	Reason              plugin.TValue[string]
-	Message             plugin.TValue[string]
-	Type                plugin.TValue[string]
-	Count               plugin.TValue[int64]
-	FirstTimestamp      plugin.TValue[*time.Time]
-	LastTimestamp       plugin.TValue[*time.Time]
-	EventTime           plugin.TValue[*time.Time]
-	Series              plugin.TValue[any]
-	Action              plugin.TValue[string]
-	Related             plugin.TValue[any]
-	SourceComponent     plugin.TValue[string]
-	SourceNode          plugin.TValue[*mqlK8sNode]
-	ReportingController plugin.TValue[string]
-	ReportingInstance   plugin.TValue[string]
-	Context             plugin.TValue[*mqlK8sContext]
+	Id                      plugin.TValue[string]
+	Uid                     plugin.TValue[string]
+	ResourceVersion         plugin.TValue[string]
+	Labels                  plugin.TValue[map[string]any]
+	Annotations             plugin.TValue[map[string]any]
+	OwnerReferences         plugin.TValue[[]any]
+	ManagedFields           plugin.TValue[[]any]
+	Name                    plugin.TValue[string]
+	Namespace               plugin.TValue[string]
+	Kind                    plugin.TValue[string]
+	Created                 plugin.TValue[*time.Time]
+	Manifest                plugin.TValue[any]
+	InvolvedObject          plugin.TValue[any]
+	Pod                     plugin.TValue[*mqlK8sPod]
+	Node                    plugin.TValue[*mqlK8sNode]
+	Deployment              plugin.TValue[*mqlK8sDeployment]
+	Replicaset              plugin.TValue[*mqlK8sReplicaset]
+	Daemonset               plugin.TValue[*mqlK8sDaemonset]
+	Statefulset             plugin.TValue[*mqlK8sStatefulset]
+	Job                     plugin.TValue[*mqlK8sJob]
+	Cronjob                 plugin.TValue[*mqlK8sCronjob]
+	ReplicationController   plugin.TValue[*mqlK8sReplicationcontroller]
+	Service                 plugin.TValue[*mqlK8sService]
+	Ingress                 plugin.TValue[*mqlK8sIngress]
+	PersistentVolumeClaim   plugin.TValue[*mqlK8sPersistentvolumeclaim]
+	PersistentVolume        plugin.TValue[*mqlK8sPersistentvolume]
+	InvolvedNamespace       plugin.TValue[*mqlK8sNamespace]
+	HorizontalPodAutoscaler plugin.TValue[*mqlK8sHorizontalpodautoscaler]
+	Reason                  plugin.TValue[string]
+	Message                 plugin.TValue[string]
+	Type                    plugin.TValue[string]
+	Count                   plugin.TValue[int64]
+	FirstTimestamp          plugin.TValue[*time.Time]
+	LastTimestamp           plugin.TValue[*time.Time]
+	EventTime               plugin.TValue[*time.Time]
+	Series                  plugin.TValue[any]
+	Action                  plugin.TValue[string]
+	Related                 plugin.TValue[any]
+	SourceComponent         plugin.TValue[string]
+	SourceNode              plugin.TValue[*mqlK8sNode]
+	ReportingController     plugin.TValue[string]
+	ReportingInstance       plugin.TValue[string]
+	Context                 plugin.TValue[*mqlK8sContext]
 }
 
 // createK8sEvent creates a new instance of this resource
@@ -39901,6 +40236,118 @@ func (c *mqlK8sEvent) GetCronjob() *plugin.TValue[*mqlK8sCronjob] {
 		}
 
 		return c.cronjob()
+	})
+}
+
+func (c *mqlK8sEvent) GetReplicationController() *plugin.TValue[*mqlK8sReplicationcontroller] {
+	return plugin.GetOrCompute[*mqlK8sReplicationcontroller](&c.ReplicationController, func() (*mqlK8sReplicationcontroller, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.event", c.__id, "replicationController")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sReplicationcontroller), nil
+			}
+		}
+
+		return c.replicationController()
+	})
+}
+
+func (c *mqlK8sEvent) GetService() *plugin.TValue[*mqlK8sService] {
+	return plugin.GetOrCompute[*mqlK8sService](&c.Service, func() (*mqlK8sService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.event", c.__id, "service")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sService), nil
+			}
+		}
+
+		return c.service()
+	})
+}
+
+func (c *mqlK8sEvent) GetIngress() *plugin.TValue[*mqlK8sIngress] {
+	return plugin.GetOrCompute[*mqlK8sIngress](&c.Ingress, func() (*mqlK8sIngress, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.event", c.__id, "ingress")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sIngress), nil
+			}
+		}
+
+		return c.ingress()
+	})
+}
+
+func (c *mqlK8sEvent) GetPersistentVolumeClaim() *plugin.TValue[*mqlK8sPersistentvolumeclaim] {
+	return plugin.GetOrCompute[*mqlK8sPersistentvolumeclaim](&c.PersistentVolumeClaim, func() (*mqlK8sPersistentvolumeclaim, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.event", c.__id, "persistentVolumeClaim")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sPersistentvolumeclaim), nil
+			}
+		}
+
+		return c.persistentVolumeClaim()
+	})
+}
+
+func (c *mqlK8sEvent) GetPersistentVolume() *plugin.TValue[*mqlK8sPersistentvolume] {
+	return plugin.GetOrCompute[*mqlK8sPersistentvolume](&c.PersistentVolume, func() (*mqlK8sPersistentvolume, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.event", c.__id, "persistentVolume")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sPersistentvolume), nil
+			}
+		}
+
+		return c.persistentVolume()
+	})
+}
+
+func (c *mqlK8sEvent) GetInvolvedNamespace() *plugin.TValue[*mqlK8sNamespace] {
+	return plugin.GetOrCompute[*mqlK8sNamespace](&c.InvolvedNamespace, func() (*mqlK8sNamespace, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.event", c.__id, "involvedNamespace")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sNamespace), nil
+			}
+		}
+
+		return c.involvedNamespace()
+	})
+}
+
+func (c *mqlK8sEvent) GetHorizontalPodAutoscaler() *plugin.TValue[*mqlK8sHorizontalpodautoscaler] {
+	return plugin.GetOrCompute[*mqlK8sHorizontalpodautoscaler](&c.HorizontalPodAutoscaler, func() (*mqlK8sHorizontalpodautoscaler, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.event", c.__id, "horizontalPodAutoscaler")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sHorizontalpodautoscaler), nil
+			}
+		}
+
+		return c.horizontalPodAutoscaler()
 	})
 }
 
@@ -41079,13 +41526,22 @@ func (c *mqlK8sIngressclass) GetContext() *plugin.TValue[*mqlK8sContext] {
 type mqlK8sOwnerReference struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlK8sOwnerReferenceInternal it will be used here
-	ApiVersion         plugin.TValue[string]
-	Kind               plugin.TValue[string]
-	Name               plugin.TValue[string]
-	Uid                plugin.TValue[string]
-	Controller         plugin.TValue[bool]
-	BlockOwnerDeletion plugin.TValue[bool]
+	mqlK8sOwnerReferenceInternal
+	ApiVersion            plugin.TValue[string]
+	Kind                  plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Uid                   plugin.TValue[string]
+	Controller            plugin.TValue[bool]
+	BlockOwnerDeletion    plugin.TValue[bool]
+	Deployment            plugin.TValue[*mqlK8sDeployment]
+	Replicaset            plugin.TValue[*mqlK8sReplicaset]
+	Statefulset           plugin.TValue[*mqlK8sStatefulset]
+	Daemonset             plugin.TValue[*mqlK8sDaemonset]
+	Job                   plugin.TValue[*mqlK8sJob]
+	Cronjob               plugin.TValue[*mqlK8sCronjob]
+	ReplicationController plugin.TValue[*mqlK8sReplicationcontroller]
+	Node                  plugin.TValue[*mqlK8sNode]
+	CustomResource        plugin.TValue[*mqlK8sCustomresource]
 }
 
 // createK8sOwnerReference creates a new instance of this resource
@@ -41142,6 +41598,150 @@ func (c *mqlK8sOwnerReference) GetController() *plugin.TValue[bool] {
 
 func (c *mqlK8sOwnerReference) GetBlockOwnerDeletion() *plugin.TValue[bool] {
 	return &c.BlockOwnerDeletion
+}
+
+func (c *mqlK8sOwnerReference) GetDeployment() *plugin.TValue[*mqlK8sDeployment] {
+	return plugin.GetOrCompute[*mqlK8sDeployment](&c.Deployment, func() (*mqlK8sDeployment, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.ownerReference", c.__id, "deployment")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sDeployment), nil
+			}
+		}
+
+		return c.deployment()
+	})
+}
+
+func (c *mqlK8sOwnerReference) GetReplicaset() *plugin.TValue[*mqlK8sReplicaset] {
+	return plugin.GetOrCompute[*mqlK8sReplicaset](&c.Replicaset, func() (*mqlK8sReplicaset, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.ownerReference", c.__id, "replicaset")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sReplicaset), nil
+			}
+		}
+
+		return c.replicaset()
+	})
+}
+
+func (c *mqlK8sOwnerReference) GetStatefulset() *plugin.TValue[*mqlK8sStatefulset] {
+	return plugin.GetOrCompute[*mqlK8sStatefulset](&c.Statefulset, func() (*mqlK8sStatefulset, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.ownerReference", c.__id, "statefulset")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sStatefulset), nil
+			}
+		}
+
+		return c.statefulset()
+	})
+}
+
+func (c *mqlK8sOwnerReference) GetDaemonset() *plugin.TValue[*mqlK8sDaemonset] {
+	return plugin.GetOrCompute[*mqlK8sDaemonset](&c.Daemonset, func() (*mqlK8sDaemonset, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.ownerReference", c.__id, "daemonset")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sDaemonset), nil
+			}
+		}
+
+		return c.daemonset()
+	})
+}
+
+func (c *mqlK8sOwnerReference) GetJob() *plugin.TValue[*mqlK8sJob] {
+	return plugin.GetOrCompute[*mqlK8sJob](&c.Job, func() (*mqlK8sJob, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.ownerReference", c.__id, "job")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sJob), nil
+			}
+		}
+
+		return c.job()
+	})
+}
+
+func (c *mqlK8sOwnerReference) GetCronjob() *plugin.TValue[*mqlK8sCronjob] {
+	return plugin.GetOrCompute[*mqlK8sCronjob](&c.Cronjob, func() (*mqlK8sCronjob, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.ownerReference", c.__id, "cronjob")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sCronjob), nil
+			}
+		}
+
+		return c.cronjob()
+	})
+}
+
+func (c *mqlK8sOwnerReference) GetReplicationController() *plugin.TValue[*mqlK8sReplicationcontroller] {
+	return plugin.GetOrCompute[*mqlK8sReplicationcontroller](&c.ReplicationController, func() (*mqlK8sReplicationcontroller, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.ownerReference", c.__id, "replicationController")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sReplicationcontroller), nil
+			}
+		}
+
+		return c.replicationController()
+	})
+}
+
+func (c *mqlK8sOwnerReference) GetNode() *plugin.TValue[*mqlK8sNode] {
+	return plugin.GetOrCompute[*mqlK8sNode](&c.Node, func() (*mqlK8sNode, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.ownerReference", c.__id, "node")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sNode), nil
+			}
+		}
+
+		return c.node()
+	})
+}
+
+func (c *mqlK8sOwnerReference) GetCustomResource() *plugin.TValue[*mqlK8sCustomresource] {
+	return plugin.GetOrCompute[*mqlK8sCustomresource](&c.CustomResource, func() (*mqlK8sCustomresource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.ownerReference", c.__id, "customResource")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sCustomresource), nil
+			}
+		}
+
+		return c.customResource()
+	})
 }
 
 // mqlK8sManagedField for the k8s.managedField resource
