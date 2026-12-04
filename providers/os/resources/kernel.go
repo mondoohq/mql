@@ -208,16 +208,26 @@ var suseKernelSubpackages = map[string]bool{
 //
 // A real image package always names a release, and a release always starts
 // with a digit. A flavour never does.
+//
+// Debug-symbol packages also carry a release in their name but hold no
+// bootable kernel: Debian's linux-image-<release>-dbg and Ubuntu's
+// linux-image-<release>-dbgsym (and linux-image-unsigned-<release>-dbgsym).
+// They are rejected.
 func debianImageKernelName(pkgName string) (string, bool) {
 	name, ok := strings.CutPrefix(pkgName, "linux-image-")
 	if !ok {
 		return "", false
 	}
 
-	// Ubuntu ships the unsigned build as linux-image-unsigned-<release>, so the
-	// release is not in front. Debian appends -unsigned instead, which leaves it
-	// where we expect.
+	if strings.HasSuffix(name, "-dbg") || strings.HasSuffix(name, "-dbgsym") {
+		return "", false
+	}
+
+	// The unsigned build of a release boots as that release, so uname -r
+	// reports it without the marker. Ubuntu names it
+	// linux-image-unsigned-<release>, Debian linux-image-<release>-unsigned.
 	name = strings.TrimPrefix(name, "unsigned-")
+	name = strings.TrimSuffix(name, "-unsigned")
 
 	if name == "" || name[0] < '0' || name[0] > '9' {
 		return "", false
