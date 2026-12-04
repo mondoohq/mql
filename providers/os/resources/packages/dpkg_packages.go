@@ -178,7 +178,7 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 			state = STATE_DESC
 		// next desc line, append to previous one
 		case state == STATE_DESC:
-			pkg.Description += "\n" + string(bytes.TrimSpace(line))
+			pkg.Description += "\n" + dpkgDescriptionLine(line)
 		}
 	}
 
@@ -197,6 +197,22 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 	}
 
 	return pkgs, nil
+}
+
+// dpkgDescriptionLine renders one continuation line of the extended
+// description as Debian policy 5.6.13 defines it: the single leading space
+// that marks a continuation is not part of the text, further indentation is
+// (lists and verbatim blocks use it), and a line holding only " ." is an
+// empty line separating paragraphs.
+func dpkgDescriptionLine(line []byte) string {
+	if len(line) > 0 && (line[0] == ' ' || line[0] == '\t') {
+		line = line[1:]
+	}
+	line = bytes.TrimRight(line, " \t\r")
+	if len(line) == 1 && line[0] == '.' {
+		return ""
+	}
+	return string(line)
 }
 
 // ParseDpkgCopyrightLicense reads the per-package DEP-5 copyright file at
