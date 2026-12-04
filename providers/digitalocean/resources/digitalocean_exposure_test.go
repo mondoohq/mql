@@ -233,3 +233,131 @@ func TestLoadBalancerFirewallAllowsAny(t *testing.T) {
 		})
 	}
 }
+
+func TestIngressRulesOpenAfterDeny(t *testing.T) {
+	allow := func(protocol, ports string, addresses ...string) ingressRuleView {
+		return ingressRuleView{protocol: protocol, ports: ports, action: "allow", addresses: addresses}
+	}
+	deny := func(protocol, ports string, addresses ...string) ingressRuleView {
+		return ingressRuleView{protocol: protocol, ports: ports, action: "deny", addresses: addresses}
+	}
+	cases := []struct {
+		name  string
+		rules []ingressRuleView
+		want  []bool
+	}{
+		// Synthetic: a single firewall, no deny rules.
+		{"world-open allow", []ingressRuleView{allow("tcp", "22", "0.0.0.0/0")}, []bool{true}},
+		{"restricted allow", []ingressRuleView{allow("tcp", "22", "203.0.113.0/24")}, []bool{false}},
+		{"world-open deny alone is not open", []ingressRuleView{deny("tcp", "22", "0.0.0.0/0", "::/0")}, []bool{false}},
+		{"unknown action is neither open nor subtracted",
+			[]ingressRuleView{{protocol: "tcp", ports: "22", action: "block", addresses: []string{"0.0.0.0/0"}}, allow("tcp", "22", "0.0.0.0/0")},
+			[]bool{false, true}},
+		// Synthetic: firewall A allows, firewall B denies. The rules of every
+		// firewall on the droplet are passed together.
+		{"deny on another firewall closes the same port",
+			[]ingressRuleView{allow("tcp", "22", "0.0.0.0/0"), deny("tcp", "22", "0.0.0.0/0")},
+			[]bool{false, false}},
+		{"deny listed before the allow it overrides",
+			[]ingressRuleView{deny("tcp", "22", "0.0.0.0/0", "::/0"), allow("tcp", "22", "0.0.0.0/0", "::/0")},
+			[]bool{false, false}},
+		{"deny of ipv4 only leaves the ipv6 source open",
+			[]ingressRuleView{allow("tcp", "22", "0.0.0.0/0", "::/0"), deny("tcp", "22", "0.0.0.0/0")},
+			[]bool{true, false}},
+		{"deny of both families closes a dual-stack allow",
+			[]ingressRuleView{allow("tcp", "22", "0.0.0.0/0", "::/0"), deny("tcp", "22", "0.0.0.0/0", "::/0")},
+			[]bool{false, false}},
+		{"deny split into halves closes the allow",
+			[]ingressRuleView{allow("tcp", "22", "0.0.0.0/0"), deny("tcp", "22", "0.0.0.0/1"), deny("tcp", "22", "128.0.0.0/1")},
+			[]bool{false, false, false}},
+		{"deny of a private range leaves the allow open",
+			[]ingressRuleView{allow("tcp", "22", "0.0.0.0/0"), deny("tcp", "22", "10.0.0.0/8")},
+			[]bool{true, false}},
+		{"deny on another port leaves the allow open",
+			[]ingressRuleView{allow("tcp", "443", "0.0.0.0/0"), deny("tcp", "22", "0.0.0.0/0")},
+			[]bool{true, false}},
+		{"deny on another protocol leaves the allow open",
+			[]ingressRuleView{allow("tcp", "22", "0.0.0.0/0"), deny("udp", "22", "0.0.0.0/0")},
+			[]bool{true, false}},
+		{"protocol match is case-insensitive",
+			[]ingressRuleView{allow("tcp", "22", "0.0.0.0/0"), deny("TCP", "22", "0.0.0.0/0")},
+			[]bool{false, false}},
+		{"deny action is case-insensitive",
+			[]ingressRuleView{allow("tcp", "22", "0.0.0.0/0"), {protocol: "tcp", ports: "22", action: "DENY", addresses: []string{"0.0.0.0/0"}}},
+			[]bool{false, false}},
+		{"deny range containing the port closes it",
+			[]ingressRuleView{allow("tcp", "22", "0.0.0.0/0"), deny("tcp", "20-30", "0.0.0.0/0")},
+			[]bool{false, false}},
+		{"deny on all ports closes it",
+			[]ingressRuleView{allow("tcp", "8000-9000", "0.0.0.0/0"), deny("tcp", "all", "0.0.0.0/0")},
+			[]bool{false, false}},
+		{"deny 0 means all ports",
+			[]ingressRuleView{allow("tcp", "all", "0.0.0.0/0"), deny("tcp", "0", "0.0.0.0/0")},
+			[]bool{false, false}},
+		{"icmp deny without ports closes icmp allow",
+			[]ingressRuleView{allow("icmp", "", "0.0.0.0/0"), deny("icmp", "", "0.0.0.0/0")},
+			[]bool{false, false}},
+		{"deny covering part of the range leaves the rest open",
+			[]ingressRuleView{allow("tcp", "all", "0.0.0.0/0"), deny("tcp", "22", "0.0.0.0/0")},
+			[]bool{true, false}},
+		{"deny overlapping without containing leaves the allow open",
+			[]ingressRuleView{allow("tcp", "8000-9000", "0.0.0.0/0"), deny("tcp", "8500-9500", "0.0.0.0/0")},
+			[]bool{true, false}},
+		// Synthetic: deny sources are read no wider than written, so none of
+		// these can make an allow rule look closed.
+		{"deny of bare 0.0.0.0 is one host",
+			[]ingressRuleView{allow("tcp", "22", "0.0.0.0/0"), deny("tcp", "22", "0.0.0.0")},
+			[]bool{true, false}},
+		{"deny prefix with host bits is ignored",
+			[]ingressRuleView{allow("tcp", "22", "0.0.0.0/0"), deny("tcp", "22", "10.1.2.3/0")},
+			[]bool{true, false}},
+		{"deny by tag only subtracts no addresses",
+			[]ingressRuleView{allow("tcp", "22", "0.0.0.0/0"), deny("tcp", "22")},
+			[]bool{true, false}},
+		{"deny with unreadable ports covers nothing",
+			[]ingressRuleView{allow("tcp", "22", "0.0.0.0/0"), deny("tcp", "ssh", "0.0.0.0/0")},
+			[]bool{true, false}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			assert.Equal(t, c.want, ingressRulesOpenAfterDeny(c.rules))
+		})
+	}
+}
+
+func TestPortSpan(t *testing.T) {
+	cases := []struct {
+		ports  string
+		lo, hi int
+		ok     bool
+	}{
+		{"22", 22, 22, true},
+		{"8000-9000", 8000, 9000, true},
+		{" 80 - 81 ", 80, 81, true},
+		{"0", 1, 65535, true},
+		{"all", 1, 65535, true},
+		{"ALL", 1, 65535, true},
+		{"", 1, 65535, true},
+		{"9000-8000", 0, 0, false},
+		{"70000", 0, 0, false},
+		{"0-22", 0, 0, false},
+		{"ssh", 0, 0, false},
+		{"22-", 0, 0, false},
+	}
+	for _, c := range cases {
+		t.Run(c.ports, func(t *testing.T) {
+			lo, hi, ok := portSpan(c.ports)
+			assert.Equal(t, c.ok, ok)
+			assert.Equal(t, c.lo, lo)
+			assert.Equal(t, c.hi, hi)
+		})
+	}
+}
+
+func TestStrictDenySources(t *testing.T) {
+	got := strictDenySources([]string{
+		"0.0.0.0/0", " ::/0 ", "203.0.113.7", "0.0.0.0",
+		"10.1.2.3/0", "::ffff:0.0.0.0/96", "fe80::1%eth0", "bogus", "",
+	})
+	assert.Equal(t, []string{"0.0.0.0/0", "::/0", "203.0.113.7", "0.0.0.0"}, got)
+}
