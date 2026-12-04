@@ -2638,6 +2638,7 @@ func TestAddressIsUnambiguouslyPublic(t *testing.T) {
 		{"a1b2c3d4e5f6-1234567890.eu-central-1.elb.amazonaws.com", true},
 		{"A1B2C3D4E5F6-1234567890.EU-CENTRAL-1.ELB.AMAZONAWS.COM.", true},
 		{"dualstack.web-1234567890.us-east-1.elb.amazonaws.com", true},
+		{"dualstack.internal-web-1234567890.eu-central-1.elb.amazonaws.com", false},
 		{"web-1234567890.cn-north-1.elb.amazonaws.com.cn", true},
 		{"internal-web-1234567890.eu-central-1.elb.amazonaws.com", false},
 		{"internal-web-1234567890.cn-north-1.elb.amazonaws.com.cn", false},
