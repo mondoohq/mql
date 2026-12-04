@@ -15,10 +15,10 @@ import (
 
 func TestReferenceTo(t *testing.T) {
 	tests := []struct {
-		name                     string
+		name                      string
 		apiVersion, kind, refName string
-		wantKind, wantGroup      string
-		want                     bool
+		wantKind, wantGroup       string
+		want                      bool
 	}{
 		// Synthetic: the shapes the replicaset and deployment controllers write.
 		{"apps replicaset", "apps/v1", "ReplicaSet", "web-5d4", "ReplicaSet", "apps", true},
