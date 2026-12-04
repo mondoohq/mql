@@ -1311,6 +1311,21 @@ daemon:x:2:2::/:/usr/bin/nologin
 mail:x:8:12::/var/spool/mail:/usr/bin/nologin
 `
 
+// Synthetic: the positional and the named form create the same resource.
+func TestResource_ContainerImage(t *testing.T) {
+	for _, call := range []string{
+		`container.image("registry.suse.com/bci/bci-base:15.6")`,
+		`container.image(reference: "registry.suse.com/bci/bci-base:15.6")`,
+	} {
+		x.TestSimple(t, []testutils.SimpleTest{
+			{Code: call + ".reference", Expectation: "registry.suse.com/bci/bci-base:15.6"},
+			{Code: call + ".name", Expectation: "registry.suse.com/bci/bci-base:15.6"},
+			{Code: call + ".identifier", Expectation: "15.6"},
+			{Code: call + ".identifierType", Expectation: "tag"},
+		})
+	}
+}
+
 func TestResource_File(t *testing.T) {
 	x.TestSimple(t, []testutils.SimpleTest{
 		{
