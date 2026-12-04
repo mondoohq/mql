@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -126,5 +127,97 @@ func TestLoginDefsParamsDropIns(t *testing.T) {
 		writeMemFSFile(t, mem, "/usr/etc/login.defs", []byte("PASS_MAX_DAYS\t99999\n"))
 		writeMemFSFile(t, mem, "/usr/etc/login.defs.d/50-vendor.defs", []byte("PASS_MAX_DAYS 60\n"))
 		assert.Equal(t, "99999", passMaxDays(t, mem))
+	})
+}
+
+func TestLoginDefsParamsMissingFile(t *testing.T) {
+	debian := &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}}
+	sles := &inventory.Platform{Name: "sles", Version: "16.0", Family: []string{"suse", "linux", "unix", "os"}}
+	econf := elftest.Build(t, "libeconf.so.0", "libc.so.6")
+
+	params := func(t *testing.T, mem afero.Fs, platform *inventory.Platform, args map[string]*llx.RawData) (map[string]any, error) {
+		t.Helper()
+		// NewResource runs init, which turns a path argument into the file.
+		raw, err := NewResource(memFSRuntimeOn(t, mem, platform), "logindefs", args)
+		require.NoError(t, err)
+		p := raw.(*mqlLogindefs).GetParams()
+		return p.Data, p.Error
+	}
+
+	t.Run("no login.defs, v13 behavior", func(t *testing.T) {
+		// Synthetic: a Debian container with /etc/login.defs removed and no
+		// vendor file or drop-ins.
+		withStructuredErrors(t, false)
+		data, err := params(t, afero.NewMemMapFs(), debian, map[string]*llx.RawData{})
+		require.Error(t, err)
+		assert.Equal(t, "logindefs file /etc/login.defs does not exist", err.Error())
+		assert.False(t, errors.Is(err, llx.ErrNotFound))
+		assert.Nil(t, data)
+	})
+
+	t.Run("no login.defs, structured errors", func(t *testing.T) {
+		// Synthetic: as above, under structured errors.
+		withStructuredErrors(t, true)
+		data, err := params(t, afero.NewMemMapFs(), debian, map[string]*llx.RawData{})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "logindefs file /etc/login.defs does not exist")
+		assert.True(t, errors.Is(err, llx.ErrNotFound), "a missing login.defs is NotFound")
+		assert.Nil(t, data)
+	})
+
+	t.Run("path that does not exist", func(t *testing.T) {
+		// Synthetic: the query from the issue; drop-ins never apply to a
+		// file passed by path.
+		withStructuredErrors(t, true)
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/etc/login.defs.d/50-test.defs", []byte("PASS_MAX_DAYS 90\n"))
+		_, err := params(t, mem, sles, map[string]*llx.RawData{"path": llx.StringData("/etc/login.defs.missing")})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "logindefs file /etc/login.defs.missing does not exist")
+		assert.True(t, errors.Is(err, llx.ErrNotFound))
+	})
+
+	t.Run("SUSE vendor login.defs only", func(t *testing.T) {
+		// Measured: registry.suse.com/bci/bci-base:16.0 (login_defs 4.17.2,
+		// 2026-12-04) has no /etc/login.defs, /usr/etc/login.defs from the
+		// package, an empty /etc/login.defs.d, and a useradd linking
+		// libeconf.so.0. That is a configured host, not a missing file.
+		withStructuredErrors(t, true)
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/usr/sbin/useradd", econf)
+		writeMemFSFile(t, mem, "/usr/etc/login.defs", []byte("UMASK\t\t022\nPASS_MAX_DAYS\t99999\nPASS_MIN_DAYS\t0\nPASS_WARN_AGE\t7\nENCRYPT_METHOD SHA512\n"))
+		require.NoError(t, mem.MkdirAll("/etc/login.defs.d", 0o755))
+		data, err := params(t, mem, sles, map[string]*llx.RawData{})
+		require.NoError(t, err)
+		assert.Equal(t, map[string]any{
+			"UMASK":          "022",
+			"PASS_MAX_DAYS":  "99999",
+			"PASS_MIN_DAYS":  "0",
+			"PASS_WARN_AGE":  "7",
+			"ENCRYPT_METHOD": "SHA512",
+		}, data)
+	})
+
+	t.Run("SUSE drop-ins without a main file", func(t *testing.T) {
+		// Synthetic: neither login.defs exists, but useradd links libeconf,
+		// which applies the drop-ins on their own.
+		withStructuredErrors(t, true)
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/usr/sbin/useradd", econf)
+		writeMemFSFile(t, mem, "/etc/login.defs.d/50-test.defs", []byte("PASS_MAX_DAYS 90\n"))
+		data, err := params(t, mem, sles, map[string]*llx.RawData{})
+		require.NoError(t, err)
+		assert.Equal(t, map[string]any{"PASS_MAX_DAYS": "90"}, data)
+	})
+
+	t.Run("empty login.defs", func(t *testing.T) {
+		// Synthetic: a login.defs that exists and sets nothing is an empty
+		// configuration.
+		withStructuredErrors(t, true)
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/etc/login.defs", []byte{})
+		data, err := params(t, mem, debian, map[string]*llx.RawData{})
+		require.NoError(t, err)
+		assert.Equal(t, map[string]any{}, data)
 	})
 }
