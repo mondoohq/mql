@@ -2921,6 +2921,9 @@ aws.codebuild.project.securityGroups 13.21.4
 aws.codebuild.project.serviceIamRole 13.21.4
 aws.codebuild.project.serviceRole 11.15.2
 aws.codebuild.project.source 11.15.2
+aws.codebuild.project.sourceAuthResource 14.22.1
+aws.codebuild.project.sourceAuthSecret 14.22.1
+aws.codebuild.project.sourceAuthType 14.22.1
 aws.codebuild.project.sourceBuildspec 13.21.4
 aws.codebuild.project.sourceGitCloneDepth 13.21.4
 aws.codebuild.project.sourceIdentifier 13.21.4
