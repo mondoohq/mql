@@ -14,6 +14,7 @@ import (
 	"github.com/kballard/go-shellquote"
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/types"
 )
@@ -365,4 +366,76 @@ func (p *mqlContainerd) containers() ([]any, error) {
 
 func (p *mqlContainerdContainer) id() (string, error) {
 	return p.Id.Data, nil
+}
+
+// initContainerdContainer finds the container an id names in the containers
+// containerd lists, across its namespaces. A unique start of an id is
+// enough. When the id is used in more than one namespace, the namespace
+// argument picks one.
+func initContainerdContainer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	// A listing creates the resource with all its fields.
+	for key := range args {
+		if key != "id" && key != "namespace" {
+			return args, nil, nil
+		}
+	}
+
+	raw, ok := args["id"]
+	if !ok {
+		return nil, nil, errors.New("cannot initialize containerd.container, need at least an id")
+	}
+	id, ok := raw.Value.(string)
+	if !ok || id == "" {
+		return nil, nil, errors.New("cannot look for a containerd.container with an empty id")
+	}
+	namespace := ""
+	if raw, ok := args["namespace"]; ok {
+		namespace, _ = raw.Value.(string)
+	}
+
+	containerd, err := CreateResource(runtime, "containerd", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, nil, err
+	}
+	list := containerd.(*mqlContainerd).GetContainers()
+	if list.Error != nil {
+		return nil, nil, list.Error
+	}
+
+	return resolveContainerdContainer(list.Data, id, namespace)
+}
+
+// resolveContainerdContainer picks the container id names among the listed
+// ones, in one namespace when namespace is not empty.
+func resolveContainerdContainer(listed []any, id string, namespace string) (map[string]*llx.RawData, plugin.Resource, error) {
+	containers := make([]*mqlContainerdContainer, 0, len(listed))
+	for _, x := range listed {
+		c, ok := x.(*mqlContainerdContainer)
+		if ok && (namespace == "" || c.Namespace.Data == namespace) {
+			containers = append(containers, c)
+		}
+	}
+
+	resource := "containerd.container"
+	if namespace != "" {
+		resource = "containerd.container in namespace " + namespace
+	}
+	match, err := resolveContainerID(resource, id, containers, func(c *mqlContainerdContainer) string {
+		return c.Id.Data
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+
+	namespaces := []string{}
+	for _, c := range containers {
+		if c.Id.Data == match.Id.Data {
+			namespaces = append(namespaces, c.Namespace.Data)
+		}
+	}
+	if len(namespaces) > 1 {
+		return nil, nil, fmt.Errorf("containerd.container id %q is ambiguous, it is used in namespaces %s; select one with namespace",
+			match.Id.Data, strings.Join(namespaces, ", "))
+	}
+	return nil, match, nil
 }
