@@ -402,14 +402,129 @@ func initK8sRbacWhoCan(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	return args, nil, nil
 }
 
+type mqlK8sRbacWhoCanInternal struct {
+	resolveOnce sync.Once
+	resolved    whoCanResult
+	resolveErr  error
+}
+
+// whoCanResult holds everything whoCan derives from one pass over the bindings.
+type whoCanResult struct {
+	subjects            []any
+	clusterRoleBindings []any
+	roleBindings        []any
+	grants              []any
+}
+
 // subjects resolves the users, groups, and service accounts whose bound roles
 // grant the queried action. ClusterRoleBindings apply cluster-wide; RoleBindings
 // apply only within their own namespace, so a namespace selector narrows the
 // RoleBinding set while an empty selector considers every namespace.
 func (k *mqlK8sRbacWhoCan) subjects() ([]any, error) {
+	r, err := k.resolve()
+	return r.subjects, err
+}
+
+// clusterRoleBindings returns the ClusterRoleBindings whose role grants the
+// queried action.
+func (k *mqlK8sRbacWhoCan) clusterRoleBindings() ([]any, error) {
+	r, err := k.resolve()
+	return r.clusterRoleBindings, err
+}
+
+// roleBindings returns the RoleBindings whose role grants the queried action,
+// including RoleBindings to ClusterRoles.
+func (k *mqlK8sRbacWhoCan) roleBindings() ([]any, error) {
+	r, err := k.resolve()
+	return r.roleBindings, err
+}
+
+// grants returns one entry per (subject, binding) pair that grants the
+// queried action.
+func (k *mqlK8sRbacWhoCan) grants() ([]any, error) {
+	r, err := k.resolve()
+	return r.grants, err
+}
+
+// resolve walks the bindings once and caches the subjects, the granting
+// bindings, and the per-subject grants for every field of this resource.
+func (k *mqlK8sRbacWhoCan) resolve() (whoCanResult, error) {
+	k.resolveOnce.Do(func() {
+		k.resolved, k.resolveErr = k.computeWhoCan()
+	})
+	return k.resolved, k.resolveErr
+}
+
+// grantID builds the cache key of a whoCan grant: the binding and the subject,
+// NUL-joined like subjectID.
+func grantID(bindingKind, bindingNamespace, bindingName, subjectKey string) string {
+	return fmt.Sprintf("k8s.rbac.whoCan.grant\x00%s\x00%s\x00%s\x00%s", bindingKind, bindingNamespace, bindingName, subjectKey)
+}
+
+// appendGrants adds the subjects of one granting binding to res: each distinct
+// subject to res.subjects, and one grant per distinct subject of the binding.
+// Exactly one of crb and rb is set.
+func appendGrants(runtime *plugin.Runtime, res *whoCanResult, seenSubjects map[string]struct{},
+	crb *mqlK8sRbacClusterrolebinding, rb *mqlK8sRbacRolebinding,
+) error {
+	var (
+		bindingSubjects []rbacv1.Subject
+		bindingKind     string
+		bindingNs       string
+		bindingName     string
+		fallbackNs      string
+		crbData         = llx.NilData
+		rbData          = llx.NilData
+	)
+	if crb != nil {
+		bindingSubjects, bindingKind, bindingName = crb.obj.Subjects, "ClusterRoleBinding", crb.obj.Name
+		crbData = llx.ResourceData(crb, crb.MqlName())
+	} else {
+		bindingSubjects, bindingKind, bindingNs, bindingName = rb.obj.Subjects, "RoleBinding", rb.obj.Namespace, rb.obj.Name
+		fallbackNs = rb.obj.Namespace
+		rbData = llx.ResourceData(rb, rb.MqlName())
+	}
+
+	seenInBinding := map[string]struct{}{}
+	var err error
+	for _, s := range bindingSubjects {
+		ns, valid := subjectNamespace(s, fallbackNs)
+		if !valid || s.Kind == "" || s.Name == "" {
+			continue
+		}
+		if res.subjects, err = appendSubject(runtime, res.subjects, seenSubjects, s.Kind, ns, s.Name); err != nil {
+			return err
+		}
+		sid := subjectID(s.Kind, ns, s.Name)
+		if _, ok := seenInBinding[sid]; ok {
+			continue
+		}
+		seenInBinding[sid] = struct{}{}
+		subject, err := newK8sRbacSubject(runtime, s.Kind, ns, s.Name)
+		if err != nil {
+			return err
+		}
+		g, err := CreateResource(runtime, "k8s.rbac.whoCan.grant", map[string]*llx.RawData{
+			"__id":               llx.StringData(grantID(bindingKind, bindingNs, bindingName, sid)),
+			"subject":            llx.ResourceData(subject, subject.MqlName()),
+			"clusterRoleBinding": crbData,
+			"roleBinding":        rbData,
+			"clusterWide":        llx.BoolData(crb != nil),
+		})
+		if err != nil {
+			return err
+		}
+		res.grants = append(res.grants, g)
+	}
+	return nil
+}
+
+func (k *mqlK8sRbacWhoCan) computeWhoCan() (whoCanResult, error) {
+	res := whoCanResult{subjects: []any{}, clusterRoleBindings: []any{}, roleBindings: []any{}, grants: []any{}}
+
 	o, err := CreateResource(k.MqlRuntime, "k8s", map[string]*llx.RawData{})
 	if err != nil {
-		return nil, err
+		return res, err
 	}
 	parent := o.(*mqlK8s)
 
@@ -429,11 +544,10 @@ func (k *mqlK8sRbacWhoCan) subjects() ([]any, error) {
 	}
 
 	seen := map[string]struct{}{}
-	out := []any{}
 
 	crbs := parent.GetClusterrolebindings()
 	if crbs.Error != nil {
-		return nil, crbs.Error
+		return res, crbs.Error
 	}
 	for i := range crbs.Data {
 		crb, ok := crbs.Data[i].(*mqlK8sRbacClusterrolebinding)
@@ -442,19 +556,14 @@ func (k *mqlK8sRbacWhoCan) subjects() ([]any, error) {
 		}
 		rules, err := crb.referencedRules()
 		if err != nil {
-			return nil, err
+			return res, err
 		}
 		if !grants(rules) {
 			continue
 		}
-		for _, s := range crb.obj.Subjects {
-			ns, valid := subjectNamespace(s, "")
-			if !valid {
-				continue
-			}
-			if out, err = appendSubject(k.MqlRuntime, out, seen, s.Kind, ns, s.Name); err != nil {
-				return nil, err
-			}
+		res.clusterRoleBindings = append(res.clusterRoleBindings, crb)
+		if err := appendGrants(k.MqlRuntime, &res, seen, crb, nil); err != nil {
+			return res, err
 		}
 	}
 
@@ -467,7 +576,7 @@ func (k *mqlK8sRbacWhoCan) subjects() ([]any, error) {
 
 	rbs := parent.GetRolebindings()
 	if rbs.Error != nil {
-		return nil, rbs.Error
+		return res, rbs.Error
 	}
 	for i := range rbs.Data {
 		rb, ok := rbs.Data[i].(*mqlK8sRbacRolebinding)
@@ -486,23 +595,18 @@ func (k *mqlK8sRbacWhoCan) subjects() ([]any, error) {
 		}
 		rules, err := rb.referencedRules()
 		if err != nil {
-			return nil, err
+			return res, err
 		}
 		if !grants(rules) {
 			continue
 		}
-		for _, s := range rb.obj.Subjects {
-			ns, valid := subjectNamespace(s, rb.obj.Namespace)
-			if !valid {
-				continue
-			}
-			if out, err = appendSubject(k.MqlRuntime, out, seen, s.Kind, ns, s.Name); err != nil {
-				return nil, err
-			}
+		res.roleBindings = append(res.roleBindings, rb)
+		if err := appendGrants(k.MqlRuntime, &res, seen, nil, rb); err != nil {
+			return res, err
 		}
 	}
 
-	return out, nil
+	return res, nil
 }
 
 // builtinClusterScopedResources lists the cluster-scoped resources of the

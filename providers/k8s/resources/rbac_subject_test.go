@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -394,4 +395,89 @@ func bindingNames(t *testing.T, bindings *plugin.TValue[[]any]) []string {
 		}
 	}
 	return out
+}
+
+// whoCanGrant renders a grant as "<subject key> via <binding kind>/<namespace>/<name> clusterWide=<bool>".
+func whoCanGrant(t *testing.T, g *mqlK8sRbacWhoCanGrant) string {
+	t.Helper()
+	subject := g.GetSubject()
+	require.NoError(t, subject.Error)
+	crb, rb := g.GetClusterRoleBinding(), g.GetRoleBinding()
+	require.NoError(t, crb.Error)
+	require.NoError(t, rb.Error)
+	var binding string
+	switch {
+	case crb.Data != nil && rb.Data == nil:
+		assert.True(t, rb.IsNull(), "roleBinding of a ClusterRoleBinding grant is null")
+		binding = "ClusterRoleBinding//" + crb.Data.Name.Data
+	case rb.Data != nil && crb.Data == nil:
+		assert.True(t, crb.IsNull(), "clusterRoleBinding of a RoleBinding grant is null")
+		binding = "RoleBinding/" + rb.Data.Namespace.Data + "/" + rb.Data.Name.Data
+	default:
+		t.Fatalf("grant must reference exactly one binding")
+	}
+	return fmt.Sprintf("%s via %s clusterWide=%t", subjectKey(subject.Data), binding, g.GetClusterWide().Data)
+}
+
+func TestRbacWhoCan_Bindings(t *testing.T) {
+	// Synthetic: see testdata/rbac-whocan-bindings.yaml; no cluster showed this.
+	runtime := newManifestRuntime(t, "./testdata/rbac-whocan-bindings.yaml")
+	query := func(namespace string) *mqlK8sRbacWhoCan {
+		r, err := NewResource(runtime, "k8s.rbac.whoCan", map[string]*llx.RawData{
+			"verb":      llx.StringData("get"),
+			"resource":  llx.StringData("secrets"),
+			"namespace": llx.StringData(namespace),
+		})
+		require.NoError(t, err)
+		return r.(*mqlK8sRbacWhoCan)
+	}
+	grants := func(w *mqlK8sRbacWhoCan) []string {
+		res := w.GetGrants()
+		require.NoError(t, res.Error)
+		out := []string{}
+		for _, g := range res.Data {
+			out = append(out, whoCanGrant(t, g.(*mqlK8sRbacWhoCanGrant)))
+		}
+		return out
+	}
+	carol, auditors, appSA := "User//carol", "Group//auditors", "ServiceAccount/team-a/app-sa"
+	viaCRB := " via ClusterRoleBinding//crb-secrets clusterWide=true"
+	viaRole := " via RoleBinding/team-a/rb-role-secrets clusterWide=false"
+	viaClusterRole := " via RoleBinding/team-b/rb-cr-secrets clusterWide=false"
+
+	// Every namespace: the ClusterRoleBinding, the RoleBinding to a Role, and
+	// the RoleBinding to a ClusterRole. carol is listed twice in crb-secrets
+	// but has one grant there, and a second grant through rb-cr-secrets.
+	all := query("")
+	assert.ElementsMatch(t, []string{"crb-secrets"}, bindingNames(t, all.GetClusterRoleBindings()))
+	assert.ElementsMatch(t, []string{"rb-role-secrets", "rb-cr-secrets"}, bindingNames(t, all.GetRoleBindings()))
+	assert.ElementsMatch(t, []string{
+		carol + viaCRB, auditors + viaCRB, appSA + viaRole, appSA + viaClusterRole, carol + viaClusterRole,
+	}, grants(all))
+	// subjects is unchanged: each subject once.
+	res := all.GetSubjects()
+	require.NoError(t, res.Error)
+	subjects := []string{}
+	for _, s := range res.Data {
+		subjects = append(subjects, subjectKey(s.(*mqlK8sRbacSubject)))
+	}
+	assert.ElementsMatch(t, []string{carol, auditors, appSA}, subjects)
+
+	// The namespace selector narrows the RoleBindings, never the
+	// ClusterRoleBindings.
+	teamA := query("team-a")
+	assert.ElementsMatch(t, []string{"crb-secrets"}, bindingNames(t, teamA.GetClusterRoleBindings()))
+	assert.ElementsMatch(t, []string{"rb-role-secrets"}, bindingNames(t, teamA.GetRoleBindings()))
+	assert.ElementsMatch(t, []string{carol + viaCRB, auditors + viaCRB, appSA + viaRole}, grants(teamA))
+
+	teamB := query("team-b")
+	assert.ElementsMatch(t, []string{"rb-cr-secrets"}, bindingNames(t, teamB.GetRoleBindings()))
+	assert.ElementsMatch(t, []string{
+		carol + viaCRB, auditors + viaCRB, appSA + viaClusterRole, carol + viaClusterRole,
+	}, grants(teamB))
+
+	// No RoleBinding in team-c grants the action: an empty list.
+	none := query("team-c")
+	assert.ElementsMatch(t, []string{"crb-secrets"}, bindingNames(t, none.GetClusterRoleBindings()))
+	assert.Empty(t, bindingNames(t, none.GetRoleBindings()))
 }

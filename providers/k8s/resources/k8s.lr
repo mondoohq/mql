@@ -4288,6 +4288,32 @@ private k8s.rbac.whoCan @defaults("verb resource namespace") {
   name string
   // Subjects whose bound roles allow the action
   subjects() []k8s.rbac.subject
+  // ClusterRoleBindings whose role allows the action
+  clusterRoleBindings() []k8s.rbac.clusterrolebinding
+  // RoleBindings whose role allows the action
+  //
+  // RoleBindings within `namespace` when it is set, including RoleBindings to
+  // a ClusterRole. A RoleBinding counts for a cluster-scoped resource only
+  // when the resource is the binding's own namespace object.
+  roleBindings() []k8s.rbac.rolebinding
+  // Bindings that allow the action, one entry per subject and binding
+  //
+  // Each entry names the subject, the ClusterRoleBinding or RoleBinding that
+  // grants it the action, and whether the grant is cluster-wide. A subject
+  // reached through several bindings has one entry per binding.
+  grants() []k8s.rbac.whoCan.grant
+}
+
+// Binding that allows a subject to perform an action
+private k8s.rbac.whoCan.grant @defaults("subject.kind subject.name clusterWide") {
+  // Subject the binding grants the action to
+  subject k8s.rbac.subject
+  // ClusterRoleBinding that grants the action (null for a RoleBinding)
+  clusterRoleBinding k8s.rbac.clusterrolebinding
+  // RoleBinding that grants the action (null for a ClusterRoleBinding)
+  roleBinding k8s.rbac.rolebinding
+  // Whether the grant applies in every namespace (true for a ClusterRoleBinding)
+  clusterWide bool
 }
 
 // Kubernetes Network Policy
