@@ -285,12 +285,11 @@ func TestParseArgv(t *testing.T) {
 	fs := FlagSet{}
 	require.NoError(t, fs.ParseArgv(argv))
 	assert.Equal(t, map[string]string{
-		"c":        "import time; time.sleep(100000)",
-		"cfg":      "/etc/x.conf",
-		"operand1": "",
-		"v":        "2",
-		"name":     "two words",
-		"opt":      "a b",
+		"c":    "import time; time.sleep(100000)",
+		"cfg":  "/etc/x.conf",
+		"v":    "2",
+		"name": "two words",
+		"opt":  "a b",
 	}, fs.Map())
 }
 
@@ -307,7 +306,7 @@ func TestParseArgv_EqualsValue(t *testing.T) {
 func TestParseArgv_RewrittenTitle(t *testing.T) {
 	fs := FlagSet{}
 	require.NoError(t, fs.ParseArgv([]string{"sshd: /usr/sbin/sshd -D [listener] 0 of 200-300 startups"}))
-	assert.Equal(t, "[listener]", fs.Map()["d"]) // names are lowercased
+	assert.Equal(t, "[listener]", fs.Map()["D"])
 }
 
 func TestParseArgv_Empty(t *testing.T) {
@@ -317,7 +316,8 @@ func TestParseArgv_Empty(t *testing.T) {
 }
 
 // agetty's unit passes `-o '-p -- \u'`: the value of -o starts with "-" but
-// is no flag, and the "--" inside it does not end the options. argv captured
+// is no flag, and the "--" inside it does not end the options. The bare "-" is
+// an operand, which the flag before it takes as its value. argv captured
 // on Ubuntu 24.04 (serial-getty@ttyS0 and getty@tty1).
 func TestParseArgv_DashValueWithSpaces(t *testing.T) {
 	fs := FlagSet{}
@@ -325,19 +325,17 @@ func TestParseArgv_DashValueWithSpaces(t *testing.T) {
 	assert.Equal(t, map[string]string{
 		"o":         "-p -- \\u",
 		"keep-baud": "115200,57600,38400,9600",
-		"-":         "",
-		"vt220":     "",
 	}, fs.Map())
 
 	fs = FlagSet{}
 	require.NoError(t, fs.ParseArgv([]string{"/sbin/agetty", "-o", "-p -- \\u", "--noclear", "-", "linux"}))
-	assert.Equal(t, map[string]string{"o": "-p -- \\u", "noclear": "", "-": "", "linux": ""}, fs.Map())
+	assert.Equal(t, map[string]string{"o": "-p -- \\u", "noclear": "-"}, fs.Map())
 }
 
-// A "-" word with spaces where no flag precedes it is an operand, not a flag
-// named "p -- \u".
+// A "-" word with spaces where no flag precedes it is an operand, which is
+// left out, not a flag named "p -- \u".
 func TestParseArgv_SpacedOperand(t *testing.T) {
 	fs := FlagSet{}
 	require.NoError(t, fs.ParseArgv([]string{"prog", "--x=1", "-p -- \\u"}))
-	assert.Equal(t, map[string]string{"x": "1", "-p -- \\u": ""}, fs.Map())
+	assert.Equal(t, map[string]string{"x": "1"}, fs.Map())
 }
