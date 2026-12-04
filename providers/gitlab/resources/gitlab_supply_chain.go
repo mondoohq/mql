@@ -78,8 +78,9 @@ func (p *mqlGitlabProject) containerRegistryTagProtectionRules() ([]any, error) 
 // GitLab Pages
 //
 
-// pagesSettings reads how the Pages site is served. GitLab answers 404 for a
-// project without a Pages site, which reads as null.
+// pagesSettings reads how the Pages site is served. A project that has never
+// deployed a site still answers 200 with its default settings; a 404 (Pages
+// not enabled) reads as null.
 func (p *mqlGitlabProject) pagesSettings() (*mqlGitlabProjectPagesSetting, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 
