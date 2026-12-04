@@ -106,12 +106,17 @@ func (s *mqlLogindefs) dropIns() ([]string, error) {
 	}
 	platform := conn.Asset().GetPlatform()
 	fs := conn.FileSystem()
-	// Elsewhere than SUSE, whether shadow reads drop-ins depends on its
-	// build. Probe useradd only when there is a drop-in directory.
+	suse := platform != nil && platform.IsFamily("suse")
+	// Whether shadow reads drop-ins depends on its build. Probe useradd only
+	// when there is a drop-in directory.
 	econf := false
-	if fs != nil && (platform == nil || !platform.IsFamily("suse")) {
-		if _, err := fs.Stat(logindefs.EtcDropInDir); err == nil {
-			econf = logindefs.ShadowLinksLibeconf(fs)
+	if fs != nil && loginDefsHasDropInDir(fs, suse) {
+		links, found := logindefs.ShadowLinksLibeconf(fs)
+		econf = links
+		if suse && !found {
+			// Nothing to probe: keep the drop-ins, as SUSE's shadow links
+			// libeconf from SLES 15 on.
+			econf = true
 		}
 	}
 	mode := loginDefsDropInMode(platform, file.Data.Path.Data, econf)
@@ -135,7 +140,7 @@ const (
 	loginDefsEtcDropIns
 	// loginDefsVendorAndEtcDropIns: /usr/etc/login.defs.d (when the vendor
 	// login.defs exists), then /etc/login.defs.d. SUSE builds shadow with
-	// libeconf and a vendor directory.
+	// libeconf and a vendor directory from SLES 15 on.
 	loginDefsVendorAndEtcDropIns
 )
 
@@ -143,22 +148,34 @@ func isSystemLoginDefs(mainPath string) bool {
 	return mainPath == defaultLoginDefsConfig || mainPath == vendorLoginDefsConfig
 }
 
+// loginDefsHasDropInDir reports whether a login.defs.d directory the shadow
+// tools could read exists: /etc/login.defs.d, and on SUSE also
+// /usr/etc/login.defs.d.
+func loginDefsHasDropInDir(fs afero.Fs, suse bool) bool {
+	if _, err := fs.Stat(logindefs.EtcDropInDir); err == nil {
+		return true
+	}
+	if !suse {
+		return false
+	}
+	_, err := fs.Stat(logindefs.VendorDropInDir)
+	return err == nil
+}
+
 // loginDefsDropInMode picks the drop-in directories the shadow tools read on
 // top of mainPath. econf says whether useradd links libeconf. Debian and
-// Ubuntu (through shadow 4.17) and RHEL 7 to 9 do not, so their useradd reads
-// login.defs alone even when a login.defs.d directory exists. Drop-ins only
-// extend the system login.defs, never a file passed by path.
+// Ubuntu (through shadow 4.17), RHEL 7 to 9 and SLES 12 (shadow 4.2.1) do
+// not, so their useradd reads login.defs alone even when a login.defs.d
+// directory exists. Drop-ins only extend the system login.defs, never a file
+// passed by path.
 func loginDefsDropInMode(platform *inventory.Platform, mainPath string, econf bool) loginDefsDropIns {
-	if !isSystemLoginDefs(mainPath) {
+	if !isSystemLoginDefs(mainPath) || !econf {
 		return loginDefsNoDropIns
 	}
 	if platform != nil && platform.IsFamily("suse") {
 		return loginDefsVendorAndEtcDropIns
 	}
-	if econf {
-		return loginDefsEtcDropIns
-	}
-	return loginDefsNoDropIns
+	return loginDefsEtcDropIns
 }
 
 // loginDefsDropInPaths lists the login.defs drop-ins in the order shadow
