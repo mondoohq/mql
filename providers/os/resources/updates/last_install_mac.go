@@ -11,7 +11,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/os/connection/shared"
-	"howett.net/plist"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 )
 
 const (
@@ -109,7 +109,11 @@ func ParseMacosInstallHistory(input io.Reader) (time.Time, bool, error) {
 	}
 
 	var entries []macosInstallHistoryEntry
-	if err := plist.NewDecoder(r).Decode(&entries); err != nil {
+	decoder, err := plist.NewDecoder(r)
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	if err := decoder.Decode(&entries); err != nil {
 		return time.Time{}, false, err
 	}
 

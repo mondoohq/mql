@@ -36,14 +36,56 @@ func KeepUnparsableDates(data []byte) []byte {
 	})
 }
 
+var (
+	// The regexp package matches UTF-8, so \x{FEFF} is the three-byte BOM
+	// EF BB BF.
+	xmlPrologStart = regexp.MustCompile(`\A(?:\x{FEFF})?\s*<\?xml\b`)
+	plistStartTag  = regexp.MustCompile(`<plist\b[^>]*>`)
+	// An unquoted value ends at whitespace or at a character that cannot be
+	// part of one, so `<plist version=1.0/>` keeps its slash outside.
+	unquotedAttr = regexp.MustCompile(`(\s[A-Za-z_:][\w.:-]*)=([^\s"'?<>&/=]+)`)
+)
+
+// QuoteXMLPrologAttributes quotes unquoted attribute values in the XML
+// declaration and the <plist> start tag. macOS ships plists such as
+// com.apple.familycircled.plist with `<?xml version=1.0 encoding=UTF-8?>` and
+// `<plist version=1.0>`, which launchd and plutil accept but Go's strict XML
+// tokenizer rejects; the plist library then falls back to the OpenStep parser
+// and reports a misleading error. Input that needs no change is returned as is.
+func QuoteXMLPrologAttributes(data []byte) []byte {
+	if !xmlPrologStart.Match(data) {
+		return data
+	}
+	loc := plistStartTag.FindIndex(data)
+	if loc == nil || !unquotedAttr.Match(data[:loc[1]]) {
+		return data
+	}
+	prolog := unquotedAttr.ReplaceAll(data[:loc[1]], []byte(`$1="$2"`))
+	out := make([]byte, 0, len(prolog)+len(data)-loc[1])
+	out = append(out, prolog...)
+	return append(out, data[loc[1]:]...)
+}
+
+// normalize applies every rewrite the decoder needs before parsing.
+func normalize(data []byte) []byte {
+	return KeepUnparsableDates(QuoteXMLPrologAttributes(data))
+}
+
 // NewDecoder returns a property list decoder for r that keeps dates the
-// XML decoder cannot parse as strings (see KeepUnparsableDates).
+// XML decoder cannot parse as strings (see KeepUnparsableDates) and accepts
+// unquoted prolog attributes (see QuoteXMLPrologAttributes).
 func NewDecoder(r io.Reader) (*plist.Decoder, error) {
 	data, err := io.ReadAll(r)
 	if err != nil {
 		return nil, err
 	}
-	return plist.NewDecoder(bytes.NewReader(KeepUnparsableDates(data))), nil
+	return plist.NewDecoder(bytes.NewReader(normalize(data))), nil
+}
+
+// Unmarshal parses a property list into v like howett.net/plist's Unmarshal,
+// after the same normalization as NewDecoder. It returns the detected format.
+func Unmarshal(data []byte, v any) (int, error) {
+	return plist.Unmarshal(normalize(data), v)
 }
 
 // StringifyWideDates replaces each date outside year 0 to 9999 with its

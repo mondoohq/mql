@@ -13,7 +13,7 @@ import (
 	"github.com/cockroachdb/errors"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
-	"howett.net/plist"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 )
 
 // Compiled once: this is matched against every line of ifconfig output.

@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"go.mondoo.com/mql/providers/os/connection/shared"
-	"howett.net/plist"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 )
 
 const (
@@ -64,8 +64,11 @@ func ParseSoftwarePlistUpdates(input io.Reader) ([]OperatingSystemUpdate, error)
 	}
 
 	var data softwareUpdate
-	decoder := plist.NewDecoder(r)
-	err := decoder.Decode(&data)
+	decoder, err := plist.NewDecoder(r)
+	if err != nil {
+		return nil, err
+	}
+	err = decoder.Decode(&data)
 	if err != nil {
 		return nil, err
 	}

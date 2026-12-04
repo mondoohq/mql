@@ -18,8 +18,8 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/parsers"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 	"go.mondoo.com/mql/providers/os/resources/purl"
-	plist "howett.net/plist"
 )
 
 const (
@@ -99,8 +99,11 @@ func parseSysProfilerApplications(input io.Reader) ([]sysProfilerItem, error) {
 	}
 
 	var data []sysProfiler
-	decoder := plist.NewDecoder(r)
-	err := decoder.Decode(&data)
+	decoder, err := plist.NewDecoder(r)
+	if err != nil {
+		return nil, err
+	}
+	err = decoder.Decode(&data)
 	if err != nil {
 		return nil, err
 	}

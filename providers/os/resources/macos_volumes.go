@@ -12,8 +12,8 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 	"go.mondoo.com/mql/types"
-	"howett.net/plist"
 )
 
 // diskutilList is the part of `diskutil list -plist` that locates volumes.

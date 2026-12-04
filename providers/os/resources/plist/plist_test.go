@@ -7,10 +7,12 @@ import (
 	"bytes"
 	"encoding/base64"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	howett "howett.net/plist"
 )
 
 func TestDecodePlist(t *testing.T) {
@@ -141,5 +143,98 @@ func TestKeepUnparsableDates(t *testing.T) {
 		// Synthetic: a binary plist whose string bytes happen to look like XML.
 		in := []byte("bplist00<date>2147483647-07-28T00:00:00Z</date>")
 		assert.Equal(t, in, KeepUnparsableDates(in))
+	})
+}
+
+// An Apple-shipped plist (com.apple.familycircled.plist on macOS 27) with
+// unquoted attribute values in its prolog. plutil and launchd accept it.
+const unquotedPrologPlist = `<?xml version=1.0 encoding=UTF-8?>
+<!DOCTYPE plist PUBLIC -//Apple//DTD PLIST 1.0//EN http://www.apple.com/DTDs/PropertyList-1.0.dtd>
+<plist version=1.0>
+<dict>
+	<key>Label</key>
+	<string>com.example.agent</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/libexec/example</string>
+	</array>
+</dict>
+</plist>`
+
+func TestDecodeUnquotedXMLProlog(t *testing.T) {
+	for name, input := range map[string]string{
+		"plain":           unquotedPrologPlist,
+		"byte order mark": "\xEF\xBB\xBF" + unquotedPrologPlist,
+		"leading space":   "\n  " + unquotedPrologPlist,
+	} {
+		t.Run(name, func(t *testing.T) {
+			data, err := Decode(strings.NewReader(input))
+			require.NoError(t, err)
+			assert.Equal(t, "com.example.agent", data["Label"])
+			assert.Equal(t, true, data["RunAtLoad"])
+			assert.Equal(t, []any{"/usr/libexec/example"}, data["ProgramArguments"])
+		})
+	}
+
+	t.Run("unmarshal", func(t *testing.T) {
+		var v struct {
+			Label string `plist:"Label"`
+		}
+		format, err := Unmarshal([]byte(unquotedPrologPlist), &v)
+		require.NoError(t, err)
+		assert.Equal(t, howett.XMLFormat, format)
+		assert.Equal(t, "com.example.agent", v.Label)
+	})
+}
+
+func TestQuoteXMLPrologAttributes(t *testing.T) {
+	t.Run("quotes the declaration and plist tag only", func(t *testing.T) {
+		got := string(QuoteXMLPrologAttributes([]byte(unquotedPrologPlist)))
+		assert.True(t, strings.HasPrefix(got, `<?xml version="1.0" encoding="UTF-8"?>`))
+		assert.Contains(t, got, "\n"+`<plist version="1.0">`+"\n")
+		assert.Contains(t, got, `<string>/usr/libexec/example</string>`)
+	})
+
+	t.Run("a self-closing plist tag keeps its slash", func(t *testing.T) {
+		got := string(QuoteXMLPrologAttributes([]byte(`<?xml version=1.0?><plist version=1.0/>`)))
+		assert.Equal(t, `<?xml version="1.0"?><plist version="1.0"/>`, got)
+	})
+
+	unchanged := map[string][]byte{
+		"quoted xml":   []byte(xmlPlist(`<key>a</key><string>x=y</string>`)),
+		"openstep":     []byte(`{ Label = "com.example.agent"; }`),
+		"binary":       []byte("bplist00\xd1\x01\x02Ua=b"),
+		"no plist tag": []byte(`<?xml version=1.0?><foo/>`),
+	}
+	for name, in := range unchanged {
+		t.Run(name+" is returned unchanged", func(t *testing.T) {
+			out := QuoteXMLPrologAttributes(in)
+			assert.Equal(t, in, out)
+			if len(in) > 0 {
+				assert.Same(t, &in[0], &out[0])
+			}
+		})
+	}
+}
+
+func TestDecodeFormatsStillWork(t *testing.T) {
+	t.Run("xml", func(t *testing.T) {
+		data, err := Decode(strings.NewReader(xmlPlist(`<key>Label</key><string>x</string>`)))
+		require.NoError(t, err)
+		assert.Equal(t, "x", data["Label"])
+	})
+	t.Run("openstep", func(t *testing.T) {
+		data, err := Decode(strings.NewReader(`{ Label = "x"; Count = 3; }`))
+		require.NoError(t, err)
+		assert.Equal(t, "x", data["Label"])
+	})
+	t.Run("binary", func(t *testing.T) {
+		out := &bytes.Buffer{}
+		require.NoError(t, howett.NewBinaryEncoder(out).Encode(map[string]any{"Label": "x"}))
+		data, err := Decode(bytes.NewReader(out.Bytes()))
+		require.NoError(t, err)
+		assert.Equal(t, "x", data["Label"])
 	})
 }
