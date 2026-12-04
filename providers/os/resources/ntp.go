@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"path"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 
 	"go.mondoo.com/mql/llx"
@@ -203,7 +205,20 @@ type ntpConfig struct {
 	ntpsec   bool
 	files    []string
 	settings []string
+	// reads counts the files parsed, a file included twice counting twice.
+	reads int
+	// capped is set once reads reached ntpMaxReads.
+	capped bool
 }
+
+// ntpMaxReads caps the files parsed for one configuration. ntpd parses a file
+// again each time it is included, so a file including another twice at every
+// level multiplies the reads up to the include depth. The cap keeps that walk
+// bounded; a real configuration reads a handful of files.
+const ntpMaxReads = 256
+
+// ntpMaxFileSize caps the size of each configuration file read.
+const ntpMaxFileSize = 1 << 20
 
 // ntpIsNtpsec reports whether the configuration at mainPath is read by
 // NTPsec, whose includefile resolves relative paths and directories
@@ -242,6 +257,9 @@ func (c *ntpConfig) read(afs *afero.Afero, name string, level int, stack []strin
 	if slices.Contains(stack, name) {
 		return nil
 	}
+	if c.capped {
+		return nil
+	}
 
 	fi, err := afs.Stat(name)
 	if err != nil {
@@ -262,13 +280,28 @@ func (c *ntpConfig) read(afs *afero.Afero, name string, level int, stack []strin
 		}
 		return c.readDir(afs, name, level, stack)
 	}
+	if !fi.Mode().IsRegular() {
+		// Reading a FIFO or a device can block or never end.
+		log.Warn().Str("path", name).Msg("ntp.conf> skipping include that is not a regular file")
+		return nil
+	}
+	if c.reads >= ntpMaxReads {
+		c.capped = true
+		log.Warn().Str("path", name).Int("limit", ntpMaxReads).Msg("ntp.conf> too many included files, ignoring the rest")
+		return nil
+	}
+	c.reads++
 
-	data, err := afs.ReadFile(name)
+	data, err := readNtpFile(afs, name)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
 		return err
+	}
+	if data == nil {
+		log.Warn().Str("path", name).Int("limit", ntpMaxFileSize).Msg("ntp.conf> skipping file larger than the size limit")
+		return nil
 	}
 	// ntpd parses a file again each time it is included, so its settings
 	// repeat, but it is one file of the configuration.
@@ -306,6 +339,25 @@ func (c *ntpConfig) read(afs *afero.Afero, name string, level int, stack []strin
 // ntpsecConfDir is the directory next to the main file that NTPsec reads
 // after it.
 const ntpsecConfDir = "ntp.d"
+
+// readNtpFile reads the file at name, or returns nil when it is larger than
+// ntpMaxFileSize. The size comes from the bytes read, not from Stat, which
+// some connections report as 0.
+func readNtpFile(afs *afero.Afero, name string) ([]byte, error) {
+	f, err := afs.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, ntpMaxFileSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > ntpMaxFileSize {
+		return nil, nil
+	}
+	return data, nil
+}
 
 // readDir reads the files of a directory NTPsec includes: every entry whose
 // name ends in .conf and does not start with a dot (lex_push_file and

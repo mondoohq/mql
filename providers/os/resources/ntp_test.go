@@ -5,9 +5,12 @@ package resources
 
 import (
 	"fmt"
+	"io/fs"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -350,4 +353,88 @@ func TestNtpIsNtpsec(t *testing.T) {
 	assert.True(t, ntpIsNtpsec("/etc/ntpsec/ntp.conf", none))
 	assert.False(t, ntpIsNtpsec("/etc/ntp.conf", none))
 	assert.True(t, ntpIsNtpsec("/etc/ntp.conf", func(p string) bool { return p == ntpsecDpkgList }))
+}
+
+// Synthetic: every file includes the next one three times, which triples the
+// reads at each level; no target showed this. Uncapped, the five include
+// levels parse 1+3+9+27+81+243 = 364 files. The walk stops at ntpMaxReads and
+// keeps what it read.
+func TestLoadNtpConfigReadCap(t *testing.T) {
+	include := func(next int) string {
+		return strings.Repeat(fmt.Sprintf("includefile /etc/ntp.d/%d.conf\n", next), 3)
+	}
+	files := map[string]string{
+		"/etc/ntp.conf": "server 192.0.2.100\n" + include(1),
+	}
+	for i := 1; i <= 5; i++ {
+		files[fmt.Sprintf("/etc/ntp.d/%d.conf", i)] = fmt.Sprintf("server 192.0.2.%d\n", i) + include(i+1)
+	}
+
+	cfg := loadNtp(t, files, false)
+	assert.Equal(t, ntpMaxReads, cfg.reads)
+	assert.True(t, cfg.capped)
+	assert.Equal(t, "server 192.0.2.100", cfg.settings[0])
+	assert.Len(t, cfg.files, 6)
+}
+
+// ntpModeFs reports the given modes for paths and records which files are
+// opened, to stand in for FIFOs and devices.
+type ntpModeFs struct {
+	afero.Fs
+	modes  map[string]fs.FileMode
+	opened []string
+}
+
+type ntpModeInfo struct {
+	fs.FileInfo
+	mode fs.FileMode
+}
+
+func (i ntpModeInfo) Mode() fs.FileMode { return i.mode }
+
+func (m *ntpModeFs) Stat(name string) (fs.FileInfo, error) {
+	fi, err := m.Fs.Stat(name)
+	if mode, ok := m.modes[name]; ok && err == nil {
+		return ntpModeInfo{FileInfo: fi, mode: mode}, nil
+	}
+	return fi, err
+}
+
+func (m *ntpModeFs) Open(name string) (afero.File, error) {
+	m.opened = append(m.opened, name)
+	return m.Fs.Open(name)
+}
+
+// Synthetic: a FIFO and a device named by includefile; no target showed this.
+// Neither is opened, and the including file is still parsed.
+func TestLoadNtpConfigSkipsNonRegularFile(t *testing.T) {
+	mfs := &ntpModeFs{
+		Fs: chronyFs(t, map[string]string{
+			"/etc/ntp.conf":        "includefile /etc/ntp.d/fifo.conf\nincludefile /dev/zero\nserver 192.0.2.1\n",
+			"/etc/ntp.d/fifo.conf": "server 192.0.2.98\n",
+			"/dev/zero":            "server 192.0.2.99\n",
+		}).Fs,
+		modes: map[string]fs.FileMode{
+			"/etc/ntp.d/fifo.conf": fs.ModeNamedPipe | 0o600,
+			"/dev/zero":            fs.ModeDevice | fs.ModeCharDevice | 0o666,
+		},
+	}
+
+	cfg, err := loadNtpConfig(&afero.Afero{Fs: mfs}, "/etc/ntp.conf", false)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/etc/ntp.conf"}, mfs.opened)
+	assert.Equal(t, []string{"/etc/ntp.conf"}, cfg.files)
+	assert.Equal(t, []string{"includefile /etc/ntp.d/fifo.conf", "includefile /dev/zero", "server 192.0.2.1"}, cfg.settings)
+}
+
+// Synthetic: an included file over ntpMaxFileSize is skipped; no target showed
+// this.
+func TestLoadNtpConfigSkipsLargeFile(t *testing.T) {
+	big := "server 192.0.2.9\n" + strings.Repeat("#", ntpMaxFileSize)
+	cfg := loadNtp(t, map[string]string{
+		"/etc/ntp.conf":       "includefile /etc/ntp.d/big.conf\nserver 192.0.2.1\n",
+		"/etc/ntp.d/big.conf": big,
+	}, false)
+	assert.Equal(t, []string{"/etc/ntp.conf"}, cfg.files)
+	assert.NotContains(t, cfg.settings, "server 192.0.2.9")
 }
