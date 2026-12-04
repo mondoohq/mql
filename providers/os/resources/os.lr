@@ -29112,6 +29112,169 @@ private zcode.skill @defaults("name") @maturity("preview") {
   purl() string
 }
 
+// T3 Code instance
+//
+// T3 Code, a desktop and web app that drives coding agents such as Codex and
+// Claude Code, installed on the target. It has no logins of its own: it runs
+// the agent CLIs already installed and signed in on the machine. Reports its
+// presence and version via package, the host it runs in via runtime, the
+// agents it is set up to drive, the projects it manages and the git
+// repositories behind them, and the settings that decide how much the agents
+// may do unattended. Its home directory is .t3 in the user's home on every
+// platform (T3CODE_HOME overrides it); settings and the state database live
+// in its userdata directory. Pass configPath to target a non-default home.
+// URL: https://github.com/pingdotgg/t3code
+t3code @defaults("configPath") @maturity("preview") {
+  init(configPath? string)
+  // Path to the T3 Code home directory
+  //
+  // Defaults to .t3 in the user's home. The app reads T3CODE_HOME instead
+  // when it is set, which a scan cannot see; pass configPath for such a home.
+  configPath string
+
+  // Package that installed this tool
+  //
+  // Resolves to the system-package-manager entry that installed the tool
+  // when one can be identified; otherwise an abstract package (origin
+  // "unknown", empty format, absent from `packages`) that records the tool's
+  // presence and, where determinable, an inferred version. Read `.installed`
+  // for the install signal, or any package field (`version`, `purl`,
+  // `vendor`) for detail.
+  package() package
+
+  // Host the agent runs in
+  //
+  // The environment the agent runs inside: the operating system for a standalone
+  // agent, the IDE/editor for an editor plugin, or the browser for a browser
+  // extension. The runtime's `package` carries the host's software identity
+  // (version and purl where known) so its own version and vulnerabilities can be
+  // looked up like any other software. Optional; null when the host cannot be
+  // determined.
+  runtime() extensionRuntime
+  // Access mode new threads start in
+  //
+  // How much the driven agent may do without asking: approval-required
+  // (Supervised), auto-accept-edits, auto, or full-access. Taken from
+  // defaultRuntimeMode in settings.json; full-access, the app's own default,
+  // when unset.
+  defaultRuntimeMode() string
+  // Whether agents may drive the built-in browser
+  //
+  // enableAgentBrowserAccess in settings.json; true, the app's default, when
+  // unset.
+  agentBrowserAccess() bool
+  // Whether clients may reach this machine's loopback ports through the app
+  //
+  // enablePreviewTunnel in settings.json, which serves local ports over
+  // /api/preview/tunnel; true, the app's default, when unset.
+  previewTunnel() bool
+  // Whether threads can be shared with guests
+  //
+  // guestSharingEnabled in settings.json; false when unset.
+  guestSharing() bool
+  // Agents T3 Code is set up to drive
+  //
+  // Provider instances configured in settings.json, plus any provider a
+  // thread in the state database uses.
+  agents() []t3code.agent
+  // Claude Code installation T3 Code drives
+  //
+  // Null when no T3 Code agent uses the Claude Code driver (claudeAgent).
+  claudeCode() claude.code
+  // Codex installation T3 Code drives
+  //
+  // Null when no T3 Code agent uses the Codex driver.
+  codex() openai.codex
+  // Projects T3 Code manages
+  //
+  // Read from the state database (userdata/statev2.sqlite). Deleted projects
+  // are left out. Only paths and metadata are read, never thread messages.
+  projects() []t3code.project
+  // Git repositories backing the projects' workspace folders
+  repos() []t3code.repo
+}
+
+// T3 Code agent
+//
+// A coding agent T3 Code can drive: a provider instance from settings.json or
+// a provider a thread uses. The driver names the agent CLI, for example codex,
+// claudeAgent, cursor or opencode.
+private t3code.agent @defaults("id driver") @maturity("preview") {
+  // Provider instance ID, for example codex or claudeAgent for the defaults
+  id string
+  // Agent driver, for example codex or claudeAgent
+  driver string
+  // Name shown for the instance in the app; empty when not customized
+  displayName string
+  // Whether the instance is enabled
+  //
+  // False only when settings.json turns it off.
+  enabled bool
+  // Number of threads that use this agent
+  threads int
+}
+
+// T3 Code project
+//
+// A project T3 Code manages: a workspace folder and the threads opened in it.
+// Read from the state database; thread messages are never read.
+private t3code.project @defaults("title path") @maturity("preview") {
+  // Project ID
+  id string
+  // Project title
+  title string
+  // Workspace folder on disk
+  path string
+  // When the project was added
+  createdAt time
+  // When the project last changed
+  updatedAt time
+  // Whether the project is archived
+  archived bool
+  // Number of threads in the project, archived ones included
+  threads int
+  // Number of the project's threads in each access mode
+  //
+  // Keyed by runtime mode: approval-required, auto-accept-edits, auto or
+  // full-access.
+  runtimeModes map[string]int
+}
+
+// T3 Code project repository
+//
+// Git repository backing a project workspace folder in T3 Code, resolved
+// through its `.git/config`. Exposes the origin remote `url`, the parsed
+// `host` (for example github.com) and `name` (org/repo slug), the
+// checked-out `branch`, all configured `remotes`, and the working-tree root
+// `path`. Repositories are deduplicated by their working-tree root. Folders
+// that are not git working trees are omitted.
+private t3code.repo @defaults("name branch") @maturity("preview") {
+  // Working-tree root path on disk
+  path string
+  // Origin remote URL
+  //
+  // The fetch URL of the remote named origin, or the first remote found
+  // when there is no origin. Empty for a repository with no remotes.
+  url string
+  // Remote host parsed from the origin URL
+  //
+  // For example github.com or gitlab.com. Empty when there is no remote or
+  // the URL cannot be parsed.
+  host string
+  // Repository slug parsed from the origin URL
+  //
+  // The owner-and-name path, for example mondoohq/mql. Empty when there is
+  // no remote or the URL cannot be parsed.
+  name string
+  // Currently checked-out branch
+  //
+  // The branch referenced by HEAD, for example main. Empty when HEAD is
+  // detached or cannot be read.
+  branch string
+  // All configured remotes, keyed by remote name
+  remotes map[string]string
+}
+
 // Qualia (Quadrillion) instance
 //
 // Qualia, Quadrillion's AI research assistant that runs agents against Jupyter

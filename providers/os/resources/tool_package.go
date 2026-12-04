@@ -177,6 +177,12 @@ var toolPackageSpecs = map[string]toolPackageSpec{
 	// "zcode" is the deb, rpm and Homebrew cask name, "ZCode" the macOS app; the
 	// Windows installer registers "ZCode <version>".
 	"zcode": {packageName: "zcode", binaryNames: []string{"zcode"}, managerCandidates: []string{"zcode", "ZCode"}, versionedCandidates: []string{"ZCode"}, vendor: "Zhipu AI"},
+	// T3 Code's macOS app and Windows program carry the release channel in
+	// their name ("T3 Code (Beta)", earlier "T3 Code (Alpha)", "T3 Code
+	// (Nightly)"); a stable release drops it. The NSIS installer registers the
+	// name with the version appended. "t3code" is the Linux binary, and
+	// t3code-bin and t3code-nightly-bin the AUR packages.
+	"t3code": {packageName: "t3code", binaryNames: []string{"t3code"}, managerCandidates: []string{"T3 Code", "T3 Code (Beta)", "T3 Code (Alpha)", "T3 Code (Nightly)", "t3code-bin", "t3code-nightly-bin"}, versionedCandidates: []string{"T3 Code", "T3 Code (Beta)", "T3 Code (Alpha)", "T3 Code (Nightly)"}, vendor: "T3 Tools"},
 	// "qualia" is the deb, "Qualia" the macOS app; the per-user Windows
 	// installer registers "Qualia <version>".
 	"qualia": {packageName: "qualia", binaryNames: []string{"qualia"}, managerCandidates: []string{"qualia", "Qualia"}, versionedCandidates: []string{"Qualia"}, vendor: "Quadrillion Labs"},
@@ -933,6 +939,10 @@ func (r *mqlDevinDesktop) compute_package() (*mqlPackage, error) {
 	return resolveToolPackage(r.MqlRuntime, r.ConfigPath.Data, toolPackageSpecs["devin.desktop"])
 }
 
+func (r *mqlT3code) compute_package() (*mqlPackage, error) {
+	return resolveToolPackage(r.MqlRuntime, r.ConfigPath.Data, toolPackageSpecs["t3code"])
+}
+
 func (r *mqlZcode) compute_package() (*mqlPackage, error) {
 	return resolveToolPackage(r.MqlRuntime, r.ConfigPath.Data, toolPackageSpecs["zcode"])
 }
@@ -1072,6 +1082,10 @@ func (r *mqlQwenCode) runtime() (*mqlExtensionRuntime, error) {
 
 func (r *mqlDevinDesktop) runtime() (*mqlExtensionRuntime, error) {
 	return resolveRuntime(&r.Runtime, r.MqlRuntime, toolPackageSpecs["devin.desktop"])
+}
+
+func (r *mqlT3code) runtime() (*mqlExtensionRuntime, error) {
+	return resolveRuntime(&r.Runtime, r.MqlRuntime, toolPackageSpecs["t3code"])
 }
 
 func (r *mqlZcode) runtime() (*mqlExtensionRuntime, error) {

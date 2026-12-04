@@ -818,6 +818,10 @@ const (
 	ResourceDevinDesktopSkill                              string = "devin.desktop.skill"
 	ResourceZcode                                          string = "zcode"
 	ResourceZcodeSkill                                     string = "zcode.skill"
+	ResourceT3code                                         string = "t3code"
+	ResourceT3codeAgent                                    string = "t3code.agent"
+	ResourceT3codeProject                                  string = "t3code.project"
+	ResourceT3codeRepo                                     string = "t3code.repo"
 	ResourceQualia                                         string = "qualia"
 	ResourceBuilderio                                      string = "builderio"
 	ResourceBuilderioSkill                                 string = "builderio.skill"
@@ -4074,6 +4078,22 @@ func init() {
 		"zcode.skill": {
 			// to override args, implement: initZcodeSkill(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createZcodeSkill,
+		},
+		"t3code": {
+			Init:   initT3code,
+			Create: createT3code,
+		},
+		"t3code.agent": {
+			// to override args, implement: initT3codeAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createT3codeAgent,
+		},
+		"t3code.project": {
+			// to override args, implement: initT3codeProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createT3codeProject,
+		},
+		"t3code.repo": {
+			// to override args, implement: initT3codeRepo(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createT3codeRepo,
 		},
 		"qualia": {
 			Init:   initQualia,
@@ -24093,6 +24113,99 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"zcode.skill.purl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlZcodeSkill).GetPurl()).ToDataRes(types.String)
+	},
+	"t3code.configPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3code).GetConfigPath()).ToDataRes(types.String)
+	},
+	"t3code.package": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3code).GetPackage()).ToDataRes(types.Resource("package"))
+	},
+	"t3code.runtime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3code).GetRuntime()).ToDataRes(types.Resource("extensionRuntime"))
+	},
+	"t3code.defaultRuntimeMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3code).GetDefaultRuntimeMode()).ToDataRes(types.String)
+	},
+	"t3code.agentBrowserAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3code).GetAgentBrowserAccess()).ToDataRes(types.Bool)
+	},
+	"t3code.previewTunnel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3code).GetPreviewTunnel()).ToDataRes(types.Bool)
+	},
+	"t3code.guestSharing": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3code).GetGuestSharing()).ToDataRes(types.Bool)
+	},
+	"t3code.agents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3code).GetAgents()).ToDataRes(types.Array(types.Resource("t3code.agent")))
+	},
+	"t3code.claudeCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3code).GetClaudeCode()).ToDataRes(types.Resource("claude.code"))
+	},
+	"t3code.codex": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3code).GetCodex()).ToDataRes(types.Resource("openai.codex"))
+	},
+	"t3code.projects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3code).GetProjects()).ToDataRes(types.Array(types.Resource("t3code.project")))
+	},
+	"t3code.repos": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3code).GetRepos()).ToDataRes(types.Array(types.Resource("t3code.repo")))
+	},
+	"t3code.agent.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeAgent).GetId()).ToDataRes(types.String)
+	},
+	"t3code.agent.driver": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeAgent).GetDriver()).ToDataRes(types.String)
+	},
+	"t3code.agent.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeAgent).GetDisplayName()).ToDataRes(types.String)
+	},
+	"t3code.agent.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeAgent).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"t3code.agent.threads": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeAgent).GetThreads()).ToDataRes(types.Int)
+	},
+	"t3code.project.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeProject).GetId()).ToDataRes(types.String)
+	},
+	"t3code.project.title": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeProject).GetTitle()).ToDataRes(types.String)
+	},
+	"t3code.project.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeProject).GetPath()).ToDataRes(types.String)
+	},
+	"t3code.project.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeProject).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"t3code.project.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeProject).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"t3code.project.archived": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeProject).GetArchived()).ToDataRes(types.Bool)
+	},
+	"t3code.project.threads": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeProject).GetThreads()).ToDataRes(types.Int)
+	},
+	"t3code.project.runtimeModes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeProject).GetRuntimeModes()).ToDataRes(types.Map(types.String, types.Int))
+	},
+	"t3code.repo.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeRepo).GetPath()).ToDataRes(types.String)
+	},
+	"t3code.repo.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeRepo).GetUrl()).ToDataRes(types.String)
+	},
+	"t3code.repo.host": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeRepo).GetHost()).ToDataRes(types.String)
+	},
+	"t3code.repo.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeRepo).GetName()).ToDataRes(types.String)
+	},
+	"t3code.repo.branch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeRepo).GetBranch()).ToDataRes(types.String)
+	},
+	"t3code.repo.remotes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlT3codeRepo).GetRemotes()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"qualia.configPath": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlQualia).GetConfigPath()).ToDataRes(types.String)
@@ -54691,6 +54804,146 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"zcode.skill.purl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlZcodeSkill).Purl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"t3code.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3code).__id, ok = v.Value.(string)
+		return
+	},
+	"t3code.configPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3code).ConfigPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"t3code.package": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3code).Package, ok = plugin.RawToTValue[*mqlPackage](v.Value, v.Error)
+		return
+	},
+	"t3code.runtime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3code).Runtime, ok = plugin.RawToTValue[*mqlExtensionRuntime](v.Value, v.Error)
+		return
+	},
+	"t3code.defaultRuntimeMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3code).DefaultRuntimeMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"t3code.agentBrowserAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3code).AgentBrowserAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"t3code.previewTunnel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3code).PreviewTunnel, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"t3code.guestSharing": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3code).GuestSharing, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"t3code.agents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3code).Agents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"t3code.claudeCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3code).ClaudeCode, ok = plugin.RawToTValue[*mqlClaudeCode](v.Value, v.Error)
+		return
+	},
+	"t3code.codex": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3code).Codex, ok = plugin.RawToTValue[*mqlOpenaiCodex](v.Value, v.Error)
+		return
+	},
+	"t3code.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3code).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"t3code.repos": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3code).Repos, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"t3code.agent.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeAgent).__id, ok = v.Value.(string)
+		return
+	},
+	"t3code.agent.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeAgent).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"t3code.agent.driver": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeAgent).Driver, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"t3code.agent.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeAgent).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"t3code.agent.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeAgent).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"t3code.agent.threads": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeAgent).Threads, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"t3code.project.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeProject).__id, ok = v.Value.(string)
+		return
+	},
+	"t3code.project.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeProject).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"t3code.project.title": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeProject).Title, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"t3code.project.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeProject).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"t3code.project.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeProject).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"t3code.project.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeProject).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"t3code.project.archived": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeProject).Archived, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"t3code.project.threads": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeProject).Threads, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"t3code.project.runtimeModes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeProject).RuntimeModes, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"t3code.repo.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeRepo).__id, ok = v.Value.(string)
+		return
+	},
+	"t3code.repo.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeRepo).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"t3code.repo.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeRepo).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"t3code.repo.host": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeRepo).Host, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"t3code.repo.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeRepo).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"t3code.repo.branch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeRepo).Branch, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"t3code.repo.remotes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlT3codeRepo).Remotes, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"qualia.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -139339,6 +139592,429 @@ func (c *mqlZcodeSkill) GetPurl() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Purl, func() (string, error) {
 		return c.purl()
 	})
+}
+
+// mqlT3code for the t3code resource
+type mqlT3code struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlT3codeInternal
+	ConfigPath         plugin.TValue[string]
+	Package            plugin.TValue[*mqlPackage]
+	Runtime            plugin.TValue[*mqlExtensionRuntime]
+	DefaultRuntimeMode plugin.TValue[string]
+	AgentBrowserAccess plugin.TValue[bool]
+	PreviewTunnel      plugin.TValue[bool]
+	GuestSharing       plugin.TValue[bool]
+	Agents             plugin.TValue[[]any]
+	ClaudeCode         plugin.TValue[*mqlClaudeCode]
+	Codex              plugin.TValue[*mqlOpenaiCodex]
+	Projects           plugin.TValue[[]any]
+	Repos              plugin.TValue[[]any]
+}
+
+// createT3code creates a new instance of this resource
+func createT3code(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlT3code{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("t3code", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlT3code) MqlName() string {
+	return "t3code"
+}
+
+func (c *mqlT3code) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlT3code) GetConfigPath() *plugin.TValue[string] {
+	return &c.ConfigPath
+}
+
+func (c *mqlT3code) GetPackage() *plugin.TValue[*mqlPackage] {
+	return plugin.GetOrCompute[*mqlPackage](&c.Package, func() (*mqlPackage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("t3code", c.__id, "package")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlPackage), nil
+			}
+		}
+
+		return c.compute_package()
+	})
+}
+
+func (c *mqlT3code) GetRuntime() *plugin.TValue[*mqlExtensionRuntime] {
+	return plugin.GetOrCompute[*mqlExtensionRuntime](&c.Runtime, func() (*mqlExtensionRuntime, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("t3code", c.__id, "runtime")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlExtensionRuntime), nil
+			}
+		}
+
+		return c.runtime()
+	})
+}
+
+func (c *mqlT3code) GetDefaultRuntimeMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DefaultRuntimeMode, func() (string, error) {
+		return c.defaultRuntimeMode()
+	})
+}
+
+func (c *mqlT3code) GetAgentBrowserAccess() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AgentBrowserAccess, func() (bool, error) {
+		return c.agentBrowserAccess()
+	})
+}
+
+func (c *mqlT3code) GetPreviewTunnel() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.PreviewTunnel, func() (bool, error) {
+		return c.previewTunnel()
+	})
+}
+
+func (c *mqlT3code) GetGuestSharing() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.GuestSharing, func() (bool, error) {
+		return c.guestSharing()
+	})
+}
+
+func (c *mqlT3code) GetAgents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Agents, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("t3code", c.__id, "agents")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.agents()
+	})
+}
+
+func (c *mqlT3code) GetClaudeCode() *plugin.TValue[*mqlClaudeCode] {
+	return plugin.GetOrCompute[*mqlClaudeCode](&c.ClaudeCode, func() (*mqlClaudeCode, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("t3code", c.__id, "claudeCode")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeCode), nil
+			}
+		}
+
+		return c.claudeCode()
+	})
+}
+
+func (c *mqlT3code) GetCodex() *plugin.TValue[*mqlOpenaiCodex] {
+	return plugin.GetOrCompute[*mqlOpenaiCodex](&c.Codex, func() (*mqlOpenaiCodex, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("t3code", c.__id, "codex")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiCodex), nil
+			}
+		}
+
+		return c.codex()
+	})
+}
+
+func (c *mqlT3code) GetProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Projects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("t3code", c.__id, "projects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.projects()
+	})
+}
+
+func (c *mqlT3code) GetRepos() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Repos, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("t3code", c.__id, "repos")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.repos()
+	})
+}
+
+// mqlT3codeAgent for the t3code.agent resource
+type mqlT3codeAgent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlT3codeAgentInternal it will be used here
+	Id          plugin.TValue[string]
+	Driver      plugin.TValue[string]
+	DisplayName plugin.TValue[string]
+	Enabled     plugin.TValue[bool]
+	Threads     plugin.TValue[int64]
+}
+
+// createT3codeAgent creates a new instance of this resource
+func createT3codeAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlT3codeAgent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("t3code.agent", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlT3codeAgent) MqlName() string {
+	return "t3code.agent"
+}
+
+func (c *mqlT3codeAgent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlT3codeAgent) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlT3codeAgent) GetDriver() *plugin.TValue[string] {
+	return &c.Driver
+}
+
+func (c *mqlT3codeAgent) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlT3codeAgent) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlT3codeAgent) GetThreads() *plugin.TValue[int64] {
+	return &c.Threads
+}
+
+// mqlT3codeProject for the t3code.project resource
+type mqlT3codeProject struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlT3codeProjectInternal it will be used here
+	Id           plugin.TValue[string]
+	Title        plugin.TValue[string]
+	Path         plugin.TValue[string]
+	CreatedAt    plugin.TValue[*time.Time]
+	UpdatedAt    plugin.TValue[*time.Time]
+	Archived     plugin.TValue[bool]
+	Threads      plugin.TValue[int64]
+	RuntimeModes plugin.TValue[map[string]any]
+}
+
+// createT3codeProject creates a new instance of this resource
+func createT3codeProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlT3codeProject{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("t3code.project", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlT3codeProject) MqlName() string {
+	return "t3code.project"
+}
+
+func (c *mqlT3codeProject) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlT3codeProject) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlT3codeProject) GetTitle() *plugin.TValue[string] {
+	return &c.Title
+}
+
+func (c *mqlT3codeProject) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlT3codeProject) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlT3codeProject) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlT3codeProject) GetArchived() *plugin.TValue[bool] {
+	return &c.Archived
+}
+
+func (c *mqlT3codeProject) GetThreads() *plugin.TValue[int64] {
+	return &c.Threads
+}
+
+func (c *mqlT3codeProject) GetRuntimeModes() *plugin.TValue[map[string]any] {
+	return &c.RuntimeModes
+}
+
+// mqlT3codeRepo for the t3code.repo resource
+type mqlT3codeRepo struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlT3codeRepoInternal it will be used here
+	Path    plugin.TValue[string]
+	Url     plugin.TValue[string]
+	Host    plugin.TValue[string]
+	Name    plugin.TValue[string]
+	Branch  plugin.TValue[string]
+	Remotes plugin.TValue[map[string]any]
+}
+
+// createT3codeRepo creates a new instance of this resource
+func createT3codeRepo(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlT3codeRepo{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("t3code.repo", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlT3codeRepo) MqlName() string {
+	return "t3code.repo"
+}
+
+func (c *mqlT3codeRepo) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlT3codeRepo) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlT3codeRepo) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlT3codeRepo) GetHost() *plugin.TValue[string] {
+	return &c.Host
+}
+
+func (c *mqlT3codeRepo) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlT3codeRepo) GetBranch() *plugin.TValue[string] {
+	return &c.Branch
+}
+
+func (c *mqlT3codeRepo) GetRemotes() *plugin.TValue[map[string]any] {
+	return &c.Remotes
 }
 
 // mqlQualia for the qualia resource
