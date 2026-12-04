@@ -143,9 +143,9 @@ func TestPrologPackDirs(t *testing.T) {
 			"/usr/lib/swi-prolog/pack",
 			"/usr/local/share/swi-prolog/pack",
 			"/usr/share/swi-prolog/pack",
-			`C:\Users\alice/AppData/Local/swi-prolog/pack`,
-			`C:\Users\alice/AppData/Roaming/SWI-Prolog/pack`,
-		}, prologPackDirs([]string{`C:\Users\alice`}, true))
+			`C:\Users\alice\AppData\Local\swi-prolog\pack`,
+			`C:\Users\alice\AppData\Roaming\SWI-Prolog\pack`,
+		}, prologPackDirs([]string{`C:\Users\alice`, `C:\Users\alice\`}, true))
 	})
 	t.Run("no homes", func(t *testing.T) {
 		assert.Equal(t, []string{

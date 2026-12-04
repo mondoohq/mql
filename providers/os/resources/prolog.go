@@ -7,6 +7,7 @@ import (
 	"errors"
 	"path"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/rs/zerolog/log"
@@ -66,8 +67,8 @@ var (
 		"lib/swipl/pack",
 	}
 	prologWindowsUserPackDirs = []string{
-		"AppData/Local/swi-prolog/pack",
-		"AppData/Roaming/SWI-Prolog/pack",
+		`AppData\Local\swi-prolog\pack`,
+		`AppData\Roaming\SWI-Prolog\pack`,
 	}
 )
 
@@ -92,6 +93,11 @@ func prologPackDirs(homes []string, windows bool) []string {
 	}
 	for _, home := range homes {
 		for _, r := range rel {
+			if windows {
+				// A profile path from the registry uses backslashes.
+				add(strings.TrimRight(home, `\/`) + `\` + r)
+				continue
+			}
 			add(path.Join(home, r))
 		}
 	}
