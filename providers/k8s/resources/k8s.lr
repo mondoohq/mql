@@ -3884,6 +3884,10 @@ private k8s.rbac.clusterrole @defaults("name created") @context("k8s.context") {
   // Access rules as typed policy-rule resources (a structured view of `rules`)
   policyRules() []k8s.rbac.policyRule
   // Whether any rule uses a wildcard ("*") for verbs, API groups, or resources
+  //
+  // Counts the rules of every ClusterRole this role aggregates (see
+  // aggregatedFrom), as do allowsPrivilegeEscalation, canReadSecrets, and
+  // grantsClusterAdmin.
   hasWildcardRule() bool
   // Whether any rule grants RBAC privilege escalation
   //
@@ -3903,6 +3907,19 @@ private k8s.rbac.clusterrole @defaults("name created") @context("k8s.context") {
   // every ClusterRole matching a selector are merged into this role's rules.
   // Null when the role does not aggregate.
   aggregationRule dict
+  // ClusterRoles whose rules this ClusterRole aggregates
+  //
+  // Every other ClusterRole whose labels match any entry of
+  // `aggregationRule.clusterRoleSelectors`. An empty selector matches every
+  // ClusterRole. Empty when the role does not aggregate.
+  aggregatedFrom() []k8s.rbac.clusterrole
+  // Aggregating ClusterRoles that receive this ClusterRole's rules
+  //
+  // Every other ClusterRole whose `aggregationRule.clusterRoleSelectors` match
+  // this role's labels. A role labelled
+  // `rbac.authorization.k8s.io/aggregate-to-edit: "true"`, for example, lists
+  // `edit` here, so its rules reach every subject bound to `edit`.
+  aggregatesInto() []k8s.rbac.clusterrole
   // ClusterRoleBindings that reference this ClusterRole via roleRef
   boundBy() []k8s.rbac.clusterrolebinding
 }

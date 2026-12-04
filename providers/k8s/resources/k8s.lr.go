@@ -4214,6 +4214,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.rbac.clusterrole.aggregationRule": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sRbacClusterrole).GetAggregationRule()).ToDataRes(types.Dict)
 	},
+	"k8s.rbac.clusterrole.aggregatedFrom": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sRbacClusterrole).GetAggregatedFrom()).ToDataRes(types.Array(types.Resource("k8s.rbac.clusterrole")))
+	},
+	"k8s.rbac.clusterrole.aggregatesInto": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sRbacClusterrole).GetAggregatesInto()).ToDataRes(types.Array(types.Resource("k8s.rbac.clusterrole")))
+	},
 	"k8s.rbac.clusterrole.boundBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sRbacClusterrole).GetBoundBy()).ToDataRes(types.Array(types.Resource("k8s.rbac.clusterrolebinding")))
 	},
@@ -12684,6 +12690,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.rbac.clusterrole.aggregationRule": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sRbacClusterrole).AggregationRule, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"k8s.rbac.clusterrole.aggregatedFrom": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sRbacClusterrole).AggregatedFrom, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.rbac.clusterrole.aggregatesInto": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sRbacClusterrole).AggregatesInto, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.rbac.clusterrole.boundBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -29363,6 +29377,8 @@ type mqlK8sRbacClusterrole struct {
 	CanReadSecrets            plugin.TValue[bool]
 	GrantsClusterAdmin        plugin.TValue[bool]
 	AggregationRule           plugin.TValue[any]
+	AggregatedFrom            plugin.TValue[[]any]
+	AggregatesInto            plugin.TValue[[]any]
 	BoundBy                   plugin.TValue[[]any]
 	Context                   plugin.TValue[*mqlK8sContext]
 }
@@ -29542,6 +29558,38 @@ func (c *mqlK8sRbacClusterrole) GetGrantsClusterAdmin() *plugin.TValue[bool] {
 
 func (c *mqlK8sRbacClusterrole) GetAggregationRule() *plugin.TValue[any] {
 	return &c.AggregationRule
+}
+
+func (c *mqlK8sRbacClusterrole) GetAggregatedFrom() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AggregatedFrom, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.rbac.clusterrole", c.__id, "aggregatedFrom")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.aggregatedFrom()
+	})
+}
+
+func (c *mqlK8sRbacClusterrole) GetAggregatesInto() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AggregatesInto, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.rbac.clusterrole", c.__id, "aggregatesInto")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.aggregatesInto()
+	})
 }
 
 func (c *mqlK8sRbacClusterrole) GetBoundBy() *plugin.TValue[[]any] {

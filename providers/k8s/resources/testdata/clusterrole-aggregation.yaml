@@ -1,0 +1,134 @@
+# Synthetic: ClusterRole aggregation as a manifest or admission scan sees it,
+# before the aggregation controller has filled the aggregating roles' rules.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: ci
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: deployer
+  namespace: ci
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: builder
+  namespace: ci
+---
+# Aggregating role with no rules of its own.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ops
+aggregationRule:
+  clusterRoleSelectors:
+    - matchLabels:
+        agg: ops
+rules: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ops-all
+  labels:
+    agg: ops
+rules:
+  - apiGroups: ["*"]
+    resources: ["*"]
+    verbs: ["*"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ops
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ops
+subjects:
+  - kind: ServiceAccount
+    name: deployer
+    namespace: ci
+---
+# Nested aggregation: outer aggregates middle, middle aggregates inner.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: outer
+aggregationRule:
+  clusterRoleSelectors:
+    - matchLabels:
+        tier: outer
+rules: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: middle
+  labels:
+    tier: outer
+aggregationRule:
+  clusterRoleSelectors:
+    - matchExpressions:
+        - key: tier
+          operator: In
+          values: ["inner"]
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: inner
+  labels:
+    tier: inner
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: outer
+  namespace: ci
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: outer
+subjects:
+  - kind: ServiceAccount
+    name: builder
+    namespace: ci
+---
+# Cycle: each role aggregates the other.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cycle-a
+  labels:
+    cycle: a
+aggregationRule:
+  clusterRoleSelectors:
+    - matchLabels:
+        cycle: b
+rules: []
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: cycle-b
+  labels:
+    cycle: b
+aggregationRule:
+  clusterRoleSelectors:
+    - matchLabels:
+        cycle: a
+rules:
+  - apiGroups: ["rbac.authorization.k8s.io"]
+    resources: ["clusterroles"]
+    verbs: ["escalate"]

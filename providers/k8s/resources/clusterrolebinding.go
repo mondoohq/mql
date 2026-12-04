@@ -121,7 +121,7 @@ func (k *mqlK8sRbacClusterrolebinding) referencedRules() ([]rbacv1.PolicyRule, e
 	if cr.Data == nil {
 		return nil, nil
 	}
-	return cr.Data.obj.Rules, nil
+	return cr.Data.grantedRules()
 }
 
 func (k *mqlK8sRbacClusterrolebinding) grantsClusterAdmin() (bool, error) {
