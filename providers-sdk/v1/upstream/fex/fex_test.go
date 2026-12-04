@@ -4,6 +4,7 @@
 package fex
 
 import (
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -271,4 +272,44 @@ func hasWireField(msg []byte, want protowire.Number) bool {
 		msg = msg[n:]
 	}
 	return false
+}
+
+func TestComponentAttributionRoundTrip(t *testing.T) {
+	c := &Component{
+		Id:          "asset",
+		Attribution: &Attribution{Basis: "guessed-name", Confidence: 0.15},
+	}
+
+	b, err := c.MarshalVT()
+	require.NoError(t, err)
+	// Field 4, wire type 2 (tag byte 0x22): basis is field 1, confidence is the
+	// 64-bit field 2.
+	msg := protowire.AppendTag(nil, 1, protowire.BytesType)
+	msg = protowire.AppendString(msg, "guessed-name")
+	msg = protowire.AppendTag(msg, 2, protowire.Fixed64Type)
+	msg = protowire.AppendFixed64(msg, math.Float64bits(0.15))
+	want := protowire.AppendTag([]byte("\x0a\x05asset"), 4, protowire.BytesType)
+	want = protowire.AppendBytes(want, msg)
+	assert.Equal(t, want, b)
+
+	var got Component
+	require.NoError(t, got.UnmarshalVT(b))
+	assert.True(t, proto.Equal(c, &got))
+
+	j, err := protojson.Marshal(c)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"id":"asset","attribution":{"basis":"guessed-name","confidence":0.15}}`, string(j))
+
+	var fromJSON Component
+	require.NoError(t, protojson.Unmarshal(j, &fromJSON))
+	assert.True(t, proto.Equal(c, &fromJSON))
+
+	// An unrated component has no attribution, which is not a rating of zero,
+	// and encodes as it did before the field existed.
+	without, err := (&Component{Id: "asset"}).MarshalVT()
+	require.NoError(t, err)
+	assert.Equal(t, []byte("\x0a\x05asset"), without)
+	var unrated Component
+	require.NoError(t, unrated.UnmarshalVT(without))
+	assert.Nil(t, unrated.GetAttribution())
 }

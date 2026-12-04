@@ -223,6 +223,10 @@ message Component {
   // Additional properties
   map<string, string> properties = 3;
 
+  // Optional. How this component was tied to the target of the scan. Unset
+  // means the producer did not rate it, never that it is certain.
+  Attribution attribution = 4;
+
   // Experimental. Component details based on type
   oneof details {
     FileComponent file = 21;
@@ -423,7 +427,8 @@ message FindingDetail {
   // Severity of the finding
   Severity severity = 2;
 
-  // How confident the source is in this finding
+  // How confident the source is in this finding. Whether the affected component
+  // belongs to the scan target is a separate question: Component.attribution.
   Confidence confidence = 3;
 
   // Detailed description of the finding
@@ -830,4 +835,18 @@ enum SeverityRating {
   SEVERITY_RATING_LOW = 4;
   // No risk severity
   SEVERITY_RATING_NONE = 5;
+}
+
+// Attribution rates how strongly a component is tied to the target of the
+// scan that reported it, for example a cloud resource found by guessing names
+// from a domain. It says nothing about whether a finding on the component is
+// true; that is FindingDetail.confidence.
+message Attribution {
+  // Required. The rule that tied the component to the target, as a lower-case
+  // token chosen by the producer, e.g. "cert-transparency". Not a closed set:
+  // a reader must accept tokens it does not know.
+  string basis = 1;
+  // Required. How likely the component belongs to the target, above 0 and up to
+  // 1. A producer that has no rating leaves the whole message unset.
+  double confidence = 2;
 }
