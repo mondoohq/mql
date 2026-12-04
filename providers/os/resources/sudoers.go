@@ -103,6 +103,8 @@ func (s *mqlSudoers) id() (string, error) {
 	return checksum.String(), nil
 }
 
+// id is a fallback: parseSudoersUserSpecs always passes __id, which carries
+// the entry's index in its line.
 func (se *mqlSudoersUserSpec) id() (string, error) {
 	return sudoersUserSpecID(se.File.Data, int(se.LineNumber.Data), 0), nil
 }
@@ -133,6 +135,8 @@ func sudoersDefaultID(file string, lineNumber int, index int) string {
 	return id
 }
 
+// id is a fallback: parseSudoersAliases always passes __id, which carries
+// the alias's index in its line.
 func (sa *mqlSudoersAlias) id() (string, error) {
 	return sudoersAliasID(sa.File.Data, int(sa.LineNumber.Data), sa.Type.Data, 0), nil
 }

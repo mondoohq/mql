@@ -1021,4 +1021,16 @@ dave ALL = (root:adm) /bin/x : h2 = SETENV : /bin/y : h3=sha256:47DEQpj8HBSa+/TI
 	assert.Equal(t, []string{"wheel"}, specs[0].RunasGroups)
 	assert.Equal(t, []string{"NOPASSWD"}, specs[0].Tags)
 	assert.Equal(t, []string{`/bin/echo a\:b`}, specs[0].Commands)
+
+	// Measured: Debian 13 (sudo 1.9.16p2). In a quoted word `\"` is an
+	// escaped quote (toke.l STRBODY), so the ':' after the word separates and
+	// the ones inside do not. cvtsudoers reports the user `%dom users:x"y`
+	// with the hosts ALL and h2.
+	specs = sudoers.ParseUserSpecs("f", `"%dom users:x\"y" ALL = /bin/a : h2 = /bin/b`+"\n")
+	require.Len(t, specs, 2)
+	assert.Equal(t, []string{`"%dom users:x\"y"`}, specs[0].Users)
+	assert.Equal(t, []string{"ALL"}, specs[0].Hosts)
+	assert.Equal(t, []string{"/bin/a"}, specs[0].Commands)
+	assert.Equal(t, []string{"h2"}, specs[1].Hosts)
+	assert.Equal(t, []string{"/bin/b"}, specs[1].Commands)
 }
