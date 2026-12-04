@@ -40,6 +40,32 @@ spec:
   ports:
     - port: 80
 ---
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+  namespace: team-b
+spec:
+  ports:
+    - port: 5432
+---
+# Synthetic: HTTPRoutes in team-a may refer to team-b/api only. The UDPRoute's
+# ref to team-b/api and the HTTPRoute's ref to team-b/db are not granted.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: team-a-routes
+  namespace: team-b
+spec:
+  from:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      namespace: team-a
+  to:
+    - group: ""
+      kind: Service
+      name: api
+---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -71,6 +97,9 @@ spec:
           name: web
         - name: gone
           port: 80
+        - name: db
+          namespace: team-b
+          port: 5432
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: GRPCRoute

@@ -51,6 +51,39 @@ func TestGatewayRouteExposurePods(t *testing.T) {
 	}
 }
 
+// Synthetic: a route exposure reaches the pods of a Service in another
+// namespace only when a ReferenceGrant there allows the route's kind and names
+// the Service.
+func TestGatewayRouteExposurePodsReferenceGrant(t *testing.T) {
+	conn, err := manifest.NewConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{}},
+	}, manifest.WithManifestFile("./testdata/gateway_route_grants.yaml"))
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}, Connection: conn}
+
+	k8sObj, err := NewResource(runtime, "k8s", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	exps := k8sObj.(*mqlK8s).GetNetworkExposures()
+	require.NoError(t, exps.Error)
+
+	got := map[string][]string{}
+	for i := range exps.Data {
+		e := exps.Data[i].(*mqlK8sNetworkExposure)
+		if e.SourceKind.Data == "Gateway" {
+			continue
+		}
+		pods := e.GetPods()
+		require.NoError(t, pods.Error)
+		got[e.SourceKind.Data+"/"+e.Name.Data] = mqlResourceNames(t, pods.Data)
+	}
+
+	assert.Equal(t, map[string][]string{
+		"HTTPRoute/granted":   {"api-1"},
+		"HTTPRoute/not-named": {},
+		"UDPRoute/wrong-kind": {},
+	}, got)
+}
+
 // Synthetic: rules without backendRefs, a non-Service backend and a route
 // with no spec yield no Service backends.
 func TestGatewayRouteBackendRefs(t *testing.T) {
