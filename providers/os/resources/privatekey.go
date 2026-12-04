@@ -227,13 +227,17 @@ func (r *mqlPrivatekey) pem() (string, error) {
 // encrypted reports whether the key is passphrase-protected. A key that
 // cannot be decoded reads as not encrypted, as it does in user.sshkeys.
 func (r *mqlPrivatekey) encrypted() (bool, error) {
+	pemData := r.GetPem()
+	if pemData.Error != nil {
+		return false, pemData.Error
+	}
+	if pemData.IsNull() {
+		r.Encrypted.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	info, err := r.parseKey()
 	if err != nil {
 		return false, err
-	}
-	if r.Pem.IsNull() {
-		r.Encrypted.State = plugin.StateIsSet | plugin.StateIsNull
-		return false, nil
 	}
 	return info.Encrypted, nil
 }
