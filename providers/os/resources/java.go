@@ -22,7 +22,8 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
-// defaultJavaPaths are searched for pom.xml, gradle.lockfile, and JAR files.
+// defaultJavaPaths are searched for pom.xml, gradle.lockfile, and Java
+// archives (JAR, WAR, EAR).
 // Only top-level files in these directories are scanned, except in
 // defaultJavaArchiveTrees; use java.packages(path: "/specific/dir") for
 // targeted scanning.
@@ -163,7 +164,7 @@ func (r *mqlJavaPackages) gatherData() error {
 }
 
 // collectJavaDefaults searches the default locations: pom.xml,
-// gradle.lockfile and JAR files in each directory, and JAR files in the
+// gradle.lockfile and Java archives in each directory, and archives in the
 // subdirectories of defaultJavaArchiveTrees.
 func collectJavaDefaults(afs *afero.Afero, searchPaths []string) ([]*languages.Package, []*languages.Package, []string) {
 	var directDeps []*languages.Package
@@ -192,7 +193,8 @@ func collectJavaDefaults(afs *afero.Afero, searchPaths []string) ([]*languages.P
 			}
 		}
 
-		// Look for JAR files
+		// Look for archives: JAR, WAR, EAR and the other extensions the path
+		// scan reads, in any case
 		dirs, err := afero.Glob(afs.Fs, searchPath)
 		if err != nil {
 			continue
@@ -201,9 +203,8 @@ func collectJavaDefaults(afs *afero.Afero, searchPaths []string) ([]*languages.P
 		if slices.Contains(defaultJavaArchiveTrees, searchPath) {
 			depth = javaArchiveSearchDepth
 		}
-		isJar := func(name string) bool { return strings.HasSuffix(name, ".jar") }
 		for _, dir := range dirs {
-			for _, match := range findJavaArchives(afs, dir, depth, isJar) {
+			for _, match := range findJavaArchives(afs, dir, depth, jarscanner.IsArchive) {
 				_, _, t, f := collectJavaPackages(afs, match)
 				transitiveDeps = append(transitiveDeps, t...)
 				filePaths = append(filePaths, f...)
