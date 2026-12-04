@@ -128,13 +128,13 @@ func subBlockShutdown(block string) (shutdown, set bool) {
 	return shutdown, set
 }
 
-// vrfSubBlockEnabled reports whether a nested `vrf <name>` sub-block of a
-// management service enables the service in that non-default instance. An
-// explicit `shutdown` or `no shutdown` decides. Otherwise `default shutdown`,
-// the form `show running-config all` renders for an instance left at its
-// shipped-off default, does not enable it, and a sub-block stating neither
-// counts as enabled, since it exists to enable the service there.
-func vrfSubBlockEnabled(block string) bool {
+// eapiVrfSubBlockEnabled reports whether a nested `vrf <name>` sub-block of
+// `management api http-commands` enables eAPI in that non-default instance.
+// An explicit `shutdown` or `no shutdown` decides. Otherwise `default
+// shutdown`, the form `show running-config all` renders for an instance left
+// at its shipped-off default, does not enable it, and a sub-block stating
+// neither counts as enabled, since it exists to enable eAPI there.
+func eapiVrfSubBlockEnabled(block string) bool {
 	if shutdown, set := subBlockShutdown(block); set {
 		return !shutdown
 	}
@@ -343,10 +343,11 @@ type EapiContainment struct {
 	// in the running-config.
 	Configured bool
 	// Vrfs are the routing instances eAPI answers in. The default instance
-	// is listed when the block's own `no shutdown` enables eAPI and no
-	// `vrf default` sub-block shuts it down; every other instance is listed
-	// for a nested `vrf <name>` sub-block that is not shut down. Empty when
-	// eAPI runs nowhere, which is how EOS ships.
+	// is listed for a `vrf default` sub-block that is not shut down, or,
+	// without one, when the block's own `no shutdown` enables eAPI and no
+	// other instance is enabled; every other instance is listed for a nested
+	// `vrf <name>` sub-block that is not shut down. Empty when eAPI runs
+	// nowhere, which is how EOS ships.
 	Vrfs []string
 	// SessionTimeout is the `session timeout <n> minutes` value, after
 	// which an authenticated eAPI session stops being usable. 0 when unset;
@@ -392,7 +393,7 @@ func ParseEapiContainment(runningConfig string) *EapiContainment {
 				}
 				return
 			}
-			if vrfSubBlockEnabled(block) {
+			if eapiVrfSubBlockEnabled(block) {
 				others = append(others, name)
 			}
 			return
@@ -409,8 +410,14 @@ func ParseEapiContainment(runningConfig string) *EapiContainment {
 		}
 	})
 
-	if defaultOverridden {
+	switch {
+	case defaultOverridden:
 		defaultEnabled = defaultOverride
+	case len(others) > 0:
+		// Once eAPI is enabled in another instance, the block's own
+		// `no shutdown` no longer enables the default instance; only a
+		// `vrf default` sub-block does.
+		defaultEnabled = false
 	}
 	e.Vrfs = serviceVrfs(defaultEnabled, others)
 	return e

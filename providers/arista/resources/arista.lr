@@ -1561,7 +1561,8 @@ private arista.eos.sshSettings {
   //
   // Includes `default` while the service is not shut down and no
   // `vrf default` sub-block shuts it down, plus one entry per other nested
-  // `vrf` sub-block that is not shut down. Which instances a management
+  // `vrf` sub-block that is not shut down. A sub-block left at its default
+  // follows the service. Which instances a management
   // service answers in is how EOS expresses management-plane separation, so
   // an entry for the instance carrying production traffic means SSH is
   // reachable from the data plane.
@@ -1823,9 +1824,10 @@ private arista.eos.eapi @defaults("enabled httpsServerRunning httpServerRunning"
   // As the device reports them in `show management api http-commands`,
   // `default` included when eAPI runs in the default instance. On a release
   // that does not report them, read from `management api http-commands`:
-  // `default` when the block is not shut down and no `vrf default`
-  // sub-block shuts it down, plus one entry per other nested `vrf` sub-block
-  // that is not shut down. The transport fields above report which
+  // `default` for a `vrf default` sub-block that is not shut down, or
+  // without one when the block is not shut down and enables eAPI in no other
+  // instance, plus one entry per other nested `vrf` sub-block that is not
+  // shut down. The transport fields above report which
   // listeners are running but not where they can be reached from, and eAPI
   // answering in the instance that carries production traffic is reachable
   // from the data plane.

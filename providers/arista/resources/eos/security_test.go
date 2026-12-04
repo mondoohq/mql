@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestParseAaaConfig_TacacsThenLocal(t *testing.T) {
@@ -191,6 +192,11 @@ HostKey /persist/secure/ssh_host_rsa_key
 	assert.True(t, intervalOk)
 	assert.Equal(t, 30, interval)
 	assert.False(t, countMaxOk)
+
+	// Synthetic: the `=` separator; no target showed this.
+	interval, intervalOk, _, _ = ParseSshdClientAlive("ClientAliveInterval = 45\n")
+	assert.True(t, intervalOk)
+	assert.Equal(t, 45, interval)
 
 	_, intervalOk, _, countMaxOk = ParseSshdClientAlive("# ClientAliveInterval 0\n")
 	assert.False(t, intervalOk)
@@ -636,6 +642,20 @@ Match Address 10.0.0.0/8
 	assert.Nil(t, a.KexAlgorithms)
 	assert.Nil(t, a.Ciphers)
 	assert.Nil(t, a.Macs)
+
+	// Measured: CloudEOS 4.34.2F, 2026-12-04. `HostKeyAlgorithms = +ssh-rsa,...`
+	// modifies the built-in default, so it reads as unset rather than as a
+	// list holding "=".
+	a = ParseSshdAlgorithms(sshdCloudEosNonFips)
+	assert.Nil(t, a.HostKeyAlgorithms)
+	assert.Len(t, a.HostKeys, 3)
+	assert.Equal(t, []string{"aes256-gcm@openssh.com", "aes128-gcm@openssh.com", "aes256-ctr", "aes192-ctr", "aes128-ctr"}, a.Ciphers)
+
+	// Synthetic: the `=` separator with and without spaces around it, on a
+	// list that replaces the default; no target showed this.
+	a = ParseSshdAlgorithms("Ciphers=aes256-ctr,aes128-ctr\nMACs = hmac-sha2-512\n")
+	assert.Equal(t, []string{"aes256-ctr", "aes128-ctr"}, a.Ciphers)
+	assert.Equal(t, []string{"hmac-sha2-512"}, a.Macs)
 }
 
 func TestEffectiveSshAlgorithms_Fips(t *testing.T) {
@@ -650,28 +670,81 @@ func TestEffectiveSshAlgorithms_Fips(t *testing.T) {
 	assert.Empty(t, macs)
 }
 
-func TestEffectiveSshAlgorithms_NonFips(t *testing.T) {
-	// Synthetic: a non-FIPS block whose sshd_config offers everything
-	// configured, ed25519 host key included; no target showed this.
-	s := ParseSshSettings(`management ssh
-   cipher aes256-gcm@openssh.com aes256-ctr
-   key-exchange curve25519-sha256 ecdh-sha2-nistp521
-   mac hmac-sha2-512-etm@openssh.com
+// Measured: CloudEOS 4.34.2F, 2026-12-04. The algorithm lines of
+// `show running-config all section management ssh` at defaults.
+const sshCloudEosBlock = `management ssh
+   cipher aes256-gcm@openssh.com aes128-gcm@openssh.com aes256-ctr aes192-ctr aes128-ctr
+   key-exchange curve25519-sha256@libssh.org ecdh-sha2-nistp521 ecdh-sha2-nistp256 ecdh-sha2-nistp384 diffie-hellman-group14-sha1
+   mac hmac-sha2-512-etm@openssh.com hmac-sha2-256-etm@openssh.com hmac-sha1-etm@openssh.com hmac-sha2-512 hmac-sha2-256 hmac-sha1
    hostkey server ecdsa-nistp521 ed25519 rsa
+   no fips restrictions
+   no shutdown
 !
-`)
-	sshd := ParseSshdAlgorithms(`Ciphers aes256-gcm@openssh.com,aes256-ctr
-KexAlgorithms curve25519-sha256,ecdh-sha2-nistp521
-MACs hmac-sha2-512-etm@openssh.com
+`
+
+// Measured: CloudEOS 4.34.2F, 2026-12-04. /etc/ssh/sshd_config (comments
+// dropped) for sshCloudEosBlock. EOS writes `HostKeyAlgorithms` and
+// `CASignatureAlgorithms` with an `=` between keyword and value.
+const sshdCloudEosNonFips = `Protocol 2
+Port 22
+SyslogFacility AUTHPRIV
+UsePAM yes
+CASignatureAlgorithms = +ssh-rsa
+PasswordAuthentication no
+ClientAliveInterval 200
+ClientAliveCountMax 3
+HostKeyAlgorithms = +ssh-rsa,ssh-rsa-cert-v01@openssh.com
+PubkeyAcceptedKeyTypes = +ssh-rsa,ssh-rsa-cert-v01@openssh.com
+Ciphers aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr
+KexAlgorithms curve25519-sha256@libssh.org,ecdh-sha2-nistp521,ecdh-sha2-nistp256,ecdh-sha2-nistp384,diffie-hellman-group14-sha1
+MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha1-etm@openssh.com,hmac-sha2-512,hmac-sha2-256,hmac-sha1
 HostKey /persist/secure/ssh_host_rsa_key
 HostKey /persist/secure/ssh_host_ecdsa_key
 HostKey /persist/secure/ssh_host_ed25519_key
-`)
+`
+
+// Measured: CloudEOS 4.34.2F, 2026-12-04. /etc/ssh/sshd_config (comments
+// dropped) after adding `fips restrictions` to sshCloudEosBlock: the
+// HostKeyAlgorithms line and the ed25519 key are gone, and the key exchange
+// and MAC lists lose curve25519 and hmac-sha1-etm.
+const sshdCloudEosFips = `Protocol 2
+Port 22
+CASignatureAlgorithms = +ssh-rsa
+ClientAliveInterval 200
+ClientAliveCountMax 3
+UseFipsAlgorithms yes
+Ciphers aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes192-ctr,aes128-ctr
+KexAlgorithms ecdh-sha2-nistp521,ecdh-sha2-nistp256,ecdh-sha2-nistp384,diffie-hellman-group14-sha1
+MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com,hmac-sha2-512,hmac-sha2-256,hmac-sha1
+HostKey /persist/secure/ssh_host_rsa_key
+HostKey /persist/secure/ssh_host_ecdsa_key
+`
+
+func TestEffectiveSshAlgorithms_NonFips(t *testing.T) {
+	// Measured: CloudEOS 4.34.2F, 2026-12-04. The server's KEXINIT offered
+	// host keys rsa-sha2-512, rsa-sha2-256, ssh-rsa, ecdsa-sha2-nistp521 and
+	// ssh-ed25519, and the configured cipher, key exchange and MAC lists.
+	s := ParseSshSettings(sshCloudEosBlock)
+	sshd := ParseSshdAlgorithms(sshdCloudEosNonFips)
 	ciphers, kex, macs, hostkeys := EffectiveSshAlgorithms(s, &sshd)
-	assert.Equal(t, []string{"aes256-gcm@openssh.com", "aes256-ctr"}, ciphers)
-	assert.Equal(t, []string{"curve25519-sha256", "ecdh-sha2-nistp521"}, kex)
-	assert.Equal(t, []string{"hmac-sha2-512-etm@openssh.com"}, macs)
+	assert.Equal(t, s.Ciphers, ciphers)
+	assert.Equal(t, s.KeyExchange, kex)
+	assert.Equal(t, s.Macs, macs)
 	assert.Equal(t, []string{"ecdsa-nistp521", "ed25519", "rsa"}, hostkeys)
+}
+
+func TestEffectiveSshAlgorithms_FipsCloudEos(t *testing.T) {
+	// Measured: CloudEOS 4.34.2F, 2026-12-04. With `fips restrictions` the
+	// server's KEXINIT offered host keys rsa-sha2-512, rsa-sha2-256 and
+	// ecdsa-sha2-nistp521, and the KexAlgorithms and MACs lines of the file.
+	s := ParseSshSettings(strings.Replace(sshCloudEosBlock, "no fips restrictions", "fips restrictions", 1))
+	require.True(t, s.FipsRestrictions)
+	sshd := ParseSshdAlgorithms(sshdCloudEosFips)
+	ciphers, kex, macs, hostkeys := EffectiveSshAlgorithms(s, &sshd)
+	assert.Equal(t, []string{"aes256-gcm@openssh.com", "aes128-gcm@openssh.com", "aes256-ctr", "aes192-ctr", "aes128-ctr"}, ciphers)
+	assert.Equal(t, []string{"ecdh-sha2-nistp521", "ecdh-sha2-nistp256", "ecdh-sha2-nistp384", "diffie-hellman-group14-sha1"}, kex)
+	assert.Equal(t, []string{"hmac-sha2-512-etm@openssh.com", "hmac-sha2-256-etm@openssh.com", "hmac-sha2-512", "hmac-sha2-256", "hmac-sha1"}, macs)
+	assert.Equal(t, []string{"ecdsa-nistp521", "rsa"}, hostkeys)
 }
 
 func TestEffectiveSshAlgorithms_HostKeyAlgorithms(t *testing.T) {

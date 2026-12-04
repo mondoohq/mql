@@ -250,16 +250,16 @@ const SshdConfigPath = "/etc/ssh/sshd_config"
 // an sshd_config. ok is false for a value the file does not set.
 func ParseSshdClientAlive(sshdConfig string) (interval int, intervalOk bool, countMax int, countMaxOk bool) {
 	for line := range strings.SplitSeq(sshdConfig, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) != 2 {
+		key, args := sshdDirective(line)
+		if len(args) != 1 {
 			continue
 		}
-		n, err := strconv.Atoi(fields[1])
+		n, err := strconv.Atoi(args[0])
 		if err != nil {
 			continue
 		}
 		// sshd keywords are case-insensitive, and the first occurrence wins.
-		switch strings.ToLower(fields[0]) {
+		switch key {
 		case "clientaliveinterval":
 			if !intervalOk {
 				interval, intervalOk = n, true
@@ -271,6 +271,25 @@ func ParseSshdClientAlive(sshdConfig string) (interval int, intervalOk bool, cou
 		}
 	}
 	return interval, intervalOk, countMax, countMaxOk
+}
+
+// sshdDirective splits an sshd_config line into its lower-cased keyword and
+// arguments. As in sshd, the keyword is separated from its arguments by
+// whitespace or by one `=` with optional whitespace around it, so
+// `HostKeyAlgorithms = +ssh-rsa` and `HostKeyAlgorithms +ssh-rsa` read the
+// same. Comments and blank lines return an empty keyword.
+func sshdDirective(line string) (key string, args []string) {
+	line = strings.TrimSpace(line)
+	if line == "" || line[0] == '#' {
+		return "", nil
+	}
+	i := strings.IndexAny(line, " \t=")
+	if i < 0 {
+		return strings.ToLower(line), nil
+	}
+	rest := strings.TrimLeft(line[i:], " \t")
+	rest = strings.TrimPrefix(rest, "=")
+	return strings.ToLower(line[:i]), strings.Fields(rest)
 }
 
 // SshdAlgorithms are the algorithm settings of an sshd_config. A list is nil
@@ -294,19 +313,15 @@ func ParseSshdAlgorithms(sshdConfig string) SshdAlgorithms {
 	var res SshdAlgorithms
 	seen := map[string]bool{}
 	for line := range strings.SplitSeq(sshdConfig, "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
-			continue
-		}
-		key := strings.ToLower(fields[0])
+		key, args := sshdDirective(line)
 		if key == "match" {
 			break
 		}
-		if len(fields) < 2 {
+		if len(args) == 0 {
 			continue
 		}
 		if key == "hostkey" {
-			res.HostKeys = append(res.HostKeys, fields[1])
+			res.HostKeys = append(res.HostKeys, args[0])
 			continue
 		}
 		var dst *[]string
@@ -326,11 +341,11 @@ func ParseSshdAlgorithms(sshdConfig string) SshdAlgorithms {
 			continue
 		}
 		seen[key] = true
-		if strings.ContainsAny(fields[1][:1], "+-^") {
+		if strings.ContainsAny(args[0][:1], "+-^") {
 			continue
 		}
 		list := []string{}
-		for alg := range strings.SplitSeq(fields[1], ",") {
+		for alg := range strings.SplitSeq(args[0], ",") {
 			if alg != "" {
 				list = append(list, alg)
 			}
@@ -497,7 +512,15 @@ func ParseSshSettings(runningConfig string) *SshSettings {
 	// SSH runs in the default instance while the service is not shut down,
 	// unless a `vrf default` sub-block states its own shutdown state.
 	defaultOverride, defaultOverridden := false, false
-	others := []string{}
+	// Other instances follow the service-level state unless their sub-block
+	// states its own: EOS renders a sub-block left at its default as
+	// `default shutdown`, and SSH then answers there exactly when the
+	// service itself is not shut down.
+	type sshVrf struct {
+		name          string
+		shutdown, set bool
+	}
+	others := []sshVrf{}
 
 	eachSubBlock(body, func(line, block string) {
 		if name, ok := strings.CutPrefix(line, "vrf "); ok {
@@ -511,9 +534,8 @@ func ParseSshSettings(runningConfig string) *SshSettings {
 				}
 				return
 			}
-			if vrfSubBlockEnabled(block) {
-				others = append(others, name)
-			}
+			shutdown, set := subBlockShutdown(block)
+			others = append(others, sshVrf{name: name, shutdown: shutdown, set: set})
 			return
 		}
 
@@ -584,7 +606,13 @@ func ParseSshSettings(runningConfig string) *SshSettings {
 	if defaultOverridden {
 		defaultEnabled = defaultOverride
 	}
-	s.Vrfs = serviceVrfs(defaultEnabled, others)
+	names := []string{}
+	for _, v := range others {
+		if (v.set && !v.shutdown) || (!v.set && s.Enabled) {
+			names = append(names, v.name)
+		}
+	}
+	s.Vrfs = serviceVrfs(defaultEnabled, names)
 	return s
 }
 
