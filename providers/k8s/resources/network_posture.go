@@ -543,14 +543,26 @@ func serviceNetworkExposureArgs(svc *corev1.Service, publicNodeAddresses []strin
 
 	switch svc.Spec.Type {
 	case corev1.ServiceTypeLoadBalancer:
+		// The load balancer and spec.externalIPs are separate paths. kube-proxy
+		// serves an externalIP on every node whatever the load balancer's scheme
+		// and loadBalancerSourceRanges are, so the externalIPs are classified
+		// after those checks instead of being merged into the load balancer's
+		// addresses.
+		lbAddresses := serviceLoadBalancerAddresses(svc)
+		lbClassifications := classifyAddresses(lbAddresses)
+		internetExposed = contains(lbClassifications, "internet") || contains(lbClassifications, "hostname")
 		sourceRangeClassifications := classifyCIDRs(svc.Spec.LoadBalancerSourceRanges)
-		if len(addresses) == 0 {
+		if len(lbAddresses) == 0 {
+			internetExposed = false
 			exposureReason = "loadBalancerPending"
 			confidence = "low"
-		} else if internetExposed && hasInternalLoadBalancerAnnotation(svc.Annotations) {
-			// The declared scheme wins over the published address. An internal AWS
-			// NLB's DNS name looks exactly like an internet-facing one, so without
-			// this the address classification reports it as internet-reachable.
+		} else if internetExposed && hasInternalLoadBalancerAnnotation(svc.Annotations) && !serviceStatusHasUnambiguousPublicAddress(svc) {
+			// The annotation is a request and the published address is the result.
+			// It settles reachability only while the address cannot tell for
+			// itself: an internal AWS NLB's DNS name looks exactly like an
+			// internet-facing one. A public IP or an AWS Classic or Application
+			// Load Balancer name without the internal- prefix shows the
+			// controller ignored the annotation, so those fall through.
 			internetExposed = false
 			exposureReason = "internalLoadBalancerScheme"
 		} else if internetExposed && len(svc.Spec.LoadBalancerSourceRanges) > 0 && !contains(sourceRangeClassifications, "publicSourceRange") {
@@ -560,6 +572,11 @@ func serviceNetworkExposureArgs(svc *corev1.Service, publicNodeAddresses []strin
 			exposureReason = "publicLoadBalancerAddress"
 		} else {
 			exposureReason = "privateLoadBalancerAddress"
+		}
+		if !internetExposed && contains(classifyAddresses(svc.Spec.ExternalIPs), "internet") {
+			internetExposed = true
+			exposureReason = "externalIP"
+			confidence = "medium"
 		}
 		classifications = append(classifications, sourceRangeClassifications...)
 		// A LoadBalancer Service also opens its NodePorts on every node, and
@@ -660,10 +677,12 @@ func ingressNetworkExposureArgs(ing *networkingv1.Ingress) []map[string]*llx.Raw
 
 	exposureReason := "ingressNoPublishedAddress"
 	confidence := "low"
-	if hasInternalLoadBalancerAnnotation(ing.Annotations) {
-		// A declared scheme is authoritative and is reported as the reason in its own
-		// right: the controller provisions the load balancer from it, so it settles
-		// reachability whatever the published address or rule hostnames suggest.
+	if hasInternalLoadBalancerAnnotation(ing.Annotations) && !ingressStatusHasUnambiguousPublicAddress(ing) {
+		// A declared scheme settles reachability while the published address
+		// cannot tell for itself. A public IP or an AWS Application Load Balancer
+		// name without the internal- prefix shows the annotation was not honored
+		// (a stale scheme on an Ingress another controller serves), so those fall
+		// through to the address classification.
 		internetExposed = false
 		exposureReason = "internalLoadBalancerScheme"
 		confidence = "high"
@@ -3240,15 +3259,43 @@ func createNetworkExposures(runtime *plugin.Runtime, args []map[string]*llx.RawD
 }
 
 func serviceExposureAddresses(svc *corev1.Service) []string {
+	return sortedUniqueStrings(append(serviceLoadBalancerAddresses(svc), svc.Spec.ExternalIPs...))
+}
+
+// serviceLoadBalancerAddresses is the load balancer's published status
+// addresses plus the requested spec.loadBalancerIP, without spec.externalIPs.
+func serviceLoadBalancerAddresses(svc *corev1.Service) []string {
 	addresses := []string{}
 	for _, ingress := range svc.Status.LoadBalancer.Ingress {
 		addresses = append(addresses, ingress.IP, ingress.Hostname)
 	}
-	addresses = append(addresses, svc.Spec.ExternalIPs...)
 	if svc.Spec.LoadBalancerIP != "" {
 		addresses = append(addresses, svc.Spec.LoadBalancerIP)
 	}
 	return sortedUniqueStrings(addresses)
+}
+
+// serviceStatusHasUnambiguousPublicAddress reports whether the load balancer
+// published an address that is internet-facing on its own evidence, whatever
+// the annotations requested.
+func serviceStatusHasUnambiguousPublicAddress(svc *corev1.Service) bool {
+	for _, ingress := range svc.Status.LoadBalancer.Ingress {
+		if addressIsUnambiguouslyPublic(ingress.IP) || addressIsUnambiguouslyPublic(ingress.Hostname) {
+			return true
+		}
+	}
+	return false
+}
+
+// ingressStatusHasUnambiguousPublicAddress is serviceStatusHasUnambiguousPublicAddress
+// for an Ingress's published status addresses.
+func ingressStatusHasUnambiguousPublicAddress(ing *networkingv1.Ingress) bool {
+	for _, ingress := range ing.Status.LoadBalancer.Ingress {
+		if addressIsUnambiguouslyPublic(ingress.IP) || addressIsUnambiguouslyPublic(ingress.Hostname) {
+			return true
+		}
+	}
+	return false
 }
 
 func ingressExposureAddresses(ing *networkingv1.Ingress) []string {
@@ -3835,6 +3882,32 @@ func isInternalCloudLoadBalancerHostname(hostname string) bool {
 		strings.Contains(hostname, ".elb.")
 }
 
+// addressIsUnambiguouslyPublic reports whether a published load balancer
+// address is internet-facing on its own evidence, so that no internal-scheme
+// annotation can outweigh it: a public IP literal, or an AWS Classic or
+// Application Load Balancer DNS name without the internal- prefix.
+//
+// AWS names Classic and Application Load Balancers
+// <name>-<id>.<region>.elb.amazonaws.com (.com.cn in the China regions) and
+// prefixes every internal one with internal-. Network Load Balancers are named
+// <name>-<id>.elb.<region>.amazonaws.com with no marker for an internal one,
+// so an NLB name, like any non-AWS hostname, is ambiguous and returns false.
+func addressIsUnambiguouslyPublic(address string) bool {
+	address = strings.TrimSpace(address)
+	if address == "" {
+		return false
+	}
+	if addr, err := netip.ParseAddr(address); err == nil {
+		return isPublicAddr(addr)
+	}
+	hostname := strings.TrimSuffix(strings.ToLower(address), ".")
+	hostname = strings.TrimPrefix(hostname, "dualstack.")
+	if !strings.HasSuffix(hostname, ".elb.amazonaws.com") && !strings.HasSuffix(hostname, ".elb.amazonaws.com.cn") {
+		return false
+	}
+	return !strings.HasPrefix(hostname, "internal-")
+}
+
 // internalLoadBalancerAnnotations maps the cloud controller annotations that
 // explicitly request an internal load balancer to the value that means internal.
 // The AWS NLB case is the reason this exists: unlike an ALB, an internal NLB's DNS
@@ -3853,9 +3926,11 @@ var internalLoadBalancerAnnotations = map[string]string{
 }
 
 // hasInternalLoadBalancerAnnotation reports whether the object explicitly requests
-// an internal load balancer through a cloud controller annotation. A declared
-// scheme is authoritative: the controller provisions the load balancer from it, so
-// it outranks any inference drawn from the published address.
+// an internal load balancer through a cloud controller annotation. It is a
+// request that a controller may ignore (the in-tree AWS controller ignores
+// aws-load-balancer-scheme, EKS and GKE ignore the Azure annotation), so callers
+// let it override only a published address that is ambiguous on its own (see
+// addressIsUnambiguouslyPublic).
 func hasInternalLoadBalancerAnnotation(annotations map[string]string) bool {
 	for key, internalValue := range internalLoadBalancerAnnotations {
 		if value, ok := annotations[key]; ok {
