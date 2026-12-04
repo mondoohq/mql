@@ -324,3 +324,28 @@ func TestT3CodeSettingsErrorIsNotADefault(t *testing.T) {
 	require.Error(t, err)
 	assert.False(t, tunnel)
 }
+
+// The stored CREATE text is the scanned file's to write, so a virtual table
+// whose sql no longer reads "CREATE VIRTUAL TABLE" (here a newline in place of
+// the first space, which SQLite still loads) must still be rejected.
+func TestReadT3CodeStateSkipsDisguisedVirtualTables(t *testing.T) {
+	dbPath := t3CodeDBWith(t,
+		`CREATE VIRTUAL TABLE projection_projects USING fts5(project_id, title, workspace_root,
+			created_at, updated_at, archived_at, deleted_at)`,
+		t3CodeProjectsInsert,
+		`PRAGMA writable_schema = ON`,
+		`UPDATE sqlite_master SET sql = 'CREATE' || char(10) || substr(sql, 8) WHERE name = 'projection_projects'`,
+		`PRAGMA writable_schema = OFF`)
+
+	db, err := sql.Open("sqlite", dbPath)
+	require.NoError(t, err)
+	var textMatch int
+	require.NoError(t, db.QueryRow(`SELECT count(*) FROM sqlite_master
+		WHERE name = 'projection_projects' AND upper(sql) LIKE 'CREATE VIRTUAL TABLE%'`).Scan(&textMatch))
+	require.NoError(t, db.Close())
+	require.Zero(t, textMatch, "the disguise must defeat a text match")
+
+	state, err := readT3CodeState(testAfero(), dbPath)
+	require.NoError(t, err)
+	assert.Empty(t, state.projects)
+}

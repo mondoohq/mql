@@ -485,15 +485,20 @@ func readT3CodeState(afs *afero.Afero, dbPath string) (t3CodeState, error) {
 }
 
 // t3CodeIsTable reports whether name is a plain table the reader may query:
-// sqlite_master lists it as a table, it is not a virtual table, and none of
-// its columns is generated or hidden (table_xinfo hidden != 0). A view,
+// sqlite_master lists it as a table with a root page, pragma_table_list types
+// it "table" (not "view" or "virtual"), and none of its columns is generated
+// or hidden (table_xinfo hidden != 0). A view,
 // virtual table or generated column could run code the scanned machine
 // planted, so any of them makes the table unreadable.
 func t3CodeIsTable(ctx context.Context, db *sql.DB, name string) (bool, error) {
 	var n int
-	err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master
-		WHERE type = 'table' AND name = ?
-		AND upper(ltrim(coalesce(sql, ''))) NOT LIKE 'CREATE VIRTUAL TABLE%'`, name).Scan(&n)
+	// Decided by structure, never by the stored CREATE text, which the
+	// scanned file controls: a virtual table has rootpage 0, and
+	// pragma_table_list types it "virtual".
+	err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master m
+		WHERE m.type = 'table' AND m.name = ?1 AND m.rootpage != 0
+		AND EXISTS (SELECT 1 FROM pragma_table_list WHERE schema = 'main' AND name = ?1 AND type = 'table')`,
+		name).Scan(&n)
 	if err != nil || n != 1 {
 		return false, err
 	}
