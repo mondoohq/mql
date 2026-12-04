@@ -95,6 +95,7 @@ const (
 	ResourceSnmpd                                          string = "snmpd"
 	ResourceSnmpdConfig                                    string = "snmpd.config"
 	ResourceSnmpdConfigUser                                string = "snmpd.config.user"
+	ResourceAuditd                                         string = "auditd"
 	ResourceAuditdConfig                                   string = "auditd.config"
 	ResourceAuditdRules                                    string = "auditd.rules"
 	ResourceAuditdLoadedRules                              string = "auditd.loadedRules"
@@ -210,6 +211,7 @@ const (
 	ResourceHaproxyConfigResolversSection                  string = "haproxy.config.resolversSection"
 	ResourceHaproxyConfigUserlist                          string = "haproxy.config.userlist"
 	ResourceHaproxyConfigPeersSection                      string = "haproxy.config.peersSection"
+	ResourcePostgresql                                     string = "postgresql"
 	ResourcePostgresqlConf                                 string = "postgresql.conf"
 	ResourcePostgresqlHba                                  string = "postgresql.hba"
 	ResourcePostgresqlHbaRule                              string = "postgresql.hba.rule"
@@ -1179,6 +1181,10 @@ func init() {
 			// to override args, implement: initSnmpdConfigUser(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createSnmpdConfigUser,
 		},
+		"auditd": {
+			// to override args, implement: initAuditd(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAuditd,
+		},
 		"auditd.config": {
 			Init:   initAuditdConfig,
 			Create: createAuditdConfig,
@@ -1638,6 +1644,10 @@ func init() {
 		"haproxy.config.peersSection": {
 			// to override args, implement: initHaproxyConfigPeersSection(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createHaproxyConfigPeersSection,
+		},
+		"postgresql": {
+			// to override args, implement: initPostgresql(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createPostgresql,
 		},
 		"postgresql.conf": {
 			Init:   initPostgresqlConf,
@@ -26977,6 +26987,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlSnmpdConfigUser).Context, ok = plugin.RawToTValue[*mqlFileContext](v.Value, v.Error)
 		return
 	},
+	"auditd.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuditd).__id, ok = v.Value.(string)
+		return
+	},
 	"auditd.config.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAuditdConfig).__id, ok = v.Value.(string)
 		return
@@ -31935,6 +31949,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"haproxy.config.peersSection.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHaproxyConfigPeersSection).File, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"postgresql.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPostgresql).__id, ok = v.Value.(string)
 		return
 	},
 	"postgresql.conf.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -63021,6 +63039,45 @@ func (c *mqlSnmpdConfigUser) GetContext() *plugin.TValue[*mqlFileContext] {
 	})
 }
 
+// mqlAuditd for the auditd resource
+type mqlAuditd struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAuditdInternal it will be used here
+}
+
+// createAuditd creates a new instance of this resource
+func createAuditd(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAuditd{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("auditd", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAuditd) MqlName() string {
+	return "auditd"
+}
+
+func (c *mqlAuditd) MqlID() string {
+	return c.__id
+}
+
 // mqlAuditdConfig for the auditd.config resource
 type mqlAuditdConfig struct {
 	MqlRuntime *plugin.Runtime
@@ -75023,6 +75080,45 @@ func (c *mqlHaproxyConfigPeersSection) GetParams() *plugin.TValue[map[string]any
 
 func (c *mqlHaproxyConfigPeersSection) GetFile() *plugin.TValue[string] {
 	return &c.File
+}
+
+// mqlPostgresql for the postgresql resource
+type mqlPostgresql struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlPostgresqlInternal it will be used here
+}
+
+// createPostgresql creates a new instance of this resource
+func createPostgresql(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlPostgresql{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("postgresql", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlPostgresql) MqlName() string {
+	return "postgresql"
+}
+
+func (c *mqlPostgresql) MqlID() string {
+	return c.__id
 }
 
 // mqlPostgresqlConf for the postgresql.conf resource
