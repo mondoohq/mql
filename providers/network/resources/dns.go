@@ -230,13 +230,14 @@ func (d *mqlDns) recordsFromParams(params any, idPrefix string) ([]any, error) {
 			return nil, errors.New("incorrect structure of params entries received")
 		}
 
-		// A type whose lookup failed is missing from the list, not absent from
-		// the name: the list is partial, with that type as its gap (ADR 046 §8).
-		// Without the gap, a name whose TXT answer could not be fetched read as
-		// a name without TXT records.
-		if msg, _ := r["errorMessage"].(string); msg != "" {
+		// A type whose lookup failed, or that the resolver answered with
+		// SERVFAIL, is missing from the list, not absent from the name: the
+		// list is partial, with that type as its gap (ADR 046 §8). Without the
+		// gap, a name whose TXT answer could not be fetched read as a name
+		// without TXT records.
+		if reason := lookupFailure(r, k); reason != "" {
 			gaps = append(gaps, llx.Unavailable(
-				errors.New("cannot read the "+k+" records of "+d.Fqdn.Data+": "+msg),
+				errors.New("cannot read the "+k+" records of "+d.Fqdn.Data+": "+reason),
 				llx.WithScope(llx.ErrorScope_ERROR_SCOPE_PARTITION, k)))
 			continue
 		}
@@ -471,8 +472,8 @@ func parseSPF(txt string) (version string, mechanisms []string, allQualifier str
 	return version, mechanisms, allQualifier
 }
 
-// lookupFailed returns the failure of one record type's lookup, from its record
-// in the params, as an Unavailable error when structured errors are on (ADR 046
+// lookupFailed returns the failure of one record type's lookup (see
+// lookupFailure), from its record in the params, as an Unavailable error when structured errors are on (ADR 046
 // §9). A lookup that failed is not a name without that record type, but in v13
 // it read as an empty list: a resolver that could not deliver a large TXT set
 // failed every "SPF is set" check, and a lost MX reply passed every check over
@@ -482,11 +483,43 @@ func (d *mqlDns) lookupFailed(record map[string]any, recordType string) error {
 	if record == nil || !plugin.StructuredErrors() {
 		return nil
 	}
-	msg, _ := record["errorMessage"].(string)
-	if msg == "" {
+	reason := lookupFailure(record, recordType)
+	if reason == "" {
 		return nil
 	}
-	return llx.Unavailable(errors.New("cannot read the " + recordType + " records of " + d.Fqdn.Data + ": " + msg))
+	return llx.Unavailable(errors.New("cannot read the " + recordType + " records of " + d.Fqdn.Data + ": " + reason))
+}
+
+// typesRefusedByPolicy are the types a resolver or nameserver may decline to
+// answer whatever the name holds: query-only meta-types (ANY, AXFR, IXFR,
+// MAILA, MAILB), pseudo-records that never sit in a zone (OPT, TKEY, TSIG),
+// and DNSSEC records that are not looked up by type at the zone's name (RRSIG,
+// and NSEC3, which lives at hashed owner names). Public resolvers answer some
+// of them with SERVFAIL for every name, so a SERVFAIL for one of them says
+// nothing about the name.
+var typesRefusedByPolicy = map[string]struct{}{
+	"ANY": {}, "AXFR": {}, "IXFR": {}, "MAILA": {}, "MAILB": {},
+	"OPT": {}, "TKEY": {}, "TSIG": {},
+	"RRSIG": {}, "NSEC3": {},
+}
+
+// lookupFailure says why the lookup of one record type, as its record in the
+// params holds it, went unanswered, or returns "" when it was answered. A
+// transport failure is one reason. A SERVFAIL is the other: the resolver could
+// not answer, unlike NXDOMAIN or an empty NOERROR, where the name has no
+// records of the type. REFUSED, NOTIMP and FORMERR only come back for the
+// types in typesRefusedByPolicy, and stay filtered out.
+func lookupFailure(record map[string]any, recordType string) string {
+	if msg, _ := record["errorMessage"].(string); msg != "" {
+		return msg
+	}
+	if record["rCode"] != dns.RcodeToString[dns.RcodeServerFailure] {
+		return ""
+	}
+	if _, ok := typesRefusedByPolicy[recordType]; ok {
+		return ""
+	}
+	return "the resolver answered SERVFAIL"
 }
 
 func (d *mqlDns) spf(params any) ([]any, error) {

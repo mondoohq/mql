@@ -124,27 +124,34 @@ func TestDictTTL(t *testing.T) {
 
 func TestSpfAndDkimReportAFailedTXTLookup(t *testing.T) {
 	d := &mqlDns{Fqdn: plugin.TValue[string]{Data: "example.com", State: plugin.StateIsSet}}
-	params := map[string]any{"TXT": map[string]any{
-		"type":         "TXT",
-		"rCode":        "",
-		"errorMessage": "the TXT answer for example.com did not fit in a datagram, and the TCP retry failed",
-	}}
+	failures := map[string]map[string]any{
+		"transport": {"TXT": map[string]any{
+			"type":         "TXT",
+			"rCode":        "",
+			"errorMessage": "the TXT answer for example.com did not fit in a datagram, and the TCP retry failed",
+		}},
+		// Measured: 8.8.8.8 answered the TXT lookup of dnssec-failed.org
+		// with SERVFAIL, 2026-12-04.
+		"servfail": {"TXT": map[string]any{"type": "TXT", "rCode": "SERVFAIL"}},
+	}
 
-	for name, read := range map[string]func(any) ([]any, error){"spf": d.spf, "dkim": d.dkim} {
-		t.Run(name+" structured errors", func(t *testing.T) {
-			withStructuredErrors(t, true)
-			_, err := read(params)
-			require.Error(t, err)
-			assert.ErrorIs(t, err, llx.ErrTargetUnavailable)
-			assert.Contains(t, err.Error(), "example.com")
-		})
+	for failure, params := range failures {
+		for name, read := range map[string]func(any) ([]any, error){"spf": d.spf, "dkim": d.dkim} {
+			t.Run(name+" "+failure+" structured errors", func(t *testing.T) {
+				withStructuredErrors(t, true)
+				_, err := read(params)
+				require.Error(t, err)
+				assert.ErrorIs(t, err, llx.ErrTargetUnavailable)
+				assert.Contains(t, err.Error(), "the TXT records of example.com")
+			})
 
-		t.Run(name+" v13", func(t *testing.T) {
-			withStructuredErrors(t, false)
-			entries, err := read(params)
-			require.NoError(t, err)
-			assert.Empty(t, entries)
-		})
+			t.Run(name+" "+failure+" v13", func(t *testing.T) {
+				withStructuredErrors(t, false)
+				entries, err := read(params)
+				require.NoError(t, err)
+				assert.Empty(t, entries)
+			})
+		}
 	}
 }
 
@@ -154,6 +161,11 @@ func TestRecordsArePartialWhenATypeLookupFailed(t *testing.T) {
 		"TXT":  map[string]any{"type": "TXT", "rCode": "", "errorMessage": "the TXT answer for example.com did not fit in a datagram, and the TCP retry failed"},
 		"CAA":  map[string]any{"type": "CAA", "rCode": "", "errorMessage": "read udp: i/o timeout"},
 		"AAAA": map[string]any{"type": "AAAA", "rCode": "NXDOMAIN"},
+		// Measured: 8.8.8.8 answered SERVFAIL for the A, TXT, MX and CNAME
+		// lookups of dnssec-failed.org (broken DNSSEC), 2026-12-04. A
+		// SERVFAIL is a resolver that could not answer, not a name without
+		// CNAME records.
+		"CNAME": map[string]any{"type": "CNAME", "rCode": "SERVFAIL"},
 	}
 
 	// Not behind the structured-errors flag: the gaps ride beside the value,
@@ -165,8 +177,8 @@ func TestRecordsArePartialWhenATypeLookupFailed(t *testing.T) {
 
 		gaps, partial := llx.CoverageGapsOf(err)
 		require.True(t, partial, "a failed type lookup makes the list partial, not failed")
-		require.Len(t, gaps, 2)
-		for i, typ := range []string{"CAA", "TXT"} {
+		require.Len(t, gaps, 3)
+		for i, typ := range []string{"CAA", "CNAME", "TXT"} {
 			assert.ErrorIs(t, gaps[i], llx.ErrTargetUnavailable)
 			assert.Equal(t, llx.ErrorScope_ERROR_SCOPE_PARTITION, gaps[i].Scope)
 			assert.Equal(t, typ, gaps[i].ScopeID)
@@ -176,6 +188,26 @@ func TestRecordsArePartialWhenATypeLookupFailed(t *testing.T) {
 
 	// A name that answered every type, with records or without, is complete.
 	res, err := d.records(map[string]any{"AAAA": map[string]any{"type": "AAAA", "rCode": "NXDOMAIN"}})
+	assert.NoError(t, err)
+	assert.Empty(t, res)
+
+	// Measured, 2026-12-04, for mondoo.com, github.com and wikipedia.org:
+	// Quad9 (9.9.9.9) answered SERVFAIL for MAILA, MAILB, NSEC3, OPT, RRSIG,
+	// TKEY and TSIG, and 1.1.1.1 and 8.8.8.8 for MAILA, MAILB, RRSIG, TKEY
+	// and TSIG; 1.1.1.1 answered ANY with NOTIMP; Cloudflare's and AWS's
+	// nameservers answered RRSIG with REFUSED, and FORMERR for OPT, TKEY,
+	// TSIG, MAILA and MAILB. Those answers come back for every name, so they
+	// are no gap, or every list on these resolvers would be partial.
+	policy := map[string]any{
+		"A":     map[string]any{"type": "A", "rCode": "NXDOMAIN"},
+		"ANY":   map[string]any{"type": "ANY", "rCode": "NOTIMP"},
+		"OPT":   map[string]any{"type": "OPT", "rCode": "FORMERR"},
+		"RRSIG": map[string]any{"type": "RRSIG", "rCode": "REFUSED"},
+	}
+	for _, typ := range []string{"MAILA", "MAILB", "NSEC3", "RRSIG", "TKEY", "TSIG"} {
+		policy[typ] = map[string]any{"type": typ, "rCode": "SERVFAIL"}
+	}
+	res, err = d.records(policy)
 	assert.NoError(t, err)
 	assert.Empty(t, res)
 }
@@ -230,26 +262,39 @@ func TestAuthoritativeRecordsKeepTheirOwnTTL(t *testing.T) {
 // passed every check over the domain's mail exchangers without one being read.
 func TestMxReportsAFailedLookup(t *testing.T) {
 	d := &mqlDns{Fqdn: plugin.TValue[string]{Data: "example.com", State: plugin.StateIsSet}}
-	params := map[string]any{"MX": map[string]any{
-		"type":         "MX",
-		"rCode":        "",
-		"errorMessage": "read udp: i/o timeout",
-	}}
+	failures := map[string]map[string]any{
+		"transport": {"MX": map[string]any{
+			"type":         "MX",
+			"rCode":        "",
+			"errorMessage": "read udp: i/o timeout",
+		}},
+		// Measured: 8.8.8.8 answered the MX lookup of dnssec-failed.org with
+		// SERVFAIL, 2026-12-04.
+		"servfail": {"MX": map[string]any{"type": "MX", "rCode": "SERVFAIL"}},
+	}
 
-	t.Run("structured errors", func(t *testing.T) {
-		withStructuredErrors(t, true)
-		_, err := d.mx(params)
-		require.Error(t, err)
-		assert.ErrorIs(t, err, llx.ErrTargetUnavailable)
-		assert.Contains(t, err.Error(), "the MX records of example.com")
-	})
+	for failure, params := range failures {
+		t.Run(failure+" structured errors", func(t *testing.T) {
+			withStructuredErrors(t, true)
+			_, err := d.mx(params)
+			require.Error(t, err)
+			assert.ErrorIs(t, err, llx.ErrTargetUnavailable)
+			assert.Contains(t, err.Error(), "the MX records of example.com")
+		})
 
-	t.Run("v13", func(t *testing.T) {
-		withStructuredErrors(t, false)
-		entries, err := d.mx(params)
-		require.NoError(t, err)
-		assert.Empty(t, entries)
-	})
+		t.Run(failure+" v13", func(t *testing.T) {
+			withStructuredErrors(t, false)
+			entries, err := d.mx(params)
+			require.NoError(t, err)
+			assert.Empty(t, entries)
+		})
+	}
+
+	// A name that answered MX with NXDOMAIN has no mail exchangers.
+	withStructuredErrors(t, true)
+	entries, err := d.mx(map[string]any{"MX": map[string]any{"type": "MX", "rCode": "NXDOMAIN"}})
+	require.NoError(t, err)
+	assert.Empty(t, entries)
 }
 
 func withStructuredErrors(t *testing.T, on bool) {
