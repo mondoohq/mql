@@ -7,6 +7,11 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/k8s/connection/manifest"
+	"go.mondoo.com/mql/utils/syncx"
 	corev1 "k8s.io/api/core/v1"
 )
 
@@ -62,6 +67,52 @@ func TestPodServiceAccountName(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			assert.Equal(t, tt.want, podServiceAccountName(tt.spec))
+		})
+	}
+}
+
+// serviceAccountResolutionRuntime loads testdata/serviceaccount_resolution.yaml,
+// shared by the serviceAccount accessor tests of pods and workload kinds.
+func serviceAccountResolutionRuntime(t *testing.T) *plugin.Runtime {
+	t.Helper()
+	conn, err := manifest.NewConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{Options: map[string]string{}}},
+	}, manifest.WithManifestFile("./testdata/serviceaccount_resolution.yaml"))
+	require.NoError(t, err)
+	rt := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	rt.Connection = conn
+	return rt
+}
+
+// Synthetic: name and namespace resolution against the fixture's accounts; no
+// cluster was scanned for this.
+func TestSpecServiceAccount(t *testing.T) {
+	rt := serviceAccountResolutionRuntime(t)
+
+	tests := []struct {
+		name      string
+		namespace string
+		spec      *corev1.PodSpec
+		want      string // namespace/name, empty for no account
+	}{
+		{name: "empty name resolves to default", namespace: "team", spec: &corev1.PodSpec{}, want: "team/default"},
+		{name: "named account", namespace: "team", spec: &corev1.PodSpec{ServiceAccountName: "app"}, want: "team/app"},
+		{name: "deprecated field", namespace: "team", spec: &corev1.PodSpec{DeprecatedServiceAccount: "legacy"}, want: "team/legacy"},
+		{name: "account of the same name in another namespace", namespace: "other", spec: &corev1.PodSpec{ServiceAccountName: "app"}, want: "other/app"},
+		{name: "missing account", namespace: "team", spec: &corev1.PodSpec{ServiceAccountName: "ghost"}},
+		{name: "namespace without a default account", namespace: "other", spec: &corev1.PodSpec{}},
+		{name: "no pod spec", namespace: "team", spec: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sa, err := specServiceAccount(rt, tt.namespace, tt.spec)
+			require.NoError(t, err)
+			if tt.want == "" {
+				assert.Nil(t, sa)
+				return
+			}
+			require.NotNil(t, sa)
+			assert.Equal(t, tt.want, sa.GetNamespace().Data+"/"+sa.GetName().Data)
 		})
 	}
 }

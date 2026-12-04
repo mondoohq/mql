@@ -1502,6 +1502,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.deployment.serviceAccountName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDeployment).GetServiceAccountName()).ToDataRes(types.String)
 	},
+	"k8s.deployment.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDeployment).GetServiceAccount()).ToDataRes(types.Resource("k8s.serviceaccount"))
+	},
 	"k8s.deployment.automountServiceAccountToken": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDeployment).GetAutomountServiceAccountToken()).ToDataRes(types.Bool)
 	},
@@ -1736,6 +1739,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.daemonset.serviceAccountName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDaemonset).GetServiceAccountName()).ToDataRes(types.String)
 	},
+	"k8s.daemonset.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDaemonset).GetServiceAccount()).ToDataRes(types.Resource("k8s.serviceaccount"))
+	},
 	"k8s.daemonset.automountServiceAccountToken": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDaemonset).GetAutomountServiceAccountToken()).ToDataRes(types.Bool)
 	},
@@ -1957,6 +1963,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.statefulset.serviceAccountName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetServiceAccountName()).ToDataRes(types.String)
+	},
+	"k8s.statefulset.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sStatefulset).GetServiceAccount()).ToDataRes(types.Resource("k8s.serviceaccount"))
 	},
 	"k8s.statefulset.automountServiceAccountToken": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetAutomountServiceAccountToken()).ToDataRes(types.Bool)
@@ -2207,6 +2216,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.replicaset.serviceAccountName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetServiceAccountName()).ToDataRes(types.String)
 	},
+	"k8s.replicaset.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicaset).GetServiceAccount()).ToDataRes(types.Resource("k8s.serviceaccount"))
+	},
 	"k8s.replicaset.automountServiceAccountToken": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetAutomountServiceAccountToken()).ToDataRes(types.Bool)
 	},
@@ -2423,6 +2435,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.replicationcontroller.serviceAccountName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicationcontroller).GetServiceAccountName()).ToDataRes(types.String)
 	},
+	"k8s.replicationcontroller.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetServiceAccount()).ToDataRes(types.Resource("k8s.serviceaccount"))
+	},
 	"k8s.replicationcontroller.automountServiceAccountToken": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicationcontroller).GetAutomountServiceAccountToken()).ToDataRes(types.Bool)
 	},
@@ -2620,6 +2635,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.job.serviceAccountName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetServiceAccountName()).ToDataRes(types.String)
+	},
+	"k8s.job.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sJob).GetServiceAccount()).ToDataRes(types.Resource("k8s.serviceaccount"))
 	},
 	"k8s.job.automountServiceAccountToken": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetAutomountServiceAccountToken()).ToDataRes(types.Bool)
@@ -2863,6 +2881,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.cronjob.serviceAccountName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCronjob).GetServiceAccountName()).ToDataRes(types.String)
+	},
+	"k8s.cronjob.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCronjob).GetServiceAccount()).ToDataRes(types.Resource("k8s.serviceaccount"))
 	},
 	"k8s.cronjob.automountServiceAccountToken": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCronjob).GetAutomountServiceAccountToken()).ToDataRes(types.Bool)
@@ -8970,6 +8991,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sDeployment).ServiceAccountName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"k8s.deployment.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDeployment).ServiceAccount, ok = plugin.RawToTValue[*mqlK8sServiceaccount](v.Value, v.Error)
+		return
+	},
 	"k8s.deployment.automountServiceAccountToken": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sDeployment).AutomountServiceAccountToken, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -9286,6 +9311,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sDaemonset).ServiceAccountName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"k8s.daemonset.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDaemonset).ServiceAccount, ok = plugin.RawToTValue[*mqlK8sServiceaccount](v.Value, v.Error)
+		return
+	},
 	"k8s.daemonset.automountServiceAccountToken": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sDaemonset).AutomountServiceAccountToken, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -9584,6 +9613,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.statefulset.serviceAccountName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sStatefulset).ServiceAccountName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.statefulset.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sStatefulset).ServiceAccount, ok = plugin.RawToTValue[*mqlK8sServiceaccount](v.Value, v.Error)
 		return
 	},
 	"k8s.statefulset.automountServiceAccountToken": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9922,6 +9955,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sReplicaset).ServiceAccountName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"k8s.replicaset.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicaset).ServiceAccount, ok = plugin.RawToTValue[*mqlK8sServiceaccount](v.Value, v.Error)
+		return
+	},
 	"k8s.replicaset.automountServiceAccountToken": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sReplicaset).AutomountServiceAccountToken, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -10214,6 +10251,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sReplicationcontroller).ServiceAccountName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"k8s.replicationcontroller.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).ServiceAccount, ok = plugin.RawToTValue[*mqlK8sServiceaccount](v.Value, v.Error)
+		return
+	},
 	"k8s.replicationcontroller.automountServiceAccountToken": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sReplicationcontroller).AutomountServiceAccountToken, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -10480,6 +10521,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.job.serviceAccountName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sJob).ServiceAccountName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.job.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sJob).ServiceAccount, ok = plugin.RawToTValue[*mqlK8sServiceaccount](v.Value, v.Error)
 		return
 	},
 	"k8s.job.automountServiceAccountToken": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10808,6 +10853,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.cronjob.serviceAccountName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sCronjob).ServiceAccountName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"k8s.cronjob.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCronjob).ServiceAccount, ok = plugin.RawToTValue[*mqlK8sServiceaccount](v.Value, v.Error)
 		return
 	},
 	"k8s.cronjob.automountServiceAccountToken": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -21322,6 +21371,7 @@ type mqlK8sDeployment struct {
 	__id       string
 	mqlK8sDeploymentInternal
 	ServiceAccountName           plugin.TValue[string]
+	ServiceAccount               plugin.TValue[*mqlK8sServiceaccount]
 	AutomountServiceAccountToken plugin.TValue[bool]
 	HostNetwork                  plugin.TValue[bool]
 	HostPID                      plugin.TValue[bool]
@@ -21441,6 +21491,22 @@ func (c *mqlK8sDeployment) MqlID() string {
 func (c *mqlK8sDeployment) GetServiceAccountName() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ServiceAccountName, func() (string, error) {
 		return c.serviceAccountName()
+	})
+}
+
+func (c *mqlK8sDeployment) GetServiceAccount() *plugin.TValue[*mqlK8sServiceaccount] {
+	return plugin.GetOrCompute[*mqlK8sServiceaccount](&c.ServiceAccount, func() (*mqlK8sServiceaccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.deployment", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sServiceaccount), nil
+			}
+		}
+
+		return c.serviceAccount()
 	})
 }
 
@@ -22018,6 +22084,7 @@ type mqlK8sDaemonset struct {
 	__id       string
 	mqlK8sDaemonsetInternal
 	ServiceAccountName           plugin.TValue[string]
+	ServiceAccount               plugin.TValue[*mqlK8sServiceaccount]
 	AutomountServiceAccountToken plugin.TValue[bool]
 	HostNetwork                  plugin.TValue[bool]
 	HostPID                      plugin.TValue[bool]
@@ -22133,6 +22200,22 @@ func (c *mqlK8sDaemonset) MqlID() string {
 func (c *mqlK8sDaemonset) GetServiceAccountName() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ServiceAccountName, func() (string, error) {
 		return c.serviceAccountName()
+	})
+}
+
+func (c *mqlK8sDaemonset) GetServiceAccount() *plugin.TValue[*mqlK8sServiceaccount] {
+	return plugin.GetOrCompute[*mqlK8sServiceaccount](&c.ServiceAccount, func() (*mqlK8sServiceaccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.daemonset", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sServiceaccount), nil
+			}
+		}
+
+		return c.serviceAccount()
 	})
 }
 
@@ -22656,6 +22739,7 @@ type mqlK8sStatefulset struct {
 	__id       string
 	mqlK8sStatefulsetInternal
 	ServiceAccountName                   plugin.TValue[string]
+	ServiceAccount                       plugin.TValue[*mqlK8sServiceaccount]
 	AutomountServiceAccountToken         plugin.TValue[bool]
 	HostNetwork                          plugin.TValue[bool]
 	HostPID                              plugin.TValue[bool]
@@ -22780,6 +22864,22 @@ func (c *mqlK8sStatefulset) MqlID() string {
 func (c *mqlK8sStatefulset) GetServiceAccountName() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ServiceAccountName, func() (string, error) {
 		return c.serviceAccountName()
+	})
+}
+
+func (c *mqlK8sStatefulset) GetServiceAccount() *plugin.TValue[*mqlK8sServiceaccount] {
+	return plugin.GetOrCompute[*mqlK8sServiceaccount](&c.ServiceAccount, func() (*mqlK8sServiceaccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.statefulset", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sServiceaccount), nil
+			}
+		}
+
+		return c.serviceAccount()
 	})
 }
 
@@ -23397,6 +23497,7 @@ type mqlK8sReplicaset struct {
 	__id       string
 	mqlK8sReplicasetInternal
 	ServiceAccountName           plugin.TValue[string]
+	ServiceAccount               plugin.TValue[*mqlK8sServiceaccount]
 	AutomountServiceAccountToken plugin.TValue[bool]
 	HostNetwork                  plugin.TValue[bool]
 	HostPID                      plugin.TValue[bool]
@@ -23510,6 +23611,22 @@ func (c *mqlK8sReplicaset) MqlID() string {
 func (c *mqlK8sReplicaset) GetServiceAccountName() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ServiceAccountName, func() (string, error) {
 		return c.serviceAccountName()
+	})
+}
+
+func (c *mqlK8sReplicaset) GetServiceAccount() *plugin.TValue[*mqlK8sServiceaccount] {
+	return plugin.GetOrCompute[*mqlK8sServiceaccount](&c.ServiceAccount, func() (*mqlK8sServiceaccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicaset", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sServiceaccount), nil
+			}
+		}
+
+		return c.serviceAccount()
 	})
 }
 
@@ -24051,6 +24168,7 @@ type mqlK8sReplicationcontroller struct {
 	__id       string
 	mqlK8sReplicationcontrollerInternal
 	ServiceAccountName           plugin.TValue[string]
+	ServiceAccount               plugin.TValue[*mqlK8sServiceaccount]
 	AutomountServiceAccountToken plugin.TValue[bool]
 	HostNetwork                  plugin.TValue[bool]
 	HostPID                      plugin.TValue[bool]
@@ -24158,6 +24276,22 @@ func (c *mqlK8sReplicationcontroller) MqlID() string {
 func (c *mqlK8sReplicationcontroller) GetServiceAccountName() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ServiceAccountName, func() (string, error) {
 		return c.serviceAccountName()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetServiceAccount() *plugin.TValue[*mqlK8sServiceaccount] {
+	return plugin.GetOrCompute[*mqlK8sServiceaccount](&c.ServiceAccount, func() (*mqlK8sServiceaccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicationcontroller", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sServiceaccount), nil
+			}
+		}
+
+		return c.serviceAccount()
 	})
 }
 
@@ -24633,6 +24767,7 @@ type mqlK8sJob struct {
 	__id       string
 	mqlK8sJobInternal
 	ServiceAccountName           plugin.TValue[string]
+	ServiceAccount               plugin.TValue[*mqlK8sServiceaccount]
 	AutomountServiceAccountToken plugin.TValue[bool]
 	HostNetwork                  plugin.TValue[bool]
 	HostPID                      plugin.TValue[bool]
@@ -24755,6 +24890,22 @@ func (c *mqlK8sJob) MqlID() string {
 func (c *mqlK8sJob) GetServiceAccountName() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ServiceAccountName, func() (string, error) {
 		return c.serviceAccountName()
+	})
+}
+
+func (c *mqlK8sJob) GetServiceAccount() *plugin.TValue[*mqlK8sServiceaccount] {
+	return plugin.GetOrCompute[*mqlK8sServiceaccount](&c.ServiceAccount, func() (*mqlK8sServiceaccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.job", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sServiceaccount), nil
+			}
+		}
+
+		return c.serviceAccount()
 	})
 }
 
@@ -25320,6 +25471,7 @@ type mqlK8sCronjob struct {
 	__id       string
 	mqlK8sCronjobInternal
 	ServiceAccountName           plugin.TValue[string]
+	ServiceAccount               plugin.TValue[*mqlK8sServiceaccount]
 	AutomountServiceAccountToken plugin.TValue[bool]
 	HostNetwork                  plugin.TValue[bool]
 	HostPID                      plugin.TValue[bool]
@@ -25431,6 +25583,22 @@ func (c *mqlK8sCronjob) MqlID() string {
 func (c *mqlK8sCronjob) GetServiceAccountName() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ServiceAccountName, func() (string, error) {
 		return c.serviceAccountName()
+	})
+}
+
+func (c *mqlK8sCronjob) GetServiceAccount() *plugin.TValue[*mqlK8sServiceaccount] {
+	return plugin.GetOrCompute[*mqlK8sServiceaccount](&c.ServiceAccount, func() (*mqlK8sServiceaccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.cronjob", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sServiceaccount), nil
+			}
+		}
+
+		return c.serviceAccount()
 	})
 }
 

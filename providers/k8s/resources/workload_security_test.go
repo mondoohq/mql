@@ -277,3 +277,56 @@ func TestWorkloadSecurityRollups_AllKinds(t *testing.T) {
 		})
 	}
 }
+
+// Synthetic: each workload kind resolves the account of its pod template,
+// including the cronjob's template nested in its jobTemplate; no cluster was
+// scanned.
+func TestWorkloadServiceAccount(t *testing.T) {
+	rt := serviceAccountResolutionRuntime(t)
+	obj, err := CreateResource(rt, "k8s", nil)
+	require.NoError(t, err)
+	k8s := obj.(*mqlK8s)
+
+	type withServiceAccount interface {
+		GetName() *plugin.TValue[string]
+		GetServiceAccount() *plugin.TValue[*mqlK8sServiceaccount]
+	}
+	find := func(t *testing.T, list *plugin.TValue[[]any], name string) withServiceAccount {
+		t.Helper()
+		require.NoError(t, list.Error)
+		for _, x := range list.Data {
+			if w := x.(withServiceAccount); w.GetName().Data == name {
+				return w
+			}
+		}
+		require.FailNowf(t, "workload not found", "%s not found", name)
+		return nil
+	}
+
+	tests := []struct {
+		workload string
+		list     *plugin.TValue[[]any]
+		want     string // empty for null
+	}{
+		{"deploy-unnamed", k8s.GetDeployments(), "default"},
+		{"deploy-missing", k8s.GetDeployments(), ""},
+		{"ds-app", k8s.GetDaemonsets(), "app"},
+		{"sts-app", k8s.GetStatefulsets(), "app"},
+		{"rs-app", k8s.GetReplicasets(), "app"},
+		{"job-app", k8s.GetJobs(), "app"},
+		{"cron-app", k8s.GetCronjobs(), "app"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.workload, func(t *testing.T) {
+			sa := find(t, tt.list, tt.workload).GetServiceAccount()
+			if tt.want == "" {
+				assertNullField(t, "serviceAccount", sa, sa.Data == nil)
+				return
+			}
+			require.NoError(t, sa.Error)
+			require.NotNil(t, sa.Data)
+			assert.Equal(t, "team", sa.Data.GetNamespace().Data)
+			assert.Equal(t, tt.want, sa.Data.GetName().Data)
+		})
+	}
+}

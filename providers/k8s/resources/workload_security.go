@@ -345,6 +345,11 @@ func (k *mqlK8sDeployment) serviceAccountName() (string, error) {
 	return spec.ServiceAccountName, nil
 }
 
+func (k *mqlK8sDeployment) serviceAccount() (*mqlK8sServiceaccount, error) {
+	spec, err := k.securitySpec()
+	return serviceAccountFromSpec(k.MqlRuntime, k.Namespace.Data, spec, err, &k.ServiceAccount)
+}
+
 func (k *mqlK8sDeployment) automountServiceAccountToken() (bool, error) {
 	spec, err := k.securitySpec()
 	if err != nil {
@@ -448,6 +453,11 @@ func (k *mqlK8sDaemonset) serviceAccountName() (string, error) {
 		return "", err
 	}
 	return spec.ServiceAccountName, nil
+}
+
+func (k *mqlK8sDaemonset) serviceAccount() (*mqlK8sServiceaccount, error) {
+	spec, err := k.securitySpec()
+	return serviceAccountFromSpec(k.MqlRuntime, k.Namespace.Data, spec, err, &k.ServiceAccount)
 }
 
 func (k *mqlK8sDaemonset) automountServiceAccountToken() (bool, error) {
@@ -555,6 +565,11 @@ func (k *mqlK8sStatefulset) serviceAccountName() (string, error) {
 	return spec.ServiceAccountName, nil
 }
 
+func (k *mqlK8sStatefulset) serviceAccount() (*mqlK8sServiceaccount, error) {
+	spec, err := k.securitySpec()
+	return serviceAccountFromSpec(k.MqlRuntime, k.Namespace.Data, spec, err, &k.ServiceAccount)
+}
+
 func (k *mqlK8sStatefulset) automountServiceAccountToken() (bool, error) {
 	spec, err := k.securitySpec()
 	if err != nil {
@@ -658,6 +673,11 @@ func (k *mqlK8sReplicaset) serviceAccountName() (string, error) {
 		return "", err
 	}
 	return spec.ServiceAccountName, nil
+}
+
+func (k *mqlK8sReplicaset) serviceAccount() (*mqlK8sServiceaccount, error) {
+	spec, err := k.securitySpec()
+	return serviceAccountFromSpec(k.MqlRuntime, k.Namespace.Data, spec, err, &k.ServiceAccount)
 }
 
 func (k *mqlK8sReplicaset) automountServiceAccountToken() (bool, error) {
@@ -765,6 +785,11 @@ func (k *mqlK8sJob) serviceAccountName() (string, error) {
 	return spec.ServiceAccountName, nil
 }
 
+func (k *mqlK8sJob) serviceAccount() (*mqlK8sServiceaccount, error) {
+	spec, err := k.securitySpec()
+	return serviceAccountFromSpec(k.MqlRuntime, k.Namespace.Data, spec, err, &k.ServiceAccount)
+}
+
 func (k *mqlK8sJob) automountServiceAccountToken() (bool, error) {
 	spec, err := k.securitySpec()
 	if err != nil {
@@ -868,6 +893,11 @@ func (k *mqlK8sCronjob) serviceAccountName() (string, error) {
 		return "", err
 	}
 	return spec.ServiceAccountName, nil
+}
+
+func (k *mqlK8sCronjob) serviceAccount() (*mqlK8sServiceaccount, error) {
+	spec, err := k.securitySpec()
+	return serviceAccountFromSpec(k.MqlRuntime, k.Namespace.Data, spec, err, &k.ServiceAccount)
 }
 
 func (k *mqlK8sCronjob) automountServiceAccountToken() (bool, error) {

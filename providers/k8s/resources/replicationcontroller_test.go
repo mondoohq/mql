@@ -225,3 +225,13 @@ func TestReplicationControllerPodSecurityReadsTemplateAnnotations(t *testing.T) 
 	_, err = empty.podSecurityStandard()
 	require.NoError(t, err)
 }
+
+// Synthetic: a controller whose template names no account runs as the
+// namespace's default one; no cluster was scanned.
+func TestReplicationControllerServiceAccount(t *testing.T) {
+	rt := serviceAccountResolutionRuntime(t)
+	sa := rcByName(t, rt, "rc-unnamed").GetServiceAccount()
+	require.NoError(t, sa.Error)
+	require.NotNil(t, sa.Data)
+	assert.Equal(t, "team/default", sa.Data.GetNamespace().Data+"/"+sa.Data.GetName().Data)
+}

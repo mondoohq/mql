@@ -202,6 +202,11 @@ func (k *mqlK8sReplicationcontroller) serviceAccountName() (string, error) {
 	return spec.ServiceAccountName, nil
 }
 
+func (k *mqlK8sReplicationcontroller) serviceAccount() (*mqlK8sServiceaccount, error) {
+	spec, err := k.securitySpec()
+	return serviceAccountFromSpec(k.MqlRuntime, k.Namespace.Data, spec, err, &k.ServiceAccount)
+}
+
 func (k *mqlK8sReplicationcontroller) automountServiceAccountToken() (bool, error) {
 	spec, err := k.securitySpec()
 	if err != nil {
