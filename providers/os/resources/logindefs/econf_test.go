@@ -78,6 +78,59 @@ func TestBinaryLinksLibeconf(t *testing.T) {
 	assert.True(t, found)
 }
 
+func TestPamUmaskLinksLibeconf(t *testing.T) {
+	// DT_NEEDED entries measured on the registry.suse.com/bci/bci-base 15.5
+	// and 16.0 images
+	pamUmask := elftest.Build(t, "libpam.so.0", "libc.so.6")
+	libpam15 := elftest.Build(t, "libaudit.so.1", "libdl.so.2", "libc.so.6")
+	libpam16 := elftest.Build(t, "libaudit.so.1", "libeconf.so.0", "libc.so.6")
+
+	probe := func(fs afero.Fs) [2]bool {
+		links, found := PamUmaskLinksLibeconf(fs)
+		return [2]bool{links, found}
+	}
+
+	t.Run("SLES 16 libpam links libeconf", func(t *testing.T) {
+		// Measured: SLES 16.0, Linux-PAM 1.7.1
+		fs := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(fs, "/usr/lib64/security/pam_umask.so", pamUmask, 0o755))
+		require.NoError(t, afero.WriteFile(fs, "/usr/lib64/libpam.so.0", libpam16, 0o755))
+		assert.Equal(t, [2]bool{true, true}, probe(fs))
+	})
+
+	t.Run("SLES 15 neither links libeconf", func(t *testing.T) {
+		// Measured: SLES 15 SP5, Linux-PAM 1.3.0
+		fs := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(fs, "/lib64/security/pam_umask.so", pamUmask, 0o755))
+		require.NoError(t, afero.WriteFile(fs, "/lib64/libpam.so.0", libpam15, 0o755))
+		assert.Equal(t, [2]bool{false, true}, probe(fs))
+	})
+
+	t.Run("pam_umask links libeconf itself", func(t *testing.T) {
+		// Synthetic: no libpam.so.0 needed to decide
+		fs := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(fs, "/lib/x86_64-linux-gnu/security/pam_umask.so", elftest.Build(t, "libpam.so.0", "libeconf.so.0"), 0o644))
+		assert.Equal(t, [2]bool{true, true}, probe(fs))
+	})
+
+	t.Run("libpam of the same directory", func(t *testing.T) {
+		// Synthetic: the libpam.so.0 next to the security/ directory decides,
+		// not one elsewhere
+		fs := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(fs, "/lib64/security/pam_umask.so", pamUmask, 0o755))
+		require.NoError(t, afero.WriteFile(fs, "/lib64/libpam.so.0", libpam15, 0o755))
+		require.NoError(t, afero.WriteFile(fs, "/usr/lib/libpam.so.0", libpam16, 0o755))
+		assert.Equal(t, [2]bool{false, true}, probe(fs))
+	})
+
+	t.Run("no pam_umask", func(t *testing.T) {
+		fs := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(fs, "/usr/lib64/libpam.so.0", libpam16, 0o755))
+		assert.Equal(t, [2]bool{false, false}, probe(fs))
+		assert.Equal(t, [2]bool{false, false}, probe(nil))
+	})
+}
+
 // streamOnlyFs serves files whose ReadAt fails, like the cat file system.
 type streamOnlyFs struct{ afero.Fs }
 

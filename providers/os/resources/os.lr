@@ -13193,7 +13193,7 @@ umask @defaults("loginDefs") {
   // UMASK that login.defs sets
   //
   // The last UMASK line of login.defs and its drop-ins, the value that the
-  // shadow tools and pam_umask read. Null when no file sets it.
+  // shadow tools read. Null when no file sets it.
   loginDefs(settings) umask.setting
   // pam_umask lines of the session stacks, with the mask each sets
   //
@@ -13266,7 +13266,9 @@ private umask.setting @defaults("source value") {
 //
 // A `session` line of a PAM service that loads pam_umask, with the mask it
 // sets: its `umask=` argument, else UMASK of login.defs, else UMASK of
-// /etc/default/login, as pam_umask looks them up.
+// /etc/default/login, as pam_umask looks them up. pam_umask reads the
+// login.defs drop-ins only when it or libpam is linked against libeconf
+// (SLES 16); otherwise, as on SLES 12 and 15, it reads /etc/login.defs alone.
 private umask.pamModule @defaults("service setting.octal") {
   // PAM service file of the line, such as /etc/pam.d/common-session
   service string
