@@ -261,9 +261,9 @@ func (k *mqlK8sServiceaccount) managedFields() ([]any, error) {
 }
 
 // secretRefs resolves the ObjectReferences in the account's secrets list to
-// the Secret objects themselves. This is the join a "no static ServiceAccount
-// tokens" audit needs: a service account that still lists a Secret here holds
-// a long-lived token that nothing rotates.
+// the Secret objects themselves. The list can name Opaque Secrets as well as
+// tokens, and since Kubernetes 1.24 token Secrets are not added to it;
+// tokenSecrets finds every token Secret that authenticates as the account.
 func (k *mqlK8sServiceaccount) secretRefs() ([]any, error) {
 	names := make([]string, 0, len(k.obj.Secrets))
 	for _, ref := range k.obj.Secrets {

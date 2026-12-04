@@ -3100,6 +3100,21 @@ private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   usedBy() []k8s.pod
   // Whether this is a service account token Secret (type kubernetes.io/service-account-token)
   isServiceAccountToken() bool
+  // Service account this token Secret authenticates as
+  //
+  // For a Secret of type kubernetes.io/service-account-token, the service
+  // account in the Secret's namespace that the
+  // kubernetes.io/service-account.name annotation names. When the
+  // kubernetes.io/service-account.uid annotation is set, it must match the
+  // account's uid. Null for other Secret types, and when no such account
+  // exists.
+  serviceAccount() k8s.serviceaccount
+  // Service accounts that list this Secret in secrets or imagePullSecrets
+  //
+  // Service accounts in the Secret's namespace. A token Secret that only
+  // carries the kubernetes.io/service-account.name annotation is not listed
+  // here; serviceAccount resolves it.
+  serviceAccounts() []k8s.serviceaccount
   // Whether this is an image-pull Secret (type kubernetes.io/dockercfg or kubernetes.io/dockerconfigjson)
   isImagePullSecret() bool
   // Whether nothing in the cluster references this Secret
@@ -3109,7 +3124,9 @@ private k8s.secret @defaults("namespace name created") @context("k8s.context") {
   // the Secret through a volume, environment variable, or image-pull
   // reference, no Ingress uses it as a TLS certificate, no PersistentVolume
   // names it as a storage driver credential, and no service account lists it
-  // among its tokens or image-pull secrets. A signal for orphaned credentials.
+  // among its tokens or image-pull secrets, and the Secret is not a token that
+  // authenticates as an existing service account (serviceAccount). A signal
+  // for orphaned credentials.
   isUnused() bool
   // Whether the secret holds a TLS certificate that has expired
   hasExpiredCertificate() bool
@@ -3818,13 +3835,23 @@ private k8s.serviceaccount @defaults("namespace name created") @context("k8s.con
   canReadSecrets() bool
   // Whether any bound role has a wildcard rule (wildcard verbs, API groups, or resources)
   hasWildcardPermissions() bool
-  // Secret objects the service account carries
+  // Secret objects the service account lists in secrets
   //
-  // Resolves each entry of secrets to the Secret in the account's namespace. A
-  // service account that still carries a Secret here holds a long-lived,
-  // non-expiring API token, unlike the projected tokens the kubelet rotates.
-  // Entries whose Secret no longer exists are omitted.
+  // Resolves each entry of secrets to the Secret in the account's namespace.
+  // Entries need not be tokens: the list can also name Opaque Secrets that
+  // pods running as the account may mount. Since Kubernetes 1.24, token
+  // Secrets created for the account are not added to this list, so tokenSecrets
+  // is the field that lists the long-lived tokens of the account. Entries whose
+  // Secret no longer exists are omitted.
   secretRefs() []k8s.secret
+  // Token Secrets that authenticate as this service account
+  //
+  // Secrets of type kubernetes.io/service-account-token in the account's
+  // namespace whose kubernetes.io/service-account.name annotation names the
+  // account and whose kubernetes.io/service-account.uid annotation, when set,
+  // matches the account's uid. Each holds a long-lived API token that is not
+  // rotated, whether or not the account lists the Secret in secrets.
+  tokenSecrets() []k8s.secret
   // Secret objects used to pull private container images
   //
   // Resolves each entry of imagePullSecrets to the Secret in the account's
