@@ -1891,6 +1891,11 @@ private pam.conf.serviceEntry @defaults("service module") {
   // PAM module used
   module string
   // Configuration options for pam service entry
+  //
+  // The arguments PAM passes to the module. A bracketed argument such as
+  // `[badwords=foo bar]` is one option, without the brackets. A line
+  // continued with a trailing backslash is one entry, numbered by the line it
+  // starts on.
   options []string
   // Options parsed into key/value pairs
   //
