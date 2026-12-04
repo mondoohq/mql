@@ -15,8 +15,21 @@ import (
 	"go.mondoo.com/mql/providers/supabase/connection"
 )
 
+// id names the root resource after the scope of its connection. A discovered
+// organization or project asset shares the resource cache of the connection
+// that discovered it, so a single id would hand every asset the discovery
+// root's resource, whose organization and project lists are unscoped: each
+// project asset would then evaluate every project of the organization.
 func (r *mqlSupabase) id() (string, error) {
-	return "supabase", nil
+	c := supabaseConn(r.MqlRuntime)
+	id := "supabase"
+	if org := c.OrganizationFilter(); org != "" {
+		id += "/organization/" + org
+	}
+	if ref := c.ProjectFilter(); ref != "" {
+		id += "/project/" + ref
+	}
+	return id, nil
 }
 
 // --- shared helpers -------------------------------------------------------
