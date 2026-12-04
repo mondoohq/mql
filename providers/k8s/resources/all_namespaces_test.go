@@ -150,10 +150,11 @@ func TestAllNamespacesResources(t *testing.T) {
 	assert.Equal(t, []string{"infra/a"}, objectKeys(t, res.Resources))
 	assert.Equal(t, 1, c.scopedCalls)
 
-	c = &allNamespacesStub{scoped: scoped, allErr: refusedPodList()}
+	c = &allNamespacesStub{scoped: scoped, all: []runtime.Object{scopePod("team", "b")}, allErr: refusedPodList()}
 	res, err = allNamespacesResources(c, c, "pods")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"infra/a"}, objectKeys(t, res.Resources))
+	assert.Equal(t, 1, c.scopedCalls)
 
 	c = &allNamespacesStub{scoped: scoped, allErr: errors.New("connection refused")}
 	_, err = allNamespacesResources(c, c, "pods")
