@@ -10476,6 +10476,9 @@ crio.container.mount @defaults("containerPath hostPath readOnly") {
 // refused from. `unqualifiedSearchRegistries` lists where a short image name
 // is looked up, `shortNameMode` how a short name found in several of them is
 // resolved, and `aliases` the short names mapped to fully qualified images.
+// A configuration the tools refuse to load, such as a registry with
+// `mirrorByDigestOnly` that also sets `pullFromMirror` on a mirror, makes
+// every field an error that names the file and the rule it breaks.
 containers.registries {
   []containers.registry
   // Configuration files, in the order they are applied
