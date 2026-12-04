@@ -5,6 +5,7 @@ package mqlc
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
@@ -155,6 +156,13 @@ func compileAssignment(c *compiler, id string, call *parser.Call) (types.Type, e
 	name := *varIdent.Value.Operand.Value.Ident
 	if name == "" {
 		return types.Nil, errors.New("cannot assign to empty variable name")
+	}
+	// `service("x").enabled = false` parses with the identifier `service` on
+	// the left and a call chain after it. Only a bare name can be assigned;
+	// anything more is almost always a comparison written with one `=`.
+	operand := varIdent.Value.Operand
+	if len(operand.Calls) > 0 || len(operand.Block) > 0 || len(varIdent.Value.Operations) > 0 {
+		return types.Nil, fmt.Errorf("cannot assign to an expression starting with '%s', only to a variable name; use == to compare", name)
 	}
 	if name[0] == '$' {
 		return types.Nil, errors.New("illegal character in variable assignment '$'")
