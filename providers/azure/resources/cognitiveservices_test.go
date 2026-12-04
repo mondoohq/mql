@@ -4,8 +4,14 @@
 package resources
 
 import (
+	"context"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/cloud"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/to"
 	"github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/cognitiveservices/armcognitiveservices/v3"
 	"github.com/stretchr/testify/assert"
@@ -134,4 +140,79 @@ func TestCognitiveAccountSubResourcesDoNotAlias(t *testing.T) {
 	assert.False(t, niA.UseMicrosoftManagedNetwork.Data)
 	assert.True(t, niB.UseMicrosoftManagedNetwork.Data)
 	assert.Equal(t, subnet, niB.Id.Data)
+}
+
+func testRaiPoliciesClient(t *testing.T, srv *httptest.Server) *armcognitiveservices.RaiPoliciesClient {
+	t.Helper()
+	client, err := armcognitiveservices.NewRaiPoliciesClient("sub-1", staticToken{}, &arm.ClientOptions{
+		ClientOptions: policy.ClientOptions{
+			Cloud: cloud.Configuration{
+				Services: map[cloud.ServiceName]cloud.ServiceConfiguration{
+					cloud.ResourceManager: {Endpoint: srv.URL, Audience: "https://management.azure.com"},
+				},
+			},
+			Transport:                       srv.Client(),
+			Retry:                           policy.RetryOptions{MaxRetries: -1},
+			InsecureAllowCredentialWithHTTP: true,
+		},
+	})
+	require.NoError(t, err)
+	return client
+}
+
+func TestGetRaiPolicy(t *testing.T) {
+	const policyPath = "/subscriptions/sub-1/resourceGroups/rg/providers/Microsoft.CognitiveServices/accounts/acct/raiPolicies/"
+
+	t.Run("a system-managed policy is read by name", func(t *testing.T) {
+		// Synthetic: shape of the documented Get response for a system-managed
+		// policy; no target showed this.
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != policyPath+"Microsoft.DefaultV2" {
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"id":"` + policyPath + `Microsoft.DefaultV2","name":"Microsoft.DefaultV2","properties":{"type":"SystemManaged","mode":"Blocking","contentFilters":[{"name":"Jailbreak","blocking":true,"enabled":true,"source":"Prompt"},{"name":"Hate","severityThreshold":"Medium","blocking":true,"enabled":true,"source":"Completion"}]}}`))
+		}))
+		defer srv.Close()
+
+		pol, err := getRaiPolicy(context.Background(), testRaiPoliciesClient(t, srv), "rg", "acct", "Microsoft.DefaultV2")
+		require.NoError(t, err)
+		require.NotNil(t, pol)
+		assert.Equal(t, "Microsoft.DefaultV2", *pol.Name)
+		assert.Equal(t, armcognitiveservices.RaiPolicyTypeSystemManaged, *pol.Properties.Type)
+		require.Len(t, pol.Properties.ContentFilters, 2)
+		assert.Equal(t, "Jailbreak", *pol.Properties.ContentFilters[0].Name)
+		assert.Equal(t, armcognitiveservices.RaiPolicyContentSourcePrompt, *pol.Properties.ContentFilters[0].Source)
+		assert.Equal(t, armcognitiveservices.ContentLevelMedium, *pol.Properties.ContentFilters[1].SeverityThreshold)
+	})
+
+	t.Run("an unknown name is null, not an error", func(t *testing.T) {
+		// Synthetic: ARM 404 for a policy the account does not have; no target showed this.
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":{"code":"NotFound","message":"not found"}}`))
+		}))
+		defer srv.Close()
+
+		pol, err := getRaiPolicy(context.Background(), testRaiPoliciesClient(t, srv), "rg", "acct", "missing")
+		require.NoError(t, err)
+		assert.Nil(t, pol)
+	})
+
+	t.Run("a refused read is an access-denied error", func(t *testing.T) {
+		// Synthetic: ARM 403 AuthorizationFailed; no target showed this.
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"error":{"code":"AuthorizationFailed","message":"denied"}}`))
+		}))
+		defer srv.Close()
+
+		pol, err := getRaiPolicy(context.Background(), testRaiPoliciesClient(t, srv), "rg", "acct", "Microsoft.DefaultV2")
+		require.Error(t, err)
+		assert.True(t, isAzureAccessDenied(err))
+		assert.Nil(t, pol)
+	})
 }
