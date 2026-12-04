@@ -58,7 +58,10 @@ func TestParseEnvironmentYml(t *testing.T) {
 }
 
 func TestParseEnvironmentYmlMatchSpecs(t *testing.T) {
-	// Measured: SLES 12 SP5 to 16.0, from the issue report
+	// The environment.yml from the issue report (seen on SLES 12 SP5 to 16.0).
+	// Measured: SUSE BCI 15.6 container, 2026-12-04: this file scanned with
+	// conda.packages(path:) returned numpy 1.26.4 and empty versions for
+	// pandas, python and pip, the values asserted below.
 	const envYml = `name: demo
 channels:
   - conda-forge
