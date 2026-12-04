@@ -100,6 +100,7 @@ alias os.unix.geli = geli
 alias os.unix.ipfw = ipfw
 alias os.unix.jails = jails
 alias os.unix.kernel = kernel
+alias os.unix.limine = limine
 alias os.unix.loginconf = loginconf
 alias os.unix.logrotate = logrotate
 alias os.unix.masterpasswd = masterpasswd
@@ -12127,6 +12128,173 @@ private grub.config.entry @defaults("title kind") {
   initrd string
   // Whether this is a submenu
   isSubmenu bool
+}
+
+// Limine bootloader configuration
+//
+// Settings and boot entries of the Limine bootloader, read from its
+// `limine.conf`. Alpine Linux cloud images boot with Limine from 3.24 on and
+// keep the file at `/boot/limine/limine.conf` on the EFI system partition.
+// `entries` lists the menu entries with their kernel command lines, and the
+// global options report the settings a boot hardening check looks at: the
+// menu `timeout`, the `defaultEntry`, whether the entry editor is enabled,
+// whether a file hash mismatch stops the boot, and whether measured boot is on.
+// Without an argument the file is looked for where Limine looks for it on the
+// FAT partitions mounted at `/boot/efi`, `/efi` and `/boot`. Read another
+// file with `limine("/path/to/limine.conf")` or
+// `limine(path: "/path/to/limine.conf")`.
+limine @defaults("path timeout") {
+  init(path? string)
+  // Path of the configuration file
+  //
+  // Null when no `limine.conf` exists, which is the case on a host that does
+  // not boot with Limine. A scan that may not look inside the partition, such
+  // as a non-root scan of the root-only `/boot` of the Alpine images, reports
+  // an access error rather than a host without Limine.
+  path string
+  // Menu timeout
+  //
+  // The `timeout` option as written: seconds before the default entry boots,
+  // such as `10` or `0.25`, `0` to boot without showing the menu, or `no` to
+  // wait for a selection. Null when the option is not set, where Limine waits
+  // 5 seconds.
+  timeout() string
+  // Entry selected at startup
+  //
+  // The `default_entry` option as written: a 1-based entry index such as `1`,
+  // or a menu path such as `OSes/Arch Linux`, which matches the `menuPath` of
+  // an entry. Null when the option is not set, where Limine selects the first
+  // entry.
+  defaultEntry() string
+  // Whether the boot entry editor is enabled
+  //
+  // The `editor_enabled` option, which lets anyone at the console change an
+  // entry's command line before it boots. Limine enables the editor unless the
+  // option is set, and turns it off for any value other than `yes`. True when
+  // the option is not set. Limine also turns the editor off when Secure Boot
+  // is active and a hash of this file is enrolled in the Limine EFI binary,
+  // which the file itself does not show.
+  editorEnabled() bool
+  // Whether a file hash mismatch stops the boot
+  //
+  // The `hash_mismatch_panic` option. False only when it is set to `no`, where
+  // Limine warns and lets the person at the console continue the boot with a
+  // file whose hash does not match the one in its path. True when the option is
+  // not set.
+  hashMismatchPanic() bool
+  // Whether measured boot is enabled
+  //
+  // The `measured_boot` option. True only when it is set to `yes`, where
+  // Limine measures the files it loads into the TPM. Limine also turns it on
+  // when Secure Boot is active and a hash of this file is enrolled, and off
+  // when the firmware exposes no TPM 2.0.
+  measuredBoot() bool
+  // Global options
+  //
+  // Every option set before the first menu entry, keyed by its name in lower
+  // case, such as `timeout`, `serial` or `quiet`. Limine reads the first
+  // occurrence of an option, so a repeated option keeps its first value.
+  // Macros are expanded in the values.
+  options() map[string]string
+  // Macros the file defines
+  //
+  // Each `${NAME}=value` line, keyed by the macro name. Limine expands the
+  // macros in every option and entry before reading them, and the other fields
+  // report the expanded values. A macro defined twice keeps its last value.
+  macros() map[string]string
+  // Menu entries
+  //
+  // Every entry of the boot menu in file order, including the directories that
+  // group sub-entries and the sub-entries themselves. Null when no
+  // configuration file exists, and an empty list for a file that declares no
+  // entry.
+  entries() []limine.entry
+}
+
+// Limine menu entry
+//
+// Single entry of the Limine boot menu. `cmdline` is the kernel command line
+// the entry passes, and `parameters` and `flags` hold it split into key-value
+// directives and bare tokens, so a check can assert on a parameter such as
+// audit without matching text. `kernel` and `modules` are the files the entry
+// loads, and `hashed` reports whether each of them carries a BLAKE2b hash.
+// `bootable` separates an entry that boots a kernel from a directory and from
+// an entry that chainloads a BIOS boot sector or reboots into a firmware boot
+// entry.
+private limine.entry @defaults("menuPath protocol") {
+  // Entry title
+  title string
+  // Path of the entry in the menu
+  //
+  // The titles of the directories above the entry and of the entry itself,
+  // separated by `/`, in the form the `default_entry` option takes, such as
+  // `OSes/Arch Linux`. A `/`, `\` or `#` inside a title is escaped with `\`,
+  // and the second entry of a directory with the same title as an earlier one
+  // ends in `#1`, the third in `#2`.
+  menuPath string
+  // Whether the entry is a directory of sub-entries
+  directory bool
+  // Whether the entry boots a kernel or an EFI application
+  //
+  // True for an entry with a protocol that takes a command line: `linux`,
+  // `limine`, `multiboot`, `multiboot1`, `multiboot2` and `efi` with its
+  // aliases. False for a directory, for an entry without a protocol, and for
+  // the `bios` and `efi_boot_entry` protocols, which pass no command line.
+  bootable bool
+  // Boot protocol
+  //
+  // The `protocol` option, such as `linux`, `limine`, `multiboot2`, `efi` or
+  // `bios`.
+  protocol string
+  // Kernel or executable the entry loads
+  //
+  // The `path` option or its `kernel_path` or `image_path` alias, as written,
+  // such as `boot():/vmlinuz-virt`, followed by `#` and its BLAKE2b hash when
+  // the path carries one.
+  kernel string
+  // Modules the entry loads
+  //
+  // Each `module_path` option in order, such as the initramfs of a Linux
+  // entry, as written.
+  modules []string
+  // Kernel command line
+  //
+  // The `cmdline` option, with macros expanded. Its `kernel_cmdline` alias
+  // takes precedence when both are set, as Limine reads it first.
+  cmdline string
+  // Kernel command line parameters
+  //
+  // Key-value tokens from the kernel command line. When a parameter appears
+  // more than once the last occurrence wins, which is how the kernel reads
+  // most of them. `parameterValues` keeps every occurrence.
+  parameters map[string]string
+  // Every value of each kernel command line parameter
+  //
+  // Values of each key-value token in command-line order, for a parameter the
+  // kernel reads once per occurrence. Alpine's x86_64 cloud images boot with
+  // `console=ttyS0,115200n8 console=ttyAMA0,115200n8`, which is
+  // `parameterValues["console"] == ["ttyS0,115200n8", "ttyAMA0,115200n8"]`.
+  parameterValues map[string][]string
+  // Bare kernel command line tokens, such as ro, quiet, or single
+  flags []string
+  // Whether every file the entry loads carries a BLAKE2b hash
+  //
+  // True when the entry names at least one file, through `path`,
+  // `module_path` or `dtb_path`, and each of them ends in `#` and a BLAKE2b
+  // hash, which Limine checks before using the file. When Secure Boot is active
+  // and a hash of the configuration file is enrolled, Limine refuses to load a
+  // file without one.
+  hashed bool
+  // Text Limine shows when the entry is selected
+  //
+  // The `comment` option.
+  comment string
+  // Options of the entry
+  //
+  // Every option of the entry, keyed by its name in lower case, with macros
+  // expanded. A repeated option keeps its first value, which is what Limine
+  // reads. `modules` lists every `module_path`.
+  options map[string]string
 }
 
 // Secure Boot image builder configuration
