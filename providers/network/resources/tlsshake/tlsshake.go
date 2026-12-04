@@ -114,7 +114,7 @@ type Revocation struct {
 //   - the proto, host, and port are used to construct the target for net.Dial
 //     example: proto="tcp", host="mondoo.io", port=443
 func New(proto string, domainName string, host string, port int) *Tester {
-	target := host + ":" + strconv.Itoa(port)
+	target := net.JoinHostPort(host, strconv.Itoa(port))
 
 	return &Tester{
 		Findings: Findings{
