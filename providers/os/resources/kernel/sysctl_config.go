@@ -8,8 +8,11 @@ import (
 	"io"
 	"path"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/spf13/afero"
 )
 
 // SysctlDirs are the sysctl.d directories, highest priority first. systemd
@@ -29,6 +32,100 @@ var SysctlDirs = []string{
 // not read it; distributions link it in as /etc/sysctl.d/99-sysctl.conf.
 // procps `sysctl --system` reads it after every sysctl.d file.
 const SysctlConf = "/etc/sysctl.conf"
+
+// SUSE applies a sysctl file shipped with each kernel package before
+// systemd-sysctl applies sysctl.d, so every sysctl.d assignment overrides
+// it. suse-module-tools ships the units that apply it:
+//
+//   - SLES 12 and SLES 15 before SP4: the drop-in
+//     systemd-sysctl.service.d/50-kernel-uname_r.conf runs
+//     `systemd-sysctl /boot/sysctl.conf-%v` as an ExecStartPre of
+//     systemd-sysctl.service.
+//   - SLES 15 SP4 and later: boot-sysctl.service applies
+//     /boot/sysctl.conf-%v, Before=systemd-sysctl.service, unless
+//     /usr/lib/modules/%v/sysctl.conf exists.
+//   - SLES 16: kernel-sysctl.service applies /usr/lib/modules/%v/sysctl.conf,
+//     Before=systemd-sysctl.service. boot-sysctl.service is still shipped
+//     and skips itself, and /boot/sysctl.conf-%v links to the same file.
+//
+// %v is the running kernel's release, as `uname -r` prints it.
+const (
+	suseSysctlUnitDir    = "/usr/lib/systemd/system"
+	suseBootSysctlUnit   = suseSysctlUnitDir + "/boot-sysctl.service"
+	suseKernelSysctlUnit = suseSysctlUnitDir + "/kernel-sysctl.service"
+	suseSysctlDropIn     = suseSysctlUnitDir + "/systemd-sysctl.service.d/50-kernel-uname_r.conf"
+	suseBootSysctlDir    = "/boot"
+	suseBootSysctlPrefix = "sysctl.conf-"
+	suseKernelModulesDir = "/usr/lib/modules"
+	suseKernelSysctlFile = "sysctl.conf"
+)
+
+// SuseKernelSysctlFile returns the per-kernel sysctl file a SUSE host
+// applies for the kernel release, or "" when it applies none. It reads what
+// the installed units read: /usr/lib/modules/<release>/sysctl.conf when
+// kernel-sysctl.service is installed, and otherwise
+// /boot/sysctl.conf-<release> when boot-sysctl.service or the older drop-in
+// is.
+func SuseKernelSysctlFile(fs afero.Fs, release string) string {
+	if release == "" || release == "." || release == ".." || strings.ContainsRune(release, '/') {
+		return ""
+	}
+	modulesFile := path.Join(suseKernelModulesDir, release, suseKernelSysctlFile)
+	bootFile := path.Join(suseBootSysctlDir, suseBootSysctlPrefix+release)
+
+	modulesFileExists := isRegularFile(fs, modulesFile)
+	if modulesFileExists && isRegularFile(fs, suseKernelSysctlUnit) {
+		return modulesFile
+	}
+	if !isRegularFile(fs, bootFile) {
+		return ""
+	}
+	if isRegularFile(fs, suseBootSysctlUnit) {
+		// boot-sysctl.service: ConditionPathExists=!/usr/lib/modules/%v/sysctl.conf
+		if modulesFileExists {
+			return ""
+		}
+		return bootFile
+	}
+	if isRegularFile(fs, suseSysctlDropIn) {
+		return bootFile
+	}
+	return ""
+}
+
+// SuseKernelSysctlReleases returns the kernel releases that have a
+// per-kernel sysctl file, sorted.
+func SuseKernelSysctlReleases(fs afero.Fs) []string {
+	seen := map[string]bool{}
+	if entries, err := afero.ReadDir(fs, suseBootSysctlDir); err == nil {
+		for _, e := range entries {
+			release, ok := strings.CutPrefix(e.Name(), suseBootSysctlPrefix)
+			if ok && release != "" && isRegularFile(fs, path.Join(suseBootSysctlDir, e.Name())) {
+				seen[release] = true
+			}
+		}
+	}
+	if entries, err := afero.ReadDir(fs, suseKernelModulesDir); err == nil {
+		for _, e := range entries {
+			if isRegularFile(fs, path.Join(suseKernelModulesDir, e.Name(), suseKernelSysctlFile)) {
+				seen[e.Name()] = true
+			}
+		}
+	}
+	res := make([]string, 0, len(seen))
+	for release := range seen {
+		res = append(res, release)
+	}
+	sort.Strings(res)
+	return res
+}
+
+// isRegularFile reports whether p exists and is not a directory, following
+// symlinks.
+func isRegularFile(fs afero.Fs, p string) bool {
+	fi, err := fs.Stat(p)
+	return err == nil && !fi.IsDir()
+}
 
 // SystemdSysctlBinaries are the locations of systemd-sysctl, the program that
 // applies sysctl.d at boot on a systemd host.

@@ -4,9 +4,11 @@
 package kernel
 
 import (
+	"path"
 	"strings"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -306,4 +308,227 @@ func TestParseSystemdSysctlFeatures(t *testing.T) {
 		_, ok := ParseSystemdSysctlFeatures(out)
 		assert.False(t, ok, out)
 	}
+}
+
+// Measured: kernel-default 6.4.0-150600.23.103.1.x86_64 (the SLE 15 SP6
+// kernel) on openSUSE Leap 15.6, /boot/sysctl.conf-6.4.0-150600.23.103-default,
+// 2026-12-04. The aarch64 build of it and kernel-default 6.12.0-160000.41.1 on
+// Leap 16.0 (aarch64) ship the same file without the vm.dirty_ratio line.
+const suseKernelSysctlConf = `# Generated file - do not edit.
+# Disable the hung task timer by default. (bnc#552820)
+kernel.hung_task_timeout_secs = 0
+
+# Increase defaults for IPC (bnc#146656)
+kernel.msgmax = 65536
+kernel.msgmnb = 65536
+# Increase defaults for IPC (bnc#146656) (64-bit, 4k pages)
+kernel.shmmax = 0xffffffffffffffff
+# SHMALL = SHMMAX/PAGE_SIZE*(SHMMNI/16)
+kernel.shmall = 0x0fffffffffffff00
+# The desktop workload is sensitive to latency, so start writeout earlier
+# (bnc#552883)
+vm.dirty_ratio=20
+`
+
+// Measured: suse-module-tools 15.6.14-150600.3.17.1 on openSUSE Leap 15.6 and
+// 16.0.65-160000.1.1 on Leap 16.0, 2026-12-04.
+const (
+	suseBootSysctlService = `[Unit]
+Description=Apply Kernel Variables for %v from /boot
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=systemd-sysctl.service
+After=systemd-modules-load.service
+ConditionPathExists=!/usr/lib/modules/%v/sysctl.conf
+ConditionPathExists=/boot/sysctl.conf-%v
+RequiresMountsFor=/boot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/systemd/systemd-sysctl /boot/sysctl.conf-%v
+RemainAfterExit=yes
+`
+	suseKernelSysctlService = `[Unit]
+Description=Apply Kernel Variables for %v
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=systemd-sysctl.service
+After=systemd-modules-load.service
+ConditionPathExists=/usr/lib/modules/%v/sysctl.conf
+RequiresMountsFor=/boot
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/systemd/systemd-sysctl /usr/lib/modules/%v/sysctl.conf
+RemainAfterExit=yes
+`
+	suse15DropIn = "[Unit]\nWants=boot-sysctl.service\n"
+	suse16DropIn = "[Unit]\nWants=kernel-sysctl.service\nWants=boot-sysctl.service\n"
+	// From the sles12-sp5 branch of github.com/openSUSE/suse-module-tools
+	// (version 12.13). No SLES 12 host was measured.
+	suse12DropIn = `[Unit]
+RequiresMountsFor=/boot
+
+[Service]
+ExecStartPre=-/usr/lib/systemd/systemd-sysctl /boot/sysctl.conf-%v
+`
+)
+
+func memFS(t *testing.T, files map[string]string) afero.Fs {
+	t.Helper()
+	fs := afero.NewMemMapFs()
+	for p, content := range files {
+		require.NoError(t, fs.MkdirAll(path.Dir(p), 0o755))
+		require.NoError(t, afero.WriteFile(fs, p, []byte(content), 0o644))
+	}
+	return fs
+}
+
+func TestSuseKernelSysctlFile(t *testing.T) {
+	const (
+		dropIn        = "/usr/lib/systemd/system/systemd-sysctl.service.d/50-kernel-uname_r.conf"
+		bootUnit      = "/usr/lib/systemd/system/boot-sysctl.service"
+		kernelUnit    = "/usr/lib/systemd/system/kernel-sysctl.service"
+		sles12Release = "4.12.14-122.37-default"
+		sles15Release = "6.4.0-150600.23.103-default"
+		sles16Release = "6.12.0-160000.41-default"
+	)
+
+	tests := []struct {
+		name    string
+		files   map[string]string
+		release string
+		want    string
+	}{
+		{
+			// Synthetic: SLES 12 layout from the suse-module-tools sources.
+			name: "SLES 12 drop-in reads /boot",
+			files: map[string]string{
+				dropIn:                               suse12DropIn,
+				"/boot/sysctl.conf-" + sles12Release: suseKernelSysctlConf,
+			},
+			release: sles12Release,
+			want:    "/boot/sysctl.conf-" + sles12Release,
+		},
+		{
+			// Measured: Leap 15.6 with kernel-default installed.
+			name: "SLES 15 boot-sysctl.service reads /boot",
+			files: map[string]string{
+				dropIn:                               suse15DropIn,
+				bootUnit:                             suseBootSysctlService,
+				"/boot/sysctl.conf-" + sles15Release: suseKernelSysctlConf,
+			},
+			release: sles15Release,
+			want:    "/boot/sysctl.conf-" + sles15Release,
+		},
+		{
+			// Measured: Leap 16.0 with kernel-default installed. /boot holds
+			// a link to the modules file there; boot-sysctl.service skips it.
+			name: "SLES 16 kernel-sysctl.service reads /usr/lib/modules",
+			files: map[string]string{
+				dropIn:                               suse16DropIn,
+				bootUnit:                             suseBootSysctlService,
+				kernelUnit:                           suseKernelSysctlService,
+				"/boot/sysctl.conf-" + sles16Release: suseKernelSysctlConf,
+				"/usr/lib/modules/" + sles16Release + "/sysctl.conf": suseKernelSysctlConf,
+			},
+			release: sles16Release,
+			want:    "/usr/lib/modules/" + sles16Release + "/sysctl.conf",
+		},
+		{
+			// Synthetic: a SLES 16 kernel on SLES 15, where no unit reads the
+			// modules file and boot-sysctl.service skips itself because it
+			// exists; no target showed this.
+			name: "SLES 15 boot-sysctl.service skips when the modules file exists",
+			files: map[string]string{
+				bootUnit:                             suseBootSysctlService,
+				"/boot/sysctl.conf-" + sles15Release: suseKernelSysctlConf,
+				"/usr/lib/modules/" + sles15Release + "/sysctl.conf": suseKernelSysctlConf,
+			},
+			release: sles15Release,
+			want:    "",
+		},
+		{
+			// Synthetic: kernel-sysctl.service installed, kernel ships only the
+			// /boot file; no target showed this.
+			name: "kernel-sysctl.service without a modules file falls back to /boot",
+			files: map[string]string{
+				bootUnit:                             suseBootSysctlService,
+				kernelUnit:                           suseKernelSysctlService,
+				"/boot/sysctl.conf-" + sles15Release: suseKernelSysctlConf,
+			},
+			release: sles15Release,
+			want:    "/boot/sysctl.conf-" + sles15Release,
+		},
+		{
+			// Synthetic: no suse-module-tools unit applies the file.
+			name: "no unit",
+			files: map[string]string{
+				"/boot/sysctl.conf-" + sles15Release: suseKernelSysctlConf,
+			},
+			release: sles15Release,
+			want:    "",
+		},
+		{
+			// Synthetic: the running kernel has no file, another kernel does.
+			name: "other kernel's file",
+			files: map[string]string{
+				bootUnit:                             suseBootSysctlService,
+				"/boot/sysctl.conf-" + sles15Release: suseKernelSysctlConf,
+			},
+			release: "6.4.0-150600.23.92-default",
+			want:    "",
+		},
+		{
+			// Synthetic: no running kernel release.
+			name: "no release",
+			files: map[string]string{
+				bootUnit:                             suseBootSysctlService,
+				"/boot/sysctl.conf-" + sles15Release: suseKernelSysctlConf,
+			},
+			release: "",
+			want:    "",
+		},
+		{
+			// Synthetic: a release that would leave /usr/lib/modules.
+			name: "release with a path separator",
+			files: map[string]string{
+				kernelUnit:                     suseKernelSysctlService,
+				"/usr/lib/sysctl.conf":         suseKernelSysctlConf,
+				"/usr/lib/modules/sysctl.conf": suseKernelSysctlConf,
+			},
+			release: "..",
+			want:    "",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, SuseKernelSysctlFile(memFS(t, tc.files), tc.release))
+		})
+	}
+}
+
+func TestSuseKernelSysctlReleases(t *testing.T) {
+	// Measured: Leap 16.0 with kernel-default installed has the file under
+	// /boot and /usr/lib/modules for one release.
+	fs := memFS(t, map[string]string{
+		"/boot/sysctl.conf-6.12.0-160000.41-default":            suseKernelSysctlConf,
+		"/usr/lib/modules/6.12.0-160000.41-default/sysctl.conf": suseKernelSysctlConf,
+		"/usr/lib/modules/6.12.0-160000.41-default/modules.dep": "",
+		"/boot/vmlinuz-6.12.0-160000.41-default":                "",
+		"/boot/System.map-6.12.0-160000.41-default":             "",
+	})
+	assert.Equal(t, []string{"6.12.0-160000.41-default"}, SuseKernelSysctlReleases(fs))
+
+	// Synthetic: two installed kernels, and a modules directory without a
+	// sysctl file.
+	fs = memFS(t, map[string]string{
+		"/boot/sysctl.conf-6.4.0-150600.23.92-default":             suseKernelSysctlConf,
+		"/boot/sysctl.conf-6.4.0-150600.23.103-default":            suseKernelSysctlConf,
+		"/usr/lib/modules/6.4.0-150600.23.103-default/modules.dep": "",
+	})
+	assert.Equal(t, []string{"6.4.0-150600.23.103-default", "6.4.0-150600.23.92-default"}, SuseKernelSysctlReleases(fs))
+
+	// Synthetic: an image without a kernel.
+	assert.Empty(t, SuseKernelSysctlReleases(memFS(t, map[string]string{"/etc/os-release": ""})))
 }
