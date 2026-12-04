@@ -501,10 +501,24 @@ func mageiaKernelMatchesRunning(pkgVersion, pkgName, runningKernelVersion string
 	return before+"-"+flavor+"-"+after == runningKernelVersion
 }
 
+// photonKernelPackages is the set of Photon packages that carry a kernel
+// image: the bare "linux" kernel and one package per flavor, taken from the
+// kernel specs in vmware/photon. Everything else named "linux-*" is a
+// subpackage or a separate package (linux-esx-devel, linux-docs,
+// linux-drivers-gpu, linux-tools, linux-api-headers, linux-firmware) and
+// its version is not a kernel release.
+var photonKernelPackages = map[string]bool{
+	"linux":        true,
+	"linux-aws":    true,
+	"linux-esx":    true,
+	"linux-rt":     true,
+	"linux-secure": true,
+}
+
 // photonKernelVersion reads a Photon kernel package, whose flavor lives in
 // the package name suffix ("linux" bare, "linux-esx" for VMware).
 func photonKernelVersion(pkg kernelPackage, runningKernelVersion string) (KernelVersion, bool) {
-	if !strings.HasPrefix(pkg.Name, "linux") {
+	if !photonKernelPackages[pkg.Name] {
 		return KernelVersion{}, false
 	}
 
