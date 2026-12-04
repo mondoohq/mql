@@ -5,10 +5,7 @@
       "flags": [
         {
           "long": "group",
-          "type": "String",
-          "options": [
-            "Required"
-          ]
+          "type": "String"
         },
         {
           "long": "project",
