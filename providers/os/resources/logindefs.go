@@ -79,7 +79,14 @@ func (s *mqlLogindefs) params(content string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(paths) > 0 {
+	// A login.defs that does not exist reads as empty content. With no
+	// drop-ins to apply there is nothing to read, which is not the same as a
+	// login.defs that sets nothing.
+	if len(paths) == 0 {
+		if err := s.mainFileMissing(); err != nil {
+			return nil, err
+		}
+	} else {
 		layers, err := s.dropInParams(paths)
 		if err != nil {
 			return nil, err
@@ -92,6 +99,32 @@ func (s *mqlLogindefs) params(content string) (map[string]any, error) {
 		res[k] = v
 	}
 	return res, nil
+}
+
+// mainFileMissing returns an error naming the login.defs file when it does not
+// exist, NotFound under structured errors, and nil when it exists.
+func (s *mqlLogindefs) mainFileMissing() error {
+	file := s.GetFile()
+	if file.Error != nil {
+		return file.Error
+	}
+	if file.Data == nil {
+		return errors.New("no file for logindefs")
+	}
+	// file.content is null, without an error, only for a file that does not
+	// exist.
+	content := file.Data.GetContent()
+	if content.Error != nil {
+		return classifyFsError(content.Error)
+	}
+	if !content.IsNull() {
+		return nil
+	}
+	err := fmt.Errorf("logindefs file %s does not exist", file.Data.Path.Data)
+	if plugin.StructuredErrors() {
+		err = llx.NotFound(err)
+	}
+	return err
 }
 
 // dropIns lists the login.defs drop-ins the shadow tools apply after the
