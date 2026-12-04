@@ -290,8 +290,7 @@ func (k *mqlK8sReplicationcontroller) hasSeccompProfile() (bool, error) {
 }
 
 func (k *mqlK8sReplicationcontroller) usesUnconfinedAppArmor() (bool, error) {
-	spec, err := k.securitySpec()
-	return boolFromSpec(spec, err, specUsesUnconfinedAppArmor)
+	return usesUnconfinedAppArmorOf(k.podSecurityTemplate())
 }
 
 func (k *mqlK8sReplicationcontroller) usesUnmaskedProcMount() (bool, error) {
