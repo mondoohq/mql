@@ -9771,13 +9771,26 @@ docker.daemon @defaults("configFile.path hosts") {
   // configured. "unconfined" turns seccomp off; any other value is the path of
   // a profile file.
   seccompProfile() string
-  // Whether dockerd applies SELinux labels to containers; dockerd's default is false
+  // Whether dockerd applies SELinux labels to containers
+  //
+  // True when the `selinux-enabled` setting is on (dockerd's default is off)
+  // and SELinux is enabled in the kernel, enforcing or permissive. dockerd
+  // ignores the setting on a host without SELinux, such as an AppArmor host.
+  // The setting as configured is in `configuration`.
   selinuxEnabled() bool
   // Default resource limits for containers
   defaultUlimits() []docker.daemon.ulimit
   // Parent cgroup of all containers; empty when dockerd uses its default for the cgroup driver
   cgroupParent() string
-  // Root directory of the daemon's persistent state; dockerd's default is "/var/lib/docker", or "C:\ProgramData\docker" on Windows
+  // Root directory of the daemon's persistent state
+  //
+  // The `data-root` setting, by default "/var/lib/docker", or
+  // "C:\ProgramData\docker" on Windows. With `usernsRemap` set, dockerd keeps
+  // its state in a subdirectory named after the host user and group IDs that
+  // container root maps to: the first subordinate IDs of the remap user in
+  // /etc/subuid and /etc/subgid, for example "/var/lib/docker/100000.100000".
+  // Null when the remap user or its subordinate IDs cannot be found. The
+  // setting as configured is in `configuration`.
   dataRoot() string
   // Storage driver for images and containers; empty when dockerd picks one itself
   storageDriver() string
