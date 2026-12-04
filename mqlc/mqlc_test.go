@@ -1893,6 +1893,36 @@ func TestCompiler_ResourceWithNamedArgs(t *testing.T) {
 	})
 }
 
+// An init parameter that is not a field can be passed by name. sudoers and
+// logindefs declare init(path) but no path field; the named call must compile
+// to the same arguments as the positional one.
+func TestCompiler_ResourceWithNamedInitArgs(t *testing.T) {
+	for _, name := range []string{"sudoers", "logindefs", "pam.conf"} {
+		t.Run(name, func(t *testing.T) {
+			compileT(t, name+"(path: \"/path\")", func(res *llx.CodeBundle) {
+				assertFunction(t, name, &llx.Function{
+					Type:    string(types.Resource(name)),
+					Binding: 0,
+					Args: []*llx.Primitive{
+						llx.StringPrimitive("path"),
+						llx.StringPrimitive("/path"),
+					},
+				}, res.CodeV2.Blocks[0].Chunks[0])
+			})
+		})
+	}
+
+	t.Run("wrong type", func(t *testing.T) {
+		compileErroneous(t, "logindefs(path: 123)",
+			errors.New("Wrong type for field path in resource logindefs: expected string, got int"), nil)
+	})
+
+	t.Run("unknown name", func(t *testing.T) {
+		compileErroneous(t, "logindefs(nope: \"/path\")",
+			errors.New("resource logindefs does not have a field named nope"), nil)
+	})
+}
+
 func TestCompiler_LongResourceWithUnnamedArgs(t *testing.T) {
 	compileT(t, "sshd.config(\"/path\")", func(res *llx.CodeBundle) {
 		assertFunction(t, "sshd.config", &llx.Function{
