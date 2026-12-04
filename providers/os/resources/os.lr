@@ -5695,7 +5695,7 @@ private frr.routingRule @defaults("priority source table") {
   action string
   // Protocol that installed the rule (e.g. kernel, static)
   protocol string
-  // Firewall mark the rule matches
+  // Firewall mark the rule matches, as mark/mask when the rule sets a mask (e.g. 0x10/0xff)
   fwmark string
   // Rule matches everything but its selectors
   invert bool

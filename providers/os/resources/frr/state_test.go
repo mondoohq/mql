@@ -5,6 +5,7 @@ package frr
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -302,6 +303,70 @@ func TestParseRtTablesAndRules(t *testing.T) {
 
 	assert.Equal(t, "unreachable", rules[5].Action)
 	assert.Equal(t, int64(-1), rules[5].SuppressPrefixLength)
+}
+
+// TestParseIPRulesFlags covers the keys iproute2 writes for `not`, `l3mdev`,
+// `suppress_prefixlength` and a masked fwmark.
+func TestParseIPRulesFlags(t *testing.T) {
+	t.Run("ipv4", func(t *testing.T) {
+		// Measured: quay.io/frrouting/frr:7.5.1 (iproute2 5.12.0), `ip -j rule
+		// show` after `ip rule add not fwmark 0x10/0xff lookup 101 pref 1001`,
+		// `... lookup main suppress_prefixlength 0 pref 1002`, `... not from
+		// 10.1.0.0/16 lookup 102 pref 1003`, `... l3mdev pref 1004`, `...
+		// fwmark 0x1/0xff lookup 103 pref 1005`, `... fwmark 0x20 lookup 104
+		// pref 1006`, 2026-12-04. iproute2 6.9.0 (frr:10.3.1) wrote the same.
+		rules, err := ParseIPRules(readFixture(t, "ip_rule_flags.json"), nil)
+		require.NoError(t, err)
+		require.Len(t, rules, 9)
+
+		byPrio := map[int64]RoutingRule{}
+		for _, r := range rules {
+			byPrio[r.Priority] = r
+		}
+
+		assert.True(t, byPrio[1001].Invert)
+		assert.Equal(t, "0x10/0xff", byPrio[1001].FwMark)
+		assert.Equal(t, int64(0), byPrio[1002].SuppressPrefixLength)
+		assert.False(t, byPrio[1002].Invert)
+		assert.True(t, byPrio[1003].Invert)
+		assert.Equal(t, "10.1.0.0/16", byPrio[1003].Source)
+		assert.True(t, byPrio[1004].L3mdev)
+		assert.False(t, byPrio[1004].Invert)
+		assert.Equal(t, "0x1/0xff", byPrio[1005].FwMark)
+		// iproute2 leaves out a mask of 0xffffffff
+		assert.Equal(t, "0x20", byPrio[1006].FwMark)
+
+		// rules without the flags
+		assert.False(t, byPrio[0].Invert)
+		assert.False(t, byPrio[0].L3mdev)
+		assert.Equal(t, int64(-1), byPrio[0].SuppressPrefixLength)
+		assert.Empty(t, byPrio[0].FwMark)
+	})
+
+	t.Run("ipv6", func(t *testing.T) {
+		// Measured: quay.io/frrouting/frr:7.5.1 (iproute2 5.12.0), `ip -j -6
+		// rule show` with the same kinds of rules, 2026-12-04.
+		rules, err := ParseIPRules(readFixture(t, "ip6_rule_flags.json"), nil)
+		require.NoError(t, err)
+		require.Len(t, rules, 6)
+		assert.True(t, rules[1].Invert)
+		assert.Equal(t, "2001:db8::/32", rules[1].Source)
+		assert.Equal(t, int64(64), rules[2].SuppressPrefixLength)
+		assert.Equal(t, "0x2/0xf", rules[3].FwMark)
+		assert.True(t, rules[4].L3mdev)
+	})
+}
+
+func TestFlagSet(t *testing.T) {
+	// Measured: iproute2 5.12 and 6.9 write a set flag as `null`.
+	assert.True(t, flagSet(json.RawMessage(`null`)))
+	// Synthetic: older iproute2 builds write `true`; no target showed this.
+	assert.True(t, flagSet(json.RawMessage(`true`)))
+	// Synthetic: explicit false values and a missing key; no target showed
+	// the false values.
+	assert.False(t, flagSet(json.RawMessage(`false`)))
+	assert.False(t, flagSet(json.RawMessage(`""`)))
+	assert.False(t, flagSet(nil))
 }
 
 func TestMergeVRFs(t *testing.T) {
