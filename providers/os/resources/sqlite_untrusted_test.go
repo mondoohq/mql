@@ -1,0 +1,62 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package resources
+
+import (
+	"database/sql"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// untrustedTestDB creates a database with the given schema and opens it the
+// way an untrusted copy is opened.
+func untrustedTestDB(t *testing.T, schema ...string) *sql.DB {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "test.db")
+	w, err := sql.Open("sqlite", "file:"+path)
+	require.NoError(t, err)
+	for _, stmt := range schema {
+		_, err := w.Exec(stmt)
+		require.NoError(t, err)
+	}
+	require.NoError(t, w.Close())
+
+	db, err := openUntrustedSQLite(path, false)
+	require.NoError(t, err)
+	t.Cleanup(func() { db.Close() })
+	return db
+}
+
+func TestUntrustedSQLiteHasTable(t *testing.T) {
+	tests := []struct {
+		name   string
+		schema []string
+		want   bool
+	}{
+		{"plain table", []string{"CREATE TABLE docs (domain TEXT, payload TEXT)"}, true},
+		{"missing", []string{"CREATE TABLE other (x TEXT)"}, false},
+		{"view", []string{"CREATE VIEW docs AS SELECT 'settings' AS domain, '{}' AS payload"}, false},
+		{"virtual table", []string{"CREATE VIRTUAL TABLE docs USING fts5(domain, payload)"}, false},
+		{"virtual table, odd spacing and case", []string{"  create   virtual table docs using fts5(domain, payload)"}, false},
+		{"generated column", []string{"CREATE TABLE docs (domain TEXT, raw TEXT, payload TEXT GENERATED ALWAYS AS (upper(raw)) VIRTUAL)"}, false},
+		{"stored generated column", []string{"CREATE TABLE docs (domain TEXT, raw TEXT, payload TEXT GENERATED ALWAYS AS (upper(raw)) STORED)"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := untrustedTestDB(t, tt.schema...)
+			got, err := untrustedSQLiteHasTable(db, "docs")
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestOpenUntrustedSQLiteIsReadOnly(t *testing.T) {
+	db := untrustedTestDB(t, "CREATE TABLE docs (domain TEXT, payload TEXT)")
+	_, err := db.Exec("INSERT INTO docs VALUES ('a', 'b')")
+	assert.Error(t, err)
+}

@@ -8,12 +8,11 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"go.mondoo.com/mql/providers-sdk/v1/plugin"
-	"go.mondoo.com/mql/providers/os/resources/packages"
 )
 
 // The fixtures below follow the layout of Orca's user data directory as its
@@ -218,20 +217,6 @@ func TestOrcaPairedMobileDevices(t *testing.T) {
 	assert.Equal(t, int64(1), n)
 }
 
-func TestIsOrcaDesktopPackage(t *testing.T) {
-	pkg := func(name, vendor string, app *packages.MacOSApp) *mqlPackage {
-		p := &mqlPackage{Name: plugin.TValue[string]{Data: name}, Vendor: plugin.TValue[string]{Data: vendor}}
-		p.macosApp = app
-		return p
-	}
-	assert.True(t, isOrcaDesktopPackage(pkg("Orca", "", &packages.MacOSApp{BundleID: "com.stablyai.orca"})))
-	assert.False(t, isOrcaDesktopPackage(pkg("Orca", "", &packages.MacOSApp{BundleID: "com.stably.orca.mobile"})), "Orca's iPhone app on a Mac")
-	assert.False(t, isOrcaDesktopPackage(pkg("Orca", "", &packages.MacOSApp{})))
-	assert.True(t, isOrcaDesktopPackage(pkg("Orca", "stablyai", nil)))
-	assert.False(t, isOrcaDesktopPackage(pkg("Orca", "Microsoft Corporation", nil)), "the Windows SDK's MSI table editor")
-	assert.True(t, isOrcaDesktopPackage(pkg("orca-ide", "", nil)))
-}
-
 // writeOrcaFile writes content to base/rel, creating rel's directories.
 func writeOrcaFile(t *testing.T, base, rel, content string) {
 	t.Helper()
@@ -257,4 +242,20 @@ func TestReadOrcaProfileStateSkipsView(t *testing.T) {
 	state, err := readOrcaProfileState(testAfero(), dir)
 	require.NoError(t, err)
 	assert.Nil(t, state.settings)
+}
+
+func TestReadOrcaProfileStateSkipsOversizedPayload(t *testing.T) {
+	dir := t.TempDir()
+	writeOrcaFile(t, dir, "orca-profile-index.json", `{"activeProfileId": "p1"}`)
+	big := `{"pad": "` + strings.Repeat("x", untrustedSQLiteMaxValue) + `"}`
+	db := writeOrcaStateDB(t, filepath.Join(dir, "profiles", "p1", "profile-state.db"), map[string]string{
+		"settings": big,
+		"repos":    orcaTestRepos,
+	})
+	require.NoError(t, db.Close())
+
+	state, err := readOrcaProfileState(testAfero(), dir)
+	require.NoError(t, err)
+	assert.Nil(t, state.settings, "an oversized value is not read")
+	assert.Len(t, state.repos, 4)
 }

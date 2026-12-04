@@ -6,6 +6,8 @@ package resources
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"strings"
 	"time"
 
 	_ "github.com/glebarez/go-sqlite" // registers the "sqlite" database/sql driver
@@ -53,12 +55,40 @@ func untrustedSQLiteContext() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), untrustedSQLiteTimeout)
 }
 
-// untrustedSQLiteHasTable reports whether name is a plain table. A view of
-// the same name, whose query could be arbitrarily expensive, does not count.
+// untrustedSQLiteMaxValue caps the size of one value read from an untrusted
+// database. Callers filter on it in SQL (`length(col) <= ?`), so an oversized
+// value is never loaded. The driver offers no way to set SQLITE_LIMIT_LENGTH
+// on a connection, so the query filter is the cap.
+const untrustedSQLiteMaxValue = 32 << 20
+
+// untrustedSQLiteHasTable reports whether name is an ordinary table whose
+// columns are all stored ones. Anything else under that name could run code or
+// an arbitrarily expensive query when read, so it does not count:
+//   - a view (sqlite_master type 'view')
+//   - a virtual table (CREATE VIRTUAL TABLE), whose module decides what a
+//     read does
+//   - a table with generated or hidden columns (table_xinfo hidden != 0),
+//     whose values are computed by expressions the database defines
 func untrustedSQLiteHasTable(db *sql.DB, name string) (bool, error) {
 	ctx, cancel := untrustedSQLiteContext()
 	defer cancel()
-	var n int
-	err := db.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", name).Scan(&n)
-	return n > 0, err
+
+	var createSQL sql.NullString
+	err := db.QueryRowContext(ctx, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", name).Scan(&createSQL)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(createSQL.String)), "CREATE VIRTUAL TABLE") {
+		return false, nil
+	}
+
+	var hidden int
+	err = db.QueryRowContext(ctx, "SELECT count(*) FROM pragma_table_xinfo(?) WHERE hidden <> 0", name).Scan(&hidden)
+	if err != nil {
+		return false, err
+	}
+	return hidden == 0, nil
 }

@@ -164,7 +164,8 @@ func readOrcaStateDB(afs *afero.Afero, dbPath string) (orcaProfileState, error) 
 	}
 	ctx, cancel := untrustedSQLiteContext()
 	defer cancel()
-	rows, err := db.QueryContext(ctx, "SELECT domain, payload FROM profile_state_documents WHERE domain IN ("+placeholders+")", args...)
+	args = append(args, untrustedSQLiteMaxValue)
+	rows, err := db.QueryContext(ctx, "SELECT domain, payload FROM profile_state_documents WHERE domain IN ("+placeholders+") AND length(payload) <= ?", args...)
 	if err != nil {
 		return orcaProfileState{}, fmt.Errorf("cannot read Orca profile database %s: %w", dbPath, err)
 	}
@@ -494,8 +495,9 @@ func (r *mqlOrca) pairedMobileDevices() (int64, error) {
 	return orcaPairedMobileDevices(connectionAfs(r.MqlRuntime), r.ConfigPath.Data)
 }
 
-// orcaAgentEnabled reports whether none of the given Orca agent ids is turned
-// off. Claude Code has two ids: "claude" and Agent Teams, "claude-agent-teams".
+// orcaAgentEnabled reports whether at least one of the given Orca agent ids
+// is enabled. Claude Code has two: "claude" and Agent Teams,
+// "claude-agent-teams".
 func (r *mqlOrca) orcaAgentEnabled(ids ...string) (bool, error) {
 	state, err := r.profileState()
 	if err != nil {
