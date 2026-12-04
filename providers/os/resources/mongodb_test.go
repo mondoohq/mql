@@ -11,6 +11,12 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 // rpmMongodUnit is the [Service] section of mongod.service from MongoDB's rpm
@@ -195,4 +201,229 @@ func TestMongodConfigPathReturnsTheCommandLine(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "/etc/mongod.conf", got)
 	assert.Equal(t, []string{"-f", "/etc/mongod.conf", "--bind_ip_all", "--port", "27018"}, argv)
+}
+
+// newMongodbConfRuntime serves data through a mock Ubuntu connection, its
+// filesystem wrapped by wrap when it is set.
+func newMongodbConfRuntime(t *testing.T, data *mock.TomlData, wrap func(afero.Fs) afero.Fs) *plugin.Runtime {
+	t.Helper()
+	mc, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "ubuntu", Family: []string{"ubuntu", "debian", "linux", "unix", "os"}},
+	}, mock.WithData(data))
+	require.NoError(t, err)
+	var conn shared.Connection = mc
+	if wrap != nil {
+		conn = &fsWrapConn{Connection: mc, fs: wrap(mc.FileSystem())}
+	}
+	return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+}
+
+// newMongodbConf creates mongodb.conf, at path when it is not empty.
+func newMongodbConf(t *testing.T, runtime *plugin.Runtime, path string) *mqlMongodbConf {
+	t.Helper()
+	args := map[string]*llx.RawData{}
+	if path != "" {
+		args["path"] = llx.StringData(path)
+	}
+	raw, err := NewResource(runtime, "mongodb.conf", args)
+	require.NoError(t, err)
+	return raw.(*mqlMongodbConf)
+}
+
+func isSetNull(state plugin.State) bool {
+	return state&plugin.StateIsSet != 0 && state&plugin.StateIsNull != 0
+}
+
+// Measured: ubuntu:24.04 (Ubuntu 24.04.5 LTS), 2026-12-04, MongoDB not
+// installed: no configuration file and no mongod process. os provider
+// 14.55.1 reported javascriptEnabled and enableLocalhostAuthBypass true.
+func TestMongodbConfNoConfiguration(t *testing.T) {
+	for _, structured := range []bool{false, true} {
+		withStructuredErrors(t, structured)
+		c := newMongodbConf(t, newMongodbConfRuntime(t, &mock.TomlData{}, nil), "")
+
+		file := c.GetFile()
+		require.NoError(t, file.Error)
+		assert.True(t, isSetNull(file.State), "file is null")
+
+		params := c.GetParams()
+		require.NoError(t, params.Error)
+		assert.True(t, isSetNull(params.State), "params is null, not {}")
+
+		for name, state := range map[string]func() plugin.State{
+			"javascriptEnabled": func() plugin.State { v := c.GetJavascriptEnabled(); require.NoError(t, v.Error); return v.State },
+			"enableLocalhostAuthBypass": func() plugin.State {
+				v := c.GetEnableLocalhostAuthBypass()
+				require.NoError(t, v.Error)
+				return v.State
+			},
+			"redactClientLogData":  func() plugin.State { v := c.GetRedactClientLogData(); require.NoError(t, v.Error); return v.State },
+			"authorization":        func() plugin.State { v := c.GetAuthorization(); require.NoError(t, v.Error); return v.State },
+			"port":                 func() plugin.State { v := c.GetPort(); require.NoError(t, v.Error); return v.State },
+			"setParameters":        func() plugin.State { v := c.GetSetParameters(); require.NoError(t, v.Error); return v.State },
+			"tlsDisabledProtocols": func() plugin.State { v := c.GetTlsDisabledProtocols(); require.NoError(t, v.Error); return v.State },
+			"certificate":          func() plugin.State { v := c.GetCertificate(); require.NoError(t, v.Error); return v.State },
+		} {
+			assert.True(t, isSetNull(state()), "%s is null (structured errors %v)", name, structured)
+		}
+	}
+}
+
+// Measured: mongo:8.0-noble (Ubuntu 24.04.5, mongod 8.0.38), 2026-12-04.
+// The image ships no mongod.conf (only /etc/mongod.conf.orig) and runs
+// `mongod --bind_ip_all` as pid 1, so the server runs on its defaults and its
+// command line.
+func TestMongodbConfRunningWithoutConfiguration(t *testing.T) {
+	c := newMongodbConf(t, newMongodbConfRuntime(t, &mock.TomlData{
+		Commands: map[string]*mock.Command{mongodPidsCmd: {Stdout: "1\n"}},
+		Files: map[string]*mock.MockFileData{
+			"/proc/1/cmdline":       fileEntry("/proc/1/cmdline", "mongod\x00--bind_ip_all\x00"),
+			"/etc/mongod.conf.orig": fileEntry("/etc/mongod.conf.orig", "net:\n  bindIp: 127.0.0.1\n"),
+		},
+	}, nil), "")
+
+	assert.True(t, isSetNull(c.GetFile().State), "no file is read")
+	params := c.GetParams()
+	require.NoError(t, params.Error)
+	assert.False(t, isSetNull(params.State))
+	assert.Equal(t, map[string]any{"net": map[string]any{"bindIpAll": true}}, params.Data)
+
+	bindIpAll := c.GetBindIpAll()
+	require.NoError(t, bindIpAll.Error)
+	assert.True(t, bindIpAll.Data, "--bind_ip_all")
+	js := c.GetJavascriptEnabled()
+	require.NoError(t, js.Error)
+	assert.True(t, js.Data, "the server default applies")
+	port := c.GetPort()
+	require.NoError(t, port.Error)
+	assert.Equal(t, int64(27017), port.Data)
+}
+
+// Synthetic: mongodWithoutConfig skips processes that are not mongod and a
+// mongod that names a file.
+func TestMongodWithoutConfig(t *testing.T) {
+	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
+	for p, content := range map[string]string{
+		"/proc/10/cmdline": "/usr/bin/python3\x00mongod\x00",
+		"/proc/11/cmdline": "/usr/bin/mongod\x00-f\x00/etc/mongod.conf\x00",
+		"/proc/12/cmdline": "/usr/bin/mongod\x00--port\x0027018\x00",
+	} {
+		require.NoError(t, afs.WriteFile(p, []byte(content), 0o644))
+	}
+
+	argv, ok := mongodWithoutConfig(afs, []string{"9", "10", "11"})
+	assert.False(t, ok)
+	assert.Nil(t, argv)
+
+	argv, ok = mongodWithoutConfig(afs, []string{"10", "11", "12"})
+	assert.True(t, ok)
+	assert.Equal(t, []string{"--port", "27018"}, argv)
+}
+
+// Synthetic: an explicit path with no file names the path, NotFound under
+// structured errors. main reported params {} and the server defaults.
+func TestMongodbConfExplicitPathMissing(t *testing.T) {
+	const path = "/etc/does-not-exist.conf"
+	for _, structured := range []bool{false, true} {
+		withStructuredErrors(t, structured)
+		c := newMongodbConf(t, newMongodbConfRuntime(t, &mock.TomlData{}, nil), path)
+
+		params := c.GetParams()
+		require.Error(t, params.Error)
+		assert.Contains(t, params.Error.Error(), "mongodb configuration file "+path+" does not exist")
+		assert.Equal(t, structured, errors.Is(params.Error, llx.ErrNotFound), "NotFound only with structured errors")
+
+		js := c.GetJavascriptEnabled()
+		assert.Equal(t, params.Error, js.Error, "settings carry the error, not a default")
+	}
+}
+
+// Synthetic: an existing empty file is a configuration that sets nothing, so
+// mongod applies its defaults.
+func TestMongodbConfEmptyFile(t *testing.T) {
+	c := newMongodbConf(t, newMongodbConfRuntime(t, &mock.TomlData{
+		Files: map[string]*mock.MockFileData{"/etc/mongod.conf": fileEntry("/etc/mongod.conf", "")},
+	}, nil), "")
+
+	assert.Equal(t, "/etc/mongod.conf", c.GetFile().Data.Path.Data)
+	params := c.GetParams()
+	require.NoError(t, params.Error)
+	assert.Equal(t, map[string]any{}, params.Data)
+	assert.False(t, isSetNull(params.State))
+
+	js := c.GetJavascriptEnabled()
+	require.NoError(t, js.Error)
+	assert.True(t, js.Data)
+	bypass := c.GetEnableLocalhostAuthBypass()
+	require.NoError(t, bypass.Error)
+	assert.True(t, bypass.Data)
+	port := c.GetPort()
+	require.NoError(t, port.Error)
+	assert.Equal(t, int64(27017), port.Data)
+}
+
+// Synthetic: settings a file sets win over the defaults, found by the default
+// search and through an explicit path.
+func TestMongodbConfFile(t *testing.T) {
+	const conf = "net:\n  port: 27018\nsecurity:\n  authorization: enabled\n  javascriptEnabled: false\n"
+	for _, path := range []string{"", "/etc/mongod.conf"} {
+		c := newMongodbConf(t, newMongodbConfRuntime(t, &mock.TomlData{
+			Files: map[string]*mock.MockFileData{"/etc/mongod.conf": fileEntry("/etc/mongod.conf", conf)},
+		}, nil), path)
+
+		js := c.GetJavascriptEnabled()
+		require.NoError(t, js.Error)
+		assert.False(t, js.Data)
+		auth := c.GetAuthorization()
+		require.NoError(t, auth.Error)
+		assert.Equal(t, "enabled", auth.Data)
+		port := c.GetPort()
+		require.NoError(t, port.Error)
+		assert.Equal(t, int64(27018), port.Data)
+		bypass := c.GetEnableLocalhostAuthBypass()
+		require.NoError(t, bypass.Error)
+		assert.True(t, bypass.Data, "left out of the file, so the default")
+	}
+}
+
+// Synthetic: a file that stats but cannot be read (0600 mongodb, scanned as
+// another user) is a refusal in both modes, Forbidden.
+func TestMongodbConfUnreadableFile(t *testing.T) {
+	deny := func(fs afero.Fs) afero.Fs {
+		return &unlistableFs{Fs: fs, denied: map[string]bool{"/etc/mongod.conf": true}}
+	}
+	for _, structured := range []bool{false, true} {
+		withStructuredErrors(t, structured)
+		c := newMongodbConf(t, newMongodbConfRuntime(t, &mock.TomlData{
+			Files: map[string]*mock.MockFileData{"/etc/mongod.conf": fileEntry("/etc/mongod.conf", "security:\n  javascriptEnabled: false\n")},
+		}, deny), "")
+
+		params := c.GetParams()
+		require.Error(t, params.Error)
+		assert.True(t, errors.Is(params.Error, llx.ErrForbidden), "%v", params.Error)
+		js := c.GetJavascriptEnabled()
+		assert.Error(t, js.Error, "no default for a file that was not read")
+	}
+}
+
+// Synthetic: a file in a directory the scan cannot search does not even
+// stat. With structured errors that is Forbidden; without them v13 read it as
+// an empty file.
+func TestMongodbConfFileThatCannotBeStatted(t *testing.T) {
+	const path = "/etc/mongo/mongod.conf"
+	data := &mock.TomlData{
+		Files: map[string]*mock.MockFileData{path: fileEntry(path, "security:\n  javascriptEnabled: false\n")},
+	}
+
+	withStructuredErrors(t, true)
+	c := newMongodbConf(t, newDeniedDirRuntime(t, data, "/etc/mongo"), path)
+	params := c.GetParams()
+	require.Error(t, params.Error)
+	assert.True(t, errors.Is(params.Error, llx.ErrForbidden), "%v", params.Error)
+
+	withStructuredErrors(t, false)
+	c = newMongodbConf(t, newDeniedDirRuntime(t, data, "/etc/mongo"), path)
+	params = c.GetParams()
+	require.NoError(t, params.Error)
+	assert.Equal(t, map[string]any{}, params.Data)
 }
