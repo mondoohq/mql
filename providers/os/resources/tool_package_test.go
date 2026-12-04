@@ -182,6 +182,9 @@ func TestToolPackageCandidates(t *testing.T) {
 		{"cursor-cli", "cursor.cli"},             // pkg:brew/homebrew/cask/cursor-cli
 		{"coderabbit", "coderabbit.cli"},         // pkg:brew/homebrew/cask/coderabbit
 		{"deepseek-harness", "deepseek.harness"}, // pkg:brew/homebrew/cask/deepseek-harness
+		{"grok-build", "grok.build"},             // pkg:brew/homebrew/cask/grok-build
+		{"xAI.GrokBuild", "grok.build"},          // WinGet id
+		{"Grok Build", "grok.build"},             // WinGet portable package name
 		{"DeepSeek Harness", "deepseek.harness"}, // bundle-id=com.deepseek.dsh
 
 		{"claude", ""},                       // Claude Code's macOS app AND Claude Desktop's cask
@@ -190,6 +193,7 @@ func TestToolPackageCandidates(t *testing.T) {
 		{"Gemini 2", ""},                     // duplicate-file finder
 		{"warp", ""},                         // GNOME Warp on Arch and Alpine; also the terminal's cask
 		{"goose", ""},                        // Homebrew formula is pressly/goose (DB migrations)
+		{"grok", ""},                         // jordansissel/grok (formula and deb), regex tool
 		{"Cloudflare WARP", ""},              // VPN client
 		{"cortex-agent", ""},                 // Palo Alto Cortex XDR agent
 		{"Cortex XDR 9.1.0.20483", ""},       // Palo Alto Cortex XDR

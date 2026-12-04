@@ -825,6 +825,9 @@ const (
 	ResourceDevinCli                                       string = "devin.cli"
 	ResourceDevinCliMcpServer                              string = "devin.cli.mcpServer"
 	ResourceDevinCliSkill                                  string = "devin.cli.skill"
+	ResourceGrokBuild                                      string = "grok.build"
+	ResourceGrokBuildMcpServer                             string = "grok.build.mcpServer"
+	ResourceGrokBuildSkill                                 string = "grok.build.skill"
 	ResourceCursorCli                                      string = "cursor.cli"
 	ResourceCoderabbitCli                                  string = "coderabbit.cli"
 	ResourceDeepseekHarness                                string = "deepseek.harness"
@@ -4102,6 +4105,18 @@ func init() {
 		"devin.cli.skill": {
 			// to override args, implement: initDevinCliSkill(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createDevinCliSkill,
+		},
+		"grok.build": {
+			Init:   initGrokBuild,
+			Create: createGrokBuild,
+		},
+		"grok.build.mcpServer": {
+			// to override args, implement: initGrokBuildMcpServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGrokBuildMcpServer,
+		},
+		"grok.build.skill": {
+			// to override args, implement: initGrokBuildSkill(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGrokBuildSkill,
 		},
 		"cursor.cli": {
 			Init:   initCursorCli,
@@ -24234,6 +24249,123 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"devin.cli.skill.purl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlDevinCliSkill).GetPurl()).ToDataRes(types.String)
+	},
+	"grok.build.configPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuild).GetConfigPath()).ToDataRes(types.String)
+	},
+	"grok.build.package": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuild).GetPackage()).ToDataRes(types.Resource("package"))
+	},
+	"grok.build.runtime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuild).GetRuntime()).ToDataRes(types.Resource("extensionRuntime"))
+	},
+	"grok.build.installer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuild).GetInstaller()).ToDataRes(types.String)
+	},
+	"grok.build.permissionMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuild).GetPermissionMode()).ToDataRes(types.String)
+	},
+	"grok.build.allowedPermissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuild).GetAllowedPermissions()).ToDataRes(types.Array(types.String))
+	},
+	"grok.build.askPermissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuild).GetAskPermissions()).ToDataRes(types.Array(types.String))
+	},
+	"grok.build.deniedPermissions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuild).GetDeniedPermissions()).ToDataRes(types.Array(types.String))
+	},
+	"grok.build.sandboxProfile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuild).GetSandboxProfile()).ToDataRes(types.String)
+	},
+	"grok.build.sandboxAutoAllowBash": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuild).GetSandboxAutoAllowBash()).ToDataRes(types.Bool)
+	},
+	"grok.build.sandboxProfiles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuild).GetSandboxProfiles()).ToDataRes(types.Array(types.Dict))
+	},
+	"grok.build.hasAuthFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuild).GetHasAuthFile()).ToDataRes(types.Bool)
+	},
+	"grok.build.hasMcpCredentialsFile": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuild).GetHasMcpCredentialsFile()).ToDataRes(types.Bool)
+	},
+	"grok.build.skills": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuild).GetSkills()).ToDataRes(types.Array(types.Resource("grok.build.skill")))
+	},
+	"grok.build.mcpServers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuild).GetMcpServers()).ToDataRes(types.Array(types.Resource("grok.build.mcpServer")))
+	},
+	"grok.build.mcpServer.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildMcpServer).GetName()).ToDataRes(types.String)
+	},
+	"grok.build.mcpServer.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildMcpServer).GetType()).ToDataRes(types.String)
+	},
+	"grok.build.mcpServer.command": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildMcpServer).GetCommand()).ToDataRes(types.String)
+	},
+	"grok.build.mcpServer.args": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildMcpServer).GetArgs()).ToDataRes(types.Array(types.String))
+	},
+	"grok.build.mcpServer.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildMcpServer).GetUrl()).ToDataRes(types.String)
+	},
+	"grok.build.mcpServer.hasEnv": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildMcpServer).GetHasEnv()).ToDataRes(types.Bool)
+	},
+	"grok.build.mcpServer.hasHeaders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildMcpServer).GetHasHeaders()).ToDataRes(types.Bool)
+	},
+	"grok.build.mcpServer.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildMcpServer).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"grok.build.mcpServer.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildMcpServer).GetSource()).ToDataRes(types.String)
+	},
+	"grok.build.mcpServer.envNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildMcpServer).GetEnvNames()).ToDataRes(types.Array(types.String))
+	},
+	"grok.build.mcpServer.headerNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildMcpServer).GetHeaderNames()).ToDataRes(types.Array(types.String))
+	},
+	"grok.build.mcpServer.launcher": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildMcpServer).GetLauncher()).ToDataRes(types.String)
+	},
+	"grok.build.mcpServer.packageName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildMcpServer).GetPackageName()).ToDataRes(types.String)
+	},
+	"grok.build.mcpServer.packagePinned": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildMcpServer).GetPackagePinned()).ToDataRes(types.Bool)
+	},
+	"grok.build.mcpServer.insecureTransport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildMcpServer).GetInsecureTransport()).ToDataRes(types.Bool)
+	},
+	"grok.build.mcpServer.running": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildMcpServer).GetRunning()).ToDataRes(types.Asset("mcp"))
+	},
+	"grok.build.skill.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildSkill).GetName()).ToDataRes(types.String)
+	},
+	"grok.build.skill.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildSkill).GetDescription()).ToDataRes(types.String)
+	},
+	"grok.build.skill.allowedTools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildSkill).GetAllowedTools()).ToDataRes(types.Array(types.String))
+	},
+	"grok.build.skill.argumentHint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildSkill).GetArgumentHint()).ToDataRes(types.String)
+	},
+	"grok.build.skill.source": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildSkill).GetSource()).ToDataRes(types.String)
+	},
+	"grok.build.skill.content": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildSkill).GetContent()).ToDataRes(types.String)
+	},
+	"grok.build.skill.sha256": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildSkill).GetSha256()).ToDataRes(types.String)
+	},
+	"grok.build.skill.purl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGrokBuildSkill).GetPurl()).ToDataRes(types.String)
 	},
 	"cursor.cli.configPath": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCursorCli).GetConfigPath()).ToDataRes(types.String)
@@ -54907,6 +55039,174 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"devin.cli.skill.purl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlDevinCliSkill).Purl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuild).__id, ok = v.Value.(string)
+		return
+	},
+	"grok.build.configPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuild).ConfigPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.package": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuild).Package, ok = plugin.RawToTValue[*mqlPackage](v.Value, v.Error)
+		return
+	},
+	"grok.build.runtime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuild).Runtime, ok = plugin.RawToTValue[*mqlExtensionRuntime](v.Value, v.Error)
+		return
+	},
+	"grok.build.installer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuild).Installer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.permissionMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuild).PermissionMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.allowedPermissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuild).AllowedPermissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"grok.build.askPermissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuild).AskPermissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"grok.build.deniedPermissions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuild).DeniedPermissions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"grok.build.sandboxProfile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuild).SandboxProfile, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.sandboxAutoAllowBash": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuild).SandboxAutoAllowBash, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"grok.build.sandboxProfiles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuild).SandboxProfiles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"grok.build.hasAuthFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuild).HasAuthFile, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"grok.build.hasMcpCredentialsFile": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuild).HasMcpCredentialsFile, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"grok.build.skills": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuild).Skills, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuild).McpServers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).__id, ok = v.Value.(string)
+		return
+	},
+	"grok.build.mcpServer.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServer.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServer.command": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).Command, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServer.args": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).Args, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServer.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServer.hasEnv": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).HasEnv, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServer.hasHeaders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).HasHeaders, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServer.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServer.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServer.envNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).EnvNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServer.headerNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).HeaderNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServer.launcher": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).Launcher, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServer.packageName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).PackageName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServer.packagePinned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).PackagePinned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServer.insecureTransport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).InsecureTransport, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"grok.build.mcpServer.running": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildMcpServer).Running, ok = plugin.RawToTValue[*llx.AssetValue](v.Value, v.Error)
+		return
+	},
+	"grok.build.skill.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildSkill).__id, ok = v.Value.(string)
+		return
+	},
+	"grok.build.skill.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildSkill).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.skill.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildSkill).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.skill.allowedTools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildSkill).AllowedTools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"grok.build.skill.argumentHint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildSkill).ArgumentHint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.skill.source": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildSkill).Source, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.skill.content": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildSkill).Content, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.skill.sha256": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildSkill).Sha256, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"grok.build.skill.purl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGrokBuildSkill).Purl, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"cursor.cli.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -140021,6 +140321,407 @@ func (c *mqlDevinCliSkill) GetSha256() *plugin.TValue[string] {
 }
 
 func (c *mqlDevinCliSkill) GetPurl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Purl, func() (string, error) {
+		return c.purl()
+	})
+}
+
+// mqlGrokBuild for the grok.build resource
+type mqlGrokBuild struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGrokBuildInternal
+	ConfigPath            plugin.TValue[string]
+	Package               plugin.TValue[*mqlPackage]
+	Runtime               plugin.TValue[*mqlExtensionRuntime]
+	Installer             plugin.TValue[string]
+	PermissionMode        plugin.TValue[string]
+	AllowedPermissions    plugin.TValue[[]any]
+	AskPermissions        plugin.TValue[[]any]
+	DeniedPermissions     plugin.TValue[[]any]
+	SandboxProfile        plugin.TValue[string]
+	SandboxAutoAllowBash  plugin.TValue[bool]
+	SandboxProfiles       plugin.TValue[[]any]
+	HasAuthFile           plugin.TValue[bool]
+	HasMcpCredentialsFile plugin.TValue[bool]
+	Skills                plugin.TValue[[]any]
+	McpServers            plugin.TValue[[]any]
+}
+
+// createGrokBuild creates a new instance of this resource
+func createGrokBuild(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGrokBuild{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("grok.build", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGrokBuild) MqlName() string {
+	return "grok.build"
+}
+
+func (c *mqlGrokBuild) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGrokBuild) GetConfigPath() *plugin.TValue[string] {
+	return &c.ConfigPath
+}
+
+func (c *mqlGrokBuild) GetPackage() *plugin.TValue[*mqlPackage] {
+	return plugin.GetOrCompute[*mqlPackage](&c.Package, func() (*mqlPackage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("grok.build", c.__id, "package")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlPackage), nil
+			}
+		}
+
+		return c.compute_package()
+	})
+}
+
+func (c *mqlGrokBuild) GetRuntime() *plugin.TValue[*mqlExtensionRuntime] {
+	return plugin.GetOrCompute[*mqlExtensionRuntime](&c.Runtime, func() (*mqlExtensionRuntime, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("grok.build", c.__id, "runtime")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlExtensionRuntime), nil
+			}
+		}
+
+		return c.runtime()
+	})
+}
+
+func (c *mqlGrokBuild) GetInstaller() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Installer, func() (string, error) {
+		return c.installer()
+	})
+}
+
+func (c *mqlGrokBuild) GetPermissionMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PermissionMode, func() (string, error) {
+		return c.permissionMode()
+	})
+}
+
+func (c *mqlGrokBuild) GetAllowedPermissions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AllowedPermissions, func() ([]any, error) {
+		return c.allowedPermissions()
+	})
+}
+
+func (c *mqlGrokBuild) GetAskPermissions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AskPermissions, func() ([]any, error) {
+		return c.askPermissions()
+	})
+}
+
+func (c *mqlGrokBuild) GetDeniedPermissions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DeniedPermissions, func() ([]any, error) {
+		return c.deniedPermissions()
+	})
+}
+
+func (c *mqlGrokBuild) GetSandboxProfile() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SandboxProfile, func() (string, error) {
+		return c.sandboxProfile()
+	})
+}
+
+func (c *mqlGrokBuild) GetSandboxAutoAllowBash() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SandboxAutoAllowBash, func() (bool, error) {
+		return c.sandboxAutoAllowBash()
+	})
+}
+
+func (c *mqlGrokBuild) GetSandboxProfiles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SandboxProfiles, func() ([]any, error) {
+		return c.sandboxProfiles()
+	})
+}
+
+func (c *mqlGrokBuild) GetHasAuthFile() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasAuthFile, func() (bool, error) {
+		return c.hasAuthFile()
+	})
+}
+
+func (c *mqlGrokBuild) GetHasMcpCredentialsFile() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasMcpCredentialsFile, func() (bool, error) {
+		return c.hasMcpCredentialsFile()
+	})
+}
+
+func (c *mqlGrokBuild) GetSkills() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Skills, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("grok.build", c.__id, "skills")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.skills()
+	})
+}
+
+func (c *mqlGrokBuild) GetMcpServers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.McpServers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("grok.build", c.__id, "mcpServers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.mcpServers()
+	})
+}
+
+// mqlGrokBuildMcpServer for the grok.build.mcpServer resource
+type mqlGrokBuildMcpServer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGrokBuildMcpServerInternal it will be used here
+	Name              plugin.TValue[string]
+	Type              plugin.TValue[string]
+	Command           plugin.TValue[string]
+	Args              plugin.TValue[[]any]
+	Url               plugin.TValue[string]
+	HasEnv            plugin.TValue[bool]
+	HasHeaders        plugin.TValue[bool]
+	Enabled           plugin.TValue[bool]
+	Source            plugin.TValue[string]
+	EnvNames          plugin.TValue[[]any]
+	HeaderNames       plugin.TValue[[]any]
+	Launcher          plugin.TValue[string]
+	PackageName       plugin.TValue[string]
+	PackagePinned     plugin.TValue[bool]
+	InsecureTransport plugin.TValue[bool]
+	Running           plugin.TValue[*llx.AssetValue]
+}
+
+// createGrokBuildMcpServer creates a new instance of this resource
+func createGrokBuildMcpServer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGrokBuildMcpServer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("grok.build.mcpServer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGrokBuildMcpServer) MqlName() string {
+	return "grok.build.mcpServer"
+}
+
+func (c *mqlGrokBuildMcpServer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGrokBuildMcpServer) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGrokBuildMcpServer) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlGrokBuildMcpServer) GetCommand() *plugin.TValue[string] {
+	return &c.Command
+}
+
+func (c *mqlGrokBuildMcpServer) GetArgs() *plugin.TValue[[]any] {
+	return &c.Args
+}
+
+func (c *mqlGrokBuildMcpServer) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlGrokBuildMcpServer) GetHasEnv() *plugin.TValue[bool] {
+	return &c.HasEnv
+}
+
+func (c *mqlGrokBuildMcpServer) GetHasHeaders() *plugin.TValue[bool] {
+	return &c.HasHeaders
+}
+
+func (c *mqlGrokBuildMcpServer) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlGrokBuildMcpServer) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlGrokBuildMcpServer) GetEnvNames() *plugin.TValue[[]any] {
+	return &c.EnvNames
+}
+
+func (c *mqlGrokBuildMcpServer) GetHeaderNames() *plugin.TValue[[]any] {
+	return &c.HeaderNames
+}
+
+func (c *mqlGrokBuildMcpServer) GetLauncher() *plugin.TValue[string] {
+	return &c.Launcher
+}
+
+func (c *mqlGrokBuildMcpServer) GetPackageName() *plugin.TValue[string] {
+	return &c.PackageName
+}
+
+func (c *mqlGrokBuildMcpServer) GetPackagePinned() *plugin.TValue[bool] {
+	return &c.PackagePinned
+}
+
+func (c *mqlGrokBuildMcpServer) GetInsecureTransport() *plugin.TValue[bool] {
+	return &c.InsecureTransport
+}
+
+func (c *mqlGrokBuildMcpServer) GetRunning() *plugin.TValue[*llx.AssetValue] {
+	return plugin.GetOrCompute[*llx.AssetValue](&c.Running, func() (*llx.AssetValue, error) {
+		return c.running()
+	})
+}
+
+// mqlGrokBuildSkill for the grok.build.skill resource
+type mqlGrokBuildSkill struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGrokBuildSkillInternal it will be used here
+	Name         plugin.TValue[string]
+	Description  plugin.TValue[string]
+	AllowedTools plugin.TValue[[]any]
+	ArgumentHint plugin.TValue[string]
+	Source       plugin.TValue[string]
+	Content      plugin.TValue[string]
+	Sha256       plugin.TValue[string]
+	Purl         plugin.TValue[string]
+}
+
+// createGrokBuildSkill creates a new instance of this resource
+func createGrokBuildSkill(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGrokBuildSkill{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("grok.build.skill", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGrokBuildSkill) MqlName() string {
+	return "grok.build.skill"
+}
+
+func (c *mqlGrokBuildSkill) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGrokBuildSkill) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGrokBuildSkill) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGrokBuildSkill) GetAllowedTools() *plugin.TValue[[]any] {
+	return &c.AllowedTools
+}
+
+func (c *mqlGrokBuildSkill) GetArgumentHint() *plugin.TValue[string] {
+	return &c.ArgumentHint
+}
+
+func (c *mqlGrokBuildSkill) GetSource() *plugin.TValue[string] {
+	return &c.Source
+}
+
+func (c *mqlGrokBuildSkill) GetContent() *plugin.TValue[string] {
+	return &c.Content
+}
+
+func (c *mqlGrokBuildSkill) GetSha256() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Sha256, func() (string, error) {
+		return c.sha256()
+	})
+}
+
+func (c *mqlGrokBuildSkill) GetPurl() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Purl, func() (string, error) {
 		return c.purl()
 	})

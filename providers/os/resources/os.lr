@@ -29433,6 +29433,243 @@ private devin.cli.skill @defaults("name") @maturity("preview") {
   purl() string
 }
 
+// Grok Build (xAI) instance
+//
+// Grok Build, xAI's terminal coding agent (binary `grok`), installed on the
+// target. Reports its presence and version via package, the host it runs in
+// via runtime, the permission and sandbox settings of its config.toml, the
+// SKILL.md definitions installed for it via skills, and the MCP servers it
+// connects to via mcpServers. Its home directory is `$GROK_HOME`, by default
+// .grok in the user's home on every OS. Other tools named grok also write
+// there, so the directory alone is not an install signal: Grok Build counts as
+// installed through its Homebrew cask (grok-build), its WinGet package
+// (xAI.GrokBuild), its npm package (@xai-official/grok), or the bin/grok
+// (bin\grok.exe on Windows) its installers write into the home directory. The
+// scan cannot read `$GROK_HOME`; pass configPath to target a home directory
+// it moved.
+// URL: https://x.ai/cli
+grok.build @defaults("configPath") @maturity("preview") {
+  init(configPath? string)
+  // Path to the Grok Build home directory
+  configPath string
+
+  // Package that installed this tool
+  //
+  // Resolves to the system-package-manager entry that installed the tool
+  // when one can be identified; otherwise an abstract package (origin
+  // "unknown", empty format, absent from `packages`) that records the tool's
+  // presence and, where determinable, an inferred version. Read `.installed`
+  // for the install signal, or any package field (`version`, `purl`,
+  // `vendor`) for detail.
+  package() package
+
+  // Host the agent runs in
+  //
+  // The environment the agent runs inside: the operating system for a standalone
+  // agent, the IDE/editor for an editor plugin, or the browser for a browser
+  // extension. The runtime's `package` carries the host's software identity
+  // (version and purl where known) so its own version and vulnerabilities can be
+  // looked up like any other software. Optional; null when the host cannot be
+  // determined.
+  runtime() extensionRuntime
+  // How Grok Build was installed
+  //
+  // The `installer` setting of the `[cli]` table in config.toml, which every
+  // installer writes: "internal" for the install script and "npm" for the npm
+  // package. Empty when config.toml does not set it.
+  installer() string
+  // Permission mode new sessions start in
+  //
+  // One of "ask" (prompt before a tool use), "auto" (a classifier decides), or
+  // "always-approve" (run every tool use without asking), from
+  // `permission_mode` in the `[ui]` table of config.toml, or its older
+  // spellings `approval_mode` and `yolo = true`. Empty when config.toml sets
+  // none; Grok Build then asks.
+  permissionMode() string
+  // Tool uses approved without asking
+  //
+  // Rules of `[[permission.rules]]` in config.toml whose action is "allow",
+  // spelled as the tool followed by its pattern in parentheses, for example
+  // "bash(git status *)", "webfetch(domain:docs.x.ai)", or "mcp" for a rule
+  // without a pattern.
+  allowedPermissions() []string
+  // Tool uses that always prompt
+  //
+  // Rules of `[[permission.rules]]` whose action is "ask", spelled like
+  // `allowedPermissions`.
+  askPermissions() []string
+  // Tool uses that are always refused
+  //
+  // Rules of `[[permission.rules]]` whose action is "deny", or that set no
+  // action (Grok Build denies those), spelled like `allowedPermissions`.
+  deniedPermissions() []string
+  // Sandbox profile that commands run in
+  //
+  // The `profile` setting of the `[sandbox]` table in config.toml: "off",
+  // "workspace", "devbox", "read-only", "strict", or the name of a profile
+  // defined in sandbox.toml. Empty when config.toml does not set it; Grok
+  // Build then runs commands unsandboxed.
+  sandboxProfile() string
+  // Whether shell commands run without asking while the sandbox is on
+  //
+  // The `auto_allow_bash` setting of the `[sandbox]` table. False when unset.
+  sandboxAutoAllowBash() bool
+  // Sandbox profiles defined in sandbox.toml
+  //
+  // One entry per `[profiles.<name>]` table of sandbox.toml in the home
+  // directory, with the keys name, extends (the profile it builds on),
+  // restrictNetwork (null when unset), readOnly and readWrite (paths the
+  // agent may read, or read and write), and deny (paths it may not touch).
+  sandboxProfiles() []dict
+  // Whether a session token is stored in auth.json
+  //
+  // True when auth.json, where Grok Build keeps the token of a signed-in
+  // user in plain text, exists in the home directory. The file is never read.
+  hasAuthFile() bool
+  // Whether MCP OAuth tokens are stored in mcp_credentials.json
+  //
+  // True when mcp_credentials.json, where Grok Build keeps the OAuth tokens of
+  // the MCP servers it signed in to in plain text, exists in the home
+  // directory. The file is never read.
+  hasMcpCredentialsFile() bool
+  // Skills installed for the agent, one resource per discovered SKILL.md file
+  //
+  // Read from skills/ in the home directory and from .grok/skills in each
+  // project Grok Build has run in, found through the sessions/ directory.
+  // Skills Grok Build loads from the .claude, .cursor, and .agents
+  // directories are reported by those tools' resources.
+  skills() []grok.build.skill
+  // MCP servers the agent connects to
+  //
+  // Read from the `[mcp_servers.<name>]` tables of config.toml in the home
+  // directory, and of .grok/config.toml in each project Grok Build has run
+  // in, found through the sessions/ directory. The same name in two files is
+  // two servers, told apart by source. Servers Grok Build imports from
+  // Claude Code and Cursor are reported on `claude.code` and `cursor`.
+  mcpServers() []grok.build.mcpServer
+}
+
+// Grok Build MCP server
+//
+// Model Context Protocol server Grok Build is configured to use. Stdio
+// servers launch a local command with args; http servers connect to a url.
+// `type` reports the transport, `enabled` whether the server is switched on,
+// and hasEnv and hasHeaders whether environment variables or HTTP headers
+// (often holding API keys or tokens) are configured for the server.
+private grok.build.mcpServer @defaults("name") @maturity("preview") {
+  // Server name
+  name string
+  // Server transport type, for example "stdio" or "http"
+  type string
+  // Local command launched for stdio-type servers
+  command string
+  // Command-line arguments passed to the server command, with secret values redacted
+  args []string
+  // Endpoint URL for http servers
+  url string
+  // Whether environment variables (for example API keys) are configured
+  hasEnv bool
+  // Whether HTTP headers or a bearer token are configured
+  //
+  // True when the server sets `headers`, or reads a bearer token from
+  // `bearer_token_env_var` or `bearer_token_file`.
+  hasHeaders bool
+  // Whether the server is enabled
+  //
+  // False for a server declared with `enabled = false`, or named in the
+  // `disabled_mcp_servers` list of the user's config.toml or of the file
+  // that declares it.
+  enabled bool
+  // Path of the configuration file that declares the server
+  source string
+  // Names of the environment variables set for the server
+  //
+  // Variable names only, sorted. Their values often hold API keys or tokens
+  // and are never read.
+  envNames []string
+  // Names of the HTTP headers sent to the server
+  //
+  // Header names only, sorted, for example "Authorization". Their values are
+  // never read.
+  headerNames []string
+  // Package runner that launches the server
+  //
+  // One of "npx", "bunx", "pnpm dlx", "yarn dlx", "uvx", "pipx run",
+  // "docker run", or "podman run" when command starts one of these runners.
+  // Empty for any other command and for remote servers.
+  launcher string
+  // Package or container image the launcher fetches
+  //
+  // Name without version, tag, or digest, for example
+  // "@modelcontextprotocol/server-github" or "ghcr.io/github/github-mcp-server".
+  // Empty when there is no launcher.
+  packageName string
+  // Whether the fetched package is pinned to one exact release
+  //
+  // True for an exact npm version (`@1.2.3`), an exact PyPI version
+  // (`==1.2.3`, or `@1.2.3` with uvx), or a container image pinned by
+  // `@sha256:` digest. A version range, a tag such as latest, an image tag,
+  // or no version at all is not pinned. Null when there is no launcher.
+  packagePinned bool
+  // Whether the server is reached over plain HTTP
+  //
+  // True when url uses http:// to a host other than localhost or a loopback
+  // address, so requests and any header credentials travel unencrypted.
+  insecureTransport bool
+  // Discovered MCP server asset
+  //
+  // Points at the asset discovered for this MCP server, anchored on this
+  // resource. The reference is typed to the `mcp` root: the resource that
+  // roots the MCP server's own tree. See ADR 030 and ADR 031.
+  running() asset<mcp>
+}
+
+// Grok Build skill
+//
+// A single SKILL.md definition discovered for Grok Build. Each skill is a
+// Markdown file with YAML frontmatter that adds instructions and tool access
+// to the assistant; auditing them surfaces the capabilities granted.
+private grok.build.skill @defaults("name") @maturity("preview") {
+  // Skill name
+  //
+  // Name from the SKILL.md YAML frontmatter `name` field, falling back to
+  // the skill's directory name when the frontmatter omits it.
+  name string
+  // Skill description
+  //
+  // Free-text summary from the frontmatter `description` field, stating what
+  // the skill does and when the agent should invoke it.
+  description string
+  // Tools the skill is allowed to use
+  //
+  // Tool identifiers parsed from the frontmatter `allowed-tools` field (a
+  // comma-separated list), naming the capabilities the skill may invoke such
+  // as file edits, shell commands, or web access. Empty when the skill
+  // declares no restriction. The key field for reviewing what an installed
+  // skill is permitted to do.
+  allowedTools []string
+  // Hint for expected arguments
+  //
+  // Usage hint from the frontmatter `argument-hint` field, shown when the
+  // skill is invoked. Empty when unset.
+  argumentHint string
+  // Filesystem path to the SKILL.md file that defines the skill
+  source string
+  // Full raw content of the SKILL.md file
+  //
+  // Complete Markdown body of the skill, including the YAML frontmatter and
+  // the prose instructions the agent follows. Inspect it to review exactly
+  // what an installed skill tells the agent to do.
+  content string
+  // SHA-256 hash of the skill content
+  //
+  // Hex-encoded SHA-256 digest of content, for detecting drift or pinning a
+  // known-good skill definition against a baseline.
+  sha256() string
+  // Package URL identifying the skill's git origin
+  purl() string
+}
+
 // Cursor CLI (Anysphere) instance
 //
 // The Cursor CLI, Cursor's terminal agent (binaries `cursor-agent` and `agent`),
