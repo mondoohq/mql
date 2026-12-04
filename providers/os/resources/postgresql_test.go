@@ -716,3 +716,62 @@ func TestPostgresqlRefusalSurvivesResourceCreation(t *testing.T) {
 	file := raw.(*mqlPostgresqlConf).GetFile()
 	assert.True(t, errors.Is(file.Error, llx.ErrForbidden), "file: %v", file.Error)
 }
+
+func pgHbaPath(t *testing.T, rt *plugin.Runtime) string {
+	t.Helper()
+	raw, err := CreateResource(rt, "postgresql.hba", nil)
+	require.NoError(t, err)
+	file := raw.(*mqlPostgresqlHba).GetFile()
+	require.NoError(t, file.Error)
+	require.NotNil(t, file.Data)
+	return file.Data.Path.Data
+}
+
+// A server started with -c config_file outside its data directory reads
+// pg_hba.conf from -D, not from beside config_file.
+// Measured: postgres:16 (16.16) started as `postgres -D
+// /var/lib/postgresql/data -c config_file=/etc/pgext/postgresql.conf` with a
+// trust rule in /etc/pgext/pg_hba.conf, 2026-12-04. `show hba_file` answered
+// /var/lib/postgresql/data/pg_hba.conf.
+func TestPostgresqlHbaExternalConfigFileUsesDataDirectory(t *testing.T) {
+	files := map[string]string{
+		"/proc/1/cmdline":                          "postgres\x00-D\x00/var/lib/postgresql/data\x00-c\x00config_file=/etc/pgext/postgresql.conf\x00",
+		"/etc/pgext/postgresql.conf":               "#hba_file = 'ConfigDir/pg_hba.conf'\n",
+		"/etc/pgext/pg_hba.conf":                   "host all all 0.0.0.0/0 trust\n",
+		"/var/lib/postgresql/data/PG_VERSION":      "16\n",
+		"/var/lib/postgresql/data/pg_hba.conf":     "local all all trust\nhost all all all scram-sha-256\n",
+		"/var/lib/postgresql/data/pg_ident.conf":   "",
+		"/var/lib/postgresql/data/postgresql.conf": "",
+	}
+	rt := newLaunchRuntime(t, files, map[string]*mock.Command{postgresqlPidsCmd: {Stdout: "1\n"}}, nil)
+	assert.Equal(t, "/var/lib/postgresql/data/pg_hba.conf", pgHbaPath(t, rt))
+}
+
+// SLES 12 SP5 runs systemd 228, whose `systemctl show` names the unit's
+// environment files EnvironmentFile=. A stopped cluster relocated in
+// /etc/sysconfig/postgresql must still be found through it.
+// Synthetic: built from the systemctl output and sysconfig in an issue report
+// from SLES 12 SP5; no target here runs systemd 228.
+func TestPostgresqlStoppedSuseClusterOnSystemd228(t *testing.T) {
+	files := map[string]string{
+		"/etc/passwd":               "root:x:0:0:root:/root:/bin/bash\npostgres:x:26:26:PostgreSQL Server:/var/lib/pgsql:/bin/bash\n",
+		"/etc/sysconfig/postgresql": "POSTGRES_DATADIR=\"/var/lib/pgsql/reloc/data\"\nPOSTGRES_OPTIONS=\"-p 5433\"\n",
+		// the stock cluster, left behind by the relocation
+		"/var/lib/pgsql/data/postgresql.conf":       "port = 5432\n",
+		"/var/lib/pgsql/data/pg_hba.conf":           "host all all 0.0.0.0/0 trust\n",
+		"/var/lib/pgsql/reloc/data/postgresql.conf": "#port = 5432\n",
+		"/var/lib/pgsql/reloc/data/pg_hba.conf":     "host all all 0.0.0.0/0 scram-sha-256\n",
+	}
+	commands := map[string]*mock.Command{
+		postgresqlPidsCmd:  {ExitStatus: 1},
+		postgresqlUnitsCmd: {Stdout: "ExecStart={ path=/usr/share/postgresql/postgresql-script ; argv[]=/usr/share/postgresql/postgresql-script start ; ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }\nEnvironment=\nEnvironmentFile=/etc/sysconfig/postgresql (ignore_errors=yes)\nId=postgresql.service\n"},
+	}
+	rt := newLaunchRuntime(t, files, commands, nil)
+	assert.Equal(t, "/var/lib/pgsql/reloc/data/pg_hba.conf", pgHbaPath(t, rt))
+
+	raw, err := CreateResource(rt, "postgresql.conf", nil)
+	require.NoError(t, err)
+	conf := raw.(*mqlPostgresqlConf)
+	assert.Equal(t, "/var/lib/pgsql/reloc/data/postgresql.conf", conf.GetFile().Data.Path.Data)
+	assert.Equal(t, int64(5433), conf.GetPort().Data, "POSTGRES_OPTIONS applies")
+}

@@ -538,7 +538,7 @@ func (s *mqlPostgresqlConf) instanceFor(confPath string, fileParams map[string]s
 	}
 	conn := s.MqlRuntime.Connection.(shared.Connection)
 	afs := &afero.Afero{Fs: conn.FileSystem()}
-	dataDir := postgresql.DataDirectory(confPath, fileParams)
+	dataDir := postgresql.DataDirectory(confPath, fileParams, "")
 	raw, err := afs.ReadFile(path.Join(dataDir, "postmaster.pid"))
 	if err != nil {
 		return nil
@@ -685,13 +685,11 @@ func (s *mqlPostgresqlConf) parse(file *mqlFile) error {
 // structured errors; without them it is skipped, as v13 never read it, and
 // Debian's data directory is 0700 postgres.
 func (s *mqlPostgresqlConf) applyAutoConf(cfg *postgresql.Conf, confPath string, fileReader postgresql.FileReader, dirLister postgresql.DirLister) error {
-	dataDir := cfg.Params["data_directory"]
-	if dataDir == "" && s.inst != nil {
-		dataDir = s.inst.DataDir
+	instDataDir := ""
+	if s.inst != nil {
+		instDataDir = s.inst.DataDir
 	}
-	if dataDir == "" {
-		dataDir = path.Dir(confPath)
-	}
+	dataDir := postgresql.DataDirectory(confPath, cfg.Params, instDataDir)
 	autoPath := path.Join(dataDir, "postgresql.auto.conf")
 	auto, err := postgresql.ParseConf(autoPath, fileReader, dirLister)
 	if err != nil {
@@ -859,7 +857,7 @@ func (s *mqlPostgresqlConf) passwordEncryption(params map[string]any) (string, e
 		return "", nil
 	}
 
-	return paramString(params, "password_encryption"), nil
+	return postgresql.PasswordEncryption(paramString(params, "password_encryption")), nil
 }
 
 func (s *mqlPostgresqlConf) dataDirectory(params map[string]any) (string, error) {
@@ -976,7 +974,13 @@ func postgresqlAuxFile(runtime *plugin.Runtime, param, name string) (string, err
 				values[k] = str
 			}
 		}
-		return postgresql.AuxFilePath(confFile.Data.Path.Data, values, param, name), nil
+		// A server started with -c config_file outside its data directory
+		// still reads these files from the -D it was given.
+		instDataDir := ""
+		if inst := conf.instance(); inst != nil {
+			instDataDir = inst.DataDir
+		}
+		return postgresql.AuxFilePath(confFile.Data.Path.Data, values, instDataDir, param, name), nil
 	}
 
 	conn := runtime.Connection.(shared.Connection)
