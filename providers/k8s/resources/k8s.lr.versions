@@ -1709,6 +1709,8 @@ k8s.priorityclass.resourceVersion 11.1.139
 k8s.priorityclass.uid 11.1.139
 k8s.priorityclass.value 11.1.139
 k8s.rbac.clusterrole 9.0.0
+k8s.rbac.clusterrole.aggregatedFrom 14.6.1
+k8s.rbac.clusterrole.aggregatesInto 14.6.1
 k8s.rbac.clusterrole.aggregationRule 9.0.0
 k8s.rbac.clusterrole.allowsPrivilegeEscalation 13.2.2
 k8s.rbac.clusterrole.annotations 9.0.0
