@@ -406,16 +406,24 @@ func (c *mqlContainerd) process() (*mqlProcess, error) {
 }
 
 // configFilePath returns the main configuration file: the one the running
-// containerd names, else the first of containerdConfigFiles that exists, else
-// the default.
+// containerd names, else the first of containerdConfigFiles that may exist,
+// else the default.
 func (c *mqlContainerd) configFilePath() string {
 	c.load()
 	if c.flags.config != "" {
 		return c.flags.config
 	}
-	fs := c.MqlRuntime.Connection.(shared.Connection).FileSystem()
+	return findContainerdConfigFile(c.MqlRuntime.Connection.(shared.Connection).FileSystem())
+}
+
+// findContainerdConfigFile returns the first of containerdConfigFiles that
+// exists or that the scan may not stat, else the default. A file that cannot
+// be stat'ed (K3s's, under a 0700 directory, for a non-root scan) is not
+// known to be absent, so it is the one loaded, and loading it reports the
+// refusal.
+func findContainerdConfigFile(fs afero.Fs) string {
 	for _, p := range containerdConfigFiles {
-		if _, err := fs.Stat(p); err == nil {
+		if _, err := fs.Stat(p); err == nil || !isAbsentPath(err) {
 			return p
 		}
 	}
@@ -477,11 +485,19 @@ func (c *mqlContainerd) loadConfig() (*containerdConfig, error) {
 // loadContainerdConfig loads the configuration the way containerd's
 // LoadConfig does: the main file first, then the files each file imports,
 // breadth first, every file merged over the ones before. A missing main file
-// is no configuration, as containerd then runs with its defaults.
+// is no configuration, as containerd then runs with its defaults. Any other
+// failure to stat, list or read a file is an error: the files then set
+// something the scan cannot see, and the defaults are not what containerd
+// runs with.
 func loadContainerdConfig(fs afero.Fs, main string, major int) (*containerdConfig, error) {
 	res := &containerdConfig{files: []string{}, merged: map[string]any{}}
 	if _, err := fs.Stat(main); err != nil {
-		return res, nil
+		// containerd itself skips its configuration only when the file does
+		// not exist
+		if isAbsentPath(err) {
+			return res, nil
+		}
+		return nil, classifyFsError(fmt.Errorf("cannot read the containerd configuration %s: %w", main, err))
 	}
 	// Without the containerd version, the files are also merged the way 1.x
 	// does, to find the plugins on which the two rules disagree.
@@ -500,11 +516,11 @@ func loadContainerdConfig(fs afero.Fs, main string, major int) (*containerdConfi
 		}
 		data, err := afero.ReadFile(fs, p)
 		if err != nil {
-			if p == main {
-				return nil, err
+			if p == main || !isAbsentPath(err) {
+				return nil, classifyFsError(fmt.Errorf("cannot read the containerd configuration %s: %w", p, err))
 			}
-			// containerd refuses to start with an import it cannot read
-			log.Debug().Err(err).Str("file", p).Msg("containerd> cannot read an imported configuration file")
+			// containerd refuses to start with an import that does not exist
+			log.Debug().Err(err).Str("file", p).Msg("containerd> an imported configuration file does not exist")
 			loaded[p] = true
 			continue
 		}
@@ -521,7 +537,10 @@ func loadContainerdConfig(fs afero.Fs, main string, major int) (*containerdConfi
 		res.files = append(res.files, p)
 		loaded[p] = true
 
-		imports := resolveContainerdImports(fs, p, containerdStrings(cfg["imports"]))
+		imports, err := resolveContainerdImports(fs, p, containerdStrings(cfg["imports"]))
+		if err != nil {
+			return nil, err
+		}
 		pending = append(pending, imports...)
 	}
 	res.version, _ = res.merged["version"].(int64)
@@ -588,7 +607,7 @@ func parseContainerdConfig(content string) (map[string]any, error) {
 // resolveContainerdImports returns the files an import list names, relative
 // paths taken from the importing file's directory and globs expanded in name
 // order, as containerd's resolveImports does.
-func resolveContainerdImports(fs afero.Fs, parent string, imports []string) []string {
+func resolveContainerdImports(fs afero.Fs, parent string, imports []string) ([]string, error) {
 	res := []string{}
 	for _, p := range imports {
 		p = path.Clean(p)
@@ -596,29 +615,41 @@ func resolveContainerdImports(fs afero.Fs, parent string, imports []string) []st
 			p = path.Join(path.Dir(parent), p)
 		}
 		if strings.Contains(p, "*") {
-			res = append(res, globContainerdImport(fs, p)...)
+			matches, err := globContainerdImport(fs, p)
+			if err != nil {
+				return nil, err
+			}
+			res = append(res, matches...)
 			continue
 		}
 		res = append(res, p)
 	}
-	return res
+	return res, nil
 }
 
 // globContainerdImport expands a glob the way filepath.Glob does, in name
 // order. It lists directories with ReadDir rather than afero.Glob, which
 // relies on Readdirnames that not every connection's filesystem implements.
-func globContainerdImport(fs afero.Fs, pattern string) []string {
+// A directory that does not exist has no matches. One the scan may not list
+// is an error: containerd runs as root and loads the files in it.
+func globContainerdImport(fs afero.Fs, pattern string) ([]string, error) {
 	dir, file := path.Split(pattern)
 	dir = path.Clean(dir)
 	dirs := []string{dir}
 	if strings.ContainsAny(dir, "*?[") {
-		dirs = globContainerdImport(fs, dir)
+		var err error
+		if dirs, err = globContainerdImport(fs, dir); err != nil {
+			return nil, err
+		}
 	}
 	res := []string{}
 	for _, d := range dirs {
 		entries, err := afero.ReadDir(fs, d)
 		if err != nil {
-			continue
+			if isAbsentPath(err) {
+				continue
+			}
+			return nil, classifyFsError(fmt.Errorf("cannot list the containerd configuration directory %s: %w", d, err))
 		}
 		names := make([]string, 0, len(entries))
 		for _, e := range entries {
@@ -631,7 +662,7 @@ func globContainerdImport(fs afero.Fs, pattern string) []string {
 			}
 		}
 	}
-	return res
+	return res, nil
 }
 
 // containerdReplacedSections are the tables of which a later file replaces
