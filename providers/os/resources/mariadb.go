@@ -176,7 +176,12 @@ func (s *mqlMariadbConf) bindAddress(serverOptions map[string]any) ([]any, error
 }
 
 func (s *mqlMariadbConf) socket(serverOptions map[string]any) (string, error) {
-	return optionString(serverOptions, "socket"), nil
+	v, ok := optionStringIfSet(serverOptions, "socket")
+	if !ok {
+		s.Socket.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return v, nil
 }
 
 func (s *mqlMariadbConf) skipNetworking(serverOptions map[string]any) (bool, error) {
@@ -314,7 +319,12 @@ func (s *mqlMariadbConf) runAsUser() (*mqlUser, error) {
 }
 
 func (s *mqlMariadbConf) datadir(serverOptions map[string]any) (string, error) {
-	return optionString(serverOptions, "datadir"), nil
+	v, ok := optionStringIfSet(serverOptions, "datadir")
+	if !ok {
+		s.Datadir.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return v, nil
 }
 
 func (s *mqlMariadbConf) basedir(serverOptions map[string]any) (string, error) {
@@ -356,7 +366,12 @@ func (s *mqlMariadbConf) chroot(serverOptions map[string]any) (string, error) {
 }
 
 func (s *mqlMariadbConf) pidFile(serverOptions map[string]any) (string, error) {
-	return optionString(serverOptions, "pid_file"), nil
+	v, ok := optionStringIfSet(serverOptions, "pid_file")
+	if !ok {
+		s.PidFile.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return v, nil
 }
 
 func (s *mqlMariadbConf) skipShowDatabase(serverOptions map[string]any) (bool, error) {

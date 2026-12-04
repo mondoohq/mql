@@ -6808,6 +6808,9 @@ mariadb.conf {
   // bind_address split into individual addresses
   bindAddress(serverOptions) []string
   // socket option (path to the Unix socket file)
+  //
+  // Null when neither the option files nor the server command line set it, in
+  // which case the server uses its built-in default.
   socket(serverOptions) string
   // skip_networking option, which disables TCP connections entirely
   skipNetworking(serverOptions) bool
@@ -6865,6 +6868,9 @@ mariadb.conf {
   // identity of whichever account started it.
   runAsUser() user
   // datadir option (root of the data directory)
+  //
+  // Null when neither the option files nor the server command line set it, in
+  // which case the server uses its built-in default.
   datadir(serverOptions) string
   // basedir option (installation root)
   basedir(serverOptions) string
@@ -6890,6 +6896,9 @@ mariadb.conf {
   // chroot option (directory the server confines itself to)
   chroot(serverOptions) string
   // pid_file option
+  //
+  // Null when neither the option files nor the server command line set it, in
+  // which case the server writes <hostname>.pid in its data directory.
   pidFile(serverOptions) string
   // skip_show_database option, which restricts SHOW DATABASES to privileged accounts
   skipShowDatabase(serverOptions) bool
