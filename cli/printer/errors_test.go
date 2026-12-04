@@ -138,24 +138,24 @@ func TestResults_ClassifiedErrors(t *testing.T) {
 }
 
 // A provider's MissingUpstreamError reaches the printer as its message only.
-var notRegistered = errors.New(resources.MissingUpstreamError{}.Error())
+var errNotRegistered = errors.New(resources.MissingUpstreamError{}.Error())
 
 func TestMissingUpstream(t *testing.T) {
 	p := markedPrinter
 	field := func(err error) *llx.RawData { return &llx.RawData{Type: types.String, Error: err} }
 
 	t.Run("a field reads short and dimmed", func(t *testing.T) {
-		assert.Equal(t, "D("+MsgRequiresRegistration+")", p.fieldError(notRegistered))
+		assert.Equal(t, "D("+MsgRequiresRegistration+")", p.fieldError(errNotRegistered))
 		assert.Equal(t, "D("+MsgRequiresRegistration+")", p.fieldError(resources.MissingUpstreamError{}))
 	})
 
 	t.Run("a block header keeps only the other errors", func(t *testing.T) {
 		var only multierr.Errors
-		only.Add(notRegistered)
+		only.Add(errNotRegistered)
 		assert.Nil(t, filterErrors(&only))
 
 		var mixed multierr.Errors
-		mixed.Add(notRegistered, errors.New("boom"))
+		mixed.Add(errNotRegistered, errors.New("boom"))
 		filtered, ok := filterErrors(&mixed).(*multierr.Errors)
 		require.True(t, ok)
 		require.Len(t, filtered.Errors, 1)
@@ -164,11 +164,11 @@ func TestMissingUpstream(t *testing.T) {
 
 	t.Run("one hint for any number of fields, wherever they sit", func(t *testing.T) {
 		block := &llx.RawData{Type: types.Block, Value: map[string]any{
-			"cves":       field(notRegistered),
-			"advisories": field(notRegistered),
+			"cves":       field(errNotRegistered),
+			"advisories": field(errNotRegistered),
 			"name":       &llx.RawData{Type: types.String, Value: "debian"},
 		}}
-		hint := p.registrationHint(map[string]*llx.RawResult{"a": {Data: block}, "b": {Data: field(notRegistered)}})
+		hint := p.registrationHint(map[string]*llx.RawResult{"a": {Data: block}, "b": {Data: field(errNotRegistered)}})
 		require.Len(t, hint, 1)
 		assert.Contains(t, hint[0], resources.RegistrationDocsURL)
 	})
@@ -181,7 +181,7 @@ func TestMissingUpstream(t *testing.T) {
 		bundle, err := x.Compile("mondoo.version")
 		require.NoError(t, err)
 		checksum := bundle.CodeV2.Checksums[bundle.CodeV2.Entrypoints()[0]]
-		results := map[string]*llx.RawResult{checksum: {CodeID: checksum, Data: field(notRegistered)}}
+		results := map[string]*llx.RawResult{checksum: {CodeID: checksum, Data: field(errNotRegistered)}}
 		out := p.Results(bundle, results)
 		assert.Equal(t, "mondoo.version: D("+MsgRequiresRegistration+")\n"+
 			"Some values need a client registered with Mondoo Platform. To learn how to register, read: "+resources.RegistrationDocsURL, out)
