@@ -1028,6 +1028,9 @@ const (
 	ResourceAwsBedrockAgentCore                                                 string = "aws.bedrock.agentCore"
 	ResourceAwsBedrockAgentCoreRegistry                                         string = "aws.bedrock.agentCore.registry"
 	ResourceAwsBedrockAgentCoreRegistryRecord                                   string = "aws.bedrock.agentCore.registryRecord"
+	ResourceAwsAgentRegistry                                                    string = "aws.agentRegistry"
+	ResourceAwsAgentRegistryRegistry                                            string = "aws.agentRegistry.registry"
+	ResourceAwsAgentRegistryRegistryRecord                                      string = "aws.agentRegistry.registryRecord"
 	ResourceAwsBedrockAgentCorePolicyEngine                                     string = "aws.bedrock.agentCore.policyEngine"
 	ResourceAwsBedrockAgentCorePolicy                                           string = "aws.bedrock.agentCore.policy"
 	ResourceAwsBedrockAgentCoreTokenVault                                       string = "aws.bedrock.agentCore.tokenVault"
@@ -5188,6 +5191,18 @@ func init() {
 		"aws.bedrock.agentCore.registryRecord": {
 			// to override args, implement: initAwsBedrockAgentCoreRegistryRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsBedrockAgentCoreRegistryRecord,
+		},
+		"aws.agentRegistry": {
+			// to override args, implement: initAwsAgentRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsAgentRegistry,
+		},
+		"aws.agentRegistry.registry": {
+			// to override args, implement: initAwsAgentRegistryRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsAgentRegistryRegistry,
+		},
+		"aws.agentRegistry.registryRecord": {
+			// to override args, implement: initAwsAgentRegistryRegistryRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsAgentRegistryRegistryRecord,
 		},
 		"aws.bedrock.agentCore.policyEngine": {
 			// to override args, implement: initAwsBedrockAgentCorePolicyEngine(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -39041,6 +39056,102 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.agentCore.registryRecord.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreRegistryRecord).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.agentRegistry.registries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistry).GetRegistries()).ToDataRes(types.Array(types.Resource("aws.agentRegistry.registry")))
+	},
+	"aws.agentRegistry.registry.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetArn()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetId()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetName()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.statusReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetStatusReason()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.authorizerType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetAuthorizerType()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.agentRegistry.registry.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.agentRegistry.registry.autoApprovalRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetAutoApprovalRules()).ToDataRes(types.Array(types.String))
+	},
+	"aws.agentRegistry.registry.authorizerDiscoveryUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetAuthorizerDiscoveryUrl()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.allowedClients": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetAllowedClients()).ToDataRes(types.Array(types.String))
+	},
+	"aws.agentRegistry.registry.allowedAudiences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetAllowedAudiences()).ToDataRes(types.Array(types.String))
+	},
+	"aws.agentRegistry.registry.allowedScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetAllowedScopes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.agentRegistry.registry.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.agentRegistry.registry.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.agentRegistry.registry.records": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetRecords()).ToDataRes(types.Array(types.Resource("aws.agentRegistry.registryRecord")))
+	},
+	"aws.agentRegistry.registryRecord.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetArn()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetId()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetName()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetDisplayName()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.recordType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetRecordType()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.recordVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetRecordVersion()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.createdByAccountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetCreatedByAccountId()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.createdByAutoDetection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetCreatedByAutoDetection()).ToDataRes(types.Bool)
+	},
+	"aws.agentRegistry.registryRecord.quarantineStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetQuarantineStatus()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.agentRegistry.registryRecord.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetUpdatedAt()).ToDataRes(types.Time)
 	},
 	"aws.bedrock.agentCore.policyEngine.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCorePolicyEngine).GetArn()).ToDataRes(types.String)
@@ -91460,6 +91571,146 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.agentCore.registryRecord.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCoreRegistryRecord).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistry).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.agentRegistry.registries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistry).Registries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.agentRegistry.registry.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.statusReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).StatusReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.authorizerType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).AuthorizerType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.autoApprovalRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).AutoApprovalRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.authorizerDiscoveryUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).AuthorizerDiscoveryUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.allowedClients": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).AllowedClients, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.allowedAudiences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).AllowedAudiences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.allowedScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).AllowedScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.records": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).Records, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.agentRegistry.registryRecord.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.recordType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).RecordType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.recordVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).RecordVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.createdByAccountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).CreatedByAccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.createdByAutoDetection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).CreatedByAutoDetection, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.quarantineStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).QuarantineStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.agentCore.policyEngine.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -222534,6 +222785,336 @@ func (c *mqlAwsBedrockAgentCoreRegistryRecord) GetCreatedAt() *plugin.TValue[*ti
 }
 
 func (c *mqlAwsBedrockAgentCoreRegistryRecord) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlAwsAgentRegistry for the aws.agentRegistry resource
+type mqlAwsAgentRegistry struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsAgentRegistryInternal it will be used here
+	Registries plugin.TValue[[]any]
+}
+
+// createAwsAgentRegistry creates a new instance of this resource
+func createAwsAgentRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsAgentRegistry{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.agentRegistry", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsAgentRegistry) MqlName() string {
+	return "aws.agentRegistry"
+}
+
+func (c *mqlAwsAgentRegistry) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsAgentRegistry) GetRegistries() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Registries, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.agentRegistry", c.__id, "registries")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.registries()
+	})
+}
+
+// mqlAwsAgentRegistryRegistry for the aws.agentRegistry.registry resource
+type mqlAwsAgentRegistryRegistry struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsAgentRegistryRegistryInternal
+	Arn                    plugin.TValue[string]
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Region                 plugin.TValue[string]
+	Status                 plugin.TValue[string]
+	StatusReason           plugin.TValue[string]
+	Description            plugin.TValue[string]
+	AuthorizerType         plugin.TValue[string]
+	CreatedAt              plugin.TValue[*time.Time]
+	UpdatedAt              plugin.TValue[*time.Time]
+	AutoApprovalRules      plugin.TValue[[]any]
+	AuthorizerDiscoveryUrl plugin.TValue[string]
+	AllowedClients         plugin.TValue[[]any]
+	AllowedAudiences       plugin.TValue[[]any]
+	AllowedScopes          plugin.TValue[[]any]
+	KmsKey                 plugin.TValue[*mqlAwsKmsKey]
+	Tags                   plugin.TValue[map[string]any]
+	Records                plugin.TValue[[]any]
+}
+
+// createAwsAgentRegistryRegistry creates a new instance of this resource
+func createAwsAgentRegistryRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsAgentRegistryRegistry{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.agentRegistry.registry", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsAgentRegistryRegistry) MqlName() string {
+	return "aws.agentRegistry.registry"
+}
+
+func (c *mqlAwsAgentRegistryRegistry) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetStatusReason() *plugin.TValue[string] {
+	return &c.StatusReason
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetAuthorizerType() *plugin.TValue[string] {
+	return &c.AuthorizerType
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetAutoApprovalRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AutoApprovalRules, func() ([]any, error) {
+		return c.autoApprovalRules()
+	})
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetAuthorizerDiscoveryUrl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AuthorizerDiscoveryUrl, func() (string, error) {
+		return c.authorizerDiscoveryUrl()
+	})
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetAllowedClients() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AllowedClients, func() ([]any, error) {
+		return c.allowedClients()
+	})
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetAllowedAudiences() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AllowedAudiences, func() ([]any, error) {
+		return c.allowedAudiences()
+	})
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetAllowedScopes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AllowedScopes, func() ([]any, error) {
+		return c.allowedScopes()
+	})
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.agentRegistry.registry", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetRecords() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Records, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.agentRegistry.registry", c.__id, "records")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.records()
+	})
+}
+
+// mqlAwsAgentRegistryRegistryRecord for the aws.agentRegistry.registryRecord resource
+type mqlAwsAgentRegistryRegistryRecord struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsAgentRegistryRegistryRecordInternal it will be used here
+	Arn                    plugin.TValue[string]
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	DisplayName            plugin.TValue[string]
+	RecordType             plugin.TValue[string]
+	Status                 plugin.TValue[string]
+	RecordVersion          plugin.TValue[string]
+	Description            plugin.TValue[string]
+	CreatedByAccountId     plugin.TValue[string]
+	CreatedByAutoDetection plugin.TValue[bool]
+	QuarantineStatus       plugin.TValue[string]
+	CreatedAt              plugin.TValue[*time.Time]
+	UpdatedAt              plugin.TValue[*time.Time]
+}
+
+// createAwsAgentRegistryRegistryRecord creates a new instance of this resource
+func createAwsAgentRegistryRegistryRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsAgentRegistryRegistryRecord{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.agentRegistry.registryRecord", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) MqlName() string {
+	return "aws.agentRegistry.registryRecord"
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetRecordType() *plugin.TValue[string] {
+	return &c.RecordType
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetRecordVersion() *plugin.TValue[string] {
+	return &c.RecordVersion
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetCreatedByAccountId() *plugin.TValue[string] {
+	return &c.CreatedByAccountId
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetCreatedByAutoDetection() *plugin.TValue[bool] {
+	return &c.CreatedByAutoDetection
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetQuarantineStatus() *plugin.TValue[string] {
+	return &c.QuarantineStatus
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
 }
 

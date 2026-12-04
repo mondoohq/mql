@@ -34685,7 +34685,9 @@ private aws.bedrock.agentCore {
   // Token vaults that store the credentials agents obtain from credential providers, one per region in use
   tokenVaults() []aws.bedrock.agentCore.tokenVault
   // Agent registries that catalog the MCP servers, agents, and skills available to agents
-  registries() []aws.bedrock.agentCore.registry
+  //
+  // Deprecated in favor of aws.agentRegistry.registries, which reads the AWS Agent Registry API that replaces the AgentCore registry API.
+  registries() @maturity("deprecated") []aws.bedrock.agentCore.registry
 }
 
 // Amazon Bedrock AgentCore registry
@@ -34766,6 +34768,118 @@ private aws.bedrock.agentCore.registryRecord @defaults("name descriptorType stat
   recordVersion string
   // Description of the record
   description string
+  // Time the record was created
+  createdAt time
+  // Time the record was last updated
+  updatedAt time
+}
+
+// AWS Agent Registry
+//
+// Registries in AWS Agent Registry, the managed catalog of MCP servers,
+// agents, and agent skills that agents and developers discover and connect
+// to. `registries` lists the registries in every enabled region.
+aws.agentRegistry {
+  // Registries in the account
+  registries() []aws.agentRegistry.registry
+}
+
+// AWS Agent Registry registry
+//
+// Catalog of MCP servers, agents, and agent skills that agents and developers
+// discover and connect to. `autoApprovalRules` reports which submitted records
+// are published without review, and is empty when every record needs manual
+// approval. `authorizerType` reports how callers searching the registry are
+// authenticated, with `authorizerDiscoveryUrl`, `allowedClients`,
+// `allowedAudiences`, and `allowedScopes` describing the JWTs a CUSTOM_JWT
+// registry accepts. `kmsKey` is the customer-managed key encrypting the
+// registry, and `records` lists its catalog entries. The `arn` field selects a
+// registry.
+private aws.agentRegistry.registry @defaults("name status authorizerType") {
+  // ARN of the registry
+  arn string
+  // Unique identifier of the registry
+  id string
+  // Name of the registry
+  name string
+  // Region where the registry exists
+  region string
+  // Current status of the registry
+  //
+  // One of CREATING, READY, UPDATING, CREATE_FAILED, UPDATE_FAILED, DELETING, or DELETE_FAILED.
+  status string
+  // Reason for the current status
+  statusReason string
+  // Description of the registry
+  description string
+  // How callers searching the registry are authenticated
+  //
+  // CUSTOM_JWT or AWS_IAM.
+  authorizerType string
+  // Time the registry was created
+  createdAt time
+  // Time the registry was last updated
+  updatedAt time
+  // Rules that approve submitted records automatically
+  //
+  // APPROVE_ALL publishes every submitted record without review. Empty when every record needs manual approval.
+  autoApprovalRules() []string
+  // Discovery URL of the identity provider whose JWTs the registry accepts
+  //
+  // Null when the registry does not use a custom JWT authorizer.
+  authorizerDiscoveryUrl() string
+  // Client IDs a caller's JWT must carry to search the registry
+  //
+  // Null when the registry does not use a custom JWT authorizer. Empty when the authorizer does not restrict clients.
+  allowedClients() []string
+  // Audiences a caller's JWT must carry to search the registry
+  //
+  // Null when the registry does not use a custom JWT authorizer. Empty when the authorizer does not restrict audiences.
+  allowedAudiences() []string
+  // Scopes a caller's JWT must carry to search the registry
+  //
+  // Null when the registry does not use a custom JWT authorizer. Empty when the authorizer does not restrict scopes.
+  allowedScopes() []string
+  // Customer-managed KMS key encrypting the registry
+  //
+  // Null when the registry is encrypted with an AWS owned key.
+  kmsKey() aws.kms.key
+  // Tags on the registry
+  tags() map[string]string
+  // Records cataloged in the registry
+  records() []aws.agentRegistry.registryRecord
+}
+
+// AWS Agent Registry record
+private aws.agentRegistry.registryRecord @defaults("name recordType status") {
+  // ARN of the record
+  arn string
+  // Unique identifier of the record
+  id string
+  // Name of the record
+  name string
+  // Display name of the record
+  displayName string
+  // Kind of entry the record describes
+  //
+  // For example MCP, AGENT, CUSTOM, SKILL, GATEWAY, or WEB_BOT.
+  recordType string
+  // Approval status of the record
+  //
+  // For example DRAFT, PENDING_APPROVAL, APPROVED, REJECTED, or DEPRECATED.
+  status string
+  // Version of the record
+  recordVersion string
+  // Description of the record
+  description string
+  // ID of the AWS account that created the record
+  createdByAccountId string
+  // Whether the record was created by auto-detection rather than submitted
+  createdByAutoDetection bool
+  // Quarantine state of the workload the record describes
+  //
+  // QUARANTINING, QUARANTINED, or UNQUARANTINING. Empty when the workload is not quarantined.
+  quarantineStatus string
   // Time the record was created
   createdAt time
   // Time the record was last updated
