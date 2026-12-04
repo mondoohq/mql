@@ -2808,6 +2808,26 @@ private cloudflare.zone.botManagement {
 	usingLatestModel bool
 	// AI bots protection setting (block, disabled, only_on_ad_pages)
 	aiBotsProtection string
+	// Access policy for AI model training bots
+	//
+	// One of `disabled`, `disallow`, `block`, or `only_on_ad_pages`; Cloudflare
+	// may add values. Null when the zone does not report it.
+	aiTraining string
+	// Access policy for AI assistant and agent bots
+	//
+	// One of `disabled`, `block`, or `only_on_ad_pages`; Cloudflare may add
+	// values. Null when the zone does not report it.
+	aiUser string
+	// Access policy for AI search bots
+	//
+	// One of `disabled`, `block`, or `only_on_ad_pages`; Cloudflare may add
+	// values. Null when the zone does not report it.
+	aiSearch string
+	// Whether AI crawlers that ignore the zone's policy are sent into a link maze
+	//
+	// One of `enabled` or `disabled`; Cloudflare may add values. Null when the
+	// zone does not report it.
+	crawlerProtection string
 }
 
 // Cloudflare account role
