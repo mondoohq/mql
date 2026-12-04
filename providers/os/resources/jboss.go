@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"io"
+	"os"
 	"path"
 	"sort"
 	"strconv"
@@ -756,6 +757,9 @@ func (j *mqlJboss) applicationUsers() ([]any, error) {
 // The second return value is false when there is no file to read, which is not
 // the same as a file that declares no users: a stock installation ships an
 // empty mgmt-users.properties, and that really is a realm with no users.
+//
+// A users or roles file that exists but cannot be read is an error: reading
+// it as absent would hide the realm's users, or strip their roles.
 func (j *mqlJboss) realmUsers(realm string, defaultUsers string, defaultRoles string) ([]any, bool, error) {
 	dir, ok := j.configDirPath()
 	if !ok {
@@ -771,12 +775,24 @@ func (j *mqlJboss) realmUsers(realm string, defaultUsers string, defaultRoles st
 	usersPath := resolveConfigPath(dir, usersName)
 	usersContent, err := afs.ReadFile(usersPath)
 	if err != nil {
-		return nil, false, nil
+		if isAbsentPath(err) {
+			return nil, false, nil
+		}
+		// v13 read an unreadable users file as no file at all.
+		if !plugin.StructuredErrors() && errors.Is(err, os.ErrPermission) {
+			return nil, false, nil
+		}
+		return nil, false, classifyFsError(err)
 	}
 
 	rolesContent, err := afs.ReadFile(resolveConfigPath(dir, rolesName))
-	if err != nil {
-		rolesContent = nil
+	if err != nil && !isAbsentPath(err) {
+		// v13 listed the users without roles when the roles file was unreadable.
+		if !plugin.StructuredErrors() && errors.Is(err, os.ErrPermission) {
+			rolesContent = nil
+		} else {
+			return nil, false, classifyFsError(err)
+		}
 	}
 
 	f, _, err := readFileResource(j.MqlRuntime, usersPath)
