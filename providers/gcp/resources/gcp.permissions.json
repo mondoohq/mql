@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
-  "version": "14.14.0",
-  "generated_at": "2026-12-03T14:41:18Z",
+  "version": "14.15.0",
+  "generated_at": "2026-12-04T11:51:09Z",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -42,6 +42,7 @@
     "aiplatform.pipelineJobs.get",
     "aiplatform.pipelineJobs.list",
     "aiplatform.ragCorpora.list",
+    "aiplatform.reasoningEngines.get",
     "aiplatform.reasoningEngines.getIamPolicy",
     "aiplatform.reasoningEngines.list",
     "aiplatform.schedules.get",
@@ -577,6 +578,12 @@
       "permission": "aiplatform.ragCorpora.list",
       "service": "aiplatform",
       "action": "ListRagCorpora",
+      "source_file": "vertexai.go"
+    },
+    {
+      "permission": "aiplatform.reasoningEngines.get",
+      "service": "aiplatform",
+      "action": "ReasoningEngines.Get",
       "source_file": "vertexai.go"
     },
     {
