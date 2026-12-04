@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/checksums"
@@ -131,6 +132,7 @@ func (s *mqlPamConf) files() ([]any, error) {
 	// effective configuration rather than shadowed or dead files.
 	// see https://web.archive.org/web/20191231062425/http://www.linux-pam.org/Linux-PAM-html/sag-configuration.html
 	var res []any
+	var leftover []bool
 	seen := map[string]struct{}{}
 	anyDir := false
 	for _, dir := range pamServiceDirs {
@@ -149,21 +151,120 @@ func (s *mqlPamConf) files() ([]any, error) {
 		}
 		for _, f := range files {
 			service := strings.TrimPrefix(f.(*mqlFile).Path.Data, dir+"/")
-			if isPamLeftoverFile(service) {
-				continue
-			}
 			if _, ok := seen[service]; ok {
 				continue
 			}
 			seen[service] = struct{}{}
 			res = append(res, f)
+			leftover = append(leftover, isPamLeftoverFile(service))
 		}
 	}
 
 	if !anyDir {
 		return getSortedPathFiles(s.MqlRuntime, defaultPamConf)
 	}
-	return s.dropPamLinkTargets(res), nil
+	return s.dropUnreferencedLeftovers(res, leftover)
+}
+
+// dropUnreferencedLeftovers removes the files with a leftover name (see
+// isPamLeftoverFile) that no other kept file includes. An include, substack
+// or @include line of a kept file keeps the file it names, and so on
+// through the files it keeps in turn.
+func (s *mqlPamConf) dropUnreferencedLeftovers(files []any, leftover []bool) ([]any, error) {
+	if !slices.Contains(leftover, true) {
+		return files, nil
+	}
+	paths := make([]string, len(files))
+	for i, f := range files {
+		paths[i] = f.(*mqlFile).Path.Data
+	}
+	keep := slices.Clone(leftover)
+	for i := range keep {
+		keep[i] = !keep[i]
+	}
+	includes := func(i int) ([]string, error) {
+		content := files[i].(*mqlFile).GetContent()
+		if content.Error != nil {
+			return nil, content.Error
+		}
+		return pamIncludeTargets(content.Data), nil
+	}
+	if err := pamKeepIncludedFiles(paths, keep, includes); err != nil {
+		return nil, err
+	}
+	res := make([]any, 0, len(files))
+	for i, f := range files {
+		if keep[i] {
+			res = append(res, f)
+		}
+	}
+	return res, nil
+}
+
+// pamKeepIncludedFiles marks as kept every file of paths that a kept file
+// includes, until no more are added. includes returns the names the i-th
+// file's include lines give.
+func pamKeepIncludedFiles(paths []string, keep []bool, includes func(i int) ([]string, error)) error {
+	index := make(map[string]int, len(paths))
+	for i, p := range paths {
+		index[p] = i
+	}
+	queue := []int{}
+	for i, k := range keep {
+		if k {
+			queue = append(queue, i)
+		}
+	}
+	for len(queue) > 0 {
+		i := queue[0]
+		queue = queue[1:]
+		names, err := includes(i)
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			for _, candidate := range pamIncludeCandidates(name) {
+				j, ok := index[candidate]
+				if ok && !keep[j] {
+					keep[j] = true
+					queue = append(queue, j)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// pamIncludeCandidates lists the paths an include name may load: the name
+// itself when absolute, else the name in each pam.d directory.
+func pamIncludeCandidates(name string) []string {
+	if strings.HasPrefix(name, "/") {
+		return []string{filepath.Clean(name)}
+	}
+	res := make([]string, 0, len(pamServiceDirs))
+	for _, dir := range pamServiceDirs {
+		res = append(res, dir+"/"+name)
+	}
+	return res
+}
+
+// pamIncludeTargets returns the file names the include, substack and
+// @include lines of a pam.d-format file give.
+func pamIncludeTargets(content string) []string {
+	var res []string
+	for line := range strings.SplitSeq(content, "\n") {
+		entry, err := pam.ParseLine(line)
+		if err != nil || entry == nil {
+			continue
+		}
+		switch {
+		case entry.PamType == "@include":
+			res = append(res, entry.Control)
+		case strings.EqualFold(entry.Control, "include") || strings.EqualFold(entry.Control, "substack"):
+			res = append(res, entry.Module)
+		}
+	}
+	return res
 }
 
 // pamLeftoverSuffixes end the names of backups that package managers,
@@ -179,8 +280,8 @@ var pamLeftoverSuffixes = []string{
 
 // isPamLeftoverFile reports whether a file name in a pam.d directory is a
 // backup or hidden file. PAM loads a service's file by the service name and
-// an include by the name it gives, so no service runs these lines. An
-// include that names one explicitly still reads it.
+// an include by the name it gives, so no service runs these lines unless a
+// listed file includes one by name.
 func isPamLeftoverFile(name string) bool {
 	if strings.HasPrefix(name, ".") {
 		return true
@@ -193,33 +294,44 @@ func isPamLeftoverFile(name string) bool {
 	return false
 }
 
-// dropPamLinkTargets removes a file that another listed file is a symlink to,
-// so its lines are reported once, under the name services include it by.
-// SUSE's pam-config makes common-session a link to common-session-pc, and
-// services include common-session. Where links cannot be read, nothing is
-// removed.
-func (s *mqlPamConf) dropPamLinkTargets(files []any) []any {
-	conn, ok := s.MqlRuntime.Connection.(shared.Connection)
-	if !ok || len(files) == 0 {
-		return files
-	}
-	paths := make([]string, len(files))
-	for i, f := range files {
-		paths[i] = f.(*mqlFile).Path.Data
-	}
-	links, err := readSymlinkTargets(conn, paths)
-	if err != nil {
-		log.Debug().Err(err).Msg("cannot read PAM file symlinks")
-		return files
-	}
-	keep := pamFilesWithoutLinkTargets(paths, links)
-	res := make([]any, 0, len(keep))
-	for i, f := range files {
-		if keep[i] {
-			res = append(res, f)
+type mqlPamConfInternal struct {
+	aliasOnce    sync.Once
+	aliasTargets map[string]bool
+}
+
+// aliasTargets returns the listed files that another listed file is a
+// symlink to. Views that gather lines across services skip them, so a line
+// is reported once, under the name services include it by: SUSE's
+// pam-config makes common-session a link to common-session-pc, and services
+// include common-session. files and entries still list both. Where links
+// cannot be read, there are none.
+func (s *mqlPamConf) pamAliasTargets() map[string]bool {
+	s.aliasOnce.Do(func() {
+		s.aliasTargets = map[string]bool{}
+		conn, ok := s.MqlRuntime.Connection.(shared.Connection)
+		if !ok {
+			return
 		}
-	}
-	return res
+		files := s.GetFiles()
+		if files.Error != nil || len(files.Data) == 0 {
+			return
+		}
+		paths := make([]string, len(files.Data))
+		for i, f := range files.Data {
+			paths[i] = f.(*mqlFile).Path.Data
+		}
+		links, err := readSymlinkTargets(conn, paths)
+		if err != nil {
+			log.Debug().Err(err).Msg("cannot read PAM file symlinks")
+			return
+		}
+		for i, keep := range pamFilesWithoutLinkTargets(paths, links) {
+			if !keep {
+				s.aliasTargets[paths[i]] = true
+			}
+		}
+	})
+	return s.aliasTargets
 }
 
 // pamFilesWithoutLinkTargets reports which of paths to keep: all but those
@@ -473,7 +585,10 @@ func (m *mqlPamModule) id() (string, error) {
 // all services, or a service name so a per-service module
 // (e.g. pam.module/su/pam_wheel) does not collide with the global aggregation
 // (pam.module/pam_wheel), which can have different enabled/params values.
-func buildPamModules(runtime *plugin.Runtime, entries map[string]any, idScope string) ([]any, error) {
+//
+// skip lists services whose lines are left out, the link targets of
+// pamAliasTargets in the global view.
+func buildPamModules(runtime *plugin.Runtime, entries map[string]any, idScope string, skip map[string]bool) ([]any, error) {
 	// Collect entries grouped by canonical module name, preserving source
 	// order across files for last-write-wins option aggregation.
 	type moduleAgg struct {
@@ -490,6 +605,9 @@ func buildPamModules(runtime *plugin.Runtime, entries map[string]any, idScope st
 	// list is deterministic across calls.
 	serviceNames := make([]string, 0, len(entries))
 	for svc := range entries {
+		if skip[svc] {
+			continue
+		}
 		serviceNames = append(serviceNames, svc)
 	}
 	sort.Strings(serviceNames)
@@ -557,7 +675,7 @@ func isPamIncludeEntry(e *mqlPamConfServiceEntry) bool {
 }
 
 func (s *mqlPamConf) modules(entries map[string]any) ([]any, error) {
-	return buildPamModules(s.MqlRuntime, entries, "")
+	return buildPamModules(s.MqlRuntime, entries, "", s.pamAliasTargets())
 }
 
 // initPamConfService selects a single PAM service by name and caches its
@@ -638,7 +756,7 @@ func (s *mqlPamConfService) modules() (map[string]any, error) {
 	// Scope the shared aggregator to this single service and key the result
 	// by canonical module name so callers can write modules["pam_wheel"].
 	scoped := map[string]any{s.Name.Data: entries.Data}
-	mods, err := buildPamModules(s.MqlRuntime, scoped, s.Name.Data)
+	mods, err := buildPamModules(s.MqlRuntime, scoped, s.Name.Data, nil)
 	if err != nil {
 		return nil, err
 	}

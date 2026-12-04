@@ -9,11 +9,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/fs"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/resources/filesfind"
 	"go.mondoo.com/mql/utils/syncx"
@@ -944,4 +946,80 @@ func TestPamConfSkipsLeftoverFiles(t *testing.T) {
 		names = append(names, m.(*mqlPamModule).Name.Data)
 	}
 	assert.ElementsMatch(t, []string{"pam_umask", "pam_unix"}, names, "login.rpmnew is not loaded")
+}
+
+func TestPamConfKeepsIncludedLeftoverFiles(t *testing.T) {
+	// Synthetic: common-session includes a .bak-named file, so PAM runs its
+	// lines; the backup nobody includes stays out
+	rt := newPamVendorRuntime(t, map[string]string{
+		"/etc/pam.d/common-session":                   "session include common-session-local.bak\n",
+		"/etc/pam.d/common-session-local.bak":         "session optional pam_umask.so umask=0077\n@include nested~\n",
+		"/etc/pam.d/nested~":                          "session optional pam_limits.so\n",
+		"/etc/pam.d/common-session.pam-config-backup": "session optional pam_umask.so\n",
+	})
+
+	res, err := NewResource(rt, "pam.conf", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"/etc/pam.d/common-session",
+		"/etc/pam.d/common-session-local.bak",
+		"/etc/pam.d/nested~",
+	}, pamPaths(t, res), "included leftovers are kept, through every level")
+}
+
+func TestPamIncludeTargets(t *testing.T) {
+	// Synthetic: each include form names a file
+	assert.Equal(t, []string{"common-auth", "/etc/pam.d/x.bak", "common-session"}, pamIncludeTargets(strings.Join([]string{
+		"auth include common-auth",
+		"account substack /etc/pam.d/x.bak",
+		"@include common-session",
+		"session optional pam_umask.so",
+		"# auth include commented-out",
+	}, "\n")))
+}
+
+// newPamDiskRuntime builds a runtime on a directory on disk, since the
+// in-memory file system has no symlinks. links maps a link path to its
+// target as written in the link.
+func newPamDiskRuntime(t *testing.T, files map[string]string, links map[string]string) *plugin.Runtime {
+	t.Helper()
+	root := t.TempDir()
+	disk := afero.NewBasePathFs(afero.NewOsFs(), root)
+	for p, content := range files {
+		writeMemFSFile(t, disk, p, []byte(content))
+	}
+	for link, target := range links {
+		require.NoError(t, os.Symlink(target, filepath.Join(root, link)))
+	}
+	asset := &inventory.Asset{Platform: &inventory.Platform{Name: "sles", Family: []string{"suse", "linux", "unix", "os"}}}
+	conn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, asset, "", nil, disk)
+	require.NoError(t, err)
+	return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}, Callback: &providerCallbacks{}}
+}
+
+func TestPamConfLinkTargetLookups(t *testing.T) {
+	// Synthetic: pam-config's common-session -> common-session-pc link; both
+	// names resolve to the lines, and pam.module counts them once
+	rt := newPamDiskRuntime(t,
+		map[string]string{"/etc/pam.d/common-session-pc": "session optional pam_umask.so umask=0027\n"},
+		map[string]string{"/etc/pam.d/common-session": "common-session-pc"})
+
+	res, err := NewResource(rt, "pam.conf", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/etc/pam.d/common-session", "/etc/pam.d/common-session-pc"}, pamPaths(t, res))
+
+	for _, name := range []string{"common-session", "common-session-pc"} {
+		args, _, err := initPamConfService(rt, map[string]*llx.RawData{"name": llx.StringData(name)})
+		require.NoError(t, err)
+		svc, err := CreateResource(rt, "pam.conf.service", args)
+		require.NoError(t, err)
+		assert.Len(t, svc.(*mqlPamConfService).Entries.Data, 1, name)
+	}
+
+	mod, err := NewResource(rt, "pam.module", map[string]*llx.RawData{"name": llx.StringData("pam_umask")})
+	require.NoError(t, err)
+	entries := mod.(*mqlPamModule).GetEntries()
+	require.NoError(t, entries.Error)
+	require.Len(t, entries.Data, 1)
+	assert.Equal(t, "/etc/pam.d/common-session", entries.Data[0].(*mqlPamConfServiceEntry).Service.Data)
 }

@@ -1810,13 +1810,11 @@ pam.conf {
   //
   // The file PAM loads for each service. A service file in `/etc/pam.d`
   // shadows the one of the same name in `/usr/lib/pam.d` or `/usr/etc/pam.d`,
-  // so only the `/etc/pam.d` copy is listed. Backups and hidden files that no
-  // service loads are left out: names starting with `.` or ending in
-  // `.pam-config-backup`, `.rpmsave`, `.rpmnew`, `.rpmorig`, `.dpkg-old`,
-  // `.dpkg-dist`, `.dpkg-new`, `.dpkg-bak`, `.dpkg-tmp`, `.ucf-old`,
-  // `.ucf-dist`, `.ucf-new`, `.bak`, `.orig`, `.swp` or `~`. A file that
-  // another listed file is a symlink to is listed once, under the link's
-  // name, such as SUSE's `common-session` for `common-session-pc`.
+  // so only the `/etc/pam.d` copy is listed. Backups and hidden files are
+  // left out unless a listed file includes them: names starting with `.` or
+  // ending in `.pam-config-backup`, `.rpmsave`, `.rpmnew`, `.rpmorig`,
+  // `.dpkg-old`, `.dpkg-dist`, `.dpkg-new`, `.dpkg-bak`, `.dpkg-tmp`,
+  // `.ucf-old`, `.ucf-dist`, `.ucf-new`, `.bak`, `.orig`, `.swp` or `~`.
   files() []file
   // The raw PAM configuration (across all files)
   content(files) string
@@ -1828,6 +1826,10 @@ pam.conf {
   // Parsed service entries keyed by service name
   entries(files) map[string][]pam.conf.serviceEntry
   // All PAM modules loaded across every service (deduplicated by name)
+  //
+  // A file that another listed file is a symlink to, such as SUSE's
+  // `common-session-pc` behind `common-session`, contributes its lines once,
+  // under the link's name.
   modules(entries) []pam.module
 }
 
