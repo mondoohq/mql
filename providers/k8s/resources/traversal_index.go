@@ -61,3 +61,16 @@ func groupBy[T any](items []any, keysOf func(T) []string) map[string][]any {
 func indexLookup(idx map[string][]any, key string) []any {
 	return append([]any{}, idx[key]...)
 }
+
+// podsByNamespacedName indexes the cluster's pods by namespacedNameKey.
+func podsByNamespacedName(root *mqlK8s) (map[string][]any, error) {
+	return cachedIndex(root, "pods by name", func() (map[string][]any, error) {
+		pods := root.GetPods()
+		if pods.Error != nil {
+			return nil, pods.Error
+		}
+		return groupBy(pods.Data, func(p *mqlK8sPod) []string {
+			return []string{namespacedNameKey(p.Namespace.Data, p.Name.Data)}
+		}), nil
+	})
+}

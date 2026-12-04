@@ -156,3 +156,59 @@ func networkPolicySelects(np *networkingv1.NetworkPolicy, podLabels map[string]s
 	}
 	return sel.Matches(labels.Set(podLabels))
 }
+
+// networkPolicies returns the NetworkPolicies whose podSelector selects the
+// pod. The reverse index is built once per scan from the policy and pod lists.
+func (k *mqlK8sPod) networkPolicies() ([]any, error) {
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "network policies by pod", func() (map[string][]any, error) {
+		policies := root.GetNetworkPolicies()
+		if policies.Error != nil {
+			return nil, policies.Error
+		}
+		pods := root.GetPods()
+		if pods.Error != nil {
+			return nil, pods.Error
+		}
+		return networkPoliciesByPod(policies.Data, pods.Data), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return indexLookup(idx, namespacedNameKey(k.Namespace.Data, k.Name.Data)), nil
+}
+
+// networkPoliciesByPod maps namespacedNameKey of each pod to the policies, in
+// list order, whose podSelector selects it. A policy is matched only against
+// the pods of its own namespace.
+func networkPoliciesByPod(policies, pods []any) map[string][]any {
+	podsByNamespace := groupBy(pods, func(p *mqlK8sPod) []string {
+		return []string{p.Namespace.Data}
+	})
+	out := map[string][]any{}
+	for _, item := range policies {
+		np, ok := item.(*mqlK8sNetworkpolicy)
+		if !ok || np.obj == nil {
+			continue
+		}
+		sel, err := metav1.LabelSelectorAsSelector(&np.obj.Spec.PodSelector)
+		if err != nil {
+			continue
+		}
+		for _, p := range podsByNamespace[np.obj.Namespace] {
+			podResource := p.(*mqlK8sPod)
+			pod, err := podResource.getPod()
+			if err != nil {
+				continue
+			}
+			if sel.Matches(labels.Set(pod.Labels)) {
+				key := namespacedNameKey(podResource.Namespace.Data, podResource.Name.Data)
+				out[key] = append(out[key], item)
+			}
+		}
+	}
+	return out
+}

@@ -867,6 +867,19 @@ private k8s.pod @defaults("namespace name created") @context("k8s.context") @roo
   // neither its ingress nor its egress traffic. Such pods are a coverage gap for
   // any default-deny posture.
   escapesNetworkPolicy() bool
+  // NetworkPolicies that select this pod
+  //
+  // Native Kubernetes NetworkPolicies in the pod's namespace whose podSelector
+  // matches the pod's labels. An empty podSelector selects every pod in the
+  // namespace. Policies still select a pod on the host network, although they
+  // do not restrict its traffic (see escapesNetworkPolicy).
+  networkPolicies() []k8s.networkpolicy
+  // Network policy coverage of the pod's primary interface
+  //
+  // Combines every native, admin, Calico, and Cilium policy that selects the
+  // pod, so `networkPolicyCoverage.defaultDenyIngress` and
+  // `networkPolicyCoverage.defaultDenyEgress` say whether the pod is isolated.
+  networkPolicyCoverage() k8s.networkPolicyCoverage
   // Whether the pod shares the host PID namespace
   hostPID() bool
   // Whether the pod shares the host IPC namespace
@@ -4614,7 +4627,15 @@ private k8s.egressNat @defaults("sourceRef vrf network classification") {
 // separately through MultiNetworkPolicy and compatible integrations.
 private k8s.networkPolicyCoverage @defaults("namespace policyRef defaultDenyIngress defaultDenyEgress") {
   // Workload reference when coverage is tied to a specific workload
+  //
+  // In `Pod:<namespace>:<name>` form, for example `Pod:prod:api-0`. Empty when
+  // the coverage describes a policy selector rather than one pod.
   workloadRef string
+  // Pod this coverage describes
+  //
+  // The pod named by workloadRef. Null when the coverage describes a policy
+  // selector rather than one pod.
+  pod() k8s.pod
   // Policy object reference
   policyRef string
   // Policy namespace
@@ -4630,7 +4651,12 @@ private k8s.networkPolicyCoverage @defaults("namespace policyRef defaultDenyIngr
   // Interfaces covered by this summary, for example primary or secondary network names
   interfaces []string
   // Native Kubernetes NetworkPolicy references
-  nativeNetworkPolicies []string
+  //
+  // Deprecated in favor of networkPolicies, which returns the same policies as
+  // resources.
+  nativeNetworkPolicies @maturity("deprecated") @replaced_by("k8s.networkPolicyCoverage.networkPolicies") []string
+  // Native Kubernetes NetworkPolicies contributing to this coverage
+  networkPolicies() []k8s.networkpolicy
   // Kubernetes AdminNetworkPolicy and BaselineAdminNetworkPolicy references
   adminNetworkPolicies []string
   // MultiNetworkPolicy references

@@ -1369,6 +1369,8 @@ k8s.networkPolicyCoverage.interfaces 13.3.2
 k8s.networkPolicyCoverage.multiNetworkPolicies 13.3.2
 k8s.networkPolicyCoverage.namespace 13.3.2
 k8s.networkPolicyCoverage.nativeNetworkPolicies 13.3.2
+k8s.networkPolicyCoverage.networkPolicies 14.6.1
+k8s.networkPolicyCoverage.pod 14.6.1
 k8s.networkPolicyCoverage.podSelector 13.3.2
 k8s.networkPolicyCoverage.policyRef 13.3.2
 k8s.networkPolicyCoverage.secondaryInterfaceEgressCovered 13.3.2
@@ -1606,6 +1608,8 @@ k8s.pod.message 13.0.16
 k8s.pod.mountsSecretVolumes 13.3.1
 k8s.pod.name 9.0.0
 k8s.pod.namespace 9.0.0
+k8s.pod.networkPolicies 14.6.1
+k8s.pod.networkPolicyCoverage 14.6.1
 k8s.pod.node 9.0.0
 k8s.pod.nodeName 13.0.16
 k8s.pod.nodeSelector 13.0.16

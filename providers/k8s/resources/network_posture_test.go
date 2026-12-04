@@ -3076,3 +3076,106 @@ func TestAdminNetworkPolicyHasCatchAllDenyAction(t *testing.T) {
 		})
 	}
 }
+
+// Synthetic: kind:namespace:name refs of the requested kind parse; other
+// kinds, cluster-scoped and malformed refs do not.
+func TestParseNamespacedSourceRef(t *testing.T) {
+	ns, name, ok := parseNamespacedSourceRef("Pod:prod:api-0", "Pod")
+	assert.True(t, ok)
+	assert.Equal(t, "prod", ns)
+	assert.Equal(t, "api-0", name)
+
+	for _, ref := range []string{"", "Pod:api-0", "NetworkPolicy:prod:api", "Pod::api-0", "Pod:prod:", "Pod:prod:api:0"} {
+		_, _, ok := parseNamespacedSourceRef(ref, "Pod")
+		assert.False(t, ok, ref)
+	}
+}
+
+// Synthetic: each pod's primary-interface coverage, its pod and its native
+// policies, built from testdata/pod_networkpolicies.yaml.
+func TestPodNetworkPolicyCoverage(t *testing.T) {
+	runtime := podNetworkPoliciesRuntime(t)
+	cases := []struct {
+		namespace, name    string
+		defaultDenyIngress bool
+		policies           []string
+	}{
+		{"team-a", "api", true, []string{"team-a/api-ingress", "team-a/default-deny"}},
+		{"team-a", "worker", true, []string{"team-a/default-deny"}},
+		{"team-b", "api", false, []string{}},
+		{"team-b", "web", false, []string{"team-b/web-allow-all"}},
+	}
+	for _, c := range cases {
+		t.Run(c.namespace+"/"+c.name, func(t *testing.T) {
+			pod := podByName(t, runtime, c.namespace, c.name)
+			coverage := pod.GetNetworkPolicyCoverage()
+			require.NoError(t, coverage.Error)
+			require.NotNil(t, coverage.Data)
+			assert.Equal(t, "primary-interface:"+c.namespace+":"+c.name, coverage.Data.__id)
+			assert.Equal(t, c.defaultDenyIngress, coverage.Data.DefaultDenyIngress.Data)
+
+			back := coverage.Data.GetPod()
+			require.NoError(t, back.Error)
+			assert.Same(t, pod, back.Data)
+
+			policies := coverage.Data.GetNetworkPolicies()
+			require.NoError(t, policies.Error)
+			assert.ElementsMatch(t, c.policies, networkPolicyNames(policies.Data))
+		})
+	}
+}
+
+// Synthetic: a selector-level coverage record has no workloadRef, so pod is
+// null, while its networkPolicies still resolve.
+func TestNetworkPolicyCoverageSelectorRecord(t *testing.T) {
+	runtime := podNetworkPoliciesRuntime(t)
+	root, err := k8sRoot(runtime)
+	require.NoError(t, err)
+	coverages := root.GetNetworkPolicyCoverages()
+	require.NoError(t, coverages.Error)
+
+	var selector *mqlK8sNetworkPolicyCoverage
+	for _, item := range coverages.Data {
+		c := item.(*mqlK8sNetworkPolicyCoverage)
+		if c.PolicyRef.Data == "NetworkPolicy:team-b:web-allow-all" && c.WorkloadRef.Data == "" {
+			selector = c
+		}
+	}
+	require.NotNil(t, selector)
+	pod := selector.GetPod()
+	require.NoError(t, pod.Error)
+	assert.Nil(t, pod.Data)
+	assert.True(t, pod.IsNull())
+
+	policies := selector.GetNetworkPolicies()
+	require.NoError(t, policies.Error)
+	assert.Equal(t, []string{"team-b/web-allow-all"}, networkPolicyNames(policies.Data))
+}
+
+// Synthetic: a pod with no coverage record (not in the cluster's pod list)
+// gets a null coverage; a workloadRef naming a missing pod resolves to null;
+// a native policy reference with no matching policy is omitted.
+func TestPodNetworkPolicyCoverageAbsent(t *testing.T) {
+	runtime := podNetworkPoliciesRuntime(t)
+	ghost := &mqlK8sPod{
+		MqlRuntime: runtime,
+		Namespace:  plugin.TValue[string]{Data: "team-a", State: plugin.StateIsSet},
+		Name:       plugin.TValue[string]{Data: "ghost", State: plugin.StateIsSet},
+	}
+	coverage := ghost.GetNetworkPolicyCoverage()
+	require.NoError(t, coverage.Error)
+	assert.Nil(t, coverage.Data)
+	assert.True(t, coverage.IsNull())
+
+	stale := &mqlK8sNetworkPolicyCoverage{
+		MqlRuntime:            runtime,
+		WorkloadRef:           plugin.TValue[string]{Data: "Pod:team-a:ghost", State: plugin.StateIsSet},
+		NativeNetworkPolicies: plugin.TValue[[]any]{Data: []any{"NetworkPolicy:team-a:gone", "NetworkPolicy:team-a:default-deny"}, State: plugin.StateIsSet},
+	}
+	pod := stale.GetPod()
+	require.NoError(t, pod.Error)
+	assert.True(t, pod.IsNull())
+	policies := stale.GetNetworkPolicies()
+	require.NoError(t, policies.Error)
+	assert.Equal(t, []string{"team-a/default-deny"}, networkPolicyNames(policies.Data))
+}
