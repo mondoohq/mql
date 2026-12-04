@@ -395,15 +395,33 @@ func TestApacheLaunch(t *testing.T) {
 		"-f\x00/etc/apache2/httpd.conf\x00-c\x00Include /etc/apache2/sysconfig.d//include.conf\x00" +
 		"-DSYSTEMD\x00-DFOREGROUND\x00-k\x00start\x00"
 	suseUnit := "[Service]\nType=notify\nExecStart=/usr/sbin/start_apache2 -DSYSTEMD -DFOREGROUND -k start\n"
+	// the lines of start_apache2 that read APACHE_SERVERTOKENS and
+	// APACHE_TRACEENABLE, as SLES 15 SP6 and later ship them; SP5 and
+	// older have only the first
+	serverTokensLine := `    echo "ServerTokens $APACHE_SERVERTOKENS" >> ${sysconfd_dir}/global.conf` + "\n"
+	traceEnableLine := `    echo "TraceEnable $APACHE_TRACEENABLE" >> ${sysconfd_dir}/global.conf` + "\n"
 	suseHost := func() afero.Fs {
 		fs := afero.NewMemMapFs()
-		write(fs, "/usr/sbin/start_apache2", "#!/bin/sh\n")
+		write(fs, "/usr/sbin/start_apache2", "#!/bin/bash\n"+serverTokensLine+traceEnableLine)
 		write(fs, "/usr/sbin/httpd-prefork", "")
 		write(fs, "/usr/lib/systemd/system/apache2.service", suseUnit)
 		write(fs, "/usr/lib64/apache2-prefork/mod_info.so", "")
-		write(fs, "/etc/sysconfig/apache2", "APACHE_MODULES=\"info\"\nAPACHE_SERVERTOKENS=\"OS\"\nAPACHE_SERVER_FLAGS=\"\"\n")
+		write(fs, "/etc/sysconfig/apache2", "APACHE_MODULES=\"info\"\nAPACHE_SERVERTOKENS=\"OS\"\nAPACHE_TRACEENABLE=\"off\"\nAPACHE_SERVER_FLAGS=\"\"\n")
 		return fs
 	}
+
+	t.Run("SUSE applies only the variables the installed start_apache2 reads", func(t *testing.T) {
+		fs := suseHost()
+		write(fs, "/usr/sbin/start_apache2", "#!/bin/sh\n"+serverTokensLine)
+		l, err := apacheLaunch(&afero.Afero{Fs: fs}, systemd.AllDropInDirs)
+		require.NoError(t, err)
+		require.NotNil(t, l)
+		assert.Equal(t, []string{
+			"PidFile /run/httpd.pid",
+			"LoadModule info_module /usr/lib64/apache2-prefork/mod_info.so",
+			"ServerTokens OS",
+		}, l.PreDirectives)
+	})
 
 	t.Run("the running master's command line", func(t *testing.T) {
 		fs := suseHost()
@@ -429,6 +447,7 @@ func TestApacheLaunch(t *testing.T) {
 			"PidFile /run/httpd.pid",
 			"LoadModule info_module /usr/lib64/apache2-prefork/mod_info.so",
 			"ServerTokens OS",
+			"TraceEnable off",
 		}, l.PreDirectives)
 	})
 

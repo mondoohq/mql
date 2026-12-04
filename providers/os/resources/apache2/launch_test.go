@@ -98,6 +98,7 @@ func TestSUSESysconfigLaunch(t *testing.T) {
 			MPM:      "prefork",
 			UnitArgs: []string{"-DSYSTEMD", "-DFOREGROUND", "-k", "start"},
 			Exists:   suseInstalled,
+			Script:   startApache2SLES156,
 		}.Launch()
 
 		assert.Equal(t, "/etc/apache2/httpd.conf", l.ConfigFile)
@@ -148,11 +149,159 @@ func TestSUSESysconfigLaunch(t *testing.T) {
 			"APACHE_CONF_INCLUDE_DIRS": "vhosts.d/*.conf /nonexistent/dir/*.conf",
 		}
 		exists := func(p string) bool { return p == "/etc/apache2/vhosts.d" }
-		l := SUSESysconfig{Vars: vars, Exists: exists}.Launch()
+		l := SUSESysconfig{Vars: vars, Exists: exists, Script: startApache2SLES156}.Launch()
 		assert.Equal(t, []string{"SYSCONFIG", "STATUS", "INFO", "EXTENDED_STATUS"}, l.Defines)
 		assert.Equal(t, "/etc/apache2/alt.conf", l.ConfigFile)
 		assert.Equal(t, []string{"PidFile /run/httpd.pid", "CustomLog /var/log/a combined", "CustomLog /var/log/b common"}, l.PreDirectives)
 		assert.Equal(t, []string{"Include /etc/apache2/vhosts.d/*.conf"}, l.PostDirectives)
+
+		vars["APACHE_EXTENDED_STATUS"] = "lua"
+		l = SUSESysconfig{Vars: vars, Exists: exists, Script: startApache2SLES156}.Launch()
+		assert.Equal(t, []string{"SYSCONFIG", "STATUS", "INFO", "LUA_STATUS"}, l.Defines)
+	})
+}
+
+// startApache2SLES156 is the part of /usr/sbin/start_apache2 that writes
+// sysconfig.d/global.conf from the sysconfig variables.
+//
+// Measured: registry.suse.com/bci/bci-base:15.7, apache2-2.4.71-150700.4.30.1,
+// 2026-12-04. bci-base:15.6 (apache2-2.4.58-150600.5.38.1), opensuse/leap:15.6
+// (2.4.66-150600.5.47.1), bci-base:16.0 and leap:16.0 (2.4.71-160000.1.1) and
+// tumbleweed (2.4.71-1.1) ship the same lines.
+const startApache2SLES156 = `# APACHE_SERVERADMIN -> global.conf
+if [ -n "$APACHE_SERVERADMIN" ]; then
+    echo "ServerAdmin $APACHE_SERVERADMIN" >> ${sysconfd_dir}/global.conf
+fi
+# APACHE_SERVERNAME -> global.conf
+if [ -n "$APACHE_SERVERNAME" ]; then
+    echo "ServerName $APACHE_SERVERNAME" >> ${sysconfd_dir}/global.conf
+fi
+# APACHE_START_TIMEOUT
+# not used nowadays
+# APACHE_SERVERSIGNATURE -> global.conf
+if [ -n "$APACHE_SERVERSIGNATURE" ]; then
+    echo "ServerSignature $APACHE_SERVERSIGNATURE" >> ${sysconfd_dir}/global.conf
+fi
+# APACHE_LOGLEVEL -> global.conf
+if [ -n "$APACHE_LOGLEVEL" ]; then
+    echo "LogLevel $APACHE_LOGLEVEL" >> ${sysconfd_dir}/global.conf
+fi
+# APACHE_USE_CANONICAL_NAME -> global.conf
+if [ -n "$APACHE_USE_CANONICAL_NAME" ]; then
+    echo "UseCanonicalName $APACHE_USE_CANONICAL_NAME" >> ${sysconfd_dir}/global.conf
+fi
+# APACHE_SERVERTOKENS -> global.conf
+if [ -n "$APACHE_SERVERTOKENS" ]; then
+    echo "ServerTokens $APACHE_SERVERTOKENS" >> ${sysconfd_dir}/global.conf
+fi
+# APACHE_TACEENABLE -> global.conf
+if [ -n "$APACHE_TRACEENABLE" ]; then
+    echo "TraceEnable $APACHE_TRACEENABLE" >> ${sysconfd_dir}/global.conf
+fi
+# APACHE_EXTENDED_STATUS -> global.conf
+if [ -n "$APACHE_EXTENDED_STATUS" ]; then
+    if [ "$APACHE_EXTENDED_STATUS" == "lua" ]; then
+      server_flags="$server_flags -DLUA_STATUS"
+    elif [ "$APACHE_EXTENDED_STATUS" == "on" ]; then
+      server_flags="$server_flags -DEXTENDED_STATUS"
+    fi
+fi
+`
+
+// startApache2SLES155 is the same part of /usr/sbin/start_apache2 one release
+// earlier: it never reads APACHE_TRACEENABLE and writes ExtendedStatus as a
+// directive.
+//
+// Measured: registry.suse.com/bci/bci-base:15.5, apache2-2.4.51-150400.6.46.1,
+// 2026-12-04. bci-base:15.4 (2.4.51-150400.6.14.1), leap:15.4 and leap:15.5
+// ship the same script, and opensuse/leap:42.3 (2.4.23-49.1, the SLES 12
+// code base) the same lines.
+const startApache2SLES155 = `# APACHE_SERVERADMIN -> global.conf
+if [ -n "$APACHE_SERVERADMIN" ]; then
+    echo "ServerAdmin $APACHE_SERVERADMIN" >> ${sysconfd_dir}/global.conf
+fi
+# APACHE_SERVERNAME -> global.conf
+if [ -n "$APACHE_SERVERNAME" ]; then
+    echo "ServerName $APACHE_SERVERNAME" >> ${sysconfd_dir}/global.conf
+fi
+# APACHE_START_TIMEOUT
+# not used nowadays
+# APACHE_SERVERSIGNATURE -> global.conf
+if [ -n "$APACHE_SERVERSIGNATURE" ]; then
+    echo "ServerSignature $APACHE_SERVERSIGNATURE" >> ${sysconfd_dir}/global.conf
+fi
+# APACHE_LOGLEVEL -> global.conf
+if [ -n "$APACHE_LOGLEVEL" ]; then
+    echo "LogLevel $APACHE_LOGLEVEL" >> ${sysconfd_dir}/global.conf
+fi
+# APACHE_USE_CANONICAL_NAME -> global.conf
+if [ -n "$APACHE_USE_CANONICAL_NAME" ]; then
+    echo "UseCanonicalName $APACHE_USE_CANONICAL_NAME" >> ${sysconfd_dir}/global.conf
+fi
+# APACHE_SERVERTOKENS -> global.conf
+if [ -n "$APACHE_SERVERTOKENS" ]; then
+    echo "ServerTokens $APACHE_SERVERTOKENS" >> ${sysconfd_dir}/global.conf
+fi
+# APACHE_EXTENDED_STATUS -> global.conf
+if [ -n "$APACHE_EXTENDED_STATUS" ]; then
+    echo "ExtendedStatus $APACHE_EXTENDED_STATUS" >> ${sysconfd_dir}/global.conf
+fi
+`
+
+func TestSUSESysconfigLaunchPerRelease(t *testing.T) {
+	// the shipped /etc/sysconfig/apache2 defaults, as on SLES 15 SP5 after
+	// setting APACHE_TRACEENABLE="off"
+	vars := map[string]string{
+		"APACHE_SERVERTOKENS":    "ProductOnly",
+		"APACHE_TRACEENABLE":     "off",
+		"APACHE_EXTENDED_STATUS": "off",
+	}
+
+	t.Run("SLES 15 SP5 ignores APACHE_TRACEENABLE", func(t *testing.T) {
+		// Measured: with APACHE_TRACEENABLE="off" and httpd started, TRACE
+		// answers 200, so the server runs with TraceEnable's default On.
+		l := SUSESysconfig{Vars: vars, Script: startApache2SLES155}.Launch()
+		assert.Equal(t, []string{"SYSCONFIG"}, l.Defines)
+		assert.Equal(t, []string{
+			"PidFile /run/httpd.pid",
+			"ServerTokens ProductOnly",
+			"ExtendedStatus off",
+		}, l.PreDirectives)
+	})
+
+	t.Run("SLES 15 SP6 and later apply APACHE_TRACEENABLE", func(t *testing.T) {
+		l := SUSESysconfig{Vars: vars, Script: startApache2SLES156}.Launch()
+		assert.Equal(t, []string{"SYSCONFIG"}, l.Defines)
+		assert.Equal(t, []string{
+			"PidFile /run/httpd.pid",
+			"ServerTokens ProductOnly",
+			"TraceEnable off",
+		}, l.PreDirectives)
+	})
+
+	t.Run("a script that reads the variable in braces", func(t *testing.T) {
+		// Synthetic: covers ${VAR} expansion; no measured release writes it so.
+		script := `echo "ServerTokens ${APACHE_SERVERTOKENS}" >> global.conf
+echo "TraceEnable ${APACHE_TRACEENABLE}" >> global.conf
+`
+		l := SUSESysconfig{Vars: vars, Script: script}.Launch()
+		assert.Equal(t, []string{
+			"PidFile /run/httpd.pid",
+			"ServerTokens ProductOnly",
+			"TraceEnable off",
+		}, l.PreDirectives)
+	})
+
+	t.Run("an unreadable script applies only what every release applies", func(t *testing.T) {
+		// Synthetic: start_apache2 exists but cannot be read; no target
+		// showed this.
+		l := SUSESysconfig{Vars: map[string]string{
+			"APACHE_SERVERTOKENS":    "ProductOnly",
+			"APACHE_TRACEENABLE":     "off",
+			"APACHE_EXTENDED_STATUS": "on",
+		}}.Launch()
+		assert.Equal(t, []string{"SYSCONFIG"}, l.Defines)
+		assert.Equal(t, []string{"PidFile /run/httpd.pid", "ServerTokens ProductOnly"}, l.PreDirectives)
 	})
 }
 
