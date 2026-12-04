@@ -30,7 +30,9 @@ func (k *mqlK8sSecret) isImagePullSecret() (bool, error) {
 // needs the Secret), no Ingress serves it as a TLS certificate, no
 // PersistentVolume names it as a storage driver credential, and no
 // ServiceAccount in its namespace lists it among its tokens or image-pull
-// secrets.
+// secrets or is the account a token Secret authenticates as (its
+// kubernetes.io/service-account.name annotation, which Kubernetes 1.24 and
+// later use instead of the account's secrets list).
 func (k *mqlK8sSecret) isUnused() (bool, error) {
 	usedBy := k.GetUsedBy()
 	if usedBy.Error != nil {
@@ -47,25 +49,16 @@ func (k *mqlK8sSecret) isUnused() (bool, error) {
 	name := k.Name.Data
 	namespace := k.Namespace.Data
 
-	sas := cluster.GetServiceaccounts()
-	if sas.Error != nil {
-		return false, sas.Error
+	saIdx, err := serviceAccountsBySecret(cluster)
+	if err != nil {
+		return false, err
 	}
-	for i := range sas.Data {
-		sa, ok := sas.Data[i].(*mqlK8sServiceaccount)
-		if !ok || sa.obj == nil || sa.obj.Namespace != namespace {
-			continue
-		}
-		for _, ref := range sa.obj.Secrets {
-			if ref.Name == name {
-				return false, nil
-			}
-		}
-		for _, ref := range sa.obj.ImagePullSecrets {
-			if ref.Name == name {
-				return false, nil
-			}
-		}
+	if len(saIdx[namespace+"/"+name]) > 0 {
+		return false, nil
+	}
+	tokenOf, err := k.tokenAccount()
+	if err != nil || tokenOf != nil {
+		return false, err
 	}
 
 	used, err := workloadTemplatesReferenceSecret(cluster, namespace, name)

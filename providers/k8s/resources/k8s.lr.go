@@ -3500,6 +3500,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.secret.isServiceAccountToken": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sSecret).GetIsServiceAccountToken()).ToDataRes(types.Bool)
 	},
+	"k8s.secret.serviceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecret).GetServiceAccount()).ToDataRes(types.Resource("k8s.serviceaccount"))
+	},
+	"k8s.secret.serviceAccounts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sSecret).GetServiceAccounts()).ToDataRes(types.Array(types.Resource("k8s.serviceaccount")))
+	},
 	"k8s.secret.isImagePullSecret": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sSecret).GetIsImagePullSecret()).ToDataRes(types.Bool)
 	},
@@ -4129,6 +4135,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.serviceaccount.secretRefs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sServiceaccount).GetSecretRefs()).ToDataRes(types.Array(types.Resource("k8s.secret")))
+	},
+	"k8s.serviceaccount.tokenSecrets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sServiceaccount).GetTokenSecrets()).ToDataRes(types.Array(types.Resource("k8s.secret")))
 	},
 	"k8s.serviceaccount.imagePullSecretRefs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sServiceaccount).GetImagePullSecretRefs()).ToDataRes(types.Array(types.Resource("k8s.secret")))
@@ -11678,6 +11687,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sSecret).IsServiceAccountToken, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"k8s.secret.serviceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecret).ServiceAccount, ok = plugin.RawToTValue[*mqlK8sServiceaccount](v.Value, v.Error)
+		return
+	},
+	"k8s.secret.serviceAccounts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sSecret).ServiceAccounts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.secret.isImagePullSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sSecret).IsImagePullSecret, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -12568,6 +12585,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.serviceaccount.secretRefs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sServiceaccount).SecretRefs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.serviceaccount.tokenSecrets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sServiceaccount).TokenSecrets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.serviceaccount.imagePullSecretRefs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -26771,6 +26792,8 @@ type mqlK8sSecret struct {
 	Certificates          plugin.TValue[[]any]
 	UsedBy                plugin.TValue[[]any]
 	IsServiceAccountToken plugin.TValue[bool]
+	ServiceAccount        plugin.TValue[*mqlK8sServiceaccount]
+	ServiceAccounts       plugin.TValue[[]any]
 	IsImagePullSecret     plugin.TValue[bool]
 	IsUnused              plugin.TValue[bool]
 	HasExpiredCertificate plugin.TValue[bool]
@@ -26958,6 +26981,38 @@ func (c *mqlK8sSecret) GetUsedBy() *plugin.TValue[[]any] {
 func (c *mqlK8sSecret) GetIsServiceAccountToken() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsServiceAccountToken, func() (bool, error) {
 		return c.isServiceAccountToken()
+	})
+}
+
+func (c *mqlK8sSecret) GetServiceAccount() *plugin.TValue[*mqlK8sServiceaccount] {
+	return plugin.GetOrCompute[*mqlK8sServiceaccount](&c.ServiceAccount, func() (*mqlK8sServiceaccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.secret", c.__id, "serviceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sServiceaccount), nil
+			}
+		}
+
+		return c.serviceAccount()
+	})
+}
+
+func (c *mqlK8sSecret) GetServiceAccounts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServiceAccounts, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.secret", c.__id, "serviceAccounts")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serviceAccounts()
 	})
 }
 
@@ -29039,6 +29094,7 @@ type mqlK8sServiceaccount struct {
 	CanReadSecrets               plugin.TValue[bool]
 	HasWildcardPermissions       plugin.TValue[bool]
 	SecretRefs                   plugin.TValue[[]any]
+	TokenSecrets                 plugin.TValue[[]any]
 	ImagePullSecretRefs          plugin.TValue[[]any]
 	Pods                         plugin.TValue[[]any]
 	AwsIamRoleArn                plugin.TValue[string]
@@ -29262,6 +29318,22 @@ func (c *mqlK8sServiceaccount) GetSecretRefs() *plugin.TValue[[]any] {
 		}
 
 		return c.secretRefs()
+	})
+}
+
+func (c *mqlK8sServiceaccount) GetTokenSecrets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.TokenSecrets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.serviceaccount", c.__id, "tokenSecrets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tokenSecrets()
 	})
 }
 
