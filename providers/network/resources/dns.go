@@ -473,8 +473,8 @@ func parseSPF(txt string) (version string, mechanisms []string, allQualifier str
 }
 
 // lookupFailed returns the failure of one record type's lookup (see
-// lookupFailure), from its record in the params, as an Unavailable error when structured errors are on (ADR 046
-// §9). A lookup that failed is not a name without that record type, but in v13
+// lookupFailure), from its record in the params, as an Unavailable error
+// when structured errors are on (ADR 046 §9). A lookup that failed is not a name without that record type, but in v13
 // it read as an empty list: a resolver that could not deliver a large TXT set
 // failed every "SPF is set" check, and a lost MX reply passed every check over
 // the domain's mail exchangers. Off, or for a lookup that succeeded, it returns
