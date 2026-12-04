@@ -429,6 +429,40 @@ func TestSuseKernelMatchesRunning(t *testing.T) {
 		runningKernel  string
 		expectedResult bool
 	}{
+		// Measured: openSUSE Leap 15.6 repo, 2026-12-04. rpm -qp of the
+		// kernel-default and kernel-default-base rpms against the
+		// /lib/modules/<release> directory each one ships.
+		{
+			name:           "leap 15.6 kernel-default matches its module release",
+			pkgVersion:     "6.4.0-150600.23.103.1",
+			pkgName:        "kernel-default",
+			runningKernel:  "6.4.0-150600.23.103-default",
+			expectedResult: true,
+		},
+		{
+			name:           "leap 15.6 kernel-default-base matches its module release",
+			pkgVersion:     "6.4.0-150600.23.103.1.150600.12.48.1",
+			pkgName:        "kernel-default-base",
+			runningKernel:  "6.4.0-150600.23.103-default",
+			expectedResult: true,
+		},
+		// Synthetic: a kernel-default-base build that is not the running one.
+		{
+			name:           "kernel-default-base at another release does not match",
+			pkgVersion:     "6.4.0-150600.23.10.1.150600.12.48.1",
+			pkgName:        "kernel-default-base",
+			runningKernel:  "6.4.0-150600.23.103-default",
+			expectedResult: false,
+		},
+		// Measured: openSUSE Leap 16.0, 2026-12-04. rpm -q kernel-default
+		// after zypper install, against ls /usr/lib/modules.
+		{
+			name:           "leap 16.0 kernel-default matches its module release",
+			pkgVersion:     "6.12.0-160000.41.1",
+			pkgName:        "kernel-default",
+			runningKernel:  "6.12.0-160000.41-default",
+			expectedResult: true,
+		},
 		{
 			name:           "kernel-default matches running with extra release segment",
 			pkgVersion:     "4.12.14-122.23.1",
@@ -456,6 +490,29 @@ func TestSuseKernelMatchesRunning(t *testing.T) {
 			pkgName:        "kernel-default",
 			runningKernel:  "4.12.14-122.23-default",
 			expectedResult: true,
+		},
+		// Synthetic: a running release that is a string prefix of another
+		// installed release; no target showed this pair.
+		{
+			name:           "running 160000.3 does not match installed 160000.35.1",
+			pkgVersion:     "6.12.0-160000.35.1",
+			pkgName:        "kernel-default",
+			runningKernel:  "6.12.0-160000.3-default",
+			expectedResult: false,
+		},
+		{
+			name:           "running 160000.3 matches installed 160000.3.1",
+			pkgVersion:     "6.12.0-160000.3.1",
+			pkgName:        "kernel-default",
+			runningKernel:  "6.12.0-160000.3-default",
+			expectedResult: true,
+		},
+		{
+			name:           "running 122.2 does not match installed 122.23.1",
+			pkgVersion:     "4.12.14-122.23.1",
+			pkgName:        "kernel-default",
+			runningKernel:  "4.12.14-122.2-default",
+			expectedResult: false,
 		},
 		{
 			name:           "empty running-kernel string never matches",
