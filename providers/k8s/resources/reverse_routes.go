@@ -248,8 +248,10 @@ func (k *mqlK8sService) tlsRoutes() ([]any, error)  { return serviceRoutes(k, "T
 func (k *mqlK8sService) tcpRoutes() ([]any, error)  { return serviceRoutes(k, "TCPRoute") }
 func (k *mqlK8sService) udpRoutes() ([]any, error)  { return serviceRoutes(k, "UDPRoute") }
 
+// gatewayRoutes returns the routes of one kind attached to the gateway, from
+// every namespace (see k8sAllNamespacesRoot).
 func gatewayRoutes(k *mqlK8sGateway, kind string) ([]any, error) {
-	cluster, err := k8sCluster(k.MqlRuntime)
+	cluster, err := k8sAllNamespacesRoot(k.MqlRuntime)
 	if err != nil {
 		return nil, err
 	}

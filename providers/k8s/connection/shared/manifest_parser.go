@@ -313,6 +313,31 @@ func (t *ManifestParser) Resources(kind string, name string, namespace string) (
 	return t.resources(kind, name, namespace)
 }
 
+// NamespaceScoped reports whether Resources leaves out some namespaces.
+func (t *ManifestParser) NamespaceScoped() bool {
+	return t.namespace != "" || !t.nsFilter.IsEmpty()
+}
+
+// AllNamespacesResources returns the manifest's objects of the kind in every
+// namespace, ignoring the namespace scope.
+func (t *ManifestParser) AllNamespacesResources(kind string) (*ResourceResult, error) {
+	resTypes, err := t.resourceIndex()
+	if err != nil {
+		return nil, err
+	}
+	resType, err := resTypes.Lookup(kind)
+	if err != nil {
+		return nil, err
+	}
+	res, err := resources.FilterResource(resType, t.Objects, "", "")
+	return &ResourceResult{
+		Kind:         kind,
+		ResourceType: resType,
+		Resources:    res,
+		AllNs:        true,
+	}, err
+}
+
 // resources retrieves the cluster resources
 func (t *ManifestParser) resources(kind string, name string, namespace string) (*ResourceResult, error) {
 	var ns string

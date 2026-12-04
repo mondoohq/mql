@@ -23,7 +23,7 @@ type mqlK8sListenerSetInternal struct {
 func (k *mqlK8s) listenerSets() ([]any, error) {
 	// Gateway API ships as CRDs, so a cluster without them has no
 	// ListenerSets rather than a failed scan.
-	return k8sOptionalResourceToMql(k.MqlRuntime, gvkString(schema.GroupVersion(gatewayv1.GroupVersion).WithKind("listenersets")), func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
+	return k.optionalResourcesToMql(gvkString(schema.GroupVersion(gatewayv1.GroupVersion).WithKind("listenersets")), func(kind string, resource runtime.Object, obj metav1.Object, objT metav1.Type) (any, error) {
 		ts := obj.GetCreationTimestamp()
 
 		ls, ok := resource.(*gatewayv1.ListenerSet)

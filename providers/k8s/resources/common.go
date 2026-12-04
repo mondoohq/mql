@@ -40,14 +40,25 @@ func gvkString(gvk schema.GroupVersionKind) string {
 	return gvk.Kind + "." + gvk.Version + "." + gvk.Group
 }
 
+// resourceListFn lists the objects of a kind through the connection.
+type resourceListFn func(kt shared.Connection, kind string) (*shared.ResourceResult, error)
+
+// scopedResources lists a kind in the connection's namespace scope.
+func scopedResources(kt shared.Connection, kind string) (*shared.ResourceResult, error) {
+	return kt.Resources(kind, "", "")
+}
+
 func k8sResourceToMql(r *plugin.Runtime, kind string, fn resourceConvertFn) ([]any, error) {
+	return listedResourcesToMql(r, kind, scopedResources, fn)
+}
+
+func listedResourcesToMql(r *plugin.Runtime, kind string, list resourceListFn, fn resourceConvertFn) ([]any, error) {
 	kt, err := k8sProvider(r.Connection)
 	if err != nil {
 		return nil, err
 	}
 
-	// TODO: check if we are running in a namespace scope and retrieve the ns from the provider
-	result, err := kt.Resources(kind, "", "")
+	result, err := list(kt, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -92,6 +103,10 @@ func k8sResourceToMql(r *plugin.Runtime, kind string, fn resourceConvertFn) ([]a
 // Any other error is returned unchanged.
 func k8sOptionalResourceToMql(r *plugin.Runtime, kind string, fn resourceConvertFn) ([]any, error) {
 	resources, err := k8sResourceToMql(r, kind, fn)
+	return optionalResources(kind, resources, err)
+}
+
+func optionalResources(kind string, resources []any, err error) ([]any, error) {
 	if err != nil {
 		if optionalResourceUnavailable(err) {
 			log.Debug().Err(err).Str("kind", kind).Msg("skipping optional Kubernetes resource")
@@ -316,6 +331,15 @@ func filterByNamespace[T K8sNamespacedObject](runtime *plugin.Runtime, namespace
 // namespace whose labels match the supplied LabelSelector. Workloads use this
 // to expose a typed `pods()` accessor.
 func podsMatchingSelector(runtime *plugin.Runtime, selector *metav1.LabelSelector, namespace string) ([]any, error) {
+	o, err := CreateResource(runtime, "k8s", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	return rootPodsMatchingSelector(o.(*mqlK8s), selector, namespace)
+}
+
+// rootPodsMatchingSelector is podsMatchingSelector over the pods of root.
+func rootPodsMatchingSelector(root *mqlK8s, selector *metav1.LabelSelector, namespace string) ([]any, error) {
 	if selector == nil {
 		return []any{}, nil
 	}
@@ -323,12 +347,7 @@ func podsMatchingSelector(runtime *plugin.Runtime, selector *metav1.LabelSelecto
 	if err != nil {
 		return nil, err
 	}
-
-	o, err := CreateResource(runtime, "k8s", map[string]*llx.RawData{})
-	if err != nil {
-		return nil, err
-	}
-	pods := o.(*mqlK8s).GetPods()
+	pods := root.GetPods()
 	if pods.Error != nil {
 		return nil, pods.Error
 	}

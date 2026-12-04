@@ -377,6 +377,34 @@ func (c *Connection) resources(kind string, name string, namespace string) (*sha
 	}, err
 }
 
+// NamespaceScoped reports whether Resources leaves out some namespaces.
+func (c *Connection) NamespaceScoped() bool {
+	return c.namespace != "" || !c.nsFilter.IsEmpty()
+}
+
+// AllNamespacesResources lists the objects of the kind in every namespace,
+// ignoring the namespace scope. Namespace-scoped RBAC refuses such a list.
+func (c *Connection) AllNamespacesResources(kind string) (*shared.ResourceResult, error) {
+	resTypes, err := c.d.SupportedResourceTypes()
+	if err != nil {
+		return nil, err
+	}
+	resType, err := resTypes.Lookup(kind)
+	if err != nil {
+		return nil, err
+	}
+	objs, err := c.d.GetKindResources(context.Background(), *resType, "", true)
+	if err != nil {
+		return nil, err
+	}
+	return &shared.ResourceResult{
+		Kind:         kind,
+		ResourceType: resType,
+		Resources:    objs,
+		AllNs:        true,
+	}, nil
+}
+
 func (c *Connection) AdmissionReviews() ([]admissionv1.AdmissionReview, error) {
 	return []admissionv1.AdmissionReview{}, nil
 }

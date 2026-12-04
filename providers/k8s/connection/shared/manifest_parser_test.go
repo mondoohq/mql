@@ -233,3 +233,32 @@ func TestManifestParserNamespaceFilter(t *testing.T) {
 	assert.ElementsMatch(t, []string{"a"}, names("team-a", "team-*", "pods"), "include wins over exclude")
 	assert.ElementsMatch(t, []string{"admin"}, names("team-a", "", "clusterroles"), "cluster-scoped kinds are not filtered")
 }
+
+// Synthetic: AllNamespacesResources ignores the namespace scope, and
+// NamespaceScoped reports whether there is one.
+func TestManifestParserAllNamespacesResources(t *testing.T) {
+	parser, err := NewManifestParser([]byte(namespaceFilterManifest), "", "")
+	require.NoError(t, err)
+	require.NoError(t, parser.SetDefaultNamespaces())
+
+	for _, tc := range []struct{ include, exclude string }{{"", ""}, {"team-a", ""}, {"team-*", ""}, {"", "kube-*"}} {
+		filter, err := NewNamespaceFilter(tc.include, tc.exclude)
+		require.NoError(t, err)
+		p := parser.WithNamespaceFilter(filter)
+		assert.Equal(t, tc.include != "" || tc.exclude != "", p.NamespaceScoped(), tc)
+
+		res, err := p.AllNamespacesResources("pods")
+		require.NoError(t, err)
+		assert.True(t, res.AllNs)
+		out := []string{}
+		for _, o := range res.Resources {
+			obj, err := meta.Accessor(o)
+			require.NoError(t, err)
+			out = append(out, obj.GetName())
+		}
+		assert.ElementsMatch(t, []string{"a", "b", "s", "d"}, out, tc)
+	}
+	assert.True(t, ptr(parser.WithNamespace("team-a")).NamespaceScoped())
+}
+
+func ptr[T any](v T) *T { return &v }
