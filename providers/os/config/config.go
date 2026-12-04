@@ -217,11 +217,43 @@ Examples:
 			Name:  "container",
 			Use:   "container",
 			Short: "a running container or container image",
-			Long: `Use the container provider to query running containers or container images.  
+			Long: `Use the container provider to query running containers, container images, or the images in a container registry.
 
 Examples:
   cnspec scan container ubuntu:latest
   cnspec shell container ubuntu:latest
+  cnspec scan container image ubuntu:22.04
+  cnspec scan container registry REGISTRY[/REPOSITORY]
+
+Scan a container registry:
+  Give a registry host to scan every image in every repository, or a
+  repository to scan every tag of that one image. Listing a whole registry
+  needs the registry's catalog API, which Docker Hub and others don't offer:
+  give a repository there. Credentials come from your Docker config
+  (docker login and credential helpers) unless noted.
+
+  Docker Hub:
+    cnspec scan container registry index.docker.io/NAMESPACE/REPOSITORY
+
+  Amazon Elastic Container Registry (ECR), using your AWS credentials:
+    cnspec scan container registry 123456789012.dkr.ecr.us-east-1.amazonaws.com/REPOSITORY
+
+  Azure Container Registry (ACR), using your Azure credentials:
+    cnspec scan container registry NAME.azurecr.io
+    cnspec scan container registry NAME.azurecr.io/REPOSITORY
+
+  Google Artifact Registry (log in with gcloud auth configure-docker):
+    cnspec scan container registry us-docker.pkg.dev/PROJECT/REPOSITORY/IMAGE
+
+  Google Container Registry (log in with gcloud auth configure-docker):
+    cnspec scan container registry gcr.io/PROJECT/IMAGE
+
+  GitHub Container Registry:
+    cnspec scan container registry ghcr.io/OWNER/IMAGE
+
+  Harbor and other OCI registries:
+    cnspec scan container registry harbor.example.com
+    cnspec scan container registry harbor.example.com/PROJECT/REPOSITORY
 `,
 			MinArgs: 1,
 			MaxArgs: 2,
