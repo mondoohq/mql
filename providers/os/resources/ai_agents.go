@@ -52,6 +52,10 @@ func (r *mqlCline) id() (string, error) {
 // sdk/packages/shared/src/storage/paths.ts).
 var clineSkillsDirs = []string{".cline/skills", ".agents/skills"}
 
+// A custom configPath is read alone. Cline reads the shared .agents/skills from
+// the home directory, not from beside its config dir, and an arbitrary
+// configPath does not say whose home that is. With the default configPath,
+// every user's .agents/skills is read.
 func (r *mqlCline) skills() ([]any, error) {
 	return agentSkillsFromDirs(r.MqlRuntime, "cline.skill", r.ConfigPath.Data, defaultClineConfigDir,
 		clineSkillsDirs, []string{runtimePathJoin(r.MqlRuntime, r.ConfigPath.Data, "skills")})

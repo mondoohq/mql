@@ -71,7 +71,8 @@ func runtimeOSFamily(runtime *plugin.Runtime) string {
 // targetPathJoin joins elem onto base with the separator of the target OS
 // family (see targetOSFamily), not the scanner's: a Windows target gets
 // backslashes, a Linux or macOS target forward slashes. Elements may use
-// either separator. An unknown family joins with the scanner's separator.
+// either separator, and `.` and `..` resolve as path.Join does. An unknown
+// family joins with the scanner's separator.
 func targetPathJoin(osFamily, base string, elem ...string) string {
 	switch osFamily {
 	case "windows":
@@ -79,7 +80,14 @@ func targetPathJoin(osFamily, base string, elem ...string) string {
 		var parts []string
 		for _, p := range append([]string{base}, elem...) {
 			for _, part := range strings.FieldsFunc(p, isSep) {
-				if part != "." {
+				switch {
+				case part == ".":
+				case part == "..":
+					// Never step above the drive or the UNC server.
+					if len(parts) > 1 {
+						parts = parts[:len(parts)-1]
+					}
+				default:
 					parts = append(parts, part)
 				}
 			}

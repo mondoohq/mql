@@ -27047,8 +27047,8 @@ private trae.skill @defaults("name") @maturity("preview") {
 // via runtime, and the SKILL.md definitions installed for it via skills.
 // Skills are scanned in skill and skills under the configuration directory
 // (default .config/opencode in the user's home, on Windows too); pass
-// configPath to target a non-default install. Auditing this resource shows whether the agent is
-// present and what skills extend it.
+// configPath to target a non-default install. Auditing this resource
+// shows whether the agent is present and what skills extend it.
 // URL: https://opencode.ai/
 opencode @defaults("configPath") @maturity("preview") {
   init(configPath? string)
@@ -28234,8 +28234,8 @@ private warp.skill @defaults("name") @maturity("preview") {
 // its presence and version via package, the host it runs in via runtime, and
 // the SKILL.md definitions installed for it via skills. Skills are scanned
 // in skill and skills under .kilocode (the default configPath), .kilo and
-// .config/kilo in the user's home, and in .agents/skills; pass configPath to
-// target a non-default install. Auditing this resource
+// .config/kilo in the user's home, and in .agents/skills; pass
+// configPath to target a non-default install. Auditing this resource
 // shows whether the agent is present and what skills extend it.
 // URL: https://kilo.ai/
 kilocode @defaults("configPath") @maturity("preview") {

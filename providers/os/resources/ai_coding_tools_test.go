@@ -418,6 +418,8 @@ func TestTargetPathJoin(t *testing.T) {
 		targetPathJoin("windows", `C:\Users\alice\`, `AppData\Roaming\Block\goose\config`, "skills"))
 	assert.Equal(t, `c:\users\alice\.kilo`, targetPathJoin("windows", `c:/users/alice/`, "./.kilo"))
 	assert.Equal(t, `\\server\profiles\alice\.agents\skills`, targetPathJoin("windows", `\\server\profiles\alice`, ".agents/skills"))
+	assert.Equal(t, `C:\Users\bob\.kilo`, targetPathJoin("windows", `C:\Users\alice`, `..\bob`, ".kilo"))
+	assert.Equal(t, `C:\.kilo`, targetPathJoin("windows", `C:\`, "../../.kilo"))
 	assert.Equal(t, "/home/alice/.cline/skills", targetPathJoin("linux", "/home/alice/", ".cline/skills"))
 	assert.Equal(t, "/Users/alice/.config/goose/skills", targetPathJoin("darwin", "/Users/alice", ".config/goose", "skills"))
 }
