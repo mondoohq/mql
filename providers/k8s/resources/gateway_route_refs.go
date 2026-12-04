@@ -15,6 +15,8 @@ import (
 // routeRefs holds the references of a Gateway API route: the parents it asks
 // to attach to and the backends its rules send traffic to.
 type routeRefs struct {
+	// kind is the route's kind, which a ReferenceGrant names in its from list.
+	kind      string
 	namespace string
 	parents   []gatewayv1.ParentReference
 	backends  []gatewayv1.BackendObjectReference
@@ -24,7 +26,7 @@ func httpRouteRefs(hr *gatewayv1.HTTPRoute) routeRefs {
 	if hr == nil {
 		return routeRefs{}
 	}
-	refs := routeRefs{namespace: hr.Namespace, parents: hr.Spec.ParentRefs}
+	refs := routeRefs{kind: "HTTPRoute", namespace: hr.Namespace, parents: hr.Spec.ParentRefs}
 	for _, rule := range hr.Spec.Rules {
 		for _, ref := range rule.BackendRefs {
 			refs.backends = append(refs.backends, ref.BackendObjectReference)
@@ -37,7 +39,7 @@ func grpcRouteRefs(gr *gatewayv1.GRPCRoute) routeRefs {
 	if gr == nil {
 		return routeRefs{}
 	}
-	refs := routeRefs{namespace: gr.Namespace, parents: gr.Spec.ParentRefs}
+	refs := routeRefs{kind: "GRPCRoute", namespace: gr.Namespace, parents: gr.Spec.ParentRefs}
 	for _, rule := range gr.Spec.Rules {
 		for _, ref := range rule.BackendRefs {
 			refs.backends = append(refs.backends, ref.BackendObjectReference)
@@ -47,13 +49,14 @@ func grpcRouteRefs(gr *gatewayv1.GRPCRoute) routeRefs {
 }
 
 // unstructuredRouteRefs reads the references of a TLSRoute, TCPRoute or
-// UDPRoute. Their spec shares parentRefs and rules[].backendRefs with the
-// typed routes. A spec that does not decode yields no references.
-func unstructuredRouteRefs(u *unstructured.Unstructured) routeRefs {
+// UDPRoute of the given kind. Their spec shares parentRefs and
+// rules[].backendRefs with the typed routes. A spec that does not decode
+// yields no references.
+func unstructuredRouteRefs(kind string, u *unstructured.Unstructured) routeRefs {
 	if u == nil {
 		return routeRefs{}
 	}
-	refs := routeRefs{namespace: u.GetNamespace()}
+	refs := routeRefs{kind: kind, namespace: u.GetNamespace()}
 	raw, ok := u.Object["spec"].(map[string]any)
 	if !ok {
 		return refs
@@ -107,19 +110,19 @@ func (r routeRefs) gatewayKeys(listenerSetGateway func(namespace, name string) (
 
 // serviceKeys returns the namespace/name of every Service the backendRefs
 // name, in order and without repeats. Group defaults to the core group, kind
-// to Service and namespace to the route's.
-func (r routeRefs) serviceKeys() []string {
+// to Service and namespace to the route's. A Service in another namespace
+// only counts when one of the ReferenceGrants allows the reference (see
+// permittedServiceBackendRefs).
+func (r routeRefs) serviceKeys(referenceGrants func() ([]*gatewayv1.ReferenceGrant, error)) ([]string, error) {
+	refs, err := permittedServiceBackendRefs(r.kind, r.namespace, r.backends, referenceGrants)
+	if err != nil {
+		return nil, err
+	}
 	out := []string{}
-	for _, ref := range r.backends {
-		if ref.Group != nil && *ref.Group != "" {
-			continue
-		}
-		if ref.Kind != nil && *ref.Kind != "Service" {
-			continue
-		}
+	for _, ref := range refs {
 		out = appendRefKey(out, r.namespace, ref.Namespace, string(ref.Name))
 	}
-	return out
+	return out, nil
 }
 
 func appendRefKey(keys []string, routeNamespace string, refNamespace *gatewayv1.Namespace, name string) []string {
@@ -229,7 +232,15 @@ func clusterListenerSetGateway(root *mqlK8s, ctx gatewayAttachmentContext, names
 }
 
 func routeBackendServices(runtime *plugin.Runtime, refs routeRefs) ([]any, error) {
-	return resolveByKeys(runtime, "services by name", func(k *mqlK8s) *plugin.TValue[[]any] { return k.GetServices() }, refs.serviceKeys())
+	root, err := k8sRoot(runtime)
+	if err != nil {
+		return nil, err
+	}
+	keys, err := refs.serviceKeys(clusterGatewayAttachmentContext(root).referenceGrants)
+	if err != nil {
+		return nil, err
+	}
+	return resolveByKeys(runtime, "services by name", func(k *mqlK8s) *plugin.TValue[[]any] { return k.GetServices() }, keys)
 }
 
 func (k *mqlK8sHttproute) gateways() ([]any, error) {
@@ -249,25 +260,25 @@ func (k *mqlK8sGrpcroute) backendServices() ([]any, error) {
 }
 
 func (k *mqlK8sTlsroute) gateways() ([]any, error) {
-	return routeGateways(k.MqlRuntime, unstructuredRouteRefs(k.obj))
+	return routeGateways(k.MqlRuntime, unstructuredRouteRefs("TLSRoute", k.obj))
 }
 
 func (k *mqlK8sTlsroute) backendServices() ([]any, error) {
-	return routeBackendServices(k.MqlRuntime, unstructuredRouteRefs(k.obj))
+	return routeBackendServices(k.MqlRuntime, unstructuredRouteRefs("TLSRoute", k.obj))
 }
 
 func (k *mqlK8sTcproute) gateways() ([]any, error) {
-	return routeGateways(k.MqlRuntime, unstructuredRouteRefs(k.obj))
+	return routeGateways(k.MqlRuntime, unstructuredRouteRefs("TCPRoute", k.obj))
 }
 
 func (k *mqlK8sTcproute) backendServices() ([]any, error) {
-	return routeBackendServices(k.MqlRuntime, unstructuredRouteRefs(k.obj))
+	return routeBackendServices(k.MqlRuntime, unstructuredRouteRefs("TCPRoute", k.obj))
 }
 
 func (k *mqlK8sUdproute) gateways() ([]any, error) {
-	return routeGateways(k.MqlRuntime, unstructuredRouteRefs(k.obj))
+	return routeGateways(k.MqlRuntime, unstructuredRouteRefs("UDPRoute", k.obj))
 }
 
 func (k *mqlK8sUdproute) backendServices() ([]any, error) {
-	return routeBackendServices(k.MqlRuntime, unstructuredRouteRefs(k.obj))
+	return routeBackendServices(k.MqlRuntime, unstructuredRouteRefs("UDPRoute", k.obj))
 }

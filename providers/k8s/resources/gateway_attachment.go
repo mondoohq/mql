@@ -401,36 +401,55 @@ func hostnamesIntersect(a, b string) bool {
 // that namespace allows this route kind from the route's namespace to refer
 // to the Service.
 func (r gatewayRoute) backendServiceKeys(keys map[serviceKey]struct{}, ctx gatewayAttachmentContext) error {
+	refs, err := permittedServiceBackendRefs(r.kind, r.namespace, r.backendRefs, ctx.referenceGrants)
+	if err != nil {
+		return err
+	}
+	for _, ref := range refs {
+		addBackendServiceKey(keys, ref, r.namespace)
+	}
+	return nil
+}
+
+// permittedServiceBackendRefs returns the backendRefs of a route of the given
+// kind in routeNamespace that point at a core Service the route may refer to:
+// one in the route's namespace, or one in another namespace whose
+// ReferenceGrants allow the reference. Without such a grant the controller
+// refuses the backend (ResolvedRefs=False, RefNotPermitted) and sends it no
+// traffic. referenceGrants is only called when a backendRef crosses
+// namespaces; nil means there are no grants.
+func permittedServiceBackendRefs(routeKind, routeNamespace string, refs []gatewayv1.BackendObjectReference, referenceGrants func() ([]*gatewayv1.ReferenceGrant, error)) ([]gatewayv1.BackendObjectReference, error) {
 	var grants []*gatewayv1.ReferenceGrant
 	grantsLoaded := false
-	for _, ref := range r.backendRefs {
+	out := []gatewayv1.BackendObjectReference{}
+	for _, ref := range refs {
 		if ref.Kind != nil && string(*ref.Kind) != "Service" {
 			continue
 		}
 		if ref.Group != nil && string(*ref.Group) != "" {
 			continue
 		}
-		ns := r.namespace
+		ns := routeNamespace
 		if ref.Namespace != nil && *ref.Namespace != "" {
 			ns = string(*ref.Namespace)
 		}
-		if ns != r.namespace {
+		if ns != routeNamespace {
 			if !grantsLoaded {
 				grantsLoaded = true
-				if ctx.referenceGrants != nil {
+				if referenceGrants != nil {
 					var err error
-					if grants, err = ctx.referenceGrants(); err != nil {
-						return err
+					if grants, err = referenceGrants(); err != nil {
+						return nil, err
 					}
 				}
 			}
-			if !referenceGrantAllows(grants, r.kind, r.namespace, ns, string(ref.Name)) {
+			if !referenceGrantAllows(grants, routeKind, routeNamespace, ns, string(ref.Name)) {
 				continue
 			}
 		}
-		addBackendServiceKey(keys, ref, r.namespace)
+		out = append(out, ref)
 	}
-	return nil
+	return out, nil
 }
 
 // referenceGrantAllows reports whether a ReferenceGrant in the target

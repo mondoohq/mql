@@ -69,19 +69,43 @@ func TestRouteRefsGatewayKeys(t *testing.T) {
 }
 
 // Synthetic: backendRef defaults (core group, Service kind, namespace), other
-// kinds and repeats.
+// kinds, repeats, and Services in another namespace with and without a
+// ReferenceGrant for the route's kind.
 func TestRouteRefsServiceKeys(t *testing.T) {
 	group := func(s string) *gatewayv1.Group { g := gatewayv1.Group(s); return &g }
 	kind := func(s string) *gatewayv1.Kind { k := gatewayv1.Kind(s); return &k }
 	ns := func(s string) *gatewayv1.Namespace { n := gatewayv1.Namespace(s); return &n }
-	refs := routeRefs{namespace: "team-a", backends: []gatewayv1.BackendObjectReference{
+	refs := routeRefs{kind: "HTTPRoute", namespace: "team-a", backends: []gatewayv1.BackendObjectReference{
 		{Name: "web"},
 		{Name: "web", Kind: kind("Service"), Group: group("")},
 		{Name: "api", Namespace: ns("team-b")},
+		{Name: "db", Namespace: ns("team-b")},
 		{Name: "bucket", Group: group("example.com"), Kind: kind("Bucket")},
 		{Name: "import", Group: group("multicluster.x-k8s.io"), Kind: kind("ServiceImport")},
 	}}
-	assert.Equal(t, []string{"team-a/web", "team-b/api"}, refs.serviceKeys())
+	grant := &gatewayv1.ReferenceGrant{}
+	grant.Namespace = "team-b"
+	grant.Spec.From = []gatewayv1.ReferenceGrantFrom{{Group: "gateway.networking.k8s.io", Kind: "HTTPRoute", Namespace: "team-a"}}
+	grant.Spec.To = []gatewayv1.ReferenceGrantTo{{Group: "", Kind: "Service", Name: refTo(gatewayv1.ObjectName("api"))}}
+	grants := func() ([]*gatewayv1.ReferenceGrant, error) { return []*gatewayv1.ReferenceGrant{grant}, nil }
+
+	got, err := refs.serviceKeys(grants)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"team-a/web", "team-b/api"}, got)
+
+	// Without grants only the route's own namespace counts.
+	got, err = refs.serviceKeys(nil)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"team-a/web"}, got)
+
+	// The grant names HTTPRoutes: a GRPCRoute with the same refs gets none of team-b.
+	refs.kind = "GRPCRoute"
+	got, err = refs.serviceKeys(grants)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"team-a/web"}, got)
+
+	_, err = refs.serviceKeys(func() ([]*gatewayv1.ReferenceGrant, error) { return nil, errors.New("forbidden") })
+	assert.Error(t, err)
 }
 
 // Synthetic: an L4 route's references decode from its unstructured spec.
@@ -95,20 +119,28 @@ func TestUnstructuredRouteRefs(t *testing.T) {
 			},
 		},
 	}}
-	refs := unstructuredRouteRefs(u)
+	refs := unstructuredRouteRefs("TCPRoute", u)
+	assert.Equal(t, "TCPRoute", refs.kind)
 	assert.Equal(t, []string{"team-a/edge"}, mustGatewayKeys(t, refs))
-	assert.Equal(t, []string{"team-a/db"}, refs.serviceKeys())
+	assert.Equal(t, []string{"team-a/db"}, mustServiceKeys(t, refs))
 
-	assert.Empty(t, mustGatewayKeys(t, unstructuredRouteRefs(nil)))
+	assert.Empty(t, mustGatewayKeys(t, unstructuredRouteRefs("TCPRoute", nil)))
 	noSpec := &unstructured.Unstructured{Object: map[string]any{"metadata": map[string]any{"name": "x"}}}
-	assert.Empty(t, unstructuredRouteRefs(noSpec).serviceKeys())
+	assert.Empty(t, mustServiceKeys(t, unstructuredRouteRefs("TCPRoute", noSpec)))
 	badSpec := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"parentRefs": "not-a-list"}}}
-	assert.Empty(t, mustGatewayKeys(t, unstructuredRouteRefs(badSpec)))
+	assert.Empty(t, mustGatewayKeys(t, unstructuredRouteRefs("TCPRoute", badSpec)))
 }
 
 func mustGatewayKeys(t *testing.T, refs routeRefs) []string {
 	t.Helper()
 	keys, err := refs.gatewayKeys(nil)
+	require.NoError(t, err)
+	return keys
+}
+
+func mustServiceKeys(t *testing.T, refs routeRefs) []string {
+	t.Helper()
+	keys, err := refs.serviceKeys(nil)
 	require.NoError(t, err)
 	return keys
 }
@@ -138,6 +170,8 @@ func TestRouteGatewaysAndBackendServices(t *testing.T) {
 		return obj
 	}
 
+	// team-b/api is granted to HTTPRoutes from team-a; team-b/db is not named
+	// by the grant.
 	hr := route("k8s.httproute", "web").(*mqlK8sHttproute)
 	assert.Equal(t, []string{"team-a/edge", "infra/shared"}, namespacedNames(t, hr.GetGateways()))
 	assert.Equal(t, []string{"team-a/web", "team-b/api"}, namespacedNames(t, hr.GetBackendServices()))
@@ -154,9 +188,11 @@ func TestRouteGatewaysAndBackendServices(t *testing.T) {
 	assert.Equal(t, []string{"team-a/edge"}, namespacedNames(t, tcp.GetGateways()))
 	assert.Equal(t, []string{"team-a/web"}, namespacedNames(t, tcp.GetBackendServices()))
 
+	// The grant covers HTTPRoutes only, so the UDPRoute's ref to team-b/api
+	// is refused.
 	udp := route("k8s.udproute", "udp").(*mqlK8sUdproute)
 	assert.Equal(t, []string{"infra/shared"}, namespacedNames(t, udp.GetGateways()))
-	assert.Equal(t, []string{"team-b/api"}, namespacedNames(t, udp.GetBackendServices()))
+	assert.Equal(t, []string{}, namespacedNames(t, udp.GetBackendServices()))
 }
 
 // Synthetic: a route attached through ListenerSets resolves to the Gateway of

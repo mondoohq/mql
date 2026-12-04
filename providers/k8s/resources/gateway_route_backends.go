@@ -9,14 +9,20 @@ import (
 )
 
 // gatewayRouteExposurePods returns the pods behind a Gateway API route
-// exposure: the pods of the Services the route's backendRefs point at.
+// exposure: the pods of the Services the route's backendRefs point at. A
+// backendRef into another namespace only counts when a ReferenceGrant there
+// allows it.
 func gatewayRouteExposurePods(cluster *mqlK8s, kind, namespace, name string) ([]any, error) {
 	obj, err := findGatewayRouteObject(cluster, kind, namespace, name)
 	if err != nil || obj == nil {
 		return []any{}, err
 	}
+	refs, err := permittedServiceBackendRefs(kind, namespace, gatewayRouteBackendRefs(obj), clusterGatewayAttachmentContext(cluster).referenceGrants)
+	if err != nil {
+		return nil, err
+	}
 	keys := map[serviceKey]struct{}{}
-	for _, ref := range gatewayRouteBackendRefs(obj) {
+	for _, ref := range refs {
 		addBackendServiceKey(keys, ref, namespace)
 	}
 	return podsForServiceKeys(cluster, keys)

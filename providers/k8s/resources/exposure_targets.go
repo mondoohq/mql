@@ -557,7 +557,7 @@ func addBackendServiceKey(keys map[serviceKey]struct{}, ref gatewayv1.BackendObj
 		return
 	}
 	ns := routeNamespace
-	if ref.Namespace != nil {
+	if ref.Namespace != nil && *ref.Namespace != "" {
 		ns = string(*ref.Namespace)
 	}
 	keys[serviceKey{ns, string(ref.Name)}] = struct{}{}
