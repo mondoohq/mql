@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"strings"
 	"time"
 
 	_ "github.com/glebarez/go-sqlite" // registers the "sqlite" database/sql driver
@@ -64,24 +63,38 @@ const untrustedSQLiteMaxValue = 32 << 20
 // untrustedSQLiteHasTable reports whether name is an ordinary table whose
 // columns are all stored ones. Anything else under that name could run code or
 // an arbitrarily expensive query when read, so it does not count:
-//   - a view (sqlite_master type 'view')
-//   - a virtual table (CREATE VIRTUAL TABLE), whose module decides what a
-//     read does
+//   - a view
+//   - a virtual table, whose module decides what a read does. It is told
+//     apart by structure, never by its CREATE text, which a crafted file can
+//     disguise: it has no b-tree (rootpage 0 in sqlite_master) and
+//     pragma_table_list reports it as "virtual".
 //   - a table with generated or hidden columns (table_xinfo hidden != 0),
 //     whose values are computed by expressions the database defines
 func untrustedSQLiteHasTable(db *sql.DB, name string) (bool, error) {
 	ctx, cancel := untrustedSQLiteContext()
 	defer cancel()
 
-	var createSQL sql.NullString
-	err := db.QueryRowContext(ctx, "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?", name).Scan(&createSQL)
+	var rootpage int64
+	err := db.QueryRowContext(ctx, "SELECT rootpage FROM sqlite_master WHERE type = 'table' AND name = ?", name).Scan(&rootpage)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, err
 	}
-	if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(createSQL.String)), "CREATE VIRTUAL TABLE") {
+	if rootpage == 0 {
+		return false, nil
+	}
+
+	var kind string
+	err = db.QueryRowContext(ctx, "SELECT type FROM pragma_table_list WHERE schema = 'main' AND name = ?", name).Scan(&kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if kind != "table" {
 		return false, nil
 	}
 

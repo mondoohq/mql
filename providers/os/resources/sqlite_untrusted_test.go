@@ -42,6 +42,14 @@ func TestUntrustedSQLiteHasTable(t *testing.T) {
 		{"view", []string{"CREATE VIEW docs AS SELECT 'settings' AS domain, '{}' AS payload"}, false},
 		{"virtual table", []string{"CREATE VIRTUAL TABLE docs USING fts5(domain, payload)"}, false},
 		{"virtual table, odd spacing and case", []string{"  create   virtual table docs using fts5(domain, payload)"}, false},
+		// SQLite only loads schema text that starts with "CREATE ", but a
+		// comment after it hides the rest from a prefix match. An rtree has
+		// no hidden columns, so only the structural check catches it.
+		{"virtual table with a comment in its CREATE text", []string{
+			"CREATE VIRTUAL TABLE docs USING rtree(id, minx, maxx)",
+			"PRAGMA writable_schema = ON",
+			"UPDATE sqlite_master SET sql = replace(sql, 'CREATE VIRTUAL', 'CREATE /* TABLE */ VIRTUAL') WHERE name = 'docs'",
+		}, false},
 		{"generated column", []string{"CREATE TABLE docs (domain TEXT, raw TEXT, payload TEXT GENERATED ALWAYS AS (upper(raw)) VIRTUAL)"}, false},
 		{"stored generated column", []string{"CREATE TABLE docs (domain TEXT, raw TEXT, payload TEXT GENERATED ALWAYS AS (upper(raw)) STORED)"}, false},
 	}
