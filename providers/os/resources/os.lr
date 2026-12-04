@@ -7098,6 +7098,12 @@ mongodb {
 // the file is located by probing the well-known paths for Debian/Ubuntu,
 // RPM, and Homebrew installations; pass an explicit path with
 // `mongodb.conf("/path/to/mongod.conf")`.
+//
+// When no configuration file is found, `file`, `params` and the settings are
+// null. The exception is a running mongod started without a configuration
+// file, as in the official container image: it runs on the server defaults
+// and its command line options, which the settings then report. An explicit
+// path that does not exist is an error.
 mongodb.conf {
   init(path? string)
   // Configuration file
