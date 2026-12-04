@@ -8027,8 +8027,11 @@ private aws.elb.loadbalancer @defaults("name region elbType scheme dnsName") {
 //
 // Explains whether a network-attached resource (database, load balancer, and
 // similar) is reachable from the internet: whether it is configured for public
-// access and whether an attached security group opens it to the internet, with
-// the specific ingress rules. Shared by resources whose exposure follows the
+// access, whether an attached security group opens it to the internet, with
+// the specific ingress rules, and, where the resource exposes its subnets,
+// whether a subnet routes to an internet gateway through its explicitly
+// associated route table (else the VPC's main route table) and admits the
+// traffic in its network ACL. Shared by resources whose exposure follows the
 // public-toggle-plus-security-group model, and by EKS clusters, whose public
 // endpoint is gated by its public access CIDRs instead.
 private aws.network.exposure @defaults("internetReachable publicNetworkAccess") {

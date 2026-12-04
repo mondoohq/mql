@@ -1081,6 +1081,9 @@ func (a *mqlAwsVpc) routeTables() ([]any, error) {
 	for paginator.HasMorePages() {
 		routeTables, err := paginator.NextPage(ctx)
 		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, llx.Forbidden(err, llx.WithPermissions("ec2:DescribeRouteTables"))
+			}
 			return nil, err
 		}
 
@@ -1398,89 +1401,89 @@ func (a *mqlAwsVpcSubnet) vpc() (*mqlAwsVpc, error) {
 	return mqlVpc.(*mqlAwsVpc), nil
 }
 
+// routeTable returns the route table AWS applies to the subnet: its explicit
+// association, else the VPC's main route table. The tables come from the
+// VPC's routeTables list, so every subnet of a VPC shares one
+// DescribeRouteTables walk instead of paying for its own.
 func (a *mqlAwsVpcSubnet) routeTable() (*mqlAwsVpcRoutetable, error) {
-	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
-	region := a.Region.Data
-	subnetId := a.Id.Data
-	vpcId := a.cacheVpcId
-
-	svc := conn.Ec2(region)
-	ctx := context.Background()
-
 	// If we don't have the VPC ID cached, we need to look it up
-	if vpcId == "" {
-		subnets, err := svc.DescribeSubnets(ctx, &ec2.DescribeSubnetsInput{
-			SubnetIds: []string{subnetId},
+	if a.cacheVpcId == "" {
+		conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+		subnets, err := conn.Ec2(a.Region.Data).DescribeSubnets(context.Background(), &ec2.DescribeSubnetsInput{
+			SubnetIds: []string{a.Id.Data},
 		})
 		if err != nil {
 			return nil, err
 		}
 		if len(subnets.Subnets) > 0 {
-			vpcId = convert.ToValue(subnets.Subnets[0].VpcId)
+			a.cacheVpcId = convert.ToValue(subnets.Subnets[0].VpcId)
 		}
 	}
 
-	if vpcId == "" {
+	if a.cacheVpcId == "" {
 		a.RouteTable.State = plugin.StateIsNull | plugin.StateIsSet
 		return nil, nil
 	}
-
-	// Get all route tables for this VPC
-	params := &ec2.DescribeRouteTablesInput{
-		Filters: []vpctypes.Filter{{Name: aws.String("vpc-id"), Values: []string{vpcId}}},
-	}
-
-	paginator := ec2.NewDescribeRouteTablesPaginator(svc, params)
-	var mainRouteTable *vpctypes.RouteTable
-	var explicitRouteTable *vpctypes.RouteTable
-
-	for paginator.HasMorePages() {
-		routeTables, err := paginator.NextPage(ctx)
-		if err != nil {
-			return nil, err
-		}
-
-		for i := range routeTables.RouteTables {
-			rt := routeTables.RouteTables[i]
-			for _, assoc := range rt.Associations {
-				// Check if this is the main route table
-				if assoc.Main != nil && *assoc.Main {
-					mainRouteTable = &rt
-				}
-				// Check if this route table has an explicit association with our subnet
-				if assoc.SubnetId != nil && *assoc.SubnetId == subnetId {
-					explicitRouteTable = &rt
-				}
-			}
-		}
-	}
-
-	// Use explicit association if exists, otherwise fall back to main route table
-	var routeTableToReturn *vpctypes.RouteTable
-	if explicitRouteTable != nil {
-		routeTableToReturn = explicitRouteTable
-	} else if mainRouteTable != nil {
-		routeTableToReturn = mainRouteTable
-	}
-
-	if routeTableToReturn == nil {
-		a.RouteTable.State = plugin.StateIsNull | plugin.StateIsSet
-		return nil, nil
-	}
-
-	mqlRouteTable, err := CreateResource(a.MqlRuntime, ResourceAwsVpcRoutetable,
-		map[string]*llx.RawData{
-			"arn":    llx.StringData(fmt.Sprintf(routeTableArnPattern, region, conn.AccountId(), convert.ToValue(routeTableToReturn.RouteTableId))),
-			"id":     llx.StringDataPtr(routeTableToReturn.RouteTableId),
-			"region": llx.StringData(region),
-			"tags":   llx.MapData(toInterfaceMap(ec2TagsToMap(routeTableToReturn.Tags)), types.String),
-		})
+	// vpc() rather than GetVpc(): the field may have been resolved to null
+	// before the lookup above filled in the VPC ID.
+	vpc, err := a.vpc()
 	if err != nil {
 		return nil, err
 	}
-	mqlRouteTable.(*mqlAwsVpcRoutetable).cacheAssociations = routeTableToReturn.Associations
-	mqlRouteTable.(*mqlAwsVpcRoutetable).cacheRoutes = routeTableToReturn.Routes
-	return mqlRouteTable.(*mqlAwsVpcRoutetable), nil
+	tables := vpc.GetRouteTables()
+	if tables.Error != nil {
+		return nil, tables.Error
+	}
+
+	routeTables := make([]*mqlAwsVpcRoutetable, 0, len(tables.Data))
+	for _, t := range tables.Data {
+		if rt, ok := t.(*mqlAwsVpcRoutetable); ok {
+			routeTables = append(routeTables, rt)
+		}
+	}
+	rt := subnetRouteTable(routeTables, a.Id.Data)
+	if rt == nil {
+		a.RouteTable.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return rt, nil
+}
+
+// subnetRouteTable picks the route table that applies to a subnet from its
+// VPC's route tables: the one explicitly associated with the subnet, else the
+// VPC's main route table. An association that is being removed, was removed or
+// failed does not apply. It returns nil when neither exists.
+func subnetRouteTable(tables []*mqlAwsVpcRoutetable, subnetId string) *mqlAwsVpcRoutetable {
+	var main *mqlAwsVpcRoutetable
+	for _, rt := range tables {
+		for _, assoc := range rt.cacheAssociations {
+			if !routeTableAssociationApplies(assoc) {
+				continue
+			}
+			if subnetId != "" && convert.ToValue(assoc.SubnetId) == subnetId {
+				return rt
+			}
+			if convert.ToValue(assoc.Main) {
+				main = rt
+			}
+		}
+	}
+	return main
+}
+
+// routeTableAssociationApplies reports whether a route table association is
+// in effect. One the API reports without a state is taken to be in effect.
+func routeTableAssociationApplies(assoc vpctypes.RouteTableAssociation) bool {
+	if assoc.AssociationState == nil {
+		return true
+	}
+	switch assoc.AssociationState.State {
+	case vpctypes.RouteTableAssociationStateCodeDisassociating,
+		vpctypes.RouteTableAssociationStateCodeDisassociated,
+		vpctypes.RouteTableAssociationStateCodeFailed:
+		return false
+	}
+	return true
 }
 
 func (a *mqlAwsVpc) subnets() ([]any, error) {
