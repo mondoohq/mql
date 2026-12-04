@@ -1465,13 +1465,21 @@ gitlab.project @defaults("fullName visibility webURL") @root {
   // branch then restores. Null when the token cannot read the project's CI/CD
   // settings.
   ciSeparatedCaches() bool
-  // Whether a pipeline trigger token may approve deployments
+  // Whether the user who triggers a deployment pipeline may approve that deployment
   //
-  // Null when the token cannot read the project's CI/CD settings.
+  // The "Allow pipeline triggerer to approve deployment" option of the project's
+  // protected environments. False means the triggering user cannot approve their
+  // own deployment. Null when the token cannot read the project's CI/CD settings.
   allowPipelineTriggerApproveDeployment() bool
-  // Whether merge request pipelines for protected branches are restricted to members who can merge
+  // Whether merge request pipelines may access protected variables and runners
   //
-  // Null when the token cannot read the project's CI/CD settings.
+  // The "Allow merge request pipelines to access protected variables and runners"
+  // option of the project's CI/CD variables. True grants that access to merge
+  // request pipelines whose source and target branches are both protected and in
+  // the same project, when the triggering user can push or merge to the target
+  // branch. Pipelines from forks never get it. False withholds protected variables
+  // and runners from merge request pipelines. Null when the token cannot read the
+  // project's CI/CD settings.
   protectMergeRequestPipelines() bool
   // Whether deployment jobs older than the latest successful one are prevented from running
   //
@@ -1559,7 +1567,9 @@ gitlab.project @defaults("fullName visibility webURL") @root {
   containerRegistryTagProtectionRules() []gitlab.project.containerRegistryTagProtectionRule
   // GitLab Pages settings of the project
   //
-  // Null when the project has no Pages site.
+  // Set for a project that has never deployed a Pages site too, with its default
+  // url and forceHttps and no deployments. Null when GitLab answers 404, as when
+  // the Pages feature is not enabled for the instance or project.
   pagesSettings() gitlab.project.pagesSetting
   // Custom domains serving the project's GitLab Pages site
   pagesDomains() []gitlab.project.pagesDomain
