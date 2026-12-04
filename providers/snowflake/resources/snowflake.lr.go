@@ -512,6 +512,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"snowflake.account.cortexModelsAllowlist": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSnowflakeAccount).GetCortexModelsAllowlist()).ToDataRes(types.String)
 	},
+	"snowflake.account.cortexModelRoles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeAccount).GetCortexModelRoles()).ToDataRes(types.Array(types.Resource("snowflake.applicationRole")))
+	},
 	"snowflake.account.enableCortexAnalyst": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSnowflakeAccount).GetEnableCortexAnalyst()).ToDataRes(types.Bool)
 	},
@@ -2912,6 +2915,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"snowflake.applicationRole.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSnowflakeApplicationRole).GetCreatedAt()).ToDataRes(types.Time)
 	},
+	"snowflake.applicationRole.grants": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeApplicationRole).GetGrants()).ToDataRes(types.Array(types.Resource("snowflake.grant")))
+	},
+	"snowflake.applicationRole.grantees": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeApplicationRole).GetGrantees()).ToDataRes(types.Array(types.Resource("snowflake.grant")))
+	},
+	"snowflake.applicationRole.reachableFromPublic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlSnowflakeApplicationRole).GetReachableFromPublic()).ToDataRes(types.Bool)
+	},
 	"snowflake.organizationAccount.organizationName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSnowflakeOrganizationAccount).GetOrganizationName()).ToDataRes(types.String)
 	},
@@ -3141,6 +3153,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"snowflake.account.cortexModelsAllowlist": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSnowflakeAccount).CortexModelsAllowlist, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"snowflake.account.cortexModelRoles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeAccount).CortexModelRoles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"snowflake.account.enableCortexAnalyst": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -6563,6 +6579,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlSnowflakeApplicationRole).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"snowflake.applicationRole.grants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeApplicationRole).Grants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"snowflake.applicationRole.grantees": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeApplicationRole).Grantees, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"snowflake.applicationRole.reachableFromPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlSnowflakeApplicationRole).ReachableFromPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"snowflake.organizationAccount.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlSnowflakeOrganizationAccount).__id, ok = v.Value.(string)
 		return
@@ -6741,6 +6769,7 @@ type mqlSnowflakeAccount struct {
 	CortexSearchServices                          plugin.TValue[[]any]
 	CortexEnabledCrossRegion                      plugin.TValue[string]
 	CortexModelsAllowlist                         plugin.TValue[string]
+	CortexModelRoles                              plugin.TValue[[]any]
 	EnableCortexAnalyst                           plugin.TValue[bool]
 	CortexCodeCliDailyEstCreditLimitPerUser       plugin.TValue[int64]
 	CortexCodeDesktopDailyEstCreditLimitPerUser   plugin.TValue[int64]
@@ -7412,6 +7441,22 @@ func (c *mqlSnowflakeAccount) GetCortexEnabledCrossRegion() *plugin.TValue[strin
 func (c *mqlSnowflakeAccount) GetCortexModelsAllowlist() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.CortexModelsAllowlist, func() (string, error) {
 		return c.cortexModelsAllowlist()
+	})
+}
+
+func (c *mqlSnowflakeAccount) GetCortexModelRoles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CortexModelRoles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("snowflake.account", c.__id, "cortexModelRoles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.cortexModelRoles()
 	})
 }
 
@@ -15673,12 +15718,15 @@ type mqlSnowflakeApplicationRole struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlSnowflakeApplicationRoleInternal
-	Name            plugin.TValue[string]
-	ApplicationName plugin.TValue[string]
-	OwnerRole       plugin.TValue[*mqlSnowflakeRole]
-	OwnerRoleType   plugin.TValue[string]
-	Comment         plugin.TValue[string]
-	CreatedAt       plugin.TValue[*time.Time]
+	Name                plugin.TValue[string]
+	ApplicationName     plugin.TValue[string]
+	OwnerRole           plugin.TValue[*mqlSnowflakeRole]
+	OwnerRoleType       plugin.TValue[string]
+	Comment             plugin.TValue[string]
+	CreatedAt           plugin.TValue[*time.Time]
+	Grants              plugin.TValue[[]any]
+	Grantees            plugin.TValue[[]any]
+	ReachableFromPublic plugin.TValue[bool]
 }
 
 // createSnowflakeApplicationRole creates a new instance of this resource
@@ -15747,6 +15795,44 @@ func (c *mqlSnowflakeApplicationRole) GetComment() *plugin.TValue[string] {
 
 func (c *mqlSnowflakeApplicationRole) GetCreatedAt() *plugin.TValue[*time.Time] {
 	return &c.CreatedAt
+}
+
+func (c *mqlSnowflakeApplicationRole) GetGrants() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Grants, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("snowflake.applicationRole", c.__id, "grants")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.grants()
+	})
+}
+
+func (c *mqlSnowflakeApplicationRole) GetGrantees() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Grantees, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("snowflake.applicationRole", c.__id, "grantees")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.grantees()
+	})
+}
+
+func (c *mqlSnowflakeApplicationRole) GetReachableFromPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.ReachableFromPublic, func() (bool, error) {
+		return c.reachableFromPublic()
+	})
 }
 
 // mqlSnowflakeOrganizationAccount for the snowflake.organizationAccount resource
