@@ -244,18 +244,20 @@ func TestReadOrcaProfileStateSkipsView(t *testing.T) {
 	assert.Nil(t, state.settings)
 }
 
-func TestReadOrcaProfileStateSkipsOversizedPayload(t *testing.T) {
+func TestReadOrcaProfileStateOversizedPayloadFails(t *testing.T) {
 	dir := t.TempDir()
 	writeOrcaFile(t, dir, "orca-profile-index.json", `{"activeProfileId": "p1"}`)
-	big := `{"pad": "` + strings.Repeat("x", untrustedSQLiteMaxValue) + `"}`
+	big := `{"agentPermissionDefault": "ask", "pad": "` + strings.Repeat("x", untrustedSQLiteMaxValue) + `"}`
 	db := writeOrcaStateDB(t, filepath.Join(dir, "profiles", "p1", "profile-state.db"), map[string]string{
 		"settings": big,
 		"repos":    orcaTestRepos,
 	})
 	require.NoError(t, db.Close())
 
+	// Skipping the settings would report Orca's defaults instead of them.
 	state, err := readOrcaProfileState(testAfero(), dir)
-	require.NoError(t, err)
-	assert.Nil(t, state.settings, "an oversized value is not read")
-	assert.Len(t, state.repos, 4)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "settings state")
+	assert.Nil(t, state.settings)
+	assert.Nil(t, state.repos)
 }

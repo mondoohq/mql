@@ -164,6 +164,29 @@ func readOrcaStateDB(afs *afero.Afero, dbPath string) (orcaProfileState, error) 
 	}
 	ctx, cancel := untrustedSQLiteContext()
 	defer cancel()
+
+	// A domain over the size cap fails the read. Skipping it would report
+	// Orca's defaults in place of whatever the profile really holds.
+	sizes, err := db.QueryContext(ctx, "SELECT domain, length(payload) FROM profile_state_documents WHERE domain IN ("+placeholders+")", args...)
+	if err != nil {
+		return orcaProfileState{}, fmt.Errorf("cannot read Orca profile database %s: %w", dbPath, err)
+	}
+	for sizes.Next() {
+		var domain string
+		var size int64
+		if err := sizes.Scan(&domain, &size); err != nil {
+			sizes.Close()
+			return orcaProfileState{}, err
+		}
+		if size > untrustedSQLiteMaxValue {
+			sizes.Close()
+			return orcaProfileState{}, fmt.Errorf("cannot read Orca profile database %s: the %s state is %d bytes, over the %d byte limit", dbPath, domain, size, untrustedSQLiteMaxValue)
+		}
+	}
+	if err := sizes.Close(); err != nil {
+		return orcaProfileState{}, err
+	}
+
 	args = append(args, untrustedSQLiteMaxValue)
 	rows, err := db.QueryContext(ctx, "SELECT domain, payload FROM profile_state_documents WHERE domain IN ("+placeholders+") AND length(payload) <= ?", args...)
 	if err != nil {
