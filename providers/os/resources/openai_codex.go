@@ -102,7 +102,11 @@ func codexEnabledPlugins(afs *afero.Afero, codexDir string) []subdirEntry {
 	if err := toml.Unmarshal(data, &cfg); err != nil {
 		return nil
 	}
+	return codexPluginDirs(afs, codexDir, &cfg)
+}
 
+// codexPluginDirs is codexEnabledPlugins for an already parsed config.toml.
+func codexPluginDirs(afs *afero.Afero, codexDir string, cfg *codexConfig) []subdirEntry {
 	var result []subdirEntry
 	for key, p := range cfg.Plugins {
 		name, marketplace, ok := strings.Cut(key, "@")
@@ -206,6 +210,25 @@ type mqlOpenaiCodexInternal struct {
 	policyOnce sync.Once
 	policy     *codexPolicy
 	policyErr  error
+
+	pluginsOnce    sync.Once
+	enabledPlugins []subdirEntry
+	enabledErr     error
+}
+
+// loadEnabledPlugins returns the enabled plugins of the configuration directory,
+// computed once from the cached config.toml and shared by plugins(),
+// mcpServers() and connectors().
+func (r *mqlOpenaiCodex) loadEnabledPlugins() ([]subdirEntry, error) {
+	r.pluginsOnce.Do(func() {
+		cfg, err := r.loadConfig()
+		if err != nil {
+			r.enabledErr = err
+			return
+		}
+		r.enabledPlugins = codexPluginDirs(r.afs(), r.codexDir(), cfg)
+	})
+	return r.enabledPlugins, r.enabledErr
 }
 
 func (r *mqlOpenaiCodex) loadConfig() (*codexConfig, error) {
@@ -249,7 +272,11 @@ func (r *mqlOpenaiCodex) modelProvider() (string, error) {
 func (r *mqlOpenaiCodex) plugins() ([]any, error) {
 	afs := r.afs()
 	var result []any
-	for _, dir := range codexEnabledPlugins(afs, r.codexDir()) {
+	enabled, err := r.loadEnabledPlugins()
+	if err != nil {
+		return nil, err
+	}
+	for _, dir := range enabled {
 		p := codexPluginInfo{name: dir.name}
 
 		// Read plugin.json
@@ -446,7 +473,11 @@ func (r *mqlOpenaiCodex) mcpServers() ([]any, error) {
 
 	// Servers declared by installed plugins.
 	afs := r.afs()
-	for _, dir := range codexEnabledPlugins(afs, r.codexDir()) {
+	enabled, err := r.loadEnabledPlugins()
+	if err != nil {
+		return nil, err
+	}
+	for _, dir := range enabled {
 		mcpPath := filepath.Join(dir.path, ".mcp.json")
 
 		var mcpConfig struct {
@@ -491,7 +522,11 @@ func (r *mqlOpenaiCodex) mcpServers() ([]any, error) {
 func (r *mqlOpenaiCodex) connectors() ([]any, error) {
 	afs := r.afs()
 	var result []any
-	for _, dir := range codexEnabledPlugins(afs, r.codexDir()) {
+	enabled, err := r.loadEnabledPlugins()
+	if err != nil {
+		return nil, err
+	}
+	for _, dir := range enabled {
 		var appConfig struct {
 			Apps map[string]struct {
 				ID string `json:"id"`
