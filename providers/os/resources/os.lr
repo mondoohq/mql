@@ -12712,12 +12712,15 @@ port @defaults("port protocol address process.executable") {
 // All TCP/UDP ports on the system
 //
 // Collection of all network sockets, both listening and connected. The
-// `listening` accessor narrows the set to sockets in the listen state, which
-// is the usual starting point for an exposure audit (for example
-// `ports.listening.where(address != "127.0.0.1")`).
+// `listening` accessor narrows the set to sockets that accept traffic from
+// any peer, which is the usual starting point for an exposure audit (for
+// example `ports.listening.where(address != "127.0.0.1")`).
 ports {
   []port
   // All listening ports
+  //
+  // TCP sockets in the listen state, and UDP sockets bound to a port with no
+  // remote peer (remote address unset or all zeros, remote port 0).
   listening() []port
 }
 

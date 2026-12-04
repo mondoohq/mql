@@ -299,3 +299,51 @@ func TestTlsDialTarget(t *testing.T) {
 		})
 	}
 }
+
+func TestIsListeningPort(t *testing.T) {
+	// Measured: Debian 13 container, /proc/net/udp and /proc/net/udp6 with
+	// rpcbind on 0.0.0.0:111, snmpd on 127.0.0.1:161 and chronyd on
+	// 127.0.0.1:323; `ss -ulpn` lists all six as UNCONN, 2026-12-04.
+	measured := []struct{ protocol, line string }{
+		{"udp4", " 3147: 00000000:006F 00000000:0000 07 00000000:00000000 00:00000000 00000000     0        0 192448 2 ffff0000cf52b9c0 0        "},
+		{"udp4", " 3197: 0100007F:00A1 00000000:0000 07 00000000:00000000 00:00000000 00000000     0        0 207934 2 ffff000119a7b9c0 0        "},
+		{"udp4", " 3359: 0100007F:0143 00000000:0000 07 00000000:00000000 00:00000000 00000000     0        0 206977 2 ffff0000c97cb480 0        "},
+		{"udp6", " 3147: 00000000000000000000000000000000:006F 00000000000000000000000000000000:0000 07 00000000:00000000 00:00000000 00000000     0        0 201302 2 ffff0000c72a9700 0"},
+		{"udp6", " 3197: 00000000000000000000000001000000:00A1 00000000000000000000000000000000:0000 07 00000000:00000000 00:00000000 00000000     0        0 207935 2 ffff00014ef878c0 0"},
+		{"udp6", " 3359: 00000000000000000000000001000000:0143 00000000000000000000000000000000:0000 07 00000000:00000000 00:00000000 00000000     0        0 206978 2 ffff0001f190dc00 0"},
+	}
+	for _, m := range measured {
+		port, err := parseProcNetLine(m.line)
+		require.NoError(t, err)
+		require.NotNil(t, port)
+		assert.True(t, isListeningPort(m.protocol, port.State, port.RemoteAddress, port.RemotePort), m.line)
+	}
+
+	tests := []struct {
+		name          string
+		protocol      string
+		state         string
+		remoteAddress string
+		remotePort    int64
+		want          bool
+	}{
+		// Synthetic: the shapes below come from the parsers in port.go and
+		// ports/; no target showed them in this change.
+		{"tcp listener", "tcp4", "listen", "0.0.0.0", 0, true},
+		{"tcp6 listener", "tcp6", "listen", "[::]", 0, true},
+		{"tcp bound, not listening", "tcp4", "close", "0.0.0.0", 0, false},
+		{"tcp established", "tcp4", "established", "10.0.0.5", 443, false},
+		{"connected udp (Linux)", "udp4", "established", "10.0.0.53", 53, false},
+		{"connected udp6 (Linux)", "udp6", "established", "[2001:db8::53]", 53, false},
+		{"unconnected udp (Windows, FreeBSD)", "udp4", "close", "", 0, true},
+		{"unconnected udp (macOS lsof)", "udp4", "unknown", "", 0, true},
+		{"unconnected udp (AIX)", "udp6", "", "[::]", 0, true},
+		{"unconnected udp, bare ::", "udp6", "close", "::", 0, true},
+		{"udp with a remote port only", "udp4", "close", "0.0.0.0", 53, false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, isListeningPort(tc.protocol, tc.state, tc.remoteAddress, tc.remotePort))
+		})
+	}
+}

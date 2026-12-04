@@ -74,12 +74,36 @@ func (p *mqlPorts) listening() ([]any, error) {
 	for i := range all.Data {
 		cur := all.Data[i]
 		port := cur.(*mqlPort)
-		if port.State.Data == "listen" {
+		if isListeningPort(port.Protocol.Data, port.State.Data, port.RemoteAddress.Data, port.RemotePort.Data) {
 			res = append(res, cur)
 		}
 	}
 
 	return res, nil
+}
+
+// isListeningPort reports whether a socket accepts traffic from anyone: a TCP
+// socket in the listen state, or a UDP socket bound to a port with no remote
+// peer. UDP has no listen state; an unconnected socket receives datagrams from
+// any sender, which is what `ss -ul` lists. Platforms spell "no peer"
+// differently: Linux and AIX report the unspecified address with port 0, and
+// Windows, FreeBSD, Solaris and macOS an empty address.
+func isListeningPort(protocol string, state string, remoteAddress string, remotePort int64) bool {
+	if state == TCP_STATES[10] {
+		return true
+	}
+	return strings.HasPrefix(protocol, "udp") && remotePort == 0 && isUnspecifiedAddress(remoteAddress)
+}
+
+// isUnspecifiedAddress reports whether an address names no host: empty, the
+// "*" wildcard, or 0.0.0.0 or :: with or without brackets.
+func isUnspecifiedAddress(address string) bool {
+	address = strings.TrimSuffix(strings.TrimPrefix(address, "["), "]")
+	if address == "" || address == "*" {
+		return true
+	}
+	addr, err := netip.ParseAddr(address)
+	return err == nil && addr.IsUnspecified()
 }
 
 // Linux Implementation
