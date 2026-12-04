@@ -30,10 +30,11 @@ func initGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[strin
 		return args, nil, nil
 	}
 
-	// if user is only initialized with a name or uid, we will try to look it up
+	// if group is only initialized with an id, a name or a gid, we will try to look it up
+	rawID, idArgOk := args["id"]
 	rawName, nameOk := args["name"]
 	rawGID, idOk := args["gid"]
-	if !nameOk && !idOk {
+	if !idArgOk && !nameOk && !idOk {
 		return args, nil, nil
 	}
 
@@ -45,6 +46,22 @@ func initGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[strin
 
 	if err := groups.refreshCache(nil); err != nil {
 		return nil, nil, err
+	}
+
+	if idArgOk {
+		id, ok := rawID.Value.(string)
+		if !ok {
+			return nil, nil, errors.New("cannot detect group, invalid type for id (expected string)")
+		}
+		isWindows := false
+		if conn, ok := runtime.Connection.(shared.Connection); ok && conn.Asset() != nil {
+			isWindows = conn.Asset().Platform.IsFamily("windows")
+		}
+		group, ok := groups.findByIdArg(id, isWindows)
+		if !ok {
+			return nil, nil, errors.New("cannot find group '" + id + "'")
+		}
+		return nil, group, nil
 	}
 
 	if nameOk {
@@ -159,6 +176,27 @@ type mqlGroupsInternal struct {
 	lock         sync.Mutex
 	groupsByID   map[int64]*mqlGroup
 	groupsByName map[string]*mqlGroup
+	groupsBySid  map[string]*mqlGroup
+}
+
+// findByIdArg resolves the positional argument of group("<id>"). On Windows
+// it is a SID or a name: every Windows group has gid -1, so a number means
+// nothing there. Elsewhere a number is a gid, as in `getent group 27`, and
+// anything else is a name.
+func (x *mqlGroups) findByIdArg(id string, isWindows bool) (*mqlGroup, bool) {
+	if isWindows {
+		if g, ok := x.groupsBySid[id]; ok {
+			return g, true
+		}
+		g, ok := x.groupsByName[id]
+		return g, ok
+	}
+	if gid, err := strconv.ParseInt(id, 10, 64); err == nil {
+		g, ok := x.groupsByID[gid]
+		return g, ok
+	}
+	g, ok := x.groupsByName[id]
+	return g, ok
 }
 
 func (x *mqlGroups) list() ([]any, error) {
@@ -218,6 +256,7 @@ func (x *mqlGroups) refreshCache(all []any) error {
 
 	x.groupsByID = map[int64]*mqlGroup{}
 	x.groupsByName = map[string]*mqlGroup{}
+	x.groupsBySid = map[string]*mqlGroup{}
 
 	for i := range all {
 		g := all[i].(*mqlGroup)
@@ -229,6 +268,11 @@ func (x *mqlGroups) refreshCache(all []any) error {
 		}
 		if _, ok := x.groupsByName[g.Name.Data]; !ok {
 			x.groupsByName[g.Name.Data] = g
+		}
+		if g.Sid.Data != "" {
+			if _, ok := x.groupsBySid[g.Sid.Data]; !ok {
+				x.groupsBySid[g.Sid.Data] = g
+			}
 		}
 	}
 
