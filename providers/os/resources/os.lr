@@ -13988,7 +13988,10 @@ private sudo.validation.error @defaults("file line") {
 // files (/etc/sudoers plus /etc/sudoers.d). Use userSpecs to audit who may
 // run which commands as which users, and defaults to check hardening
 // settings such as env_reset, secure_path, requiretty, and NOPASSWD grants.
-// Point at an alternate root file with the `path` argument.
+// Point at an alternate root file with the `path` argument; its @include and
+// @includedir lines are followed as for /etc/sudoers. A directory given as
+// `path` is read like an @includedir: the files directly in it whose names
+// have no `.` and do not end in `~`.
 sudoers @defaults("files") {
   init(path? string)
   // List of files that make up the sudoers configuration
