@@ -95,7 +95,12 @@ func TestVscodeEditorID(t *testing.T) {
 // read the profiles, including domain and Entra profiles absent from local SAM.
 func vscodeProfileRuntime(t *testing.T, profiles map[string]string) (*plugin.Runtime, afero.Fs) {
 	t.Helper()
-	mem := afero.NewMemMapFs()
+	return vscodeProfileRuntimeOn(t, afero.NewMemMapFs(), profiles)
+}
+
+// vscodeProfileRuntimeOn is vscodeProfileRuntime on the filesystem mem.
+func vscodeProfileRuntimeOn(t *testing.T, mem afero.Fs, profiles map[string]string) (*plugin.Runtime, afero.Fs) {
+	t.Helper()
 	runtime := memFSRuntime(t, mem)
 	runtime.Connection.(shared.Connection).UpdateAsset(&inventory.Asset{
 		Platform: &inventory.Platform{Name: "windows", Family: []string{"windows", "os"}},
