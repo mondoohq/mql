@@ -3322,6 +3322,8 @@ private nginx.conf.upstream @defaults("name loadBalancingMethod") {
   // Backend server addresses (raw `server` directive arguments)
   servers []string
   // Parsed backend entries (address, weight, maxFails, failTimeout, backup, down, slowStart, route)
+  //
+  // An unset weight, maxFails or failTimeout reports nginx's default: 1, 1 and 10s.
   serverDetails []dict
   // Load-balancing method (round_robin, least_conn, ip_hash, hash, random, least_time)
   loadBalancingMethod string

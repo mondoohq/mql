@@ -687,18 +687,25 @@ func TestParseUpstreamServer(t *testing.T) {
 		args []string
 		want nginxUpstreamServer
 	}{
-		{"address only", []string{"127.0.0.1:8080"}, nginxUpstreamServer{Address: "127.0.0.1:8080"}},
+		// Synthetic: unset weight, max_fails and fail_timeout take nginx's
+		// documented defaults (ngx_http_upstream_module, ngx_stream_upstream_module).
+		{"address only", []string{"127.0.0.1:8080"}, nginxUpstreamServer{Address: "127.0.0.1:8080", Weight: 1, MaxFails: 1, FailTimeout: "10s"}},
 		{"weight + max_fails + fail_timeout", []string{
 			"backend1.example.com", "weight=3", "max_fails=2", "fail_timeout=30s",
 		}, nginxUpstreamServer{Address: "backend1.example.com", Weight: 3, MaxFails: 2, FailTimeout: "30s"}},
+		// Synthetic: max_fails=0 turns off failure accounting and must not
+		// read as the default.
+		{"explicit max_fails=0", []string{"backend5", "max_fails=0"}, nginxUpstreamServer{
+			Address: "backend5", Weight: 1, MaxFails: 0, FailTimeout: "10s",
+		}},
 		{"weight above TCP port cap is preserved", []string{
 			"backend4", "weight=100000",
-		}, nginxUpstreamServer{Address: "backend4", Weight: 100000}},
+		}, nginxUpstreamServer{Address: "backend4", Weight: 100000, MaxFails: 1, FailTimeout: "10s"}},
 		{"backup + down", []string{"backend2", "backup", "down"}, nginxUpstreamServer{
-			Address: "backend2", Backup: true, Down: true,
+			Address: "backend2", Weight: 1, MaxFails: 1, FailTimeout: "10s", Backup: true, Down: true,
 		}},
 		{"slow_start + route", []string{"backend3", "slow_start=30s", "route=a"}, nginxUpstreamServer{
-			Address: "backend3", SlowStart: "30s", Route: "a",
+			Address: "backend3", Weight: 1, MaxFails: 1, FailTimeout: "10s", SlowStart: "30s", Route: "a",
 		}},
 	}
 	for _, tc := range cases {
