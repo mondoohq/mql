@@ -57,6 +57,7 @@ const (
 	ResourceK8sRbacRolebinding                           string = "k8s.rbac.rolebinding"
 	ResourceK8sRbacSubject                               string = "k8s.rbac.subject"
 	ResourceK8sRbacWhoCan                                string = "k8s.rbac.whoCan"
+	ResourceK8sRbacWhoCanGrant                           string = "k8s.rbac.whoCan.grant"
 	ResourceK8sNetworkpolicy                             string = "k8s.networkpolicy"
 	ResourceK8sNetworkExposure                           string = "k8s.networkExposure"
 	ResourceK8sEgressRoute                               string = "k8s.egressRoute"
@@ -285,6 +286,10 @@ func init() {
 		"k8s.rbac.whoCan": {
 			Init:   initK8sRbacWhoCan,
 			Create: createK8sRbacWhoCan,
+		},
+		"k8s.rbac.whoCan.grant": {
+			// to override args, implement: initK8sRbacWhoCanGrant(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createK8sRbacWhoCanGrant,
 		},
 		"k8s.networkpolicy": {
 			Init:   initK8sNetworkpolicy,
@@ -4495,6 +4500,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.rbac.whoCan.subjects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sRbacWhoCan).GetSubjects()).ToDataRes(types.Array(types.Resource("k8s.rbac.subject")))
+	},
+	"k8s.rbac.whoCan.clusterRoleBindings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sRbacWhoCan).GetClusterRoleBindings()).ToDataRes(types.Array(types.Resource("k8s.rbac.clusterrolebinding")))
+	},
+	"k8s.rbac.whoCan.roleBindings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sRbacWhoCan).GetRoleBindings()).ToDataRes(types.Array(types.Resource("k8s.rbac.rolebinding")))
+	},
+	"k8s.rbac.whoCan.grants": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sRbacWhoCan).GetGrants()).ToDataRes(types.Array(types.Resource("k8s.rbac.whoCan.grant")))
+	},
+	"k8s.rbac.whoCan.grant.subject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sRbacWhoCanGrant).GetSubject()).ToDataRes(types.Resource("k8s.rbac.subject"))
+	},
+	"k8s.rbac.whoCan.grant.clusterRoleBinding": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sRbacWhoCanGrant).GetClusterRoleBinding()).ToDataRes(types.Resource("k8s.rbac.clusterrolebinding"))
+	},
+	"k8s.rbac.whoCan.grant.roleBinding": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sRbacWhoCanGrant).GetRoleBinding()).ToDataRes(types.Resource("k8s.rbac.rolebinding"))
+	},
+	"k8s.rbac.whoCan.grant.clusterWide": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sRbacWhoCanGrant).GetClusterWide()).ToDataRes(types.Bool)
 	},
 	"k8s.networkpolicy.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNetworkpolicy).GetId()).ToDataRes(types.String)
@@ -13084,6 +13110,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.rbac.whoCan.subjects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sRbacWhoCan).Subjects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.rbac.whoCan.clusterRoleBindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sRbacWhoCan).ClusterRoleBindings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.rbac.whoCan.roleBindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sRbacWhoCan).RoleBindings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.rbac.whoCan.grants": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sRbacWhoCan).Grants, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.rbac.whoCan.grant.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sRbacWhoCanGrant).__id, ok = v.Value.(string)
+		return
+	},
+	"k8s.rbac.whoCan.grant.subject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sRbacWhoCanGrant).Subject, ok = plugin.RawToTValue[*mqlK8sRbacSubject](v.Value, v.Error)
+		return
+	},
+	"k8s.rbac.whoCan.grant.clusterRoleBinding": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sRbacWhoCanGrant).ClusterRoleBinding, ok = plugin.RawToTValue[*mqlK8sRbacClusterrolebinding](v.Value, v.Error)
+		return
+	},
+	"k8s.rbac.whoCan.grant.roleBinding": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sRbacWhoCanGrant).RoleBinding, ok = plugin.RawToTValue[*mqlK8sRbacRolebinding](v.Value, v.Error)
+		return
+	},
+	"k8s.rbac.whoCan.grant.clusterWide": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sRbacWhoCanGrant).ClusterWide, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"k8s.networkpolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -30516,13 +30574,16 @@ func (c *mqlK8sRbacSubject) GetHasWildcardPermissions() *plugin.TValue[bool] {
 type mqlK8sRbacWhoCan struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlK8sRbacWhoCanInternal it will be used here
-	Verb      plugin.TValue[string]
-	Resource  plugin.TValue[string]
-	Group     plugin.TValue[string]
-	Namespace plugin.TValue[string]
-	Name      plugin.TValue[string]
-	Subjects  plugin.TValue[[]any]
+	mqlK8sRbacWhoCanInternal
+	Verb                plugin.TValue[string]
+	Resource            plugin.TValue[string]
+	Group               plugin.TValue[string]
+	Namespace           plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Subjects            plugin.TValue[[]any]
+	ClusterRoleBindings plugin.TValue[[]any]
+	RoleBindings        plugin.TValue[[]any]
+	Grants              plugin.TValue[[]any]
 }
 
 // createK8sRbacWhoCan creates a new instance of this resource
@@ -30591,6 +30652,113 @@ func (c *mqlK8sRbacWhoCan) GetSubjects() *plugin.TValue[[]any] {
 
 		return c.subjects()
 	})
+}
+
+func (c *mqlK8sRbacWhoCan) GetClusterRoleBindings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ClusterRoleBindings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.rbac.whoCan", c.__id, "clusterRoleBindings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clusterRoleBindings()
+	})
+}
+
+func (c *mqlK8sRbacWhoCan) GetRoleBindings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RoleBindings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.rbac.whoCan", c.__id, "roleBindings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.roleBindings()
+	})
+}
+
+func (c *mqlK8sRbacWhoCan) GetGrants() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Grants, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.rbac.whoCan", c.__id, "grants")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.grants()
+	})
+}
+
+// mqlK8sRbacWhoCanGrant for the k8s.rbac.whoCan.grant resource
+type mqlK8sRbacWhoCanGrant struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlK8sRbacWhoCanGrantInternal it will be used here
+	Subject            plugin.TValue[*mqlK8sRbacSubject]
+	ClusterRoleBinding plugin.TValue[*mqlK8sRbacClusterrolebinding]
+	RoleBinding        plugin.TValue[*mqlK8sRbacRolebinding]
+	ClusterWide        plugin.TValue[bool]
+}
+
+// createK8sRbacWhoCanGrant creates a new instance of this resource
+func createK8sRbacWhoCanGrant(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlK8sRbacWhoCanGrant{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("k8s.rbac.whoCan.grant", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlK8sRbacWhoCanGrant) MqlName() string {
+	return "k8s.rbac.whoCan.grant"
+}
+
+func (c *mqlK8sRbacWhoCanGrant) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlK8sRbacWhoCanGrant) GetSubject() *plugin.TValue[*mqlK8sRbacSubject] {
+	return &c.Subject
+}
+
+func (c *mqlK8sRbacWhoCanGrant) GetClusterRoleBinding() *plugin.TValue[*mqlK8sRbacClusterrolebinding] {
+	return &c.ClusterRoleBinding
+}
+
+func (c *mqlK8sRbacWhoCanGrant) GetRoleBinding() *plugin.TValue[*mqlK8sRbacRolebinding] {
+	return &c.RoleBinding
+}
+
+func (c *mqlK8sRbacWhoCanGrant) GetClusterWide() *plugin.TValue[bool] {
+	return &c.ClusterWide
 }
 
 // mqlK8sNetworkpolicy for the k8s.networkpolicy resource
