@@ -296,6 +296,7 @@ use (
    ./mql/providers/slack
    ./mql/providers/snowflake
    ./mql/providers/stackit
+   ./mql/providers/supabase
    ./mql/providers/tailscale
    ./mql/providers/talos
    ./mql/providers/terraform

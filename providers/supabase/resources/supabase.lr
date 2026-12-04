@@ -1,0 +1,561 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+import core
+
+option provider = "go.mondoo.com/mql/providers/supabase"
+option go_package = "go.mondoo.com/mql/providers/supabase/resources"
+option root = "supabase"
+
+// Supabase
+//
+// Supabase account posture across every organization and project the access
+// token can reach. The `organizations` field enumerates those organizations
+// with their members, and `projects` lists every project across them with its
+// database, authentication, storage, network, and API key settings.
+supabase @maturity("preview") @root {
+  // Organizations the access token can access
+  organizations() []supabase.organization
+  // Projects across every accessible organization
+  projects() []supabase.project
+}
+
+// Supabase organization
+//
+// A Supabase organization, its plan, and its members. The `members` field
+// lists who belongs to the organization with each member's role and whether
+// they have multi-factor authentication enabled, and `optInTags` reports which
+// AI features the organization has opted into. Select an organization with
+// `supabase.organizations.where(slug == "acme")`.
+private supabase.organization @defaults("name slug") @maturity("preview") {
+  // Organization slug, the identifier the Management API uses for it
+  slug string
+  // Display name
+  name string
+  // Plan the organization is subscribed to, for example free, pro, team, or enterprise
+  plan() string
+  // AI features the organization has opted into
+  //
+  // Each entry names an opt-in, such as AI_SQL_GENERATOR_OPT_IN. An opt-in
+  // allows Supabase to send database schema or data to an AI model when a
+  // member uses the matching feature.
+  optInTags() []string
+  // Members of the organization and the role each holds
+  members() []supabase.organization.member
+  // Projects belonging to the organization
+  projects() []supabase.project
+}
+
+// Member of a Supabase organization
+private supabase.organization.member @defaults("email roleName mfaEnabled") @maturity("preview") {
+  // Unique user identifier
+  userId string
+  // Username of the member
+  userName string
+  // Email address of the member
+  email string
+  // Role the member holds in the organization, for example Owner or Developer
+  roleName string
+  // Whether the member has multi-factor authentication enabled
+  mfaEnabled bool
+}
+
+// Supabase project
+//
+// A Supabase project and the controls that govern who can reach its data. The
+// resource follows the objects of the Supabase Terraform provider: `settings`
+// holds the api, auth, database, network, pooler, and storage sections and
+// sslEnforcement of a project's settings, `apiKeys` its API keys,
+// `legacyApiKeysEnabled` whether the legacy JWT keys work, and `branches`,
+// `edgeFunctions`, `edgeFunctionSecrets`, `thirdPartyAuth`, and `networkBans`
+// the matching objects. Beyond those, `tables` reports row-level security on
+// each table with its policies, `securityLints` the findings of the Supabase
+// security advisor, and `buckets` the storage buckets. Select a project with
+// `supabase.projects.where(name == "production")`.
+private supabase.project @defaults("name region status") @maturity("preview") {
+  // Project ref, the unique identifier of the project
+  ref string
+  // Project name
+  name string
+  // Organization the project belongs to
+  organization() supabase.organization
+  // Region the project runs in, for example us-east-1
+  region string
+  // Lifecycle status of the project, for example ACTIVE_HEALTHY or INACTIVE
+  status string
+  // Time the project was created
+  createdAt time
+  // Host name of the project's database
+  databaseHost string
+  // Version of the project's Postgres database
+  databaseVersion string
+  // Postgres engine of the project's database
+  databaseEngine string
+  // Release channel the project's database follows, for example ga
+  databaseReleaseChannel string
+  // Settings of the project: api, auth, database, network, pooler, storage, and sslEnforcement
+  settings() supabase.projectSettings
+  // Whether the legacy JWT-based anon and service_role API keys are enabled
+  //
+  // The legacy keys are long-lived JWTs signed with the project's JWT secret.
+  // They cannot be rotated one at a time, so a leaked key stays valid until the
+  // JWT secret is rotated or the legacy keys are disabled.
+  legacyApiKeysEnabled() bool
+  // API keys of the project
+  //
+  // Only metadata is reported, never the key value.
+  apiKeys() []supabase.project.apiKey
+  // Database branches of the project
+  branches() []supabase.project.branch
+  // Edge Functions deployed to the project
+  edgeFunctions() []supabase.project.edgeFunction
+  // Secrets available to the project's Edge Functions
+  //
+  // Only the names are reported, never the values.
+  edgeFunctionSecrets() []supabase.project.edgeFunctionSecret
+  // Third-party authentication providers whose tokens the project accepts
+  thirdPartyAuth() []supabase.project.thirdPartyAuthProvider
+  // IPv4 addresses currently banned from connecting to the database
+  networkBans() []string
+  // Findings of the Supabase security advisor for the project
+  securityLints() []supabase.project.advisorLint
+  // Storage buckets of the project
+  buckets() []supabase.project.bucket
+  // Tables of the project's database with their row-level security posture
+  //
+  // Read from the Postgres catalog through the read-only query endpoint. Only
+  // catalog tables are queried, never the rows of a table.
+  tables() []supabase.project.table
+}
+
+// Settings of a Supabase project
+//
+// The sections of a project's settings, named as in the Supabase Terraform
+// provider's project settings: `api` (Data API), `auth`, `database` (Postgres
+// configuration), `network` (network restrictions), `poolers` (connection
+// pooler), `storage`, and `sslEnforcement`.
+private supabase.projectSettings @maturity("preview") {
+  // Data API settings
+  api() supabase.apiSettings
+  // Authentication settings
+  auth() supabase.authSettings
+  // Postgres configuration of the database
+  database() supabase.databaseSettings
+  // Network restrictions on direct database connections
+  network() supabase.networkSettings
+  // Connection pooler configuration, one entry per database
+  poolers() []supabase.poolerSettings
+  // Storage settings
+  storage() supabase.storageSettings
+  // Whether the database only accepts connections that use SSL
+  //
+  // When false, a client may connect to the database over an unencrypted
+  // connection, which exposes credentials and data on the network path.
+  sslEnforcement() bool
+}
+
+// Network restrictions of a Supabase project
+//
+// The address ranges allowed to connect directly to the project's database.
+// When both lists are empty, or the ranges cover 0.0.0.0/0 or ::/0, every
+// address can connect and `internetReachable` is true.
+private supabase.networkSettings @defaults("internetReachable status") @maturity("preview") {
+  // IPv4 and IPv6 ranges allowed to connect to the database
+  //
+  // The union of dbAllowedCidrs and dbAllowedCidrsV6, as the Terraform
+  // provider's network settings list them.
+  restrictions []string
+  // IPv4 ranges allowed to connect to the database
+  dbAllowedCidrs []string
+  // IPv6 ranges allowed to connect to the database
+  dbAllowedCidrsV6 []string
+  // Whether the project's plan allows network restrictions: allowed or disallowed
+  entitlement string
+  // Whether the configuration is applied to the project or only stored
+  //
+  // A value of stored means the requested ranges have not been applied yet.
+  status string
+  // Time the configuration was last updated
+  updatedAt time
+  // Time the configuration was last applied
+  appliedAt time
+  // Whether the allowed ranges admit connections from the internet
+  internetReachable bool
+}
+
+// Authentication settings of a Supabase project
+//
+// The sign-up, email confirmation, password, multi-factor authentication,
+// token, and rate limit settings of the project's authentication service.
+// Each field is the camel-cased name of the auth configuration key, for
+// example `mailerAutoconfirm` for mailer_autoconfirm. Secrets in the
+// configuration, such as provider client secrets and SMTP credentials, are not
+// read.
+private supabase.authSettings @defaults("disableSignup mailerAutoconfirm passwordMinLength") @maturity("preview") {
+  // Whether new users are prevented from signing up
+  //
+  // When false, anyone who can reach the project can create an account.
+  disableSignup bool
+  // Whether anonymous sign-ins are enabled
+  externalAnonymousUsersEnabled bool
+  // Whether email sign-in is enabled
+  externalEmailEnabled bool
+  // Whether phone sign-in is enabled
+  externalPhoneEnabled bool
+  // Whether new email addresses are confirmed automatically
+  //
+  // When true, email confirmation is off: a user can sign up with an address
+  // they do not own and use the account straight away.
+  mailerAutoconfirm bool
+  // Whether users may sign in before their email address is verified
+  mailerAllowUnverifiedEmailSignIns bool
+  // Whether an email change must be confirmed from both the old and new address
+  mailerSecureEmailChangeEnabled bool
+  // Number of seconds an email one-time password stays valid
+  mailerOtpExp int
+  // Length of an email one-time password
+  mailerOtpLength int
+  // Minimum password length
+  passwordMinLength int
+  // Character classes a password must contain
+  //
+  // Character groups separated by colons, each of which a password must draw
+  // from. Empty when no character class is required.
+  passwordRequiredCharacters string
+  // Whether passwords are checked against known leaked passwords
+  //
+  // This is leaked password protection, which rejects a password found in the
+  // HaveIBeenPwned corpus.
+  passwordHibpEnabled bool
+  // Whether users can enroll a time-based one-time password factor
+  mfaTotpEnrollEnabled bool
+  // Whether users can verify with a time-based one-time password factor
+  mfaTotpVerifyEnabled bool
+  // Whether users can enroll a phone factor
+  mfaPhoneEnrollEnabled bool
+  // Whether users can verify with a phone factor
+  mfaPhoneVerifyEnabled bool
+  // Whether users can enroll a WebAuthn factor
+  mfaWebAuthnEnrollEnabled bool
+  // Whether users can verify with a WebAuthn factor
+  mfaWebAuthnVerifyEnabled bool
+  // Maximum number of factors a user can enroll
+  mfaMaxEnrolledFactors int
+  // Number of seconds an access token stays valid
+  jwtExp int
+  // Whether refresh tokens are rotated on use
+  refreshTokenRotationEnabled bool
+  // Number of seconds a used refresh token may be reused
+  securityRefreshTokenReuseInterval int
+  // Whether a CAPTCHA protects sign-up and sign-in
+  securityCaptchaEnabled bool
+  // CAPTCHA provider, for example turnstile or hcaptcha
+  securityCaptchaProvider string
+  // Whether users can link identities manually
+  securityManualLinkingEnabled bool
+  // Whether a password change requires a recent sign-in
+  securityUpdatePasswordRequireReauthentication bool
+  // Whether a password change requires the current password
+  securityUpdatePasswordRequireCurrentPassword bool
+  // Whether SAML single sign-on is enabled
+  samlEnabled bool
+  // Site URL used as the default redirect after authentication
+  siteUrl string
+  // Additional redirect URLs allowed after authentication
+  uriAllowList []string
+  // Third-party sign-in providers that are enabled, for example github or google
+  externalProvidersEnabled []string
+  // Maximum number of emails sent per hour
+  rateLimitEmailSent int
+  // Maximum number of one-time password requests
+  rateLimitOtp int
+  // Maximum number of verification requests
+  rateLimitVerify int
+  // Maximum number of token refresh requests
+  rateLimitTokenRefresh int
+  // Maximum number of anonymous sign-ins
+  rateLimitAnonymousUsers int
+}
+
+// Database branch of a Supabase project
+//
+// A branch is a separate project with its own database, used for previews and
+// development. A branch created with data copies the parent's data, so it
+// needs the same protection as the parent.
+private supabase.project.branch @defaults("name gitBranch") @maturity("preview") {
+  // Branch identifier
+  id string
+  // Branch name
+  name string
+  // Project that runs the branch
+  project() supabase.project
+  // Whether this is the default branch of the project
+  isDefault bool
+  // Git branch the branch follows
+  gitBranch string
+  // Pull request the branch was created for
+  prNumber int
+  // Whether the branch persists rather than being removed with its pull request
+  persistent bool
+  // Whether the branch was created with a copy of the parent's data
+  withData bool
+  // Status of the project that runs the branch, for example ACTIVE_HEALTHY
+  previewProjectStatus string
+  // Time the branch was created
+  createdAt time
+  // Time the branch was last updated
+  updatedAt time
+}
+
+// Edge Function of a Supabase project
+//
+// A function deployed to the project's edge runtime. When `verifyJwt` is false
+// the function runs for any caller, without a valid JWT.
+private supabase.project.edgeFunction @defaults("slug status verifyJwt") @maturity("preview") {
+  // Function identifier
+  id string
+  // URL slug of the function
+  slug string
+  // Function name
+  name string
+  // Function status: ACTIVE, REMOVED, or THROTTLED
+  status string
+  // Deployed version number
+  version int
+  // Whether a request must carry a valid JWT
+  verifyJwt bool
+  // Path of the function's entry point
+  entrypointPath string
+  // Time the function was created
+  createdAt time
+  // Time the function was last updated
+  updatedAt time
+}
+
+// Edge Function secret of a Supabase project
+//
+// A secret exposed to the project's Edge Functions as an environment variable.
+// Only the name is reported, never the value.
+private supabase.project.edgeFunctionSecret @defaults("name") @maturity("preview") {
+  // Secret name
+  name string
+  // Time the secret was last updated
+  updatedAt time
+}
+
+// Third-party authentication provider of a Supabase project
+//
+// An external identity provider whose JWTs the project accepts, identified by
+// its OIDC issuer or JWKS URL.
+private supabase.project.thirdPartyAuthProvider @defaults("type oidcIssuerUrl") @maturity("preview") {
+  // Integration identifier
+  id string
+  // Provider type
+  type string
+  // OIDC issuer URL whose tokens are accepted
+  oidcIssuerUrl string
+  // URL of the JSON Web Key Set used to verify tokens
+  jwksUrl string
+  // Time the integration was created
+  insertedAt time
+  // Time the integration was last updated
+  updatedAt time
+  // Time the signing keys were last resolved
+  resolvedAt time
+}
+
+// Finding of the Supabase security advisor
+//
+// A single finding of the checks Supabase runs over a project's database and
+// settings, such as a table in an exposed schema without row-level security
+// (`rls_disabled_in_public`). The `level` field carries the severity, `facing`
+// whether the finding concerns what the project exposes, and `remediation`
+// links to the fix Supabase documents.
+private supabase.project.advisorLint @defaults("name level") @maturity("preview") {
+  // Identifier of the check, for example rls_disabled_in_public
+  name string
+  // Human-readable title of the check
+  title string
+  // Severity of the finding: ERROR, WARN, or INFO
+  level string
+  // Whether the finding concerns what the project exposes, for example EXTERNAL
+  facing string
+  // Categories of the finding, for example SECURITY
+  categories []string
+  // Description of what the check looks for
+  description string
+  // Detail of what the check found on this project
+  detail string
+  // Link to the remediation Supabase documents for the check
+  remediation string
+  // Structured detail of the finding, such as the schema and name of the object
+  metadata dict
+}
+
+// Storage bucket of a Supabase project
+//
+// A bucket of the project's object storage. A public bucket serves every object
+// to anyone who has its URL, without authentication and regardless of the
+// row-level security policies on storage objects.
+private supabase.project.bucket @defaults("name public") @maturity("preview") {
+  // Bucket identifier
+  id string
+  // Bucket name
+  name string
+  // Identifier of the user that owns the bucket, empty when none does
+  owner string
+  // Whether the bucket's objects are served without authentication
+  public bool
+  // Time the bucket was created
+  createdAt time
+  // Time the bucket was last updated
+  updatedAt time
+}
+
+// API key of a Supabase project
+//
+// An API key that reaches the project's APIs. Only metadata is reported, never
+// the key value or its hash. A secret key, like the legacy service_role key,
+// bypasses row-level security.
+private supabase.project.apiKey @defaults("name type") @maturity("preview") {
+  // Key identifier, empty for a legacy key
+  id string
+  // Key name, for example anon or service_role for a legacy key
+  name string
+  // Key type: legacy, publishable, or secret
+  type string
+  // Description of the key
+  description string
+  // Claims template of a secret key, for example a role of service_role
+  secretJwtTemplate dict
+  // Time the key was created
+  createdAt time
+  // Time the key was last updated
+  updatedAt time
+}
+
+// Data API settings of a Supabase project
+//
+// The settings of the REST interface that publishes the database over HTTP.
+// Every table in a schema listed in `dbSchema` can be reached with the
+// project's publishable key, so row-level security is what keeps its rows
+// private. The project's JWT secret, which the same API returns, is not read.
+private supabase.apiSettings @defaults("dbSchema") @maturity("preview") {
+  // Schemas published over the Data API, for example public and graphql_public
+  dbSchema []string
+  // Schemas added to the search path of every Data API request
+  dbExtraSearchPath []string
+  // Maximum number of rows a single Data API request returns
+  maxRows int
+}
+
+// Postgres configuration of a Supabase project
+//
+// Configuration parameters of the project's Postgres database that Supabase
+// lets a project change. Each field is the camel-cased name of the parameter,
+// for example `logConnections` for log_connections. A parameter the project
+// has not set is null.
+private supabase.databaseSettings @maturity("preview") {
+  // Whether each connection attempt is logged (log_connections)
+  logConnections bool
+  // Whether the end of each session is logged (log_disconnections)
+  logDisconnections bool
+  // Whether long lock waits are logged (log_lock_waits)
+  logLockWaits bool
+  // Time after which a statement is cancelled (statement_timeout), for example 8s
+  statementTimeout string
+  // Replication role of new sessions (session_replication_role)
+  sessionReplicationRole string
+  // Maximum number of concurrent connections (max_connections)
+  maxConnections int
+}
+
+// Connection pooler of a Supabase project
+//
+// The connection pooler configuration of one of the project's databases.
+// Connection strings are not reported.
+private supabase.poolerSettings @defaults("databaseType poolMode") @maturity("preview") {
+  // Identifier of the database the pooler serves
+  identifier string
+  // Database type: PRIMARY or READ_REPLICA
+  databaseType string
+  // Pooling mode: transaction or session
+  poolMode string
+  // Number of server connections per user and database pair
+  defaultPoolSize int
+  // Maximum number of client connections
+  maxClientConn int
+  // Whether the pooler authenticates with SCRAM
+  isUsingScramAuth bool
+  // Host the pooler listens on
+  dbHost string
+  // Port the pooler listens on
+  dbPort int
+}
+
+// Storage settings of a Supabase project
+private supabase.storageSettings @maturity("preview") {
+  // Maximum size of an uploaded file, in bytes
+  fileSizeLimit int
+  // Storage features and whether each is enabled, for example s3Protocol or imageTransformation
+  features dict
+}
+
+// Table of a Supabase project's database
+//
+// A table and its row-level security posture: `rowSecurityEnabled` and
+// `rowSecurityForced`, the `policies` attached to it, the privileges the anon
+// and authenticated roles hold on it, and `exposed`, whether its schema is
+// published over the Data API. `vectorColumns` lists pgvector columns, which
+// usually hold embeddings of documents. Read from the Postgres catalog only.
+private supabase.project.table @defaults("schema name rowSecurityEnabled") @maturity("preview") {
+  // Schema the table belongs to
+  schema string
+  // Table name
+  name string
+  // Object identifier of the table
+  oid int
+  // Relation kind: table or partitionedTable
+  kind string
+  // Whether row-level security is enabled on the table
+  //
+  // When false, every role with a privilege on the table, including the anon
+  // role, reads and writes every row.
+  rowSecurityEnabled bool
+  // Whether row-level security is forced for the table's owner
+  rowSecurityForced bool
+  // Whether the table's schema is published over the Data API
+  //
+  // True when the schema is listed in the project's settings.api.dbSchema.
+  exposed() bool
+  // Privileges the anon role holds on the table, for example SELECT or INSERT
+  anonPrivileges []string
+  // Privileges the authenticated role holds on the table
+  authenticatedPrivileges []string
+  // Columns of a pgvector type: vector, halfvec, or sparsevec
+  vectorColumns []string
+  // Row-level security policies attached to the table
+  policies() []supabase.project.rlsPolicy
+}
+
+// Row-level security policy of a Supabase table
+//
+// A row-level security policy (pg_policy) attached to a table. `command` is the
+// statement type the policy applies to (SELECT, INSERT, UPDATE, DELETE, or
+// ALL), `roles` lists the roles it targets (PUBLIC for all roles), and
+// `usingExpression` and `checkExpression` are the row filters it enforces. An
+// expression of `true` admits every row.
+private supabase.project.rlsPolicy @defaults("name command roles") @maturity("preview") {
+  // Policy name
+  name string
+  // Statement type the policy applies to: SELECT, INSERT, UPDATE, DELETE, or ALL
+  command string
+  // Whether the policy is permissive (OR-combined) rather than restrictive
+  permissive bool
+  // Roles the policy applies to, or PUBLIC for all roles
+  roles []string
+  // Row filter applied to existing rows (the USING expression)
+  usingExpression string
+  // Row filter applied to new or updated rows (the WITH CHECK expression)
+  checkExpression string
+}

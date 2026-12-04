@@ -292,6 +292,7 @@ PROVIDERS := \
 	slack \
 	snowflake \
 	stackit \
+	supabase \
 	tailscale \
 	talos \
 	terraform \
