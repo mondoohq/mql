@@ -385,6 +385,7 @@ audit.cve.worstScore 9.0.1
 audit.cvss 9.0.1
 audit.cvss.score 9.0.1
 audit.cvss.vector 9.0.1
+auditd 14.54.1
 auditd.config 11.4.3
 auditd.config.actionMailAcct 14.0.2
 auditd.config.adminSpaceLeftAction 14.0.2
@@ -5157,6 +5158,7 @@ postfix.service.type 13.22.2
 postfix.service.unprivileged 13.22.2
 postfix.service.wakeup 13.22.2
 postfix.services 13.22.2
+postgresql 14.54.1
 postgresql.conf 13.35.4
 postgresql.conf.dataDirectory 13.35.4
 postgresql.conf.file 13.35.4

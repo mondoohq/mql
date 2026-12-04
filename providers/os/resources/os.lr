@@ -68,6 +68,7 @@ alias os.base.pi = pi
 alias os.base.pkg = pkg
 alias os.base.podman = podman
 alias os.base.port = port
+alias os.base.postgresql = postgresql
 alias os.base.ports = ports
 alias os.base.privatekey = privatekey
 alias os.base.process = process
@@ -112,6 +113,7 @@ alias os.unix.sudoers = sudoers
 alias os.unix.sysrc = sysrc
 alias os.unix.umask = umask
 alias os.unix.zfs = zfs
+alias os.linux.auditd = auditd
 alias os.linux.authselect = authselect
 alias os.linux.cgroups = cgroups
 alias os.linux.cryptoPolicy = cryptoPolicy
@@ -143,6 +145,7 @@ alias os.macos.safari = safari
 alias os.macos.usb = usb
 alias os.any.aide = aide
 alias os.any.apparmor = apparmor
+alias os.any.auditd = auditd
 alias os.any.auditpol = auditpol
 alias os.any.cgroups = cgroups
 alias os.any.crontab = crontab
@@ -2384,6 +2387,13 @@ private snmpd.config.user @defaults("name access securityLevel") @context("file.
   // trailing * makes it a prefix match.
   contextName string
 }
+
+// Linux Audit Daemon namespace
+//
+// Namespace hosting `auditd.config`, `auditd.rules`, `auditd.loadedRules`,
+// and `auditd.status`, the entry points for examining how the Linux audit
+// daemon is configured, which rules it loads, and whether it is running.
+auditd {}
 
 // auditd (Linux Audit Daemon) global configuration
 //
@@ -6245,6 +6255,13 @@ private haproxy.config.peersSection @defaults("name") {
   // Source file path where this peers section is defined
   file string
 }
+
+// PostgreSQL server namespace
+//
+// Namespace hosting `postgresql.conf`, `postgresql.hba`, and
+// `postgresql.ident`, the entry points for examining a PostgreSQL server's
+// main configuration, client authentication rules, and user name maps.
+postgresql {}
 
 // PostgreSQL postgresql.conf file
 //
