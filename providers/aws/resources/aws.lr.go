@@ -437,6 +437,7 @@ const (
 	ResourceAwsCloudwatchMetricDatapoint                                        string = "aws.cloudwatch.metric.datapoint"
 	ResourceAwsCloudwatchLoggroup                                               string = "aws.cloudwatch.loggroup"
 	ResourceAwsCloudwatchLoggroupMetricsfilter                                  string = "aws.cloudwatch.loggroup.metricsfilter"
+	ResourceAwsCloudwatchLoggroupMetricsfilterSelector                          string = "aws.cloudwatch.loggroup.metricsfilter.selector"
 	ResourceAwsCloudwatchLoggroupSubscriptionfilter                             string = "aws.cloudwatch.loggroup.subscriptionfilter"
 	ResourceAwsCloudwatchLoggroupLogstream                                      string = "aws.cloudwatch.loggroup.logstream"
 	ResourceAwsCloudwatchResourcepolicy                                         string = "aws.cloudwatch.resourcepolicy"
@@ -2824,6 +2825,10 @@ func init() {
 		"aws.cloudwatch.loggroup.metricsfilter": {
 			// to override args, implement: initAwsCloudwatchLoggroupMetricsfilter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsCloudwatchLoggroupMetricsfilter,
+		},
+		"aws.cloudwatch.loggroup.metricsfilter.selector": {
+			// to override args, implement: initAwsCloudwatchLoggroupMetricsfilterSelector(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsCloudwatchLoggroupMetricsfilterSelector,
 		},
 		"aws.cloudwatch.loggroup.subscriptionfilter": {
 			// to override args, implement: initAwsCloudwatchLoggroupSubscriptionfilter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -18327,6 +18332,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.cloudwatch.loggroup.metricsfilter.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudwatchLoggroupMetricsfilter).GetCreatedAt()).ToDataRes(types.Time)
 	},
+	"aws.cloudwatch.loggroup.metricsfilter.isJsonPattern": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudwatchLoggroupMetricsfilter).GetIsJsonPattern()).ToDataRes(types.Bool)
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selectors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudwatchLoggroupMetricsfilter).GetSelectors()).ToDataRes(types.Array(types.Resource("aws.cloudwatch.loggroup.metricsfilter.selector")))
+	},
 	"aws.cloudwatch.loggroup.metricsfilter.monitoredEventNames": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudwatchLoggroupMetricsfilter).GetMonitoredEventNames()).ToDataRes(types.Array(types.String))
 	},
@@ -18335,6 +18346,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.cloudwatch.loggroup.metricsfilter.hasActiveAlarm": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudwatchLoggroupMetricsfilter).GetHasActiveAlarm()).ToDataRes(types.Bool)
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selector.field": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudwatchLoggroupMetricsfilterSelector).GetField()).ToDataRes(types.String)
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selector.op": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudwatchLoggroupMetricsfilterSelector).GetOp()).ToDataRes(types.String)
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selector.value": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudwatchLoggroupMetricsfilterSelector).GetValue()).ToDataRes(types.String)
 	},
 	"aws.cloudwatch.loggroup.subscriptionfilter.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudwatchLoggroupSubscriptionfilter).GetId()).ToDataRes(types.String)
@@ -61502,6 +61522,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsCloudwatchLoggroupMetricsfilter).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"aws.cloudwatch.loggroup.metricsfilter.isJsonPattern": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudwatchLoggroupMetricsfilter).IsJsonPattern, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selectors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudwatchLoggroupMetricsfilter).Selectors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.cloudwatch.loggroup.metricsfilter.monitoredEventNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCloudwatchLoggroupMetricsfilter).MonitoredEventNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -61512,6 +61540,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.cloudwatch.loggroup.metricsfilter.hasActiveAlarm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCloudwatchLoggroupMetricsfilter).HasActiveAlarm, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selector.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudwatchLoggroupMetricsfilterSelector).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selector.field": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudwatchLoggroupMetricsfilterSelector).Field, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selector.op": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudwatchLoggroupMetricsfilterSelector).Op, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selector.value": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudwatchLoggroupMetricsfilterSelector).Value, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.cloudwatch.loggroup.subscriptionfilter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -147158,6 +147202,8 @@ type mqlAwsCloudwatchLoggroupMetricsfilter struct {
 	MetricTransformations  plugin.TValue[[]any]
 	ApplyOnTransformedLogs plugin.TValue[bool]
 	CreatedAt              plugin.TValue[*time.Time]
+	IsJsonPattern          plugin.TValue[bool]
+	Selectors              plugin.TValue[[]any]
 	MonitoredEventNames    plugin.TValue[[]any]
 	MonitoredEventSources  plugin.TValue[[]any]
 	HasActiveAlarm         plugin.TValue[bool]
@@ -147232,6 +147278,28 @@ func (c *mqlAwsCloudwatchLoggroupMetricsfilter) GetCreatedAt() *plugin.TValue[*t
 	return &c.CreatedAt
 }
 
+func (c *mqlAwsCloudwatchLoggroupMetricsfilter) GetIsJsonPattern() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsJsonPattern, func() (bool, error) {
+		return c.isJsonPattern()
+	})
+}
+
+func (c *mqlAwsCloudwatchLoggroupMetricsfilter) GetSelectors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Selectors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cloudwatch.loggroup.metricsfilter", c.__id, "selectors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.selectors()
+	})
+}
+
 func (c *mqlAwsCloudwatchLoggroupMetricsfilter) GetMonitoredEventNames() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.MonitoredEventNames, func() ([]any, error) {
 		return c.monitoredEventNames()
@@ -147248,6 +147316,60 @@ func (c *mqlAwsCloudwatchLoggroupMetricsfilter) GetHasActiveAlarm() *plugin.TVal
 	return plugin.GetOrCompute[bool](&c.HasActiveAlarm, func() (bool, error) {
 		return c.hasActiveAlarm()
 	})
+}
+
+// mqlAwsCloudwatchLoggroupMetricsfilterSelector for the aws.cloudwatch.loggroup.metricsfilter.selector resource
+type mqlAwsCloudwatchLoggroupMetricsfilterSelector struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsCloudwatchLoggroupMetricsfilterSelectorInternal it will be used here
+	Field plugin.TValue[string]
+	Op    plugin.TValue[string]
+	Value plugin.TValue[string]
+}
+
+// createAwsCloudwatchLoggroupMetricsfilterSelector creates a new instance of this resource
+func createAwsCloudwatchLoggroupMetricsfilterSelector(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsCloudwatchLoggroupMetricsfilterSelector{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.cloudwatch.loggroup.metricsfilter.selector", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsCloudwatchLoggroupMetricsfilterSelector) MqlName() string {
+	return "aws.cloudwatch.loggroup.metricsfilter.selector"
+}
+
+func (c *mqlAwsCloudwatchLoggroupMetricsfilterSelector) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsCloudwatchLoggroupMetricsfilterSelector) GetField() *plugin.TValue[string] {
+	return &c.Field
+}
+
+func (c *mqlAwsCloudwatchLoggroupMetricsfilterSelector) GetOp() *plugin.TValue[string] {
+	return &c.Op
+}
+
+func (c *mqlAwsCloudwatchLoggroupMetricsfilterSelector) GetValue() *plugin.TValue[string] {
+	return &c.Value
 }
 
 // mqlAwsCloudwatchLoggroupSubscriptionfilter for the aws.cloudwatch.loggroup.subscriptionfilter resource
