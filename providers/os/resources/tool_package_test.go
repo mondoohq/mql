@@ -20,6 +20,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/packages"
 )
 
 func TestParseOllamaVersion(t *testing.T) {
@@ -189,8 +190,13 @@ func TestToolPackageCandidates(t *testing.T) {
 		{"xAI.GrokBuild", "grok.build"},          // WinGet id
 		{"Grok Build", "grok.build"},             // WinGet portable package name
 		{"DeepSeek Harness", "deepseek.harness"}, // bundle-id=com.deepseek.dsh
+		{"orca-ide", "orca"},                     // deb, rpm
+		{"stably-orca-bin", "orca"},              // AUR
+		{"stably-orca-git", "orca"},              // AUR, built from source
+		{"Orca", "orca"},                         // bundle-id=com.stablyai.orca, Windows installer
 
 		{"claude", ""},                       // Claude Code's macOS app AND Claude Desktop's cask
+		{"orca", ""},                         // GNOME screen reader (deb, rpm); Plotly's Homebrew cask
 		{"zfs-zed", ""},                      // pkg:deb/debian/zfs-zed, OpenZFS event daemon
 		{"Zed Axis 12.2", ""},                // pkg:windows/windows/Zed%20Axis%2012.2
 		{"Gemini 2", ""},                     // duplicate-file finder
@@ -539,4 +545,18 @@ func TestChatGPTCodexVersion(t *testing.T) {
 
 	require.NoError(t, afs.WriteFile(chatGPTCodexPackageFile, []byte(`{"version":"not a version"}`), 0o644))
 	assert.Empty(t, chatGPTCodexVersion(afs))
+}
+
+func TestIsOrcaDesktopPackage(t *testing.T) {
+	pkg := func(name, vendor string, app *packages.MacOSApp) *mqlPackage {
+		p := &mqlPackage{Name: plugin.TValue[string]{Data: name}, Vendor: plugin.TValue[string]{Data: vendor}}
+		p.macosApp = app
+		return p
+	}
+	assert.True(t, isOrcaDesktopPackage(pkg("Orca", "", &packages.MacOSApp{BundleID: "com.stablyai.orca"})))
+	assert.False(t, isOrcaDesktopPackage(pkg("Orca", "", &packages.MacOSApp{BundleID: "com.stably.orca.mobile"})), "Orca's iPhone app on a Mac")
+	assert.False(t, isOrcaDesktopPackage(pkg("Orca", "", &packages.MacOSApp{})))
+	assert.True(t, isOrcaDesktopPackage(pkg("Orca", "stablyai", nil)))
+	assert.False(t, isOrcaDesktopPackage(pkg("Orca", "Microsoft Corporation", nil)), "the Windows SDK's MSI table editor")
+	assert.True(t, isOrcaDesktopPackage(pkg("orca-ide", "", nil)))
 }

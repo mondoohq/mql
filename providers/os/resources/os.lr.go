@@ -779,6 +779,9 @@ const (
 	ResourceContinuedevSkill                               string = "continuedev.skill"
 	ResourceTrae                                           string = "trae"
 	ResourceTraeSkill                                      string = "trae.skill"
+	ResourceOrca                                           string = "orca"
+	ResourceOrcaAgent                                      string = "orca.agent"
+	ResourceOrcaRepo                                       string = "orca.repo"
 	ResourceOpencode                                       string = "opencode"
 	ResourceOpencodeMcpServer                              string = "opencode.mcpServer"
 	ResourceOpencodeSkill                                  string = "opencode.skill"
@@ -3925,6 +3928,18 @@ func init() {
 		"trae.skill": {
 			// to override args, implement: initTraeSkill(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createTraeSkill,
+		},
+		"orca": {
+			Init:   initOrca,
+			Create: createOrca,
+		},
+		"orca.agent": {
+			// to override args, implement: initOrcaAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOrcaAgent,
+		},
+		"orca.repo": {
+			// to override args, implement: initOrcaRepo(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createOrcaRepo,
 		},
 		"opencode": {
 			Init:   initOpencode,
@@ -23171,6 +23186,90 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"trae.skill.purl": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTraeSkill).GetPurl()).ToDataRes(types.String)
+	},
+	"orca.configPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrca).GetConfigPath()).ToDataRes(types.String)
+	},
+	"orca.package": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrca).GetPackage()).ToDataRes(types.Resource("package"))
+	},
+	"orca.runtime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrca).GetRuntime()).ToDataRes(types.Resource("extensionRuntime"))
+	},
+	"orca.permissionMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrca).GetPermissionMode()).ToDataRes(types.String)
+	},
+	"orca.defaultAgent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrca).GetDefaultAgent()).ToDataRes(types.String)
+	},
+	"orca.agents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrca).GetAgents()).ToDataRes(types.Array(types.Resource("orca.agent")))
+	},
+	"orca.agentHooks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrca).GetAgentHooks()).ToDataRes(types.Bool)
+	},
+	"orca.coordinatorApprovals": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrca).GetCoordinatorApprovals()).ToDataRes(types.Bool)
+	},
+	"orca.repos": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrca).GetRepos()).ToDataRes(types.Array(types.Resource("orca.repo")))
+	},
+	"orca.sshHosts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrca).GetSshHosts()).ToDataRes(types.Array(types.String))
+	},
+	"orca.linearConnected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrca).GetLinearConnected()).ToDataRes(types.Bool)
+	},
+	"orca.pairedMobileDevices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrca).GetPairedMobileDevices()).ToDataRes(types.Int)
+	},
+	"orca.claudeCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrca).GetClaudeCode()).ToDataRes(types.Resource("claude.code"))
+	},
+	"orca.openaiCodex": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrca).GetOpenaiCodex()).ToDataRes(types.Resource("openai.codex"))
+	},
+	"orca.opencode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrca).GetOpencode()).ToDataRes(types.Resource("opencode"))
+	},
+	"orca.pi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrca).GetPi()).ToDataRes(types.Resource("pi"))
+	},
+	"orca.agent.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrcaAgent).GetName()).ToDataRes(types.String)
+	},
+	"orca.agent.disabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrcaAgent).GetDisabled()).ToDataRes(types.Bool)
+	},
+	"orca.agent.permissionMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrcaAgent).GetPermissionMode()).ToDataRes(types.String)
+	},
+	"orca.agent.command": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrcaAgent).GetCommand()).ToDataRes(types.String)
+	},
+	"orca.agent.args": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrcaAgent).GetArgs()).ToDataRes(types.Array(types.String))
+	},
+	"orca.agent.envNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrcaAgent).GetEnvNames()).ToDataRes(types.Array(types.String))
+	},
+	"orca.repo.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrcaRepo).GetPath()).ToDataRes(types.String)
+	},
+	"orca.repo.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrcaRepo).GetUrl()).ToDataRes(types.String)
+	},
+	"orca.repo.host": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrcaRepo).GetHost()).ToDataRes(types.String)
+	},
+	"orca.repo.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrcaRepo).GetName()).ToDataRes(types.String)
+	},
+	"orca.repo.branch": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrcaRepo).GetBranch()).ToDataRes(types.String)
+	},
+	"orca.repo.remotes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlOrcaRepo).GetRemotes()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"opencode.configPath": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlOpencode).GetConfigPath()).ToDataRes(types.String)
@@ -53504,6 +53603,130 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"trae.skill.purl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTraeSkill).Purl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"orca.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).__id, ok = v.Value.(string)
+		return
+	},
+	"orca.configPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).ConfigPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"orca.package": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).Package, ok = plugin.RawToTValue[*mqlPackage](v.Value, v.Error)
+		return
+	},
+	"orca.runtime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).Runtime, ok = plugin.RawToTValue[*mqlExtensionRuntime](v.Value, v.Error)
+		return
+	},
+	"orca.permissionMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).PermissionMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"orca.defaultAgent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).DefaultAgent, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"orca.agents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).Agents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"orca.agentHooks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).AgentHooks, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"orca.coordinatorApprovals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).CoordinatorApprovals, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"orca.repos": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).Repos, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"orca.sshHosts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).SshHosts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"orca.linearConnected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).LinearConnected, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"orca.pairedMobileDevices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).PairedMobileDevices, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"orca.claudeCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).ClaudeCode, ok = plugin.RawToTValue[*mqlClaudeCode](v.Value, v.Error)
+		return
+	},
+	"orca.openaiCodex": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).OpenaiCodex, ok = plugin.RawToTValue[*mqlOpenaiCodex](v.Value, v.Error)
+		return
+	},
+	"orca.opencode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).Opencode, ok = plugin.RawToTValue[*mqlOpencode](v.Value, v.Error)
+		return
+	},
+	"orca.pi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrca).Pi, ok = plugin.RawToTValue[*mqlPi](v.Value, v.Error)
+		return
+	},
+	"orca.agent.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrcaAgent).__id, ok = v.Value.(string)
+		return
+	},
+	"orca.agent.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrcaAgent).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"orca.agent.disabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrcaAgent).Disabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"orca.agent.permissionMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrcaAgent).PermissionMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"orca.agent.command": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrcaAgent).Command, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"orca.agent.args": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrcaAgent).Args, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"orca.agent.envNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrcaAgent).EnvNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"orca.repo.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrcaRepo).__id, ok = v.Value.(string)
+		return
+	},
+	"orca.repo.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrcaRepo).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"orca.repo.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrcaRepo).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"orca.repo.host": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrcaRepo).Host, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"orca.repo.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrcaRepo).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"orca.repo.branch": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrcaRepo).Branch, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"orca.repo.remotes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlOrcaRepo).Remotes, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"opencode.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -135803,6 +136026,383 @@ func (c *mqlTraeSkill) GetPurl() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Purl, func() (string, error) {
 		return c.purl()
 	})
+}
+
+// mqlOrca for the orca resource
+type mqlOrca struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlOrcaInternal
+	ConfigPath           plugin.TValue[string]
+	Package              plugin.TValue[*mqlPackage]
+	Runtime              plugin.TValue[*mqlExtensionRuntime]
+	PermissionMode       plugin.TValue[string]
+	DefaultAgent         plugin.TValue[string]
+	Agents               plugin.TValue[[]any]
+	AgentHooks           plugin.TValue[bool]
+	CoordinatorApprovals plugin.TValue[bool]
+	Repos                plugin.TValue[[]any]
+	SshHosts             plugin.TValue[[]any]
+	LinearConnected      plugin.TValue[bool]
+	PairedMobileDevices  plugin.TValue[int64]
+	ClaudeCode           plugin.TValue[*mqlClaudeCode]
+	OpenaiCodex          plugin.TValue[*mqlOpenaiCodex]
+	Opencode             plugin.TValue[*mqlOpencode]
+	Pi                   plugin.TValue[*mqlPi]
+}
+
+// createOrca creates a new instance of this resource
+func createOrca(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOrca{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("orca", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOrca) MqlName() string {
+	return "orca"
+}
+
+func (c *mqlOrca) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOrca) GetConfigPath() *plugin.TValue[string] {
+	return &c.ConfigPath
+}
+
+func (c *mqlOrca) GetPackage() *plugin.TValue[*mqlPackage] {
+	return plugin.GetOrCompute[*mqlPackage](&c.Package, func() (*mqlPackage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("orca", c.__id, "package")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlPackage), nil
+			}
+		}
+
+		return c.compute_package()
+	})
+}
+
+func (c *mqlOrca) GetRuntime() *plugin.TValue[*mqlExtensionRuntime] {
+	return plugin.GetOrCompute[*mqlExtensionRuntime](&c.Runtime, func() (*mqlExtensionRuntime, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("orca", c.__id, "runtime")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlExtensionRuntime), nil
+			}
+		}
+
+		return c.runtime()
+	})
+}
+
+func (c *mqlOrca) GetPermissionMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PermissionMode, func() (string, error) {
+		return c.permissionMode()
+	})
+}
+
+func (c *mqlOrca) GetDefaultAgent() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DefaultAgent, func() (string, error) {
+		return c.defaultAgent()
+	})
+}
+
+func (c *mqlOrca) GetAgents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Agents, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("orca", c.__id, "agents")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.agents()
+	})
+}
+
+func (c *mqlOrca) GetAgentHooks() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AgentHooks, func() (bool, error) {
+		return c.agentHooks()
+	})
+}
+
+func (c *mqlOrca) GetCoordinatorApprovals() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.CoordinatorApprovals, func() (bool, error) {
+		return c.coordinatorApprovals()
+	})
+}
+
+func (c *mqlOrca) GetRepos() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Repos, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("orca", c.__id, "repos")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.repos()
+	})
+}
+
+func (c *mqlOrca) GetSshHosts() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SshHosts, func() ([]any, error) {
+		return c.sshHosts()
+	})
+}
+
+func (c *mqlOrca) GetLinearConnected() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.LinearConnected, func() (bool, error) {
+		return c.linearConnected()
+	})
+}
+
+func (c *mqlOrca) GetPairedMobileDevices() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.PairedMobileDevices, func() (int64, error) {
+		return c.pairedMobileDevices()
+	})
+}
+
+func (c *mqlOrca) GetClaudeCode() *plugin.TValue[*mqlClaudeCode] {
+	return plugin.GetOrCompute[*mqlClaudeCode](&c.ClaudeCode, func() (*mqlClaudeCode, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("orca", c.__id, "claudeCode")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlClaudeCode), nil
+			}
+		}
+
+		return c.claudeCode()
+	})
+}
+
+func (c *mqlOrca) GetOpenaiCodex() *plugin.TValue[*mqlOpenaiCodex] {
+	return plugin.GetOrCompute[*mqlOpenaiCodex](&c.OpenaiCodex, func() (*mqlOpenaiCodex, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("orca", c.__id, "openaiCodex")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpenaiCodex), nil
+			}
+		}
+
+		return c.openaiCodex()
+	})
+}
+
+func (c *mqlOrca) GetOpencode() *plugin.TValue[*mqlOpencode] {
+	return plugin.GetOrCompute[*mqlOpencode](&c.Opencode, func() (*mqlOpencode, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("orca", c.__id, "opencode")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlOpencode), nil
+			}
+		}
+
+		return c.opencode()
+	})
+}
+
+func (c *mqlOrca) GetPi() *plugin.TValue[*mqlPi] {
+	return plugin.GetOrCompute[*mqlPi](&c.Pi, func() (*mqlPi, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("orca", c.__id, "pi")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlPi), nil
+			}
+		}
+
+		return c.pi()
+	})
+}
+
+// mqlOrcaAgent for the orca.agent resource
+type mqlOrcaAgent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOrcaAgentInternal it will be used here
+	Name           plugin.TValue[string]
+	Disabled       plugin.TValue[bool]
+	PermissionMode plugin.TValue[string]
+	Command        plugin.TValue[string]
+	Args           plugin.TValue[[]any]
+	EnvNames       plugin.TValue[[]any]
+}
+
+// createOrcaAgent creates a new instance of this resource
+func createOrcaAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOrcaAgent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("orca.agent", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOrcaAgent) MqlName() string {
+	return "orca.agent"
+}
+
+func (c *mqlOrcaAgent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOrcaAgent) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOrcaAgent) GetDisabled() *plugin.TValue[bool] {
+	return &c.Disabled
+}
+
+func (c *mqlOrcaAgent) GetPermissionMode() *plugin.TValue[string] {
+	return &c.PermissionMode
+}
+
+func (c *mqlOrcaAgent) GetCommand() *plugin.TValue[string] {
+	return &c.Command
+}
+
+func (c *mqlOrcaAgent) GetArgs() *plugin.TValue[[]any] {
+	return &c.Args
+}
+
+func (c *mqlOrcaAgent) GetEnvNames() *plugin.TValue[[]any] {
+	return &c.EnvNames
+}
+
+// mqlOrcaRepo for the orca.repo resource
+type mqlOrcaRepo struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlOrcaRepoInternal it will be used here
+	Path    plugin.TValue[string]
+	Url     plugin.TValue[string]
+	Host    plugin.TValue[string]
+	Name    plugin.TValue[string]
+	Branch  plugin.TValue[string]
+	Remotes plugin.TValue[map[string]any]
+}
+
+// createOrcaRepo creates a new instance of this resource
+func createOrcaRepo(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlOrcaRepo{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("orca.repo", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlOrcaRepo) MqlName() string {
+	return "orca.repo"
+}
+
+func (c *mqlOrcaRepo) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlOrcaRepo) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlOrcaRepo) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlOrcaRepo) GetHost() *plugin.TValue[string] {
+	return &c.Host
+}
+
+func (c *mqlOrcaRepo) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlOrcaRepo) GetBranch() *plugin.TValue[string] {
+	return &c.Branch
+}
+
+func (c *mqlOrcaRepo) GetRemotes() *plugin.TValue[map[string]any] {
+	return &c.Remotes
 }
 
 // mqlOpencode for the opencode resource

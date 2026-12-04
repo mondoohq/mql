@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -116,6 +117,11 @@ type toolPackageSpec struct {
 	// binary, so the version is known even when `--version` fails or the scan's
 	// PATH misses the binary.
 	npmPackage string
+	// acceptCandidate, when set, must approve a package that managerCandidates
+	// found by name. It tells the tool apart from an unrelated application of
+	// the same name: "Orca" is also Orca's own mobile app on Apple Silicon Macs
+	// and the Windows SDK's MSI table editor.
+	acceptCandidate func(pkg *mqlPackage) bool
 }
 
 // toolPackageSpecs is keyed by MQL resource name.
@@ -208,6 +214,12 @@ var toolPackageSpecs = map[string]toolPackageSpec{
 	// cask, the portable WinGet package (id xAI.GrokBuild, listed as Grok
 	// Build), the npm package, or the bin/grok its installers write.
 	"grok.build": {packageName: "grok-build", managerCandidates: []string{"grok-build", "xAI.GrokBuild", "Grok Build"}, vendor: "xAI", configShared: true, npmPackage: "@xai-official/grok", homeBinaries: []string{".grok/bin/grok", ".grok/bin/grok.exe"}, inferVersion: inferGrokBuildVersion},
+	// Orca (Stably AI). Linux ships deb, rpm and AUR packages as "orca-ide"
+	// (bare "orca" is the GNOME screen reader) with the binary orca-ide. The
+	// macOS app and the Windows installer register as plain "Orca", a name
+	// other applications use too, so those must be Stably AI's (see
+	// isOrcaDesktopPackage). Bare "orca" as a Homebrew cask is Plotly's.
+	"orca": {packageName: "orca", binaryNames: []string{"orca-ide"}, managerCandidates: []string{"orca-ide", "stably-orca-bin", "stably-orca-git", "Orca"}, vendor: "Stably AI", acceptCandidate: isOrcaDesktopPackage},
 	// The Cursor CLI's configPath is its own cli-config.json, which the editor
 	// never writes; the rest of ~/.cursor is the editor's too. "cursor-cli" is
 	// the Homebrew cask. Bare "agent", the script's second link name, is too
@@ -262,7 +274,7 @@ func resolveToolPackage(runtime *plugin.Runtime, configPath string, spec toolPac
 		if err != nil {
 			return nil, err
 		}
-		if pkg != nil {
+		if pkg != nil && (spec.acceptCandidate == nil || spec.acceptCandidate(pkg)) {
 			return pkg, nil
 		}
 	}
@@ -943,6 +955,10 @@ func (r *mqlQwenCode) compute_package() (*mqlPackage, error) {
 	return resolveToolPackage(r.MqlRuntime, r.ConfigPath.Data, toolPackageSpecs["qwen.code"])
 }
 
+func (r *mqlOrca) compute_package() (*mqlPackage, error) {
+	return resolveToolPackage(r.MqlRuntime, r.ConfigPath.Data, toolPackageSpecs["orca"])
+}
+
 func (r *mqlDevinDesktop) compute_package() (*mqlPackage, error) {
 	return resolveToolPackage(r.MqlRuntime, r.ConfigPath.Data, toolPackageSpecs["devin.desktop"])
 }
@@ -1086,6 +1102,10 @@ func (r *mqlOpenhands) runtime() (*mqlExtensionRuntime, error) {
 
 func (r *mqlQwenCode) runtime() (*mqlExtensionRuntime, error) {
 	return resolveRuntime(&r.Runtime, r.MqlRuntime, toolPackageSpecs["qwen.code"])
+}
+
+func (r *mqlOrca) runtime() (*mqlExtensionRuntime, error) {
+	return resolveRuntime(&r.Runtime, r.MqlRuntime, toolPackageSpecs["orca"])
 }
 
 func (r *mqlDevinDesktop) runtime() (*mqlExtensionRuntime, error) {
@@ -1275,4 +1295,23 @@ func (r *mqlDeepseekHarness) compute_package() (*mqlPackage, error) {
 
 func (r *mqlDeepseekHarness) runtime() (*mqlExtensionRuntime, error) {
 	return resolveRuntime(&r.Runtime, r.MqlRuntime, toolPackageSpecs["deepseek.harness"])
+}
+
+// orcaDesktopBundleIDs are the macOS bundle identifiers of the Orca desktop
+// app (stable and release candidate builds share one). Orca's iPhone app,
+// which Apple Silicon Macs can install, is "com.stably.orca.mobile".
+var orcaDesktopBundleIDs = []string{"com.stablyai.orca"}
+
+// isOrcaDesktopPackage accepts a package found under one of Orca's names when
+// it is the desktop IDE: on macOS the app's bundle identifier, on Windows the
+// installer's publisher, which electron-builder takes from the app's author,
+// "stablyai". Linux package names are Orca's own and need no check.
+func isOrcaDesktopPackage(pkg *mqlPackage) bool {
+	if pkg.macosApp != nil {
+		return slices.Contains(orcaDesktopBundleIDs, pkg.macosApp.BundleID)
+	}
+	if pkg.Name.Data == "Orca" {
+		return strings.Contains(strings.ToLower(pkg.Vendor.Data), "stably")
+	}
+	return true
 }
