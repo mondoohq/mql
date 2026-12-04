@@ -36,7 +36,9 @@ func (a *mqlAristaEos) eapi() (*mqlAristaEosEapi, error) {
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlAristaEosEapi), nil
+	eapi := res.(*mqlAristaEosEapi)
+	eapi.cacheVrfs = status.Vrfs
+	return eapi, nil
 }
 
 func (v *mqlAristaEosEapi) id() (string, error) {

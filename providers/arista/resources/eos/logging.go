@@ -23,8 +23,8 @@ type LoggingHost struct {
 	Port int
 	// Protocol is "udp" or "tcp".
 	Protocol string
-	// VRF is the routing instance the collector is reached through. Empty
-	// means the default VRF.
+	// VRF is the routing instance the collector is reached through,
+	// DefaultVrf when the line names none.
 	VRF string
 }
 
@@ -123,7 +123,7 @@ func ParseLoggingConfig(runningConfig string) *LoggingConfig {
 
 		// `logging vrf <name> ...` prefixes the host and source-interface
 		// forms. Strip it and remember the VRF for the rest of the line.
-		vrf := ""
+		vrf := DefaultVrf
 		if fields[0] == "vrf" && len(fields) >= 3 {
 			vrf = fields[1]
 			fields = fields[2:]

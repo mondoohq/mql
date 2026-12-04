@@ -106,6 +106,57 @@ func eachSubBlock(body string, fn func(line, block string)) {
 	flush()
 }
 
+// DefaultVrf is the name EOS gives the default routing instance. A
+// configuration line that names no `vrf` uses it, so parsers report such a
+// line under this name rather than as an empty instance: the same instance
+// then reads the same whether or not the line spelled out `vrf default`.
+const DefaultVrf = "default"
+
+// subBlockShutdown reads the explicit `shutdown` or `no shutdown` line of a
+// nested sub-block. set is false when the block states neither, including the
+// `default shutdown` form `show running-config all` renders for a setting left
+// at its default.
+func subBlockShutdown(block string) (shutdown, set bool) {
+	for sub := range strings.SplitSeq(block, "\n") {
+		switch strings.TrimSpace(sub) {
+		case "shutdown":
+			shutdown, set = true, true
+		case "no shutdown":
+			shutdown, set = false, true
+		}
+	}
+	return shutdown, set
+}
+
+// vrfSubBlockEnabled reports whether a nested `vrf <name>` sub-block of a
+// management service enables the service in that non-default instance. An
+// explicit `shutdown` or `no shutdown` decides. Otherwise `default shutdown`,
+// the form `show running-config all` renders for an instance left at its
+// shipped-off default, does not enable it, and a sub-block stating neither
+// counts as enabled, since it exists to enable the service there.
+func vrfSubBlockEnabled(block string) bool {
+	if shutdown, set := subBlockShutdown(block); set {
+		return !shutdown
+	}
+	for sub := range strings.SplitSeq(block, "\n") {
+		if strings.TrimSpace(sub) == "default shutdown" {
+			return false
+		}
+	}
+	return true
+}
+
+// serviceVrfs lists the routing instances a management service answers in:
+// the default instance first when the service runs there, then every other
+// instance in configuration order.
+func serviceVrfs(defaultEnabled bool, others []string) []string {
+	res := make([]string, 0, len(others)+1)
+	if defaultEnabled {
+		res = append(res, DefaultVrf)
+	}
+	return append(res, others...)
+}
+
 // EnableSecretState reports the enable-mode password used for privilege
 // escalation.
 //
@@ -291,9 +342,11 @@ type EapiContainment struct {
 	// Configured is true when a `management api http-commands` block exists
 	// in the running-config.
 	Configured bool
-	// Vrfs are the routing instances the block explicitly enables eAPI in,
-	// via a nested `vrf <name>` sub-block that is not shut down. Empty when
-	// the block names none.
+	// Vrfs are the routing instances eAPI answers in. The default instance
+	// is listed when the block's own `no shutdown` enables eAPI and no
+	// `vrf default` sub-block shuts it down; every other instance is listed
+	// for a nested `vrf <name>` sub-block that is not shut down. Empty when
+	// eAPI runs nowhere, which is how EOS ships.
 	Vrfs []string
 	// SessionTimeout is the `session timeout <n> minutes` value, after
 	// which an authenticated eAPI session stops being usable. 0 when unset;
@@ -311,25 +364,36 @@ func ParseEapiContainment(runningConfig string) *EapiContainment {
 	}
 	e.Configured = true
 
+	// eAPI ships shut down, so the default instance runs it only once the
+	// block says `no shutdown`. A `vrf default` sub-block that states its
+	// own shutdown state overrides that.
+	defaultEnabled := false
+	defaultOverride, defaultOverridden := false, false
+	others := []string{}
+
 	eachSubBlock(body, func(line, block string) {
+		switch line {
+		case "shutdown":
+			defaultEnabled = false
+			return
+		case "no shutdown":
+			defaultEnabled = true
+			return
+		}
+
 		if name, ok := strings.CutPrefix(line, "vrf "); ok {
 			name = strings.TrimSpace(name)
 			if name == "" {
 				return
 			}
-			// A sub-block exists to enable eAPI in that instance, so it
-			// counts unless it explicitly shuts it down.
-			enabled := true
-			for sub := range strings.SplitSeq(block, "\n") {
-				switch strings.TrimSpace(sub) {
-				case "shutdown", "default shutdown":
-					enabled = false
-				case "no shutdown":
-					enabled = true
+			if name == DefaultVrf {
+				if shutdown, set := subBlockShutdown(block); set {
+					defaultOverride, defaultOverridden = !shutdown, true
 				}
+				return
 			}
-			if enabled {
-				e.Vrfs = append(e.Vrfs, name)
+			if vrfSubBlockEnabled(block) {
+				others = append(others, name)
 			}
 			return
 		}
@@ -345,5 +409,9 @@ func ParseEapiContainment(runningConfig string) *EapiContainment {
 		}
 	})
 
+	if defaultOverridden {
+		defaultEnabled = defaultOverride
+	}
+	e.Vrfs = serviceVrfs(defaultEnabled, others)
 	return e
 }

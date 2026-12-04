@@ -42,7 +42,19 @@ func (a *mqlAristaEos) consoleSettings() (*mqlAristaEosConsoleSettings, error) {
 // arista.eos.eapi containment
 // =====================================================================
 
+// mqlAristaEosEapiInternal keeps the routing instances `show management api
+// http-commands` reported, nil when the device left them out.
+type mqlAristaEosEapiInternal struct {
+	cacheVrfs []string
+}
+
+// vrfs prefers the device's own list of the instances eAPI answers in, which
+// states the effective answer, and falls back to reading the running-config
+// on a release whose response carries no such list.
 func (a *mqlAristaEosEapi) vrfs() ([]any, error) {
+	if a.cacheVrfs != nil {
+		return stringSliceToAny(a.cacheVrfs), nil
+	}
 	rc, err := fetchRunningConfig(a.MqlRuntime)
 	if err != nil {
 		return nil, err

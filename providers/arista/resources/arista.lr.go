@@ -9390,7 +9390,7 @@ func (c *mqlAristaEosPortSecurity) GetStickyLearning() *plugin.TValue[bool] {
 type mqlAristaEosEapi struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAristaEosEapiInternal it will be used here
+	mqlAristaEosEapiInternal
 	Enabled                    plugin.TValue[bool]
 	HttpServerConfigured       plugin.TValue[bool]
 	HttpServerRunning          plugin.TValue[bool]

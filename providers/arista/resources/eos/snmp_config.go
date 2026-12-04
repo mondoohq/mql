@@ -115,8 +115,8 @@ type SnmpView struct {
 type SnmpHost struct {
 	// Host is the destination hostname or address as configured.
 	Host string
-	// Vrf is the routing instance used to reach the destination. Empty
-	// means the default VRF.
+	// Vrf is the routing instance used to reach the destination,
+	// DefaultVrf when the line names none.
 	Vrf string
 	// NotificationType is "traps" or "informs". EOS sends traps unless the
 	// line says otherwise, so an omitted keyword is reported as "traps".
@@ -199,8 +199,8 @@ func ParseSnmpConfig(runningConfig string) *SnmpConfig {
 	}
 
 	// SNMP runs in the default VRF unless that is explicitly withdrawn.
-	vrfEnabled := map[string]bool{"default": true}
-	vrfOrder := []string{"default"}
+	vrfEnabled := map[string]bool{DefaultVrf: true}
+	vrfOrder := []string{DefaultVrf}
 
 	scanner := bufio.NewScanner(strings.NewReader(runningConfig))
 	for scanner.Scan() {
@@ -443,6 +443,7 @@ func parseSnmpHost(args []string) (SnmpHost, bool) {
 	}
 	h := SnmpHost{
 		Host: args[0],
+		Vrf:  DefaultVrf,
 		// EOS sends traps over v2c on port 162 unless the line says
 		// otherwise. Reporting the effective value keeps a destination
 		// written the short way comparable with one written in full.

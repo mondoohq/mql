@@ -23,6 +23,8 @@ ntp server 10.0.0.2 version 4 minpoll 4 maxpoll 10 source Loopback0
 	require.Len(t, servers, 5)
 
 	assert.Equal(t, "0.pool.ntp.org", servers[0].Address)
+	// A line naming no routing instance uses the default one.
+	assert.Equal(t, "default", servers[0].VRF)
 	assert.True(t, servers[0].Prefer)
 	assert.Equal(t, 0, servers[0].KeyID)
 
