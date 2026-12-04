@@ -10408,7 +10408,9 @@ crio.image @defaults("names id") {
   digest string
   // Size of the image in bytes, as crictl and Kubernetes report it
   //
-  // The uncompressed size of its layers and the size of its stored metadata.
+  // The uncompressed size of its layers, the size of its stored metadata
+  // (manifests, configuration and signatures), and the size of its signatures
+  // a second time, as CRI-O adds them up.
   size int
   // Image labels, as key-value pairs
   labels() map[string]string

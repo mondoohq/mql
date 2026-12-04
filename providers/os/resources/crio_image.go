@@ -80,6 +80,16 @@ type crioStorageImage struct {
 	BigDataNames  []string          `json:"big-data-names"`
 	BigDataSizes  map[string]int64  `json:"big-data-sizes"`
 	BigDataDigest map[string]string `json:"big-data-digests"`
+	// Metadata is containers/image's own record for the image, a JSON
+	// document in a string.
+	Metadata string `json:"metadata"`
+}
+
+// crioStorageImageMetadata is the part of an image's metadata the size
+// depends on: the sizes of the signatures stored with the image.
+// https://github.com/containers/container-libs/blob/3679c607fdb12065658fc5258040528299edc5e3/image/storage/storage_image.go#L39-L43
+type crioStorageImageMetadata struct {
+	SignatureSizes []int64 `json:"signature-sizes"`
 }
 
 // crioStorageLayer is an entry of containers/storage's layers.json.
@@ -137,9 +147,15 @@ func parseCrioStorageLayers(content string) (map[string]crioStorageLayer, error)
 	return res, nil
 }
 
-// crioImageSize is the size containers/storage reports for an image, which is
-// what crictl and the kubelet show: the uncompressed size of its layer chain
-// and the size of its stored metadata (manifests, configuration).
+// crioImageSize is the size CRI-O reports for an image, which is what crictl
+// and the kubelet show. CRI-O takes it from containers/image's storage
+// transport (getSize), which adds the uncompressed size of the layer chain,
+// the size of every big data item (manifests, configuration, signatures) and,
+// once more, the size of each signature listed in the image's metadata:
+// https://github.com/containers/container-libs/blob/3679c607fdb12065658fc5258040528299edc5e3/image/storage/storage_src.go#L462-L505
+// https://github.com/cri-o/cri-o/blob/2eb61527a031ae212a30e6458da6535a625312bc/internal/storage/image.go#L706-L714
+// Podman reports containers/storage's ImageSize instead, which leaves out the
+// metadata's signature sizes.
 func crioImageSize(img crioStorageImage, layers map[string]crioStorageLayer) int64 {
 	var size int64
 	seen := map[string]bool{}
@@ -149,11 +165,22 @@ func crioImageSize(img crioStorageImage, layers map[string]crioStorageLayer) int
 		if !ok {
 			break
 		}
-		size += l.DiffSize
+		// a layer whose size is unknown (-1) is not counted
+		if l.DiffSize >= 0 {
+			size += l.DiffSize
+		}
 		id = l.Parent
 	}
 	for _, s := range img.BigDataSizes {
 		size += s
+	}
+	if img.Metadata != "" {
+		var meta crioStorageImageMetadata
+		if err := json.Unmarshal([]byte(img.Metadata), &meta); err == nil {
+			for _, s := range meta.SignatureSizes {
+				size += s
+			}
+		}
 	}
 	return size
 }
