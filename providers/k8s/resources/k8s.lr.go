@@ -1516,6 +1516,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.pod.resourceClaims": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPod).GetResourceClaims()).ToDataRes(types.Array(types.Resource("k8s.resourceclaim")))
 	},
+	"k8s.pod.podDisruptionBudgets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPod).GetPodDisruptionBudgets()).ToDataRes(types.Array(types.Resource("k8s.poddisruptionbudget")))
+	},
 	"k8s.pod.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPod).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
@@ -1935,6 +1938,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.daemonset.services": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDaemonset).GetServices()).ToDataRes(types.Array(types.Resource("k8s.service")))
+	},
+	"k8s.daemonset.podDisruptionBudgets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDaemonset).GetPodDisruptionBudgets()).ToDataRes(types.Array(types.Resource("k8s.poddisruptionbudget")))
 	},
 	"k8s.daemonset.selector": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDaemonset).GetSelector()).ToDataRes(types.Dict)
@@ -2623,6 +2629,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.replicationcontroller.services": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicationcontroller).GetServices()).ToDataRes(types.Array(types.Resource("k8s.service")))
 	},
+	"k8s.replicationcontroller.podDisruptionBudgets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetPodDisruptionBudgets()).ToDataRes(types.Array(types.Resource("k8s.poddisruptionbudget")))
+	},
 	"k8s.replicationcontroller.desiredReplicas": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicationcontroller).GetDesiredReplicas()).ToDataRes(types.Int)
 	},
@@ -2829,6 +2838,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.job.services": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetServices()).ToDataRes(types.Array(types.Resource("k8s.service")))
+	},
+	"k8s.job.podDisruptionBudgets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sJob).GetPodDisruptionBudgets()).ToDataRes(types.Array(types.Resource("k8s.poddisruptionbudget")))
 	},
 	"k8s.job.parallelism": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetParallelism()).ToDataRes(types.Int)
@@ -6931,6 +6943,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.poddisruptionbudget.selector": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPoddisruptionbudget).GetSelector()).ToDataRes(types.Dict)
 	},
+	"k8s.poddisruptionbudget.pods": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPoddisruptionbudget).GetPods()).ToDataRes(types.Array(types.Resource("k8s.pod")))
+	},
 	"k8s.poddisruptionbudget.unhealthyPodEvictionPolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPoddisruptionbudget).GetUnhealthyPodEvictionPolicy()).ToDataRes(types.String)
 	},
@@ -9079,6 +9094,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sPod).ResourceClaims, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.pod.podDisruptionBudgets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPod).PodDisruptionBudgets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.pod.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sPod).Context, ok = plugin.RawToTValue[*mqlK8sContext](v.Value, v.Error)
 		return
@@ -9645,6 +9664,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.daemonset.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sDaemonset).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.daemonset.podDisruptionBudgets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDaemonset).PodDisruptionBudgets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.daemonset.selector": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10575,6 +10598,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sReplicationcontroller).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"k8s.replicationcontroller.podDisruptionBudgets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).PodDisruptionBudgets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.replicationcontroller.desiredReplicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sReplicationcontroller).DesiredReplicas, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
@@ -10853,6 +10880,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.job.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sJob).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.job.podDisruptionBudgets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sJob).PodDisruptionBudgets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.job.parallelism": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -16603,6 +16634,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sPoddisruptionbudget).Selector, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"k8s.poddisruptionbudget.pods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPoddisruptionbudget).Pods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"k8s.poddisruptionbudget.unhealthyPodEvictionPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sPoddisruptionbudget).UnhealthyPodEvictionPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -20682,6 +20717,7 @@ type mqlK8sPod struct {
 	Deployment                    plugin.TValue[*mqlK8sDeployment]
 	PersistentVolumeClaims        plugin.TValue[[]any]
 	ResourceClaims                plugin.TValue[[]any]
+	PodDisruptionBudgets          plugin.TValue[[]any]
 	Context                       plugin.TValue[*mqlK8sContext]
 }
 
@@ -21608,6 +21644,22 @@ func (c *mqlK8sPod) GetResourceClaims() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlK8sPod) GetPodDisruptionBudgets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PodDisruptionBudgets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.pod", c.__id, "podDisruptionBudgets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.podDisruptionBudgets()
+	})
+}
+
 func (c *mqlK8sPod) GetContext() *plugin.TValue[*mqlK8sContext] {
 	return plugin.GetOrCompute[*mqlK8sContext](&c.Context, func() (*mqlK8sContext, error) {
 		if c.MqlRuntime.HasRecording {
@@ -22402,6 +22454,7 @@ type mqlK8sDaemonset struct {
 	Pods                         plugin.TValue[[]any]
 	Exposures                    plugin.TValue[[]any]
 	Services                     plugin.TValue[[]any]
+	PodDisruptionBudgets         plugin.TValue[[]any]
 	Selector                     plugin.TValue[any]
 	UpdateStrategy               plugin.TValue[any]
 	RevisionHistoryLimit         plugin.TValue[int64]
@@ -22889,6 +22942,22 @@ func (c *mqlK8sDaemonset) GetServices() *plugin.TValue[[]any] {
 		}
 
 		return c.services()
+	})
+}
+
+func (c *mqlK8sDaemonset) GetPodDisruptionBudgets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PodDisruptionBudgets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.daemonset", c.__id, "podDisruptionBudgets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.podDisruptionBudgets()
 	})
 }
 
@@ -24483,6 +24552,7 @@ type mqlK8sReplicationcontroller struct {
 	Pods                         plugin.TValue[[]any]
 	Exposures                    plugin.TValue[[]any]
 	Services                     plugin.TValue[[]any]
+	PodDisruptionBudgets         plugin.TValue[[]any]
 	DesiredReplicas              plugin.TValue[int64]
 	Selector                     plugin.TValue[map[string]any]
 	MinReadySeconds              plugin.TValue[int64]
@@ -24950,6 +25020,22 @@ func (c *mqlK8sReplicationcontroller) GetServices() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlK8sReplicationcontroller) GetPodDisruptionBudgets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PodDisruptionBudgets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.replicationcontroller", c.__id, "podDisruptionBudgets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.podDisruptionBudgets()
+	})
+}
+
 func (c *mqlK8sReplicationcontroller) GetDesiredReplicas() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.DesiredReplicas, func() (int64, error) {
 		return c.desiredReplicas()
@@ -25084,6 +25170,7 @@ type mqlK8sJob struct {
 	Containers                   plugin.TValue[[]any]
 	Pods                         plugin.TValue[[]any]
 	Services                     plugin.TValue[[]any]
+	PodDisruptionBudgets         plugin.TValue[[]any]
 	Parallelism                  plugin.TValue[int64]
 	Completions                  plugin.TValue[int64]
 	BackoffLimit                 plugin.TValue[int64]
@@ -25563,6 +25650,22 @@ func (c *mqlK8sJob) GetServices() *plugin.TValue[[]any] {
 		}
 
 		return c.services()
+	})
+}
+
+func (c *mqlK8sJob) GetPodDisruptionBudgets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PodDisruptionBudgets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.job", c.__id, "podDisruptionBudgets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.podDisruptionBudgets()
 	})
 }
 
@@ -39208,6 +39311,7 @@ type mqlK8sPoddisruptionbudget struct {
 	MinAvailable               plugin.TValue[any]
 	MaxUnavailable             plugin.TValue[any]
 	Selector                   plugin.TValue[any]
+	Pods                       plugin.TValue[[]any]
 	UnhealthyPodEvictionPolicy plugin.TValue[string]
 	CurrentHealthy             plugin.TValue[int64]
 	DesiredHealthy             plugin.TValue[int64]
@@ -39361,6 +39465,22 @@ func (c *mqlK8sPoddisruptionbudget) GetMaxUnavailable() *plugin.TValue[any] {
 
 func (c *mqlK8sPoddisruptionbudget) GetSelector() *plugin.TValue[any] {
 	return &c.Selector
+}
+
+func (c *mqlK8sPoddisruptionbudget) GetPods() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Pods, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.poddisruptionbudget", c.__id, "pods")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pods()
+	})
 }
 
 func (c *mqlK8sPoddisruptionbudget) GetUnhealthyPodEvictionPolicy() *plugin.TValue[string] {

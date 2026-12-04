@@ -977,6 +977,13 @@ private k8s.pod @defaults("namespace name created") @context("k8s.context") @roo
   // the claims Kubernetes generated for the pod from a ResourceClaimTemplate as
   // recorded in the pod status. A claim that does not exist is omitted.
   resourceClaims() []k8s.resourceclaim
+  // PodDisruptionBudgets that cover this pod
+  //
+  // Budgets in the pod's namespace whose selector matches the pod's labels. A
+  // budget with an empty selector covers every pod in its namespace. Empty when
+  // no budget limits voluntary disruptions of the pod. The eviction API refuses
+  // to evict a pod covered by more than one budget.
+  podDisruptionBudgets() []k8s.poddisruptionbudget
 }
 
 // Kubernetes Deployment
@@ -1387,6 +1394,12 @@ private k8s.daemonset @defaults("namespace name desiredNumberScheduled numberRea
   // for a manifest scan, an admission review, or a workload scaled to zero.
   // Selectorless and ExternalName services select no pods and are not listed.
   services() []k8s.service
+  // PodDisruptionBudgets that cover this DaemonSet's pods
+  //
+  // Budgets in the same namespace whose selector matches the labels of the pod
+  // template. A budget with an empty selector covers every pod in its
+  // namespace. Empty when no budget limits voluntary disruptions of these pods.
+  podDisruptionBudgets() []k8s.poddisruptionbudget
   // Label selector that identifies pods owned by this DaemonSet
   selector() dict
   // Update strategy (OnDelete or RollingUpdate with maxUnavailable/maxSurge)
@@ -2058,6 +2071,12 @@ private k8s.replicationcontroller @defaults("namespace name desiredReplicas read
   // for a manifest scan, an admission review, or a workload scaled to zero.
   // Selectorless and ExternalName services select no pods and are not listed.
   services() []k8s.service
+  // PodDisruptionBudgets that cover this ReplicationController's pods
+  //
+  // Budgets in the same namespace whose selector matches the labels of the pod
+  // template. A budget with an empty selector covers every pod in its
+  // namespace. Empty when no budget limits voluntary disruptions of these pods.
+  podDisruptionBudgets() []k8s.poddisruptionbudget
   // Number of pods requested by the ReplicationController
   desiredReplicas() int
   // Label selector that identifies pods owned by this ReplicationController
@@ -2256,6 +2275,12 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
   // for a manifest scan, an admission review, or a workload scaled to zero.
   // Selectorless and ExternalName services select no pods and are not listed.
   services() []k8s.service
+  // PodDisruptionBudgets that cover this Job's pods
+  //
+  // Budgets in the same namespace whose selector matches the labels of the pod
+  // template. A budget with an empty selector covers every pod in its
+  // namespace. Empty when no budget limits voluntary disruptions of these pods.
+  podDisruptionBudgets() []k8s.poddisruptionbudget
   // Maximum number of pods the job should run in parallel
   parallelism() int
   // Total number of successful completions required to mark the job complete
@@ -7150,8 +7175,18 @@ private k8s.poddisruptionbudget @defaults("namespace name created") @context("k8
   // label key/value pairs a pod must carry, and `matchExpressions` holds a
   // list of set-based requirements, each with `key`, `operator` (In, NotIn,
   // Exists, or DoesNotExist), and `values`. A pod must satisfy every entry
-  // to be counted by the budget.
+  // to be counted by the budget. A missing selector selects no pods, and an
+  // empty one selects every pod in the namespace. A policy/v1beta1 budget is
+  // reported as the API server serves it through policy/v1: its empty
+  // selector, which selects no pods, becomes one expression with `key`
+  // pdb.kubernetes.io/deprecated-v1beta1-empty-selector-match and `operator`
+  // Exists.
   selector dict
+  // Pods this budget covers
+  //
+  // Pods in the budget's namespace whose labels match selector. Empty for a
+  // budget without a selector, which protects nothing.
+  pods() []k8s.pod
   // Policy for evicting unhealthy pods (IfHealthyBudget or AlwaysAllow)
   unhealthyPodEvictionPolicy string
   // Number of currently healthy pods

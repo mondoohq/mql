@@ -114,7 +114,27 @@ func (k *mqlK8sNetworkpolicy) pods() ([]any, error) {
 	if k.obj == nil {
 		return []any{}, nil
 	}
-	root, err := k8sRoot(k.MqlRuntime)
+	nsPods, err := podsInNamespace(k.MqlRuntime, k.obj.Namespace)
+	if err != nil {
+		return nil, err
+	}
+	out := []any{}
+	for _, item := range nsPods {
+		pod, err := item.(*mqlK8sPod).getPod()
+		if err != nil {
+			continue
+		}
+		if networkPolicySelects(k.obj, pod.Labels) {
+			out = append(out, item)
+		}
+	}
+	return out, nil
+}
+
+// podsInNamespace returns the pods in namespace. Pods are grouped by
+// namespace once per scan.
+func podsInNamespace(runtime *plugin.Runtime, namespace string) ([]any, error) {
+	root, err := k8sRoot(runtime)
 	if err != nil {
 		return nil, err
 	}
@@ -130,17 +150,7 @@ func (k *mqlK8sNetworkpolicy) pods() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := []any{}
-	for _, item := range idx[k.obj.Namespace] {
-		pod, err := item.(*mqlK8sPod).getPod()
-		if err != nil {
-			continue
-		}
-		if networkPolicySelects(k.obj, pod.Labels) {
-			out = append(out, item)
-		}
-	}
-	return out, nil
+	return idx[namespace], nil
 }
 
 // networkPolicySelects reports whether the policy's podSelector matches a

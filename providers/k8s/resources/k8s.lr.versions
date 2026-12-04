@@ -578,6 +578,7 @@ k8s.daemonset.numberReady 13.0.16
 k8s.daemonset.numberUnavailable 13.0.16
 k8s.daemonset.observedGeneration 13.0.16
 k8s.daemonset.ownerReferences 13.2.2
+k8s.daemonset.podDisruptionBudgets 14.6.1
 k8s.daemonset.podSecurityStandard 13.3.1
 k8s.daemonset.podSpec 9.0.0
 k8s.daemonset.pods 13.0.16
@@ -1171,6 +1172,7 @@ k8s.job.name 9.0.0
 k8s.job.namespace 9.0.0
 k8s.job.ownerReferences 13.2.2
 k8s.job.parallelism 13.0.16
+k8s.job.podDisruptionBudgets 14.6.1
 k8s.job.podReplacementPolicy 13.0.16
 k8s.job.podSecurityStandard 13.3.1
 k8s.job.podSpec 9.0.0
@@ -1623,6 +1625,7 @@ k8s.pod.overhead 13.0.16
 k8s.pod.ownerReferences 13.2.2
 k8s.pod.persistentVolumeClaims 14.6.1
 k8s.pod.phase 13.0.16
+k8s.pod.podDisruptionBudgets 14.6.1
 k8s.pod.podIP 13.0.16
 k8s.pod.podIPs 13.0.16
 k8s.pod.podSecurityStandard 13.3.1
@@ -1693,6 +1696,7 @@ k8s.poddisruptionbudget.name 13.0.16
 k8s.poddisruptionbudget.namespace 13.0.16
 k8s.poddisruptionbudget.observedGeneration 13.0.16
 k8s.poddisruptionbudget.ownerReferences 13.2.2
+k8s.poddisruptionbudget.pods 14.6.1
 k8s.poddisruptionbudget.resourceVersion 13.0.16
 k8s.poddisruptionbudget.selector 13.0.16
 k8s.poddisruptionbudget.uid 13.0.16
@@ -1989,6 +1993,7 @@ k8s.replicationcontroller.name 14.4.2
 k8s.replicationcontroller.namespace 14.4.2
 k8s.replicationcontroller.observedGeneration 14.4.2
 k8s.replicationcontroller.ownerReferences 14.4.2
+k8s.replicationcontroller.podDisruptionBudgets 14.6.1
 k8s.replicationcontroller.podSecurityStandard 14.4.2
 k8s.replicationcontroller.podSpec 14.4.2
 k8s.replicationcontroller.pods 14.4.2
