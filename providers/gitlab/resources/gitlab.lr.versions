@@ -810,6 +810,12 @@ gitlab.project.pagesDomain.url 14.1.15
 gitlab.project.pagesDomain.verified 14.1.15
 gitlab.project.pagesDomains 14.1.15
 gitlab.project.pagesSetting 14.1.15
+gitlab.project.pagesSetting.deployment 14.3.1
+gitlab.project.pagesSetting.deployment.createdAt 14.3.1
+gitlab.project.pagesSetting.deployment.pathPrefix 14.3.1
+gitlab.project.pagesSetting.deployment.rootDirectory 14.3.1
+gitlab.project.pagesSetting.deployment.url 14.3.1
+gitlab.project.pagesSetting.deployments 14.3.1
 gitlab.project.pagesSetting.forceHttps 14.1.15
 gitlab.project.pagesSetting.isUniqueDomainEnabled 14.1.15
 gitlab.project.pagesSetting.primaryDomain 14.1.15
