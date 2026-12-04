@@ -207,26 +207,17 @@ func initDockerContainer(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 	return nil, c, nil
 }
 
-// matchDockerContainer finds the container with this ID, else the only one
-// whose ID starts with it, else the one with this name, as the docker CLI
-// does.
+// matchDockerContainer finds the container with this ID, else the one with
+// this name, else the only one whose ID starts with it, in the order the
+// docker daemon tries them.
 func matchDockerContainer(containers []*mqlDockerContainer, want string) (*mqlDockerContainer, error) {
+	// resolveContainerID also matches an exact ID, but only after the name
+	// loop below has run. Checking it here first keeps an exact ID ahead of a
+	// container whose name happens to equal it, as the daemon orders them.
 	for _, c := range containers {
 		if c.Id.Data == want {
 			return c, nil
 		}
-	}
-	var prefixed []*mqlDockerContainer
-	for _, c := range containers {
-		if strings.HasPrefix(c.Id.Data, want) {
-			prefixed = append(prefixed, c)
-		}
-	}
-	if len(prefixed) == 1 {
-		return prefixed[0], nil
-	}
-	if len(prefixed) > 1 {
-		return nil, fmt.Errorf("docker.container %q matches %d containers", want, len(prefixed))
 	}
 	for _, c := range containers {
 		for _, n := range c.Names.Data {
@@ -235,7 +226,54 @@ func matchDockerContainer(containers []*mqlDockerContainer, want string) (*mqlDo
 			}
 		}
 	}
-	return nil, llx.NotFound(fmt.Errorf("docker.container %q not found", want))
+	return resolveContainerID("docker.container", want, containers, func(c *mqlDockerContainer) string {
+		return c.Id.Data
+	})
+}
+
+// initDockerImage resolves `docker.image(id)` to the image with that ID or
+// unique ID prefix, with or without "sha256:", from the host's image list.
+func initDockerImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	// A listing creates the resource with all its fields.
+	if len(args) != 1 {
+		return args, nil, nil
+	}
+	raw, ok := args["id"]
+	if !ok {
+		return args, nil, nil
+	}
+	id, ok := raw.Value.(string)
+	if !ok || strings.TrimSpace(id) == "" {
+		return nil, nil, errors.New("docker.image needs an image ID")
+	}
+
+	d, err := NewResource(runtime, "docker", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, nil, err
+	}
+	all := d.(*mqlDocker).GetImages()
+	if all.Error != nil {
+		return nil, nil, all.Error
+	}
+	images := make([]*mqlDockerImage, 0, len(all.Data))
+	for _, x := range all.Data {
+		if img, ok := x.(*mqlDockerImage); ok {
+			images = append(images, img)
+		}
+	}
+	img, err := matchDockerImage(images, strings.TrimSpace(id))
+	if err != nil {
+		return nil, nil, err
+	}
+	return nil, img, nil
+}
+
+// matchDockerImage finds the image with this ID, else the only one whose ID
+// starts with it.
+func matchDockerImage(images []*mqlDockerImage, want string) (*mqlDockerImage, error) {
+	return resolveContainerID("docker.image", want, images, func(img *mqlDockerImage) string {
+		return img.Id.Data
+	})
 }
 
 // scannedDockerContainerID is the ID of the container the asset is, when the

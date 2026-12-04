@@ -1930,7 +1930,7 @@ func init() {
 			Create: createDockerFileOnbuild,
 		},
 		"docker.image": {
-			// to override args, implement: initDockerImage(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initDockerImage,
 			Create: createDockerImage,
 		},
 		"docker.container": {
