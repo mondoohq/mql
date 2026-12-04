@@ -9289,8 +9289,11 @@ private docker.file.onbuild @defaults("expression") @context("file.context") {
 // inventory images and check provenance, for example
 // `docker.images.where(tags.none(_ == /latest/))` to find images not pinned to
 // a floating tag, or `docker.images.where(runsAsRoot)` to find images whose
-// containers run as root unless told otherwise.
+// containers run as root unless told otherwise. The `id` field, or a unique
+// start of it, selects one image, with or without `sha256:`, for example
+// `docker.image(id: "49340b346798")`.
 docker.image {
+  init(id string)
   // Image ID, the content-addressable digest of the image config
   id string
   // Image size in bytes, including all layers
@@ -9374,7 +9377,7 @@ docker.image {
 //
 // On a scan of a container, `docker.container` with no argument is the
 // container being scanned, as its engine reports it; `docker.container("web")`
-// looks one up by ID, ID prefix, or name.
+// looks one up by ID, name, or unique ID prefix.
 docker.container @defaults("names.first status"){
   init(id string)
   // The running container as its own asset
