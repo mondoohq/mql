@@ -7,10 +7,14 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
 	subscriptions "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/resources/armsubscriptions/v2"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/azure/connection"
 	"go.mondoo.com/mql/types"
 )
@@ -18,6 +22,12 @@ import (
 type mqlAzureSubscriptionLocationInternal struct {
 	sub               *mqlAzureSubscription
 	pairedRegionNames []string
+}
+
+type mqlAzureSubscriptionInternal struct {
+	resourcesByLocationLock    sync.Mutex
+	resourcesByLocationFetched atomic.Bool
+	resourcesByLocation        map[string][]any
 }
 
 func (a *mqlAzureSubscriptionLocation) id() (string, error) {
@@ -39,7 +49,11 @@ func (a *mqlAzureSubscription) locations() ([]any, error) {
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			return nil, err
+			if isAzureAccessDenied(err) && !plugin.StructuredErrors() {
+				log.Warn().Err(err).Msg("could not list subscription locations due to access denied")
+				return []any{}, nil
+			}
+			return nil, classifyAzureRefusal(err, "Microsoft.Resources/subscriptions/locations/read")
 		}
 		for _, loc := range page.Value {
 			if loc == nil || loc.ID == nil {
@@ -121,8 +135,49 @@ func pairedRegionNames(md *subscriptions.LocationMetadata) []string {
 // sameLocation compares location names the way Azure does: case-insensitive
 // and ignoring spaces, since some resources report "East US" for "eastus".
 func sameLocation(a, b string) bool {
-	norm := func(s string) string { return strings.ToLower(strings.ReplaceAll(s, " ", "")) }
-	return a != "" && norm(a) == norm(b)
+	return a != "" && locationKey(a) == locationKey(b)
+}
+
+func locationKey(s string) string {
+	return strings.ToLower(strings.ReplaceAll(s, " ", ""))
+}
+
+// groupResourcesByLocation indexes subscription resources by their
+// normalized location. Resources without a location are left out.
+func groupResourcesByLocation(resources []any) map[string][]any {
+	res := map[string][]any{}
+	for _, r := range resources {
+		resource := r.(*mqlAzureSubscriptionResource)
+		if resource.Location.Data == "" {
+			continue
+		}
+		key := locationKey(resource.Location.Data)
+		res[key] = append(res[key], resource)
+	}
+	return res
+}
+
+// resourcesInLocation serves every location from one grouping of the
+// subscription's resources, built on first use.
+func (a *mqlAzureSubscription) resourcesInLocation(name string) ([]any, error) {
+	if !a.resourcesByLocationFetched.Load() {
+		a.resourcesByLocationLock.Lock()
+		if !a.resourcesByLocationFetched.Load() {
+			all := a.GetResources()
+			if all.Error != nil {
+				a.resourcesByLocationLock.Unlock()
+				return nil, all.Error
+			}
+			a.resourcesByLocation = groupResourcesByLocation(all.Data)
+			a.resourcesByLocationFetched.Store(true)
+		}
+		a.resourcesByLocationLock.Unlock()
+	}
+	res := a.resourcesByLocation[locationKey(name)]
+	if name == "" || res == nil {
+		return []any{}, nil
+	}
+	return res, nil
 }
 
 func (a *mqlAzureSubscriptionLocation) parent() (*mqlAzureSubscription, error) {
@@ -166,16 +221,5 @@ func (a *mqlAzureSubscriptionLocation) resources() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	all := sub.GetResources()
-	if all.Error != nil {
-		return nil, all.Error
-	}
-	res := []any{}
-	for _, r := range all.Data {
-		resource := r.(*mqlAzureSubscriptionResource)
-		if sameLocation(resource.Location.Data, a.Name.Data) {
-			res = append(res, resource)
-		}
-	}
-	return res, nil
+	return sub.resourcesInLocation(a.Name.Data)
 }

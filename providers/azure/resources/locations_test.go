@@ -10,6 +10,7 @@ import (
 	subscriptions "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/resources/armsubscriptions/v2"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // Measured: `az account list-locations`, Azure public cloud, 2026-12-04
@@ -113,4 +114,19 @@ func TestSameLocation(t *testing.T) {
 	assert.True(t, sameLocation("WestEurope", "westeurope"))
 	assert.False(t, sameLocation("eastus2", "eastus"))
 	assert.False(t, sameLocation("", ""))
+}
+
+func TestGroupResourcesByLocation(t *testing.T) {
+	res := func(loc string) *mqlAzureSubscriptionResource {
+		return &mqlAzureSubscriptionResource{Location: plugin.TValue[string]{Data: loc, State: plugin.StateIsSet}}
+	}
+	// Synthetic: names in both the short and the display form, and a
+	// resource without a location.
+	vm, disk, eu2, noLoc := res("eastus"), res("East US"), res("eastus2"), res("")
+	got := groupResourcesByLocation([]any{vm, disk, eu2, noLoc})
+	assert.Equal(t, map[string][]any{
+		"eastus":  {vm, disk},
+		"eastus2": {eu2},
+	}, got)
+	assert.Empty(t, groupResourcesByLocation(nil))
 }

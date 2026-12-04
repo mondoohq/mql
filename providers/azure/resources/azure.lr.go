@@ -61105,7 +61105,7 @@ func (c *mqlAzureEntraPrincipal) GetManagedIdentity() *plugin.TValue[*mqlAzureSu
 type mqlAzureSubscription struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAzureSubscriptionInternal it will be used here
+	mqlAzureSubscriptionInternal
 	Id                    plugin.TValue[string]
 	Name                  plugin.TValue[string]
 	SubscriptionId        plugin.TValue[string]
