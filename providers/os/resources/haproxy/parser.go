@@ -452,8 +452,9 @@ func stripComment(s string) (string, string) {
 		switch {
 		case quote == 0 && (c == '"' || c == '\''):
 			quote = c
-		case quote != 0 && c == '\\' && quote == '"' && i+1 < len(s):
-			// Skip the escaped char inside double quotes.
+		case c == '\\' && quote != '\'' && i+1 < len(s):
+			// Skip the escaped char outside single quotes, so `\#` and
+			// `\"` are neither a comment nor a quote.
 			i++
 		case quote != 0 && c == quote:
 			quote = 0
@@ -505,55 +506,123 @@ func firstToken(s string) (string, string) {
 	return s, ""
 }
 
-// splitArgs splits the argument portion of a directive into a slice,
-// honoring `"..."` and `'...'` quotes. Returns the args, the number of
-// physical characters consumed, and an error string if a quote was
-// unterminated.
+// splitArgs splits the argument portion of a directive into a slice the
+// way haproxy's own tokenizer does: parse_line() in src/tools.c (haproxy
+// 2.2 and later, https://github.com/haproxy/haproxy/blob/v3.2.0/src/tools.c#L6174)
+// and the loop in readcfgfile() in src/cfgparse.c before that
+// (https://git.haproxy.org/?p=haproxy-1.8.git;a=blob;f=src/cfgparse.c;hb=v1.8.31#l7350).
+//
+//   - Unescaped whitespace outside quotes separates arguments.
+//   - `"` and `'` open and close quoting anywhere in a word and are
+//     removed, so `a"b c"d` is the single argument `ab cd`.
+//   - Inside single quotes everything is literal, backslashes included.
+//   - Elsewhere a backslash escapes: `\ `, `\\`, `\#`, `\"` and `\'` give
+//     the second character, `\t`, `\n` and `\r` give tab, LF and CR, `\xNN`
+//     gives the byte NN, and `\$` gives `$` inside double quotes only. Any
+//     other backslash is kept as is (`\1` stays `\1`, and `\$` outside
+//     double quotes stays `\$`).
+//
+// haproxy 1.8 decodes the same set. Environment variables (`"${VAR}"`)
+// are not expanded, since the scanned haproxy's environment is unknown.
+// Returns the args, the number of bytes consumed, and an error string for
+// an unterminated quote or an invalid `\x` sequence.
 func splitArgs(s string) ([]string, int, string) {
 	var args []string
-	i := 0
-	n := len(s)
+	var buf strings.Builder
+	var quote byte // '"' or '\'' while inside quotes
+	var perr string
+	inArg := false
+	i, n := 0, len(s)
 	for i < n {
-		// Skip leading whitespace.
-		for i < n && (s[i] == ' ' || s[i] == '\t') {
-			i++
-		}
-		if i >= n {
-			break
-		}
-		if s[i] == '"' || s[i] == '\'' {
-			q := s[i]
-			i++
-			var buf strings.Builder
-			closed := false
-			for i < n {
-				c := s[i]
-				if c == '\\' && q == '"' && i+1 < n {
-					buf.WriteByte(s[i+1])
-					i += 2
-					continue
-				}
-				if c == q {
-					closed = true
-					i++
-					break
-				}
-				buf.WriteByte(c)
-				i++
+		c := s[i]
+		switch {
+		case (c == '"' || c == '\'') && (quote == 0 || quote == c):
+			inArg = true
+			if quote == 0 {
+				quote = c
+			} else {
+				quote = 0
 			}
-			if !closed {
-				return args, i, fmt.Sprintf("unterminated %c quote", q)
+			i++
+		case c == '\\' && quote != '\'':
+			inArg = true
+			b, width, ok := decodeEscape(s[i:], quote == '"')
+			if !ok && perr == "" {
+				perr = `invalid or incomplete '\x' sequence`
 			}
-			args = append(args, buf.String())
-			continue
-		}
-		start := i
-		for i < n && s[i] != ' ' && s[i] != '\t' {
+			buf.WriteByte(b)
+			i += width
+		case quote == 0 && isSpace(c):
+			if inArg {
+				args = append(args, buf.String())
+				buf.Reset()
+				inArg = false
+			}
+			i++
+		default:
+			inArg = true
+			buf.WriteByte(c)
 			i++
 		}
-		args = append(args, s[start:i])
 	}
-	return args, i, ""
+	if quote != 0 {
+		return args, i, fmt.Sprintf("unterminated %c quote", quote)
+	}
+	if inArg {
+		args = append(args, buf.String())
+	}
+	return args, i, perr
+}
+
+// decodeEscape decodes the backslash sequence at the start of s (s[0] is
+// the backslash) and returns the byte it stands for and how many bytes of
+// s it uses. ok is false for a `\x` without two hex digits, which haproxy
+// rejects; the backslash is then kept as a literal.
+func decodeEscape(s string, dquote bool) (b byte, width int, ok bool) {
+	if len(s) < 2 {
+		return '\\', 1, true
+	}
+	switch s[1] {
+	case ' ', '\\', '#', '"', '\'':
+		return s[1], 2, true
+	case 't':
+		return '\t', 2, true
+	case 'n':
+		return '\n', 2, true
+	case 'r':
+		return '\r', 2, true
+	case '$':
+		if dquote {
+			return '$', 2, true
+		}
+	case 'x':
+		if len(s) >= 4 {
+			hi, okHi := hexVal(s[2])
+			lo, okLo := hexVal(s[3])
+			if okHi && okLo {
+				return hi<<4 | lo, 4, true
+			}
+		}
+		return '\\', 1, false
+	}
+	return '\\', 1, true
+}
+
+func hexVal(c byte) (byte, bool) {
+	switch {
+	case c >= '0' && c <= '9':
+		return c - '0', true
+	case c >= 'a' && c <= 'f':
+		return c - 'a' + 10, true
+	case c >= 'A' && c <= 'F':
+		return c - 'A' + 10, true
+	}
+	return 0, false
+}
+
+// isSpace matches C's isspace(), which haproxy uses to separate arguments.
+func isSpace(c byte) bool {
+	return c == ' ' || c == '\t' || c == '\n' || c == '\v' || c == '\f' || c == '\r'
 }
 
 func expandGlob(pattern string, glob GlobFunc) ([]string, error) {
