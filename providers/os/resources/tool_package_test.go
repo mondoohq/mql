@@ -511,3 +511,24 @@ func TestFindVSCodeExtensionTrailingBytes(t *testing.T) {
 	assert.True(t, found)
 	assert.Equal(t, "1.2.3", version)
 }
+
+// Measured: codex-package.json content copied from a macOS host with the ChatGPT app.
+func TestChatGPTCodexVersion(t *testing.T) {
+	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
+	assert.Empty(t, chatGPTCodexVersion(afs), "no ChatGPT app")
+
+	require.NoError(t, afs.WriteFile(chatGPTCodexPackageFile, []byte(`{
+  "layoutVersion": 1,
+  "version": "0.167.0-alpha.4.1",
+  "target": "aarch64-apple-darwin",
+  "variant": "codex",
+  "entrypoint": "bin/codex",
+  "execServer": "bin/codex-exec-server",
+  "resourcesDir": "codex-resources",
+  "pathDir": "codex-path"
+}`), 0o644))
+	assert.Equal(t, "0.167.0-alpha.4.1", chatGPTCodexVersion(afs))
+
+	require.NoError(t, afs.WriteFile(chatGPTCodexPackageFile, []byte(`{"version":"not a version"}`), 0o644))
+	assert.Empty(t, chatGPTCodexVersion(afs))
+}
