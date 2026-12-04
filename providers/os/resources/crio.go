@@ -13,6 +13,7 @@ import (
 
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -185,10 +186,21 @@ func (c *mqlCrio) configFiles() ([]any, error) {
 	return files, nil
 }
 
+type mqlCrioInternal struct {
+	// effectiveConfig is set when the configuration came from the running
+	// CRI-O, which reports every setting, defaults included, and leaves out
+	// only lists that are empty.
+	effectiveConfig atomic.Bool
+}
+
 func (c *mqlCrio) configuration() (map[string]any, error) {
 	// the running CRI-O reports its effective configuration, defaults included
 	if out, ok := crioAPI(c.MqlRuntime, "/config"); ok && strings.TrimSpace(out) != "" {
-		return parseCrioConfig(out)
+		cfg, err := parseCrioConfig(out)
+		if err == nil {
+			c.effectiveConfig.Store(true)
+		}
+		return cfg, err
 	}
 	paths, err := c.crioConfigFilePaths()
 	if err != nil {
@@ -276,10 +288,19 @@ func (c *mqlCrio) runtimeBool(field *plugin.TValue[bool], key string) (bool, err
 	return b, nil
 }
 
-func (c *mqlCrio) runtimeList(key string) ([]any, error) {
+// runtimeList reads a list setting. In the running CRI-O's configuration a
+// list it leaves out is empty. In the configuration files, like the scalar
+// settings, a list they leave out is null: CRI-O then applies its built-in
+// default, and a scan that cannot read the files gets none of them, which
+// must not read as an empty list.
+func (c *mqlCrio) runtimeList(field *plugin.TValue[[]any], key string) ([]any, error) {
 	v, err := c.crioValue("runtime", key)
 	if err != nil {
 		return nil, err
+	}
+	if _, ok := v.([]any); !ok && !c.effectiveConfig.Load() {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
 	return crioList(v), nil
 }
@@ -317,7 +338,7 @@ func (c *mqlCrio) readOnly() (bool, error) {
 }
 
 func (c *mqlCrio) defaultCapabilities() ([]any, error) {
-	list, err := c.runtimeList("default_capabilities")
+	list, err := c.runtimeList(&c.DefaultCapabilities, "default_capabilities")
 	if err != nil || list == nil {
 		return list, err
 	}
@@ -331,11 +352,11 @@ func (c *mqlCrio) defaultCapabilities() ([]any, error) {
 }
 
 func (c *mqlCrio) defaultSysctls() ([]any, error) {
-	return c.runtimeList("default_sysctls")
+	return c.runtimeList(&c.DefaultSysctls, "default_sysctls")
 }
 
 func (c *mqlCrio) allowedDevices() ([]any, error) {
-	return c.runtimeList("allowed_devices")
+	return c.runtimeList(&c.AllowedDevices, "allowed_devices")
 }
 
 // crioStorageContainer is an entry of containers/storage's container list,

@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 func readCrioFixture(t *testing.T, name string) string {
@@ -552,4 +553,54 @@ func TestCrioSandboxNamespaces(t *testing.T) {
 	assert.False(t, ok)
 	_, ok = crioSandboxNamespaces(nil)
 	assert.False(t, ok)
+}
+
+// Synthetic: a list setting the configuration files leave out is null, like
+// the scalar settings, while one set to an empty list is empty. A
+// configuration with no [crio.runtime] table is what a scan gets when it
+// cannot read the files.
+func TestCrioRuntimeListUnset(t *testing.T) {
+	crioWith := func(cfg map[string]any) *mqlCrio {
+		c := &mqlCrio{MqlRuntime: memFSRuntime(t, afero.NewMemMapFs())}
+		c.Configuration = plugin.TValue[any]{Data: cfg, State: plugin.StateIsSet}
+		return c
+	}
+
+	c := crioWith(map[string]any{})
+	caps, err := c.defaultCapabilities()
+	require.NoError(t, err)
+	assert.Nil(t, caps)
+	assert.True(t, c.DefaultCapabilities.IsNull())
+	sysctls, err := c.defaultSysctls()
+	require.NoError(t, err)
+	assert.Nil(t, sysctls)
+	assert.True(t, c.DefaultSysctls.IsNull())
+	devices, err := c.allowedDevices()
+	require.NoError(t, err)
+	assert.Nil(t, devices)
+	assert.True(t, c.AllowedDevices.IsNull())
+
+	c = crioWith(map[string]any{"crio": map[string]any{"runtime": map[string]any{
+		"default_capabilities": []any{"chown"},
+		"default_sysctls":      []any{},
+	}}})
+	caps, err = c.defaultCapabilities()
+	require.NoError(t, err)
+	assert.Equal(t, []any{"CAP_CHOWN"}, caps)
+	assert.False(t, c.DefaultCapabilities.IsNull())
+	sysctls, err = c.defaultSysctls()
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, sysctls)
+	assert.False(t, c.DefaultSysctls.IsNull())
+
+	// Measured: the running CRI-O 1.35.7 (kicbase v0.0.51) leaves
+	// default_sysctls out of its /config output when it is empty.
+	c = crioWith(map[string]any{"crio": map[string]any{"runtime": map[string]any{
+		"default_capabilities": []any{"CHOWN"},
+	}}})
+	c.effectiveConfig.Store(true)
+	sysctls, err = c.defaultSysctls()
+	require.NoError(t, err)
+	assert.Equal(t, []any{}, sysctls)
+	assert.False(t, c.DefaultSysctls.IsNull())
 }
