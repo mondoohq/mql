@@ -257,3 +257,30 @@ func TestJavaEvidenceFiles(t *testing.T) {
 		{Name: "no-evidence"},
 	}))
 }
+
+// Measured: ubuntu:24.04 with jenkins.war 2.580.3 from get.jenkins.io at
+// /usr/share/java/jenkins.war, where the Jenkins rpm installs it, and a copy
+// at /opt/JENKINS.JAR (2026-12-04). Synthetic: the .ear, and the text file
+// that must be ignored. The default scan reads the same archives as
+// java.packages(path:). Fails if the default scan matches on a
+// case-sensitive ".jar" suffix again.
+func TestJavaDefaultsScanAllArchiveTypes(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	writeTestJar(t, fs, "/usr/share/java/jenkins.war", "org.jenkins-ci.main", "jenkins-war", "2.580.3")
+	writeTestJar(t, fs, "/opt/JENKINS.JAR", "org.jenkins-ci.main", "jenkins-war", "2.580.3")
+	writeTestJar(t, fs, "/opt/app.ear", "example", "app-ear", "1.0")
+	require.NoError(t, afero.WriteFile(fs, "/usr/share/java/notes.txt", []byte("not an archive"), 0o644))
+	afs := &afero.Afero{Fs: fs}
+
+	_, transitive, files := collectJavaDefaults(afs, []string{"/opt", "/usr/share/java"})
+	assert.ElementsMatch(t, []string{
+		"/opt/JENKINS.JAR",
+		"/opt/app.ear",
+		"/usr/share/java/jenkins.war",
+	}, files)
+	assert.ElementsMatch(t, []string{
+		"example:app-ear@1.0",
+		"org.jenkins-ci.main:jenkins-war@2.580.3",
+		"org.jenkins-ci.main:jenkins-war@2.580.3",
+	}, packageNames(transitive))
+}
