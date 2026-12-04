@@ -102,3 +102,30 @@ func TestParseLine_EqualsInsideCommand(t *testing.T) {
 	assert.Nil(t, parsed.RunasUsers)
 	assert.Equal(t, []string{"/usr/bin/env FOO=(x) /bin/true"}, parsed.Commands)
 }
+
+// Option specs and digests in front of a command are not part of it.
+func TestParseUserSpecs_OptionAndDigestSpecs(t *testing.T) {
+	// Measured: Debian 13 (sudo 1.9.16p2), 2026-12-04. visudo -c -f accepts
+	// this file, and cvtsudoers -f json reports these commands, with the
+	// options and digests as separate Options and sha* fields.
+	content := `alice ALL=(ALL) CWD=/tmp /usr/bin/env
+carol ALL = sha256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU= /usr/bin/true
+dave ALL = (root) CHROOT=/srv TIMEOUT=1h30m NOTBEFORE=20260101000000Z NOTAFTER=20270101000000Z NOPASSWD: sha224:d14a028c2a3a2bc9476102bb288234c415a2b01f828ea62ac5b3e42f,sha512:z4PhNX7vuL3xVChQ1m2AB9Yg5AULVxXcg/SpIdNs6c5H0NE8XYXysP+DGNKHfuwvY7kxvUdBeoGlODJ6+SfaPg== /bin/a, CWD=* /bin/b
+erin ALL = ROLE=unconfined_r TYPE=unconfined_t /bin/c, APPARMOR_PROFILE=unconfined /bin/d
+`
+	specs := sudoers.ParseUserSpecs("/etc/sudoers", content)
+	require.Len(t, specs, 4)
+	assert.Equal(t, []string{"/usr/bin/env"}, specs[0].Commands)
+	assert.Equal(t, []string{"ALL"}, specs[0].RunasUsers)
+	assert.Equal(t, []string{"/usr/bin/true"}, specs[1].Commands)
+	assert.Equal(t, []string{"/bin/a", "/bin/b"}, specs[2].Commands)
+	assert.Equal(t, []string{"root"}, specs[2].RunasUsers)
+	assert.Equal(t, []string{"NOPASSWD"}, specs[2].Tags)
+	assert.Equal(t, []string{"/bin/c", "/bin/d"}, specs[3].Commands)
+
+	// Synthetic: a quoted option value with a blank and the sha384 digest;
+	// no target showed these.
+	specs = sudoers.ParseUserSpecs("/etc/sudoers", `frank ALL = CWD="/srv/my dir" sha384 : 0123abcd /bin/e`+"\n")
+	require.Len(t, specs, 1)
+	assert.Equal(t, []string{"/bin/e"}, specs[0].Commands)
+}
