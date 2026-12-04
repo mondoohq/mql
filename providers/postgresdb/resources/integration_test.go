@@ -709,3 +709,43 @@ func TestIntegrationNonSuperuserRefusals(t *testing.T) {
 		}
 	})
 }
+
+// TestIntegrationPgConfigAndControl: pg_config is readable by superusers only,
+// and a non-superuser gets Forbidden on it and on the directories read from
+// it. The pg_control functions are executable by every role.
+func TestIntegrationPgConfigAndControl(t *testing.T) {
+	admin := newIntegrationRuntime(t)
+	integrationExec(t, admin, []string{
+		"CREATE ROLE pgfix_ctl LOGIN PASSWORD 'pgfix-ctl-pw'",
+	}, []string{"DROP ROLE IF EXISTS pgfix_ctl"})
+
+	t.Run("superuser", func(t *testing.T) {
+		inst := mustInstance(t, admin)
+		cfg := inst.GetPgConfig()
+		if cfg.Error != nil || cfg.Data["SHAREDIR"] == nil {
+			t.Fatalf("pgConfig = %v (err=%v), want a SHAREDIR row", cfg.Data, cfg.Error)
+		}
+		if d := inst.GetShareDir(); d.Error != nil || d.Data != cfg.Data["SHAREDIR"] {
+			t.Errorf("shareDir = %q (err=%v), want %v", d.Data, d.Error, cfg.Data["SHAREDIR"])
+		}
+	})
+
+	t.Run("non-superuser", func(t *testing.T) {
+		inst := mustInstance(t, newIntegrationRuntimeAs(t, "pgfix_ctl", "pgfix-ctl-pw"))
+		if cfg := inst.GetPgConfig(); !errors.Is(cfg.Error, llx.ErrForbidden) {
+			t.Errorf("pgConfig = %v (err=%v), want Forbidden", cfg.Data, cfg.Error)
+		}
+		if d := inst.GetShareDir(); !errors.Is(d.Error, llx.ErrForbidden) {
+			t.Errorf("shareDir = %q (err=%v), want Forbidden", d.Data, d.Error)
+		}
+		if v := inst.GetControlVersion(); v.Error != nil || v.Data == 0 {
+			t.Errorf("controlVersion = %d (err=%v)", v.Data, v.Error)
+		}
+		if s := inst.GetWalSegmentSize(); s.Error != nil || s.Data <= 0 {
+			t.Errorf("walSegmentSize = %d (err=%v)", s.Data, s.Error)
+		}
+		if b := inst.GetBlockSize(); b.Error != nil || b.Data <= 0 {
+			t.Errorf("blockSize = %d (err=%v)", b.Data, b.Error)
+		}
+	})
+}

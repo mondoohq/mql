@@ -50,6 +50,55 @@ postgresdb.instance @defaults("versionBanner") {
   passwordEncryption string
   // Value of the `listen_addresses` setting
   listenAddresses string
+  // Installation directories and build options (pg_config)
+  //
+  // Every row of pg_config, keyed by its name, for example SHAREDIR, PKGLIBDIR,
+  // CONFIGURE, or VERSION. Only superusers can read pg_config; other roles get
+  // a permission error.
+  pgConfig() map[string]string
+  // Shared data directory (SHAREDIR in pg_config)
+  //
+  // Extension control and script files live in its `extension` subdirectory,
+  // so the directory to check for ownership and permissions is
+  // shareDir + "/extension". Requires superuser.
+  shareDir() string
+  // Directory of the server's loadable modules (PKGLIBDIR in pg_config)
+  //
+  // Extensions and preloaded libraries are loaded from here. Requires
+  // superuser.
+  pkgLibDir() string
+  // Directory of the server's executables (BINDIR in pg_config)
+  //
+  // Requires superuser.
+  binDir() string
+  // Directory of the client libraries (LIBDIR in pg_config)
+  //
+  // Requires superuser.
+  libDir() string
+  // System-wide configuration directory of the client tools (SYSCONFDIR in pg_config)
+  //
+  // Requires superuser.
+  sysConfDir() string
+  // Version of the control file format (pg_control_version)
+  controlVersion() int
+  // Version of the system catalog layout (catalog_version_no)
+  catalogVersion() int
+  // Time the control file was last written
+  controlLastModified() time
+  // Write-ahead log location of the latest checkpoint
+  checkpointLsn() string
+  // Time of the latest checkpoint
+  checkpointTime() time
+  // Data page checksum version set when the cluster was initialized
+  //
+  // 0 means data checksums are disabled. Any other value means initdb ran
+  // with checksums enabled (`initdb --data-checksums`) or they were enabled
+  // later with pg_checksums.
+  dataChecksumVersion() int
+  // Size of a write-ahead log segment file in bytes, fixed when the cluster was initialized
+  walSegmentSize() int
+  // Size of a data page in bytes, fixed when the server was built
+  blockSize() int
   // Runtime configuration parameters (pg_settings)
   //
   // Parameters marked superuser-only are visible only to superusers and
