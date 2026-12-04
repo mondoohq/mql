@@ -706,19 +706,34 @@ os.date @defaults("time timezone") {
 // Single pending OS update: its name, category, severity, whether it
 // requires a restart, and the package format it belongs to. Read from
 // `os.updates` to audit patch state and prioritize outstanding updates by
-// severity.
+// severity, for example `os.updates.where(category == "security")`.
 os.update @defaults("name")  {
   // Name of the update
+  //
+  // The advisory ID on SUSE ("SUSE-SLES-16.0-1784") and on dnf or yum
+  // systems ("RLSA-2025:23343", "FEDORA-2025-4daec13254", "ALAS2-2026-4045").
+  // The package name on Debian-family systems, where apt has no advisories.
   name string
   // Category of the update
   //
-  // The advisory type on Linux, such as "security" or "bugfix". On Windows,
+  // The advisory type on SUSE and dnf or yum systems, such as "security",
+  // "bugfix", "enhancement", or "newpackage". On Debian-family systems,
+  // "security" when the new version comes from a security suite (such as
+  // bookworm-security or noble-security), otherwise "updates". On Windows,
   // the Windows Update classification, such as "Security Updates",
   // "Definition Updates", or "Update Rollups", never a product name.
   category string
   // Severity of the update
+  //
+  // Lowercase on SUSE and dnf or yum systems: "critical", "important",
+  // "moderate", or "low" ("medium" on Amazon Linux 2). Empty when the
+  // advisory has none, as for most non-security advisories. Null on
+  // Debian-family systems, where apt has no severity.
   severity string
   // Whether a restart is required to complete the update
+  //
+  // Null on dnf, yum, and Debian-family systems, whose package managers do
+  // not report it.
   restart bool
   // Package format for this update (e.g., "rpm", "deb")
   format string
@@ -761,6 +776,14 @@ os.base @root {
   // Current uptime
   uptime() time
   // List of available OS updates
+  //
+  // Pending patches on SUSE (zypper), advisories on Red Hat family systems,
+  // Fedora, Amazon Linux, and openEuler (dnf or yum), upgradable packages on
+  // Debian-family systems (apt), Windows Update, and macOS software update.
+  // dnf, yum, and apt answer from the repository metadata already on the
+  // system without refreshing it (yum downloads it only when it has none),
+  // so the list is as current as the system's last metadata refresh. An
+  // error when there is no metadata to read.
   updates() []os.update
   // Time the most recent operating system update was installed
   //
