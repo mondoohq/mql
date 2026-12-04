@@ -1495,13 +1495,14 @@ func (v *mqlApache2ConfVirtualHost) certificate() ([]any, error) {
 }
 
 // readCertificatesFromPath reads a PEM file via the runtime's file resource
-// and returns the parsed []network.certificate. A file that does not exist or
-// holds no certificate yields an empty slice. A file that exists but cannot be
-// read is an error once structured errors are on, see certificateReadError.
+// and returns the parsed []network.certificate. A file that does not exist
+// yields an empty slice. A file that exists but cannot be read is an error
+// once structured errors are on, see certificateReadError. A file whose
+// certificates cannot be parsed is an error, see certificatesFromPEM.
 func readCertificatesFromPath(runtime *plugin.Runtime, path string) ([]any, error) {
 	content, err := readCertificateFile(runtime, path)
 	if err != nil {
 		return nil, err
 	}
-	return certificatesFromPEM(runtime, content), nil
+	return certificatesFromPEM(runtime, content)
 }

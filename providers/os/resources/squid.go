@@ -605,8 +605,9 @@ func squidParamScalar(params map[string]any, name string) string {
 
 // certificates aggregates the X.509 certificates referenced by every
 // http_port / https_port entry that carries a cert= or tls-cert= path.
-// Files that are unreadable contribute zero certs (matching the apache
-// and nginx behavior) so a misconfigured path doesn't blow up the audit.
+// A file that does not exist contributes no certificates. A file that
+// cannot be read or parsed is an error, as for apache2 and nginx, see
+// readCertificatesFromPath.
 func (s *mqlSquidConf) certificates() ([]any, error) {
 	if err := s.parse(s.GetFile().Data); err != nil {
 		return nil, err
@@ -631,7 +632,7 @@ func (s *mqlSquidConf) certificates() ([]any, error) {
 	for _, p := range paths {
 		certs, err := readCertificatesFromPath(s.MqlRuntime, p)
 		if err != nil {
-			continue
+			return nil, err
 		}
 		out = append(out, certs...)
 	}

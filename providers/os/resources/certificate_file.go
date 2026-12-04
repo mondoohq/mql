@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 
 	"go.mondoo.com/mql/llx"
@@ -50,23 +51,30 @@ func readCertificateFile(runtime *plugin.Runtime, path string) (string, error) {
 
 // certificatesFromPEM parses the certificates of a PEM bundle into
 // []network.certificate, in the order the bundle holds them. Only the
-// certificates are parsed; a private key in the bundle is skipped.
-func certificatesFromPEM(runtime *plugin.Runtime, content string) []any {
+// certificates are parsed; a private key in the bundle is skipped. Empty
+// content holds no certificate. A bundle that cannot be parsed, or a runtime
+// without the network.certificate resources, is an error: an empty list
+// would pass every check on a certificate nobody read.
+func certificatesFromPEM(runtime *plugin.Runtime, content string) ([]any, error) {
 	if content == "" {
-		return []any{}
+		return []any{}, nil
 	}
 	c, err := runtime.CreateSharedResource("certificates", map[string]*llx.RawData{
 		"pem": llx.StringData(content),
 	})
 	if err != nil {
-		return []any{}
+		return nil, err
 	}
 	list, err := runtime.GetSharedData("certificates", c.MqlID(), "list")
-	if err != nil || list == nil {
-		return []any{}
+	if err != nil {
+		return nil, err
 	}
-	if v, ok := list.Value.([]any); ok {
-		return v
+	if list == nil || list.Value == nil {
+		return []any{}, nil
 	}
-	return []any{}
+	v, ok := list.Value.([]any)
+	if !ok {
+		return nil, fmt.Errorf("certificates.list returned %T, expected a list", list.Value)
+	}
+	return v, nil
 }
