@@ -25787,6 +25787,9 @@ goose @defaults("configPath") @maturity("preview") {
   // which Goose runs as Model Context Protocol servers.
   mcpServers() []goose.mcpServer
   // Installed skills
+  //
+  // Read from .agents/skills, skills in the configuration directory,
+  // .claude/skills and .config/agents/skills in every user's home.
   skills() []goose.skill
 }
 
@@ -26682,9 +26685,9 @@ private roo.skill @defaults("name") @maturity("preview") {
 // Cline AI agent instance
 //
 // Cline AI coding agent installed on the host. Queryable through it are
-// the installed skills (read from the shared ~/.agents/skills directory),
-// along with the package that installed the agent and the runtime it
-// executes in.
+// the installed skills (read from ~/.cline/skills and the shared
+// ~/.agents/skills directory), along with the package that installed the
+// agent and the runtime it executes in.
 // URL: https://cline.bot/
 cline @defaults("configPath") @maturity("preview") {
   init(configPath? string)
@@ -27042,9 +27045,9 @@ private trae.skill @defaults("name") @maturity("preview") {
 // OpenCode, an open-source terminal AI coding assistant, installed on the
 // target. Reports its presence and version via package, the host it runs in
 // via runtime, and the SKILL.md definitions installed for it via skills.
-// Skills are scanned under the configuration directory (default
-// .config/opencode in the user's home); pass configPath to target a
-// non-default install. Auditing this resource shows whether the agent is
+// Skills are scanned in skill and skills under the configuration directory
+// (default .config/opencode in the user's home, on Windows too); pass
+// configPath to target a non-default install. Auditing this resource shows whether the agent is
 // present and what skills extend it.
 // URL: https://opencode.ai/
 opencode @defaults("configPath") @maturity("preview") {
@@ -27478,8 +27481,9 @@ antigravity @defaults("configPath") @maturity("preview") {
   runtime() extensionRuntime
   // Skills installed for the agent, one resource per discovered SKILL.md file
   //
-  // Read from skills/ under the IDE's configPath and under the CLI's
-  // .gemini/config directory.
+  // Read from skills under the IDE's configPath and under the CLI's
+  // .gemini/config directory, and from .gemini/antigravity-cli/skills and
+  // .gemini/skills, which the CLI also reads.
   skills() []antigravity.skill
   // MCP servers the agent connects to
   //
@@ -28229,8 +28233,9 @@ private warp.skill @defaults("name") @maturity("preview") {
 // Kilo Code, an open-source AI coding agent, installed on the target. Reports
 // its presence and version via package, the host it runs in via runtime, and
 // the SKILL.md definitions installed for it via skills. Skills are scanned
-// under the configuration directory (default .kilocode in the user's home);
-// pass configPath to target a non-default install. Auditing this resource
+// in skill and skills under .kilocode (the default configPath), .kilo and
+// .config/kilo in the user's home, and in .agents/skills; pass configPath to
+// target a non-default install. Auditing this resource
 // shows whether the agent is present and what skills extend it.
 // URL: https://kilo.ai/
 kilocode @defaults("configPath") @maturity("preview") {

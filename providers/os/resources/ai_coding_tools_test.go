@@ -6,7 +6,6 @@ package resources
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -399,10 +398,36 @@ func TestResolvePerUserDirsWindowsDefaultIncludesEveryProfile(t *testing.T) {
 	runtime, _ := vscodeProfileRuntime(t, map[string]string{
 		"S-1-5-21-1-2-3-1001": `C:\Users\alice`, "S-1-5-21-4-5-6-1001": `C:\Users\domain.user`,
 	})
-	config := filepath.Join(`C:\Users\alice`, ".cursor")
-	dirs, err := resolvePerUserDirs(runtime, config, ".cursor", ".cursor/skills", filepath.Join(config, "skills"))
+	// Synthetic: a scan from a Linux or macOS host joins Windows profile paths
+	// with backslashes, not the scanner's separator.
+	dirs, err := resolvePerUserDirs(runtime, `C:\Users\alice\.cursor`, ".cursor", ".cursor/skills", `C:\Users\alice\.cursor\skills`)
 	require.NoError(t, err)
-	assert.ElementsMatch(t, []string{filepath.Join(`C:\Users\alice`, ".cursor/skills"), filepath.Join(`C:\Users\domain.user`, ".cursor/skills")}, dirs)
+	assert.ElementsMatch(t, []string{`C:\Users\alice\.cursor\skills`, `C:\Users\domain.user\.cursor\skills`}, dirs)
+
+	// Synthetic: a configPath spelled with forward slashes still names the
+	// default.
+	dirs, err = resolvePerUserDirs(runtime, `C:\Users\alice/.cursor`, ".cursor", ".cursor/skills", "override")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{`C:\Users\alice\.cursor\skills`, `C:\Users\domain.user\.cursor\skills`}, dirs)
+}
+
+func TestTargetPathJoin(t *testing.T) {
+	// Synthetic: the target's separator, whichever host runs the scan.
+	assert.Equal(t, `C:\Users\alice\.cline\skills`, targetPathJoin("windows", `C:\Users\alice`, ".cline/skills"))
+	assert.Equal(t, `C:\Users\alice\AppData\Roaming\Block\goose\config\skills`,
+		targetPathJoin("windows", `C:\Users\alice\`, `AppData\Roaming\Block\goose\config`, "skills"))
+	assert.Equal(t, `c:\users\alice\.kilo`, targetPathJoin("windows", `c:/users/alice/`, "./.kilo"))
+	assert.Equal(t, `\\server\profiles\alice\.agents\skills`, targetPathJoin("windows", `\\server\profiles\alice`, ".agents/skills"))
+	assert.Equal(t, "/home/alice/.cline/skills", targetPathJoin("linux", "/home/alice/", ".cline/skills"))
+	assert.Equal(t, "/Users/alice/.config/goose/skills", targetPathJoin("darwin", "/Users/alice", ".config/goose", "skills"))
+}
+
+func TestChildPath(t *testing.T) {
+	// Synthetic: a skill below a Windows skills directory keeps backslashes.
+	assert.Equal(t, `C:\Users\alice\.cline\skills\review`, childPath(`C:\Users\alice\.cline\skills`, "review"))
+	assert.Equal(t, `C:\Users\alice\.cline\skills\review\SKILL.md`, childPath(`C:\Users\alice\.cline\skills\review\`, "SKILL.md"))
+	assert.Equal(t, `\\server\share\skills\review`, childPath(`\\server\share\skills`, "review"))
+	assert.Equal(t, "/home/alice/.cline/skills/review", childPath("/home/alice/.cline/skills", "review"))
 }
 
 func TestReadJSONFileAferoRefusesUnsafeConfig(t *testing.T) {
