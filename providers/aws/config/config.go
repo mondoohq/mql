@@ -168,6 +168,12 @@ Notes:
 					Desc:    "Set the scope for the AWS WAFV2 to either CLOUDFRONT or REGIONAL",
 				},
 				{
+					Long:    "ssh-agent",
+					Type:    plugin.FlagType_Bool,
+					Default: "false",
+					Desc:    "For discovered EC2 instances, also try the keys in the local ssh agent after EC2 Instance Connect. Use it for instances without the Instance Connect agent, such as SUSE. Host keys of discovered instances are not verified.",
+				},
+				{
 					Long:    "filters",
 					Type:    plugin.FlagType_KeyValue,
 					Default: "",

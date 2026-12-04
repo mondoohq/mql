@@ -876,6 +876,7 @@ func prepareConnectionContext(ctx context.Context, conf *inventory.Config) ([]ss
 
 	// only one public auth method is allowed, therefore multiple keys need to be encapsulated into one auth method
 	sshSigners := []ssh.Signer{}
+	var instanceConnectErr error
 
 	// if no credential was provided, fallback to ssh-agent and ssh-config
 	if len(conf.Credentials) == 0 {
@@ -993,38 +994,19 @@ func prepareConnectionContext(ctx context.Context, conf *inventory.Config) ([]ss
 			sshSigners = append(sshSigners, priv)
 			closer = append(closer, ssmConn)
 		case vault.CredentialType_aws_ec2_instance_connect:
-			log.Debug().Str("profile", conf.Options["profile"]).Str("region", conf.Options["region"]).Msg("using aws creds")
-
-			loadOpts := []func(*awsconf.LoadOptions) error{}
-			if conf.Options != nil && conf.Options["region"] != "" {
-				loadOpts = append(loadOpts, awsconf.WithRegion(conf.Options["region"]))
-			}
-			if conf.Options != nil && conf.Options["profile"] != "" {
-				loadOpts = append(loadOpts, awsconf.WithSharedConfigProfile(conf.Options["profile"]))
-			}
-			cfg, err := awsconf.LoadDefaultConfig(ctx, loadOpts...)
+			priv, publicIp, err := instanceConnectSigner(ctx, conf, credential.User)
 			if err != nil {
-				return nil, closer, err
-			}
-			log.Debug().Msg("generating instance connect credentials")
-			eic := awsinstanceconnect.New(cfg)
-			host := conf.Host
-			if id, ok := conf.Options["instance"]; ok {
-				host = id
-			}
-			creds, err := eic.GenerateCredentialsContext(ctx, host, credential.User)
-			if err != nil {
-				return nil, closer, err
-			}
-
-			priv, err := signers.GetSignerFromPrivateKeyWithPassphrase(creds.KeyPair.PrivateKey, creds.KeyPair.Passphrase)
-			if err != nil {
-				return nil, closer, multierr.Wrap(err, "could not read generated private key")
+				// Instance Connect needs the AWS API and permission to push a
+				// key; when it fails, the other credentials can still log in.
+				// The error is returned only if none of them yields a key.
+				log.Debug().Err(err).Msg("could not use EC2 Instance Connect, trying the other credentials")
+				instanceConnectErr = err
+				continue
 			}
 			sshSigners = append(sshSigners, priv)
 
 			// NOTE: this creates a side-effect where the host is overwritten
-			conf.Host = creds.PublicIpAddress
+			conf.Host = publicIp
 		default:
 			return nil, closer, errors.New("unsupported authentication mechanism for ssh: " + credential.Type.String())
 		}
@@ -1033,8 +1015,45 @@ func prepareConnectionContext(ctx context.Context, conf *inventory.Config) ([]ss
 	if len(sshSigners) > 0 {
 		auths = append(auths, ssh.PublicKeys(sshSigners...))
 	}
+	if len(auths) == 0 && instanceConnectErr != nil {
+		return nil, closer, instanceConnectErr
+	}
 
 	return auths, closer, nil
+}
+
+// instanceConnectSigner pushes a new key to the instance through EC2 Instance
+// Connect and returns its signer and the instance's public IP.
+func instanceConnectSigner(ctx context.Context, conf *inventory.Config, user string) (ssh.Signer, string, error) {
+	log.Debug().Str("profile", conf.Options["profile"]).Str("region", conf.Options["region"]).Msg("using aws creds")
+
+	loadOpts := []func(*awsconf.LoadOptions) error{}
+	if conf.Options != nil && conf.Options["region"] != "" {
+		loadOpts = append(loadOpts, awsconf.WithRegion(conf.Options["region"]))
+	}
+	if conf.Options != nil && conf.Options["profile"] != "" {
+		loadOpts = append(loadOpts, awsconf.WithSharedConfigProfile(conf.Options["profile"]))
+	}
+	cfg, err := awsconf.LoadDefaultConfig(ctx, loadOpts...)
+	if err != nil {
+		return nil, "", err
+	}
+	log.Debug().Msg("generating instance connect credentials")
+	eic := awsinstanceconnect.New(cfg)
+	host := conf.Host
+	if id, ok := conf.Options["instance"]; ok {
+		host = id
+	}
+	creds, err := eic.GenerateCredentialsContext(ctx, host, user)
+	if err != nil {
+		return nil, "", err
+	}
+
+	priv, err := signers.GetSignerFromPrivateKeyWithPassphrase(creds.KeyPair.PrivateKey, creds.KeyPair.Passphrase)
+	if err != nil {
+		return nil, "", multierr.Wrap(err, "could not read generated private key")
+	}
+	return priv, creds.PublicIpAddress, nil
 }
 
 func (c *Connection) verify() error {
