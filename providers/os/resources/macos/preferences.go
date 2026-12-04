@@ -98,5 +98,6 @@ func ParsePreferences(input io.Reader) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	plist.StringifyWideDates(data)
 	return data, nil
 }

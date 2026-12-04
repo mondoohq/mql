@@ -46,19 +46,19 @@ func NewDecoder(r io.Reader) (*plist.Decoder, error) {
 	return plist.NewDecoder(bytes.NewReader(KeepUnparsableDates(data))), nil
 }
 
-// stringifyWideDates replaces each date outside year 0 to 9999 with its
+// StringifyWideDates replaces each date outside year 0 to 9999 with its
 // RFC 3339 text, since JSON cannot encode such a time. Dates inside that
 // range stay times and reach the dict as the same RFC 3339 text through JSON.
-func stringifyWideDates(v any) any {
+func StringifyWideDates(v any) any {
 	switch t := v.(type) {
 	case map[string]any:
 		for k, e := range t {
-			t[k] = stringifyWideDates(e)
+			t[k] = StringifyWideDates(e)
 		}
 		return t
 	case []any:
 		for i, e := range t {
-			t[i] = stringifyWideDates(e)
+			t[i] = StringifyWideDates(e)
 		}
 		return t
 	case time.Time:
@@ -101,7 +101,7 @@ func Decode(r io.ReadSeeker) (Data, error) {
 	if err != nil {
 		return nil, err
 	}
-	stringifyWideDates(data)
+	StringifyWideDates(data)
 
 	// NOTE: we need to do the extra conversion here to make sure we use supported
 	// values by our dict structure: string, float64, int64

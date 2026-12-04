@@ -4,6 +4,8 @@
 package macos
 
 import (
+	"bytes"
+	"encoding/base64"
 	"testing"
 	"time"
 
@@ -61,4 +63,17 @@ func TestUserPreferencesDates(t *testing.T) {
 	// A domain that cannot be decoded is left out; the others are kept.
 	assert.NotContains(t, preferences, "com.example.broken")
 	assert.Equal(t, map[string]any{"Proxies": "none"}, preferences["com.apple.iChat"])
+}
+
+func TestParsePreferencesBinaryWideDate(t *testing.T) {
+	// Measured: ~/Library/Preferences/com.mondoo.test185.plist as cfprefsd
+	// wrote it on macOS 27.2.1 (26B131), 2026-12-04; the same bytes as the
+	// binary case in plist_test.go. The binary format keeps the full year.
+	bin, err := base64.StdEncoding.DecodeString("YnBsaXN0MDDTAQIDBAUGVk5vcm1hbFROYW1lWUZhckZ1dHVyZTNBxfE2pAAAAFR0ZXN0M0N2NFeF2KAACA8WGyUuMwAAAAAAAAEBAAAAAAAAAAcAAAAAAAAAAAAAAAAAAAA8")
+	require.NoError(t, err)
+
+	res, err := ParsePreferences(bytes.NewReader(bin))
+	require.NoError(t, err)
+	assert.Equal(t, "3168875851-09-07T09:46:40Z", res["FarFuture"])
+	assert.Equal(t, "test", res["Name"])
 }
