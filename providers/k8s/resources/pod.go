@@ -381,28 +381,8 @@ func (k *mqlK8sPod) serviceAccountName() (string, error) {
 }
 
 func (k *mqlK8sPod) serviceAccount() (*mqlK8sServiceaccount, error) {
-	pod, err := k.getPod()
-	if err != nil {
-		return nil, err
-	}
-	if pod.Spec.ServiceAccountName == "" {
-		k.ServiceAccount.State = plugin.StateIsSet | plugin.StateIsNull
-		return nil, nil
-	}
-	sa, err := NewResource(k.MqlRuntime, "k8s.serviceaccount", map[string]*llx.RawData{
-		"name":      llx.StringData(pod.Spec.ServiceAccountName),
-		"namespace": llx.StringData(pod.Namespace),
-	})
-	if err != nil {
-		// A referenced ServiceAccount may have been deleted. Resolve to
-		// null; surface other errors.
-		if errors.Is(err, ErrResourceNotFound) {
-			k.ServiceAccount.State = plugin.StateIsSet | plugin.StateIsNull
-			return nil, nil
-		}
-		return nil, err
-	}
-	return sa.(*mqlK8sServiceaccount), nil
+	spec, err := k.podSpecTyped()
+	return serviceAccountFromSpec(k.MqlRuntime, k.Namespace.Data, spec, err, &k.ServiceAccount)
 }
 
 func (k *mqlK8sPod) automountServiceAccountToken() (bool, error) {

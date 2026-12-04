@@ -139,3 +139,30 @@ func TestPodControllerOwners(t *testing.T) {
 		assertNullField(t, "deployment", d, d.Data == nil)
 	})
 }
+
+// Synthetic: a pod's serviceAccount resolves an empty name to the namespace's
+// default account, as the admission controller would; no cluster was scanned.
+func TestPodServiceAccount(t *testing.T) {
+	rt := serviceAccountResolutionRuntime(t)
+	pod := func(name string) *mqlK8sPod {
+		obj, err := NewResource(rt, "k8s.pod", map[string]*llx.RawData{
+			"name":      llx.StringData(name),
+			"namespace": llx.StringData("team"),
+		})
+		require.NoError(t, err)
+		return obj.(*mqlK8sPod)
+	}
+
+	unnamed := pod("pod-unnamed").GetServiceAccount()
+	require.NoError(t, unnamed.Error)
+	require.NotNil(t, unnamed.Data)
+	assert.Equal(t, "default", unnamed.Data.GetName().Data)
+
+	deprecated := pod("pod-deprecated").GetServiceAccount()
+	require.NoError(t, deprecated.Error)
+	require.NotNil(t, deprecated.Data)
+	assert.Equal(t, "legacy", deprecated.Data.GetName().Data)
+
+	missing := pod("pod-missing").GetServiceAccount()
+	assertNullField(t, "serviceAccount", missing, missing.Data == nil)
+}
