@@ -224,8 +224,13 @@ func umaskPamEntries(runtime *plugin.Runtime) ([]*mqlPamConfServiceEntry, error)
 		return nil, entries.Error
 	}
 
+	// a file another one links to is read once, under the link's name
+	aliases := obj.(*mqlPamConf).pamAliasTargets()
 	services := make([]string, 0, len(entries.Data))
 	for service := range entries.Data {
+		if aliases[service] {
+			continue
+		}
 		services = append(services, service)
 	}
 	sort.Strings(services)

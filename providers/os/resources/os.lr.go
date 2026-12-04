@@ -60956,7 +60956,7 @@ func (c *mqlPackages) GetList() *plugin.TValue[[]any] {
 type mqlPamConf struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlPamConfInternal it will be used here
+	mqlPamConfInternal
 	Exists   plugin.TValue[bool]
 	Files    plugin.TValue[[]any]
 	Content  plugin.TValue[string]
