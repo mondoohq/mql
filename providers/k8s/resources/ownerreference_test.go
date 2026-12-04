@@ -16,7 +16,7 @@ import (
 func TestReferenceTo(t *testing.T) {
 	tests := []struct {
 		name                     string
-		apiVersion, kind, refNam string
+		apiVersion, kind, refName string
 		wantKind, wantGroup      string
 		want                     bool
 	}{
@@ -35,7 +35,7 @@ func TestReferenceTo(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, referenceTo(tt.apiVersion, tt.kind, tt.refNam, tt.wantKind, tt.wantGroup))
+			assert.Equal(t, tt.want, referenceTo(tt.apiVersion, tt.kind, tt.refName, tt.wantKind, tt.wantGroup))
 		})
 	}
 }
