@@ -146,7 +146,7 @@ func TestKeepUnparsableDates(t *testing.T) {
 	})
 }
 
-// An Apple-shipped plist (com.apple.familycircled.plist on macOS 26) with
+// An Apple-shipped plist (com.apple.familycircled.plist on macOS 27) with
 // unquoted attribute values in its prolog. plutil and launchd accept it.
 const unquotedPrologPlist = `<?xml version=1.0 encoding=UTF-8?>
 <!DOCTYPE plist PUBLIC -//Apple//DTD PLIST 1.0//EN http://www.apple.com/DTDs/PropertyList-1.0.dtd>
