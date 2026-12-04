@@ -136,16 +136,135 @@ func ParseEnvironmentYml(r io.Reader, filename string) (languages.Packages, erro
 	return pkgs, nil
 }
 
-// parseCondaDep parses a conda dependency string into name and version.
-// Formats: "numpy=1.26.4=py312h5b0bcb5_0", "numpy=1.26.4", "numpy"
+// parseCondaDep parses a conda match spec from environment.yml into a package
+// name and the version it pins. The version is empty unless the spec pins one
+// version, because a range or a release series doesn't say which version gets
+// installed.
+//
+//	numpy                          name only
+//	conda-forge::numpy             channel prefix (also channel/subdir::numpy)
+//	numpy==1.26                    exact version
+//	numpy=1.26.4                   pinned release (version has 3+ segments)
+//	numpy=1.26.4=py311h_0          pinned release plus build string
+//	numpy 1.26.4 py311h_0          space form: a bare version is exact
+//	numpy=1.26, numpy 1.26.*       release series: no version
+//	numpy>=1.8,<2, numpy 1.2|1.3   ranges and alternatives: no version
+//	numpy[version='1.26.4']        bracket spec, its version key read like the space form
 func parseCondaDep(dep string) (string, string) {
-	parts := strings.SplitN(dep, "=", 3)
-	name := strings.TrimSpace(parts[0])
-	version := ""
-	if len(parts) >= 2 {
-		version = strings.TrimSpace(parts[1])
+	spec := strings.TrimSpace(dep)
+	if i := strings.LastIndex(spec, "::"); i >= 0 {
+		spec = spec[i+2:]
 	}
-	return name, version
+
+	n := 0
+	for n < len(spec) && isCondaNameChar(spec[n]) {
+		n++
+	}
+	name := spec[:n]
+	if name == "" {
+		return "", ""
+	}
+	rest := spec[n:]
+
+	var bracketVersion string
+	if open := strings.IndexByte(rest, '['); open >= 0 {
+		end := strings.LastIndexByte(rest, ']')
+		if end < open {
+			// unterminated bracket: nothing after the name can be trusted
+			return name, ""
+		}
+		bracketVersion = condaBracketKey(rest[open+1:end], "version")
+		rest = rest[:open] + rest[end+1:]
+	}
+
+	if version := condaExactVersion(rest); version != "" {
+		return name, version
+	}
+	if bracketVersion != "" {
+		return name, condaExactVersion(" " + bracketVersion)
+	}
+	return name, ""
+}
+
+// isCondaNameChar reports whether c may appear in a conda package name.
+func isCondaNameChar(c byte) bool {
+	return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
+		c == '-' || c == '_' || c == '.'
+}
+
+// condaExactVersion reads the version constraint that follows a package name
+// and returns it only when it pins one version.
+func condaExactVersion(rest string) string {
+	trimmed := strings.TrimLeft(rest, " \t")
+	spaceForm := len(trimmed) < len(rest)
+	if trimmed == "" {
+		return ""
+	}
+
+	switch {
+	case strings.HasPrefix(trimmed, "=="):
+		return condaVersionToken(trimmed[2:])
+	case trimmed[0] == '=':
+		// A single = matches a release series: =1.26 means 1.26.*, so it pins
+		// nothing. Only a full major.minor.patch (or longer) names a release.
+		version := condaVersionToken(trimmed[1:])
+		if strings.Count(version, ".") < 2 {
+			return ""
+		}
+		return version
+	case spaceForm:
+		// "numpy 1.26.4 [build]": a bare version is an exact match.
+		return condaVersionToken(trimmed)
+	default:
+		// >, <, !=, ~= or anything else directly after the name
+		return ""
+	}
+}
+
+// condaVersionToken returns the version at the start of s, up to the build
+// string, or empty when it isn't a single version.
+func condaVersionToken(s string) string {
+	if end := strings.IndexAny(s, "= \t"); end >= 0 {
+		s = s[:end]
+	}
+	if s == "" || strings.ContainsAny(s, "<>!~|,*[]") {
+		return ""
+	}
+	return s
+}
+
+// condaBracketKey returns the value of key in a bracket spec such as
+// version='>=1.7', build=py311h_0. Quotes around the value are removed.
+func condaBracketKey(bracket, key string) string {
+	for {
+		bracket = strings.TrimLeft(bracket, " ,")
+		eq := strings.IndexByte(bracket, '=')
+		if eq < 0 {
+			return ""
+		}
+		k := strings.TrimSpace(bracket[:eq])
+		bracket = strings.TrimLeft(bracket[eq+1:], " ")
+
+		var v string
+		if bracket != "" && (bracket[0] == '\'' || bracket[0] == '"') {
+			closeIdx := strings.IndexByte(bracket[1:], bracket[0])
+			if closeIdx < 0 {
+				return ""
+			}
+			v = bracket[1 : closeIdx+1]
+			bracket = bracket[closeIdx+2:]
+		} else {
+			comma := strings.IndexByte(bracket, ',')
+			if comma < 0 {
+				comma = len(bracket)
+			}
+			v = strings.TrimSpace(bracket[:comma])
+			bracket = bracket[comma:]
+		}
+		if k == key {
+			return v
+		}
+	}
 }
 
 // NewPackageUrl creates a Conda package URL.
