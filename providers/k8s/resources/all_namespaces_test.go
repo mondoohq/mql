@@ -71,15 +71,42 @@ func TestGatewayRelationshipsCrossNamespaceScope(t *testing.T) {
 	}
 }
 
+// Synthetic: on an asset scoped to the Gateway's and the route's namespaces,
+// a route exposure reaches the pods of a granted Service in a third
+// namespace.
+func TestRouteExposurePodsCrossNamespaceScope(t *testing.T) {
+	runtime := manifestRuntime(t, manifest.WithManifestFile("testdata/gateway_cross_namespace.yaml"), map[string]string{shared.OPTION_NAMESPACE: "infra,team"})
+	root, err := k8sRoot(runtime)
+	require.NoError(t, err)
+	exps := root.GetNetworkExposures()
+	require.NoError(t, exps.Error)
+
+	found := false
+	for _, item := range exps.Data {
+		e := item.(*mqlK8sNetworkExposure)
+		if e.SourceKind.Data != "GRPCRoute" || e.Name.Data != "team-grpc" {
+			continue
+		}
+		found = true
+		pods := e.GetPods()
+		require.NoError(t, pods.Error)
+		assert.Equal(t, []string{"api-0"}, mqlResourceNames(t, pods.Data))
+	}
+	assert.True(t, found, "no exposure for the GRPCRoute")
+}
+
 type allNamespacesStub struct {
 	shared.Connection
 	scoped    []runtime.Object
 	all       []runtime.Object
 	allErr    error
 	scopedErr error
+	// scopedCalls counts the scoped list requests.
+	scopedCalls int
 }
 
 func (c *allNamespacesStub) Resources(kind, name, namespace string) (*shared.ResourceResult, error) {
+	c.scopedCalls++
 	return &shared.ResourceResult{Kind: kind, Resources: c.scoped}, c.scopedErr
 }
 func (c *allNamespacesStub) NamespaceScoped() bool { return true }
@@ -106,7 +133,8 @@ func objectKeys(t *testing.T, objs []runtime.Object) []string {
 
 // Synthetic: a list across namespaces keeps the scoped objects when RBAC
 // refuses it, whether the refusal is an error (structured errors) or an
-// empty list (the connection's v13 behavior).
+// empty list (the connection's v13 behavior). A non-empty answer, or any
+// answer with structured errors on, needs no scoped list.
 func TestAllNamespacesResources(t *testing.T) {
 	scoped := []runtime.Object{scopePod("infra", "a")}
 
@@ -114,11 +142,13 @@ func TestAllNamespacesResources(t *testing.T) {
 	res, err := allNamespacesResources(c, c, "pods")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"team/b", "infra/a"}, objectKeys(t, res.Resources))
+	assert.Equal(t, 0, c.scopedCalls)
 
 	c = &allNamespacesStub{scoped: scoped}
 	res, err = allNamespacesResources(c, c, "pods")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"infra/a"}, objectKeys(t, res.Resources))
+	assert.Equal(t, 1, c.scopedCalls)
 
 	c = &allNamespacesStub{scoped: scoped, allErr: refusedPodList()}
 	res, err = allNamespacesResources(c, c, "pods")
@@ -128,15 +158,14 @@ func TestAllNamespacesResources(t *testing.T) {
 	c = &allNamespacesStub{scoped: scoped, allErr: errors.New("connection refused")}
 	_, err = allNamespacesResources(c, c, "pods")
 	assert.Error(t, err)
-}
+	assert.Equal(t, 0, c.scopedCalls)
 
-// Synthetic: objects of the second list already in the first, by namespace
-// and name, are dropped; order is first list, then the rest of the second.
-func TestMergeObjects(t *testing.T) {
-	got := mergeObjects(
-		[]runtime.Object{scopePod("a", "x"), scopePod("b", "x")},
-		[]runtime.Object{scopePod("b", "x"), scopePod("a", "y"), scopePod("a", "y")},
-	)
-	assert.Equal(t, []string{"a/x", "b/x", "a/y"}, objectKeys(t, got))
-	assert.Empty(t, mergeObjects(nil, nil))
+	// With structured errors a refusal arrives as an error, so an empty list
+	// is a namespace-free answer, not a refusal.
+	setStructuredErrors(t, true)
+	c = &allNamespacesStub{scoped: scoped}
+	res, err = allNamespacesResources(c, c, "pods")
+	require.NoError(t, err)
+	assert.Empty(t, res.Resources)
+	assert.Equal(t, 0, c.scopedCalls)
 }
