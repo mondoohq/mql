@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"unicode"
@@ -51,7 +52,8 @@ func initOSConfigPath(runtime *plugin.Runtime, args map[string]*llx.RawData, res
 		if err != nil {
 			return nil, nil, err
 		}
-		args["configPath"] = llx.StringData(filepath.Join(home, defaultDir(runtimeOSFamily(runtime))))
+		osFamily := runtimeOSFamily(runtime)
+		args["configPath"] = llx.StringData(targetPathJoin(osFamily, home, defaultDir(osFamily)))
 	}
 
 	return args, nil, nil
@@ -64,6 +66,69 @@ func runtimeOSFamily(runtime *plugin.Runtime) string {
 		return targetOSFamily(conn)
 	}
 	return ""
+}
+
+// targetPathJoin joins elem onto base with the separator of the target OS
+// family (see targetOSFamily), not the scanner's: a Windows target gets
+// backslashes, a Linux or macOS target forward slashes. Elements may use
+// either separator, and `.` and `..` resolve as path.Join does. An unknown
+// family joins with the scanner's separator.
+func targetPathJoin(osFamily, base string, elem ...string) string {
+	switch osFamily {
+	case "windows":
+		isSep := func(r rune) bool { return r == '/' || r == '\\' }
+		var parts []string
+		for _, p := range append([]string{base}, elem...) {
+			for _, part := range strings.FieldsFunc(p, isSep) {
+				switch part {
+				case ".":
+				case "..":
+					// Never step above the drive or the UNC server.
+					if len(parts) > 1 {
+						parts = parts[:len(parts)-1]
+					}
+				default:
+					parts = append(parts, part)
+				}
+			}
+		}
+		joined := strings.Join(parts, `\`)
+		if strings.HasPrefix(base, `\\`) || strings.HasPrefix(base, "//") {
+			return `\\` + joined
+		}
+		return joined
+	case "linux", "darwin":
+		return path.Join(append([]string{base}, elem...)...)
+	}
+	return filepath.Join(append([]string{base}, elem...)...)
+}
+
+// childPath joins name onto dir in the dir's own spelling: a Windows path
+// (drive letter or UNC prefix) gets a backslash whatever the scanner's OS,
+// any other path the scanner's separator.
+func childPath(dir, name string) string {
+	if isWindowsStylePath(dir) {
+		return strings.TrimRight(dir, `\/`) + `\` + name
+	}
+	return filepath.Join(dir, name)
+}
+
+// isWindowsStylePath reports whether p is an absolute Windows path:
+// `C:\...`, `C:/...` or a UNC path `\\server\share`.
+func isWindowsStylePath(p string) bool {
+	if strings.HasPrefix(p, `\\`) {
+		return true
+	}
+	if len(p) < 3 || p[1] != ':' || (p[2] != '\\' && p[2] != '/') {
+		return false
+	}
+	c := p[0] | 0x20
+	return c >= 'a' && c <= 'z'
+}
+
+// runtimePathJoin is targetPathJoin for the runtime's target.
+func runtimePathJoin(runtime *plugin.Runtime, base string, elem ...string) string {
+	return targetPathJoin(runtimeOSFamily(runtime), base, elem...)
 }
 
 // connectionAfs returns an afero.Afero wrapping the connection's filesystem.
@@ -82,7 +147,7 @@ func listSubdirsAfero(afs *afero.Afero, dir string) ([]subdirEntry, error) {
 
 	var result []subdirEntry
 	for _, entry := range entries {
-		fullPath := filepath.Join(dir, entry.Name())
+		fullPath := childPath(dir, entry.Name())
 		// Stat follows symlinks; ReadDir returns Lstat info where
 		// symlinked directories report IsDir()==false.
 		info, err := afs.Stat(fullPath)
@@ -305,7 +370,7 @@ func collectSkillFiles(afs *afero.Afero, skillsDirs []string) []skillInfo {
 		}
 
 		for _, dir := range subdirs {
-			skillPath := filepath.Join(dir.path, "SKILL.md")
+			skillPath := childPath(dir.path, "SKILL.md")
 			if _, ok := seen[skillPath]; ok {
 				continue
 			}
@@ -359,12 +424,19 @@ func readSkillsFromDirs(runtime *plugin.Runtime, skillsDirs []string, resourceTy
 // Otherwise (a custom configPath override, or no users could be enumerated) it
 // returns just overrideDir, honoring the override exactly.
 func resolvePerUserDirs(runtime *plugin.Runtime, configPath, defaultConfigDir, homeRelDir, overrideDir string) ([]string, error) {
+	return resolvePerUserDirList(runtime, configPath, defaultConfigDir, []string{homeRelDir}, []string{overrideDir})
+}
+
+// resolvePerUserDirList is resolvePerUserDirs for a tool that reads several
+// directories: every homeRelDirs entry under every user's home for a default
+// configPath, else overrideDirs. Paths are joined with the target's separator.
+func resolvePerUserDirList(runtime *plugin.Runtime, configPath, defaultConfigDir string, homeRelDirs, overrideDirs []string) ([]string, error) {
 	// An override outside the default layout cannot refer to a per-user
 	// default. Honor it without enumerating profiles or accounts.
-	normalized := strings.TrimRight(strings.ReplaceAll(configPath, `\`, "/"), "/")
+	normalized := slashPath(configPath)
 	defaultSuffix := "/" + strings.Trim(strings.ReplaceAll(defaultConfigDir, `\`, "/"), "/")
 	if !strings.HasSuffix(normalized, defaultSuffix) {
-		return []string{overrideDir}, nil
+		return overrideDirs, nil
 	}
 	users, err := targetUserHomes(runtime)
 	if err != nil {
@@ -373,34 +445,49 @@ func resolvePerUserDirs(runtime *plugin.Runtime, configPath, defaultConfigDir, h
 
 	// Detect the default case first so the per-user list is built only when used.
 	// No match (including an empty user list) means a custom override.
+	osFamily := runtimeOSFamily(runtime)
 	isDefault := false
 	for _, u := range users {
-		if filepath.Join(u.home, defaultConfigDir) == configPath {
+		if slashPath(targetPathJoin(osFamily, u.home, defaultConfigDir)) == normalized {
 			isDefault = true
 			break
 		}
 	}
 	if !isDefault {
-		return []string{overrideDir}, nil
+		return overrideDirs, nil
 	}
 
 	seen := map[string]struct{}{}
 	var dirs []string
 	for _, u := range users {
-		d := filepath.Join(u.home, homeRelDir)
-		if _, ok := seen[d]; ok {
-			continue
+		for _, rel := range homeRelDirs {
+			d := targetPathJoin(osFamily, u.home, rel)
+			if _, ok := seen[d]; ok {
+				continue
+			}
+			seen[d] = struct{}{}
+			dirs = append(dirs, d)
 		}
-		seen[d] = struct{}{}
-		dirs = append(dirs, d)
 	}
 	return dirs, nil
+}
+
+// slashPath spells p with forward slashes and no trailing separator, so a
+// path compares equal whichever separator built it.
+func slashPath(p string) string {
+	return strings.TrimRight(strings.ReplaceAll(p, `\`, "/"), "/")
 }
 
 // agentSkills reads an agent's skills across every user, honoring a configPath
 // override. For agents whose skills sit at a fixed path under each home.
 func agentSkills(runtime *plugin.Runtime, resourceType, configPath, defaultConfigDir, homeRelSkillsDir, overrideSkillsDir string) ([]any, error) {
-	dirs, err := resolvePerUserDirs(runtime, configPath, defaultConfigDir, homeRelSkillsDir, overrideSkillsDir)
+	return agentSkillsFromDirs(runtime, resourceType, configPath, defaultConfigDir, []string{homeRelSkillsDir}, []string{overrideSkillsDir})
+}
+
+// agentSkillsFromDirs is agentSkills for an agent that reads skills from
+// several directories under each home.
+func agentSkillsFromDirs(runtime *plugin.Runtime, resourceType, configPath, defaultConfigDir string, homeRelSkillsDirs, overrideSkillsDirs []string) ([]any, error) {
+	dirs, err := resolvePerUserDirList(runtime, configPath, defaultConfigDir, homeRelSkillsDirs, overrideSkillsDirs)
 	if err != nil {
 		return nil, err
 	}
