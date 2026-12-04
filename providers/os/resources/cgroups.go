@@ -32,13 +32,6 @@ const (
 	// procCgroupsPath lists the controllers the kernel knows and the v1
 	// hierarchy each one is attached to.
 	procCgroupsPath = "/proc/cgroups"
-
-	// cgroupWalkMaxDepth bounds how far below the cgroup root the walk
-	// descends. Busy hosts (e.g. K8s nodes with thousands of pod
-	// cgroups) would otherwise cost one directory listing per pod
-	// container; the typical layout is `slice/sub-slice/unit`, which
-	// fits comfortably within three levels below the root.
-	cgroupWalkMaxDepth = 3
 )
 
 // cgroupAttrFiles are the v2 attribute files read for every cgroup, in
@@ -65,8 +58,17 @@ type mqlCgroupsInternal struct {
 	probeErr error
 }
 
+// mqlCgroupInternal holds a cgroup's children, read from its directory the
+// first time they are asked for. Only the root is read up front, so version
+// and controllers cost one directory on a node with thousands of pod
+// cgroups, and the whole tree is read only for list or a walk down to the
+// leaves.
 type mqlCgroupInternal struct {
+	fs             afero.Fs
+	childLock      sync.Mutex
+	childrenLoaded bool
 	childResources []any
+	childErr       error
 }
 
 type cgroupDetection struct {
@@ -76,7 +78,6 @@ type cgroupDetection struct {
 	// not; it fails only that field, not the version.
 	controllersErr error
 	root           *mqlCgroup
-	flat           []*mqlCgroup
 }
 
 func (c *mqlCgroups) id() (string, error) {
@@ -98,7 +99,7 @@ func (c *mqlCgroups) probe() (*cgroupDetection, error) {
 }
 
 func (c *mqlCgroups) doProbe() (*cgroupDetection, error) {
-	det := &cgroupDetection{controllers: []string{}, flat: []*mqlCgroup{}}
+	det := &cgroupDetection{controllers: []string{}}
 
 	conn, ok := c.MqlRuntime.Connection.(shared.Connection)
 	if !ok {
@@ -125,34 +126,19 @@ func (c *mqlCgroups) doProbe() (*cgroupDetection, error) {
 		return det, nil
 	}
 
-	parsed, err := walkCgroupFS(fs)
+	// A root that cannot be read is an error rather than an empty result:
+	// reporting "v2 with no controllers" would assert something false about
+	// the target.
+	parsed, ok := readCgroupDir(fs, cgroupRoot)
+	if !ok {
+		return det, fmt.Errorf("cannot read the cgroup v2 root at %s", cgroupRoot)
+	}
+	root, err := buildCgroupResource(c.MqlRuntime, fs, "/", parsed)
 	if err != nil {
 		return det, err
 	}
+	det.root = root
 
-	byPath := make(map[string]*mqlCgroup, len(parsed))
-	for _, p := range parsed {
-		relPath := normalizeCgroupPath(p.rawPath)
-		cg, err := buildCgroupResource(c.MqlRuntime, relPath, p)
-		if err != nil {
-			return det, err
-		}
-		byPath[relPath] = cg
-		det.flat = append(det.flat, cg)
-	}
-
-	// Link parents -> children. Root's parent is itself; skip self-links.
-	for cgPath, cg := range byPath {
-		parent := parentCgroupPath(cgPath)
-		if parent == cgPath {
-			continue
-		}
-		if p, ok := byPath[parent]; ok {
-			p.childResources = append(p.childResources, cg)
-		}
-	}
-
-	det.root = byPath["/"]
 	if det.root != nil {
 		// Copy out controllers as []string so we don't share the backing
 		// array with the resource's RawData (mutating one would mutate
@@ -217,51 +203,23 @@ func detectCgroupVersion(fs afero.Fs) int64 {
 	return 0
 }
 
-// walkCgroupFS collects every cgroup v2 node under the cgroup root,
-// depth-first and in directory order, starting with the root itself.
-// A root that cannot be read is an error rather than an empty result:
-// reporting "v2 with no controllers" would assert something false about
-// the target.
-func walkCgroupFS(fs afero.Fs) ([]parsedCgroup, error) {
-	root, ok := readCgroupDir(fs, cgroupRoot)
-	if !ok {
-		return nil, fmt.Errorf("cannot read the cgroup v2 root at %s", cgroupRoot)
-	}
-	out := []parsedCgroup{root}
-
-	entries, err := afero.ReadDir(fs, cgroupRoot)
+// readCgroupChildren reads the cgroups directly below dir, in directory
+// order. A subdirectory that is not a cgroup node is left out.
+func readCgroupChildren(fs afero.Fs, dir string) ([]parsedCgroup, error) {
+	entries, err := afero.ReadDir(fs, dir)
 	if err != nil {
-		return nil, fmt.Errorf("cannot list the cgroup v2 root at %s: %w", cgroupRoot, err)
+		return nil, fmt.Errorf("cannot list the cgroup at %s: %w", dir, err)
 	}
+	var out []parsedCgroup
 	for _, entry := range entries {
-		if entry.IsDir() {
-			walkCgroupDir(fs, path.Join(cgroupRoot, entry.Name()), 1, &out)
+		if !entry.IsDir() {
+			continue
+		}
+		if cg, ok := readCgroupDir(fs, path.Join(dir, entry.Name())); ok {
+			out = append(out, cg)
 		}
 	}
 	return out, nil
-}
-
-// walkCgroupDir appends dir (when it is a cgroup) and recurses into its
-// subdirectories up to cgroupWalkMaxDepth. Unreadable subtrees are
-// skipped: a single delegated cgroup the scanner cannot enter must not
-// discard the rest of the tree.
-func walkCgroupDir(fs afero.Fs, dir string, depth int, out *[]parsedCgroup) {
-	cg, ok := readCgroupDir(fs, dir)
-	if ok {
-		*out = append(*out, cg)
-	}
-	if depth >= cgroupWalkMaxDepth {
-		return
-	}
-	entries, err := afero.ReadDir(fs, dir)
-	if err != nil {
-		return
-	}
-	for _, entry := range entries {
-		if entry.IsDir() {
-			walkCgroupDir(fs, path.Join(dir, entry.Name()), depth+1, out)
-		}
-	}
 }
 
 // readCgroupDir reads one cgroup directory's attribute files. A
@@ -330,6 +288,10 @@ func (c *mqlCgroups) root() (*mqlCgroup, error) {
 	return d.root, nil
 }
 
+// list walks the whole tree, root first and then depth-first in directory
+// order. A subtree the scan cannot list is left out, so a single delegated
+// cgroup the scanner cannot enter does not discard the rest of the tree;
+// that cgroup's children report the error.
 func (c *mqlCgroups) list() ([]any, error) {
 	d, err := c.probe()
 	if err != nil {
@@ -340,10 +302,22 @@ func (c *mqlCgroups) list() ([]any, error) {
 		c.List.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
-	out := make([]any, len(d.flat))
-	for i, cg := range d.flat {
-		out[i] = cg
+	out := []any{}
+	if d.root == nil {
+		return out, nil
 	}
+	if _, err := d.root.loadChildren(); err != nil {
+		return nil, err
+	}
+	var walk func(cg *mqlCgroup)
+	walk = func(cg *mqlCgroup) {
+		out = append(out, cg)
+		children, _ := cg.loadChildren()
+		for _, child := range children {
+			walk(child.(*mqlCgroup))
+		}
+	}
+	walk(d.root)
 	return out, nil
 }
 
@@ -352,8 +326,43 @@ func (cg *mqlCgroup) id() (string, error) {
 }
 
 func (cg *mqlCgroup) children() ([]any, error) {
-	if cg.childResources == nil {
-		return []any{}, nil
+	children, err := cg.loadChildren()
+	if err != nil {
+		// v13 reported a cgroup it could not list as having no children
+		if !plugin.StructuredErrors() {
+			return []any{}, nil
+		}
+		return nil, classifyFsError(err)
+	}
+	return children, nil
+}
+
+// loadChildren reads the cgroups directly below this one, once.
+func (cg *mqlCgroup) loadChildren() ([]any, error) {
+	cg.childLock.Lock()
+	defer cg.childLock.Unlock()
+	if cg.childrenLoaded {
+		return cg.childResources, cg.childErr
+	}
+	cg.childrenLoaded = true
+	cg.childResources = []any{}
+	if cg.fs == nil {
+		// not created by a walk of the cgroup filesystem (e.g. a recording)
+		return cg.childResources, nil
+	}
+	parsed, err := readCgroupChildren(cg.fs, cgroupAbsPath(cg.Path.Data))
+	if err != nil {
+		cg.childErr = err
+		return nil, err
+	}
+	for _, p := range parsed {
+		child, err := buildCgroupResource(cg.MqlRuntime, cg.fs, normalizeCgroupPath(p.rawPath), p)
+		if err != nil {
+			cg.childErr = err
+			cg.childResources = nil
+			return nil, err
+		}
+		cg.childResources = append(cg.childResources, child)
 	}
 	return cg.childResources, nil
 }
@@ -366,7 +375,7 @@ type parsedCgroup struct {
 	attrs   map[string]string
 }
 
-func buildCgroupResource(runtime *plugin.Runtime, relPath string, p parsedCgroup) (*mqlCgroup, error) {
+func buildCgroupResource(runtime *plugin.Runtime, fs afero.Fs, relPath string, p parsedCgroup) (*mqlCgroup, error) {
 	controllers := stringsAsAny(strings.Fields(p.attrs["cgroup.controllers"]))
 	pids := pidsAsAny(strings.Fields(p.attrs["cgroup.procs"]))
 
@@ -391,7 +400,9 @@ func buildCgroupResource(runtime *plugin.Runtime, relPath string, p parsedCgroup
 	if err != nil {
 		return nil, err
 	}
-	return resource.(*mqlCgroup), nil
+	cg := resource.(*mqlCgroup)
+	cg.fs = fs
+	return cg, nil
 }
 
 // normalizeCgroupPath converts an absolute filesystem path under
@@ -405,18 +416,12 @@ func normalizeCgroupPath(absPath string) string {
 	return rel
 }
 
-// parentCgroupPath returns the path of the cgroup that contains this
-// one. The root cgroup ("/") has no parent and returns itself, which
-// callers use to skip the self-link.
-func parentCgroupPath(path string) string {
-	if path == "/" {
-		return "/"
+// cgroupAbsPath is the inverse of normalizeCgroupPath.
+func cgroupAbsPath(relPath string) string {
+	if relPath == "/" {
+		return cgroupRoot
 	}
-	before, _, ok := strings.CutLast(path, "/")
-	if !ok || before == "" {
-		return "/"
-	}
-	return before
+	return cgroupRoot + relPath
 }
 
 // cgroupUnitTypeFromPath infers the systemd unit kind from the leaf
