@@ -427,6 +427,37 @@ func TestParseBoolRejectsNonBooleans(t *testing.T) {
 	}
 }
 
+func TestPasswordEncryption(t *testing.T) {
+	for _, tc := range []struct {
+		in, want, why string
+	}{
+		// Measured: postgres:13 (13.23) with -c password_encryption=on and
+		// =YES, 2026-12-04; pg_settings answered md5 for both.
+		{"on", "md5", "PostgreSQL 10 to 13 alias"},
+		{"YES", "md5", "aliases match without regard to case"},
+		// Measured: postgres:9.6 (9.6.24) with -c password_encryption=t,
+		// 2026-12-04; the server started and pg_settings answered on, which
+		// 9.6 hashes as md5.
+		{"t", "md5", "9.6 boolean prefix"},
+		// Synthetic: the remaining hidden aliases of PostgreSQL 10 to 13
+		// (guc.c password_encryption_options); no target showed these.
+		{"true", "md5", "alias"},
+		{"1", "md5", "alias"},
+		{"MD5", "md5", "enum names match without regard to case"},
+		{"SCRAM-SHA-256", "scram-sha-256", "enum names match without regard to case"},
+		{"scram-sha-256", "scram-sha-256", "canonical"},
+		{"md5", "md5", "canonical"},
+		// Synthetic: 9.6 off stores passwords unhashed; returned as written.
+		{"off", "off", "false stays"},
+		{"", "", "unset stays empty"},
+		{"sha512", "sha512", "unknown values stay as written"},
+	} {
+		if got := PasswordEncryption(tc.in); got != tc.want {
+			t.Errorf("PasswordEncryption(%q) = %q, want %q (%s)", tc.in, got, tc.want, tc.why)
+		}
+	}
+}
+
 // PostgreSQL 18 turned log_connections into a list. `on` still works and
 // stands for receipt,authentication,authorization.
 func TestLogConnectionsEnabled(t *testing.T) {

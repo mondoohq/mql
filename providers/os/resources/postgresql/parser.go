@@ -387,6 +387,26 @@ func LogConnectionsEnabled(value string) bool {
 	return true
 }
 
+// PasswordEncryption returns the password hashing a password_encryption
+// value selects, as pg_settings reports it: md5 or scram-sha-256. The names
+// are matched without regard to case. Up to PostgreSQL 9.6 the parameter is
+// a boolean whose true means md5; PostgreSQL 10 to 13 keep on, true, yes and
+// 1 as hidden spellings of md5. PostgreSQL 14 refuses a boolean here and does
+// not start, so reading one as md5 misreports nothing that runs. A false
+// value (passwords stored unhashed before PostgreSQL 10) and values
+// PostgreSQL does not know are returned as written.
+func PasswordEncryption(value string) string {
+	v := strings.ToLower(strings.TrimSpace(value))
+	switch v {
+	case "md5", "scram-sha-256":
+		return v
+	}
+	if val, ok := ParseBool(v); ok && val {
+		return "md5"
+	}
+	return value
+}
+
 // HbaRule is one parsed entry from pg_hba.conf. Fields preserve the file's
 // token order so the consumer can faithfully audit the original line.
 type HbaRule struct {
