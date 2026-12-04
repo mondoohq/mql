@@ -107,7 +107,6 @@ alias os.unix.mount = mount
 alias os.unix.nfs = nfs
 alias os.unix.pf = pf
 alias os.unix.postfix = postfix
-alias os.unix.postgresql = postgresql
 alias os.unix.snmpd = snmpd
 alias os.unix.sudo = sudo
 alias os.unix.sudoers = sudoers
