@@ -19,6 +19,10 @@
     "acm:ListInventoryFindings",
     "acm:ListTagsForCertificate",
     "acm:SearchInventory",
+    "agent-registry:GetRegistry",
+    "agent-registry:ListRegistries",
+    "agent-registry:ListRegistryRecords",
+    "agent-registry:ListTagsForResource",
     "airflow:GetEnvironment",
     "airflow:ListEnvironments",
     "aoss:BatchGetCollection",
@@ -1292,6 +1296,30 @@
       "service": "acm",
       "action": "SearchInventory",
       "source_file": "aws_acm_inventory.go"
+    },
+    {
+      "permission": "agent-registry:GetRegistry",
+      "service": "agent-registry",
+      "action": "GetRegistry",
+      "source_file": "aws_agentregistry.go"
+    },
+    {
+      "permission": "agent-registry:ListRegistries",
+      "service": "agent-registry",
+      "action": "ListRegistries",
+      "source_file": "aws_agentregistry.go"
+    },
+    {
+      "permission": "agent-registry:ListRegistryRecords",
+      "service": "agent-registry",
+      "action": "ListRegistryRecords",
+      "source_file": "aws_agentregistry.go"
+    },
+    {
+      "permission": "agent-registry:ListTagsForResource",
+      "service": "agent-registry",
+      "action": "ListTagsForResource",
+      "source_file": "aws_agentregistry.go"
     },
     {
       "permission": "airflow:GetEnvironment",

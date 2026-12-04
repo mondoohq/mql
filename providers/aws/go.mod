@@ -5,7 +5,7 @@ replace go.mondoo.com/mql => ../..
 go 1.27.4
 
 require (
-	github.com/aws/aws-sdk-go-v2 v1.48.2
+	github.com/aws/aws-sdk-go-v2 v1.49.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.23
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.5
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.11
@@ -13,6 +13,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/account v1.42.13
 	github.com/aws/aws-sdk-go-v2/service/acm v1.53.0
 	github.com/aws/aws-sdk-go-v2/service/acmpca v1.57.2
+	github.com/aws/aws-sdk-go-v2/service/agentregistrycontrol v1.12.0
 	github.com/aws/aws-sdk-go-v2/service/apigateway v1.53.2
 	github.com/aws/aws-sdk-go-v2/service/apigatewayv2 v1.46.11
 	github.com/aws/aws-sdk-go-v2/service/appflow v1.61.14
@@ -156,8 +157,8 @@ require (
 	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/ProtonMail/go-crypto v1.5.2 // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.29 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.14 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.14 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.15 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.15 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.14 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.27 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.15 // indirect

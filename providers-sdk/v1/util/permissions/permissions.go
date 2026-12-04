@@ -307,6 +307,7 @@ func listGoFiles(dir string) []string {
 var awsServiceNameOverrides = map[string]string{
 	"bedrockagent":             "bedrock",
 	"bedrockagentcorecontrol":  "bedrock-agentcore",
+	"agentregistrycontrol":     "agent-registry",
 	"cloudhsmv2":               "cloudhsm",
 	"cloudwatchlogs":           "logs",
 	"configservice":            "config",
@@ -790,6 +791,7 @@ func awsConnectionMethodToService(method string) string {
 		"qbusiness":                "qbusiness",
 		"s3vectors":                "s3vectors",
 		"bedrockagentcorecontrol":  "bedrockagentcorecontrol",
+		"agentregistrycontrol":     "agentregistrycontrol",
 		"personalize":              "personalize",
 		"opensearchserverless":     "opensearchserverless",
 		"redshiftserverless":       "redshiftserverless",

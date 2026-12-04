@@ -11,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/account"
 	"github.com/aws/aws-sdk-go-v2/service/acm"
 	"github.com/aws/aws-sdk-go-v2/service/acmpca"
+	"github.com/aws/aws-sdk-go-v2/service/agentregistrycontrol"
 	"github.com/aws/aws-sdk-go-v2/service/apigateway"
 	"github.com/aws/aws-sdk-go-v2/service/apigatewayv2"
 	"github.com/aws/aws-sdk-go-v2/service/appflow"
@@ -675,6 +676,10 @@ func (t *AwsConnection) S3Vectors(region string) *s3vectors.Client {
 
 func (t *AwsConnection) BedrockAgentCoreControl(region string) *bedrockagentcorecontrol.Client {
 	return regionalClient(t, "bedrockagentcorecontrol", region, bedrockagentcorecontrol.NewFromConfig)
+}
+
+func (t *AwsConnection) AgentRegistryControl(region string) *agentregistrycontrol.Client {
+	return regionalClient(t, "agentregistrycontrol", region, agentregistrycontrol.NewFromConfig)
 }
 
 func (t *AwsConnection) Controltower(region string) *controltower.Client {
