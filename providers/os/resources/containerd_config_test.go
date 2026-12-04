@@ -450,6 +450,113 @@ func TestContainerdVersionBinaries(t *testing.T) {
 	// install paths only when root alone can change them
 	assert.Equal(t, []string{"containerd", "/var/lib/rancher/rke2/bin/containerd"},
 		containerdVersionBinaries(false, probe("", "", "/var/lib/rancher/rke2/bin/containerd")))
+	// SUSE's containerd is on no regular user's PATH
+	assert.Equal(t, []string{"containerd", "/usr/sbin/containerd"},
+		containerdVersionBinaries(false, probe("", "", "/usr/sbin/containerd")))
+}
+
+func TestContainerdPackageVersion(t *testing.T) {
+	// Measured: Ubuntu 24.04 containerd package, 2026-12-04
+	assert.Equal(t, "2.2.1", containerdPackageVersion("2.2.1-0ubuntu1~24.04.4"))
+	// Synthetic: the version shapes of SUSE's package, Debian's (whose
+	// containerd --version keeps the ~ds1), and an epoch; no target showed
+	// these in this change
+	assert.Equal(t, "1.7.29", containerdPackageVersion("1.7.29-150000.128.1"))
+	assert.Equal(t, "1.6.20~ds1", containerdPackageVersion("1.6.20~ds1-1+deb12u1"))
+	assert.Equal(t, "1.7.27", containerdPackageVersion("1:1.7.27-1"))
+	assert.Equal(t, "", containerdPackageVersion(""))
+	assert.Equal(t, 1, containerdMajor(containerdPackageVersion("1.7.29-150000.128.1")))
+
+	// the package's version is the running containerd's only when that is
+	// the package's binary
+	assert.True(t, containerdPackageApplies(false, ""))
+	assert.True(t, containerdPackageApplies(true, "/usr/sbin/containerd"))
+	assert.True(t, containerdPackageApplies(true, "/usr/bin/containerd"))
+	assert.False(t, containerdPackageApplies(true, "/var/lib/rancher/rke2/bin/containerd"))
+	assert.False(t, containerdPackageApplies(true, ""))
+}
+
+func TestLoadContainerdConfigReplacedSection(t *testing.T) {
+	// Measured: `containerd config dump` of containerd 1.7.29 and 2.2.0,
+	// 2026-12-04, on a config.toml that sets the CRI stream address,
+	// unprivileged ports and a kata runtime, and an import that sets only the
+	// stream port in the same section. 1.7 replaces the section with the
+	// import's (stream address 127.0.0.1, no kata), 2.2 merges it.
+	fsys := containerdTestFS(t, nil, "replaced", "/etc/containerd")
+	for _, version := range []string{"1.7.29", "2.2.0"} {
+		t.Run(version, func(t *testing.T) {
+			cfg, err := loadContainerdConfig(fsys, containerdConfigFile, containerdMajor(version))
+			require.NoError(t, err)
+			assert.Equal(t, []string{containerdConfigFile, "/etc/containerd/conf.d/99.toml"}, cfg.files)
+			assert.Empty(t, cfg.unsettled)
+			assertContainerdMatchesDump(t, cfg, version, containerdDump(t, "replaced/dump-v"+version+".toml"))
+		})
+	}
+
+	// without the containerd version, the CRI settings are not known
+	cfg, err := loadContainerdConfig(fsys, containerdConfigFile, 0)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{containerdCRIPlugin: true}, cfg.unsettled)
+	for _, s := range []containerdSetting{
+		containerdStreamAddress,
+		containerdStreamPort,
+		containerdRuntimeSetting("enable_unprivileged_ports", false, true),
+		containerdDefaultRuntime,
+	} {
+		_, ok := cfg.effective(0, s)
+		assert.False(t, ok, "%v", s.v2)
+	}
+	_, ok := cfg.registryConfigPaths(0)
+	assert.False(t, ok)
+	assert.False(t, cfg.settledSetting(0, containerdRuntimes))
+	assert.False(t, cfg.settledSetting(0, containerdRegistry))
+	// settings outside the CRI plugin are still known
+	assert.True(t, cfg.settled(0, containerdGRPCPlugin))
+}
+
+func TestLoadContainerdConfigUnknownVersionNoOverlap(t *testing.T) {
+	// Synthetic: imports that set no plugin section the main file sets merge
+	// the same way on containerd 1.x and 2.x, so the settings are known
+	// without the version
+	fsys := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(fsys, containerdConfigFile, []byte(`version = 2
+imports = ["/etc/containerd/conf.d/*.toml"]
+[plugins."io.containerd.grpc.v1.cri"]
+  stream_server_address = "0.0.0.0"
+`), 0o644))
+	require.NoError(t, afero.WriteFile(fsys, "/etc/containerd/conf.d/10-overlay.toml", []byte(`version = 2
+disabled_plugins = ["io.containerd.snapshotter.v1.btrfs"]
+[plugins."io.containerd.snapshotter.v1.overlayfs"]
+  upperdir_label = true
+`), 0o644))
+	cfg, err := loadContainerdConfig(fsys, containerdConfigFile, 0)
+	require.NoError(t, err)
+	assert.Empty(t, cfg.unsettled)
+	got, ok := cfg.effective(0, containerdStreamAddress)
+	require.True(t, ok)
+	assert.Equal(t, "0.0.0.0", got)
+
+	// an import that sets the same plugin section unsettles only that plugin
+	require.NoError(t, afero.WriteFile(fsys, "/etc/containerd/conf.d/20-overlay.toml", []byte(`version = 2
+[plugins."io.containerd.snapshotter.v1.overlayfs"]
+  sync_remove = true
+`), 0o644))
+	cfg, err = loadContainerdConfig(fsys, containerdConfigFile, 0)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{"io.containerd.snapshotter.v1.overlayfs": true}, cfg.unsettled)
+	got, ok = cfg.effective(0, containerdStreamAddress)
+	require.True(t, ok)
+	assert.Equal(t, "0.0.0.0", got)
+
+	// an import that sets the section again with the same settings changes
+	// nothing under either rule
+	require.NoError(t, afero.WriteFile(fsys, "/etc/containerd/conf.d/20-overlay.toml", []byte(`version = 2
+[plugins."io.containerd.snapshotter.v1.overlayfs"]
+  upperdir_label = true
+`), 0o644))
+	cfg, err = loadContainerdConfig(fsys, containerdConfigFile, 0)
+	require.NoError(t, err)
+	assert.Empty(t, cfg.unsettled)
 }
 
 // assertContainerdServerMatchesDump checks the API server settings against a
