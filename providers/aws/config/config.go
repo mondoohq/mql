@@ -53,7 +53,8 @@ Examples:
 	cnspec shell aws --role <role-arn>
 	cnspec scan aws ec2 instance-connect <user@host>
 	cnspec scan aws ec2 instance-connect <user@host> --identity-file <path>
-	cnspec scan aws ec2 ebs <snapshot-id>
+	cnspec scan aws ec2 ebs <instance-id>
+	cnspec scan aws ec2 ebs snapshot <snapshot-id>
 	cnspec scan aws --filters regions=ap-south-1,us-east-1
 
 Notes:
