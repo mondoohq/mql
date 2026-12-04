@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"io/fs"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -273,4 +274,46 @@ func TestGrokBuildCredentialFiles(t *testing.T) {
 	has, err = r.hasMcpCredentialsFile()
 	require.NoError(t, err)
 	assert.False(t, has)
+}
+
+func TestGrokBuildMalformedProjectConfigIsSkipped(t *testing.T) {
+	runtime, mem := skillsTestRuntime(t, "linux", "/home/alice")
+	home := "/home/alice/.grok"
+	writeMemFSFile(t, mem, home+"/config.toml", []byte("[mcp_servers.github]\ncommand = \"npx\"\n"))
+	writeMemFSFile(t, mem, "/home/alice/src/bad/.grok/config.toml", []byte("not = = toml"))
+	writeMemFSFile(t, mem, "/home/alice/src/good/.grok/config.toml", []byte("[mcp_servers.docs]\nurl = \"https://mcp.example.com/mcp\"\n"))
+	writeMemFSFile(t, mem, home+"/sessions/%2Fhome%2Falice%2Fsrc%2Fbad/s.jsonl", []byte("{}"))
+	writeMemFSFile(t, mem, home+"/sessions/%2Fhome%2Falice%2Fsrc%2Fgood/s.jsonl", []byte("{}"))
+
+	r := &mqlGrokBuild{MqlRuntime: runtime, ConfigPath: configPathValue(home)}
+	servers, err := r.mcpServers()
+	require.NoError(t, err)
+	var names []string
+	for _, s := range servers {
+		names = append(names, s.(*mqlGrokBuildMcpServer).Name.Data)
+	}
+	assert.ElementsMatch(t, []string{"github", "docs"}, names)
+}
+
+func TestGrokBuildProjectBounds(t *testing.T) {
+	runtime, mem := skillsTestRuntime(t, "linux", "/home/alice", "/home/bob")
+	home := "/home/alice/.grok"
+	sessions := home + "/sessions/"
+	// A session naming a directory in another user's home is not followed.
+	writeMemFSFile(t, mem, sessions+"%2Fhome%2Fbob%2Fsrc/s.jsonl", []byte("{}"))
+	writeMemFSFile(t, mem, sessions+"%2Fhome%2Falice%2F..%2Fbob/s.jsonl", []byte("{}"))
+	// An oversized .cwd and a .cwd that is not a regular file are ignored.
+	writeMemFSFile(t, mem, sessions+"big-0123456789abcdef/.cwd", []byte("/home/alice/"+strings.Repeat("a", 5000)))
+	require.NoError(t, mem.MkdirAll(sessions+"odd-0123456789abcdef/.cwd", 0o755))
+	writeMemFSFile(t, mem, sessions+"ok-0123456789abcdef/.cwd", []byte("/home/alice/src/ok"))
+
+	r := &mqlGrokBuild{MqlRuntime: runtime, ConfigPath: configPathValue(home)}
+	projects, err := r.projectDirs()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/home/alice/src/ok"}, projects)
+
+	assert.True(t, isWithinDir("/home/alice/src", "/home/alice"))
+	assert.False(t, isWithinDir("/home/alicex", "/home/alice"))
+	assert.False(t, isWithinDir("/home/alice/../bob", "/home/alice"))
+	assert.True(t, isWithinDir(`C:\Users\alice\src`, `C:\Users\alice`))
 }

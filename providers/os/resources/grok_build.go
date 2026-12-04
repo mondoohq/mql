@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/BurntSushi/toml"
+	"github.com/rs/zerolog/log"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
@@ -27,10 +28,14 @@ import (
 // downloads/.
 const defaultGrokBuildConfigDir = ".grok"
 
-// grokBuildMaxProjects bounds how many session directories are followed to
-// project configuration, so a long-lived home cannot make a scan read
-// thousands of files.
+// grokBuildMaxProjects bounds how many session directories of one home are
+// followed to project configuration, so a long-lived home cannot make a scan
+// read thousands of files.
 const grokBuildMaxProjects = 500
+
+// grokBuildMaxCwdFile bounds the .cwd file of a session directory, which
+// holds one path.
+const grokBuildMaxCwdFile = 4096
 
 type mqlGrokBuildInternal struct {
 	configOnce sync.Once
@@ -385,8 +390,11 @@ func (r *mqlGrokBuild) grokHomes() ([]string, error) {
 }
 
 // projectDirs are the directories Grok Build has run in, recovered from the
-// sessions/ directory of each home, without the homes' own parents (whose
-// .grok is the home itself).
+// sessions/ directory of each home. A session only leads to a directory
+// inside the user home that holds that Grok home, so one user's sessions/
+// cannot point the scan into another user's tree, and the home's own parent
+// (whose .grok is the Grok home itself) is skipped. A Grok home outside every
+// user home (a custom configPath) follows no projects.
 func (r *mqlGrokBuild) projectDirs() ([]string, error) {
 	r.projectsOnce.Do(func() {
 		homes, err := r.grokHomes()
@@ -394,24 +402,42 @@ func (r *mqlGrokBuild) projectDirs() ([]string, error) {
 			r.projectsErr = err
 			return
 		}
-		afs := connectionAfs(r.MqlRuntime)
-		isHome := map[string]bool{}
-		for _, h := range homes {
-			isHome[slashPath(h)] = true
+		users, err := targetUserHomes(r.MqlRuntime)
+		if err != nil {
+			r.projectsErr = err
+			return
 		}
+		userHomes := make([]string, 0, len(users))
+		for _, u := range users {
+			userHomes = append(userHomes, u.home)
+		}
+		afs := connectionAfs(r.MqlRuntime)
+		readCwd := func(p string) ([]byte, error) { return readBoundedRegularFile(afs, p, grokBuildMaxCwdFile) }
 		seen := map[string]bool{}
 		for _, h := range homes {
+			owner := grokBuildOwningHome(h, userHomes)
+			if owner == "" {
+				continue
+			}
 			sessions := filepath.Join(h, "sessions")
 			entries, err := afs.ReadDir(sessions)
 			if err != nil {
 				continue
 			}
+			followed := 0
 			for _, e := range entries {
-				if !e.IsDir() || len(r.projects) >= grokBuildMaxProjects {
+				if followed >= grokBuildMaxProjects {
+					break
+				}
+				if !e.IsDir() {
 					continue
 				}
-				dir := grokBuildSessionCwd(afs.ReadFile, filepath.Join(sessions, e.Name()), e.Name())
-				if dir == "" || seen[dir] || isHome[slashPath(dir)+"/.grok"] {
+				dir := grokBuildSessionCwd(readCwd, filepath.Join(sessions, e.Name()), e.Name())
+				if dir == "" || !isWithinDir(dir, owner) || slashPath(dir)+"/.grok" == slashPath(h) {
+					continue
+				}
+				followed++
+				if seen[dir] {
 					continue
 				}
 				seen[dir] = true
@@ -423,16 +449,39 @@ func (r *mqlGrokBuild) projectDirs() ([]string, error) {
 	return r.projects, r.projectsErr
 }
 
+// grokBuildOwningHome returns the user home that contains grokHome, or "".
+func grokBuildOwningHome(grokHome string, userHomes []string) string {
+	for _, home := range userHomes {
+		if isWithinDir(grokHome, home) {
+			return home
+		}
+	}
+	return ""
+}
+
+// isWithinDir reports whether p is dir or below it, compared with forward
+// slashes and with `..` resolved, so "/home/alice/../bob" is not in
+// "/home/alice".
+func isWithinDir(p, dir string) bool {
+	p = path.Clean(slashPath(p))
+	dir = path.Clean(slashPath(dir))
+	if dir == "" || dir == "." {
+		return false
+	}
+	return p == dir || strings.HasPrefix(p, strings.TrimSuffix(dir, "/")+"/")
+}
+
 // grokBuildSessionCwd recovers the working directory a sessions/ entry stands
 // for. Grok Build names the entry after the URL-encoded path, or, for a path
 // too long for one file name, after a slug and hash, writing the path into a
-// .cwd file inside it. Empty when neither yields an absolute path.
+// .cwd file inside it. readFile must refuse anything but a small regular
+// file. Empty when neither yields an absolute path.
 func grokBuildSessionCwd(readFile func(string) ([]byte, error), dir, name string) string {
 	if decoded, err := url.PathUnescape(name); err == nil && isAbsoluteAnyOS(decoded) {
 		return decoded
 	}
 	data, err := readFile(filepath.Join(dir, ".cwd"))
-	if err != nil || len(data) > 4096 {
+	if err != nil {
 		return ""
 	}
 	if cwd := strings.TrimSpace(string(data)); isAbsoluteAnyOS(cwd) {
@@ -470,7 +519,9 @@ func (r *mqlGrokBuild) skills() ([]any, error) {
 // mcpServers reads config.toml in every home, then .grok/config.toml in every
 // project. A server is off when its table says enabled = false, or when its
 // name is in disabled_mcp_servers of the file declaring it or of the user's
-// config.toml, where `grok mcp disable` writes it.
+// config.toml, where `grok mcp disable` writes it. A file that cannot be read
+// or parsed is logged and skipped, so one broken file does not hide the
+// servers of every other.
 func (r *mqlGrokBuild) mcpServers() ([]any, error) {
 	homes, err := r.grokHomes()
 	if err != nil {
@@ -479,10 +530,7 @@ func (r *mqlGrokBuild) mcpServers() ([]any, error) {
 	var specs []mcpServerSpec
 	userDisabled := map[string]bool{}
 	for _, h := range homes {
-		cfg, err := readGrokBuildConfig(r.MqlRuntime, filepath.Join(h, "config.toml"))
-		if err != nil {
-			return nil, err
-		}
+		cfg := r.readConfigOrSkip(filepath.Join(h, "config.toml"))
 		for name := range cfg.disabledMcpServers {
 			userDisabled[name] = true
 		}
@@ -494,14 +542,22 @@ func (r *mqlGrokBuild) mcpServers() ([]any, error) {
 		return nil, err
 	}
 	for _, p := range projects {
-		cfg, err := readGrokBuildConfig(r.MqlRuntime, filepath.Join(p, ".grok", "config.toml"))
-		if err != nil {
-			return nil, err
-		}
+		cfg := r.readConfigOrSkip(filepath.Join(p, ".grok", "config.toml"))
 		servers := grokBuildApplyDisabled(cfg.mcpServers, cfg.disabledMcpServers)
 		specs = append(specs, grokBuildApplyDisabled(servers, userDisabled)...)
 	}
 	return newMcpServerResources(r.MqlRuntime, "grok.build.mcpServer", specs)
+}
+
+// readConfigOrSkip is readGrokBuildConfig that logs a failure and returns an
+// empty configuration instead.
+func (r *mqlGrokBuild) readConfigOrSkip(p string) *grokBuildConfig {
+	cfg, err := readGrokBuildConfig(r.MqlRuntime, p)
+	if err != nil {
+		log.Debug().Err(err).Str("path", p).Msg("grok.build> skipping unreadable config.toml")
+		return &grokBuildConfig{disabledMcpServers: map[string]bool{}}
+	}
+	return cfg
 }
 
 // grokBuildApplyDisabled switches off the servers named in disabled.
