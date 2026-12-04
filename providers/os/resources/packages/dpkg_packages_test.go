@@ -66,6 +66,7 @@ The sfdisk utility is mostly for automation and scripting uses.`,
 		Format:             "deb",
 		maintainer:         "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>",
 		originalMaintainer: "LaMont Jones <lamont@debian.org>",
+		FilesAvailable:     PkgFilesAsync,
 	}
 	assert.Equal(t, p, findPkg(m, p.Name), p.Name)
 
@@ -164,8 +165,9 @@ and the text of several common licenses in use on Debian systems.`,
 			"cpe:2.3:a:base-files:base-files:9.9\\+deb9u11:*:*:*:*:*:amd64:*",
 			"cpe:2.3:a:base-files:base-files:9.9\\+deb9u11:*:*:*:*:*:*:*",
 		},
-		Format:     "deb",
-		maintainer: "Santiago Vila <sanvila@debian.org>",
+		Format:         "deb",
+		maintainer:     "Santiago Vila <sanvila@debian.org>",
+		FilesAvailable: PkgFilesAsync,
 	}
 	assert.Contains(t, m, p, "fdisk detected")
 }
@@ -287,6 +289,29 @@ func TestDpkgLastPackage(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, pkgs, 2)
 	assert.Equal(t, "last", pkgs[1].Name)
+}
+
+// The first package of a status file used to start from a zero Package, so
+// it reported no files at all while every later package read its list. In
+// ubuntu:22.04 that package is adduser (Architecture: all), whose
+// /var/lib/dpkg/info/adduser.list exists. Every package must read its list.
+func TestDpkgFirstPackageHasFiles(t *testing.T) {
+	pf := &inventory.Platform{Name: "ubuntu", Version: "22.04", Arch: "arm64"}
+	status := "Package: adduser\nStatus: install ok installed\nVersion: 3.118ubuntu5\nArchitecture: all\n\n" +
+		"Package: apt\nStatus: install ok installed\nVersion: 2.4.13\nArchitecture: arm64\n\n"
+
+	pkgs, err := ParseDpkgPackages(pf, bytes.NewReader([]byte(status)))
+	require.NoError(t, err)
+	require.Len(t, pkgs, 2)
+	for _, p := range pkgs {
+		assert.Equal(t, PkgFilesAsync, p.FilesAvailable, p.Name)
+	}
+
+	// a status.d file holds a single package, which is also the first one
+	pkgs, err = ParseDpkgPackages(pf, bytes.NewReader([]byte("Package: base-files\nStatus: install ok installed\nVersion: 12.4\nArchitecture: arm64\n")))
+	require.NoError(t, err)
+	require.Len(t, pkgs, 1)
+	assert.Equal(t, PkgFilesAsync, pkgs[0].FilesAvailable)
 }
 
 // The trailing add() used to run on an empty package for every stream that
