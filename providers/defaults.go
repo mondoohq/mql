@@ -599,7 +599,7 @@ var DefaultProviders Providers = map[string]*Provider{
 		Provider: &plugin.Provider{
 			Name:            "gitlab",
 			ID:              "go.mondoo.com/mql/providers/gitlab",
-			ConnectionTypes: []string{"gitlab", "gitlab-group", "gitlab-project"},
+			ConnectionTypes: []string{"gitlab", "gitlab-group", "gitlab-project", "gitlab-instance"},
 			Connectors: []plugin.Connector{
 
 				{

@@ -25,6 +25,13 @@ var Platforms = []*plugin.PlatformInfo{
 		Kind:    []string{"api"},
 		Runtime: []string{"gitlab"},
 	},
+	{
+		Name:    "gitlab-instance",
+		Title:   "GitLab Instance",
+		Family:  []string{"gitlab"},
+		Kind:    []string{"api"},
+		Runtime: []string{"gitlab"},
+	},
 }
 
 var platformsByName = plugin.PlatformsByName(Platforms)

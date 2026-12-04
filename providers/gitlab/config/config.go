@@ -24,6 +24,7 @@ var Config = plugin.Provider{
 		provider.ConnectionType,
 		provider.GitlabGroupConnection,
 		provider.GitlabProjectConnection,
+		provider.GitlabInstanceConnection,
 	},
 	// Held low by gitlab.com's request rate limit. The IaC targets clone each
 	// repository during connect, which the scanner still does one at a time, so
@@ -47,6 +48,7 @@ Examples:
   cnspec scan gitlab --group <GROUP_NAME> --project <PROJECT_NAME> --token <YOUR_TOKEN>
   cnspec scan gitlab --group <GROUP_NAME> --discover projects --token <YOUR_TOKEN>
   cnspec scan gitlab --discover terraform --token <YOUR_TOKEN>
+  cnspec scan gitlab --url https://gitlab.example.com --discover instance --token <ADMIN_TOKEN>
   cnspec shell gitlab --group <GROUP_NAME> --token <YOUR_TOKEN>
   cnspec shell gitlab --group <GROUP_NAME> --project <PROJECT_NAME> --token <YOUR_TOKEN>
 
@@ -56,6 +58,7 @@ Notes:
 			Discovery: []string{
 				provider.DiscoveryGroup,
 				provider.DiscoveryProject,
+				provider.DiscoveryInstance,
 				provider.DiscoveryTerraform,
 				provider.DiscoveryK8sManifests,
 				provider.DiscoveryCloudformation,
@@ -74,9 +77,10 @@ Notes:
 				{
 					Long:    "group",
 					Type:    plugin.FlagType_String,
-					Option:  plugin.FlagOption_Required,
 					Default: "",
-					Desc:    "GitLab group to scan",
+					// Optional: without it discovery covers every group the
+					// token can see, and the instance itself.
+					Desc: "GitLab group to scan",
 				},
 				{
 					Long:    "project",
@@ -99,8 +103,9 @@ Notes:
 			Key:          "kind",
 			Title:        "Kind",
 			Values: map[string]*inventory.AssetUrlBranch{
-				"project": nil,
-				"group":   nil,
+				"project":  nil,
+				"group":    nil,
+				"instance": nil,
 			},
 		},
 	},

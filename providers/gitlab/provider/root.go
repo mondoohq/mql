@@ -26,6 +26,8 @@ func assetRoot(platform *inventory.Platform) string {
 		return "gitlab.group"
 	case "gitlab-project":
 		return "gitlab.project"
+	case "gitlab-instance":
+		return "gitlab.settings"
 	default:
 		return "gitlab.group"
 	}

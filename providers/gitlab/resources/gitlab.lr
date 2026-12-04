@@ -25,7 +25,7 @@ option root = "gitlab.group"
 // local password fallback), the instance-wide CI job token allowlist
 // enforcement, and the instance-scope CI/CD variables, system hooks, and
 // OAuth applications registered on it.
-gitlab.settings @defaults("requireTwoFactorAuthentication") {
+gitlab.settings @defaults("requireTwoFactorAuthentication") @root {
   // Settings ID
   id int
   // Last update time
