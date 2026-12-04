@@ -1426,6 +1426,7 @@ k8s.node.kubeletVersion 13.0.16
 k8s.node.labels 9.0.0
 k8s.node.lease 14.5.1
 k8s.node.managedFields 13.2.2
+k8s.node.manifest 14.6.1
 k8s.node.name 9.0.0
 k8s.node.nodeInfo 11.1.42
 k8s.node.nodePool 14.5.1
