@@ -82,6 +82,41 @@ func TestCrioImageSize(t *testing.T) {
 	assert.ErrorIs(t, err, llx.ErrMalformedData)
 }
 
+// Measured: CRI-O 1.35.7 in gcr.io/k8s-minikube/kicbase:v0.0.51 on Docker
+// Desktop (arm64), 2026-12-04, after `crictl pull
+// registry.access.redhat.com/ubi9/ubi-micro:latest` with sigstore attachments
+// enabled for that registry. testdata/crio-image/signed holds the image's
+// images.json record and its layer's layers.json record. `crictl images -o
+// json` reported 24666548; `podman image inspect` of the same record in
+// quay.io/podman/stable reported 24633144, which leaves out the 33404 bytes of
+// the eight signatures listed in the metadata.
+func TestCrioImageSizeSigned(t *testing.T) {
+	images, err := parseCrioStorageImages(readCrioImageFixture(t, "signed/images.json"))
+	require.NoError(t, err)
+	require.Len(t, images, 1)
+	layers, err := parseCrioStorageLayers(readCrioImageFixture(t, "signed/layers.json"))
+	require.NoError(t, err)
+
+	assert.Equal(t, int64(24666548), crioImageSize(images[0], layers))
+}
+
+// Synthetic: metadata that does not decode adds nothing, and a layer whose
+// size is unknown is not counted; no target showed either.
+func TestCrioImageSizeEdgeCases(t *testing.T) {
+	layers := map[string]crioStorageLayer{
+		"a": {ID: "a", Parent: "b", DiffSize: 10},
+		"b": {ID: "b", DiffSize: -1},
+	}
+	img := crioStorageImage{Layer: "a", BigDataSizes: map[string]int64{"signatures": 7}}
+	assert.Equal(t, int64(17), crioImageSize(img, layers))
+
+	img.Metadata = `{"signature-sizes":[3,4],"signatures-sizes":{"sha256:aa":[3,4]}}`
+	assert.Equal(t, int64(24), crioImageSize(img, layers), "only signature-sizes counts")
+
+	img.Metadata = `{not json`
+	assert.Equal(t, int64(17), crioImageSize(img, layers))
+}
+
 func TestCrioBigDataFileName(t *testing.T) {
 	assert.Equal(t, "manifest", crioBigDataFileName("manifest"))
 	name := crioBigDataFileName("sha256:" + crioPauseID)
