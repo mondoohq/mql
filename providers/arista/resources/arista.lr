@@ -583,11 +583,20 @@ private arista.eos.ntp.server @defaults("address vrf prefer") {
   prefer bool
   // Whether a burst of packets is sent on startup for faster initial sync
   iburst bool
-  // NTP protocol version (0 = unset)
+  // NTP protocol version
+  //
+  // The `version` set on the server line, or 4 (the EOS default) when the
+  // line does not set it.
   version int
-  // Minimum poll interval as a power of two seconds (0 = unset)
+  // Minimum poll interval as a power of two seconds
+  //
+  // The `minpoll` set on the server line, or 6 (64 seconds, the EOS default)
+  // when the line does not set it.
   minPoll int
-  // Maximum poll interval as a power of two seconds (0 = unset)
+  // Maximum poll interval as a power of two seconds
+  //
+  // The `maxpoll` set on the server line, or 10 (1,024 seconds, the EOS
+  // default) when the line does not set it.
   maxPoll int
   // Source interface for packets sent to this server
   //

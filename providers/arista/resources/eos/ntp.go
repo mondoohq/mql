@@ -57,10 +57,12 @@ type NtpServer struct {
 	Prefer bool
 	// IBurst sends a burst of packets on startup for faster initial sync.
 	IBurst bool
-	// Version is the NTP protocol version (0 = unset).
+	// Version is the NTP protocol version. DefaultNtpVersion when the
+	// server line does not set it.
 	Version int
 	// MinPoll and MaxPoll are the poll-interval bounds as powers of two
-	// (0 = unset).
+	// seconds. DefaultNtpMinPoll and DefaultNtpMaxPoll when the server line
+	// does not set them.
 	MinPoll int
 	MaxPoll int
 	// LocalInterface is the source interface for packets to this server,
@@ -87,6 +89,19 @@ type NtpServeState struct {
 	AccessGroup string
 }
 
+// Defaults the NTP daemon applies to an `ntp server` line that leaves
+// version, minpoll or maxpoll unset. The EOS command reference for
+// `ntp server` (Switch Administration Commands) documents version 4 as the
+// default of the supported 1 to 4, and minpoll 6 (64 seconds) and maxpoll 10
+// (1,024 seconds) within the accepted 3 to 17. EOS renders none of them on
+// the line, not even in `show running-config all`, and writes the server to
+// /etc/ntp.conf without them, so ntpd's own defaults (the same values) apply.
+const (
+	DefaultNtpVersion = 4
+	DefaultNtpMinPoll = 6
+	DefaultNtpMaxPoll = 10
+)
+
 // ParseNtpServers extracts the configured upstream NTP servers from
 // running-config.
 func ParseNtpServers(runningConfig string) []NtpServer {
@@ -104,7 +119,12 @@ func ParseNtpServers(runningConfig string) []NtpServer {
 			continue
 		}
 
-		s := NtpServer{VRF: DefaultVrf}
+		s := NtpServer{
+			VRF:     DefaultVrf,
+			Version: DefaultNtpVersion,
+			MinPoll: DefaultNtpMinPoll,
+			MaxPoll: DefaultNtpMaxPoll,
+		}
 		// `ntp server vrf <name> <host> ...` puts the VRF ahead of the host.
 		if fields[0] == "vrf" && len(fields) >= 3 {
 			s.VRF = fields[1]
@@ -125,13 +145,19 @@ func ParseNtpServers(runningConfig string) []NtpServer {
 			case "iburst":
 				s.IBurst = true
 			case "version":
-				s.Version = atoiOrZero(next)
+				if v := atoiOrZero(next); v > 0 {
+					s.Version = v
+				}
 				i++
 			case "minpoll":
-				s.MinPoll = atoiOrZero(next)
+				if v := atoiOrZero(next); v > 0 {
+					s.MinPoll = v
+				}
 				i++
 			case "maxpoll":
-				s.MaxPoll = atoiOrZero(next)
+				if v := atoiOrZero(next); v > 0 {
+					s.MaxPoll = v
+				}
 				i++
 			case "key":
 				s.KeyID = atoiOrZero(next)
