@@ -528,7 +528,8 @@ func k8sManagedFields(runtime *plugin.Runtime, obj any) ([]any, error) {
 // namespace and name so callers can resolve a reference without a per-item
 // NewResource lookup. NewResource runs the target's init before the runtime
 // cache is consulted, so resolving one parent per child would turn a single
-// list into one lookup per reference.
+// list into one lookup per reference. The index is built once per scan for
+// each kind and shared by every caller.
 func namespacedByName[T K8sNamespacedObject](
 	runtime *plugin.Runtime, all func(k *mqlK8s) *plugin.TValue[[]any],
 ) (map[string]T, error) {
@@ -536,19 +537,23 @@ func namespacedByName[T K8sNamespacedObject](
 	if err != nil {
 		return nil, err
 	}
-	items := all(o.(*mqlK8s))
-	if items.Error != nil {
-		return nil, items.Error
-	}
-	out := make(map[string]T, len(items.Data))
-	for i := range items.Data {
-		item, ok := items.Data[i].(T)
-		if !ok {
-			continue
+	cluster := o.(*mqlK8s)
+	key := fmt.Sprintf("%T by namespace/name", *new(T))
+	return cachedIndex(cluster, key, func() (map[string]T, error) {
+		items := all(cluster)
+		if items.Error != nil {
+			return nil, items.Error
 		}
-		out[item.GetNamespace().Data+"/"+item.GetName().Data] = item
-	}
-	return out, nil
+		out := make(map[string]T, len(items.Data))
+		for i := range items.Data {
+			item, ok := items.Data[i].(T)
+			if !ok {
+				continue
+			}
+			out[item.GetNamespace().Data+"/"+item.GetName().Data] = item
+		}
+		return out, nil
+	})
 }
 
 // resolveNamespaced returns the modeled resources named by refs in the given

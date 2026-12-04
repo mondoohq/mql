@@ -381,6 +381,7 @@ k8s.cronjob.allowsPrivilegeEscalation 13.2.2
 k8s.cronjob.annotations 9.0.0
 k8s.cronjob.automountServiceAccountToken 13.2.2
 k8s.cronjob.concurrencyPolicy 13.0.16
+k8s.cronjob.configMaps 14.6.1
 k8s.cronjob.consumedSecrets 13.3.1
 k8s.cronjob.containerImages 13.3.1
 k8s.cronjob.containers 9.0.0
@@ -426,6 +427,7 @@ k8s.cronjob.risksStaleImage 13.3.1
 k8s.cronjob.runsAsRoot 13.2.2
 k8s.cronjob.runsPrivileged 13.2.2
 k8s.cronjob.schedule 13.0.16
+k8s.cronjob.secrets 14.6.1
 k8s.cronjob.securityContext 13.2.2
 k8s.cronjob.serviceAccount 14.6.1
 k8s.cronjob.serviceAccountName 14.2.10
@@ -537,6 +539,7 @@ k8s.daemonset.annotations 9.0.0
 k8s.daemonset.automountServiceAccountToken 13.2.2
 k8s.daemonset.collisionCount 13.0.16
 k8s.daemonset.conditions 13.0.16
+k8s.daemonset.configMaps 14.6.1
 k8s.daemonset.consumedSecrets 13.3.1
 k8s.daemonset.containerImages 13.3.1
 k8s.daemonset.containers 9.0.0
@@ -588,6 +591,7 @@ k8s.daemonset.revisionHistoryLimit 13.0.16
 k8s.daemonset.risksStaleImage 13.3.1
 k8s.daemonset.runsAsRoot 13.2.2
 k8s.daemonset.runsPrivileged 13.2.2
+k8s.daemonset.secrets 14.6.1
 k8s.daemonset.securityContext 13.2.2
 k8s.daemonset.selector 13.0.16
 k8s.daemonset.serviceAccount 14.6.1
@@ -616,6 +620,7 @@ k8s.deployment.automountServiceAccountToken 13.2.2
 k8s.deployment.availableReplicas 13.0.16
 k8s.deployment.collisionCount 13.0.16
 k8s.deployment.conditions 13.0.16
+k8s.deployment.configMaps 14.6.1
 k8s.deployment.consumedSecrets 13.3.1
 k8s.deployment.containerImages 13.3.1
 k8s.deployment.containers 9.0.0
@@ -669,6 +674,7 @@ k8s.deployment.revisionHistoryLimit 13.0.16
 k8s.deployment.risksStaleImage 13.3.1
 k8s.deployment.runsAsRoot 13.2.2
 k8s.deployment.runsPrivileged 13.2.2
+k8s.deployment.secrets 14.6.1
 k8s.deployment.securityContext 13.2.2
 k8s.deployment.selector 13.0.16
 k8s.deployment.serviceAccount 14.6.1
@@ -1143,6 +1149,7 @@ k8s.job.completionMode 13.0.16
 k8s.job.completionTime 13.0.16
 k8s.job.completions 13.0.16
 k8s.job.conditions 13.0.16
+k8s.job.configMaps 14.6.1
 k8s.job.consumedSecrets 13.3.1
 k8s.job.containerImages 13.3.1
 k8s.job.containers 9.0.0
@@ -1191,6 +1198,7 @@ k8s.job.resourceVersion 9.0.0
 k8s.job.risksStaleImage 13.3.1
 k8s.job.runsAsRoot 13.2.2
 k8s.job.runsPrivileged 13.2.2
+k8s.job.secrets 14.6.1
 k8s.job.securityContext 13.2.2
 k8s.job.selector 13.0.16
 k8s.job.serviceAccount 14.6.1
@@ -1585,6 +1593,7 @@ k8s.pod.annotations 9.0.0
 k8s.pod.apiVersion 9.0.0
 k8s.pod.automountServiceAccountToken 13.0.16
 k8s.pod.conditions 13.0.16
+k8s.pod.configMaps 14.6.1
 k8s.pod.consumedSecrets 13.3.1
 k8s.pod.containerImages 13.3.1
 k8s.pod.containerStatuses 11.1.110
@@ -1667,6 +1676,7 @@ k8s.pod.runsPrivileged 13.2.2
 k8s.pod.runtimeClass 13.10.1
 k8s.pod.runtimeClassName 13.0.16
 k8s.pod.schedulerName 13.0.16
+k8s.pod.secrets 14.6.1
 k8s.pod.securityContext 13.0.16
 k8s.pod.serviceAccount 13.0.16
 k8s.pod.serviceAccountName 13.0.16
@@ -1901,6 +1911,7 @@ k8s.replicaset.annotations 9.0.0
 k8s.replicaset.automountServiceAccountToken 13.2.2
 k8s.replicaset.availableReplicas 13.0.16
 k8s.replicaset.conditions 13.0.16
+k8s.replicaset.configMaps 14.6.1
 k8s.replicaset.consumedSecrets 13.3.1
 k8s.replicaset.containerImages 13.3.1
 k8s.replicaset.containers 9.0.0
@@ -1952,6 +1963,7 @@ k8s.replicaset.resourceVersion 9.0.0
 k8s.replicaset.risksStaleImage 13.3.1
 k8s.replicaset.runsAsRoot 13.2.2
 k8s.replicaset.runsPrivileged 13.2.2
+k8s.replicaset.secrets 14.6.1
 k8s.replicaset.securityContext 13.2.2
 k8s.replicaset.selector 13.0.16
 k8s.replicaset.serviceAccount 14.6.1
@@ -1977,6 +1989,7 @@ k8s.replicationcontroller.annotations 14.4.2
 k8s.replicationcontroller.automountServiceAccountToken 14.4.2
 k8s.replicationcontroller.availableReplicas 14.4.2
 k8s.replicationcontroller.conditions 14.4.2
+k8s.replicationcontroller.configMaps 14.6.1
 k8s.replicationcontroller.consumedSecrets 14.4.2
 k8s.replicationcontroller.containerImages 14.4.2
 k8s.replicationcontroller.containers 14.4.2
@@ -2022,6 +2035,7 @@ k8s.replicationcontroller.resourceVersion 14.4.2
 k8s.replicationcontroller.risksStaleImage 14.4.2
 k8s.replicationcontroller.runsAsRoot 14.4.2
 k8s.replicationcontroller.runsPrivileged 14.4.2
+k8s.replicationcontroller.secrets 14.6.1
 k8s.replicationcontroller.securityContext 14.4.2
 k8s.replicationcontroller.selector 14.4.2
 k8s.replicationcontroller.serviceAccount 14.6.1
@@ -2337,6 +2351,7 @@ k8s.statefulset.automountServiceAccountToken 13.2.2
 k8s.statefulset.availableReplicas 13.0.16
 k8s.statefulset.collisionCount 13.0.16
 k8s.statefulset.conditions 13.0.16
+k8s.statefulset.configMaps 14.6.1
 k8s.statefulset.consumedSecrets 13.3.1
 k8s.statefulset.containerImages 13.3.1
 k8s.statefulset.containers 9.0.0
@@ -2393,6 +2408,7 @@ k8s.statefulset.revisionHistoryLimit 13.0.16
 k8s.statefulset.risksStaleImage 13.3.1
 k8s.statefulset.runsAsRoot 13.2.2
 k8s.statefulset.runsPrivileged 13.2.2
+k8s.statefulset.secrets 14.6.1
 k8s.statefulset.securityContext 13.2.2
 k8s.statefulset.selector 13.0.16
 k8s.statefulset.serviceAccount 14.6.1

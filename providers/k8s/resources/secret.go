@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 
@@ -209,91 +210,10 @@ func podReferencesSecret(pod *corev1.Pod, secretName string) bool {
 }
 
 // podSpecReferencesSecret reports whether a pod spec references the named
-// Secret in its namespace: through a volume (secret, projected, or the
-// secretRef of a CSI or in-tree volume plugin), imagePullSecrets, or a
-// container's env or envFrom.
+// Secret in its namespace. podSpecReferences decides what counts as a
+// reference, so this predicate and the secrets lists agree.
 func podSpecReferencesSecret(spec *corev1.PodSpec, secretName string) bool {
-	if spec == nil {
-		return false
-	}
-	for i := range spec.Volumes {
-		if volumeReferencesSecret(&spec.Volumes[i].VolumeSource, secretName) {
-			return true
-		}
-	}
-	for _, ips := range spec.ImagePullSecrets {
-		if ips.Name == secretName {
-			return true
-		}
-	}
-	for _, c := range spec.Containers {
-		if containerReferencesSecret(c, secretName) {
-			return true
-		}
-	}
-	for _, c := range spec.InitContainers {
-		if containerReferencesSecret(c, secretName) {
-			return true
-		}
-	}
-	for _, c := range spec.EphemeralContainers {
-		if containerReferencesSecret(corev1.Container(c.EphemeralContainerCommon), secretName) {
-			return true
-		}
-	}
-	return false
-}
-
-// volumeReferencesSecret reports whether a pod volume reads the named Secret.
-// Every reference here resolves in the pod's own namespace.
-func volumeReferencesSecret(v *corev1.VolumeSource, secretName string) bool {
-	localRef := func(ref *corev1.LocalObjectReference) bool {
-		return ref != nil && ref.Name == secretName
-	}
-	switch {
-	case v.Secret != nil && v.Secret.SecretName == secretName:
-		return true
-	case v.CSI != nil && localRef(v.CSI.NodePublishSecretRef):
-		return true
-	case v.AzureFile != nil && v.AzureFile.SecretName == secretName:
-		return true
-	case v.CephFS != nil && localRef(v.CephFS.SecretRef):
-		return true
-	case v.Cinder != nil && localRef(v.Cinder.SecretRef):
-		return true
-	case v.FlexVolume != nil && localRef(v.FlexVolume.SecretRef):
-		return true
-	case v.ISCSI != nil && localRef(v.ISCSI.SecretRef):
-		return true
-	case v.RBD != nil && localRef(v.RBD.SecretRef):
-		return true
-	case v.ScaleIO != nil && localRef(v.ScaleIO.SecretRef):
-		return true
-	case v.StorageOS != nil && localRef(v.StorageOS.SecretRef):
-		return true
-	}
-	if v.Projected != nil {
-		for _, src := range v.Projected.Sources {
-			if src.Secret != nil && src.Secret.Name == secretName {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-func containerReferencesSecret(c corev1.Container, secretName string) bool {
-	for _, e := range c.Env {
-		if e.ValueFrom != nil && e.ValueFrom.SecretKeyRef != nil && e.ValueFrom.SecretKeyRef.Name == secretName {
-			return true
-		}
-	}
-	for _, ef := range c.EnvFrom {
-		if ef.SecretRef != nil && ef.SecretRef.Name == secretName {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(podSpecReferences(spec).secrets, secretName)
 }
 
 func (k *mqlK8sSecret) ownerReferences() ([]any, error) {

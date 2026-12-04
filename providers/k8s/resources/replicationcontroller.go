@@ -361,6 +361,16 @@ func (k *mqlK8sReplicationcontroller) consumedSecrets() ([]any, error) {
 	return stringsFromSpec(spec, err, specConsumedSecrets)
 }
 
+func (k *mqlK8sReplicationcontroller) secrets() ([]any, error) {
+	spec, err := k.securitySpec()
+	return specSecrets(k.MqlRuntime, k.Namespace.Data, spec, err)
+}
+
+func (k *mqlK8sReplicationcontroller) configMaps() ([]any, error) {
+	spec, err := k.securitySpec()
+	return specConfigMaps(k.MqlRuntime, k.Namespace.Data, spec, err)
+}
+
 func (k *mqlK8sReplicationcontroller) usesImageDigest() (bool, error) {
 	spec, err := k.securitySpec()
 	return boolFromSpec(spec, err, specUsesImageDigest)
