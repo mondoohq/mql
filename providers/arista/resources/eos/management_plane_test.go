@@ -312,9 +312,11 @@ func TestParseSshSettings_ShutdownAnswersNowhere(t *testing.T) {
 	assert.Empty(t, s.Vrfs)
 }
 
-// Synthetic: as for eAPI, a non-default instance rendered `default shutdown`
-// by `show running-config all` is off, so SSH does not answer there; no
-// target showed this.
+// Measured: CloudEOS 4.34.2F, 2026-12-04. After `vrf MGMT` / `default
+// shutdown` under `management ssh`, `show running-config all` renders the
+// sub-block as `default shutdown` and `show management ssh vrf MGMT` reports
+// "SSHD status for VRF MGMT: enabled": the sub-block follows the service.
+// The OOB sub-block is synthetic.
 func TestParseSshSettings_VrfDefaultShutdownForm(t *testing.T) {
 	s := ParseSshSettings(`management ssh
    no shutdown
@@ -323,10 +325,32 @@ func TestParseSshSettings_VrfDefaultShutdownForm(t *testing.T) {
       default shutdown
    !
    vrf OOB
-      no shutdown
+      shutdown
 !
 `)
-	assert.Equal(t, []string{"default", "OOB"}, s.Vrfs)
+	assert.Equal(t, []string{"default", "MGMT"}, s.Vrfs)
+}
+
+// Measured: CloudEOS 4.34.2F, 2026-12-04. With the service shut down, the
+// same `default shutdown` sub-block is off too: "SSHD status for VRF MGMT:
+// disabled".
+func TestParseSshSettings_VrfDefaultShutdownFollowsShutdownService(t *testing.T) {
+	s := ParseSshSettings(`management ssh
+   shutdown
+   !
+   vrf MGMT
+      default shutdown
+!
+`)
+	assert.Empty(t, s.Vrfs)
+}
+
+// Measured: CloudEOS 4.34.2F, 2026-12-04. The plain running-config renders a
+// sub-block left at its default as a bare `vrf MGMT` line, and SSH answers
+// in MGMT.
+func TestParseSshSettings_BareVrfSubBlock(t *testing.T) {
+	s := ParseSshSettings("management ssh\n   vrf MGMT\n")
+	assert.Equal(t, []string{"default", "MGMT"}, s.Vrfs)
 }
 
 // Synthetic: a `vrf default` sub-block that states no shutdown state, such
@@ -380,7 +404,8 @@ func TestParseEapiContainment_DefaultSubBlockDefersToService(t *testing.T) {
 
 // Synthetic: `show running-config all` renders a non-default instance left at
 // its shipped-off state as `default shutdown`, which does not enable eAPI
-// there; no target showed this.
+// there; enabling eAPI in OOB takes it out of the default instance; no target
+// showed this combination.
 func TestParseEapiContainment_VrfDefaultShutdownForm(t *testing.T) {
 	e := ParseEapiContainment(`management api http-commands
    no shutdown
@@ -392,7 +417,33 @@ func TestParseEapiContainment_VrfDefaultShutdownForm(t *testing.T) {
       no shutdown
 !
 `)
-	assert.Equal(t, []string{"default", "OOB"}, e.Vrfs)
+	assert.Equal(t, []string{"OOB"}, e.Vrfs)
+}
+
+// Measured: CloudEOS 4.34.2F, 2026-12-04. With a `vrf MGMT` sub-block that
+// says `no shutdown`, the block's own `no shutdown` no longer enables the
+// default instance: `show management api http-commands` reports `"vrfs":
+// ["MGMT"]` and port 443 refuses connections in the default instance. A
+// `vrf default` sub-block brings it back (`"vrfs": ["MGMT", "default"]`).
+func TestParseEapiContainment_OtherVrfTakesDefaultOut(t *testing.T) {
+	e := ParseEapiContainment(`management api http-commands
+   no shutdown
+   !
+   vrf MGMT
+      no shutdown
+`)
+	assert.Equal(t, []string{"MGMT"}, e.Vrfs)
+
+	e = ParseEapiContainment(`management api http-commands
+   no shutdown
+   !
+   vrf MGMT
+      no shutdown
+   !
+   vrf default
+      no shutdown
+`)
+	assert.Equal(t, []string{"default", "MGMT"}, e.Vrfs)
 }
 
 // Synthetic: eAPI shut down at the top level and enabled only in MGMT answers
