@@ -433,6 +433,8 @@ private k8s.node @defaults("name labels['kubernetes.io/arch'] labels['kubernetes
   kind string
   // Kubernetes object creation timestamp
   created time
+  // Full resource manifest
+  manifest() dict
   // Hardware and software details reported by the kubelet
   //
   // Keys are machineID, systemUUID, bootID, kernelVersion, osImage,

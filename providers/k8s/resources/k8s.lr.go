@@ -1028,6 +1028,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.node.created": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNode).GetCreated()).ToDataRes(types.Time)
 	},
+	"k8s.node.manifest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sNode).GetManifest()).ToDataRes(types.Dict)
+	},
 	"k8s.node.nodeInfo": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sNode).GetNodeInfo()).ToDataRes(types.Dict)
 	},
@@ -8316,6 +8319,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.node.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sNode).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"k8s.node.manifest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sNode).Manifest, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
 	"k8s.node.nodeInfo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -19683,6 +19690,7 @@ type mqlK8sNode struct {
 	Name                             plugin.TValue[string]
 	Kind                             plugin.TValue[string]
 	Created                          plugin.TValue[*time.Time]
+	Manifest                         plugin.TValue[any]
 	NodeInfo                         plugin.TValue[any]
 	KubeletPort                      plugin.TValue[int64]
 	Taints                           plugin.TValue[[]any]
@@ -19842,6 +19850,12 @@ func (c *mqlK8sNode) GetKind() *plugin.TValue[string] {
 
 func (c *mqlK8sNode) GetCreated() *plugin.TValue[*time.Time] {
 	return &c.Created
+}
+
+func (c *mqlK8sNode) GetManifest() *plugin.TValue[any] {
+	return plugin.GetOrCompute[any](&c.Manifest, func() (any, error) {
+		return c.manifest()
+	})
 }
 
 func (c *mqlK8sNode) GetNodeInfo() *plugin.TValue[any] {

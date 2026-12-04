@@ -14,6 +14,7 @@ import (
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
 	"go.mondoo.com/mql/utils/syncx"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
 
@@ -161,4 +162,43 @@ func TestNodeLease(t *testing.T) {
 	require.NoError(t, b.Error)
 	assert.Nil(t, b.Data, "a Lease outside kube-node-lease is not the node's heartbeat")
 	assert.NotZero(t, b.State&plugin.StateIsNull)
+}
+
+func TestNodeManifest(t *testing.T) {
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	node := &mqlK8sNode{MqlRuntime: runtime}
+	// Synthetic: the shape of a Node as the API server returns it, with the
+	// status.capacity and status.allocatable values from the issue.
+	node.obj = &corev1.Node{
+		TypeMeta:   metav1.TypeMeta{Kind: "Node", APIVersion: "v1"},
+		ObjectMeta: metav1.ObjectMeta{Name: "node-1", UID: "node-uid", Labels: map[string]string{"kubernetes.io/os": "linux"}},
+		Spec:       corev1.NodeSpec{PodCIDR: "10.244.0.0/24"},
+		Status: corev1.NodeStatus{
+			Capacity: corev1.ResourceList{
+				corev1.ResourceCPU:    resource.MustParse("4"),
+				corev1.ResourceMemory: resource.MustParse("15358216Ki"),
+			},
+			Allocatable: corev1.ResourceList{
+				corev1.ResourceCPU:    resource.MustParse("3920m"),
+				corev1.ResourceMemory: resource.MustParse("13604896Ki"),
+			},
+			NodeInfo: corev1.NodeSystemInfo{KubeletVersion: "v1.30.2"},
+		},
+	}
+
+	m, err := node.manifest()
+	require.NoError(t, err)
+	assert.Equal(t, "Node", m["kind"])
+	assert.Equal(t, "v1", m["apiVersion"])
+
+	md := m["metadata"].(map[string]any)
+	assert.Equal(t, "node-1", md["name"])
+	assert.Equal(t, map[string]any{"kubernetes.io/os": "linux"}, md["labels"])
+
+	assert.Equal(t, "10.244.0.0/24", m["spec"].(map[string]any)["podCIDR"])
+
+	status := m["status"].(map[string]any)
+	assert.Equal(t, map[string]any{"cpu": "4", "memory": "15358216Ki"}, status["capacity"])
+	assert.Equal(t, map[string]any{"cpu": "3920m", "memory": "13604896Ki"}, status["allocatable"])
+	assert.Equal(t, "v1.30.2", status["nodeInfo"].(map[string]any)["kubeletVersion"])
 }

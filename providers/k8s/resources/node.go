@@ -124,6 +124,14 @@ func (k *mqlK8sNode) nodeInfo() (map[string]any, error) {
 	return convert.JsonToDict(k.obj.Status.NodeInfo)
 }
 
+func (k *mqlK8sNode) manifest() (map[string]any, error) {
+	manifest, err := convert.JsonToDict(k.obj)
+	if err != nil {
+		return nil, err
+	}
+	return manifest, nil
+}
+
 func (k *mqlK8sNode) capacity() (map[string]any, error) {
 	return convert.JsonToDict(k.obj.Status.Capacity)
 }
