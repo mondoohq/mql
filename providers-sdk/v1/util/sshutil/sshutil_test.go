@@ -10,6 +10,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/ssh"
 )
 
 const (
@@ -28,6 +29,7 @@ func TestParsePublicKey(t *testing.T) {
 		{"ed25519", ed25519Key, "ssh-ed25519", 256},
 		{"rsa 2048", rsa2048Key, "ssh-rsa", 2048},
 		{"ecdsa nistp256", ecdsaKey, "ecdsa-sha2-nistp256", 256},
+		{"mldsa44-ed25519, type unknown to x/crypto", measuredMLDSA44Ed25519, "ssh-mldsa44-ed25519@openssh.com", 0},
 		{"unparseable", "not a valid key", "", 0},
 		{"empty", "", "", 0},
 	}
@@ -65,6 +67,12 @@ const (
 	measuredEd25519 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINv6p/Ml+XjvGXHP8q/YANM+h0rFAeiq8A4eZnk0PBib root@f42c73bfde5f"
 )
 
+// measuredMLDSA44Ed25519 is /etc/ssh/ssh_host_mldsa44_ed25519_key.pub as the
+// openssh-server package generated it on ubuntu:26.10 (OpenSSH_10.5p1),
+// 2026-12-04. golang.org/x/crypto/ssh does not know this type. `ssh-keygen
+// -lf` printed SHA256:fmCqeH01Zjd4ceM/1OThpmt7Py5edBEd6Ok+L27BtyY for it.
+const measuredMLDSA44Ed25519 = "ssh-mldsa44-ed25519@openssh.com AAAAH3NzaC1tbGRzYTQ0LWVkMjU1MTlAb3BlbnNzaC5jb20AAAVAYGNKE2aZmNWxaA9YU2+a9Sp4UfvSye9uAD0jr0G8bws1EH1Mq+WLE+bOS68Hw4WMnL1a9007ItNSsZrVWB4UD6Hl4Yk5iljJNXv82at3TrPRfJWfOmCWyJUeP0bpMWCbeeXuyYesW7wPzV+7aRWD7TrP0ILfzHHdJ5wjUSrPf0sy9AS0piS28SvqipL43rMad0RoKBdRT3RAknn7xssZyrQFIPVS1tKYCbSs0iOklJlrbDijRpJ+EUXVrh7YjfF3w+kzLVNB1/RfS3MolTm3XJZ46O2k+0RFVFanr35NT/Vd5x5WNgJyMbQ+CJxpoU18FSYP6kF+NvRNNAK1LWa24iqJPNsBwH3mBROZTppZHMh9ifpALWaOf5XjWqR+tHxH9CGw1Fp0dIEI+efopL+2xBtEcpTrosnY1twOBK6kjLufNgVDe3Da8352lvLlxdRoIAJ3SN0LCPn8IKRbxHjn7emPtxWoGD08xqyH08Lai2BHxsBd6r/Vbe1r5qy4JXTilZGtgBAPhkNTwZgL0yovg4jGWuf05C+AqqNkZHT2IsK7nyXW2bhk0cMgv0DiOcpmSZlOyRtAOIzrqFvlh//fJPej3WrF8p47cW6l/2NWwSLYdDIGtQjlvOXlU1DUjpeybF1QFk5NIYP7kYIVpndOn5qIWnf9kbd0mZuClZC9SeCr/w1lvpvgI4Ja8pgSNDuVeRdLWr9A/lF99tx40aJ82+X2Rv0mPRzF9rYGI0WJIlPX2AsvEO0GinhOC2vQlhWpIBz9HEf0ddVqpBe3AcryFUbxxzRw1L+b6F+slXNcaat6QaWyYEZlDbk/kkH/G09Y5eIItDMrcMneUHX67i10uRB7VbOwMaV3wYpdAK5QpkJvWYsQJJk+GTjw0sINoK+jJ8VEvRdJUPsSVxe2eTMTMMWiVZNItmxG+PYUTuFtLE0KFgJ1DV2qkPyi5082zVaOjW4TrGePC63yPXVknY2pmTDqLTLBEWeQ+m+meT29q/LHH8vaqVZK6S8gw1OfoxZpzcT3nmCN9U83sx66budfDXI0mTVcxPpu6XscogD7zcAvr7h9H/E7oF9CykcQYPT6AIDnTizkIprVH7ilBEkedkpNdZnuDnMb9xZGwZiQ6eIDLG562hpffDyvxOBnFGegBl7HkqifVT7VEdcrOjxqi6Sil7qI/rYDOcKh61DtpNaX74FRPEIQrwEnk3RKiFouWFC/fl+uhyXbXFCEGwwk71ulO6q5ifM6P6HmBHAfOsU6KqYI90D3plmKd0eFzs7Cf2XzIG5+15W9EeJMUIXR7C/cFHmrsFh54LRPhr6OtB0fEbhEuBcSbxeK6UI6W7mpTJLeLJ7NxlebIgOczUAzpd3A5jzSu0sV+ZFvy1Vr8sF5mDoYQKHqhJM4dHzFBI/G9TU+4XQMxvTRcx0Gd3gIzfKGdCEWHHb/isRguFkot/t29Jrr8DN63STJufycphQNi6jEjJYEOuzxQCaiFRcz4d+gk9Vjw6XTbPk8A+6ttn7bs3jiHJ+OA57Qn8ArYkyffqt5sj8KLOsfoI4ejy/P50ctcFyoX2JO9eYr5+rvmc7+X+/ExmNHPWR2O9xy/bWsg3gMA1gV0WKm0zeoJ+RrSVapVNwGIQpBj/693SIpOcYo+D7iEFw4MC4P0BJsH0FQF/144BeuD39vQx1T16iEPfruwvUBeUjMXj0k5mpsoQ3QfnsP9jiHrwwlpuNpnHYOCUoh8QMze7qnNPjn4i/DRvkb+rYrcl9IErpacNqUzly4WhfSt8SaNDqJIGRgxZC8 root@buildkitsandbox"
+
 func TestParsePublicKeyLine(t *testing.T) {
 	tests := []struct {
 		name string
@@ -79,6 +87,8 @@ func TestParsePublicKeyLine(t *testing.T) {
 		{"ecdsa p384", measuredP384, PublicKey{"ecdsa-sha2-nistp384", 384, "p384", "SHA256:VOIqqDwBsUukDZid4eiMIy7R+ThcTRqNXWBXQ9qP/LE"}},
 		// Measured: debian:bookworm, the ed25519 host key the package generated, 2026-12-03.
 		{"ed25519", measuredEd25519, PublicKey{"ssh-ed25519", 256, "root@f42c73bfde5f", "SHA256:hUnfzhgr11g8oIqdyC1Mqpai0g/YZprB3dow64h92/8"}},
+		// Measured: ubuntu:26.10, OpenSSH_10.5p1, the ML-DSA hybrid host key, 2026-12-04.
+		{"mldsa44-ed25519", measuredMLDSA44Ed25519, PublicKey{"ssh-mldsa44-ed25519@openssh.com", 0, "root@buildkitsandbox", "SHA256:fmCqeH01Zjd4ceM/1OThpmt7Py5edBEd6Ok+L27BtyY"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -89,8 +99,17 @@ func TestParsePublicKeyLine(t *testing.T) {
 	}
 
 	// Synthetic: unreadable input, including an ssh-dss label on a truncated
-	// RSA blob; no target showed this.
-	for _, line := range []string{"", "garbage", "ssh-dss !!!notbase64", "ssh-dss AAAAB3NzaC1yc2EAAAADAQABAAAAgQCo"} {
+	// RSA blob, an unknown type label on an Ed25519 blob, an unknown type
+	// whose blob names another type, and a known type cut short; no target
+	// showed this.
+	mldsaFields := strings.Fields(measuredMLDSA44Ed25519)
+	for _, line := range []string{
+		"", "garbage", "ssh-dss !!!notbase64", "ssh-dss AAAAB3NzaC1yc2EAAAADAQABAAAAgQCo",
+		"ssh-future@example.com " + strings.Fields(measuredEd25519)[1],
+		"ssh-future@example.com " + mldsaFields[1],
+		"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINv6p/Ml",
+		"ssh-mldsa44-ed25519@openssh.com AAAA",
+	} {
 		_, ok := ParsePublicKeyLine(line)
 		assert.False(t, ok, line)
 	}
@@ -98,14 +117,15 @@ func TestParsePublicKeyLine(t *testing.T) {
 
 // The DSA path must not depend on golang.org/x/crypto/ssh, which refuses
 // ssh-dss from v0.59 on.
-func TestParseDSALine(t *testing.T) {
+func TestParseRawKeyLine(t *testing.T) {
 	// Measured: debian:bookworm, ssh-keygen -t dsa, 2026-12-03.
-	got, ok := parseDSALine(measuredDSA)
+	got, ok := parseRawKeyLine(measuredDSA)
 	assert.True(t, ok)
 	assert.Equal(t, PublicKey{"ssh-dss", 1024, "legacy-dsa", "SHA256:VaHgCfSUP/SAu87yY6WwM3yAufyF6RnXtBBjooZYaoM"}, got)
 
-	// Synthetic: an RSA key is not read as DSA; no target showed this.
-	_, ok = parseDSALine(measuredRSA1024)
+	// Synthetic: an RSA key is not read here, since golang.org/x/crypto/ssh
+	// knows its type; no target showed this.
+	_, ok = parseRawKeyLine(measuredRSA1024)
 	assert.False(t, ok)
 }
 
@@ -131,4 +151,15 @@ func TestParseAuthorizedKeyDSABits(t *testing.T) {
 	assert.Equal(t, "ssh-dss", algorithm)
 	assert.Equal(t, int64(1024), bits)
 	assert.Equal(t, "legacy-dsa", comment)
+}
+
+// parseRawKeyLine tells a new key type from a broken known one by the error
+// text of golang.org/x/crypto/ssh, which is not API. This fails if an
+// upgrade changes it.
+func TestUnknownKeyAlgorithmError(t *testing.T) {
+	// Synthetic: a blob whose type string no implementation knows.
+	blob := ssh.Marshal(struct{ Type string }{"ssh-future@example.com"})
+	_, err := ssh.ParsePublicKey(blob)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), errUnknownKeyAlgorithm)
 }
