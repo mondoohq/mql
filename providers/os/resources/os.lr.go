@@ -1986,7 +1986,7 @@ func init() {
 			Create: createContainerdRegistryHost,
 		},
 		"containerd.container": {
-			// to override args, implement: initContainerdContainer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Init:   initContainerdContainer,
 			Create: createContainerdContainer,
 		},
 		"containerd.image": {

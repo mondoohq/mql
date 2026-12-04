@@ -1,0 +1,57 @@
+# Measured: containerd 2.3.4 in gcr.io/k8s-minikube/kicbase:v0.0.51 on Docker
+# Desktop, 2026-12-04. Containers "web" in namespaces default and k8s.io, "web-2"
+# and the never started "db" in default, and the six containers dockerd runs in
+# moby. The ctr commands containerd.containers runs, with what ctr printed;
+# containers info is trimmed to the keys the listing reads, without the OCI
+# spec.
+
+[commands."ctr namespaces list -q"]
+stdout = "default\nk8s.io\nmoby\n"
+
+[commands."ctr -n default containers list -q"]
+stdout = "db\nweb\nweb-2\n"
+
+[commands."ctr -n default tasks list"]
+stdout = "TASK     PID    STATUS    \nweb      847    RUNNING\nweb-2    905    RUNNING\n"
+
+[commands."ctr -n default containers info db"]
+stdout = "{\n  \"ID\": \"db\",\n  \"Labels\": {\n    \"io.containerd.image.config.stop-signal\": \"SIGTERM\"\n  },\n  \"Image\": \"docker.io/library/alpine:latest\",\n  \"Runtime\": {\n    \"Name\": \"io.containerd.runc.v2\",\n    \"Options\": {\n      \"type_url\": \"containerd.runc.v1.Options\"\n    }\n  },\n  \"Snapshotter\": \"overlayfs\",\n  \"SandboxID\": \"\"\n}"
+
+[commands."ctr -n default containers info web"]
+stdout = "{\n  \"ID\": \"web\",\n  \"Labels\": {\n    \"io.containerd.image.config.stop-signal\": \"SIGTERM\"\n  },\n  \"Image\": \"docker.io/library/alpine:latest\",\n  \"Runtime\": {\n    \"Name\": \"io.containerd.runc.v2\",\n    \"Options\": {\n      \"type_url\": \"containerd.runc.v1.Options\"\n    }\n  },\n  \"Snapshotter\": \"overlayfs\",\n  \"SandboxID\": \"\"\n}"
+
+[commands."ctr -n default containers info web-2"]
+stdout = "{\n  \"ID\": \"web-2\",\n  \"Labels\": {\n    \"io.containerd.image.config.stop-signal\": \"SIGTERM\"\n  },\n  \"Image\": \"docker.io/library/alpine:latest\",\n  \"Runtime\": {\n    \"Name\": \"io.containerd.runc.v2\",\n    \"Options\": {\n      \"type_url\": \"containerd.runc.v1.Options\"\n    }\n  },\n  \"Snapshotter\": \"overlayfs\",\n  \"SandboxID\": \"\"\n}"
+
+[commands."ctr -n k8s.io containers list -q"]
+stdout = "web\n"
+
+[commands."ctr -n k8s.io tasks list"]
+stdout = "TASK    PID    STATUS    \nweb     972    RUNNING\n"
+
+[commands."ctr -n k8s.io containers info web"]
+stdout = "{\n  \"ID\": \"web\",\n  \"Labels\": {\n    \"io.containerd.image.config.stop-signal\": \"SIGTERM\",\n    \"io.cri-containerd.image\": \"managed\"\n  },\n  \"Image\": \"docker.io/library/alpine:latest\",\n  \"Runtime\": {\n    \"Name\": \"io.containerd.runc.v2\",\n    \"Options\": {\n      \"type_url\": \"containerd.runc.v1.Options\"\n    }\n  },\n  \"Snapshotter\": \"overlayfs\",\n  \"SandboxID\": \"\"\n}"
+
+[commands."ctr -n moby containers list -q"]
+stdout = "641b4c02d2fd550a6a2445b9dbd0d81a6f8f84f064dc03c2a6fad31f8b0c5cf4\na54c19162fd240f0ce514421624204b4f5e8f499b7fc55ade51c6d4f9a821967\nba650b6e673dda007b2348d19e6c5a3d351ae33c177aed704ae8e4be9ce1965a\nca15b39f98722df5465bd9fd8c23028c4916ef630949efac153005d06d92ef03\nd2f56d7546f0abfd38de9d848f029c2f6bd51a0dcf8a1c6fc46fdbe43d00d5d4\nd86274fd122d4381306670956abbc32be4435ee0583aa0b622e191862e9c096a\n"
+
+[commands."ctr -n moby tasks list"]
+stdout = "TASK                                                                PID    STATUS    \nd86274fd122d4381306670956abbc32be4435ee0583aa0b622e191862e9c096a    750    RUNNING\na54c19162fd240f0ce514421624204b4f5e8f499b7fc55ade51c6d4f9a821967    457    RUNNING\nca15b39f98722df5465bd9fd8c23028c4916ef630949efac153005d06d92ef03    514    RUNNING\nd2f56d7546f0abfd38de9d848f029c2f6bd51a0dcf8a1c6fc46fdbe43d00d5d4    573    RUNNING\n641b4c02d2fd550a6a2445b9dbd0d81a6f8f84f064dc03c2a6fad31f8b0c5cf4    630    RUNNING\nba650b6e673dda007b2348d19e6c5a3d351ae33c177aed704ae8e4be9ce1965a    689    RUNNING\n"
+
+[commands."ctr -n moby containers info 641b4c02d2fd550a6a2445b9dbd0d81a6f8f84f064dc03c2a6fad31f8b0c5cf4"]
+stdout = "{\n  \"ID\": \"641b4c02d2fd550a6a2445b9dbd0d81a6f8f84f064dc03c2a6fad31f8b0c5cf4\",\n  \"Labels\": {\n    \"com.docker/engine.bundle.path\": \"/var/run/docker/containerd/641b4c02d2fd550a6a2445b9dbd0d81a6f8f84f064dc03c2a6fad31f8b0c5cf4\"\n  },\n  \"Image\": \"docker.io/library/alpine:latest\",\n  \"Runtime\": {\n    \"Name\": \"io.containerd.runc.v2\",\n    \"Options\": {\n      \"type_url\": \"containerd.runc.v1.Options\",\n      \"value\": \"MgRydW5jOhwvdmFyL3J1bi9kb2NrZXIvcnVudGltZS1ydW5jSAE=\"\n    }\n  },\n  \"Snapshotter\": \"\",\n  \"SandboxID\": \"\"\n}"
+
+[commands."ctr -n moby containers info a54c19162fd240f0ce514421624204b4f5e8f499b7fc55ade51c6d4f9a821967"]
+stdout = "{\n  \"ID\": \"a54c19162fd240f0ce514421624204b4f5e8f499b7fc55ade51c6d4f9a821967\",\n  \"Labels\": {\n    \"com.docker/engine.bundle.path\": \"/var/run/docker/containerd/a54c19162fd240f0ce514421624204b4f5e8f499b7fc55ade51c6d4f9a821967\"\n  },\n  \"Image\": \"docker.io/library/alpine:latest\",\n  \"Runtime\": {\n    \"Name\": \"io.containerd.runc.v2\",\n    \"Options\": {\n      \"type_url\": \"containerd.runc.v1.Options\",\n      \"value\": \"MgRydW5jOhwvdmFyL3J1bi9kb2NrZXIvcnVudGltZS1ydW5jSAE=\"\n    }\n  },\n  \"Snapshotter\": \"\",\n  \"SandboxID\": \"\"\n}"
+
+[commands."ctr -n moby containers info ba650b6e673dda007b2348d19e6c5a3d351ae33c177aed704ae8e4be9ce1965a"]
+stdout = "{\n  \"ID\": \"ba650b6e673dda007b2348d19e6c5a3d351ae33c177aed704ae8e4be9ce1965a\",\n  \"Labels\": {\n    \"com.docker/engine.bundle.path\": \"/var/run/docker/containerd/ba650b6e673dda007b2348d19e6c5a3d351ae33c177aed704ae8e4be9ce1965a\"\n  },\n  \"Image\": \"docker.io/library/alpine:latest\",\n  \"Runtime\": {\n    \"Name\": \"io.containerd.runc.v2\",\n    \"Options\": {\n      \"type_url\": \"containerd.runc.v1.Options\",\n      \"value\": \"MgRydW5jOhwvdmFyL3J1bi9kb2NrZXIvcnVudGltZS1ydW5jSAE=\"\n    }\n  },\n  \"Snapshotter\": \"\",\n  \"SandboxID\": \"\"\n}"
+
+[commands."ctr -n moby containers info ca15b39f98722df5465bd9fd8c23028c4916ef630949efac153005d06d92ef03"]
+stdout = "{\n  \"ID\": \"ca15b39f98722df5465bd9fd8c23028c4916ef630949efac153005d06d92ef03\",\n  \"Labels\": {\n    \"com.docker/engine.bundle.path\": \"/var/run/docker/containerd/ca15b39f98722df5465bd9fd8c23028c4916ef630949efac153005d06d92ef03\"\n  },\n  \"Image\": \"docker.io/library/alpine:latest\",\n  \"Runtime\": {\n    \"Name\": \"io.containerd.runc.v2\",\n    \"Options\": {\n      \"type_url\": \"containerd.runc.v1.Options\",\n      \"value\": \"MgRydW5jOhwvdmFyL3J1bi9kb2NrZXIvcnVudGltZS1ydW5jSAE=\"\n    }\n  },\n  \"Snapshotter\": \"\",\n  \"SandboxID\": \"\"\n}"
+
+[commands."ctr -n moby containers info d2f56d7546f0abfd38de9d848f029c2f6bd51a0dcf8a1c6fc46fdbe43d00d5d4"]
+stdout = "{\n  \"ID\": \"d2f56d7546f0abfd38de9d848f029c2f6bd51a0dcf8a1c6fc46fdbe43d00d5d4\",\n  \"Labels\": {\n    \"com.docker/engine.bundle.path\": \"/var/run/docker/containerd/d2f56d7546f0abfd38de9d848f029c2f6bd51a0dcf8a1c6fc46fdbe43d00d5d4\"\n  },\n  \"Image\": \"docker.io/library/alpine:latest\",\n  \"Runtime\": {\n    \"Name\": \"io.containerd.runc.v2\",\n    \"Options\": {\n      \"type_url\": \"containerd.runc.v1.Options\",\n      \"value\": \"MgRydW5jOhwvdmFyL3J1bi9kb2NrZXIvcnVudGltZS1ydW5jSAE=\"\n    }\n  },\n  \"Snapshotter\": \"\",\n  \"SandboxID\": \"\"\n}"
+
+[commands."ctr -n moby containers info d86274fd122d4381306670956abbc32be4435ee0583aa0b622e191862e9c096a"]
+stdout = "{\n  \"ID\": \"d86274fd122d4381306670956abbc32be4435ee0583aa0b622e191862e9c096a\",\n  \"Labels\": {\n    \"com.docker/engine.bundle.path\": \"/var/run/docker/containerd/d86274fd122d4381306670956abbc32be4435ee0583aa0b622e191862e9c096a\"\n  },\n  \"Image\": \"docker.io/library/alpine:latest\",\n  \"Runtime\": {\n    \"Name\": \"io.containerd.runc.v2\",\n    \"Options\": {\n      \"type_url\": \"containerd.runc.v1.Options\",\n      \"value\": \"MgRydW5jOhwvdmFyL3J1bi9kb2NrZXIvcnVudGltZS1ydW5jSAE=\"\n    }\n  },\n  \"Snapshotter\": \"\",\n  \"SandboxID\": \"\"\n}"

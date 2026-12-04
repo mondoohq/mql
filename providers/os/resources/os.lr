@@ -10025,8 +10025,13 @@ containerd.registryHost @defaults("namespace url") {
 // seccomp, AppArmor, the host namespaces it shares, its mounts and resource
 // limits. For a Kubernetes container they also name its pod, for example
 // `containerd.containers.where(privileged) { podNamespace podName name }`.
-// The pod sandbox (pause) containers are listed too.
+// The pod sandbox (pause) containers are listed too. The `id` field, or a
+// unique start of it, selects one container, for example
+// `containerd.container(id: "3f1c2a9b")`; add `namespace` when the same id
+// is used in more than one namespace, for example
+// `containerd.container(id: "web", namespace: "k8s.io")`.
 containerd.container @defaults("id status") {
+  init(id string, namespace? string)
   // Container ID
   id string
   // Container image reference
