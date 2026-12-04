@@ -6,6 +6,7 @@ package resources
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -104,7 +105,16 @@ func (p *mqlDockerFile) parse(file *mqlFile) error {
 
 	content := file.GetContent()
 	if content.Error != nil {
-		return setError(content.Error)
+		return setError(classifyFsError(content.Error))
+	}
+	// file.content is null, without an error, for a file that does not exist.
+	// Parsing its empty string would report a Dockerfile with no instructions.
+	if content.IsNull() {
+		err := fmt.Errorf("dockerfile %s does not exist", file.Path.Data)
+		if plugin.StructuredErrors() {
+			err = llx.NotFound(err)
+		}
+		return setError(err)
 	}
 
 	directives := map[string]any{}
