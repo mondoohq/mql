@@ -349,6 +349,8 @@ const (
 	ResourceFstabEntry                                     string = "fstab.entry"
 	ResourceGrubConfig                                     string = "grub.config"
 	ResourceGrubConfigEntry                                string = "grub.config.entry"
+	ResourceLimine                                         string = "limine"
+	ResourceLimineEntry                                    string = "limine.entry"
 	ResourceSecbootConfig                                  string = "secboot.config"
 	ResourceSecbootImage                                   string = "secboot.image"
 	ResourceSysrc                                          string = "sysrc"
@@ -2196,6 +2198,14 @@ func init() {
 		"grub.config.entry": {
 			// to override args, implement: initGrubConfigEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGrubConfigEntry,
+		},
+		"limine": {
+			Init:   initLimine,
+			Create: createLimine,
+		},
+		"limine.entry": {
+			// to override args, implement: initLimineEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createLimineEntry,
 		},
 		"secboot.config": {
 			Init:   initSecbootConfig,
@@ -13196,6 +13206,75 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"grub.config.entry.isSubmenu": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGrubConfigEntry).GetIsSubmenu()).ToDataRes(types.Bool)
+	},
+	"limine.path": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimine).GetPath()).ToDataRes(types.String)
+	},
+	"limine.timeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimine).GetTimeout()).ToDataRes(types.String)
+	},
+	"limine.defaultEntry": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimine).GetDefaultEntry()).ToDataRes(types.String)
+	},
+	"limine.editorEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimine).GetEditorEnabled()).ToDataRes(types.Bool)
+	},
+	"limine.hashMismatchPanic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimine).GetHashMismatchPanic()).ToDataRes(types.Bool)
+	},
+	"limine.measuredBoot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimine).GetMeasuredBoot()).ToDataRes(types.Bool)
+	},
+	"limine.options": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimine).GetOptions()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"limine.macros": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimine).GetMacros()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"limine.entries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimine).GetEntries()).ToDataRes(types.Array(types.Resource("limine.entry")))
+	},
+	"limine.entry.title": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimineEntry).GetTitle()).ToDataRes(types.String)
+	},
+	"limine.entry.menuPath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimineEntry).GetMenuPath()).ToDataRes(types.String)
+	},
+	"limine.entry.directory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimineEntry).GetDirectory()).ToDataRes(types.Bool)
+	},
+	"limine.entry.bootable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimineEntry).GetBootable()).ToDataRes(types.Bool)
+	},
+	"limine.entry.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimineEntry).GetProtocol()).ToDataRes(types.String)
+	},
+	"limine.entry.kernel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimineEntry).GetKernel()).ToDataRes(types.String)
+	},
+	"limine.entry.modules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimineEntry).GetModules()).ToDataRes(types.Array(types.String))
+	},
+	"limine.entry.cmdline": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimineEntry).GetCmdline()).ToDataRes(types.String)
+	},
+	"limine.entry.parameters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimineEntry).GetParameters()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"limine.entry.parameterValues": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimineEntry).GetParameterValues()).ToDataRes(types.Map(types.String, types.Array(types.String)))
+	},
+	"limine.entry.flags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimineEntry).GetFlags()).ToDataRes(types.Array(types.String))
+	},
+	"limine.entry.hashed": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimineEntry).GetHashed()).ToDataRes(types.Bool)
+	},
+	"limine.entry.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimineEntry).GetComment()).ToDataRes(types.String)
+	},
+	"limine.entry.options": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlLimineEntry).GetOptions()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"secboot.config.path": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlSecbootConfig).GetPath()).ToDataRes(types.String)
@@ -38220,6 +38299,106 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"grub.config.entry.isSubmenu": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGrubConfigEntry).IsSubmenu, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"limine.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimine).__id, ok = v.Value.(string)
+		return
+	},
+	"limine.path": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimine).Path, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"limine.timeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimine).Timeout, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"limine.defaultEntry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimine).DefaultEntry, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"limine.editorEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimine).EditorEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"limine.hashMismatchPanic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimine).HashMismatchPanic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"limine.measuredBoot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimine).MeasuredBoot, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"limine.options": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimine).Options, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"limine.macros": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimine).Macros, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"limine.entries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimine).Entries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"limine.entry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimineEntry).__id, ok = v.Value.(string)
+		return
+	},
+	"limine.entry.title": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimineEntry).Title, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"limine.entry.menuPath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimineEntry).MenuPath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"limine.entry.directory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimineEntry).Directory, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"limine.entry.bootable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimineEntry).Bootable, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"limine.entry.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimineEntry).Protocol, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"limine.entry.kernel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimineEntry).Kernel, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"limine.entry.modules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimineEntry).Modules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"limine.entry.cmdline": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimineEntry).Cmdline, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"limine.entry.parameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimineEntry).Parameters, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"limine.entry.parameterValues": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimineEntry).ParameterValues, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"limine.entry.flags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimineEntry).Flags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"limine.entry.hashed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimineEntry).Hashed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"limine.entry.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimineEntry).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"limine.entry.options": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlLimineEntry).Options, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"secboot.config.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -92661,6 +92840,235 @@ func (c *mqlGrubConfigEntry) GetInitrd() *plugin.TValue[string] {
 
 func (c *mqlGrubConfigEntry) GetIsSubmenu() *plugin.TValue[bool] {
 	return &c.IsSubmenu
+}
+
+// mqlLimine for the limine resource
+type mqlLimine struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlLimineInternal
+	Path              plugin.TValue[string]
+	Timeout           plugin.TValue[string]
+	DefaultEntry      plugin.TValue[string]
+	EditorEnabled     plugin.TValue[bool]
+	HashMismatchPanic plugin.TValue[bool]
+	MeasuredBoot      plugin.TValue[bool]
+	Options           plugin.TValue[map[string]any]
+	Macros            plugin.TValue[map[string]any]
+	Entries           plugin.TValue[[]any]
+}
+
+// createLimine creates a new instance of this resource
+func createLimine(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlLimine{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("limine", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlLimine) MqlName() string {
+	return "limine"
+}
+
+func (c *mqlLimine) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlLimine) GetPath() *plugin.TValue[string] {
+	return &c.Path
+}
+
+func (c *mqlLimine) GetTimeout() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Timeout, func() (string, error) {
+		return c.timeout()
+	})
+}
+
+func (c *mqlLimine) GetDefaultEntry() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DefaultEntry, func() (string, error) {
+		return c.defaultEntry()
+	})
+}
+
+func (c *mqlLimine) GetEditorEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.EditorEnabled, func() (bool, error) {
+		return c.editorEnabled()
+	})
+}
+
+func (c *mqlLimine) GetHashMismatchPanic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HashMismatchPanic, func() (bool, error) {
+		return c.hashMismatchPanic()
+	})
+}
+
+func (c *mqlLimine) GetMeasuredBoot() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.MeasuredBoot, func() (bool, error) {
+		return c.measuredBoot()
+	})
+}
+
+func (c *mqlLimine) GetOptions() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Options, func() (map[string]any, error) {
+		return c.options()
+	})
+}
+
+func (c *mqlLimine) GetMacros() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Macros, func() (map[string]any, error) {
+		return c.macros()
+	})
+}
+
+func (c *mqlLimine) GetEntries() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Entries, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("limine", c.__id, "entries")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.entries()
+	})
+}
+
+// mqlLimineEntry for the limine.entry resource
+type mqlLimineEntry struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlLimineEntryInternal it will be used here
+	Title           plugin.TValue[string]
+	MenuPath        plugin.TValue[string]
+	Directory       plugin.TValue[bool]
+	Bootable        plugin.TValue[bool]
+	Protocol        plugin.TValue[string]
+	Kernel          plugin.TValue[string]
+	Modules         plugin.TValue[[]any]
+	Cmdline         plugin.TValue[string]
+	Parameters      plugin.TValue[map[string]any]
+	ParameterValues plugin.TValue[map[string]any]
+	Flags           plugin.TValue[[]any]
+	Hashed          plugin.TValue[bool]
+	Comment         plugin.TValue[string]
+	Options         plugin.TValue[map[string]any]
+}
+
+// createLimineEntry creates a new instance of this resource
+func createLimineEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlLimineEntry{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("limine.entry", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlLimineEntry) MqlName() string {
+	return "limine.entry"
+}
+
+func (c *mqlLimineEntry) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlLimineEntry) GetTitle() *plugin.TValue[string] {
+	return &c.Title
+}
+
+func (c *mqlLimineEntry) GetMenuPath() *plugin.TValue[string] {
+	return &c.MenuPath
+}
+
+func (c *mqlLimineEntry) GetDirectory() *plugin.TValue[bool] {
+	return &c.Directory
+}
+
+func (c *mqlLimineEntry) GetBootable() *plugin.TValue[bool] {
+	return &c.Bootable
+}
+
+func (c *mqlLimineEntry) GetProtocol() *plugin.TValue[string] {
+	return &c.Protocol
+}
+
+func (c *mqlLimineEntry) GetKernel() *plugin.TValue[string] {
+	return &c.Kernel
+}
+
+func (c *mqlLimineEntry) GetModules() *plugin.TValue[[]any] {
+	return &c.Modules
+}
+
+func (c *mqlLimineEntry) GetCmdline() *plugin.TValue[string] {
+	return &c.Cmdline
+}
+
+func (c *mqlLimineEntry) GetParameters() *plugin.TValue[map[string]any] {
+	return &c.Parameters
+}
+
+func (c *mqlLimineEntry) GetParameterValues() *plugin.TValue[map[string]any] {
+	return &c.ParameterValues
+}
+
+func (c *mqlLimineEntry) GetFlags() *plugin.TValue[[]any] {
+	return &c.Flags
+}
+
+func (c *mqlLimineEntry) GetHashed() *plugin.TValue[bool] {
+	return &c.Hashed
+}
+
+func (c *mqlLimineEntry) GetComment() *plugin.TValue[string] {
+	return &c.Comment
+}
+
+func (c *mqlLimineEntry) GetOptions() *plugin.TValue[map[string]any] {
+	return &c.Options
 }
 
 // mqlSecbootConfig for the secboot.config resource
