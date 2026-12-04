@@ -12562,7 +12562,12 @@ process @defaults("executable pid state") {
   executable() string
   // Full command used to run this process
   command() string
-  // Map of additional flags
+  // Command-line flags of this process, mapped to their values
+  //
+  // A flag's value is the text after `=`, or the next word when that word is
+  // not itself a flag. On Linux and Unix, flag names keep their case, so `-D`
+  // and `-d` are different flags. On Windows, `/name` switches are flags too,
+  // and flag names are lowercased. Positional arguments are not included.
   flags() map[string]string
 }
 

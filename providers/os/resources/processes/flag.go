@@ -12,12 +12,16 @@ import (
 // Flagset is derived from Go's internal flagset, licensed MIT
 type FlagSet struct {
 	parsed bool
-	// actual maps flag names to their values. Operands are stored too, keyed
-	// by the word itself with an empty value: positional arguments, a lone
-	// "-", and words that look like flags but have no usable name ("---x",
-	// "-=x").
+	// actual maps flag names to their values. Operands are not flags and are
+	// left out: positional arguments, a lone "-", and words that look like
+	// flags but have no usable name ("---x", "-=x").
 	actual map[string]string
 	args   []string // arguments after flags
+	// windows marks a Windows command line: "/name" switches are flags too,
+	// and flag names are lowercased because Windows programs match switches
+	// case-insensitively. POSIX flag names keep their case, since -D and -d
+	// are different flags.
+	windows bool
 }
 
 // ParseCommand parses a POSIX command line, as ps and /proc report it. A
@@ -46,6 +50,7 @@ func (f *FlagSet) ParseCommand(cmd string) error {
 // process image name ("amazon-ssm-agent"); it may be empty. A process without
 // a command line has no flags.
 func (f *FlagSet) ParseWindowsCommand(cmd string, executable string) error {
+	f.windows = true
 	_, rest := splitWindowsArgv0(cmd, executable)
 	return f.parseArgs(windowsCommandLineToArgv(rest))
 }
@@ -68,8 +73,8 @@ func (f *FlagSet) parseArgs(args []string) error {
 		// that takes the next word as its value.
 		// A flag that already carries its value after "=" (`--deserialize=35`)
 		// takes nothing from the next word, which stays an operand.
-		if key != "-" && strings.HasPrefix(key, "-") && !strings.Contains(key, "=") {
-			if i+1 < n && !strings.HasPrefix(args[i+1], "-") {
+		if f.isFlagWord(key) && !f.hasInlineValue(key) {
+			if i+1 < n && !f.isFlagWord(args[i+1]) {
 				preparedArgs = append(preparedArgs, key+"="+args[i+1])
 				i++
 				continue
@@ -79,6 +84,24 @@ func (f *FlagSet) parseArgs(args []string) error {
 	}
 
 	return f.Parse(preparedArgs)
+}
+
+// isFlagWord reports whether a word is written like a flag: a leading "-", or
+// on Windows a leading "/". A lone "-" or "/" is an operand.
+func (f *FlagSet) isFlagWord(word string) bool {
+	if len(word) < 2 {
+		return false
+	}
+	return word[0] == '-' || (f.windows && word[0] == '/')
+}
+
+// hasInlineValue reports whether a flag word carries its own value:
+// "--name=x", or on Windows "/name:x" and "/name=x".
+func (f *FlagSet) hasInlineValue(word string) bool {
+	if word[0] == '/' {
+		return strings.ContainsAny(word, ":=")
+	}
+	return strings.Contains(word, "=")
 }
 
 func (f *FlagSet) Parse(args []string) error {
@@ -108,10 +131,13 @@ func (f *FlagSet) parseOneArg() (bool, error) {
 	}
 	s := f.args[0]
 
-	if len(s) < 2 || s[0] != '-' {
+	if !f.isFlagWord(s) {
+		// an operand, not a flag
 		f.args = f.args[1:]
-		f.actual[s] = ""
 		return true, nil
+	}
+	if s[0] == '/' {
+		return f.parseSlashFlag(s), nil
 	}
 	numMinuses := 1
 	if s[1] == '-' {
@@ -123,10 +149,9 @@ func (f *FlagSet) parseOneArg() (bool, error) {
 	}
 	name := s[numMinuses:]
 	if len(name) == 0 || name[0] == '-' || name[0] == '=' {
-		// Not a flag the parser can name ("---x", "-=x"). Keep it as an
+		// Not a flag the parser can name ("---x", "-=x"). Skip it as an
 		// operand: one odd argument must not cost the process its flag map.
 		f.args = f.args[1:]
-		f.actual[s] = ""
 		return true, nil
 	}
 
@@ -140,9 +165,28 @@ func (f *FlagSet) parseOneArg() (bool, error) {
 			break
 		}
 	}
-	name = strings.ToLower(name)
+	if f.windows {
+		name = strings.ToLower(name)
+	}
 	f.actual[name] = value
 	return true, nil
+}
+
+// parseSlashFlag reads a Windows switch, "/name", "/name:value" or
+// "/name=value". The name is lowercased; the value keeps its case.
+func (f *FlagSet) parseSlashFlag(s string) bool {
+	f.args = f.args[1:]
+	name := s[1:]
+	value := ""
+	if i := strings.IndexAny(name, ":="); i >= 0 {
+		name, value = name[:i], name[i+1:]
+	}
+	if name == "" || name[0] == '/' {
+		// "/:x", "//x": not a switch the parser can name
+		return true
+	}
+	f.actual[strings.ToLower(name)] = value
+	return true
 }
 
 func (f *FlagSet) Map() map[string]string {
