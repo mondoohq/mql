@@ -1396,8 +1396,11 @@ func parseNginxUpstreamBlock(name string, directives []nginx.Directive) nginxUps
 
 // parseUpstreamServer decodes the per-server flags on an upstream `server`
 // directive: `server ADDRESS [weight=N] [max_fails=N] [fail_timeout=T] [backup] [down] [slow_start=T] [route=...]`.
+// weight, max_fails and fail_timeout start at nginx's defaults (1, 1 and
+// 10s, the same in the http and stream upstream modules), so an explicit
+// max_fails=0, which turns off failure accounting, differs from unset.
 func parseUpstreamServer(args []string) nginxUpstreamServer {
-	s := nginxUpstreamServer{}
+	s := nginxUpstreamServer{Weight: 1, MaxFails: 1, FailTimeout: "10s"}
 	if len(args) == 0 {
 		return s
 	}
