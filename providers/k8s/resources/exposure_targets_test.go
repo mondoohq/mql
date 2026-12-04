@@ -10,6 +10,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"math/big"
+	"slices"
 	"testing"
 	"time"
 
@@ -508,6 +509,15 @@ func TestWorkloadExposures(t *testing.T) {
 	depExps := dep.(*mqlK8sDeployment).GetExposures()
 	require.NoError(t, depExps.Error)
 	requireServiceExposure(t, depExps.Data)
+	// Its pods and its pod template reach the same exposures; each is listed
+	// once.
+	ids := map[string]struct{}{}
+	for _, e := range depExps.Data {
+		id := e.(*mqlK8sNetworkExposure).MqlID()
+		_, dup := ids[id]
+		assert.False(t, dup, "exposure %s listed twice", id)
+		ids[id] = struct{}{}
+	}
 
 	// A bare ReplicaSet with the same selector resolves the same exposure.
 	rs, err := NewResource(runtime, "k8s.replicaset", map[string]*llx.RawData{
@@ -539,6 +549,89 @@ func TestWorkloadExposures(t *testing.T) {
 	stsExps := sts.(*mqlK8sStatefulset).GetExposures()
 	require.NoError(t, stsExps.Error)
 	assert.Empty(t, stsExps.Data)
+}
+
+// exposureSourceRefs returns "sourceKind/name" for each exposure, deduplicated
+// in order, since one source can produce an exposure per port or address.
+func exposureSourceRefs(t *testing.T, exps []any) []string {
+	t.Helper()
+	out := []string{}
+	for i := range exps {
+		e, ok := exps[i].(*mqlK8sNetworkExposure)
+		require.True(t, ok)
+		ref := e.SourceKind.Data + "/" + e.Name.Data
+		if !slices.Contains(out, ref) {
+			out = append(out, ref)
+		}
+	}
+	return out
+}
+
+// Synthetic: a manifest without Pod objects, as in a manifest scan, an
+// admission review, or a workload scaled to zero. Workload exposures come from
+// the Services selecting the pod template.
+func TestWorkloadExposuresWithoutPods(t *testing.T) {
+	conn, err := manifest.NewConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{}},
+	}, manifest.WithManifestFile("./testdata/workload_exposures_no_pods.yaml"))
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	runtime.Connection = conn
+
+	args := func(namespace, name string) map[string]*llx.RawData {
+		return map[string]*llx.RawData{
+			"name":      llx.StringData(name),
+			"namespace": llx.StringData(namespace),
+		}
+	}
+
+	// LoadBalancer Service selecting a subset of the template labels.
+	dep, err := NewResource(runtime, "k8s.deployment", args("prod", "web"))
+	require.NoError(t, err)
+	pods := dep.(*mqlK8sDeployment).GetPods()
+	require.NoError(t, pods.Error)
+	require.Empty(t, pods.Data)
+	depExps := dep.(*mqlK8sDeployment).GetExposures()
+	require.NoError(t, depExps.Error)
+	require.Equal(t, []string{"Service/web-lb"}, exposureSourceRefs(t, depExps.Data))
+	internet := depExps.Data[0].(*mqlK8sNetworkExposure).GetInternetExposed()
+	require.NoError(t, internet.Error)
+	assert.True(t, internet.Data)
+
+	rc, err := NewResource(runtime, "k8s.replicationcontroller", args("prod", "web-rc"))
+	require.NoError(t, err)
+	rcExps := rc.(*mqlK8sReplicationcontroller).GetExposures()
+	require.NoError(t, rcExps.Error)
+	assert.Equal(t, []string{"Service/web-lb"}, exposureSourceRefs(t, rcExps.Data))
+
+	// Ingress routing to a ClusterIP Service.
+	ds, err := NewResource(runtime, "k8s.daemonset", args("prod", "api-ds"))
+	require.NoError(t, err)
+	dsExps := ds.(*mqlK8sDaemonset).GetExposures()
+	require.NoError(t, dsExps.Error)
+	assert.Equal(t, []string{"Ingress/api-ing"}, exposureSourceRefs(t, dsExps.Data))
+
+	// HTTPRoute on a Gateway routing to a ClusterIP Service: both the
+	// Gateway's and the route's exposures reach the workload.
+	sts, err := NewResource(runtime, "k8s.statefulset", args("prod", "shop-sts"))
+	require.NoError(t, err)
+	stsExps := sts.(*mqlK8sStatefulset).GetExposures()
+	require.NoError(t, stsExps.Error)
+	assert.ElementsMatch(t, []string{"Gateway/gw", "HTTPRoute/shop-route"}, exposureSourceRefs(t, stsExps.Data))
+
+	// An ExternalName Service's selector is ignored.
+	rs, err := NewResource(runtime, "k8s.replicaset", args("prod", "ext-rs"))
+	require.NoError(t, err)
+	rsExps := rs.(*mqlK8sReplicaset).GetExposures()
+	require.NoError(t, rsExps.Error)
+	assert.Empty(t, rsExps.Data)
+
+	// Service selection is namespace scoped.
+	staging, err := NewResource(runtime, "k8s.deployment", args("staging", "web"))
+	require.NoError(t, err)
+	stagingExps := staging.(*mqlK8sDeployment).GetExposures()
+	require.NoError(t, stagingExps.Error)
+	assert.Empty(t, stagingExps.Data)
 }
 
 // testCertPEM generates a self-signed certificate that expires at notAfter.
