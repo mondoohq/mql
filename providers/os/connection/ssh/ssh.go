@@ -890,6 +890,7 @@ func prepareConnectionContext(ctx context.Context, conf *inventory.Config) ([]ss
 
 	// only one public auth method is allowed, therefore multiple keys need to be encapsulated into one auth method
 	sshSigners := []ssh.Signer{}
+	var instanceConnectErr error
 
 	// if no credential was provided, fallback to ssh-agent and ssh-config
 	if len(conf.Credentials) == 0 {
@@ -1010,12 +1011,11 @@ func prepareConnectionContext(ctx context.Context, conf *inventory.Config) ([]ss
 			priv, publicIp, err := instanceConnectSigner(ctx, conf, credential.User)
 			if err != nil {
 				// Instance Connect needs the AWS API and permission to push a
-				// key; when it fails, the remaining credentials can still log in
-				if len(conf.Credentials) > 1 {
-					log.Warn().Err(err).Msg("could not use EC2 Instance Connect, trying the other credentials")
-					continue
-				}
-				return nil, closer, err
+				// key; when it fails, the other credentials can still log in.
+				// The error is returned only if none of them yields a key.
+				log.Debug().Err(err).Msg("could not use EC2 Instance Connect, trying the other credentials")
+				instanceConnectErr = err
+				continue
 			}
 			sshSigners = append(sshSigners, priv)
 
@@ -1028,6 +1028,9 @@ func prepareConnectionContext(ctx context.Context, conf *inventory.Config) ([]ss
 
 	if len(sshSigners) > 0 {
 		auths = append(auths, ssh.PublicKeys(sshSigners...))
+	}
+	if len(auths) == 0 && instanceConnectErr != nil {
+		return nil, closer, instanceConnectErr
 	}
 
 	return auths, closer, nil

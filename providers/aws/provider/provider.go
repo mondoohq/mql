@@ -206,6 +206,11 @@ func parseFlagsToOptions(m map[string]*llx.Primitive) map[string]string {
 				o[k] = string(v.Value)
 			}
 		}
+		if k == resources.OptionSshAgent {
+			if b, ok := v.RawData().Value.(bool); ok && b {
+				o[k] = "true"
+			}
+		}
 	}
 	return o
 }
