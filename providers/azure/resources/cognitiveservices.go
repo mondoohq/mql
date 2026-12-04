@@ -383,7 +383,7 @@ type mqlAzureSubscriptionCognitiveServicesServiceAccountInternal struct {
 	// raiPoliciesByName holds the policies fetched one at a time because the
 	// list did not return them, nil for a name the account does not have.
 	raiPoliciesLock   sync.Mutex
-	raiPoliciesByName map[string]*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy
+	raiPoliciesByName map[string]raiPolicyLookup
 }
 
 func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) privateEndpointConnections() ([]any, error) {
@@ -1159,8 +1159,11 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccountDeployment) raiPolic
 func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) raiPolicyByName(name string) (*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy, error) {
 	a.raiPoliciesLock.Lock()
 	defer a.raiPoliciesLock.Unlock()
-	if policy, ok := a.raiPoliciesByName[name]; ok {
-		return policy, nil
+	// Policy names are case-insensitive, as the list scan in raiPolicy treats
+	// them.
+	key := strings.ToLower(name)
+	if lookup, ok := a.raiPoliciesByName[key]; ok {
+		return lookup.policy, lookup.err
 	}
 
 	conn, err := azureConn(a.MqlRuntime)
@@ -1184,11 +1187,13 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) raiPolicyByName(na
 		if !isAzureAccessDenied(err) {
 			return nil, err
 		}
+		// Either way the answer is cached, so other deployments naming
+		// this policy don't repeat the denied call.
 		if plugin.StructuredErrors() {
-			return nil, classifyAzureRefusal(err, permission)
+			refusal := classifyAzureRefusal(err, permission)
+			a.cacheRaiPolicy(key, raiPolicyLookup{err: refusal})
+			return nil, refusal
 		}
-		// Cache the null so other deployments naming this policy don't
-		// repeat the denied call.
 		log.Warn().Err(err).Str("permission", permission).
 			Msg("azure> not permitted to read the content-filter policy, reporting null")
 		pol = nil
@@ -1201,11 +1206,23 @@ func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) raiPolicyByName(na
 			return nil, err
 		}
 	}
-	if a.raiPoliciesByName == nil {
-		a.raiPoliciesByName = map[string]*mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy{}
-	}
-	a.raiPoliciesByName[name] = policy
+	a.cacheRaiPolicy(key, raiPolicyLookup{policy: policy})
 	return policy, nil
+}
+
+// raiPolicyLookup is the answer to one content-filter policy lookup by name:
+// the policy, nil when the account has none of that name, or the refusal.
+type raiPolicyLookup struct {
+	policy *mqlAzureSubscriptionCognitiveServicesServiceAccountRaiPolicy
+	err    error
+}
+
+// cacheRaiPolicy stores a lookup answer. The caller holds raiPoliciesLock.
+func (a *mqlAzureSubscriptionCognitiveServicesServiceAccount) cacheRaiPolicy(key string, lookup raiPolicyLookup) {
+	if a.raiPoliciesByName == nil {
+		a.raiPoliciesByName = map[string]raiPolicyLookup{}
+	}
+	a.raiPoliciesByName[key] = lookup
 }
 
 // getRaiPolicy reads one content-filter policy. It returns nil, nil when the
