@@ -28,8 +28,8 @@ type Entry struct {
 	Mountpoint string
 	Fstype     string
 	Options    []string
-	Dump       *int
-	Fsck       *int
+	Dump       int
+	Fsck       int
 }
 
 // Parse reads an fstab file into its entries. A line util-linux cannot parse,
@@ -58,22 +58,19 @@ func Parse(file io.Reader) ([]Entry, error) {
 			options = strings.Split(record[3], ",")
 		}
 
-		var dump *int
+		// fstab(5): dump and fsck default to 0 when the field is not present.
+		var dump, fsck int
 		if len(record) >= 5 {
-			_dump, err := strconv.Atoi(record[4])
-			if err != nil {
+			var err error
+			if dump, err = strconv.Atoi(record[4]); err != nil {
 				continue
 			}
-			dump = &_dump
 		}
-
-		var fsck *int
 		if len(record) >= 6 {
-			_fsck, err := strconv.Atoi(record[5])
-			if err != nil {
+			var err error
+			if fsck, err = strconv.Atoi(record[5]); err != nil {
 				continue
 			}
-			fsck = &_fsck
 		}
 
 		entries = append(entries, Entry{
