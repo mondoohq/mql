@@ -80,6 +80,10 @@ func mqlResourceNames(t *testing.T, items []any) []string {
 			out = append(out, v.Name.Data)
 		case *mqlK8sResourceslice:
 			out = append(out, v.Name.Data)
+		case *mqlK8sPersistentvolumeclaim:
+			out = append(out, v.Namespace.Data+"/"+v.Name.Data)
+		case *mqlK8sResourceclaim:
+			out = append(out, v.Namespace.Data+"/"+v.Name.Data)
 		default:
 			t.Fatalf("mqlResourceNames: unhandled type %T", v)
 		}

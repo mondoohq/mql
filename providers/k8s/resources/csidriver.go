@@ -109,3 +109,13 @@ func (k *mqlK8sCsiDriver) tokenRequests() ([]any, error) {
 	}
 	return res, nil
 }
+
+// persistentVolumes lists the volumes whose csiDriver names this driver, read
+// from an index over the already-fetched volume list.
+func (k *mqlK8sCsiDriver) persistentVolumes() ([]any, error) {
+	idx, err := persistentVolumesBy(k.MqlRuntime, "persistentvolumes by csi driver", persistentVolumeCSIDriver)
+	if err != nil {
+		return nil, err
+	}
+	return indexLookup(idx, k.Name.Data), nil
+}

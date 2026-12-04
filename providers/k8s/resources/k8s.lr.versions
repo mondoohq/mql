@@ -459,6 +459,7 @@ k8s.csiDriver.managedFields 14.4.2
 k8s.csiDriver.manifest 14.4.2
 k8s.csiDriver.name 14.4.2
 k8s.csiDriver.ownerReferences 14.4.2
+k8s.csiDriver.persistentVolumes 14.6.1
 k8s.csiDriver.podInfoOnMount 14.4.2
 k8s.csiDriver.requiresRepublish 14.4.2
 k8s.csiDriver.resourceVersion 14.4.2
@@ -1489,6 +1490,7 @@ k8s.persistentvolume.created 11.1.139
 k8s.persistentvolume.csiDriver 14.4.2
 k8s.persistentvolume.csiVolumeHandle 14.4.2
 k8s.persistentvolume.deletionTimestamp 14.4.2
+k8s.persistentvolume.driver 14.6.1
 k8s.persistentvolume.finalizers 14.4.2
 k8s.persistentvolume.generation 14.4.2
 k8s.persistentvolume.hostPath 14.4.2
@@ -1539,11 +1541,13 @@ k8s.persistentvolumeclaim.name 11.1.139
 k8s.persistentvolumeclaim.namespace 11.1.139
 k8s.persistentvolumeclaim.ownerReferences 13.2.2
 k8s.persistentvolumeclaim.phase 13.0.16
+k8s.persistentvolumeclaim.pod 14.6.1
 k8s.persistentvolumeclaim.pods 14.4.2
 k8s.persistentvolumeclaim.resourceVersion 11.1.139
 k8s.persistentvolumeclaim.resources 13.0.16
 k8s.persistentvolumeclaim.selector 13.0.16
 k8s.persistentvolumeclaim.spec 11.1.139
+k8s.persistentvolumeclaim.statefulSet 14.6.1
 k8s.persistentvolumeclaim.status 11.1.139
 k8s.persistentvolumeclaim.storageClass 13.0.16
 k8s.persistentvolumeclaim.storageClassName 13.0.16
@@ -1617,6 +1621,7 @@ k8s.pod.nominatedNodeName 13.0.16
 k8s.pod.os 13.0.16
 k8s.pod.overhead 13.0.16
 k8s.pod.ownerReferences 13.2.2
+k8s.pod.persistentVolumeClaims 14.6.1
 k8s.pod.phase 13.0.16
 k8s.pod.podIP 13.0.16
 k8s.pod.podIPs 13.0.16
@@ -1630,6 +1635,7 @@ k8s.pod.readinessGates 13.0.16
 k8s.pod.reason 13.0.16
 k8s.pod.replicaSet 13.0.16
 k8s.pod.replicationController 14.4.2
+k8s.pod.resourceClaims 14.6.1
 k8s.pod.resourceVersion 9.0.0
 k8s.pod.restartPolicy 13.0.16
 k8s.pod.risksStaleImage 13.3.1
@@ -2403,6 +2409,8 @@ k8s.storageclass.mountOptions 11.1.139
 k8s.storageclass.name 11.1.139
 k8s.storageclass.ownerReferences 13.2.2
 k8s.storageclass.parameters 11.1.139
+k8s.storageclass.persistentVolumeClaims 14.6.1
+k8s.storageclass.persistentVolumes 14.6.1
 k8s.storageclass.provisioner 11.1.139
 k8s.storageclass.reclaimPolicy 11.1.139
 k8s.storageclass.resourceVersion 11.1.139

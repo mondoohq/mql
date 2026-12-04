@@ -334,3 +334,69 @@ func (k *mqlK8sPersistentvolume) csiVolumeHandle() (string, error) {
 	}
 	return c.VolumeHandle, nil
 }
+
+// driver resolves csiDriver to the registered CSIDriver object through a name
+// index over the already-fetched driver list.
+func (k *mqlK8sPersistentvolume) driver() (*mqlK8sCsiDriver, error) {
+	c := k.obj.Spec.CSI
+	if c == nil || c.Driver == "" {
+		k.Driver.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "csidrivers by name", func() (map[string][]any, error) {
+		drivers := root.GetCsiDrivers()
+		if drivers.Error != nil {
+			return nil, drivers.Error
+		}
+		return groupBy(drivers.Data, func(d *mqlK8sCsiDriver) []string {
+			return []string{d.Name.Data}
+		}), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	matches := idx[c.Driver]
+	if len(matches) == 0 {
+		k.Driver.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return matches[0].(*mqlK8sCsiDriver), nil
+}
+
+// persistentVolumeCSIDriver and persistentVolumeStorageClass return the key a
+// volume is listed under in the per-driver and per-StorageClass indexes.
+func persistentVolumeCSIDriver(pv *corev1.PersistentVolume) []string {
+	if pv == nil || pv.Spec.CSI == nil || pv.Spec.CSI.Driver == "" {
+		return nil
+	}
+	return []string{pv.Spec.CSI.Driver}
+}
+
+func persistentVolumeStorageClass(pv *corev1.PersistentVolume) []string {
+	if pv == nil || pv.Spec.StorageClassName == "" {
+		return nil
+	}
+	return []string{pv.Spec.StorageClassName}
+}
+
+// persistentVolumesBy returns the already-fetched PersistentVolumes grouped
+// under the keys keysOf returns, built once per scan and stored under name.
+func persistentVolumesBy(runtime *plugin.Runtime, name string, keysOf func(*corev1.PersistentVolume) []string) (map[string][]any, error) {
+	root, err := k8sRoot(runtime)
+	if err != nil {
+		return nil, err
+	}
+	return cachedIndex(root, name, func() (map[string][]any, error) {
+		pvs := root.GetPersistentVolumes()
+		if pvs.Error != nil {
+			return nil, pvs.Error
+		}
+		return groupBy(pvs.Data, func(pv *mqlK8sPersistentvolume) []string {
+			return keysOf(pv.obj)
+		}), nil
+	})
+}

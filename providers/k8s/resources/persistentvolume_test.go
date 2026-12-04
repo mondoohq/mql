@@ -195,3 +195,29 @@ func TestPersistentVolumeClaim(t *testing.T) {
 	require.NoError(t, name.Error)
 	assert.Equal(t, "data-web-0", name.Data)
 }
+
+// Synthetic: storage_edges.yaml volumes with a registered CSI driver, an
+// unregistered one, and a non-CSI source.
+func TestPersistentVolumeDriver(t *testing.T) {
+	runtime := storageEdgesRuntime(t)
+	cases := map[string]string{ // empty: null
+		"pv-csi":          "ebs.csi.aws.com",
+		"pv-unregistered": "",
+		"pv-local":        "",
+	}
+	for name, want := range cases {
+		t.Run(name, func(t *testing.T) {
+			obj, err := NewResource(runtime, "k8s.persistentvolume", map[string]*llx.RawData{"name": llx.StringData(name)})
+			require.NoError(t, err)
+			d := obj.(*mqlK8sPersistentvolume).GetDriver()
+			require.NoError(t, d.Error)
+			if want == "" {
+				assert.Nil(t, d.Data)
+				assert.NotZero(t, d.State&plugin.StateIsNull)
+				return
+			}
+			require.NotNil(t, d.Data)
+			assert.Equal(t, want, d.Data.Name.Data)
+		})
+	}
+}

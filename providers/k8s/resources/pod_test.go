@@ -13,6 +13,7 @@ import (
 	"go.mondoo.com/mql/providers/k8s/connection/manifest"
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/utils/ptr"
 )
 
 func TestContainerStatusUserArgs(t *testing.T) {
@@ -165,4 +166,44 @@ func TestPodServiceAccount(t *testing.T) {
 
 	missing := pod("pod-missing").GetServiceAccount()
 	assertNullField(t, "serviceAccount", missing, missing.Data == nil)
+}
+
+// Synthetic: claims named in the spec, claims generated from a template that
+// only the status records, a status entry without a claim, and a claim named
+// in both places.
+func TestPodResourceClaimNames(t *testing.T) {
+	pod := &corev1.Pod{
+		Spec: corev1.PodSpec{ResourceClaims: []corev1.PodResourceClaim{
+			{Name: "gpu", ResourceClaimName: ptr.To("shared-gpu")},
+			{Name: "nic", ResourceClaimTemplateName: ptr.To("nic-template")},
+			{Name: "empty", ResourceClaimName: ptr.To("")},
+		}},
+		Status: corev1.PodStatus{ResourceClaimStatuses: []corev1.PodResourceClaimStatus{
+			{Name: "nic", ResourceClaimName: ptr.To("app-nic-x7k2p")},
+			{Name: "unneeded"},
+			{Name: "gpu", ResourceClaimName: ptr.To("shared-gpu")},
+		}},
+	}
+	assert.Equal(t, []string{"shared-gpu", "app-nic-x7k2p"}, podResourceClaimNames(pod))
+	assert.Equal(t, []string{}, podResourceClaimNames(&corev1.Pod{}))
+}
+
+// Synthetic: storage_edges.yaml pod with a claim volume, an ephemeral volume, a
+// volume naming a missing claim, and DRA claims from spec and status.
+func TestPodClaims(t *testing.T) {
+	runtime := storageEdgesRuntime(t)
+	obj, err := NewResource(runtime, "k8s.pod", map[string]*llx.RawData{
+		"name":      llx.StringData("scratch"),
+		"namespace": llx.StringData("apps"),
+	})
+	require.NoError(t, err)
+	pod := obj.(*mqlK8sPod)
+
+	pvcs := pod.GetPersistentVolumeClaims()
+	require.NoError(t, pvcs.Error)
+	assert.Equal(t, []string{"apps/data-web-0", "apps/scratch-cache"}, mqlResourceNames(t, pvcs.Data))
+
+	claims := pod.GetResourceClaims()
+	require.NoError(t, claims.Error)
+	assert.Equal(t, []string{"apps/scratch-nic-x7k2p", "apps/shared-gpu"}, mqlResourceNames(t, claims.Data))
 }

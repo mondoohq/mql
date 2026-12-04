@@ -314,7 +314,14 @@ func (k *mqlK8sPod) hostUsers() (bool, error) {
 
 func (k *mqlK8sPod) volumes() ([]any, error) {
 	spec, err := k.podSpecTyped()
-	return volumesFromSpec(k.MqlRuntime, k.Id.Data, k.Namespace.Data, spec, err)
+	vols, err := volumesFromSpec(k.MqlRuntime, k.Id.Data, k.Namespace.Data, spec, err)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range vols {
+		v.(*mqlK8sVolume).podName = k.Name.Data
+	}
+	return vols, nil
 }
 
 func (k *mqlK8sPod) usesUnconfinedSeccomp() (bool, error) {
