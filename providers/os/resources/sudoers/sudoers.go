@@ -545,11 +545,25 @@ func parseLine(line string) *parsedLine {
 // tagPrefixRegex matches one tag at the start of a command spec.
 var tagPrefixRegex = regexp.MustCompile(`^(` + tagNames + `)\s*:\s*`)
 
+// optionPrefixRegex matches one Option_Spec at the start of a command spec,
+// such as `CWD=/tmp` or `TIMEOUT=1h30m`. A value may be double-quoted.
+var optionPrefixRegex = regexp.MustCompile(`^(?:CWD|CHROOT|TIMEOUT|NOTBEFORE|NOTAFTER|ROLE|TYPE|APPARMOR_PROFILE|PRIVS|LIMITPRIVS)\s*=\s*(?:"(?:[^"\\]|\\.)*"|\S+)\s*`)
+
+// digestPrefixRegex matches one Digest_Spec at the start of a command spec,
+// such as `sha256:<base64 or hex digest>`. In a Digest_List
+// (`sha224:...,sha512:... /bin/ls`) the comma splits the list into items, so
+// the digests before the last one form an item without a command.
+var digestPrefixRegex = regexp.MustCompile(`^sha(?:224|256|384|512)\s*:\s*[^\s,]+\s*`)
+
 // extractTagsAndCommands parses the comma-separated Cmnd_Spec list after the
 // `=` of a user specification. Each item may start with its own runas spec
 // and tags, which apply to that command and the ones after it:
 //
 //	(ALL:ALL) NOPASSWD: /bin/date, PASSWD: /bin/hostname, (operator) /bin/ls
+//
+// Option specs (`CWD=/tmp`, `TIMEOUT=10m`, ...) and digests
+// (`sha256:<digest>`) in front of a command are not part of the command and
+// are dropped.
 //
 // The list is split on unquoted commas first, so a tag or runas spec in a
 // later item never swallows the commands before it. Runas users, groups and
@@ -575,12 +589,20 @@ func extractTagsAndCommands(result *parsedLine, remaining string) {
 				item = item[end+1:]
 				continue
 			}
-			m := tagPrefixRegex.FindStringSubmatchIndex(item)
-			if m == nil {
-				break
+			if m := tagPrefixRegex.FindStringSubmatchIndex(item); m != nil {
+				result.tags = appendUnique(result.tags, item[m[2]:m[3]])
+				item = item[m[1]:]
+				continue
 			}
-			result.tags = appendUnique(result.tags, item[m[2]:m[3]])
-			item = item[m[1]:]
+			if m := optionPrefixRegex.FindStringIndex(item); m != nil {
+				item = item[m[1]:]
+				continue
+			}
+			if m := digestPrefixRegex.FindStringIndex(item); m != nil {
+				item = item[m[1]:]
+				continue
+			}
+			break
 		}
 		if item != "" {
 			result.commands = append(result.commands, item)

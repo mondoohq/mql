@@ -14001,6 +14001,9 @@ private sudoers.userSpec @defaults("users hosts commands") {
   // RunAs groups (groups the command can be run as)
   runasGroups []string
   // Commands or command aliases
+  //
+  // Without the option specs (`CWD=/tmp`, `TIMEOUT=10m`, ...) and digests
+  // (`sha256:...`) written in front of a command.
   commands []string
   // Tags applied to the command (NOPASSWD, SETENV, etc.)
   tags []string
