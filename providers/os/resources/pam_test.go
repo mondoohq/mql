@@ -855,3 +855,93 @@ func TestIsPamSingleFileFormat(t *testing.T) {
 	assert.True(t, isPamSingleFileFormat("/srv/pam.conf", "other auth required pam_deny.so\n"))
 	assert.True(t, isPamSingleFileFormat("/srv/empty.conf", "# nothing\n"), "an empty file keeps the single-file default")
 }
+
+func TestIsPamLeftoverFile(t *testing.T) {
+	for _, name := range []string{
+		// Measured: SLES 15 SP5, from the issue report: pam-config keeps the
+		// file it replaced
+		"common-session.pam-config-backup",
+		// Synthetic: package manager, editor and hidden leftovers
+		"login.rpmsave", "login.rpmnew", "login.rpmorig",
+		"common-auth.dpkg-old", "common-auth.dpkg-dist", "common-auth.dpkg-new", "common-auth.dpkg-bak", "common-auth.dpkg-tmp",
+		"common-auth.ucf-old", "common-auth.ucf-dist", "common-auth.ucf-new",
+		"sshd.bak", "sshd.orig", "sshd~", ".sshd.swp", ".hidden",
+	} {
+		assert.True(t, isPamLeftoverFile(name), name)
+	}
+	for _, name := range []string{
+		"common-session", "common-session-pc", "su-l", "sshd", "system-auth",
+		"password-auth", "other", "backup", "orig-login", "sudo-i",
+	} {
+		assert.False(t, isPamLeftoverFile(name), name)
+	}
+}
+
+func TestPamFilesWithoutLinkTargets(t *testing.T) {
+	paths := []string{
+		"/etc/pam.d/common-auth",
+		"/etc/pam.d/common-auth-pc",
+		"/etc/pam.d/common-session",
+		"/etc/pam.d/common-session-pc",
+		"/etc/pam.d/postlogin",
+		"/etc/pam.d/su",
+		"/etc/pam.d/system-auth",
+	}
+	links := map[string]string{
+		// Measured: SLES 15 SP5, from the issue report: pam-config links
+		// common-* to common-*-pc
+		"/etc/pam.d/common-auth":    "common-auth-pc",
+		"/etc/pam.d/common-session": "common-session-pc",
+		// Synthetic: an absolute target in the same directory
+		"/etc/pam.d/postlogin": "/etc/pam.d/su",
+		// Synthetic: authselect's link to a file outside pam.d keeps the link
+		"/etc/pam.d/system-auth": "/etc/authselect/system-auth",
+	}
+	keep := pamFilesWithoutLinkTargets(paths, links)
+	var kept []string
+	for i, p := range paths {
+		if keep[i] {
+			kept = append(kept, p)
+		}
+	}
+	assert.Equal(t, []string{
+		"/etc/pam.d/common-auth",
+		"/etc/pam.d/common-session",
+		"/etc/pam.d/postlogin",
+		"/etc/pam.d/system-auth",
+	}, kept)
+
+	// Synthetic: no links, nothing dropped
+	assert.Equal(t, []bool{true, true}, pamFilesWithoutLinkTargets([]string{"/etc/pam.d/a", "/etc/pam.d/b"}, nil))
+}
+
+func TestPamConfSkipsLeftoverFiles(t *testing.T) {
+	// Synthetic: the mock connection reads no links, so only the leftover
+	// names are dropped
+	rt := newPamVendorRuntime(t, map[string]string{
+		"/etc/pam.d/common-session-pc":                "session optional pam_umask.so umask=0027\n",
+		"/etc/pam.d/common-session.pam-config-backup": "session optional pam_umask.so\n",
+		"/etc/pam.d/.common-session-pc.swp":           "session optional pam_umask.so umask=0000\n",
+		"/etc/pam.d/login.rpmnew":                     "auth required pam_nologin.so\n",
+		"/etc/pam.d/login":                            "auth required pam_unix.so\n",
+	})
+
+	res, err := NewResource(rt, "pam.conf", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/etc/pam.d/common-session-pc", "/etc/pam.d/login"}, pamPaths(t, res))
+
+	mod, err := NewResource(rt, "pam.module", map[string]*llx.RawData{"name": llx.StringData("pam_umask")})
+	require.NoError(t, err)
+	entries := mod.(*mqlPamModule).GetEntries()
+	require.NoError(t, entries.Error)
+	require.Len(t, entries.Data, 1)
+	assert.Equal(t, "/etc/pam.d/common-session-pc", entries.Data[0].(*mqlPamConfServiceEntry).Service.Data)
+
+	mods := res.(*mqlPamConf).GetModules()
+	require.NoError(t, mods.Error)
+	var names []string
+	for _, m := range mods.Data {
+		names = append(names, m.(*mqlPamModule).Name.Data)
+	}
+	assert.ElementsMatch(t, []string{"pam_umask", "pam_unix"}, names, "login.rpmnew is not loaded")
+}

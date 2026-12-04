@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -203,6 +205,27 @@ func TestUmaskPamFallbacks(t *testing.T) {
 		require.NoError(t, pam.Error)
 		assert.Empty(t, pam.Data)
 	})
+}
+
+func TestUmaskPamSkipsLeftoverPamFiles(t *testing.T) {
+	// Measured: SLES 15 SP5, from the issue report: pam-config links
+	// common-session to common-session-pc and keeps the file it replaced as
+	// common-session.pam-config-backup, with a bare pam_umask line. A
+	// directory on disk, since the in-memory file system has no symlinks.
+	root := t.TempDir()
+	disk := afero.NewBasePathFs(afero.NewOsFs(), root)
+	writeMemFSFile(t, disk, "/etc/login.defs", []byte("UMASK\t\t022\n"))
+	writeMemFSFile(t, disk, "/etc/pam.d/common-session-pc", []byte("session optional\tpam_umask.so umask=0027\n"))
+	writeMemFSFile(t, disk, "/etc/pam.d/common-session.pam-config-backup", []byte("session optional\tpam_umask.so\n"))
+	require.NoError(t, os.Symlink("common-session-pc", filepath.Join(root, "etc/pam.d/common-session")))
+	u := newTestUmask(t, disk)
+
+	pam := u.GetPam()
+	require.NoError(t, pam.Error)
+	require.Len(t, pam.Data, 1, "the backup is skipped and the link target is listed once")
+	mod := pam.Data[0].(*mqlUmaskPamModule)
+	assert.Equal(t, "/etc/pam.d/common-session", mod.Service.Data, "under the name services include")
+	assert.Equal(t, "0027", mod.Setting.Data.Octal.Data)
 }
 
 // SUSE reads the packaged /usr/etc/profile.d files unless /etc/profile.d has

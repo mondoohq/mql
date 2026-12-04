@@ -149,6 +149,9 @@ func (s *mqlPamConf) files() ([]any, error) {
 		}
 		for _, f := range files {
 			service := strings.TrimPrefix(f.(*mqlFile).Path.Data, dir+"/")
+			if isPamLeftoverFile(service) {
+				continue
+			}
 			if _, ok := seen[service]; ok {
 				continue
 			}
@@ -160,7 +163,92 @@ func (s *mqlPamConf) files() ([]any, error) {
 	if !anyDir {
 		return getSortedPathFiles(s.MqlRuntime, defaultPamConf)
 	}
-	return res, nil
+	return s.dropPamLinkTargets(res), nil
+}
+
+// pamLeftoverSuffixes end the names of backups that package managers,
+// pam-config and editors leave next to a PAM file: SUSE's pam-config keeps
+// common-session.pam-config-backup when it rewrites common-session.
+var pamLeftoverSuffixes = []string{
+	".pam-config-backup",
+	".rpmsave", ".rpmnew", ".rpmorig",
+	".dpkg-old", ".dpkg-dist", ".dpkg-new", ".dpkg-bak", ".dpkg-tmp",
+	".ucf-old", ".ucf-dist", ".ucf-new",
+	".bak", ".orig", ".swp", "~",
+}
+
+// isPamLeftoverFile reports whether a file name in a pam.d directory is a
+// backup or hidden file. PAM loads a service's file by the service name and
+// an include by the name it gives, so no service runs these lines. An
+// include that names one explicitly still reads it.
+func isPamLeftoverFile(name string) bool {
+	if strings.HasPrefix(name, ".") {
+		return true
+	}
+	for _, suffix := range pamLeftoverSuffixes {
+		if strings.HasSuffix(name, suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+// dropPamLinkTargets removes a file that another listed file is a symlink to,
+// so its lines are reported once, under the name services include it by.
+// SUSE's pam-config makes common-session a link to common-session-pc, and
+// services include common-session. Where links cannot be read, nothing is
+// removed.
+func (s *mqlPamConf) dropPamLinkTargets(files []any) []any {
+	conn, ok := s.MqlRuntime.Connection.(shared.Connection)
+	if !ok || len(files) == 0 {
+		return files
+	}
+	paths := make([]string, len(files))
+	for i, f := range files {
+		paths[i] = f.(*mqlFile).Path.Data
+	}
+	links, err := readSymlinkTargets(conn, paths)
+	if err != nil {
+		log.Debug().Err(err).Msg("cannot read PAM file symlinks")
+		return files
+	}
+	keep := pamFilesWithoutLinkTargets(paths, links)
+	res := make([]any, 0, len(keep))
+	for i, f := range files {
+		if keep[i] {
+			res = append(res, f)
+		}
+	}
+	return res
+}
+
+// pamFilesWithoutLinkTargets reports which of paths to keep: all but those
+// another of paths links to. links maps a symlink to its target as readlink
+// prints it; a relative target is resolved against the link's directory.
+func pamFilesWithoutLinkTargets(paths []string, links map[string]string) []bool {
+	listed := make(map[string]bool, len(paths))
+	for _, p := range paths {
+		listed[p] = true
+	}
+	targets := map[string]bool{}
+	for _, p := range paths {
+		target, ok := links[p]
+		if !ok || target == "" {
+			continue
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(p), target)
+		}
+		target = filepath.Clean(target)
+		if target != p && listed[target] {
+			targets[target] = true
+		}
+	}
+	keep := make([]bool, len(paths))
+	for i, p := range paths {
+		keep[i] = !targets[p]
+	}
+	return keep
 }
 
 func (s *mqlPamConf) content(files []any) (string, error) {
