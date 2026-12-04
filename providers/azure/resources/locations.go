@@ -12,7 +12,6 @@ import (
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/arm"
 	subscriptions "github.com/Azure/azure-sdk-for-go/sdk/resourcemanager/resources/armsubscriptions/v2"
-	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/azure/connection"
@@ -27,7 +26,9 @@ type mqlAzureSubscriptionLocationInternal struct {
 type mqlAzureSubscriptionInternal struct {
 	resourcesByLocationLock    sync.Mutex
 	resourcesByLocationFetched atomic.Bool
-	resourcesByLocation        map[string][]any
+	// resourcesByLocation stays nil when the subscription's resource list
+	// is null, so locations report null rather than an empty list.
+	resourcesByLocation map[string][]any
 }
 
 func (a *mqlAzureSubscriptionLocation) id() (string, error) {
@@ -49,11 +50,10 @@ func (a *mqlAzureSubscription) locations() ([]any, error) {
 	for pager.More() {
 		page, err := pager.NextPage(ctx)
 		if err != nil {
-			if isAzureAccessDenied(err) && !plugin.StructuredErrors() {
-				log.Warn().Err(err).Msg("could not list subscription locations due to access denied")
-				return []any{}, nil
+			if isAzureAccessDenied(err) {
+				return refusedCollection(&a.Locations, err, "Microsoft.Resources/subscriptions/locations/read")
 			}
-			return nil, classifyAzureRefusal(err, "Microsoft.Resources/subscriptions/locations/read")
+			return nil, err
 		}
 		for _, loc := range page.Value {
 			if loc == nil || loc.ID == nil {
@@ -168,10 +168,15 @@ func (a *mqlAzureSubscription) resourcesInLocation(name string) ([]any, error) {
 				a.resourcesByLocationLock.Unlock()
 				return nil, all.Error
 			}
-			a.resourcesByLocation = groupResourcesByLocation(all.Data)
+			if !all.IsNull() {
+				a.resourcesByLocation = groupResourcesByLocation(all.Data)
+			}
 			a.resourcesByLocationFetched.Store(true)
 		}
 		a.resourcesByLocationLock.Unlock()
+	}
+	if a.resourcesByLocation == nil {
+		return nil, nil
 	}
 	res := a.resourcesByLocation[locationKey(name)]
 	if name == "" || res == nil {
@@ -221,5 +226,16 @@ func (a *mqlAzureSubscriptionLocation) resources() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return sub.resourcesInLocation(a.Name.Data)
+	res, err := sub.resourcesInLocation(a.Name.Data)
+	if err != nil {
+		if isAzureAccessDenied(err) {
+			return refusedCollection(&a.Resources, err, "Microsoft.Resources/subscriptions/resources/read")
+		}
+		return nil, err
+	}
+	if res == nil {
+		a.Resources.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return res, nil
 }
