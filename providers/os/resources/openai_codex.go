@@ -19,6 +19,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/core/resources/versions/semver"
 	"go.mondoo.com/mql/types"
 )
 
@@ -76,6 +77,66 @@ type codexConfig struct {
 	// McpServers are the `[mcp_servers.<name>]` tables. A stdio server sets
 	// command/args/env; a streamable HTTP server sets url.
 	McpServers map[string]codexTomlMcpServer `toml:"mcp_servers"`
+	// Plugins are the `[plugins."<plugin>@<marketplace>"]` tables. Codex loads an
+	// installed plugin only when its table sets enabled = true.
+	Plugins map[string]struct {
+		Enabled bool `toml:"enabled"`
+	} `toml:"plugins"`
+}
+
+// codexEnabledPlugins returns the active directory of every plugin installed in
+// codexDir and enabled in its config.toml. Codex installs a plugin under
+// plugins/cache/<marketplace>/<plugin>/<version> and enables it with
+// [plugins."<plugin>@<marketplace>"] enabled = true. The active version is
+// "local" when present, otherwise the highest one.
+//
+// .tmp/plugins is not read: it is Codex's copy of the whole curated plugin
+// catalog (github.com/openai/plugins), refreshed at startup, not what the user
+// installed.
+func codexEnabledPlugins(afs *afero.Afero, codexDir string) []subdirEntry {
+	data, err := afs.ReadFile(filepath.Join(codexDir, "config.toml"))
+	if err != nil {
+		return nil
+	}
+	var cfg codexConfig
+	if err := toml.Unmarshal(data, &cfg); err != nil {
+		return nil
+	}
+
+	var result []subdirEntry
+	for key, p := range cfg.Plugins {
+		name, marketplace, ok := strings.Cut(key, "@")
+		if !p.Enabled || !ok || !isSafePathSegment(name) || !isSafePathSegment(marketplace) {
+			continue
+		}
+		versions, err := listSubdirsAfero(afs, filepath.Join(codexDir, "plugins", "cache", marketplace, name))
+		if err != nil || len(versions) == 0 {
+			continue
+		}
+		result = append(result, subdirEntry{name: name, path: codexActiveVersion(versions).path})
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].name < result[j].name })
+	return result
+}
+
+// codexActiveVersion picks the version directory Codex loads: "local" when
+// present, otherwise the highest version. versions must not be empty.
+func codexActiveVersion(versions []subdirEntry) subdirEntry {
+	active := versions[0]
+	for _, v := range versions {
+		if v.name == "local" {
+			return v
+		}
+		if c, err := (semver.Parser{}).Compare(v.name, active.name); err == nil && c > 0 {
+			active = v
+		}
+	}
+	return active
+}
+
+// isSafePathSegment reports whether s can be joined as one path element.
+func isSafePathSegment(s string) bool {
+	return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, `/\`)
 }
 
 // codexTomlMcpServer is one `[mcp_servers.<name>]` table in config.toml.
@@ -187,18 +248,8 @@ func (r *mqlOpenaiCodex) modelProvider() (string, error) {
 
 func (r *mqlOpenaiCodex) plugins() ([]any, error) {
 	afs := r.afs()
-	pluginsDir := filepath.Join(r.codexDir(), ".tmp", "plugins", "plugins")
-
-	subdirs, err := listSubdirsAfero(afs, pluginsDir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-
 	var result []any
-	for _, dir := range subdirs {
+	for _, dir := range codexEnabledPlugins(afs, r.codexDir()) {
 		p := codexPluginInfo{name: dir.name}
 
 		// Read plugin.json
@@ -293,7 +344,7 @@ type codexSkillDir struct {
 //
 //   - user skills, installed directly under skills/<name>
 //   - Codex's bundled skills under skills/.system/<name>
-//   - plugin skills under .tmp/plugins/plugins/<plugin>/skills/<name>
+//   - skills of enabled plugins under plugins/cache/<marketplace>/<plugin>/<version>/skills/<name>
 //
 // Hidden directories under skills/ other than .system are not skills.
 // Missing or unreadable directories are skipped.
@@ -316,16 +367,13 @@ func codexSkillDirs(afs *afero.Afero, codexDir string) []codexSkillDir {
 		}
 	}
 
-	pluginsDir := filepath.Join(codexDir, ".tmp", "plugins", "plugins")
-	if pluginDirs, err := listSubdirsAfero(afs, pluginsDir); err == nil {
-		for _, pluginDir := range pluginDirs {
-			skillDirs, err := listSubdirsAfero(afs, filepath.Join(pluginDir.path, "skills"))
-			if err != nil {
-				continue
-			}
-			for _, d := range skillDirs {
-				dirs = append(dirs, codexSkillDir{name: d.name, path: d.path, plugin: pluginDir.name})
-			}
+	for _, pluginDir := range codexEnabledPlugins(afs, codexDir) {
+		skillDirs, err := listSubdirsAfero(afs, filepath.Join(pluginDir.path, "skills"))
+		if err != nil {
+			continue
+		}
+		for _, d := range skillDirs {
+			dirs = append(dirs, codexSkillDir{name: d.name, path: d.path, plugin: pluginDir.name})
 		}
 	}
 
@@ -398,16 +446,7 @@ func (r *mqlOpenaiCodex) mcpServers() ([]any, error) {
 
 	// Servers declared by installed plugins.
 	afs := r.afs()
-	pluginsDir := filepath.Join(r.codexDir(), ".tmp", "plugins", "plugins")
-	subdirs, err := listSubdirsAfero(afs, pluginsDir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return result, nil
-		}
-		return nil, err
-	}
-
-	for _, dir := range subdirs {
+	for _, dir := range codexEnabledPlugins(afs, r.codexDir()) {
 		mcpPath := filepath.Join(dir.path, ".mcp.json")
 
 		var mcpConfig struct {
@@ -451,18 +490,8 @@ func (r *mqlOpenaiCodex) mcpServers() ([]any, error) {
 
 func (r *mqlOpenaiCodex) connectors() ([]any, error) {
 	afs := r.afs()
-	pluginsDir := filepath.Join(r.codexDir(), ".tmp", "plugins", "plugins")
-
-	subdirs, err := listSubdirsAfero(afs, pluginsDir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-
 	var result []any
-	for _, dir := range subdirs {
+	for _, dir := range codexEnabledPlugins(afs, r.codexDir()) {
 		var appConfig struct {
 			Apps map[string]struct {
 				ID string `json:"id"`

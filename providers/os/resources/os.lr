@@ -24951,9 +24951,9 @@ openai.codex @defaults("configPath") @maturity("preview") {
   accountId() string
   // Last refresh timestamp
   lastRefresh() string
-  // Installed plugins
+  // Installed plugins that config.toml enables
   plugins() []openai.codex.plugin
-  // Skills the user installed, skills bundled with Codex, and plugin skills
+  // Skills the user installed, skills bundled with Codex, and skills of enabled plugins
   skills() []openai.codex.skill
   // MCP servers configured across plugins
   mcpServers() []openai.codex.mcpServer
