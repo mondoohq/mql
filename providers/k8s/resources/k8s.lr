@@ -950,6 +950,18 @@ private k8s.pod @defaults("namespace name created") @context("k8s.context") @roo
   job() k8s.job
   // Deployment that owns this pod via its ReplicaSet (null if not part of a deployment-managed rollout)
   deployment() k8s.deployment
+  // PersistentVolumeClaims the pod's volumes use
+  //
+  // Claims named by persistentVolumeClaim volumes, plus the claim Kubernetes
+  // creates for each generic ephemeral volume, named after the pod and the
+  // volume (`<pod>-<volume>`). A claim that does not exist is omitted.
+  persistentVolumeClaims() []k8s.persistentvolumeclaim
+  // ResourceClaims the pod uses
+  //
+  // Dynamic resource allocation claims named in the pod's resourceClaims, plus
+  // the claims Kubernetes generated for the pod from a ResourceClaimTemplate as
+  // recorded in the pod status. A claim that does not exist is omitted.
+  resourceClaims() []k8s.resourceclaim
 }
 
 // Kubernetes Deployment
@@ -4866,6 +4878,11 @@ private k8s.persistentvolume @defaults("name capacity['storage'] phase storageCl
   csiDriver() string
   // Volume identifier the CSI driver uses (null for every source type other than csi)
   csiVolumeHandle() string
+  // CSIDriver object registered for the volume's CSI driver
+  //
+  // Null for every source type other than csi, and when no CSIDriver object
+  // with the csiDriver name exists.
+  driver() k8s.csiDriver
   // Namespace of the PVC in the volume's claimRef
   //
   // Null if the volume has no claimRef. A Released volume keeps the claimRef
@@ -5041,8 +5058,11 @@ private k8s.volume @defaults("name type") {
   configMaps() []k8s.configmap
   // PersistentVolumeClaim the volume binds
   //
-  // Null when the volume is not a persistentVolumeClaim volume, or when the
-  // claim it names no longer exists.
+  // For a persistentVolumeClaim volume, the claim it names. For a generic
+  // ephemeral volume of a pod, the claim Kubernetes creates for it, named
+  // after the pod and the volume (`<pod>-<volume>`). Null for every other
+  // volume type, for an ephemeral volume of a workload's pod template, and
+  // when the claim does not exist.
   persistentVolumeClaim() k8s.persistentvolumeclaim
   // Complete volume source
   //
@@ -5106,6 +5126,13 @@ private k8s.storageclass @defaults("name provisioner") @context("k8s.context") {
   parameters() map[string]string
   // Mount options for PersistentVolumes dynamically created by this storage class
   mountOptions() []string
+  // PersistentVolumes whose storageClassName names this class
+  persistentVolumes() []k8s.persistentvolume
+  // PersistentVolumeClaims whose storageClassName names this class
+  //
+  // A claim that names no class is not listed, even when the cluster's
+  // default class would provision it.
+  persistentVolumeClaims() []k8s.persistentvolumeclaim
 }
 
 // Kubernetes PriorityClass
@@ -5493,6 +5520,22 @@ private k8s.persistentvolumeclaim @defaults("namespace name phase capacity['stor
   // created for a pod's generic ephemeral volume, named after the pod and the
   // volume, lists that pod.
   pods() []k8s.pod
+  // StatefulSet whose volumeClaimTemplates created the claim
+  //
+  // Read from an owner reference to a StatefulSet when the claim carries one.
+  // Otherwise the claim name is matched against
+  // `<template>-<statefulset>-<ordinal>` for every StatefulSet in the
+  // namespace and its volumeClaimTemplates, where the ordinal is a number. A
+  // name that two StatefulSets can produce resolves to the one whose selector
+  // labels the claim carries. Null when no StatefulSet, or more than one,
+  // matches.
+  statefulSet() k8s.statefulset
+  // Pod that owns the claim
+  //
+  // The pod named by the claim's controlling owner reference, which is how a
+  // claim created for a generic ephemeral volume points at its pod. Null when
+  // no pod controls the claim or that pod does not exist.
+  pod() k8s.pod
 }
 
 // Kubernetes EndpointSlice
@@ -7396,6 +7439,10 @@ private k8s.csiDriver @defaults("name attachRequired fsGroupPolicy") @context("k
   serviceAccountTokenInSecrets bool
   // Service account token audiences the kubelet requests for the driver on mount
   tokenRequests() []k8s.csiDriver.tokenRequest
+  // PersistentVolumes the driver provisions or mounts
+  //
+  // Volumes whose csiDriver names this driver.
+  persistentVolumes() []k8s.persistentvolume
 }
 
 // Service account token a CSIDriver receives on mount

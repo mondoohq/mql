@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -821,4 +822,47 @@ func containerStatusUserArgs(user *corev1.ContainerUser) map[string]*llx.RawData
 		"userGid":                llx.IntData(user.Linux.GID),
 		"userSupplementalGroups": llx.ArrayData(groups, types.Int),
 	}
+}
+
+// persistentVolumeClaims resolves the claims the pod's volumes use through the
+// namespace/name index over the already-fetched claim list.
+func (k *mqlK8sPod) persistentVolumeClaims() ([]any, error) {
+	pod, err := k.getPod()
+	if err != nil {
+		return nil, err
+	}
+	return resolveNamespaced[*mqlK8sPersistentvolumeclaim](
+		k.MqlRuntime, k.Namespace.Data, podClaimNames(pod),
+		func(x *mqlK8s) *plugin.TValue[[]any] { return x.GetPersistentVolumeClaims() })
+}
+
+// resourceClaims resolves the ResourceClaims the pod uses through the
+// namespace/name index over the already-fetched claim list.
+func (k *mqlK8sPod) resourceClaims() ([]any, error) {
+	pod, err := k.getPod()
+	if err != nil {
+		return nil, err
+	}
+	return resolveNamespaced[*mqlK8sResourceclaim](
+		k.MqlRuntime, k.Namespace.Data, podResourceClaimNames(pod),
+		func(x *mqlK8s) *plugin.TValue[[]any] { return x.GetResourceClaims() })
+}
+
+// podResourceClaimNames returns the ResourceClaims a pod uses: those its spec
+// names directly, then those Kubernetes generated for it from a
+// ResourceClaimTemplate, which only the status records. A status entry with no
+// claim name means no claim was needed.
+func podResourceClaimNames(pod *corev1.Pod) []string {
+	out := []string{}
+	for _, c := range pod.Spec.ResourceClaims {
+		if c.ResourceClaimName != nil && *c.ResourceClaimName != "" {
+			out = append(out, *c.ResourceClaimName)
+		}
+	}
+	for _, s := range pod.Status.ResourceClaimStatuses {
+		if s.ResourceClaimName != nil && *s.ResourceClaimName != "" && !slices.Contains(out, *s.ResourceClaimName) {
+			out = append(out, *s.ResourceClaimName)
+		}
+	}
+	return out
 }

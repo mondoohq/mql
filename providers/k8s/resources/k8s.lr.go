@@ -1496,6 +1496,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.pod.deployment": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPod).GetDeployment()).ToDataRes(types.Resource("k8s.deployment"))
 	},
+	"k8s.pod.persistentVolumeClaims": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPod).GetPersistentVolumeClaims()).ToDataRes(types.Array(types.Resource("k8s.persistentvolumeclaim")))
+	},
+	"k8s.pod.resourceClaims": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPod).GetResourceClaims()).ToDataRes(types.Array(types.Resource("k8s.resourceclaim")))
+	},
 	"k8s.pod.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPod).GetContext()).ToDataRes(types.Resource("k8s.context"))
 	},
@@ -5054,6 +5060,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.persistentvolume.csiVolumeHandle": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPersistentvolume).GetCsiVolumeHandle()).ToDataRes(types.String)
 	},
+	"k8s.persistentvolume.driver": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPersistentvolume).GetDriver()).ToDataRes(types.Resource("k8s.csiDriver"))
+	},
 	"k8s.persistentvolume.claimNamespace": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPersistentvolume).GetClaimNamespace()).ToDataRes(types.String)
 	},
@@ -5233,6 +5242,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.storageclass.mountOptions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStorageclass).GetMountOptions()).ToDataRes(types.Array(types.String))
+	},
+	"k8s.storageclass.persistentVolumes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sStorageclass).GetPersistentVolumes()).ToDataRes(types.Array(types.Resource("k8s.persistentvolume")))
+	},
+	"k8s.storageclass.persistentVolumeClaims": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sStorageclass).GetPersistentVolumeClaims()).ToDataRes(types.Array(types.Resource("k8s.persistentvolumeclaim")))
 	},
 	"k8s.storageclass.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStorageclass).GetContext()).ToDataRes(types.Resource("k8s.context"))
@@ -5611,6 +5626,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.persistentvolumeclaim.pods": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPersistentvolumeclaim).GetPods()).ToDataRes(types.Array(types.Resource("k8s.pod")))
+	},
+	"k8s.persistentvolumeclaim.statefulSet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPersistentvolumeclaim).GetStatefulSet()).ToDataRes(types.Resource("k8s.statefulset"))
+	},
+	"k8s.persistentvolumeclaim.pod": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPersistentvolumeclaim).GetPod()).ToDataRes(types.Resource("k8s.pod"))
 	},
 	"k8s.persistentvolumeclaim.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPersistentvolumeclaim).GetContext()).ToDataRes(types.Resource("k8s.context"))
@@ -7201,6 +7222,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.csiDriver.tokenRequests": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCsiDriver).GetTokenRequests()).ToDataRes(types.Array(types.Resource("k8s.csiDriver.tokenRequest")))
+	},
+	"k8s.csiDriver.persistentVolumes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCsiDriver).GetPersistentVolumes()).ToDataRes(types.Array(types.Resource("k8s.persistentvolume")))
 	},
 	"k8s.csiDriver.context": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCsiDriver).GetContext()).ToDataRes(types.Resource("k8s.context"))
@@ -8992,6 +9016,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.pod.deployment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sPod).Deployment, ok = plugin.RawToTValue[*mqlK8sDeployment](v.Value, v.Error)
+		return
+	},
+	"k8s.pod.persistentVolumeClaims": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPod).PersistentVolumeClaims, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.pod.resourceClaims": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPod).ResourceClaims, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.pod.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -13902,6 +13934,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sPersistentvolume).CsiVolumeHandle, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"k8s.persistentvolume.driver": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPersistentvolume).Driver, ok = plugin.RawToTValue[*mqlK8sCsiDriver](v.Value, v.Error)
+		return
+	},
 	"k8s.persistentvolume.claimNamespace": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sPersistentvolume).ClaimNamespace, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -14152,6 +14188,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.storageclass.mountOptions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sStorageclass).MountOptions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.storageclass.persistentVolumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sStorageclass).PersistentVolumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.storageclass.persistentVolumeClaims": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sStorageclass).PersistentVolumeClaims, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.storageclass.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -14676,6 +14720,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.persistentvolumeclaim.pods": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sPersistentvolumeclaim).Pods, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.persistentvolumeclaim.statefulSet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPersistentvolumeclaim).StatefulSet, ok = plugin.RawToTValue[*mqlK8sStatefulset](v.Value, v.Error)
+		return
+	},
+	"k8s.persistentvolumeclaim.pod": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPersistentvolumeclaim).Pod, ok = plugin.RawToTValue[*mqlK8sPod](v.Value, v.Error)
 		return
 	},
 	"k8s.persistentvolumeclaim.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -16916,6 +16968,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.csiDriver.tokenRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sCsiDriver).TokenRequests, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"k8s.csiDriver.persistentVolumes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCsiDriver).PersistentVolumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"k8s.csiDriver.context": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -20522,6 +20578,8 @@ type mqlK8sPod struct {
 	DaemonSet                     plugin.TValue[*mqlK8sDaemonset]
 	Job                           plugin.TValue[*mqlK8sJob]
 	Deployment                    plugin.TValue[*mqlK8sDeployment]
+	PersistentVolumeClaims        plugin.TValue[[]any]
+	ResourceClaims                plugin.TValue[[]any]
 	Context                       plugin.TValue[*mqlK8sContext]
 }
 
@@ -21381,6 +21439,38 @@ func (c *mqlK8sPod) GetDeployment() *plugin.TValue[*mqlK8sDeployment] {
 		}
 
 		return c.deployment()
+	})
+}
+
+func (c *mqlK8sPod) GetPersistentVolumeClaims() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PersistentVolumeClaims, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.pod", c.__id, "persistentVolumeClaims")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.persistentVolumeClaims()
+	})
+}
+
+func (c *mqlK8sPod) GetResourceClaims() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ResourceClaims, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.pod", c.__id, "resourceClaims")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.resourceClaims()
 	})
 }
 
@@ -32321,6 +32411,7 @@ type mqlK8sPersistentvolume struct {
 	NfsPath                       plugin.TValue[string]
 	CsiDriver                     plugin.TValue[string]
 	CsiVolumeHandle               plugin.TValue[string]
+	Driver                        plugin.TValue[*mqlK8sCsiDriver]
 	ClaimNamespace                plugin.TValue[string]
 	ClaimName                     plugin.TValue[string]
 	Claim                         plugin.TValue[*mqlK8sPersistentvolumeclaim]
@@ -32569,6 +32660,22 @@ func (c *mqlK8sPersistentvolume) GetCsiDriver() *plugin.TValue[string] {
 func (c *mqlK8sPersistentvolume) GetCsiVolumeHandle() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.CsiVolumeHandle, func() (string, error) {
 		return c.csiVolumeHandle()
+	})
+}
+
+func (c *mqlK8sPersistentvolume) GetDriver() *plugin.TValue[*mqlK8sCsiDriver] {
+	return plugin.GetOrCompute[*mqlK8sCsiDriver](&c.Driver, func() (*mqlK8sCsiDriver, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.persistentvolume", c.__id, "driver")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sCsiDriver), nil
+			}
+		}
+
+		return c.driver()
 	})
 }
 
@@ -32986,27 +33093,29 @@ type mqlK8sStorageclass struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlK8sStorageclassInternal
-	Id                   plugin.TValue[string]
-	Uid                  plugin.TValue[string]
-	ResourceVersion      plugin.TValue[string]
-	Labels               plugin.TValue[map[string]any]
-	Annotations          plugin.TValue[map[string]any]
-	OwnerReferences      plugin.TValue[[]any]
-	ManagedFields        plugin.TValue[[]any]
-	Finalizers           plugin.TValue[[]any]
-	DeletionTimestamp    plugin.TValue[*time.Time]
-	Generation           plugin.TValue[int64]
-	Name                 plugin.TValue[string]
-	Kind                 plugin.TValue[string]
-	Created              plugin.TValue[*time.Time]
-	Manifest             plugin.TValue[any]
-	Provisioner          plugin.TValue[string]
-	ReclaimPolicy        plugin.TValue[string]
-	VolumeBindingMode    plugin.TValue[string]
-	AllowVolumeExpansion plugin.TValue[bool]
-	Parameters           plugin.TValue[map[string]any]
-	MountOptions         plugin.TValue[[]any]
-	Context              plugin.TValue[*mqlK8sContext]
+	Id                     plugin.TValue[string]
+	Uid                    plugin.TValue[string]
+	ResourceVersion        plugin.TValue[string]
+	Labels                 plugin.TValue[map[string]any]
+	Annotations            plugin.TValue[map[string]any]
+	OwnerReferences        plugin.TValue[[]any]
+	ManagedFields          plugin.TValue[[]any]
+	Finalizers             plugin.TValue[[]any]
+	DeletionTimestamp      plugin.TValue[*time.Time]
+	Generation             plugin.TValue[int64]
+	Name                   plugin.TValue[string]
+	Kind                   plugin.TValue[string]
+	Created                plugin.TValue[*time.Time]
+	Manifest               plugin.TValue[any]
+	Provisioner            plugin.TValue[string]
+	ReclaimPolicy          plugin.TValue[string]
+	VolumeBindingMode      plugin.TValue[string]
+	AllowVolumeExpansion   plugin.TValue[bool]
+	Parameters             plugin.TValue[map[string]any]
+	MountOptions           plugin.TValue[[]any]
+	PersistentVolumes      plugin.TValue[[]any]
+	PersistentVolumeClaims plugin.TValue[[]any]
+	Context                plugin.TValue[*mqlK8sContext]
 }
 
 // createK8sStorageclass creates a new instance of this resource
@@ -33163,6 +33272,38 @@ func (c *mqlK8sStorageclass) GetParameters() *plugin.TValue[map[string]any] {
 func (c *mqlK8sStorageclass) GetMountOptions() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.MountOptions, func() ([]any, error) {
 		return c.mountOptions()
+	})
+}
+
+func (c *mqlK8sStorageclass) GetPersistentVolumes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PersistentVolumes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.storageclass", c.__id, "persistentVolumes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.persistentVolumes()
+	})
+}
+
+func (c *mqlK8sStorageclass) GetPersistentVolumeClaims() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PersistentVolumeClaims, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.storageclass", c.__id, "persistentVolumeClaims")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.persistentVolumeClaims()
 	})
 }
 
@@ -34134,6 +34275,8 @@ type mqlK8sPersistentvolumeclaim struct {
 	BoundAccessModes  plugin.TValue[[]any]
 	Conditions        plugin.TValue[[]any]
 	Pods              plugin.TValue[[]any]
+	StatefulSet       plugin.TValue[*mqlK8sStatefulset]
+	Pod               plugin.TValue[*mqlK8sPod]
 	Context           plugin.TValue[*mqlK8sContext]
 }
 
@@ -34399,6 +34542,38 @@ func (c *mqlK8sPersistentvolumeclaim) GetPods() *plugin.TValue[[]any] {
 		}
 
 		return c.pods()
+	})
+}
+
+func (c *mqlK8sPersistentvolumeclaim) GetStatefulSet() *plugin.TValue[*mqlK8sStatefulset] {
+	return plugin.GetOrCompute[*mqlK8sStatefulset](&c.StatefulSet, func() (*mqlK8sStatefulset, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.persistentvolumeclaim", c.__id, "statefulSet")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sStatefulset), nil
+			}
+		}
+
+		return c.statefulSet()
+	})
+}
+
+func (c *mqlK8sPersistentvolumeclaim) GetPod() *plugin.TValue[*mqlK8sPod] {
+	return plugin.GetOrCompute[*mqlK8sPod](&c.Pod, func() (*mqlK8sPod, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.persistentvolumeclaim", c.__id, "pod")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlK8sPod), nil
+			}
+		}
+
+		return c.pod()
 	})
 }
 
@@ -39772,6 +39947,7 @@ type mqlK8sCsiDriver struct {
 	SeLinuxMount                 plugin.TValue[bool]
 	ServiceAccountTokenInSecrets plugin.TValue[bool]
 	TokenRequests                plugin.TValue[[]any]
+	PersistentVolumes            plugin.TValue[[]any]
 	Context                      plugin.TValue[*mqlK8sContext]
 }
 
@@ -39931,6 +40107,22 @@ func (c *mqlK8sCsiDriver) GetTokenRequests() *plugin.TValue[[]any] {
 		}
 
 		return c.tokenRequests()
+	})
+}
+
+func (c *mqlK8sCsiDriver) GetPersistentVolumes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PersistentVolumes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("k8s.csiDriver", c.__id, "persistentVolumes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.persistentVolumes()
 	})
 }
 

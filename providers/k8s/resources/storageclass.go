@@ -100,3 +100,35 @@ func (k *mqlK8sStorageclass) ownerReferences() ([]any, error) {
 func (k *mqlK8sStorageclass) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
 }
+
+// persistentVolumes lists the volumes whose storageClassName names this class,
+// read from an index over the already-fetched volume list.
+func (k *mqlK8sStorageclass) persistentVolumes() ([]any, error) {
+	idx, err := persistentVolumesBy(k.MqlRuntime, "persistentvolumes by storage class", persistentVolumeStorageClass)
+	if err != nil {
+		return nil, err
+	}
+	return indexLookup(idx, k.Name.Data), nil
+}
+
+// persistentVolumeClaims lists the claims whose storageClassName names this
+// class, read from an index over the already-fetched claim list.
+func (k *mqlK8sStorageclass) persistentVolumeClaims() ([]any, error) {
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "persistentvolumeclaims by storage class", func() (map[string][]any, error) {
+		claims := root.GetPersistentVolumeClaims()
+		if claims.Error != nil {
+			return nil, claims.Error
+		}
+		return groupBy(claims.Data, func(c *mqlK8sPersistentvolumeclaim) []string {
+			return claimStorageClass(c.obj)
+		}), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return indexLookup(idx, k.Name.Data), nil
+}

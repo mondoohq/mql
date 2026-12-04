@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/k8s/connection/manifest"
@@ -94,4 +95,15 @@ func TestCsiDriverTokenRequests(t *testing.T) {
 	other := tokens("other.mqlv.example.com")
 	require.Len(t, other, 1)
 	assertValue(t, other["vault"].GetExpirationSeconds(), int64(3600), "expirationSeconds")
+}
+
+// Synthetic: storage_edges.yaml has one volume of the registered driver, one of
+// an unregistered driver, and one non-CSI volume.
+func TestCsiDriverPersistentVolumes(t *testing.T) {
+	runtime := storageEdgesRuntime(t)
+	obj, err := NewResource(runtime, "k8s.csiDriver", map[string]*llx.RawData{"name": llx.StringData("ebs.csi.aws.com")})
+	require.NoError(t, err)
+	pvs := obj.(*mqlK8sCsiDriver).GetPersistentVolumes()
+	require.NoError(t, pvs.Error)
+	assert.Equal(t, []string{"pv-csi"}, mqlResourceNames(t, pvs.Data))
 }
