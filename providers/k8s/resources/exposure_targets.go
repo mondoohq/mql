@@ -205,10 +205,12 @@ func (k *mqlK8sIngress) pods() ([]any, error) {
 // A route counts only when it is attached to the gateway, directly or through
 // a ListenerSet the gateway accepts (see gatewayRoute.attachesTo), and a
 // backend in another namespace only when a ReferenceGrant permits it. Layer-4
-// routes (TCPRoute, TLSRoute, UDPRoute) are not folded in.
+// routes (TCPRoute, TLSRoute, UDPRoute) are not folded in. Routes and
+// backends are read from every namespace, also on an asset scoped to the
+// gateway's namespace (see k8sAllNamespacesRoot).
 func (k *mqlK8sGateway) pods() ([]any, error) {
 	gw := k.obj
-	cluster, err := k8sCluster(k.MqlRuntime)
+	cluster, err := k8sAllNamespacesRoot(k.MqlRuntime)
 	if err != nil {
 		return nil, err
 	}
@@ -563,8 +565,8 @@ func addBackendServiceKey(keys map[serviceKey]struct{}, ref gatewayv1.BackendObj
 	keys[serviceKey{ns, string(ref.Name)}] = struct{}{}
 }
 
-// podsForServiceKeys unions the pods of every service whose key is in the set,
-// deduplicating by pod id. It iterates the cluster's services in their stable
+// podsForServiceKeys unions the pods of every service of the root whose key is
+// in the set, deduplicating by pod id. It iterates the cluster's services in their stable
 // order so the result is deterministic.
 func podsForServiceKeys(cluster *mqlK8s, keys map[serviceKey]struct{}) ([]any, error) {
 	if len(keys) == 0 {
@@ -589,7 +591,12 @@ func podsForServiceKeys(cluster *mqlK8s, keys map[serviceKey]struct{}) ([]any, e
 		if _, want := keys[serviceKey{svc.Namespace, svc.Name}]; !want {
 			continue
 		}
-		pods, err := s.pods()
+		if !serviceSelectsPods(svc) {
+			continue
+		}
+		// The pods come from the same root as the services, which may list
+		// more namespaces than the root service.pods reads.
+		pods, err := rootPodsMatchingSelector(cluster, &metav1.LabelSelector{MatchLabels: svc.Spec.Selector}, svc.Namespace)
 		if err != nil {
 			return nil, err
 		}

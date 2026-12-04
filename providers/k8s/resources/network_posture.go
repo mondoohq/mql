@@ -1212,6 +1212,10 @@ func isMultiNetworkPolicyKind(kind string) bool {
 }
 
 func optionalK8sResources(rt *plugin.Runtime, kinds ...string) ([]runtime.Object, error) {
+	return optionalListedK8sResources(rt, scopedResources, kinds...)
+}
+
+func optionalListedK8sResources(rt *plugin.Runtime, list resourceListFn, kinds ...string) ([]runtime.Object, error) {
 	kt, err := k8sProvider(rt.Connection)
 	if err != nil {
 		return nil, err
@@ -1220,7 +1224,7 @@ func optionalK8sResources(rt *plugin.Runtime, kinds ...string) ([]runtime.Object
 	seen := map[string]struct{}{}
 	out := []runtime.Object{}
 	for _, kind := range kinds {
-		result, err := kt.Resources(kind, "", "")
+		result, err := list(kt, kind)
 		if err != nil {
 			if optionalResourceUnavailable(err) {
 				log.Debug().Err(err).Str("kind", kind).Msg("skipping optional Kubernetes resource")
