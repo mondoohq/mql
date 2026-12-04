@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -337,6 +338,16 @@ func parseT3CodeTime(s string) *time.Time {
 // comes from the scanned machine, so a crafted database must not stall a scan.
 const t3CodeQueryTimeout = 5 * time.Second
 
+// t3CodeMaxValueLen caps every value read from the state database. A longer
+// value is an error, so a crafted database can neither load a huge value nor
+// hide a row. The driver does not expose sqlite3_limit, so each query applies
+// the cap itself and reads at most this many characters of any value.
+const t3CodeMaxValueLen = 4096
+
+func errT3CodeOversized(table string) error {
+	return fmt.Errorf("t3code state database: a value in %s is longer than %d characters", table, t3CodeMaxValueLen)
+}
+
 // readT3CodeState reads projects and per-project thread counts from the state
 // database. A missing database is no error: the app creates it on first start.
 // Only metadata columns are selected; thread titles and messages are never
@@ -345,8 +356,10 @@ const t3CodeQueryTimeout = 5 * time.Second
 // The file comes from the scanned machine, so it is treated as untrusted. It
 // is copied to a local temp file (it may be on a remote connection) and opened
 // read-only and immutable, with query_only and trusted_schema off. Each table
-// is read only when sqlite_master lists it as a table, so a view or trigger
-// planted under one of the names is never run, and every query has a deadline.
+// is read only when it is a plain table (see t3CodeIsTable), so a view,
+// virtual table or generated column planted under one of the names is never
+// run. Every query has a deadline, and a value longer than t3CodeMaxValueLen
+// is an error.
 // Immutable mode skips the write-ahead log, so changes the app has not yet
 // checkpointed into the main file are not seen.
 func readT3CodeState(afs *afero.Afero, dbPath string) (t3CodeState, error) {
@@ -390,17 +403,30 @@ func readT3CodeState(afs *afero.Afero, dbPath string) (t3CodeState, error) {
 		return state, nil
 	}
 
-	rows, err := db.QueryContext(ctx, `SELECT project_id, title, workspace_root, created_at, updated_at, archived_at
-		FROM projection_projects WHERE deleted_at IS NULL ORDER BY created_at, project_id`)
+	// Each value is read only when it is within the cap; a longer one is an
+	// error, never a missing row, so a crafted database cannot hide a project.
+	rows, err := db.QueryContext(ctx, `SELECT
+		max(length(project_id), length(title), length(workspace_root),
+		    length(coalesce(created_at, '')), length(coalesce(updated_at, '')),
+		    length(coalesce(archived_at, ''))) > ?1,
+		substr(project_id, 1, ?1), substr(title, 1, ?1), substr(workspace_root, 1, ?1),
+		substr(created_at, 1, ?1), substr(updated_at, 1, ?1), substr(archived_at, 1, ?1)
+		FROM projection_projects WHERE deleted_at IS NULL
+		ORDER BY created_at, project_id`, t3CodeMaxValueLen)
 	if err != nil {
 		return state, err
 	}
 	for rows.Next() {
 		var p t3CodeProjectRow
+		var oversized bool
 		var created, updated, archived sql.NullString
-		if err := rows.Scan(&p.id, &p.title, &p.path, &created, &updated, &archived); err != nil {
+		if err := rows.Scan(&oversized, &p.id, &p.title, &p.path, &created, &updated, &archived); err != nil {
 			rows.Close()
 			return state, err
+		}
+		if oversized {
+			rows.Close()
+			return t3CodeState{}, errT3CodeOversized("projection_projects")
 		}
 		p.createdAt, p.updatedAt = created.String, updated.String
 		p.archived = archived.Valid && archived.String != ""
@@ -422,16 +448,22 @@ func readT3CodeState(afs *afero.Afero, dbPath string) (t3CodeState, error) {
 	if err != nil || !isTable {
 		return state, nil
 	}
-	threads, err := db.QueryContext(ctx, `SELECT project_id, default_provider, runtime_mode
-		FROM orchestration_v2_projection_threads WHERE deleted_at IS NULL`)
+	threads, err := db.QueryContext(ctx, `SELECT
+		max(length(project_id), length(default_provider), length(runtime_mode)) > ?1,
+		substr(project_id, 1, ?1), substr(default_provider, 1, ?1), substr(runtime_mode, 1, ?1)
+		FROM orchestration_v2_projection_threads WHERE deleted_at IS NULL`, t3CodeMaxValueLen)
 	if err != nil {
 		return state, err
 	}
 	defer threads.Close()
 	for threads.Next() {
+		var oversized bool
 		var projectID, provider, mode string
-		if err := threads.Scan(&projectID, &provider, &mode); err != nil {
+		if err := threads.Scan(&oversized, &projectID, &provider, &mode); err != nil {
 			return state, err
+		}
+		if oversized {
+			return t3CodeState{}, errT3CodeOversized("orchestration_v2_projection_threads")
 		}
 		state.threadsByProvider[provider]++
 		if p, ok := byProject[projectID]; ok {
@@ -442,11 +474,22 @@ func readT3CodeState(afs *afero.Afero, dbPath string) (t3CodeState, error) {
 	return state, threads.Err()
 }
 
-// t3CodeIsTable reports whether sqlite_master lists name as a table, not a
-// view or anything else.
+// t3CodeIsTable reports whether name is a plain table the reader may query:
+// sqlite_master lists it as a table, it is not a virtual table, and none of
+// its columns is generated or hidden (table_xinfo hidden != 0). A view,
+// virtual table or generated column could run code the scanned machine
+// planted, so any of them makes the table unreadable.
 func t3CodeIsTable(ctx context.Context, db *sql.DB, name string) (bool, error) {
 	var n int
-	err := db.QueryRowContext(ctx,
-		`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&n)
-	return n == 1, err
+	err := db.QueryRowContext(ctx, `SELECT count(*) FROM sqlite_master
+		WHERE type = 'table' AND name = ?
+		AND upper(ltrim(coalesce(sql, ''))) NOT LIKE 'CREATE VIRTUAL TABLE%'`, name).Scan(&n)
+	if err != nil || n != 1 {
+		return false, err
+	}
+
+	var hidden int
+	err = db.QueryRowContext(ctx,
+		`SELECT count(*) FROM pragma_table_xinfo(?) WHERE hidden != 0`, name).Scan(&hidden)
+	return hidden == 0, err
 }

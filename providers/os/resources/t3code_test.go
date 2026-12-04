@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -233,5 +234,77 @@ func TestReadT3CodeStateSkipsViews(t *testing.T) {
 		require.Len(t, state.projects, 2, "projects are still read")
 		assert.Equal(t, 0, state.projects[1].threads)
 		assert.Empty(t, state.threadsByProvider)
+	})
+}
+
+// t3CodeDBWith creates a database from the given statements.
+func t3CodeDBWith(t *testing.T, stmts ...string) string {
+	t.Helper()
+	dbPath := filepath.Join(t.TempDir(), "statev2.sqlite")
+	db, err := sql.Open("sqlite", dbPath)
+	require.NoError(t, err)
+	for _, s := range stmts {
+		_, err = db.Exec(s)
+		require.NoError(t, err, s)
+	}
+	require.NoError(t, db.Close())
+	return dbPath
+}
+
+const t3CodeProjectsInsert = `INSERT INTO projection_projects
+	(project_id, title, workspace_root, created_at, updated_at) VALUES
+	('p', 't', '/home/alice/src/p', '2026-10-01T09:00:00.000Z', '2026-10-01T09:00:00.000Z')`
+
+func TestReadT3CodeStateSkipsGeneratedColumns(t *testing.T) {
+	dbPath := t3CodeDBWith(t,
+		`CREATE TABLE projection_projects (project_id TEXT, title TEXT, workspace_root TEXT,
+			created_at TEXT, updated_at TEXT, archived_at TEXT, deleted_at TEXT,
+			shout TEXT GENERATED ALWAYS AS (upper(title)) VIRTUAL)`,
+		t3CodeProjectsInsert)
+
+	state, err := readT3CodeState(testAfero(), dbPath)
+	require.NoError(t, err)
+	assert.Empty(t, state.projects)
+}
+
+func TestReadT3CodeStateSkipsVirtualTables(t *testing.T) {
+	dbPath := t3CodeDBWith(t,
+		`CREATE VIRTUAL TABLE projection_projects USING fts5(project_id, title, workspace_root,
+			created_at, updated_at, archived_at, deleted_at)`,
+		t3CodeProjectsInsert)
+
+	state, err := readT3CodeState(testAfero(), dbPath)
+	require.NoError(t, err)
+	assert.Empty(t, state.projects)
+}
+
+func TestReadT3CodeStateRejectsOversizedValues(t *testing.T) {
+	long := strings.Repeat("a", t3CodeMaxValueLen+1)
+
+	t.Run("projects", func(t *testing.T) {
+		dbPath := t3CodeDBWith(t,
+			`CREATE TABLE projection_projects (project_id TEXT, title TEXT, workspace_root TEXT,
+				created_at TEXT, updated_at TEXT, archived_at TEXT, deleted_at TEXT)`,
+			t3CodeProjectsInsert,
+			`INSERT INTO projection_projects (project_id, title, workspace_root, created_at, updated_at)
+				VALUES ('big', '`+long+`', '/home/alice/src/big', '', '')`)
+
+		state, err := readT3CodeState(testAfero(), dbPath)
+		require.ErrorContains(t, err, "projection_projects")
+		assert.Empty(t, state.projects, "no partial result")
+	})
+
+	t.Run("threads", func(t *testing.T) {
+		dbPath := createT3CodeStateDB(t, true)
+		db, err := sql.Open("sqlite", dbPath)
+		require.NoError(t, err)
+		_, err = db.Exec(`INSERT INTO orchestration_v2_projection_threads
+			(thread_id, project_id, title, default_provider, runtime_mode, interaction_mode, created_at, updated_at, payload_json)
+			VALUES ('big', 'p-api', 't', 'codex', '` + long + `', 'default', 'x', 'x', '{}')`)
+		require.NoError(t, err)
+		require.NoError(t, db.Close())
+
+		_, err = readT3CodeState(testAfero(), dbPath)
+		require.ErrorContains(t, err, "orchestration_v2_projection_threads")
 	})
 }
