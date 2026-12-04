@@ -211,6 +211,9 @@ func initDockerContainer(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 // this name, else the only one whose ID starts with it, in the order the
 // docker daemon tries them.
 func matchDockerContainer(containers []*mqlDockerContainer, want string) (*mqlDockerContainer, error) {
+	// resolveContainerID also matches an exact ID, but only after the name
+	// loop below has run. Checking it here first keeps an exact ID ahead of a
+	// container whose name happens to equal it, as the daemon orders them.
 	for _, c := range containers {
 		if c.Id.Data == want {
 			return c, nil
