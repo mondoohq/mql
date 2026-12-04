@@ -4,6 +4,7 @@
 package sudo_test
 
 import (
+	"os"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -113,6 +114,27 @@ Configure options: --prefix=/usr --with-pam
 `
 	got := sudo.ParseVersionOutput(out)
 	assert.False(t, got.PythonSupport, "no python signal should mean no python support")
+	assert.True(t, got.HasConfigureOptions)
+}
+
+// Measured: `sudo -V` of sudo 1.9.15p5 (sudo-1.9.15p5-150600.3.12.1) on SLES
+// 15 SP6 (registry.suse.com/bci/bci-base:15.6), 2026-12-04, run as root and
+// as an unprivileged user. sudo prints the Configure options line only to
+// root (src/sudo.c), so only the root output shows --enable-python.
+func TestParseVersionOutput_ConfigureOptionsRootOnly(t *testing.T) {
+	root, err := os.ReadFile("testdata/sles15sp6_root.txt")
+	require.NoError(t, err)
+	got := sudo.ParseVersionOutput(string(root))
+	assert.Equal(t, "1.9.15p5", got.Version)
+	assert.True(t, got.HasConfigureOptions)
+	assert.True(t, got.PythonSupport)
+
+	nonRoot, err := os.ReadFile("testdata/sles15sp6_nonroot.txt")
+	require.NoError(t, err)
+	got = sudo.ParseVersionOutput(string(nonRoot))
+	assert.Equal(t, "1.9.15p5", got.Version)
+	assert.False(t, got.HasConfigureOptions)
+	assert.False(t, got.PythonSupport)
 }
 
 func TestParseVersionOutput_IOPluginNormalization(t *testing.T) {
@@ -140,6 +162,7 @@ Sudoers audit plugin version 1.9.5p2
 	assert.Equal(t, "1.9.5p2", got.Version)
 	assert.Len(t, got.Plugins, 3) // policy + io + audit
 	assert.False(t, got.PythonSupport, "non-root output without python plugin = no support detected")
+	assert.False(t, got.HasConfigureOptions)
 }
 
 func TestParseVersionOutput_LegacySudo18(t *testing.T) {

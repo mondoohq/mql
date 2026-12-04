@@ -24,6 +24,10 @@ type VersionInfo struct {
 	// True when configure options contain --enable-python or any plugin
 	// has a python_* name.
 	PythonSupport bool
+	// Whether the output carried the "Configure options:" line. sudo prints
+	// it only when run as root, so without it a false PythonSupport means
+	// "not known", not "built without Python".
+	HasConfigureOptions bool
 }
 
 // Implementation names reported in VersionInfo.Implementation.
@@ -116,6 +120,7 @@ func ParseVersionOutput(output string) VersionInfo {
 		}
 
 		if m := reConfigureLine.FindStringSubmatch(line); m != nil {
+			info.HasConfigureOptions = true
 			if strings.Contains(m[1], "--enable-python") {
 				info.PythonSupport = true
 			}
