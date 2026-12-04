@@ -18,30 +18,38 @@ import (
 var useraddPaths = []string{"/usr/sbin/useradd", "/usr/bin/useradd", "/sbin/useradd"}
 
 // ShadowLinksLibeconf reports whether the system's useradd is linked against
-// libeconf. shadow built with libeconf applies /etc/login.defs.d/*.defs on
-// top of login.defs; built without it, shadow reads login.defs alone, even
-// when a login.defs.d directory exists. Measured with useradd: RHEL 10,
-// CentOS Stream 10, AlmaLinux 10 (shadow-utils 4.15) and Fedora 44 (4.19)
-// link it and apply the drop-ins; RHEL 7 to 9, Debian 9 to 13 and Ubuntu
-// 18.04 to 26.04 (up to shadow 4.17) do not link it and ignore them.
-func ShadowLinksLibeconf(fs afero.Fs) bool {
+// libeconf, and whether there is a useradd at all. shadow built with libeconf
+// applies /etc/login.defs.d/*.defs on top of login.defs; built without it,
+// shadow reads login.defs alone, even when a login.defs.d directory exists.
+// Measured with useradd: RHEL 10, CentOS Stream 10, AlmaLinux 10
+// (shadow-utils 4.15), Fedora 44 (4.19), SLES 15 SP5 and SP6 (shadow 4.8.1)
+// and SLES 16.0 (4.17.2) link it and apply the drop-ins; RHEL 7 to 9,
+// Debian 9 to 13, Ubuntu 18.04 to 26.04 (up to shadow 4.17) and SLES 12 SP5
+// (shadow 4.2.1) do not link it and ignore them.
+func ShadowLinksLibeconf(fs afero.Fs) (links bool, found bool) {
+	return BinaryLinksLibeconf(fs, useraddPaths)
+}
+
+// BinaryLinksLibeconf reports whether the first of paths that exists is
+// linked against libeconf. found is false when none of paths can be opened.
+func BinaryLinksLibeconf(fs afero.Fs, paths []string) (links bool, found bool) {
 	if fs == nil {
-		return false
+		return false, false
 	}
-	for _, p := range useraddPaths {
+	for _, p := range paths {
 		f, err := fs.Open(p)
 		if err != nil {
 			continue
 		}
 		links := fileLinksLibeconf(f)
 		f.Close()
-		return links
+		return links, true
 	}
-	return false
+	return false, false
 }
 
-// maxShadowBinarySize bounds how much of useradd is read when the file system
-// cannot serve random access. useradd is about 150 KB.
+// maxShadowBinarySize bounds how much of a binary is read when the file
+// system cannot serve random access. useradd is about 150 KB.
 const maxShadowBinarySize = 16 << 20
 
 // fileLinksLibeconf reads only the ELF headers and dynamic section when the
