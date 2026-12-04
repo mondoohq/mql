@@ -7,15 +7,78 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"regexp"
+	"time"
 
 	"howett.net/plist"
 )
 
+var xmlDate = regexp.MustCompile(`<date>([^<]*)</date>`)
+
+// KeepUnparsableDates rewrites each XML <date> whose value Go's time package
+// cannot parse into a <string> holding the same text. macOS writes dates far
+// outside year 0 to 9999, such as 2147483647-09-07T09:46:40Z, and the XML
+// decoder otherwise rejects the whole property list over that one value.
+// Binary property lists are returned unchanged.
+func KeepUnparsableDates(data []byte) []byte {
+	if bytes.HasPrefix(data, []byte("bplist")) || !bytes.Contains(data, []byte("<date>")) {
+		return data
+	}
+	return xmlDate.ReplaceAllFunc(data, func(m []byte) []byte {
+		value := xmlDate.FindSubmatch(m)[1]
+		if _, err := time.ParseInLocation(time.RFC3339, string(value), time.UTC); err == nil {
+			return m
+		}
+		out := make([]byte, 0, len(value)+len("<string></string>"))
+		out = append(out, "<string>"...)
+		out = append(out, value...)
+		return append(out, "</string>"...)
+	})
+}
+
+// NewDecoder returns a property list decoder for r that keeps dates the
+// XML decoder cannot parse as strings (see KeepUnparsableDates).
+func NewDecoder(r io.Reader) (*plist.Decoder, error) {
+	data, err := io.ReadAll(r)
+	if err != nil {
+		return nil, err
+	}
+	return plist.NewDecoder(bytes.NewReader(KeepUnparsableDates(data))), nil
+}
+
+// stringifyWideDates replaces each date outside year 0 to 9999 with its
+// RFC 3339 text, since JSON cannot encode such a time. Dates inside that
+// range stay times and reach the dict as the same RFC 3339 text through JSON.
+func stringifyWideDates(v any) any {
+	switch t := v.(type) {
+	case map[string]any:
+		for k, e := range t {
+			t[k] = stringifyWideDates(e)
+		}
+		return t
+	case []any:
+		for i, e := range t {
+			t[i] = stringifyWideDates(e)
+		}
+		return t
+	case time.Time:
+		if y := t.Year(); y < 0 || y > 9999 {
+			return t.Format(time.RFC3339Nano)
+		}
+		return t
+	default:
+		return v
+	}
+}
+
 func ToXml(r io.ReadSeeker) ([]byte, error) {
 	// convert file format to xml
 	var val any
-	dec := plist.NewDecoder(r)
-	err := dec.Decode(&val)
+	dec, err := NewDecoder(r)
+	if err != nil {
+		return nil, err
+	}
+	err = dec.Decode(&val)
 	if err != nil {
 		return nil, err
 	}
@@ -30,11 +93,15 @@ type Data map[string]any
 
 func Decode(r io.ReadSeeker) (Data, error) {
 	var data map[string]any
-	decoder := plist.NewDecoder(r)
-	err := decoder.Decode(&data)
+	decoder, err := NewDecoder(r)
 	if err != nil {
 		return nil, err
 	}
+	err = decoder.Decode(&data)
+	if err != nil {
+		return nil, err
+	}
+	stringifyWideDates(data)
 
 	// NOTE: we need to do the extra conversion here to make sure we use supported
 	// values by our dict structure: string, float64, int64

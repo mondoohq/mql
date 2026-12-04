@@ -4,13 +4,13 @@
 package macos
 
 import (
-	"bytes"
 	"fmt"
 	"io"
 	"strings"
 
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/os/connection/shared"
-	"howett.net/plist"
+	"go.mondoo.com/mql/providers/os/resources/plist"
 )
 
 const (
@@ -61,7 +61,10 @@ func (p *Preferences) preferences(domainCmd string, preferencesCmd string) (map[
 
 		data, err := ParsePreferences(c.Stdout)
 		if err != nil {
-			return nil, err
+			// One domain macOS wrote in a form we cannot decode must not
+			// hide the preferences of every other domain.
+			log.Warn().Err(err).Str("domain", domain).Msg("cannot parse macOS preferences domain, skipping it")
+			continue
 		}
 
 		res[domain] = data
@@ -85,19 +88,13 @@ func ParseDomains(r io.Reader) ([]string, error) {
 }
 
 func ParsePreferences(input io.Reader) (map[string]any, error) {
-	var r io.ReadSeeker
-	r, ok := input.(io.ReadSeeker)
-	if !ok {
-		data, err := io.ReadAll(input)
-		if err != nil {
-			return nil, err
-		}
-		r = bytes.NewReader(data)
+	decoder, err := plist.NewDecoder(input)
+	if err != nil {
+		return nil, err
 	}
 
 	var data map[string]any
-	decoder := plist.NewDecoder(r)
-	err := decoder.Decode(&data)
+	err = decoder.Decode(&data)
 	if err != nil {
 		return nil, err
 	}

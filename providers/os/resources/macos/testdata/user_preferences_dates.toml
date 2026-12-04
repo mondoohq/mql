@@ -1,0 +1,42 @@
+[commands."defaults domains"]
+stdout = """
+com.mondoo.test185, com.example.broken, com.apple.iChat"""
+
+# Measured: `defaults export com.mondoo.test185 -` on macOS 27.2.1 (26B131),
+# 2026-12-04, for a date stored as CFAbsoluteTime 1e17.
+[commands."defaults export com.mondoo.test185 -"]
+stdout = """
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>FarFuture</key>
+	<date>2147483647-09-07T09:46:40Z</date>
+	<key>Name</key>
+	<string>test</string>
+	<key>Normal</key>
+	<date>2024-05-01T12:30:00Z</date>
+</dict>
+</plist>"""
+
+# Synthetic: output no plist decoder accepts.
+[commands."defaults export com.example.broken -"]
+stdout = """
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+	<key>Unclosed</key>
+	<integer>not a number</integer>
+</dict>
+</plist>"""
+
+[commands."defaults export com.apple.iChat -"]
+stdout = """
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Proxies</key>
+	<string>none</string>
+</dict>
+</plist>"""
