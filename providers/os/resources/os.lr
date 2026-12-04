@@ -9085,9 +9085,11 @@ private docker.file.run.command @defaults("binary subcommand") {
   binary string
   // First non-flag argument, e.g. "install" or "add"
   //
-  // Empty when the command takes no subcommand. Resolved independently of flag
-  // position, so `apt-get -y install` and `apt-get install -y` both report
-  // `install`.
+  // Empty when the command takes no subcommand, and always empty for `set`.
+  // Resolved independently of flag position, so `apt-get -y install` and
+  // `apt-get install -y` both report `install`. For zypper, apt, apt-get, dnf,
+  // yum, microdnf, apk, and install, the value of an option that takes one is
+  // skipped, so `zypper --installroot /target install` reports `install`.
   subcommand string
   // Dash-prefixed options, e.g. ["--no-install-recommends", "-y"]
   //

@@ -902,6 +902,7 @@ func TestParseDockerfile_RunCommands(t *testing.T) {
 FROM alpine
 RUN apt-get update && apt-get install -y --no-install-recommends nginx
 RUN ["/bin/sh", "-c", "echo hi"]
+RUN zypper -n --installroot /target --gpg-auto-import-keys install --no-recommends bash
 CMD ["nginx", "-g", "daemon off;"]
 ENTRYPOINT ["docker-entrypoint.sh"]
 `
@@ -944,6 +945,17 @@ ENTRYPOINT ["docker-entrypoint.sh"]
 		require.Equal(t, []string{"-c"}, flags)
 		require.Equal(t, "echo hi", sub) // first non-flag arg
 		require.Equal(t, []string{"-c", "echo hi"}, args)
+	})
+
+	// Measured: SUSE BCI-style Dockerfile, from the issue report
+	t.Run("option values are not the subcommand", func(t *testing.T) {
+		run := stage.Run.Data[2].(*mqlDockerFileRun)
+		require.Equal(t, 1, len(run.Commands.Data))
+		binary, sub, flags, args := cmdFields(t, run.Commands.Data[0])
+		require.Equal(t, "zypper", binary)
+		require.Equal(t, "install", sub)
+		require.Equal(t, []string{"-n", "--installroot", "--gpg-auto-import-keys", "--no-recommends"}, flags)
+		require.Equal(t, []string{"-n", "--installroot", "/target", "--gpg-auto-import-keys", "install", "--no-recommends", "bash"}, args)
 	})
 
 	t.Run("CMD exposes commands", func(t *testing.T) {
