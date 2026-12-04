@@ -36,10 +36,32 @@ func (lpm *LinuxProcManager) readsProcByCommand() bool {
 	return lpm.conn.Type() != shared.Type_Local && lpm.conn.Capabilities().Has(shared.Capability_RunCommand)
 }
 
+// hiddenProcesses returns a HiddenProcessesError when /proc is mounted with
+// hidepid and the scanner may not read other users' processes.
+func (lpm *LinuxProcManager) hiddenProcesses() error {
+	var text strings.Builder
+	for _, path := range procSelfFiles {
+		data, err := afero.ReadFile(lpm.conn.FileSystem(), path)
+		if err != nil {
+			log.Debug().Err(err).Str("path", path).Msg("mql[processes]> cannot read, assuming every process is visible")
+			return nil
+		}
+		text.Write(data)
+		text.WriteByte('\n')
+	}
+	return procVisibility(text.String())
+}
+
 // List returns every process with its command, executable and state. It does
 // not read the processes' open file descriptors: only ports needs those, and
 // asks ListSocketInodesByProcess for them.
 func (lpm *LinuxProcManager) List() ([]*OSProcess, error) {
+	// Under hidepid a non-root scan finds only its own pids in /proc, and
+	// that subset would read as the complete process list.
+	if err := lpm.hiddenProcesses(); err != nil {
+		return nil, err
+	}
+
 	if lpm.readsProcByCommand() {
 		procs, err := lpm.dumpProcesses()
 		if err == nil {
@@ -147,6 +169,13 @@ func readProcFile(fs afero.Fs, path string) ([]byte, error) {
 // cmdline as it is, comm, which is the command when cmdline has none, and
 // status.
 func newProcess(pid int64, cmdlineData []byte, comm []byte, status io.Reader) (*OSProcess, error) {
+	argv := procfs.ParseProcessArgv(cmdlineData)
+	if argv == nil {
+		// A kernel thread has an empty cmdline: its argv was read and is
+		// empty, which flags must not take for an argv it still has to read.
+		argv = []string{}
+	}
+
 	cmdline, err := procfs.ParseProcessCmdline(bytes.NewReader(cmdlineData))
 	if err != nil {
 		return nil, err
@@ -167,6 +196,7 @@ func newProcess(pid int64, cmdlineData []byte, comm []byte, status io.Reader) (*
 		Executable: fullExecutableName(st.Executable, cmdlineData),
 		State:      st.State,
 		Command:    cmdline,
+		Argv:       argv,
 	}, nil
 }
 
@@ -197,11 +227,19 @@ func fullExecutableName(name string, cmdline []byte) string {
 	return name
 }
 
-// check that the pid directory exists
+// Exists checks that the pid directory exists. A pid that /proc hides from
+// the scanner (hidepid) is reported as a HiddenProcessesError, not as absent.
 func (lpm *LinuxProcManager) Exists(pid int64) (bool, error) {
 	pidPath := filepath.Join("/proc", strconv.FormatInt(pid, 10))
 	afutil := afero.Afero{Fs: lpm.conn.FileSystem()}
-	return afutil.Exists(pidPath)
+	exists, err := afutil.Exists(pidPath)
+	if err != nil || exists {
+		return exists, err
+	}
+	if hidden := lpm.hiddenProcesses(); hidden != nil {
+		return false, hidden
+	}
+	return false, nil
 }
 
 func (lpm *LinuxProcManager) Process(pid int64) (*OSProcess, error) {
@@ -252,6 +290,10 @@ func (lpm *LinuxProcManager) ListSocketInodesByProcess() (map[int64]plugin.TValu
 	defer f.Close()
 	dirs, err := f.Readdirnames(-1)
 	if err != nil {
+		// hidepid=noaccess lists every pid but refuses its files
+		if hidden := lpm.hiddenProcesses(); hidden != nil {
+			return nil, hidden
+		}
 		return nil, err
 	}
 

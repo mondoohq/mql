@@ -6,7 +6,9 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/rs/zerolog/log"
@@ -14,11 +16,27 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/processes"
+	"go.mondoo.com/mql/providers/os/resources/procfs"
 )
 
 type mqlProcessInternal struct {
 	processInfoError error
-	lock             sync.Mutex
+	// argv is the kernel's argv when the process manager read it, nil when
+	// it only has the space-joined command
+	argv []string
+	lock sync.Mutex
+}
+
+// processesError attaches the refusal kind to a hidepid refusal when
+// structured errors are on. Without them it stays a plain error: v13 returned
+// the scanner's own processes as if they were the full list, which is the
+// fail-open this error replaces.
+func processesError(err error) error {
+	var hidden *processes.HiddenProcessesError
+	if errors.As(err, &hidden) && plugin.StructuredErrors() {
+		return llx.Forbidden(err)
+	}
+	return err
 }
 
 func initProcess(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -44,6 +62,10 @@ func initProcess(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 
 		// check that the PID exists
 		exists, err := opm.Exists(pid)
+		var hidden *processes.HiddenProcessesError
+		if errors.As(err, &hidden) {
+			return nil, nil, processesError(err)
+		}
 		if err != nil || !exists {
 			return nil, nil, errors.New("process " + strconv.FormatInt(pid, 10) + " does not exist")
 		}
@@ -73,9 +95,20 @@ func (p *mqlProcess) flags() (map[string]any, error) {
 		return nil, cmd.Error
 	}
 
+	p.lock.Lock()
+	argv := p.argv
+	p.lock.Unlock()
+
+	conn := p.MqlRuntime.Connection.(shared.Connection)
+	if argv == nil && isLinuxAsset(conn) {
+		argv = readProcArgv(conn, p.Pid.Data, cmd.Data)
+	}
+
 	fs := processes.FlagSet{}
 	var err error
-	if isWindowsAsset(p.MqlRuntime.Connection.(shared.Connection)) {
+	if argv != nil {
+		err = fs.ParseArgv(argv)
+	} else if isWindowsAsset(conn) {
 		// executable is only a hint for finding the end of an unquoted
 		// program path, so a failure to read it is not a failure of flags
 		exe := p.GetExecutable()
@@ -96,6 +129,40 @@ func (p *mqlProcess) flags() (map[string]any, error) {
 		res[k] = flags[k]
 	}
 	return res, nil
+}
+
+// readProcArgv reads a process's argv from /proc/<pid>/cmdline, for process
+// managers that only have the space-joined command from ps (SSH). It runs cat
+// rather than going through the file system, whose stat of a /proc file
+// fails over SSH on some targets (RHEL 9). It returns nil when the file
+// cannot be read. pid is numeric, which is what keeps the command line safe
+// to build by concatenation.
+func readProcArgv(conn shared.Connection, pid int64, command string) []string {
+	c, err := conn.RunCommand("cat /proc/" + strconv.FormatInt(pid, 10) + "/cmdline")
+	if err != nil || c == nil || c.ExitStatus != 0 {
+		return nil
+	}
+	data, err := io.ReadAll(c.Stdout)
+	if err != nil {
+		return nil
+	}
+	return argvForCommand(data, command)
+}
+
+// argvForCommand splits a /proc/<pid>/cmdline into argv, or returns nil when
+// it is empty or no longer belongs to the process whose command was listed
+// (the pid was reused). ps writes each NUL as a space, so an empty argument
+// shows up as a run of spaces; the two are compared with runs of whitespace
+// collapsed.
+func argvForCommand(data []byte, command string) []string {
+	if len(data) == 0 {
+		return nil
+	}
+	joined := strings.Fields(strings.ReplaceAll(string(data), "\x00", " "))
+	if strings.Join(joined, " ") != strings.Join(strings.Fields(command), " ") {
+		return nil
+	}
+	return procfs.ParseProcessArgv(data)
 }
 
 func isWindowsAsset(conn shared.Connection) bool {
@@ -122,7 +189,7 @@ func (p *mqlProcess) gatherProcessInfo() error {
 
 	process, err := opm.Process(p.Pid.Data)
 	if err != nil {
-		p.processInfoError = fmt.Errorf("cannot gather process details: %w", err)
+		p.processInfoError = processesError(fmt.Errorf("cannot gather process details: %w", err))
 		return p.processInfoError
 	}
 	// A manager may report a pid it cannot find without an error. Guard the
@@ -136,6 +203,7 @@ func (p *mqlProcess) gatherProcessInfo() error {
 	p.State = plugin.TValue[string]{Data: process.State, State: plugin.StateIsSet}
 	p.Executable = plugin.TValue[string]{Data: process.Executable, State: plugin.StateIsSet}
 	p.Command = plugin.TValue[string]{Data: process.Command, State: plugin.StateIsSet}
+	p.argv = process.Argv
 
 	return nil
 }
@@ -160,6 +228,13 @@ func (p *mqlProcesses) list() ([]any, error) {
 	procs, err := opm.List()
 	if err != nil {
 		log.Warn().Err(err).Msg("mql[processes]> could not retrieve process list")
+		// A hidepid refusal is an error even without structured errors: v13
+		// returned the scanner's own processes as the full list, and that
+		// partial list is not kept behind the flag (see processesError).
+		var hidden *processes.HiddenProcessesError
+		if errors.As(err, &hidden) {
+			return nil, processesError(err)
+		}
 		return nil, fmt.Errorf("could not retrieve process list")
 	}
 	log.Debug().Int("processes", len(procs)).Msg("mql[processes]> running processes")
@@ -178,6 +253,13 @@ func (p *mqlProcesses) list() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+
+		// CreateResource returns the cached process when this pid was already
+		// created, so another query may be reading it.
+		mql := o.(*mqlProcess)
+		mql.lock.Lock()
+		mql.argv = proc.Argv
+		mql.lock.Unlock()
 
 		result[i] = o
 	}
