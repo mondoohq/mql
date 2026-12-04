@@ -1053,6 +1053,11 @@ private k8s.deployment @defaults("namespace name desiredReplicas readyReplicas c
   hostPID() bool
   // Whether the pod shares the host IPC namespace
   hostIPC() bool
+  // Host alias entries added to /etc/hosts
+  //
+  // Each entry has keys ip and hostnames (the host names mapped to that IP in
+  // every container's /etc/hosts).
+  hostAliases() []dict
   // Whether the pod template shares the host user namespace
   //
   // True when containers run in the node's user namespace, so a process
@@ -1321,6 +1326,11 @@ private k8s.daemonset @defaults("namespace name desiredNumberScheduled numberRea
   hostPID() bool
   // Whether the pod shares the host IPC namespace
   hostIPC() bool
+  // Host alias entries added to /etc/hosts
+  //
+  // Each entry has keys ip and hostnames (the host names mapped to that IP in
+  // every container's /etc/hosts).
+  hostAliases() []dict
   // Whether the pod template shares the host user namespace
   //
   // True when containers run in the node's user namespace, so a process
@@ -1568,6 +1578,11 @@ private k8s.statefulset @defaults("namespace name desiredReplicas readyReplicas 
   hostPID() bool
   // Whether the pod shares the host IPC namespace
   hostIPC() bool
+  // Host alias entries added to /etc/hosts
+  //
+  // Each entry has keys ip and hostnames (the host names mapped to that IP in
+  // every container's /etc/hosts).
+  hostAliases() []dict
   // Whether the pod template shares the host user namespace
   //
   // True when containers run in the node's user namespace, so a process
@@ -1851,6 +1866,11 @@ private k8s.replicaset @defaults("namespace name desiredReplicas readyReplicas c
   hostPID() bool
   // Whether the pod shares the host IPC namespace
   hostIPC() bool
+  // Host alias entries added to /etc/hosts
+  //
+  // Each entry has keys ip and hostnames (the host names mapped to that IP in
+  // every container's /etc/hosts).
+  hostAliases() []dict
   // Whether the pod template shares the host user namespace
   //
   // True when containers run in the node's user namespace, so a process
@@ -2110,6 +2130,11 @@ private k8s.replicationcontroller @defaults("namespace name desiredReplicas read
   hostPID() bool
   // Whether the pod shares the host IPC namespace
   hostIPC() bool
+  // Host alias entries added to /etc/hosts
+  //
+  // Each entry has keys ip and hostnames (the host names mapped to that IP in
+  // every container's /etc/hosts).
+  hostAliases() []dict
   // Whether the pod template shares the host user namespace
   //
   // True when containers run in the node's user namespace, so a process
@@ -2344,6 +2369,11 @@ private k8s.job @defaults("namespace name succeeded failed created") @context("k
   hostPID() bool
   // Whether the pod shares the host IPC namespace
   hostIPC() bool
+  // Host alias entries added to /etc/hosts
+  //
+  // Each entry has keys ip and hostnames (the host names mapped to that IP in
+  // every container's /etc/hosts).
+  hostAliases() []dict
   // Whether the pod template shares the host user namespace
   //
   // True when containers run in the node's user namespace, so a process
@@ -2614,6 +2644,11 @@ private k8s.cronjob @defaults("namespace name schedule suspend created") @contex
   hostPID() bool
   // Whether the pod shares the host IPC namespace
   hostIPC() bool
+  // Host alias entries added to /etc/hosts
+  //
+  // Each entry has keys ip and hostnames (the host names mapped to that IP in
+  // every container's /etc/hosts).
+  hostAliases() []dict
   // Whether the pod template shares the host user namespace
   //
   // True when containers run in the node's user namespace, so a process

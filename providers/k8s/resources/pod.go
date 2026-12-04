@@ -484,7 +484,7 @@ func (k *mqlK8sPod) hostAliases() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return convert.JsonToDictSlice(spec.HostAliases)
+	return specHostAliases(spec)
 }
 
 func (k *mqlK8sPod) restartPolicy() (string, error) {
