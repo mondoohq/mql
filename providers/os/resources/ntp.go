@@ -338,6 +338,8 @@ func (c *ntpConfig) read(afs *afero.Afero, name string, level int, stack []strin
 			continue
 		}
 		target := ntpIncludeArg(strings.TrimSpace(line[len(fields[0]):]))
+		// A bare includefile names no file; ntpd keeps the directive and
+		// includes nothing.
 		if target == "" {
 			continue
 		}
