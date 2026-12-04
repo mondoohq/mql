@@ -256,6 +256,12 @@ Examples:
 					Default: "",
 					Desc:    "HTTP proxy to use for container pulls",
 				},
+				{
+					Long:    "platform",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Platform of a multi-platform image to scan, as os/arch[/variant] (e.g. linux/arm64), or 'all' to scan every platform. Without it, linux/amd64 is scanned",
+				},
 			},
 		},
 		{
@@ -304,6 +310,12 @@ Examples:
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "HTTP proxy to use for container pulls",
+				},
+				{
+					Long:    "platform",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Platform of a multi-platform image to scan, as os/arch[/variant] (e.g. linux/arm64), or 'all' to scan every platform. Without it, linux/amd64 is scanned",
 				},
 			},
 		},

@@ -48,6 +48,13 @@ const (
 	Type_Device            ConnectionType = "device"
 
 	ContainerProxyOption string = "container-proxy"
+	// ImagePlatformOption selects the platform of a multi-platform image:
+	// os/arch[/variant], or "all" for one asset per platform.
+	ImagePlatformOption string = "platform"
+	// ImageTargetOption marks a registry connection whose host is one image
+	// reference rather than a registry or repository. It is set when
+	// --platform all turns an image scan into a discovery of its platforms.
+	ImageTargetOption string = "image-target"
 )
 
 type OSFamily string
