@@ -1231,6 +1231,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.pod.hasMemoryLimit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPod).GetHasMemoryLimit()).ToDataRes(types.Bool)
 	},
+	"k8s.pod.hasCpuRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPod).GetHasCpuRequest()).ToDataRes(types.Bool)
+	},
+	"k8s.pod.hasMemoryRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sPod).GetHasMemoryRequest()).ToDataRes(types.Bool)
+	},
 	"k8s.pod.hasResourceLimits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sPod).GetHasResourceLimits()).ToDataRes(types.Bool)
 	},
@@ -1606,6 +1612,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.deployment.hasMemoryLimit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDeployment).GetHasMemoryLimit()).ToDataRes(types.Bool)
 	},
+	"k8s.deployment.hasCpuRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDeployment).GetHasCpuRequest()).ToDataRes(types.Bool)
+	},
+	"k8s.deployment.hasMemoryRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDeployment).GetHasMemoryRequest()).ToDataRes(types.Bool)
+	},
 	"k8s.deployment.hasResourceLimits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDeployment).GetHasResourceLimits()).ToDataRes(types.Bool)
 	},
@@ -1852,6 +1864,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.daemonset.hasMemoryLimit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDaemonset).GetHasMemoryLimit()).ToDataRes(types.Bool)
 	},
+	"k8s.daemonset.hasCpuRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDaemonset).GetHasCpuRequest()).ToDataRes(types.Bool)
+	},
+	"k8s.daemonset.hasMemoryRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sDaemonset).GetHasMemoryRequest()).ToDataRes(types.Bool)
+	},
 	"k8s.daemonset.hasResourceLimits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sDaemonset).GetHasResourceLimits()).ToDataRes(types.Bool)
 	},
@@ -2088,6 +2106,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.statefulset.hasMemoryLimit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetHasMemoryLimit()).ToDataRes(types.Bool)
+	},
+	"k8s.statefulset.hasCpuRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sStatefulset).GetHasCpuRequest()).ToDataRes(types.Bool)
+	},
+	"k8s.statefulset.hasMemoryRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sStatefulset).GetHasMemoryRequest()).ToDataRes(types.Bool)
 	},
 	"k8s.statefulset.hasResourceLimits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sStatefulset).GetHasResourceLimits()).ToDataRes(types.Bool)
@@ -2350,6 +2374,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.replicaset.hasMemoryLimit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetHasMemoryLimit()).ToDataRes(types.Bool)
 	},
+	"k8s.replicaset.hasCpuRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicaset).GetHasCpuRequest()).ToDataRes(types.Bool)
+	},
+	"k8s.replicaset.hasMemoryRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicaset).GetHasMemoryRequest()).ToDataRes(types.Bool)
+	},
 	"k8s.replicaset.hasResourceLimits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicaset).GetHasResourceLimits()).ToDataRes(types.Bool)
 	},
@@ -2578,6 +2608,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"k8s.replicationcontroller.hasMemoryLimit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicationcontroller).GetHasMemoryLimit()).ToDataRes(types.Bool)
 	},
+	"k8s.replicationcontroller.hasCpuRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetHasCpuRequest()).ToDataRes(types.Bool)
+	},
+	"k8s.replicationcontroller.hasMemoryRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sReplicationcontroller).GetHasMemoryRequest()).ToDataRes(types.Bool)
+	},
 	"k8s.replicationcontroller.hasResourceLimits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sReplicationcontroller).GetHasResourceLimits()).ToDataRes(types.Bool)
 	},
@@ -2790,6 +2826,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.job.hasMemoryLimit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetHasMemoryLimit()).ToDataRes(types.Bool)
+	},
+	"k8s.job.hasCpuRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sJob).GetHasCpuRequest()).ToDataRes(types.Bool)
+	},
+	"k8s.job.hasMemoryRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sJob).GetHasMemoryRequest()).ToDataRes(types.Bool)
 	},
 	"k8s.job.hasResourceLimits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sJob).GetHasResourceLimits()).ToDataRes(types.Bool)
@@ -3048,6 +3090,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"k8s.cronjob.hasMemoryLimit": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCronjob).GetHasMemoryLimit()).ToDataRes(types.Bool)
+	},
+	"k8s.cronjob.hasCpuRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCronjob).GetHasCpuRequest()).ToDataRes(types.Bool)
+	},
+	"k8s.cronjob.hasMemoryRequest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlK8sCronjob).GetHasMemoryRequest()).ToDataRes(types.Bool)
 	},
 	"k8s.cronjob.hasResourceLimits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlK8sCronjob).GetHasResourceLimits()).ToDataRes(types.Bool)
@@ -8837,6 +8885,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sPod).HasMemoryLimit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"k8s.pod.hasCpuRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPod).HasCpuRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.pod.hasMemoryRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sPod).HasMemoryRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"k8s.pod.hasResourceLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sPod).HasResourceLimits, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -9341,6 +9397,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sDeployment).HasMemoryLimit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"k8s.deployment.hasCpuRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDeployment).HasCpuRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.deployment.hasMemoryRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDeployment).HasMemoryRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"k8s.deployment.hasResourceLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sDeployment).HasResourceLimits, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -9673,6 +9737,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sDaemonset).HasMemoryLimit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"k8s.daemonset.hasCpuRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDaemonset).HasCpuRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.daemonset.hasMemoryRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sDaemonset).HasMemoryRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"k8s.daemonset.hasResourceLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sDaemonset).HasResourceLimits, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -9991,6 +10063,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.statefulset.hasMemoryLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sStatefulset).HasMemoryLimit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.statefulset.hasCpuRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sStatefulset).HasCpuRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.statefulset.hasMemoryRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sStatefulset).HasMemoryRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"k8s.statefulset.hasResourceLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -10345,6 +10425,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sReplicaset).HasMemoryLimit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"k8s.replicaset.hasCpuRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicaset).HasCpuRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicaset.hasMemoryRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicaset).HasMemoryRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"k8s.replicaset.hasResourceLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sReplicaset).HasResourceLimits, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -10653,6 +10741,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlK8sReplicationcontroller).HasMemoryLimit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"k8s.replicationcontroller.hasCpuRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).HasCpuRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.replicationcontroller.hasMemoryRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sReplicationcontroller).HasMemoryRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"k8s.replicationcontroller.hasResourceLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sReplicationcontroller).HasResourceLimits, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -10939,6 +11035,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.job.hasMemoryLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sJob).HasMemoryLimit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.job.hasCpuRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sJob).HasCpuRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.job.hasMemoryRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sJob).HasMemoryRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"k8s.job.hasResourceLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -11287,6 +11391,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"k8s.cronjob.hasMemoryLimit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlK8sCronjob).HasMemoryLimit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.cronjob.hasCpuRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCronjob).HasCpuRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"k8s.cronjob.hasMemoryRequest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlK8sCronjob).HasMemoryRequest, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"k8s.cronjob.hasResourceLimits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -20925,6 +21037,8 @@ type mqlK8sPod struct {
 	UsesUnmaskedProcMount         plugin.TValue[bool]
 	HasCpuLimit                   plugin.TValue[bool]
 	HasMemoryLimit                plugin.TValue[bool]
+	HasCpuRequest                 plugin.TValue[bool]
+	HasMemoryRequest              plugin.TValue[bool]
 	HasResourceLimits             plugin.TValue[bool]
 	HasResourceRequests           plugin.TValue[bool]
 	PodSecurityStandard           plugin.TValue[string]
@@ -21168,6 +21282,18 @@ func (c *mqlK8sPod) GetHasCpuLimit() *plugin.TValue[bool] {
 func (c *mqlK8sPod) GetHasMemoryLimit() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasMemoryLimit, func() (bool, error) {
 		return c.hasMemoryLimit()
+	})
+}
+
+func (c *mqlK8sPod) GetHasCpuRequest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasCpuRequest, func() (bool, error) {
+		return c.hasCpuRequest()
+	})
+}
+
+func (c *mqlK8sPod) GetHasMemoryRequest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasMemoryRequest, func() (bool, error) {
+		return c.hasMemoryRequest()
 	})
 }
 
@@ -22060,6 +22186,8 @@ type mqlK8sDeployment struct {
 	UsesUnmaskedProcMount        plugin.TValue[bool]
 	HasCpuLimit                  plugin.TValue[bool]
 	HasMemoryLimit               plugin.TValue[bool]
+	HasCpuRequest                plugin.TValue[bool]
+	HasMemoryRequest             plugin.TValue[bool]
 	HasResourceLimits            plugin.TValue[bool]
 	HasResourceRequests          plugin.TValue[bool]
 	PodSecurityStandard          plugin.TValue[string]
@@ -22318,6 +22446,18 @@ func (c *mqlK8sDeployment) GetHasCpuLimit() *plugin.TValue[bool] {
 func (c *mqlK8sDeployment) GetHasMemoryLimit() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasMemoryLimit, func() (bool, error) {
 		return c.hasMemoryLimit()
+	})
+}
+
+func (c *mqlK8sDeployment) GetHasCpuRequest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasCpuRequest, func() (bool, error) {
+		return c.hasCpuRequest()
+	})
+}
+
+func (c *mqlK8sDeployment) GetHasMemoryRequest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasMemoryRequest, func() (bool, error) {
+		return c.hasMemoryRequest()
 	})
 }
 
@@ -22824,6 +22964,8 @@ type mqlK8sDaemonset struct {
 	UsesUnmaskedProcMount        plugin.TValue[bool]
 	HasCpuLimit                  plugin.TValue[bool]
 	HasMemoryLimit               plugin.TValue[bool]
+	HasCpuRequest                plugin.TValue[bool]
+	HasMemoryRequest             plugin.TValue[bool]
 	HasResourceLimits            plugin.TValue[bool]
 	HasResourceRequests          plugin.TValue[bool]
 	PodSecurityStandard          plugin.TValue[string]
@@ -23079,6 +23221,18 @@ func (c *mqlK8sDaemonset) GetHasCpuLimit() *plugin.TValue[bool] {
 func (c *mqlK8sDaemonset) GetHasMemoryLimit() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasMemoryLimit, func() (bool, error) {
 		return c.hasMemoryLimit()
+	})
+}
+
+func (c *mqlK8sDaemonset) GetHasCpuRequest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasCpuRequest, func() (bool, error) {
+		return c.hasCpuRequest()
+	})
+}
+
+func (c *mqlK8sDaemonset) GetHasMemoryRequest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasMemoryRequest, func() (bool, error) {
+		return c.hasMemoryRequest()
 	})
 }
 
@@ -23547,6 +23701,8 @@ type mqlK8sStatefulset struct {
 	UsesUnmaskedProcMount                plugin.TValue[bool]
 	HasCpuLimit                          plugin.TValue[bool]
 	HasMemoryLimit                       plugin.TValue[bool]
+	HasCpuRequest                        plugin.TValue[bool]
+	HasMemoryRequest                     plugin.TValue[bool]
 	HasResourceLimits                    plugin.TValue[bool]
 	HasResourceRequests                  plugin.TValue[bool]
 	PodSecurityStandard                  plugin.TValue[string]
@@ -23810,6 +23966,18 @@ func (c *mqlK8sStatefulset) GetHasCpuLimit() *plugin.TValue[bool] {
 func (c *mqlK8sStatefulset) GetHasMemoryLimit() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasMemoryLimit, func() (bool, error) {
 		return c.hasMemoryLimit()
+	})
+}
+
+func (c *mqlK8sStatefulset) GetHasCpuRequest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasCpuRequest, func() (bool, error) {
+		return c.hasCpuRequest()
+	})
+}
+
+func (c *mqlK8sStatefulset) GetHasMemoryRequest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasMemoryRequest, func() (bool, error) {
+		return c.hasMemoryRequest()
 	})
 }
 
@@ -24356,6 +24524,8 @@ type mqlK8sReplicaset struct {
 	UsesUnmaskedProcMount        plugin.TValue[bool]
 	HasCpuLimit                  plugin.TValue[bool]
 	HasMemoryLimit               plugin.TValue[bool]
+	HasCpuRequest                plugin.TValue[bool]
+	HasMemoryRequest             plugin.TValue[bool]
 	HasResourceLimits            plugin.TValue[bool]
 	HasResourceRequests          plugin.TValue[bool]
 	PodSecurityStandard          plugin.TValue[string]
@@ -24608,6 +24778,18 @@ func (c *mqlK8sReplicaset) GetHasCpuLimit() *plugin.TValue[bool] {
 func (c *mqlK8sReplicaset) GetHasMemoryLimit() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasMemoryLimit, func() (bool, error) {
 		return c.hasMemoryLimit()
+	})
+}
+
+func (c *mqlK8sReplicaset) GetHasCpuRequest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasCpuRequest, func() (bool, error) {
+		return c.hasCpuRequest()
+	})
+}
+
+func (c *mqlK8sReplicaset) GetHasMemoryRequest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasMemoryRequest, func() (bool, error) {
+		return c.hasMemoryRequest()
 	})
 }
 
@@ -25078,6 +25260,8 @@ type mqlK8sReplicationcontroller struct {
 	UsesUnmaskedProcMount        plugin.TValue[bool]
 	HasCpuLimit                  plugin.TValue[bool]
 	HasMemoryLimit               plugin.TValue[bool]
+	HasCpuRequest                plugin.TValue[bool]
+	HasMemoryRequest             plugin.TValue[bool]
 	HasResourceLimits            plugin.TValue[bool]
 	HasResourceRequests          plugin.TValue[bool]
 	PodSecurityStandard          plugin.TValue[string]
@@ -25325,6 +25509,18 @@ func (c *mqlK8sReplicationcontroller) GetHasCpuLimit() *plugin.TValue[bool] {
 func (c *mqlK8sReplicationcontroller) GetHasMemoryLimit() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasMemoryLimit, func() (bool, error) {
 		return c.hasMemoryLimit()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetHasCpuRequest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasCpuRequest, func() (bool, error) {
+		return c.hasCpuRequest()
+	})
+}
+
+func (c *mqlK8sReplicationcontroller) GetHasMemoryRequest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasMemoryRequest, func() (bool, error) {
+		return c.hasMemoryRequest()
 	})
 }
 
@@ -25745,6 +25941,8 @@ type mqlK8sJob struct {
 	UsesUnmaskedProcMount        plugin.TValue[bool]
 	HasCpuLimit                  plugin.TValue[bool]
 	HasMemoryLimit               plugin.TValue[bool]
+	HasCpuRequest                plugin.TValue[bool]
+	HasMemoryRequest             plugin.TValue[bool]
 	HasResourceLimits            plugin.TValue[bool]
 	HasResourceRequests          plugin.TValue[bool]
 	PodSecurityStandard          plugin.TValue[string]
@@ -26007,6 +26205,18 @@ func (c *mqlK8sJob) GetHasCpuLimit() *plugin.TValue[bool] {
 func (c *mqlK8sJob) GetHasMemoryLimit() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasMemoryLimit, func() (bool, error) {
 		return c.hasMemoryLimit()
+	})
+}
+
+func (c *mqlK8sJob) GetHasCpuRequest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasCpuRequest, func() (bool, error) {
+		return c.hasCpuRequest()
+	})
+}
+
+func (c *mqlK8sJob) GetHasMemoryRequest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasMemoryRequest, func() (bool, error) {
+		return c.hasMemoryRequest()
 	})
 }
 
@@ -26517,6 +26727,8 @@ type mqlK8sCronjob struct {
 	UsesUnmaskedProcMount        plugin.TValue[bool]
 	HasCpuLimit                  plugin.TValue[bool]
 	HasMemoryLimit               plugin.TValue[bool]
+	HasCpuRequest                plugin.TValue[bool]
+	HasMemoryRequest             plugin.TValue[bool]
 	HasResourceLimits            plugin.TValue[bool]
 	HasResourceRequests          plugin.TValue[bool]
 	PodSecurityStandard          plugin.TValue[string]
@@ -26767,6 +26979,18 @@ func (c *mqlK8sCronjob) GetHasCpuLimit() *plugin.TValue[bool] {
 func (c *mqlK8sCronjob) GetHasMemoryLimit() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.HasMemoryLimit, func() (bool, error) {
 		return c.hasMemoryLimit()
+	})
+}
+
+func (c *mqlK8sCronjob) GetHasCpuRequest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasCpuRequest, func() (bool, error) {
+		return c.hasCpuRequest()
+	})
+}
+
+func (c *mqlK8sCronjob) GetHasMemoryRequest() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasMemoryRequest, func() (bool, error) {
+		return c.hasMemoryRequest()
 	})
 }
 

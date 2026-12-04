@@ -314,6 +314,16 @@ func (k *mqlK8sReplicationcontroller) hasMemoryLimit() (bool, error) {
 	return boolFromSpec(spec, err, specHasMemoryLimit)
 }
 
+func (k *mqlK8sReplicationcontroller) hasCpuRequest() (bool, error) {
+	spec, err := k.securitySpec()
+	return boolFromSpec(spec, err, specHasCPURequest)
+}
+
+func (k *mqlK8sReplicationcontroller) hasMemoryRequest() (bool, error) {
+	spec, err := k.securitySpec()
+	return boolFromSpec(spec, err, specHasMemoryRequest)
+}
+
 func (k *mqlK8sReplicationcontroller) hasResourceLimits() (bool, error) {
 	spec, err := k.securitySpec()
 	return boolFromSpec(spec, err, specHasResourceLimits)
