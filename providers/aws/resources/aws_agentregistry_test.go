@@ -7,9 +7,11 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/agentregistrycontrol"
 	artypes "github.com/aws/aws-sdk-go-v2/service/agentregistrycontrol/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // measuredJWTRegistryDiscovery is the discovery configuration GetRegistry
@@ -82,4 +84,56 @@ func TestAgentRegistryAutoApprovalRules(t *testing.T) {
 	}))
 	// Synthetic: absent approval configuration reads as manual approval, not null; no target showed this.
 	assert.Equal(t, []any{}, agentRegistryAutoApprovalRules(nil))
+}
+
+// registryWithDetail returns a registry whose GetRegistry response is already
+// cached, so the JWT fields resolve without an API call.
+func registryWithDetail(discovery *artypes.DiscoveryConfiguration) *mqlAwsAgentRegistryRegistry {
+	r := &mqlAwsAgentRegistryRegistry{}
+	r.detail = &agentregistrycontrol.GetRegistryOutput{DiscoveryConfiguration: discovery}
+	r.fetched.Store(true)
+	return r
+}
+
+func TestAgentRegistryJWTFieldsNullVersusEmpty(t *testing.T) {
+	// Measured: the default registry (AWS_IAM) has no JWT authorizer, so every
+	// JWT field reads null through the generated getters.
+	t.Run("no JWT authorizer is null", func(t *testing.T) {
+		r := registryWithDetail(&artypes.DiscoveryConfiguration{AuthorizerType: artypes.RegistryAuthorizerTypeAwsIam})
+		url := r.GetAuthorizerDiscoveryUrl()
+		require.NoError(t, url.Error)
+		assert.True(t, url.State&plugin.StateIsNull != 0, "authorizerDiscoveryUrl must be null, not an empty string")
+		clients := r.GetAllowedClients()
+		require.NoError(t, clients.Error)
+		assert.True(t, clients.State&plugin.StateIsNull != 0, "allowedClients must be null")
+		assert.Nil(t, clients.Data)
+	})
+
+	// Synthetic: a JWT authorizer that leaves a list unset; no target showed this.
+	t.Run("JWT authorizer with an unset list is empty, not null", func(t *testing.T) {
+		r := registryWithDetail(&artypes.DiscoveryConfiguration{
+			AuthorizerType: artypes.RegistryAuthorizerTypeCustomJwt,
+			AuthorizerConfiguration: &artypes.AuthorizerConfigurationMemberCustomJWTAuthorizer{
+				Value: artypes.CustomJWTAuthorizerConfiguration{DiscoveryUrl: aws.String("https://issuer.example.com/.well-known/openid-configuration")},
+			},
+		})
+		scopes := r.GetAllowedScopes()
+		require.NoError(t, scopes.Error)
+		assert.True(t, scopes.State&plugin.StateIsNull == 0, "allowedScopes must not be null when a JWT authorizer exists")
+		assert.Equal(t, []any{}, scopes.Data)
+		url := r.GetAuthorizerDiscoveryUrl()
+		require.NoError(t, url.Error)
+		assert.Equal(t, "https://issuer.example.com/.well-known/openid-configuration", url.Data)
+	})
+
+	// Measured: the JWT registry's configured clients.
+	t.Run("JWT authorizer lists are returned", func(t *testing.T) {
+		r := registryWithDetail(measuredJWTRegistryDiscovery())
+		clients := r.GetAllowedClients()
+		require.NoError(t, clients.Error)
+		assert.Equal(t, []any{"client-a", "client-b"}, clients.Data)
+		assert.Equal(t, []any{"aud-1"}, r.GetAllowedAudiences().Data)
+		assert.Equal(t, []any{"read"}, r.GetAllowedScopes().Data)
+		assert.Equal(t, "https://accounts.google.com/.well-known/openid-configuration", r.GetAuthorizerDiscoveryUrl().Data)
+	})
 }
