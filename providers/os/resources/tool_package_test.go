@@ -189,8 +189,13 @@ func TestToolPackageCandidates(t *testing.T) {
 		{"xAI.GrokBuild", "grok.build"},          // WinGet id
 		{"Grok Build", "grok.build"},             // WinGet portable package name
 		{"DeepSeek Harness", "deepseek.harness"}, // bundle-id=com.deepseek.dsh
+		{"orca-ide", "orca"},                     // deb, rpm
+		{"stably-orca-bin", "orca"},              // AUR
+		{"stably-orca-git", "orca"},              // AUR, built from source
+		{"Orca", "orca"},                         // bundle-id=com.stablyai.orca, Windows installer
 
 		{"claude", ""},                       // Claude Code's macOS app AND Claude Desktop's cask
+		{"orca", ""},                         // GNOME screen reader (deb, rpm); Plotly's Homebrew cask
 		{"zfs-zed", ""},                      // pkg:deb/debian/zfs-zed, OpenZFS event daemon
 		{"Zed Axis 12.2", ""},                // pkg:windows/windows/Zed%20Axis%2012.2
 		{"Gemini 2", ""},                     // duplicate-file finder

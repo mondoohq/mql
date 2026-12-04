@@ -62,6 +62,7 @@ alias os.base.network = network
 alias os.base.nginx = nginx
 alias os.base.openclaw = openclaw
 alias os.base.opencode = opencode
+alias os.base.orca = orca
 alias os.base.openhands = openhands
 alias os.base.package = package
 alias os.base.pi = pi
@@ -27241,6 +27242,171 @@ private trae.skill @defaults("name") @maturity("preview") {
   sha256() string
   // Package URL identifying the skill's git origin
   purl() string
+}
+
+// Orca agent IDE instance
+//
+// Orca, Stably AI's desktop IDE that runs several CLI coding agents side by
+// side, each in its own git worktree and terminal. Reports its presence and
+// version via package, the host it runs in via runtime, the permission level
+// and launch settings it applies to the agents it starts, the repositories it
+// manages, and which integrations are connected. Settings are read from the
+// active profile in Orca's user data directory (default
+// Library/Application Support/Orca on macOS, .config/Orca on Linux and
+// AppData\Roaming\Orca on Windows, in the user's home); pass configPath to
+// target a non-default install. Integration credentials are never read: only
+// whether they are present.
+// URL: https://orca.dev/
+orca @defaults("configPath") @maturity("preview") {
+  init(configPath? string)
+  // Path to the Orca user data directory
+  configPath string
+
+  // Package that installed this tool
+  //
+  // Resolves to the system-package-manager entry that installed the tool
+  // when one can be identified; otherwise an abstract package (origin
+  // "unknown", empty format, absent from `packages`) that records the tool's
+  // presence and, where determinable, an inferred version. Read `.installed`
+  // for the install signal, or any package field (`version`, `purl`,
+  // `vendor`) for detail.
+  package() package
+
+  // Host the agent runs in
+  //
+  // The environment the agent runs inside: the operating system for a standalone
+  // agent, the IDE/editor for an editor plugin, or the browser for a browser
+  // extension. The runtime's `package` carries the host's software identity
+  // (version and purl where known) so its own version and vulnerabilities can be
+  // looked up like any other software. Optional; null when the host cannot be
+  // determined.
+  runtime() extensionRuntime
+  // Permission level Orca gives every agent it launches
+  //
+  // One of `own` (the agent's own configuration decides), `ask`,
+  // `accept-edits`, `auto` or `full-access` (the agent runs without asking,
+  // for example Claude Code with --dangerously-skip-permissions). New
+  // profiles default to `full-access`. An agent can override it; see
+  // `agents`. Empty when the profile cannot be read.
+  permissionMode() string
+  // Agent Orca starts in a new workspace
+  //
+  // The agent's id in Orca (for example `claude`, `codex` or `opencode`),
+  // `blank` when Orca starts no agent, or empty when Orca picks the first
+  // agent it detects.
+  defaultAgent() string
+  // Agents with their own settings in Orca
+  //
+  // One entry per agent that Orca has a stored setting for: a permission
+  // override, a command override, default arguments or environment, or
+  // being turned off. Agents without stored settings follow
+  // `permissionMode` and their defaults.
+  agents() []orca.agent
+  // Whether Orca installs its status hooks into the agents it launches
+  //
+  // When true (the default), Orca adds hook entries to each agent's global
+  // configuration (for example Claude Code's settings.json and Codex's
+  // hooks), pointing at scripts under ~/.orca/agent-hooks.
+  agentHooks() bool
+  // Whether coordinator agents may approve other agents' permission prompts
+  //
+  // When true, an orchestrating agent can answer the permission prompts of
+  // the worker agents it starts on this machine. Off by default.
+  coordinatorApprovals() bool
+  // Git repositories added to Orca
+  repos() []orca.repo
+  // SSH hosts Orca connects to for remote worktrees
+  //
+  // The host names of the SSH targets in the active profile, deduplicated.
+  sshHosts() []string
+  // Whether a Linear workspace is connected
+  //
+  // True when Orca holds a Linear credential. The credential itself is never
+  // read.
+  linearConnected() bool
+  // Number of phones paired with Orca's mobile companion
+  //
+  // Paired mobile devices that have connected at least once.
+  pairedMobileDevices() int
+  // Claude Code, when Orca can launch it
+  //
+  // The claude.code resource, or null when Claude Code is turned off in
+  // Orca. Read its package to see whether Claude Code is installed.
+  claudeCode() claude.code
+  // Codex, when Orca can launch it
+  //
+  // The openai.codex resource, or null when Codex is turned off in Orca.
+  openaiCodex() openai.codex
+  // OpenCode, when Orca can launch it
+  //
+  // The opencode resource, or null when OpenCode is turned off in Orca.
+  opencode() opencode
+  // Pi, when Orca can launch it
+  //
+  // The pi resource, or null when Pi is turned off in Orca.
+  pi() pi
+}
+
+// Agent settings in Orca
+//
+// The settings Orca stores for one agent it launches: whether it is turned
+// off, the permission level it runs with, and the command, arguments and
+// environment Orca starts it with. Secret-looking argument values are
+// redacted, and environment values are never reported, only their names.
+private orca.agent @defaults("name permissionMode") @maturity("preview") {
+  // Agent id in Orca, for example `claude`, `codex` or `opencode`
+  name string
+  // Whether the agent is turned off in Orca
+  disabled bool
+  // Permission level the agent runs with
+  //
+  // The agent's own override when it has one, otherwise Orca's
+  // `permissionMode`.
+  permissionMode string
+  // Command Orca runs instead of the agent's default binary
+  //
+  // Empty when Orca uses the default.
+  command string
+  // Arguments Orca adds when it launches the agent
+  //
+  // Split on whitespace. Values of secret-looking flags are redacted.
+  args []string
+  // Names of the environment variables Orca sets for the agent
+  envNames []string
+}
+
+// Orca repository
+//
+// Git repository added to Orca on this machine, resolved through its
+// `.git/config`. Exposes the origin remote `url`, the parsed `host` (for
+// example github.com) and `name` (org/repo slug), the checked-out `branch`,
+// all configured `remotes`, and the working-tree root `path`. Repositories on
+// SSH hosts and paths that are not git working trees are omitted.
+private orca.repo @defaults("name branch") @maturity("preview") {
+  // Working-tree root path on disk
+  path string
+  // Origin remote URL
+  //
+  // The fetch URL of the remote named origin, or the first remote found
+  // when there is no origin. Empty for a repository with no remotes.
+  url string
+  // Remote host parsed from the origin URL
+  //
+  // For example github.com or gitlab.com. Empty when there is no remote or
+  // the URL cannot be parsed.
+  host string
+  // Repository slug parsed from the origin URL
+  //
+  // The owner-and-name path, for example mondoohq/mql. Empty when there is
+  // no remote or the URL cannot be parsed.
+  name string
+  // Currently checked-out branch
+  //
+  // The branch referenced by HEAD, for example main. Empty when HEAD is
+  // detached or cannot be read.
+  branch string
+  // All configured remotes, keyed by remote name
+  remotes map[string]string
 }
 
 // OpenCode AI coding assistant instance
