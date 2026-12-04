@@ -194,6 +194,14 @@ var toolPackageSpecs = map[string]toolPackageSpec{
 	// copies to %LOCALAPPDATA%\devin\cli\bin), or a release under the install
 	// script's versions directory, which inferVersion reads.
 	"devin.cli": {packageName: "devin-cli", managerCandidates: []string{"devin-cli"}, vendor: "Cognition", configShared: true, homeBinaries: []string{".local/bin/devin", "AppData/Local/devin/cli/bin/devin.exe"}, inferVersion: inferDevinCLIVersion},
+	// Grok Build: $GROK_HOME (~/.grok) is also written by unrelated
+	// community CLIs named grok, hence configShared. Bare "grok" is never a
+	// candidate or binary name: it is also jordansissel's regex tool, as a
+	// Homebrew formula and a Debian package. Bare "agent", which the install
+	// script also links, is the Cursor CLI's too. Presence is the grok-build
+	// cask, the portable WinGet package (id xAI.GrokBuild, listed as Grok
+	// Build), the npm package, or the bin/grok its installers write.
+	"grok.build": {packageName: "grok-build", managerCandidates: []string{"grok-build", "xAI.GrokBuild", "Grok Build"}, vendor: "xAI", configShared: true, npmPackage: "@xai-official/grok", homeBinaries: []string{".grok/bin/grok", ".grok/bin/grok.exe"}, inferVersion: inferGrokBuildVersion},
 	// The Cursor CLI's configPath is its own cli-config.json, which the editor
 	// never writes; the rest of ~/.cursor is the editor's too. "cursor-cli" is
 	// the Homebrew cask. Bare "agent", the script's second link name, is too
@@ -1221,6 +1229,14 @@ func (r *mqlDevinCli) compute_package() (*mqlPackage, error) {
 
 func (r *mqlDevinCli) runtime() (*mqlExtensionRuntime, error) {
 	return resolveRuntime(&r.Runtime, r.MqlRuntime, toolPackageSpecs["devin.cli"])
+}
+
+func (r *mqlGrokBuild) compute_package() (*mqlPackage, error) {
+	return resolveToolPackage(r.MqlRuntime, r.ConfigPath.Data, toolPackageSpecs["grok.build"])
+}
+
+func (r *mqlGrokBuild) runtime() (*mqlExtensionRuntime, error) {
+	return resolveRuntime(&r.Runtime, r.MqlRuntime, toolPackageSpecs["grok.build"])
 }
 
 func (r *mqlCursorCli) compute_package() (*mqlPackage, error) {
