@@ -80,9 +80,9 @@ func targetPathJoin(osFamily, base string, elem ...string) string {
 		var parts []string
 		for _, p := range append([]string{base}, elem...) {
 			for _, part := range strings.FieldsFunc(p, isSep) {
-				switch {
-				case part == ".":
-				case part == "..":
+				switch part {
+				case ".":
+				case "..":
 					// Never step above the drive or the UNC server.
 					if len(parts) > 1 {
 						parts = parts[:len(parts)-1]
