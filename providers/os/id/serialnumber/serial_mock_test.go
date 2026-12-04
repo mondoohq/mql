@@ -36,5 +36,5 @@ func TestSerialNumber_AIXFullSystem(t *testing.T) {
 
 	serial, err := SerialNumber(conn, platform)
 	require.NoError(t, err)
-	assert.Equal(t, "7835450", serial)
+	assert.Equal(t, "10ABCDE", serial)
 }

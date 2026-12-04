@@ -35,5 +35,5 @@ func TestIdentifyPlatform_AIXFullSystem(t *testing.T) {
 	fp, _, err := id.IdentifyPlatform(conn, &plugin.ConnectReq{}, nil,
 		[]string{ids.IdDetector_SerialNumber, ids.IdDetector_BiosUUID})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"//platformid.api.mondoo.app/serialnumber/7835450"}, fp.PlatformIDs)
+	assert.Equal(t, []string{"//platformid.api.mondoo.app/serialnumber/10ABCDE"}, fp.PlatformIDs)
 }

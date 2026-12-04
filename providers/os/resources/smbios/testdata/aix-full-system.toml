@@ -4,7 +4,7 @@ stdout = "AIX"
 [commands."prtconf"]
 stdout = """
 System Model: IBM,9009-22A
-Machine Serial Number: 7835450
+Machine Serial Number: 10ABCDE
 Processor Type: PowerPC_POWER9
 LPAR Info: -1 NULL
 Firmware Version: IBM,FW950.D0 (VL950_175)

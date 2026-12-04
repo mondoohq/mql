@@ -312,13 +312,13 @@ func TestManagerAIXFullSystem(t *testing.T) {
 	require.NoError(t, err)
 	biosInfo, err := mm.Info()
 	require.NoError(t, err)
-	assert.Equal(t, "7835450", biosInfo.SysInfo.SerialNumber)
+	assert.Equal(t, "10ABCDE", biosInfo.SysInfo.SerialNumber)
 	assert.Empty(t, biosInfo.SysInfo.UUID)
 	assert.False(t, biosInfo.SharedSerial)
 }
 
 func TestIsLparNumber(t *testing.T) {
-	assert.True(t, isLparNumber("41 p1256-pvm1-76faa655-0000096b"))
+	assert.True(t, isLparNumber("41 aix-lpar1"))
 	assert.True(t, isLparNumber("1 NULL"))
 	assert.False(t, isLparNumber("-1 NULL"))
 	assert.False(t, isLparNumber(""))
