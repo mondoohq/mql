@@ -77,7 +77,14 @@ func parseCtrImageList(output string) []ctrImage {
 			labels:    map[string]string{},
 		}
 		if p := cell(row, 4); p != "" && p != "-" {
-			img.platforms = strings.Split(p, ",")
+			for platform := range strings.SplitSeq(p, ",") {
+				osName, rest, _ := strings.Cut(platform, "/")
+				arch, _, _ := strings.Cut(rest, "/")
+				if isUnknownOCIPlatform(osName, arch) {
+					continue
+				}
+				img.platforms = append(img.platforms, platform)
+			}
 		}
 		if l := cell(row, 5); l != "" && l != "-" {
 			for kv := range strings.SplitSeq(l, ",") {
@@ -252,13 +259,22 @@ func resolveOCIImage(read func(digest string) ([]byte, bool), digest, mediaType,
 	return res, nil
 }
 
+// isUnknownOCIPlatform reports whether a platform is the "unknown" one that
+// BuildKit gives the attestation manifests of an image index. containerd
+// leaves these out of an image's platforms from v1.7.23 on (ctr 1.7.10 still
+// lists unknown/unknown):
+// https://github.com/containerd/containerd/blob/v1.7.23/images/image.go#L267-L276
+func isUnknownOCIPlatform(osName, arch string) bool {
+	return osName == "unknown" || arch == "unknown"
+}
+
 // selectPlatformManifest picks the manifest an index has for the host's
 // platform, the way containerd's default platform matcher does. Without a
 // known host architecture it picks the first manifest whose content is
 // stored, which on a host that pulled the image is the host's own.
 func selectPlatformManifest(manifests []ocispec.Descriptor, hostOS, hostArch, hostVariant string, stored func(digest string) bool) (ocispec.Descriptor, bool) {
 	for _, m := range manifests {
-		if m.Platform == nil || m.Platform.OS == "unknown" || m.Platform.Architecture == "unknown" {
+		if m.Platform == nil || isUnknownOCIPlatform(m.Platform.OS, m.Platform.Architecture) {
 			continue
 		}
 		if hostArch == "" {

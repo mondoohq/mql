@@ -81,6 +81,37 @@ func TestParseCtrImageList(t *testing.T) {
 	assert.Empty(t, parseCtrImageList(""))
 }
 
+// Measured: `ctr -n default images list` of ctr 1.7.10 and ctr 1.7.23
+// (release binaries, linux/arm64) against containerd 2.3.4 in
+// gcr.io/k8s-minikube/kicbase:v0.0.51 on Docker Desktop, 2026-12-04, after
+// pulling docker.io/library/alpine:3.22, whose index carries BuildKit
+// attestation manifests. ctr 1.7.10 lists their platform as unknown/unknown,
+// ctr 1.7.23 leaves it out.
+func TestParseCtrImageListAttestations(t *testing.T) {
+	want := []string{"linux/386", "linux/amd64", "linux/arm/v6", "linux/arm/v7", "linux/arm64/v8", "linux/ppc64le", "linux/riscv64", "linux/s390x"}
+	for _, name := range []string{"ls-default-ctr-1.7.10.txt", "ls-default-ctr-1.7.23.txt"} {
+		t.Run(name, func(t *testing.T) {
+			images := parseCtrImageList(string(loadCtrImageFixture(t, name)))
+			require.Len(t, images, 1)
+			assert.Equal(t, "docker.io/library/alpine:3.22", images[0].name)
+			assert.Equal(t, want, images[0].platforms)
+		})
+	}
+}
+
+// Synthetic: an entry is left out when either its OS or its architecture is
+// unknown, and a column of only such entries is no platforms.
+func TestParseCtrImageListUnknownPlatforms(t *testing.T) {
+	out := "REF TYPE DIGEST SIZE PLATFORMS                               LABELS \n" +
+		"a   t    d      1    linux/unknown,unknown/amd64,linux/amd64 -      \n" +
+		"b   t    d      1    unknown/unknown                         -      \n"
+	images := parseCtrImageList(out)
+	require.Len(t, images, 2)
+	assert.Equal(t, []string{"linux/amd64"}, images[0].platforms)
+	assert.NotNil(t, images[1].platforms)
+	assert.Empty(t, images[1].platforms)
+}
+
 func TestResolveOCIImageIndex(t *testing.T) {
 	read := ctrContentStore(t, "alpine-index.json", "alpine-manifest-arm64.json", "alpine-config.json")
 	c, err := resolveOCIImage(read, "sha256:5291449c3df73caf6ed85e649dec1b9e818b39a5d8c871e97afc13e9cd5e8fa8",
