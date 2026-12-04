@@ -298,6 +298,15 @@ azure.subscription @defaults ("name") {
   resources() []azure.subscription.resource
   // Resource groups in the subscription
   resourceGroups() []azure.subscription.resourcegroup
+  // Azure locations available to the subscription
+  //
+  // Every location the subscription can deploy into, as `az account
+  // list-locations` reports them: physical regions where resources run and
+  // logical locations such as `global` or a geography. Filter on
+  // `regionType == "Physical"` for the regions alone. Each location lists
+  // the resources deployed in it, so the regions in use are
+  // `locations.where(resources.any())`.
+  locations() []azure.subscription.location
   // Subscription-scoped Azure Resource Manager deployments
   deployments() []azure.subscription.deployment
   // Management group ancestry of the subscription
@@ -586,6 +595,60 @@ private azure.subscription.resource @defaults("id name location") {
   changedTime time
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+}
+
+// Azure location available to a subscription
+//
+// A region or logical location the subscription can deploy into, with its
+// geography, physical location, paired regions, and the subscription's
+// mapping of logical availability zones to physical ones. The resources
+// field lists the subscription's resources deployed in the location, which
+// answers whether a region is in use, for example
+// `azure.subscription.locations.where(regionType == "Physical" && resources.any())`.
+private azure.subscription.location @defaults("name regionType") {
+  // Resource ID of the location
+  id string
+  // Location name, as resources report it in their location field
+  name string
+  // Display name of the location
+  displayName string
+  // Display name of the location prefixed with its geography group
+  regionalDisplayName string
+  // Location type
+  //
+  // One of Region or EdgeZone.
+  type string
+  // Region type
+  //
+  // Physical for a region with datacenters, Logical for a location that
+  // groups regions (a geography, or `global`).
+  regionType string
+  // Region category
+  //
+  // Recommended, Extended, or Other. Azure returns this value as is, so
+  // other values may appear.
+  regionCategory string
+  // Geography the location belongs to, such as "United States"
+  geography string
+  // Geography group, such as "US" or "Europe"
+  geographyGroup string
+  // Physical location of the datacenters, such as "Virginia"
+  physicalLocation string
+  // Latitude of the location, null for a logical location
+  latitude float
+  // Longitude of the location, null for a logical location
+  longitude float
+  // Regions paired with this one for disaster recovery
+  pairedRegions() []azure.subscription.location
+  // Availability zone mappings
+  //
+  // The subscription's logical zone numbers mapped to physical zone IDs,
+  // for example `{"1": "eastus-az2"}`. The mapping differs between
+  // subscriptions, so zone 1 in one subscription may be another
+  // datacenter than zone 1 in the next. Empty for a location without zones.
+  availabilityZoneMappings map[string]string
+  // Resources of the subscription deployed in the location
+  resources() []azure.subscription.resource
 }
 
 // Azure Resource Manager system metadata
