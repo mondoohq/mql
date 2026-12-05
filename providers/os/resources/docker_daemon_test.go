@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/fs"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -572,24 +574,64 @@ func TestDockerDaemonSelinuxEnabled(t *testing.T) {
 	}
 }
 
-func dockerDesktopMacRuntime(t *testing.T, files map[string]string) *plugin.Runtime {
+// dockerDesktopMacConn is a macOS filesystem that answers
+// dockerDesktopUserCommand with userOut and no other command.
+type dockerDesktopMacConn struct {
+	*fs.FileSystemConnection
+	userOut string
+}
+
+func (c *dockerDesktopMacConn) Capabilities() shared.Capabilities {
+	return shared.Capability_File | shared.Capability_RunCommand
+}
+
+func (c *dockerDesktopMacConn) RunCommand(command string) (*shared.Command, error) {
+	out, exit := "", 127
+	if command == dockerDesktopUserCommand && c.userOut != "" {
+		out, exit = c.userOut, 0
+	}
+	return &shared.Command{Command: command, Stdout: bytes.NewBufferString(out), Stderr: &bytes.Buffer{}, ExitStatus: exit}, nil
+}
+
+// dockerDesktopMacRuntime is a Mac with users alice (501) and bob (502).
+func dockerDesktopMacRuntime(t *testing.T, userOut string, files map[string]string) *plugin.Runtime {
 	t.Helper()
-	rt := dockerDaemonTestRuntime(t, []string{"macos", "darwin", "bsd", "unix"}, files)
+	mfs := afero.NewMemMapFs()
+	for p, content := range files {
+		writeMemFSFile(t, mfs, p, []byte(content))
+	}
+	asset := &inventory.Asset{Platform: &inventory.Platform{Name: "macos", Family: []string{"darwin", "bsd", "unix", "os"}}}
+	base, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, asset, "", nil, mfs)
+	require.NoError(t, err)
+	rt := &plugin.Runtime{
+		Resources:  &syncx.Map[plugin.Resource]{},
+		Connection: &dockerDesktopMacConn{FileSystemConnection: base, userOut: userOut},
+		Callback:   &providerCallbacks{},
+	}
 	seedUsersCache(t, rt,
-		&mqlUser{Name: plugin.TValue[string]{Data: "alice", State: plugin.StateIsSet}, Home: plugin.TValue[string]{Data: "/Users/alice", State: plugin.StateIsSet}},
-		&mqlUser{Name: plugin.TValue[string]{Data: "bob", State: plugin.StateIsSet}, Home: plugin.TValue[string]{Data: "/Users/bob", State: plugin.StateIsSet}},
+		&mqlUser{Name: plugin.TValue[string]{Data: "alice", State: plugin.StateIsSet}, Home: plugin.TValue[string]{Data: "/Users/alice", State: plugin.StateIsSet}, Uid: plugin.TValue[int64]{Data: 501, State: plugin.StateIsSet}},
+		&mqlUser{Name: plugin.TValue[string]{Data: "bob", State: plugin.StateIsSet}, Home: plugin.TValue[string]{Data: "/Users/bob", State: plugin.StateIsSet}, Uid: plugin.TValue[int64]{Data: 502, State: plugin.StateIsSet}},
 	)
 	return rt
 }
 
+// Synthetic: ps and stat output in the shape a macOS 27.2 VM printed,
+// 2026-12-05 (the VM ran no Docker Desktop).
+const (
+	dockerDesktopNotRunning = "    0 /sbin/launchd\n  501 /System/Library/CoreServices/Finder.app/Contents/MacOS/Finder\n---\n"
+	dockerDesktopRunByBob   = "    0 /sbin/launchd\n  502 /Applications/Docker.app/Contents/MacOS/com.docker.backend\n---\n501\n"
+)
+
 func TestDockerDaemonDockerDesktopMac(t *testing.T) {
 	// Measured: the daemon.json planted for Docker Desktop on a macOS 27.2
-	// VM, 2026-12-05; Synthetic: it belongs to the second user.
-	rt := dockerDesktopMacRuntime(t, map[string]string{
-		"/Users/bob/.docker/daemon.json": `{"insecure-registries":["10.0.0.5:5000"],"experimental":true,"icc":true,"userland-proxy":true}`,
+	// VM, 2026-12-05. Synthetic: alice, logged in at the console, runs it;
+	// bob's file must not shadow hers.
+	rt := dockerDesktopMacRuntime(t, dockerDesktopNotRunning+"501\n", map[string]string{
+		"/Users/alice/.docker/daemon.json": `{"insecure-registries":["10.0.0.5:5000"],"experimental":true,"icc":true,"userland-proxy":true}`,
+		"/Users/bob/.docker/daemon.json":   `{}`,
 	})
 	d := newTestDockerDaemon(t, rt)
-	assert.Equal(t, "/Users/bob/.docker/daemon.json", d.GetConfigFile().Data.Path.Data)
+	assert.Equal(t, "/Users/alice/.docker/daemon.json", d.GetConfigFile().Data.Path.Data)
 	regs := d.GetInsecureRegistries()
 	require.NoError(t, regs.Error)
 	assert.Equal(t, []any{"10.0.0.5:5000"}, regs.Data)
@@ -598,9 +640,20 @@ func TestDockerDaemonDockerDesktopMac(t *testing.T) {
 	assert.Equal(t, "/var/lib/docker", d.GetDataRoot().Data)
 }
 
+func TestDockerDaemonDockerDesktopMacBackendOwnerWins(t *testing.T) {
+	rt := dockerDesktopMacRuntime(t, dockerDesktopRunByBob, map[string]string{
+		dockerDesktopMacBackend:            "Mach-O",
+		"/Users/alice/.docker/daemon.json": `{}`,
+		"/Users/bob/.docker/daemon.json":   `{"insecure-registries":["192.0.2.1:5000"]}`,
+	})
+	d := newTestDockerDaemon(t, rt)
+	assert.Equal(t, "/Users/bob/.docker/daemon.json", d.GetConfigFile().Data.Path.Data)
+	assert.Equal(t, []any{"192.0.2.1:5000"}, d.GetInsecureRegistries().Data)
+}
+
 func TestDockerDaemonDockerDesktopMacWithoutConfig(t *testing.T) {
 	// Synthetic: Docker Desktop installed, Docker Engine settings never edited.
-	rt := dockerDesktopMacRuntime(t, map[string]string{
+	rt := dockerDesktopMacRuntime(t, dockerDesktopNotRunning+"501\n", map[string]string{
 		dockerDesktopMacBackend:   "Mach-O",
 		"/etc/docker/daemon.json": `{"insecure-registries":["192.0.2.1:5000"]}`,
 	})
@@ -615,16 +668,37 @@ func TestDockerDaemonDockerDesktopMacWithoutConfig(t *testing.T) {
 	assert.True(t, icc.Data)
 }
 
-func TestDockerDaemonMacWithoutDockerDesktop(t *testing.T) {
-	d := newTestDockerDaemon(t, dockerDesktopMacRuntime(t, nil))
-	assert.True(t, d.GetIcc().IsNull())
-	assert.True(t, d.GetHosts().IsNull())
+// Nobody at the console and no backend running: whose configuration applies
+// is unknown, and another user's file is no answer.
+func TestDockerDaemonDockerDesktopMacUserUnknown(t *testing.T) {
+	rt := dockerDesktopMacRuntime(t, dockerDesktopNotRunning+"0\n", map[string]string{
+		dockerDesktopMacBackend:          "Mach-O",
+		"/Users/bob/.docker/daemon.json": `{}`,
+	})
+	d := newTestDockerDaemon(t, rt)
+	assert.True(t, d.GetConfigFile().IsNull())
+	assert.Error(t, d.GetInsecureRegistries().Error)
+	assert.Error(t, d.GetIcc().Error)
 }
 
-func TestPickDockerDesktopConfig(t *testing.T) {
-	has := map[string]bool{"/Users/bob/.docker/daemon.json": true}
-	exists := func(p string) bool { return has[p] }
-	assert.Equal(t, "/Users/bob/.docker/daemon.json", pickDockerDesktopConfig([]string{"/Users/alice", "/Users/bob"}, exists))
-	assert.Equal(t, "/Users/carol/.docker/daemon.json", pickDockerDesktopConfig([]string{"/Users/carol"}, exists))
-	assert.Equal(t, "", pickDockerDesktopConfig(nil, exists))
+func TestDockerDaemonMacWithoutDockerDesktop(t *testing.T) {
+	d := newTestDockerDaemon(t, dockerDesktopMacRuntime(t, dockerDesktopNotRunning+"501\n", nil))
+	assert.True(t, d.GetIcc().IsNull())
+	assert.True(t, d.GetHosts().IsNull())
+	regs := d.GetInsecureRegistries()
+	require.NoError(t, regs.Error)
+	assert.Empty(t, regs.Data)
+}
+
+func TestParseDockerDesktopUser(t *testing.T) {
+	uid, ok := parseDockerDesktopUser(dockerDesktopRunByBob)
+	assert.True(t, ok)
+	assert.Equal(t, int64(502), uid, "the backend's owner outranks the console user")
+	uid, ok = parseDockerDesktopUser(dockerDesktopNotRunning + "501\n")
+	assert.True(t, ok)
+	assert.Equal(t, int64(501), uid)
+	_, ok = parseDockerDesktopUser(dockerDesktopNotRunning + "0\n")
+	assert.False(t, ok, "root owns the console at the login window")
+	_, ok = parseDockerDesktopUser("")
+	assert.False(t, ok)
 }

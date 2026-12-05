@@ -94,43 +94,57 @@ func dockerdDarwin(configFile string) dockerdPlatform {
 	return p
 }
 
-// pickDockerDesktopConfig returns the Docker Desktop configuration file of
-// the first home that has one, homes ordered by preference, or else the file
-// the first home would have. It returns "" without homes.
-func pickDockerDesktopConfig(homes []string, exists func(string) bool) string {
-	for _, home := range homes {
-		if p := path.Join(home, dockerDesktopConfigFile); exists(p) {
-			return p
+// dockerDesktopUserCommand lists who runs which program and who is logged in
+// to the desktop, the two ways to tell whose Docker Desktop this is.
+const dockerDesktopUserCommand = "ps -axo uid=,comm= && echo --- && stat -f %u /dev/console"
+
+// parseDockerDesktopUser returns the user Docker Desktop's configuration
+// belongs to, from the output of dockerDesktopUserCommand: the owner of the
+// running Docker Desktop backend, or else the user logged in to the desktop,
+// who is the one that starts it. It reports false when neither is known: no
+// backend runs and nobody (uid 0, the login window) owns the console.
+func parseDockerDesktopUser(out string) (int64, bool) {
+	ps, console, _ := strings.Cut(out, "---")
+	for line := range strings.SplitSeq(ps, "\n") {
+		uid, comm, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok || path.Base(strings.TrimSpace(comm)) != "com.docker.backend" {
+			continue
+		}
+		if n, err := strconv.ParseInt(uid, 10, 64); err == nil {
+			return n, true
 		}
 	}
-	if len(homes) == 0 {
-		return ""
+	if n, err := strconv.ParseInt(strings.TrimSpace(console), 10, 64); err == nil && n > 0 {
+		return n, true
 	}
-	return path.Join(homes[0], dockerDesktopConfigFile)
+	return -1, false
 }
 
-// dockerDesktopConfigPath finds the Docker Desktop configuration file on a
-// Mac. Docker Desktop runs for the user logged in to the desktop, so that
-// user's home comes first, then the other users'.
+// dockerDesktopConfigPath returns the Docker Desktop configuration file on a
+// Mac: ~/.docker/daemon.json of the user parseDockerDesktopUser names. Other
+// users' files are never used, since any user can write one. It returns ""
+// when that user cannot be determined, as on a mounted disk where no command
+// runs.
 func (d *mqlDockerDaemon) dockerDesktopConfigPath() string {
+	out, ok := runCommandQuiet(d.MqlRuntime, dockerDesktopUserCommand)
+	if !ok {
+		return ""
+	}
+	uid, ok := parseDockerDesktopUser(out)
+	if !ok {
+		return ""
+	}
 	users, err := targetUserHomes(d.MqlRuntime)
 	if err != nil {
 		log.Debug().Err(err).Msg("docker.daemon> cannot list user homes")
-	}
-	var homes []string
-	if preferred, err := targetHomeDir(d.MqlRuntime); err == nil && preferred != "" {
-		homes = append(homes, preferred)
+		return ""
 	}
 	for _, u := range users {
-		if len(homes) == 0 || u.home != homes[0] {
-			homes = append(homes, u.home)
+		if u.uid == uid {
+			return path.Join(u.home, dockerDesktopConfigFile)
 		}
 	}
-	afs := connectionAfs(d.MqlRuntime)
-	return pickDockerDesktopConfig(homes, func(p string) bool {
-		ok, _ := afs.Exists(p)
-		return ok
-	})
+	return ""
 }
 
 type mqlDockerDaemonInternal struct {
@@ -174,9 +188,7 @@ func (d *mqlDockerDaemon) load() {
 	osFamily := runtimeOSFamily(d.MqlRuntime)
 	d.platform = dockerdPlatformFor(osFamily)
 	if osFamily == "darwin" {
-		if p := d.dockerDesktopConfigPath(); p != "" {
-			d.platform = dockerdDarwin(p)
-		}
+		d.platform = dockerdDarwin(d.dockerDesktopConfigPath())
 	}
 
 	if proc := findDockerdProcess(d.MqlRuntime); proc != nil {
@@ -192,6 +204,9 @@ func (d *mqlDockerDaemon) load() {
 	if !d.installed {
 		afs := connectionAfs(d.MqlRuntime)
 		for _, p := range append([]string{d.configFilePath()}, d.platform.binaries...) {
+			if p == "" {
+				continue
+			}
 			if ok, _ := afs.Exists(p); ok {
 				d.installed = true
 				break
@@ -254,6 +269,11 @@ func (d *mqlDockerDaemon) process() (*mqlProcess, error) {
 
 func (d *mqlDockerDaemon) configFile() (*mqlFile, error) {
 	d.load()
+	if d.configFilePath() == "" {
+		// Docker Desktop on a Mac whose user cannot be determined
+		d.ConfigFile.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	f, err := CreateResource(d.MqlRuntime, "file", map[string]*llx.RawData{
 		"path": llx.StringData(d.configFilePath()),
 	})
@@ -265,6 +285,14 @@ func (d *mqlDockerDaemon) configFile() (*mqlFile, error) {
 
 func (d *mqlDockerDaemon) configuration() (map[string]any, error) {
 	d.load()
+	if d.configFilePath() == "" {
+		if !d.installed {
+			return map[string]any{}, nil
+		}
+		// Reading some user's file instead would let any user decide what
+		// this reports.
+		return nil, errors.New("cannot determine which user's Docker Desktop configuration applies: Docker Desktop is not running and nobody is logged in to the desktop")
+	}
 	f := d.GetConfigFile()
 	if f.Error != nil {
 		return nil, f.Error
