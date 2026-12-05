@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/rs/zerolog/log"
@@ -16,6 +17,31 @@ import (
 	"go.mondoo.com/mql/providers/os/resources/networkinterface"
 	"go.mondoo.com/mql/types"
 )
+
+// interfaceMAC is an interface's hardware address. One the system withheld
+// is a refusal: an error with structured errors, null before them.
+func interfaceMAC(iface networki.Interface) *llx.RawData {
+	if iface.MACErr != nil {
+		return withheldString(iface.MACErr)
+	}
+	return llx.StringData(iface.MACAddress)
+}
+
+// interfaceVendor is derived from the hardware address, so it is unknown
+// whenever the address is.
+func interfaceVendor(iface networki.Interface) *llx.RawData {
+	if iface.MACErr != nil {
+		return withheldString(iface.MACErr)
+	}
+	return llx.StringData(iface.Vendor)
+}
+
+func withheldString(err error) *llx.RawData {
+	if !plugin.StructuredErrors() {
+		return llx.NilData
+	}
+	return &llx.RawData{Type: types.String, Error: llx.Forbidden(err)}
+}
 
 func (c *mqlNetwork) interfaces() ([]any, error) {
 	log.Debug().Msg("os.network> interfaces")
@@ -55,11 +81,11 @@ func (c *mqlNetwork) interfaces() ([]any, error) {
 			resource, err = NewResource(c.MqlRuntime, "networkInterface", map[string]*llx.RawData{
 				"__id":    llx.StringData(neti.Name + "/" + neti.MACAddress),
 				"name":    llx.StringData(neti.Name),
-				"mac":     llx.StringData(neti.MACAddress),
+				"mac":     interfaceMAC(neti),
 				"mtu":     llx.IntData(neti.MTU),
 				"active":  llx.BoolDataPtr(neti.Active),
 				"virtual": llx.BoolDataPtr(neti.Virtual),
-				"vendor":  llx.StringData(neti.Vendor),
+				"vendor":  interfaceVendor(neti),
 				"flags":   llx.ArrayData(convert.SliceAnyToInterface(neti.Flags), types.String),
 				"ips":     llx.ArrayData(ipaddresses, types.Resource("ipAddress")),
 			})
@@ -230,6 +256,9 @@ func (c *mqlNetwork) neighbors() ([]any, error) {
 	platform := conn.Asset().Platform
 
 	neighbors, err := networki.Neighbors(conn, platform)
+	if err != nil && plugin.StructuredErrors() && errors.Is(err, networki.ErrLinkLayerRedacted) {
+		return nil, llx.Forbidden(err)
+	}
 	if err != nil {
 		log.Error().Err(err).Msg("unable to detect network neighbors")
 		c.Neighbors = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
@@ -307,11 +336,11 @@ func (c *mqlNetwork) routes() (*mqlNetworkRoutes, error) {
 			ifaceResource, err = NewResource(c.MqlRuntime, "networkInterface", map[string]*llx.RawData{
 				"__id":    llx.StringData(iface.Name + "/" + iface.MACAddress),
 				"name":    llx.StringData(iface.Name),
-				"mac":     llx.StringData(iface.MACAddress),
+				"mac":     interfaceMAC(iface),
 				"mtu":     llx.IntData(iface.MTU),
 				"active":  llx.BoolDataPtr(iface.Active),
 				"virtual": llx.BoolDataPtr(iface.Virtual),
-				"vendor":  llx.StringData(iface.Vendor),
+				"vendor":  interfaceVendor(iface),
 				"flags":   llx.ArrayData(convert.SliceAnyToInterface(iface.Flags), types.String),
 				"ips":     llx.ArrayData(ipaddresses, types.Resource("ipAddress")),
 			})
