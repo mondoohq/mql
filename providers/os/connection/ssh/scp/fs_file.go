@@ -10,8 +10,8 @@ import (
 	"os"
 )
 
-// FileOpen copies a file into buffer
-// TODO: check handling for directories
+// FileOpen copies a regular file into a buffer. Fs.Open handles directories
+// and the paths scp cannot copy.
 // TODO: not suited for large files, we should offload those into a temp directory
 func FileOpen(scpClient receiver, path string) (*File, error) {
 	// download file
