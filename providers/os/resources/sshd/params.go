@@ -5,10 +5,12 @@ package sshd
 
 import (
 	"errors"
+	"io/fs"
 	"strings"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/resources"
 	"go.mondoo.com/mql/utils/sortx"
 )
 
@@ -169,7 +171,7 @@ func ParseBlocks(filePath string, content string) (MatchBlocks, error) {
 	for curLineIdx, textLine := range lines {
 		l, err := ParseLine([]rune(textLine))
 		if err != nil {
-			return nil, err
+			return nil, &lineError{err: err}
 		}
 
 		key := l.key
@@ -237,6 +239,38 @@ func isRefusal(err error) bool {
 	return errors.Is(err, llx.ErrForbidden)
 }
 
+// lineError is a line of a configuration file that could not be parsed.
+type lineError struct{ err error }
+
+func (e *lineError) Error() string { return e.err.Error() }
+func (e *lineError) Unwrap() error { return e.err }
+
+// includeErrorStops reports whether a failed Include fails the whole
+// configuration instead of being left out. sshd skips an Include that
+// matches no file, so a missing file is left out, and so is a line the
+// parser cannot read. Without structured errors a refused read is left out as
+// in v13 (ADR 046 §9); with them it arrives classified as forbidden. Any
+// other failure, such as a file transfer that broke, leaves the
+// configuration sshd runs unknown: reporting the rest as complete made a
+// check like sshd.config.ciphers.none(/cbc/) pass with the drop-in that
+// sets the ciphers left out.
+func includeErrorStops(err error) bool {
+	if isRefusal(err) {
+		return true
+	}
+	var notFound resources.NotFoundError
+	var badLine *lineError
+	switch {
+	case errors.Is(err, fs.ErrNotExist), errors.As(err, &notFound):
+		return false
+	case errors.Is(err, fs.ErrPermission):
+		return false
+	case errors.As(err, &badLine):
+		return false
+	}
+	return true
+}
+
 // ParseBlocksWithGlob parses SSH config files, expanding glob patterns in Include directives.
 // It expands globs and calls ParseBlocksWithGlobRecursive for each matched file individually,
 func ParseBlocksWithGlob(rootPath string, fileContent fileContentFunc, globExpand globExpandFunc) (MatchBlocks, error) {
@@ -266,7 +300,7 @@ func ParseBlocksWithGlob(rootPath string, fileContent fileContentFunc, globExpan
 	for i, path := range paths {
 		content, err := fileContent(path)
 		if err != nil {
-			if isRefusal(err) || (i == 0 && (len(paths) == 1 || path == rootPath)) {
+			if includeErrorStops(err) || (i == 0 && (len(paths) == 1 || path == rootPath)) {
 				return nil, err
 			}
 			log.Warn().Err(err).Str("path", path).Msg("unable to read file")
@@ -275,7 +309,7 @@ func ParseBlocksWithGlob(rootPath string, fileContent fileContentFunc, globExpan
 
 		blocks, err := ParseBlocksWithGlobRecursive(path, content, fileContent, globExpand)
 		if err != nil {
-			if isRefusal(err) {
+			if includeErrorStops(err) {
 				return nil, err
 			}
 			log.Warn().Err(err).Str("path", path).Msg("unable to parse file")
@@ -338,7 +372,7 @@ func ParseBlocksWithGlobRecursive(filePath string, content string, fileContent f
 	for curLineIdx, textLine := range lines {
 		l, err := ParseLine([]rune(textLine))
 		if err != nil {
-			return nil, err
+			return nil, &lineError{err: err}
 		}
 
 		key := l.key
@@ -358,7 +392,7 @@ func ParseBlocksWithGlobRecursive(filePath string, content string, fileContent f
 				// Expand glob pattern if present
 				expandedPaths, err := globExpand(includePath)
 				if err != nil {
-					if isRefusal(err) {
+					if includeErrorStops(err) {
 						return nil, err
 					}
 					log.Warn().Err(err).Str("path", includePath).Msg("unable to expand Include directive")
@@ -369,7 +403,7 @@ func ParseBlocksWithGlobRecursive(filePath string, content string, fileContent f
 				for _, expandedPath := range expandedPaths {
 					subContent, err := fileContent(expandedPath)
 					if err != nil {
-						if isRefusal(err) {
+						if includeErrorStops(err) {
 							return nil, err
 						}
 						log.Warn().Err(err).Str("path", expandedPath).Msg("unable to read included file")
@@ -378,7 +412,7 @@ func ParseBlocksWithGlobRecursive(filePath string, content string, fileContent f
 
 					subBlocks, err := ParseBlocksWithGlobRecursive(expandedPath, subContent, fileContent, globExpand)
 					if err != nil {
-						if isRefusal(err) {
+						if includeErrorStops(err) {
 							return nil, err
 						}
 						log.Warn().Err(err).Str("path", expandedPath).Msg("unable to parse included file")

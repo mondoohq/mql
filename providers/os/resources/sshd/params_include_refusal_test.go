@@ -95,10 +95,10 @@ func TestParseBlocksWithGlob_UnlistableIncludeDirIsAnError(t *testing.T) {
 	assert.True(t, errors.Is(err, llx.ErrForbidden))
 }
 
-// An error that is not a refusal keeps the previous behavior: the include
-// is skipped and the rest of the configuration is still reported. v13 scans
-// (StructuredErrors off) pass the unclassified permission error through this
-// path.
+// A permission error that is not classified keeps the previous behavior: the
+// include is skipped and the rest of the configuration is still reported. v13
+// scans (StructuredErrors off) pass the unclassified permission error through
+// this path.
 func TestParseBlocksWithGlob_UnclassifiedReadErrorSkipsInclude(t *testing.T) {
 	fileContent, globExpand := debianIncludeFixture(&fs.PathError{Op: "open", Path: "/etc/ssh/sshd_config.d/00-mqltest.conf", Err: fs.ErrPermission})
 
