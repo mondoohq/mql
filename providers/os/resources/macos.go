@@ -4,9 +4,9 @@
 package resources
 
 import (
-	"bufio"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 
@@ -76,38 +76,38 @@ func (m *mqlMacos) globalAccountPolicies() (map[string]any, error) {
 	return plist.Decode(bytes.NewReader(data))
 }
 
-// GetPreferences returns the time machine preferences
+// preferences returns the Time Machine preferences.
 //
 // NOTE: this cannot be implemented via:
 // parse.plist('/Library/Preferences/com.apple.TimeMachine.plist').params['AutoBackup'] == 1
 // since the binary is missing the Full Disk Access (FDA), therefore even applications with
-// sudo permissions cannot access the file. Instead we need to call
-// defaults read /Library/Preferences/com.apple.TimeMachine.plist which has FDA
+// sudo permissions cannot access the file. The `defaults` tool has FDA,
 // see https://developer.apple.com/forums/thread/108348
+//
+// `defaults export` prints the domain as an XML property list, which keeps
+// each value's type; `defaults read` prints old-style text in which every
+// scalar is a string.
 func (m *mqlMacosTimemachine) preferences() (map[string]any, error) {
 	conn := m.MqlRuntime.Connection.(shared.Connection)
 
-	cmd, err := conn.RunCommand("defaults read /Library/Preferences/com.apple.TimeMachine.plist")
+	cmd, err := conn.RunCommand("defaults export /Library/Preferences/com.apple.TimeMachine -")
 	if err != nil {
 		return nil, err
 	}
-
-	var buf bytes.Buffer
-	scanner := bufio.NewScanner(cmd.Stdout)
-	for scanner.Scan() {
-		line := scanner.Text()
-		// skip the BackupAlias since they are not parsable when returned by the `defaults` command
-		if strings.HasPrefix(strings.TrimSpace(line), "BackupAlias") {
-			continue
-		}
-		buf.WriteString(line)
+	if cmd.ExitStatus != 0 {
+		stderr, _ := io.ReadAll(cmd.Stderr)
+		return nil, fmt.Errorf("cannot read Time Machine preferences: %s", strings.TrimSpace(string(stderr)))
 	}
 
-	if err := scanner.Err(); err != nil {
+	data, err := io.ReadAll(cmd.Stdout)
+	if err != nil {
 		return nil, err
 	}
+	return parseTimeMachinePreferences(data)
+}
 
-	return plist.Decode(bytes.NewReader(buf.Bytes()))
+func parseTimeMachinePreferences(data []byte) (map[string]any, error) {
+	return plist.Decode(bytes.NewReader(data))
 }
 
 func (m *mqlMacosSystemsetup) runCmd(command string) (string, error) {
