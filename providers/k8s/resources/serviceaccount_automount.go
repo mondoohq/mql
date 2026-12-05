@@ -78,6 +78,44 @@ func (k *mqlK8s) serviceAccountIndex() (map[string]*mqlK8sServiceaccount, error)
 	return index, nil
 }
 
+// specServiceAccount returns the ServiceAccount a pod spec in the given
+// namespace runs as, resolving an empty name the way Kubernetes does (see
+// podServiceAccountName). It returns nil when there is no pod spec or the
+// namespace has no such account. It reads the already-fetched ServiceAccount
+// index, so resolving it for every pod and workload costs no extra API calls.
+func specServiceAccount(runtime *plugin.Runtime, namespace string, spec *corev1.PodSpec) (*mqlK8sServiceaccount, error) {
+	if spec == nil {
+		return nil, nil
+	}
+	o, err := CreateResource(runtime, "k8s", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	index, err := o.(*mqlK8s).serviceAccountIndex()
+	if err != nil {
+		return nil, err
+	}
+	return index[namespace+"/"+podServiceAccountName(spec)], nil
+}
+
+// serviceAccountFromSpec backs the serviceAccount accessor of pods and workload
+// kinds: it resolves the account of the given pod spec and marks field null
+// when there is none.
+func serviceAccountFromSpec(runtime *plugin.Runtime, namespace string, spec *corev1.PodSpec, specErr error, field *plugin.TValue[*mqlK8sServiceaccount]) (*mqlK8sServiceaccount, error) {
+	if specErr != nil {
+		return nil, specErr
+	}
+	sa, err := specServiceAccount(runtime, namespace, spec)
+	if err != nil {
+		return nil, err
+	}
+	if sa == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return sa, nil
+}
+
 // serviceAccountAutomount returns the named ServiceAccount's automount setting,
 // or nil when the account cannot be resolved. It reads the already-fetched
 // ServiceAccount collection rather than looking each account up individually,

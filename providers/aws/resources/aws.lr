@@ -2131,11 +2131,18 @@ private aws.efs.filesystem @defaults("name id region") {
   fileSystemPolicy() string
   // Parsed statements from the file system policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the file system policy grants access to a public (wildcard) principal
+  // Whether the file system policy grants access to a wildcard principal
   //
-  // True when an Allow statement grants a wildcard principal access that is not
-  // scoped by a source-restricting condition.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.efs.filesystem.hasWildcardPolicy") bool
+  // Whether the file system policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Performance mode: generalPurpose or maxIO
   performanceMode string
   // Throughput mode: bursting, provisioned, or elastic
@@ -2290,6 +2297,10 @@ private aws.efs.mountTarget @defaults("mountTargetId availabilityZone") {
   securityGroups() []aws.ec2.securitygroup
   // Mount target state (creating, available, updating, deleting, deleted, error)
   lifecycleState string
+  // Details about the current lifecycle state, such as the reason for an error state
+  //
+  // Null when the service reports no message.
+  statusMessage string
   // Network interface the mount target uses
   networkInterface() aws.ec2.networkinterface
   // Region where the mount target exists
@@ -2522,7 +2533,7 @@ aws.kms @defaults("keys") {
 //
 // Single KMS key (customer master key), including its aliases, key state,
 // origin, and key spec, its rotation configuration, its key policy and
-// parsed policy statements, and the grants attached to it. The `isPublic`
+// parsed policy statements, and the grants attached to it. The `hasWildcardPolicy`
 // and `externalAccessFindings` fields flag keys whose policy allows access
 // from outside the account, and `encryptedVolumes` links the key to the
 // EBS volumes it protects.
@@ -2584,11 +2595,18 @@ private aws.kms.key @defaults("id region aliases description") {
   //
   // Null when the key policy could not be read.
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants public access (a wildcard principal with no scoping conditions)
+  // Whether the key policy grants access to a wildcard principal
   //
-  // Null when the key policy could not be read, which leaves the answer
-  // unknown rather than false.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.kms.key.hasWildcardPolicy") bool
+  // Whether the key policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // IAM Access Analyzer findings reporting external or public access to this resource
   //
   // Only external-access findings. Errors when no external-access analyzer is
@@ -3451,6 +3469,17 @@ private aws.iam.serverCertificate @defaults("name expiration") {
   uploadedAt time
   // Tags assigned to the server certificate
   tags() map[string]string
+  // X.509 certificate stored for the server certificate
+  //
+  // Parsed from the certificate body IAM stores, so the signing algorithm,
+  // public key algorithm and size, subject, and validity of the certificate
+  // that load balancers and CloudFront distributions serve can be audited.
+  certificate() network.certificate
+  // Intermediate certificates uploaded with the server certificate
+  //
+  // Parsed from the certificate chain IAM stores, in the order it was
+  // uploaded. Empty when no chain was uploaded.
+  certificateChain() []network.certificate
 }
 
 // MFA device assigned to an IAM user
@@ -4202,11 +4231,15 @@ private aws.sagemaker.notebookinstance @defaults("arn name") {
   details() aws.sagemaker.notebookinstancedetails
   // Internet exposure of the notebook instance
   //
-  // Combines the direct-internet-access setting with the security groups the
-  // instance runs behind. A notebook with direct internet access reaches the
-  // internet through a SageMaker-managed path outside the VPC, which is how a
-  // notebook holding credentials and training data becomes an exfiltration
-  // route.
+  // With direct internet access enabled, the notebook runs on a
+  // SageMaker-managed network and the API does not say what can reach it, so
+  // `internetReachable` is null. With it disabled, the notebook's interface is
+  // in its VPC subnet: `internetReachable` is true when that subnet routes to
+  // an internet gateway, its network ACL admits the traffic and the security
+  // groups open some port to the internet, and null when one of those could
+  // not be read. A notebook has no public-access toggle, so
+  // `publiclyAccessible` is null. Outbound access is
+  // `details.directInternetAccess`.
   exposure() aws.network.exposure
   // Region where the notebook instance exists
   region string
@@ -4242,7 +4275,12 @@ private aws.sagemaker.notebookinstancedetails @defaults("arn") {
   arn string
   // KMS key used to encrypt data
   kmsKey() aws.kms.key
-  // Whether SageMaker provides internet access to the instance
+  // Whether SageMaker provides outbound internet access to the instance
+  //
+  // An outbound setting: the notebook reaches the internet through a
+  // SageMaker-managed path outside the VPC, which is how a notebook holding
+  // credentials and training data becomes an exfiltration route. It does not
+  // make the notebook reachable from the internet.
   directInternetAccess bool
   // Whether root access is enabled for users of the notebook instance
   rootAccess bool
@@ -4300,6 +4338,14 @@ private aws.sagemaker.endpoint @defaults("arn name") {
   // One value applies to every production variant, whatever its instance
   // type. Null when no cross-region traffic configuration is set.
   crossRegionMaxInvocationsPerSecondPerInstance() int
+  // Whether request tracing is enabled for the endpoint
+  //
+  // False when the endpoint has no tracing configuration.
+  tracingEnabled() bool
+  // Percentage of inference requests traced, from 0 to 100
+  //
+  // Null when the endpoint has no tracing configuration.
+  tracingSamplingPercentage() int
 }
 
 // AWS SageMaker endpoint production variant
@@ -4989,8 +5035,17 @@ private aws.sagemaker.modelPackageGroup @defaults("arn name status") {
   resourcePolicy() string
   // Parsed statements of the resource-based policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants access to any principal
-  isPublic() bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.sagemaker.modelPackageGroup.hasWildcardPolicy") bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition.
+  hasWildcardPolicy() bool
 }
 
 // AWS SageMaker model card
@@ -5117,6 +5172,14 @@ private aws.sagemaker.endpointConfig @defaults("arn name") {
   // One value applies to every production variant, whatever its instance
   // type. Null when no cross-region traffic configuration is set.
   crossRegionMaxInvocationsPerSecondPerInstance() int
+  // Whether request tracing is enabled for endpoints using the configuration
+  //
+  // False when the endpoint configuration has no tracing configuration.
+  tracingEnabled() bool
+  // Percentage of inference requests traced, from 0 to 100
+  //
+  // Null when the endpoint configuration has no tracing configuration.
+  tracingSamplingPercentage() int
 }
 
 // AWS SageMaker endpoint configuration production variant
@@ -6576,7 +6639,7 @@ aws.sns {
 //
 // Publish/subscribe messaging topic identified by its `arn`. The topic
 // exposes its resource access policy and parsed policy statements, a
-// derived `isPublic` flag, the KMS key used for server-side encryption,
+// derived `hasWildcardPolicy` flag, the KMS key used for server-side encryption,
 // FIFO and content-based deduplication settings, the data protection
 // policy, and the subscriptions delivering its messages. Use it to find
 // topics that allow public or cross-account publishing or that lack
@@ -6614,12 +6677,23 @@ private aws.sns.topic @defaults("arn") {
   // Resource-based access policy controlling who may publish to or
   // subscribe to the topic, parsed from JSON into the Version, Id, and
   // Statement keys. See `policyStatements` for the individual statements
-  // and `isPublic` for whether any statement grants public access.
+  // and `hasWildcardPolicy` for whether any statement grants a wildcard
+  // principal access.
   policy() dict
   // Parsed statements from the topic access policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants public access (a wildcard principal with no scoping conditions)
-  isPublic() bool
+  // Whether the topic access policy grants access to a wildcard principal
+  //
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.sns.topic.hasWildcardPolicy") bool
+  // Whether the topic access policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // IAM Access Analyzer findings reporting external or public access to this resource
   //
   // Only external-access findings. Errors when no external-access analyzer is
@@ -7204,6 +7278,16 @@ private aws.opensearch.domain @defaults("name engineVersion") {
 aws.acm @defaults("certificates") {
   // List of ACM certificates configured within the account
   certificates() []aws.acm.certificate
+  // Organization's certificate inventory configuration
+  //
+  // Readable from the organization's management account or its delegated
+  // administrator. Null when the inventory has never been configured.
+  inventoryConfiguration() aws.acm.inventoryConfiguration
+  // Certificates observed across the organization's accounts by the certificate inventory
+  //
+  // Readable from the organization's management account or its delegated
+  // administrator. Empty when the inventory has never been configured.
+  inventoryCertificates() []aws.acm.inventoryCertificate
 }
 
 // AWS Certificate Manager certificate
@@ -7299,6 +7383,147 @@ private aws.acm.certificate @defaults("domainName issuer createdAt notAfter") {
   // Set only for PRIVATE certificates issued from AWS Private CA. Null for
   // AMAZON_ISSUED and IMPORTED certificates.
   certificateAuthority() aws.privateca.certificateAuthority
+}
+
+// ACM certificate inventory configuration
+//
+// How the organization's certificate inventory collects certificates: whether
+// collection is on (`status`), which accounts (`accountScopeMode`,
+// `accountIds`, `organizationalUnitIds`) and regions (`regionalScopeMode`,
+// `regions`) it covers, how long it keeps data, the ACM plan, and whether
+// expiry notifications are sent and to which SNS topic.
+private aws.acm.inventoryConfiguration @defaults("status homeRegion tier") {
+  // Whether collection is on: ENABLED or DISABLED
+  status string
+  // Setup progress in the organization's accounts
+  //
+  // One of ENABLING, ENABLED, DISABLING, DISABLED, or FAILED.
+  provisioningStatus string
+  // Region where the configuration is managed
+  homeRegion string
+  // Days inventory data is kept
+  dataRetentionDays int
+  // How accountIds and organizationalUnitIds are applied
+  //
+  // One of ALL_ACCOUNTS, INCLUDE, or EXCLUDE.
+  accountScopeMode string
+  // Accounts included in or excluded from collection
+  accountIds []string
+  // Organizational units included in or excluded from collection
+  organizationalUnitIds []string
+  // How regions is applied
+  //
+  // One of ALL_REGIONS, INCLUDE, or EXCLUDE.
+  regionalScopeMode string
+  // Regions included in or excluded from collection
+  regions []string
+  // Whether certificate expiry notifications are sent
+  expiryNotificationEnabled bool
+  // Days before a certificate expires that notifications start: 7, 30, 60, or 90
+  expiryNotificationLeadTimeDays int
+  // How often a notification is sent for a certificate within the lead time
+  //
+  // For example ONCE.
+  expiryNotificationFrequency string
+  // SNS topic expiry notifications are published to
+  //
+  // Null when no topic is configured.
+  expiryNotificationTopic() aws.sns.topic
+  // Whether certificate actions on member accounts are on: ENABLED or DISABLED
+  lifecycleManagementStatus string
+  // ACM plan of the organization: ESSENTIALS or PRO
+  //
+  // Null when the organization has no plan.
+  tier string
+}
+
+// Certificate in the ACM certificate inventory
+//
+// One certificate observed in the organization's accounts, with its
+// identity, validity window, how many places it was seen in use, and its
+// health. `highestFindingSeverity` summarizes the open findings, which
+// `findings` lists with the rule that fired and how to resolve it.
+private aws.acm.inventoryCertificate @defaults("subject notAfter highestFindingSeverity") {
+  // Identifier of the certificate in the inventory
+  id string
+  // Kind of certificate, for example X509_CERTIFICATE
+  materialType string
+  // Subject distinguished name
+  //
+  // Null for a certificate without a subject.
+  subject string
+  // Names the certificate identifies, such as its DNS subject alternative names
+  //
+  // Holds at most the first 100 names.
+  identifiers []string
+  // Start of the validity period
+  notBefore time
+  // End of the validity period
+  notAfter time
+  // How the certificate was issued or brought into AWS
+  //
+  // For example AMAZON_ISSUED, PRIVATE_CA_ISSUED, IMPORTED, or EXTERNAL.
+  issuanceType string
+  // Issuer distinguished name
+  issuer string
+  // Serial number
+  serialNumber string
+  // Algorithm of the certificate's public key
+  keyAlgorithm string
+  // Size of the public key in bits
+  keySizeBits int
+  // Algorithm the issuer used to sign the certificate, for example SHA256WITHRSA
+  signatureAlgorithm string
+  // Number of places the certificate was observed in use
+  usageCount int
+  // Highest severity among the certificate's open findings
+  //
+  // One of CRITICAL, HIGH, MEDIUM, LOW, INFORMATIONAL, HEALTHY,
+  // NOT_APPLICABLE, or NOT_EVALUATED.
+  highestFindingSeverity string
+  // Open findings on the certificate
+  findings() []aws.acm.inventoryFinding
+}
+
+// Finding on a certificate in the ACM certificate inventory
+//
+// A problem the inventory found with a certificate series, such as
+// EXPIRING_SOON or EXPIRED_CERTIFICATE_IN_USE, with its severity, what the
+// rule found and required, and how to resolve it. `certificateArn`,
+// `accountId`, and `region` name the ACM certificate whose series the rule
+// evaluated.
+private aws.acm.inventoryFinding @defaults("ruleId severity") {
+  // Identifier of the finding
+  id string
+  // Rule that produced the finding
+  //
+  // For example NO_VALID_CERTIFICATE, ACM_RENEWAL_OVERDUE, EXPIRING_SOON,
+  // NO_USAGE_EVIDENCE, or EXPIRED_CERTIFICATE_IN_USE.
+  ruleId string
+  // Severity: CRITICAL, HIGH, MEDIUM, LOW, or INFORMATIONAL
+  severity string
+  // Why the rule fired, for a rule with more than one cause
+  reason string
+  // What the rule found
+  actual string
+  // What the rule requires
+  expected string
+  // How to resolve the finding
+  remediation string
+  // Time the finding was opened or last changed
+  evaluatedAt time
+  // ARN of the ACM certificate whose series the rule evaluated
+  //
+  // The certificate usually belongs to another account of the organization.
+  certificateArn string
+  // ACM certificate whose series the rule evaluated
+  //
+  // Null when the certificate belongs to another account than the scanned one.
+  certificate() aws.acm.certificate
+  // Account holding the ACM certificate
+  accountId string
+  // Region of the ACM certificate
+  region string
 }
 
 // Amazon EC2 Auto Scaling
@@ -7789,24 +8014,66 @@ private aws.elb.loadbalancer @defaults("name region elbType scheme dnsName") {
   // considered failed), `HealthyThreshold`, and `UnhealthyThreshold` (the
   // consecutive check counts required to change state).
   healthCheck dict
+  // SSL negotiation policies of a classic load balancer
+  //
+  // The policies that decide which TLS protocol versions and cipher suites the
+  // HTTPS and SSL listeners of a Classic Load Balancer accept. Empty for
+  // application, gateway, and network load balancers, whose listeners name an
+  // aws.elb.sslPolicy instead.
+  sslNegotiationPolicies() []aws.elb.loadbalancer.sslNegotiationPolicy
 }
 
 // Network internet-exposure breakdown
 //
 // Explains whether a network-attached resource (database, load balancer, and
 // similar) is reachable from the internet: whether it is configured for public
-// access and whether an attached security group opens it to the internet, with
-// the specific ingress rules. Shared by resources whose exposure follows the
+// access, whether an attached security group opens it to the internet, with
+// the specific ingress rules, and, where the resource exposes its subnets,
+// whether a subnet routes to an internet gateway through its explicitly
+// associated route table (else the VPC's main route table) and admits the
+// traffic in its network ACL. Shared by resources whose exposure follows the
 // public-toggle-plus-security-group model, and by EKS clusters, whose public
 // endpoint is gated by its public access CIDRs instead.
-private aws.network.exposure @defaults("internetReachable publiclyAccessible") {
-  // Whether the resource is reachable from the internet (configured for public access and an attached security group permits public ingress)
+private aws.network.exposure @defaults("internetReachable publicNetworkAccess") {
+  // Whether the resource is reachable from the internet
+  //
+  // True when the resource is configured for public access and internet
+  // traffic gets through to a port it serves. Where the resource carries its
+  // port (an RDS instance or cluster `port`, a DocumentDB instance or Redshift
+  // cluster `endpointPort`, a load balancer's listener ports, MSK's public
+  // ports 9194, 9196 and 9198), only security group rules covering that
+  // protocol and port count, judged together; elsewhere a rule opening any
+  // port counts. With no security group attached, every source gets through.
+  // Where the resource exposes its subnets (RDS instance, load balancer, MQ
+  // broker, DMS replication instance, MSK cluster, ECS service), one of them
+  // must also route the source's address family to an internet gateway, and
+  // its network ACL must admit the traffic, so a public IP in a private subnet
+  // is not reachable. Null when the public toggle, a subnet, its route table
+  // or its network ACL could not be read and the answer depends on it.
   internetReachable bool
-  // Whether the resource is configured for public access (a publicly-accessible flag or an internet-facing scheme)
-  publiclyAccessible bool
+  // Whether the resource is configured for public access
+  //
+  // Deprecated in favor of publicNetworkAccess, which returns the same value.
+  // The name read as reachability, which is internetReachable.
+  publiclyAccessible @maturity("deprecated") @replaced_by("aws.network.exposure.publicNetworkAccess") bool
+  // Whether the resource is configured for public access
+  //
+  // True when the resource has a publicly-accessible flag set or an
+  // internet-facing scheme. Security groups, routes and network ACLs are not
+  // considered; internetReachable accounts for them.
+  publicNetworkAccess bool
   // Whether an attached security group permits inbound traffic from the internet
+  //
+  // The ingress rules of all attached groups are judged together per protocol
+  // and port: a port is open when the ranges of the rules covering it, with
+  // the entries of the prefix lists they reference, taken together, admit the
+  // internet (`0.0.0.0/0`, `::/0`, or ranges as wide, such as `0.0.0.0/1` in
+  // one rule plus `128.0.0.0/1` in another).
   securityGroupAllowsIngress bool
   // Security group ingress rules that open the resource to the internet, including their port ranges
+  //
+  // Every rule whose ranges are part of an open port's union, as judged for
+  // `securityGroupAllowsIngress`.
   openIngressRules []aws.ec2.securitygroup.ippermission
 }
 
@@ -7974,6 +8241,29 @@ private aws.elb.listener.rule @defaults("arn priority isDefault") {
 
   // Tags for the listener rule
   tags() map[string]string
+}
+
+// SSL negotiation policy of a classic load balancer
+private aws.elb.loadbalancer.sslNegotiationPolicy @defaults("name referenceSecurityPolicy sslProtocols listenerPorts") {
+  // Name of the policy
+  name string
+  // Predefined security policy the policy was created from
+  //
+  // For example ELBSecurityPolicy-TLS-1-2-2017-01. Null for a policy that lists
+  // its protocols and ciphers itself.
+  referenceSecurityPolicy string
+  // TLS and SSL protocol versions the policy enables, for example TLSv1.2
+  //
+  // One or more of SSLv3, TLSv1, TLSv1.1, and TLSv1.2.
+  sslProtocols []string
+  // Cipher suites the policy enables, in OpenSSL naming
+  ciphers []string
+  // Whether the load balancer picks the cipher by its own order rather than the client's
+  serverDefinedCipherOrder bool
+  // Front-end ports of the listeners that use the policy
+  //
+  // Empty for a policy that exists on the load balancer but no listener uses.
+  listenerPorts []int
 }
 
 // AWS ELB load balancer attributes
@@ -8176,6 +8466,22 @@ private aws.codebuild.project @defaults("arn name") {
   sourceReportBuildStatus bool
   // Identifier for the primary project source
   sourceIdentifier string
+  // Authorization type for the primary source
+  //
+  // One of OAUTH, CODECONNECTIONS, or SECRETS_MANAGER. Empty when the source
+  // has no auth configured on the project, for example S3, CODECOMMIT, or a
+  // source that uses the account's imported source credentials.
+  sourceAuthType string
+  // Resource that authorizes access to the primary source
+  //
+  // The ARN of the CodeConnections connection for CODECONNECTIONS, or of the
+  // Secrets Manager secret for SECRETS_MANAGER. Empty when no auth resource is
+  // configured.
+  sourceAuthResource string
+  // Secrets Manager secret holding the primary source's credentials
+  //
+  // Set only when `sourceAuthType` is SECRETS_MANAGER.
+  sourceAuthSecret() aws.secretsmanager.secret
   // Secondary build input source configurations
   //
   // Each entry has `Type`, `Location`, `GitCloneDepth`, `Buildspec`, `Auth`,
@@ -10138,11 +10444,18 @@ aws.secretsmanager.secret @defaults("arn name") {
   resourcePolicy() string
   // Parsed statements from the resource-based policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants access to a public (wildcard) principal
+  // Whether the resource policy grants access to a wildcard principal
   //
-  // True when an Allow statement grants a wildcard principal access that is not
-  // scoped by a source-restricting condition.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.secretsmanager.secret.hasWildcardPolicy") bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Regions where the secret is replicated
   replicaRegions() []aws.secretsmanager.secret.replicaRegion
   // Secret type: USER (user-created) or MANAGED_EXTERNAL (managed by another service)
@@ -11300,6 +11613,11 @@ aws.emr {
   securityConfigurations() []aws.emr.securityConfiguration
   // List of EMR Studios (web-based development environments backed by EMR)
   studios() []aws.emr.studio
+  // System tables configuration of each EMR platform in every enabled region
+  //
+  // One entry per region and platform (EMR_EC2, EMR_SERVERLESS, EMR_EKS),
+  // including platforms that were never configured.
+  systemTablesConfigurations() []aws.emr.systemTablesConfiguration
 }
 
 // Amazon EMR cluster
@@ -11599,6 +11917,29 @@ private aws.emr.studio @defaults("studioId name region") {
   tags map[string]string
 }
 
+// Amazon EMR system tables configuration
+//
+// Whether an EMR platform in a region publishes system tables (job runs,
+// job lifecycle, sessions, session lifecycle), the status of each table, and
+// the customer managed KMS key that encrypts them.
+private aws.emr.systemTablesConfiguration @defaults("platform mode region") {
+  // Platform the configuration applies to: EMR_EC2, EMR_SERVERLESS, or EMR_EKS
+  platform string
+  // Region of the configuration
+  region string
+  // Whether the platform's system tables are enabled: ALL or NONE
+  mode string
+  // Status of each system table type, keyed by table type
+  //
+  // Keys are table types such as JOB_RUNS, JOB_LIFECYCLE, SESSIONS, and
+  // SESSION_LIFECYCLE. Values are DISABLED, PROVISIONING, ACTIVE, or FAILED.
+  tableStatuses map[string]string
+  // Customer managed KMS key encrypting the system tables
+  //
+  // Null when the tables are not encrypted with a customer managed key.
+  kmsKey() aws.kms.key
+}
+
 // Amazon EventBridge
 //
 // Event-driven plumbing in the account: event buses and the rules
@@ -11659,6 +12000,10 @@ private aws.eventbridge.eventBus @defaults("arn name") {
   // Set when an AWS service created and manages the event bus, for example
   // `events.amazonaws.com`. Null for event buses the account created itself.
   managedBy string
+  // Customer managed KMS key that encrypts events on the event bus
+  //
+  // Null when the event bus uses an AWS owned key.
+  kmsKey() aws.kms.key
 }
 
 // Amazon EventBridge rule
@@ -11784,6 +12129,10 @@ private aws.eventbridge.connection @defaults("arn name authorizationType connect
   // `{key, isValueSecret: bool, valuePresent: bool, value: string?}`;
   // `value` is omitted entirely when `isValueSecret` is true.
   invocationHttpParameters() dict
+  // Customer managed KMS key that encrypts the connection's authorization parameters
+  //
+  // Null when the connection uses an AWS owned key.
+  kmsKey() aws.kms.key
 }
 
 // Amazon EventBridge API destination
@@ -11861,6 +12210,10 @@ private aws.eventbridge.archive @defaults("arn archiveName state retentionDays")
   description() string
   // Event pattern used to filter events recorded into the archive (JSON; empty when no filter is set)
   eventPattern() string
+  // Customer managed KMS key that encrypts the archived events
+  //
+  // Null when the archive uses an AWS owned key.
+  kmsKey() aws.kms.key
 }
 
 // Amazon EventBridge replay
@@ -12922,22 +13275,56 @@ private aws.cloudwatch.loggroup.metricsfilter @defaults("filterName") {
   applyOnTransformedLogs bool
   // Creation time of the metric filter
   createdAt time
+  // Whether the filter pattern is a JSON pattern
+  //
+  // True when the pattern is enclosed in curly braces, for example
+  // `{ $.eventName = "ConsoleLogin" }`. False for plain-text, regular
+  // expression, and space-delimited (`[...]`) patterns.
+  isJsonPattern() bool
+  // Comparison terms of the JSON filter pattern
+  //
+  // One entry per comparison term, in the order they appear in the pattern,
+  // each with its field, operator, and value. Whether terms are joined with
+  // `&&` or `||` is not kept. Empty when the pattern is not a JSON pattern.
+  // For example, `selectors.contains(field == "userIdentity.invokedBy" && op == "NOT EXISTS")`.
+  selectors() []aws.cloudwatch.loggroup.metricsfilter.selector
   // Event names the filter pattern selects on
   //
-  // The values extracted from `$.eventName = "…"` terms in the filter pattern.
+  // The values of `$.eventName = …` terms in the JSON filter pattern.
   // Empty when the pattern does not constrain the event name.
   monitoredEventNames() []string
   // Event sources the filter pattern selects on
   //
-  // The values extracted from `$.eventSource = "…"` terms in the filter
-  // pattern. Empty when the pattern does not constrain the event source.
+  // The values of `$.eventSource = …` terms in the JSON filter pattern.
+  // Empty when the pattern does not constrain the event source.
   monitoredEventSources() []string
   // Whether a triggered alarm notifies an active subscriber
   //
-  // True when one of the filter's metrics has an alarm whose actions include an
-  // SNS topic with at least one confirmed (non-pending, non-deleted)
-  // subscription.
+  // True when one of the filter's metrics has an alarm with actions enabled
+  // whose actions include an SNS topic with at least one confirmed
+  // (non-pending, non-deleted) subscription. An alarm whose actions are
+  // disabled sends no notifications and does not count.
   hasActiveAlarm() bool
+}
+
+// Comparison term of a CloudWatch Logs JSON filter pattern
+private aws.cloudwatch.loggroup.metricsfilter.selector @defaults("field op value") {
+  // Property selector without the leading `$.`
+  //
+  // As written in the pattern, for example `eventName`, `userIdentity.type`,
+  // `arrayKey[0]`, or `['cluster.name']`.
+  field string
+  // Comparison operator
+  //
+  // One of `=`, `!=`, `>`, `<`, `>=`, `<=`, `NOT EXISTS`, `IS NULL`,
+  // `IS TRUE`, or `IS FALSE`. Keyword operators are reported in upper case.
+  op string
+  // Compared value
+  //
+  // A quoted value without its quotes, a bare value as written (wildcards such
+  // as `*UnauthorizedOperation` are kept), or a regular expression with its
+  // surrounding `%`, such as `%Trail%`. Empty for `NOT EXISTS` and `IS` operators.
+  value string
 }
 
 // Amazon CloudWatch log group subscription filter
@@ -14081,10 +14468,14 @@ private aws.s3.bucket @defaults("name location public") {
   // Block Public Access setting does not neutralize it. `restrictPublicBuckets`
   // suppresses a public policy and `ignorePublicAcls` suppresses a public ACL;
   // `blockPublicAcls` and `blockPublicPolicy` only reject new public grants and
-  // therefore do not change the answer for grants that already exist. Null when
-  // neither the policy nor the ACL could be read, so an under-scoped token is
-  // distinguishable from a bucket that is verified private. Read the four
-  // `blockPublic*` fields to see the underlying settings.
+  // therefore do not change the answer for grants that already exist. Each
+  // setting counts when it is on for the bucket or for the account
+  // (`aws.s3control.accountBlockPublicAccess`); when the account setting cannot
+  // be read, the bucket's own settings decide. Null when the answer depends on
+  // a policy or ACL that could not be read (one whose suppressing setting is
+  // off), so an under-scoped token is distinguishable from a bucket that is
+  // verified private. Read the four `blockPublic*` fields to see the bucket's
+  // own settings.
   public() bool
   // List of CORS information for the bucket
   cors() []aws.s3.bucket.corsrule
@@ -14992,6 +15383,8 @@ aws.backup @defaults("vaults") {
   globalSettings() aws.backup.globalSettings
   // Legal holds across all enabled regions
   legalHolds() []aws.backup.legalHold
+  // Resources that AWS Backup has backed up, across all enabled regions
+  protectedResources() []aws.backup.protectedResource
 }
 
 // AWS Backup global settings
@@ -15099,6 +15492,29 @@ private aws.backup.accessPoint @defaults("name status resourceType region") {
   tags() map[string]string
 }
 
+// Resource that AWS Backup has backed up
+//
+// One entry per resource with at least one completed AWS Backup recovery point,
+// with the time of its most recent backup and the vault and recovery point that
+// hold it. A resource that is missing from `aws.backup.protectedResources` has
+// never been backed up by AWS Backup, whatever its backup plans select.
+private aws.backup.protectedResource @defaults("resourceName resourceType lastBackupAt") {
+  // ARN of the backed-up resource
+  resourceArn string
+  // Name of the backed-up resource
+  resourceName string
+  // Type of the backed-up resource, for example DynamoDB, RDS, EBS, or Timestream
+  resourceType string
+  // Region of the backed-up resource
+  region string
+  // Time of the most recent backup
+  lastBackupAt time
+  // Vault that holds the most recent recovery point
+  lastBackupVault() aws.backup.vault
+  // Most recent recovery point of the resource
+  lastRecoveryPoint() aws.backup.vaultRecoveryPoint
+}
+
 // AWS Backup vault
 private aws.backup.vault @defaults("name region") {
   // ARN of the vault
@@ -15125,15 +15541,23 @@ private aws.backup.vault @defaults("name region") {
   accessPolicy() string
   // Parsed statements from the vault access policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the vault access policy grants access to a public (wildcard) principal
+  // Whether the vault access policy grants access to a wildcard principal
   //
-  // True when an Allow statement grants a wildcard principal access that is not
-  // scoped by a source-restricting condition.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.backup.vault.hasWildcardPolicy") bool
+  // Whether the vault access policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Type of the vault
   //
-  // One of BACKUP_VAULT, LOGICALLY_AIR_GAPPED_BACKUP_VAULT, or
-  // RESTORE_ACCESS_BACKUP_VAULT. A logically air-gapped vault is locked in
+  // One of BACKUP_VAULT, LOGICALLY_AIR_GAPPED_BACKUP_VAULT,
+  // RESTORE_ACCESS_BACKUP_VAULT, or LOCAL_BACKUP_VAULT. A local backup vault
+  // belongs to a backup appliance. A logically air-gapped vault is locked in
   // compliance mode and encrypted with a key the account does not control.
   vaultType string
   // State of the vault: CREATING, AVAILABLE, or FAILED
@@ -15154,6 +15578,10 @@ private aws.backup.vault @defaults("name region") {
   mpaApprovalTeamArn() string
   // ARN of the multi-party approval session associated with the vault
   mpaSessionArn() string
+  // ARN of the backup appliance the local backup vault is associated with
+  //
+  // Null for vaults that are not local backup vaults of an appliance.
+  applianceArn() string
 
   // Tags for the backup vault
   tags() map[string]string
@@ -15314,6 +15742,21 @@ private aws.backup.plan.rule @defaults("ruleName targetBackupVaultName") {
   // GUARDDUTY) and `scanMode` (FULL_SCAN or INCREMENTAL_SCAN). An empty list
   // means the rule does not scan its recovery points for malware.
   scanActions []dict
+  // Days a backup is kept in the local backup vault of a backup appliance
+  //
+  // Applies only to the local backup, not to its copies. Null when the rule
+  // has no local backup configuration.
+  localBackupDeleteAfterDays int
+  // Whether backups stay only in the appliance's local backup vault
+  //
+  // True means backups are not copied to the rule's target backup vault. Null
+  // when the rule has no local backup configuration.
+  localBackupToLocalVaultOnly bool
+  // Whether a local backup is deleted once a newer backup and its copy exist
+  //
+  // Applies to snapshot backups. Null when the rule has no local backup
+  // configuration.
+  localBackupDeleteAfterNextBackup bool
 }
 
 // AWS Backup plan rule copy action
@@ -15673,7 +16116,7 @@ private aws.dynamodb.table @defaults("name region") {
 // dead-letter queue, message retention and visibility settings, FIFO and
 // content-based deduplication flags, access policy, and the per-queue
 // delivery and receive-wait configuration. Inspect the access policy and
-// the `isPublic` predicate on each queue to find queues reachable by
+// the `hasWildcardPolicy` predicate on each queue to find queues reachable by
 // untrusted principals.
 aws.sqs {
   // List of Amazon SQS queues
@@ -15686,7 +16129,7 @@ aws.sqs {
 // rest through kmsKey or sqsManagedSseEnabled, the dead-letter queue and
 // redrive settings, message retention, delivery delay, and visibility
 // timeout. The resource-based access policy is available as raw policy
-// JSON or as parsed policyStatements, with isPublic flagging queues whose
+// JSON or as parsed policyStatements, with hasWildcardPolicy flagging queues whose
 // policy grants access to any principal. FIFO queues additionally expose
 // deduplicationScope, fifoThroughputLimit, and contentBasedDeduplication.
 private aws.sqs.queue {
@@ -15737,13 +16180,23 @@ private aws.sqs.queue {
   //
   // Resource-based access policy as a parsed IAM policy document, with the
   // standard Version, Id, and Statement keys. See policyStatements for the
-  // individual statements and isPublic for whether any statement grants
-  // public access.
+  // individual statements and hasWildcardPolicy for whether any statement
+  // grants a wildcard principal access.
   policy() dict
   // Parsed statements from the queue access policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants public access (a wildcard principal with no scoping conditions)
-  isPublic() bool
+  // Whether the queue access policy grants access to a wildcard principal
+  //
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.sqs.queue.hasWildcardPolicy") bool
+  // Whether the queue access policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Resource tags for the queue
   tags() map[string]string
   // Whether content-based deduplication is enabled (FIFO queues only)
@@ -16047,6 +16500,12 @@ aws.rds.dbcluster @defaults("id region engine engineVersion") {
   //
   // Contains secretArn, kmsKeyId, and secretStatus.
   masterUserSecret dict
+  // Secrets Manager secret that holds the master user credentials
+  //
+  // Null when RDS does not manage the master password in Secrets Manager.
+  // The secret's `rotationEnabled` and `rotationRules` show whether and how
+  // often the password rotates.
+  masterCredentialsSecret() aws.secretsmanager.secret
   // Whether tags are automatically copied to snapshots of the DB cluster
   copyTagsToSnapshot bool
   // Initial database name created on the DB cluster, if any
@@ -16351,6 +16810,12 @@ aws.rds.dbinstance @defaults("id region engine engineVersion") {
   //
   // Contains secretArn, kmsKeyId, and secretStatus.
   masterUserSecret dict
+  // Secrets Manager secret that holds the master user credentials
+  //
+  // Null when RDS does not manage the master password in Secrets Manager.
+  // The secret's `rotationEnabled` and `rotationRules` show whether and how
+  // often the password rotates.
+  masterCredentialsSecret() aws.secretsmanager.secret
   // Whether the DB instance uses a customer-owned IP address (CoIP) for Outpost deployments
   customerOwnedIpEnabled bool
   // IAM roles attached to the DB instance for accessing other AWS services (S3 import, Lambda, etc.)
@@ -17283,6 +17748,29 @@ private aws.redshift.cluster @defaults("dbName clusterVersion clusterStatus regi
   availabilityZoneRelocationStatus string
   // Elastic IP address of the cluster, when one is configured
   elasticIp string
+  // Identity federation mode for IAM federated users with a trusted identity
+  //
+  // One of DEFAULT, FEDERATED, or FEDERATED_WITH_GROUPS. FEDERATED logs an IAM
+  // federated user in as the database user with the same name, creating it if
+  // needed, and FEDERATED_WITH_GROUPS also maps each identity provider group to
+  // the database role with the same name. Null when the cluster reports no
+  // identity configuration.
+  identityFederationMode string
+  // Whether the identity federation mode is inherited from the account
+  //
+  // False when the cluster overrides the account-level mode. Null when the
+  // cluster reports no identity configuration.
+  identityFederationInherited bool
+  // System-defined roles an identity provider group can grant to a federated user
+  //
+  // Applies in FEDERATED_WITH_GROUPS mode. Empty when no system-defined role
+  // can be granted. Null when the cluster reports no identity configuration.
+  systemRolesFederationRoles []string
+  // Whether the system roles federation setting is inherited from the account
+  //
+  // False when the cluster overrides the account-level setting. Null when the
+  // cluster reports no identity configuration.
+  systemRolesFederationInherited bool
 }
 
 // Audit-logging delivery status of an Amazon Redshift cluster
@@ -17901,7 +18389,17 @@ private aws.route53.domain @defaults("domainName autoRenew transferLock") {
   // Whether tech contact privacy protection is enabled
   techPrivacy() bool
   // DNSSEC configuration status
-  dnssec() string
+  //
+  // Deprecated in favor of dnssecKeys. ENABLED when the registry holds at
+  // least one delegation signer (DS) record for the domain, DISABLED
+  // otherwise.
+  dnssec() @maturity("deprecated") string
+  // Delegation signer (DS) records the registry holds for the domain
+  //
+  // One entry per key associated with the domain, carrying the DNSSEC
+  // algorithm and digest type numbers. An empty list means the chain of trust
+  // from the parent zone is not established.
+  dnssecKeys() []aws.route53.domain.dnssecKey
   // EPP status codes (e.g., clientTransferProhibited)
   statusList() []string
   // Nameservers for the domain
@@ -17913,6 +18411,25 @@ private aws.route53.domain @defaults("domainName autoRenew transferLock") {
   registrarName() string
   // Abuse contact email
   abuseContactEmail() string
+}
+
+// Delegation signer record of a Route 53 registered domain
+private aws.route53.domain.dnssecKey @defaults("keyTag algorithm digestType") {
+  // Identifier Route 53 Domains assigned to the DS record
+  id string
+  // DNSSEC algorithm number of the key
+  //
+  // IANA DNS Security Algorithm Number, for example 8 (RSA/SHA-256), 13
+  // (ECDSA P-256 with SHA-256), or 15 (Ed25519). Route 53 DNSSEC signing uses 13.
+  algorithm int
+  // Digest algorithm number of the DS record
+  //
+  // IANA DS RR Type Digest Algorithm number: 1 (SHA-1), 2 (SHA-256), or 4 (SHA-384).
+  digestType int
+  // Digest of the public key, as published in the DS record
+  digest string
+  // Key tag of the DNSKEY record the DS record refers to
+  keyTag int
 }
 
 // Route 53 traffic policy
@@ -18531,8 +19048,9 @@ private aws.ecr.pullThroughCacheRule @defaults("ecrRepositoryPrefix upstreamRegi
   upstreamRegistryUrl string
   // Kind of upstream registry
   //
-  // One of ecr, ecr-public, quay, k8s, docker-hub, github-container-registry,
-  // azure-container-registry, gitlab-container-registry, or chainguard.
+  // One of ecr, ecr-public, ecr-public-premium, quay, k8s, docker-hub,
+  // github-container-registry, azure-container-registry,
+  // gitlab-container-registry, or chainguard.
   upstreamRegistry string
   // Upstream repository prefix mapped to the ECR repository prefix
   upstreamRepositoryPrefix string
@@ -18546,6 +19064,10 @@ private aws.ecr.pullThroughCacheRule @defaults("ecrRepositoryPrefix upstreamRegi
   credential() aws.secretsmanager.secret
   // IAM role ECR assumes to reach a private ECR upstream registry
   customRole() aws.iam.role
+  // IAM role ECR assumes to authenticate to an ECR Public upstream registry
+  //
+  // Null when the rule's upstream registry needs no role.
+  upstreamRole() aws.iam.role
   // Time the rule was created
   createdAt time
   // Time the rule was last updated
@@ -18656,12 +19178,18 @@ private aws.ecr.repository @defaults("uri region") {
   // Empty when the repository carries no policy. Null when the policy could
   // not be read, since an empty list would claim the policy grants nothing.
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants public access
+  // Whether the repository policy grants access to a wildcard principal
   //
-  // True when a statement grants to a wildcard principal with no scoping
-  // conditions. Null when the policy could not be read, so that a denied
-  // read is not reported as a repository that is not public.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.ecr.repository.hasWildcardPolicy") bool
+  // Whether the repository policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Lifecycle policy for the repository
   lifecyclePolicy() aws.ecr.lifecyclePolicy
   // About text from catalog data (public repositories only)
@@ -19014,6 +19542,8 @@ aws.apigateway @defaults("restApis") {
   usagePlans() []aws.apigateway.usagePlan
   // List of VPC links across all enabled regions in the account
   vpcLinks() []aws.apigateway.vpcLink
+  // List of custom domain names across all enabled regions in the account
+  domainNames() []aws.apigateway.domainName
 }
 
 // Amazon API Gateway REST API
@@ -19400,6 +19930,115 @@ private aws.apigateway.vpcLink @defaults("name id status") {
   tags map[string]string
   // Region where the VPC link exists
   region string
+}
+
+// Amazon API Gateway custom domain name
+//
+// Custom domain name that serves REST APIs under a host name of the account's
+// choosing, for example `aws.apigateway.domainNames.where(domainName == "api.example.com")`.
+// The `securityPolicy` field holds the TLS versions and cipher suites the
+// endpoint accepts, including the post-quantum `SecurityPolicy_TLS13_*_PQ_*`
+// policies; `certificate` and `regionalCertificate` are the ACM certificates
+// the edge-optimized and regional endpoints present; and the `mutualTls*`
+// fields show whether clients must present a certificate trusted by an S3
+// truststore.
+private aws.apigateway.domainName @defaults("domainName securityPolicy endpointTypes") {
+  // ARN of the domain name
+  arn string
+  // Custom domain name, for example api.example.com
+  domainName string
+  // Identifier of a private custom domain name
+  //
+  // Empty for edge-optimized and regional domain names.
+  domainNameId string
+  // Region where the domain name is registered
+  region string
+  // TLS security policy of the endpoint
+  //
+  // The TLS versions and cipher suites the endpoint accepts. One of `TLS_1_0`,
+  // `TLS_1_2`, or an enhanced policy such as `SecurityPolicy_TLS13_1_3_2025_09`,
+  // `SecurityPolicy_TLS13_1_2_PQ_2025_09` (post-quantum key exchange),
+  // `SecurityPolicy_TLS13_1_2_FIPS_PQ_2025_09`, or for edge-optimized endpoints
+  // `SecurityPolicy_TLS13_2025_EDGE`. AWS adds new policies over time.
+  securityPolicy string
+  // Endpoint access mode: BASIC or STRICT
+  //
+  // STRICT requires the security policy, endpoint type, and routing of every
+  // attached API to match the domain name. Empty when no mode is set.
+  endpointAccessMode string
+  // Endpoint types of the domain name: EDGE, REGIONAL, or PRIVATE
+  endpointTypes []string
+  // IP address type of the endpoint: ipv4 or dualstack
+  ipAddressType string
+  // Status of the domain name
+  //
+  // One of AVAILABLE, UPDATING, PENDING, PENDING_CERTIFICATE_REIMPORT,
+  // PENDING_OWNERSHIP_VERIFICATION, or FAILED.
+  domainNameStatus string
+  // Detail message for the domain name status
+  domainNameStatusMessage string
+  // Routing mode: BASE_PATH_MAPPING_ONLY, ROUTING_RULE_ONLY, or ROUTING_RULE_THEN_BASE_PATH_MAPPING
+  routingMode string
+  // ACM certificate of the edge-optimized or private endpoint
+  //
+  // Null for a regional domain name, which uses regionalCertificate.
+  certificate() aws.acm.certificate
+  // Name of the certificate of the edge-optimized or private endpoint
+  certificateName string
+  // Time the certificate of the domain name was uploaded
+  certificateUploadDate time
+  // ACM certificate of the regional endpoint
+  //
+  // Null for an edge-optimized or private domain name, which uses certificate.
+  regionalCertificate() aws.acm.certificate
+  // Name of the certificate of the regional endpoint
+  regionalCertificateName string
+  // Host name of the regional endpoint that DNS for the custom domain points to
+  regionalDomainName string
+  // Host name of the CloudFront distribution of an edge-optimized endpoint
+  distributionDomainName string
+  // S3 URI of the truststore for mutual TLS authentication
+  //
+  // Null when mutual TLS is not configured, so clients are not asked for a
+  // certificate.
+  mutualTlsTruststoreUri string
+  // S3 object version of the mutual TLS truststore
+  mutualTlsTruststoreVersion string
+  // Warnings API Gateway reported for the mutual TLS truststore
+  //
+  // Each warning names a truststore certificate that is invalid. Mutual TLS
+  // stays enabled, but clients relying on that certificate may be refused.
+  mutualTlsTruststoreWarnings []string
+  // Public ACM certificate that proves ownership of the domain
+  //
+  // Set when mutual TLS is configured with an imported or private CA
+  // regional certificate. Null otherwise.
+  ownershipVerificationCertificate() aws.acm.certificate
+  // Tags on the domain name
+  tags map[string]string
+  // Base path mappings of the domain name
+  //
+  // Each mapping serves a REST API stage under a path of the domain name, so
+  // the API is reachable with this domain's securityPolicy and certificate.
+  basePathMappings() []aws.apigateway.domainName.basePathMapping
+}
+
+// Base path mapping of an API Gateway custom domain name
+private aws.apigateway.domainName.basePathMapping @defaults("basePath restApi.name stage.name") {
+  // Base path under the domain name
+  //
+  // `(none)` when the API is served at the root of the domain name.
+  basePath string
+  // REST API served under the base path
+  //
+  // Null when the API is outside the scanned APIs, for example when a tag
+  // filter left it out.
+  restApi() aws.apigateway.restapi
+  // Stage of the REST API served under the base path
+  //
+  // Null when the mapping names no stage, so callers must include the stage
+  // name in the path.
+  stage() aws.apigateway.stage
 }
 
 // Amazon API Gateway v2 (HTTP and WebSocket APIs)
@@ -19889,7 +20528,13 @@ private aws.lambda.function @defaults("arn") {
   policy() dict
   // Parsed statements from the function resource policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants public access (a wildcard principal with no scoping conditions)
+  // Whether anyone can invoke the function
+  //
+  // True when the function URL's auth type is NONE, or when the resource
+  // policy grants a wildcard principal access that is not scoped by a
+  // source-restricting condition (allowsPublicAccess reads the policy alone).
+  // Null when the policy could not be read and the function URL does not
+  // allow unauthenticated invocation.
   isPublic() bool
   // Whether the resource policy grants access to any principal
   //
@@ -20551,6 +21196,8 @@ aws.ec2 {
   vpnConnections() []aws.ec2.vpnconnection
   // List of network ACLs
   networkAcls() []aws.ec2.networkacl
+  // Secondary network ACLs across all enabled regions
+  secondaryNetworkAcls() []aws.ec2.secondaryNetworkAcl
   // List of keypairs for the account
   keypairs() []aws.ec2.keypair
   // List of Elastic IPs (EIPs)
@@ -20877,11 +21524,17 @@ private aws.ec2.networkacl.entry @defaults("id egress ruleAction cidrBlock portR
   cidrBlock string
   // IPv6 CIDR block for the ACL entry
   ipv6CidrBlock string
-  // Whether the entry opens traffic to the entire internet
+  // Whether the entry opens traffic to the internet
   //
-  // True when the entry matches every IPv4 address (`0.0.0.0/0`) or every IPv6
-  // address (`::/0`).
-  isPublic() bool
+  // Deprecated in favor of openToInternet, which returns the same value.
+  // isPublic means a resource is reachable from the internet; this field
+  // describes the range of one entry.
+  isPublic() @maturity("deprecated") @replaced_by("aws.ec2.networkacl.entry.openToInternet") bool
+  // Whether the entry opens traffic to the internet
+  //
+  // True when the entry's range admits the internet: `0.0.0.0/0`, `::/0`, or a
+  // range as wide, such as `0.0.0.0/1`. A single public `/8` is not as wide.
+  openToInternet() bool
   // Whether an earlier entry makes this one unreachable
   //
   // True when a lower-numbered entry in the same direction matches every packet
@@ -20902,6 +21555,101 @@ private aws.ec2.networkacl.entry.portrange @defaults("from to") {
   to int
   // ID for the entry port range
   id string
+}
+
+// Amazon EC2 secondary network ACL
+//
+// A stateless traffic filter for the secondary subnets of a secondary
+// network. `entries` lists its numbered allow and deny rules per direction,
+// and `associations` the secondary subnets it applies to.
+private aws.ec2.secondaryNetworkAcl @defaults("id state region") {
+  // ARN of the secondary network ACL
+  arn string
+  // ID of the secondary network ACL
+  id string
+  // Region of the secondary network ACL
+  region string
+  // Address family of the secondary network ACL: ipv4 or ipv6
+  addressType string
+  // Availability Zone of the secondary network ACL
+  availabilityZone string
+  // ID of the Availability Zone of the secondary network ACL
+  availabilityZoneId string
+  // Account that owns the secondary network ACL
+  ownerId string
+  // ID of the secondary network that contains the secondary network ACL
+  secondaryNetworkId string
+  // State of the secondary network ACL, for example create-complete
+  state string
+  // Reason for the current state
+  stateReason string
+  // Tags of the secondary network ACL
+  tags map[string]string
+  // Rules of the secondary network ACL
+  entries() []aws.ec2.secondaryNetworkAcl.entry
+  // Secondary subnets the secondary network ACL is associated with
+  associations() []aws.ec2.secondaryNetworkAcl.association
+}
+
+// Rule of an EC2 secondary network ACL
+private aws.ec2.secondaryNetworkAcl.entry @defaults("direction ruleNumber action protocol ipv4CidrBlock") {
+  // Direction of traffic the rule applies to: ingress or egress
+  direction string
+  // Rule number; rules are evaluated from the lowest number up
+  ruleNumber int
+  // Action on matching traffic: allow or deny
+  action string
+  // Protocol number, for example 6 for TCP, 17 for UDP, or -1 for all
+  protocol int
+  // IPv4 CIDR block the rule matches
+  ipv4CidrBlock string
+  // IPv6 CIDR block the rule matches
+  ipv6CidrBlock string
+  // First port of the port range
+  //
+  // -1 for a protocol other than TCP or UDP. Null when the rule reports no port range.
+  fromPort int
+  // Last port of the port range
+  //
+  // -1 for a protocol other than TCP or UDP. Null when the rule reports no port range.
+  toPort int
+  // ICMP type the rule matches
+  //
+  // Null for rules that are not for ICMP or ICMPv6.
+  icmpType int
+  // ICMP code the rule matches
+  //
+  // Null for rules that are not for ICMP or ICMPv6.
+  icmpCode int
+  // Whether the rule matches traffic from or to the internet
+  //
+  // Deprecated in favor of openToInternet, which returns the same value.
+  // isPublic means a resource is reachable from the internet; this field
+  // describes the range of one rule.
+  isPublic() @maturity("deprecated") @replaced_by("aws.ec2.secondaryNetworkAcl.entry.openToInternet") bool
+  // Whether the rule matches traffic from or to the internet
+  //
+  // True when the rule's range admits the internet: `0.0.0.0/0`, `::/0`, or a
+  // range as wide, such as `0.0.0.0/1`. A single public `/8` is not as wide.
+  openToInternet() bool
+}
+
+// Association of an EC2 secondary network ACL with a secondary subnet
+private aws.ec2.secondaryNetworkAcl.association @defaults("id secondarySubnetId state") {
+  // ID of the association
+  id string
+  // ARN of the association
+  arn string
+  // ID of the secondary subnet
+  secondarySubnetId string
+  // Availability Zone of the association
+  availabilityZone string
+  // State of the association, for example create-complete
+  state string
+  // Reason for the current state
+  stateReason string
+  // Tags of the association
+  tags map[string]string
 }
 
 // Amazon EC2 VPN connection
@@ -22921,7 +23669,9 @@ private aws.ec2.instance.exposure @defaults("internetReachable hasPublicIp inPub
   // Whether an attached security group permits inbound traffic from the internet
   //
   // An independent signal on any port. It is not compared with the network
-  // ACL; internetReachable is.
+  // ACL; internetReachable is. The ingress rules of all attached groups are
+  // judged together per protocol and port, so rules for `0.0.0.0/1` and
+  // `128.0.0.0/1` on the same port open it.
   securityGroupAllowsIngress bool
   // Whether the subnet's network ACL permits inbound traffic from the internet
   //
@@ -22994,7 +23744,13 @@ private aws.ec2.securitygroup @defaults("id name region vpc.id") {
   ipPermissions() []aws.ec2.securitygroup.ippermission
   // IP permissions (egress) for the security group
   ipPermissionsEgress() []aws.ec2.securitygroup.ippermission
-  // Whether any egress rule permits outbound traffic to the internet (0.0.0.0/0 or ::/0)
+  // Whether any egress rule permits outbound traffic to the internet
+  //
+  // The egress rules are judged together per protocol and port: true when the
+  // destination ranges of the rules covering some port, including the entries
+  // of the managed prefix lists they reference, together admit the internet
+  // (`0.0.0.0/0`, `::/0`, or ranges as wide, such as `0.0.0.0/1` in one rule
+  // plus `128.0.0.0/1` in another).
   allowsUnrestrictedEgress() bool
   // Region associated with the security group
   region string
@@ -23063,11 +23819,19 @@ private aws.ec2.securitygroup.ippermission @defaults("id toPort fromPort ipProto
   // shows which groups can reach a group without any address appearing in the
   // rule.
   peers []aws.ec2.securitygroup.ippermission.peer
-  // Whether the rule allows traffic from the entire internet
+  // Whether the rule allows traffic from the internet
   //
-  // True when the IPv4 ranges include `0.0.0.0/0` or the IPv6 ranges include
-  // `::/0`.
-  includesPublicSource() bool
+  // Deprecated in favor of openToInternet, which returns the same value.
+  // The name suggests any public address in the sources counts; only sources
+  // that together admit the whole internet do.
+  includesPublicSource() @maturity("deprecated") @replaced_by("aws.ec2.securitygroup.ippermission.openToInternet") bool
+  // Whether the rule allows traffic from the internet
+  //
+  // True when the rule's IPv4 ranges, IPv6 ranges and the entries of the managed
+  // prefix lists it references, taken together, admit the internet:
+  // `0.0.0.0/0`, `::/0`, or ranges as wide, such as `0.0.0.0/1` plus
+  // `128.0.0.0/1`. A single public `/8` is not as wide.
+  openToInternet() bool
   // Whether the rule admits every TCP and UDP port
   //
   // True for an all-traffic rule (`ipProtocol` is `-1`) and for a TCP or UDP
@@ -23772,14 +24536,14 @@ aws.eks.cluster @defaults("arn version status") {
   // Internet exposure of the Kubernetes API server endpoint
   //
   // `publiclyAccessible` is the public-endpoint setting. `internetReachable` is
-  // true when the public endpoint is enabled and `publicAccessCidrs` admits any
-  // internet source: its IPv4 entries together cover 0.0.0.0/0, or its IPv6
-  // entries together cover ::/0, including split ranges such as two /1s. A
-  // broad prefix that leaves any address out, such as a /8, is not reported as
-  // internet reachable; read `publicAccessCidrs` for those. An entry that does
-  // not parse counts as open. Security groups apply only to the private
-  // endpoint, so `securityGroupAllowsIngress` and `openIngressRules` describe
-  // the additional security groups without changing the verdict.
+  // true when the public endpoint is enabled and the entries of
+  // `publicAccessCidrs`, taken together, admit the internet: 0.0.0.0/0, ::/0,
+  // or ranges as wide, such as 0.0.0.0/1. A single public /8 is not as wide and
+  // is not reported as internet reachable; read `publicAccessCidrs` for those.
+  // An entry that does not parse counts as open. Security groups apply only to
+  // the private endpoint, so `securityGroupAllowsIngress` and
+  // `openIngressRules` describe the additional security groups without changing
+  // the verdict.
   exposure() aws.network.exposure
   // List of EKS access entries for RBAC
   accessEntries() []aws.eks.accessEntry
@@ -26779,6 +27543,14 @@ aws.workspaces @defaults("directories") {
   // To reach the bundle behind a specific WorkSpace whatever its owner, use
   // `aws.workspaces.workspace.bundle`.
   bundles() []aws.workspaces.bundle
+  // Agentic connectors available to the account across all enabled regions
+  agenticConnectors() []aws.workspaces.agenticConnector
+  // Agentic persona configurations across all enabled regions
+  agenticPersonaConfigurations() []aws.workspaces.agenticPersonaConfiguration
+  // Agent-enforced policies across all enabled regions
+  agentEnforcedPolicies() []aws.workspaces.agentEnforcedPolicy
+  // WorkSpace-enforced policies across all enabled regions
+  workspaceEnforcedPolicies() []aws.workspaces.workspaceEnforcedPolicy
 }
 
 // Amazon WorkSpaces directory
@@ -27078,6 +27850,15 @@ private aws.workspaces.workspace @defaults("workspaceId userName state region") 
   securityGroups() []aws.ec2.securitygroup
   // AWS region
   region string
+  // Category of the WorkSpace: PERSONAL or AGENTIC
+  //
+  // An AGENTIC WorkSpace runs an AI agent; its agent, connectors, and enforced
+  // policies are in agenticConfiguration.
+  workspaceCategory string
+  // Agentic configuration of the WorkSpace
+  //
+  // Null for WorkSpaces that are not AGENTIC.
+  agenticConfiguration() aws.workspaces.workspace.agenticConfiguration
 }
 
 // Amazon WorkSpaces image
@@ -27176,6 +27957,194 @@ private aws.workspaces.ipGroup @defaults("groupId groupName region") {
   region string
   // Tags assigned to the IP access control group
   tags() map[string]string
+}
+
+// Amazon WorkSpaces agentic connector
+//
+// A connector (an MCP server) that the agent on an AGENTIC WorkSpace can
+// call: whether the account activated it (`activationStatus`), how it
+// authenticates (`authType`), where its server runs (`serverType`, `endpoint`,
+// `commandExecutable`), which tools the agent may or may not use, and the Secrets
+// Manager secrets that hold its API key or OAuth client secret.
+private aws.workspaces.agenticConnector @defaults("name activationStatus region") {
+  // Identifier of the connector
+  id string
+  // Name of the connector
+  name string
+  // Region of the connector
+  region string
+  // Description of the connector
+  description string
+  // Activation status of the connector for the account
+  //
+  // One of ACTIVATED, DEACTIVATED, PENDING, PENDING_DELETE, ACTIVATION_ERROR,
+  // or DEACTIVATION_ERROR.
+  activationStatus string
+  // How the connector authenticates: OAUTH, API_KEY, or NONE
+  authType string
+  // Where the connector's server runs
+  //
+  // HOSTED for a server reached through endpoint, LOCAL for a server that runs on
+  // the WorkSpace through commandExecutable.
+  serverType string
+  // Scheme, host, and port of a hosted connector's server URL
+  //
+  // User info, path, query, and fragment are not reported because they can
+  // carry credentials. Null when the URL does not parse or names no host.
+  endpoint string
+  // Name of the executable that starts a local connector's server
+  //
+  // The executable name only, without its directory, environment
+  // assignments, or arguments, which can carry credentials. Null when the
+  // command uses shell quoting or substitution before the executable.
+  commandExecutable string
+  // Connector tools the agent can use
+  //
+  // Empty when every tool not in blockedTools is allowed.
+  allowedTools []string
+  // Connector tools the agent can't use
+  blockedTools []string
+  // Secret holding the API key of a connector that authenticates with one
+  //
+  // Null when authType is not API_KEY.
+  apiKeySecret() aws.secretsmanager.secret
+  // OAuth authorization URL
+  //
+  // Null when authType is not OAUTH.
+  oauthAuthorizationUrl string
+  // OAuth token URL
+  //
+  // Null when authType is not OAUTH.
+  oauthTokenUrl string
+  // OAuth scopes the connector requests
+  oauthScopes []string
+  // Secret holding the OAuth client secret
+  //
+  // Null when authType is not OAUTH.
+  oauthClientSecret() aws.secretsmanager.secret
+  // Time the connector was created
+  createdAt time
+  // Time the connector's activation status last changed for the account
+  updatedAt time
+}
+
+// Amazon WorkSpaces agentic persona configuration
+//
+// A reusable set of agentic settings for AGENTIC WorkSpaces: the agent
+// runtime and models, the connectors and contexts the agent gets, and the
+// agent-enforced and WorkSpace-enforced policies that constrain it.
+private aws.workspaces.agenticPersonaConfiguration @defaults("name region") {
+  // Identifier of the persona configuration
+  id string
+  // Name of the persona configuration
+  name string
+  // Region of the persona configuration
+  region string
+  // Description of the persona configuration
+  description string
+  // Time the persona configuration was created
+  createdAt time
+  // Identifier of the agent runtime
+  agentRuntimeId string
+  // Identifiers of the models
+  modelIds []string
+  // Identifiers of the agentic contexts
+  contextIds []string
+  // Connectors the persona configuration gives the agent
+  connectors() []aws.workspaces.agenticConnector
+  // Agent-enforced policy of the persona configuration
+  //
+  // Null when none is set.
+  agentEnforcedPolicy() aws.workspaces.agentEnforcedPolicy
+  // WorkSpace-enforced policy of the persona configuration
+  //
+  // Null when none is set.
+  workspaceEnforcedPolicy() aws.workspaces.workspaceEnforcedPolicy
+}
+
+// Amazon WorkSpaces agent-enforced policy
+//
+// A policy document that the agent on an AGENTIC WorkSpace enforces on its
+// own actions. `owner` tells account-owned (SELF) policies from AMAZON
+// policies.
+private aws.workspaces.agentEnforcedPolicy @defaults("name owner region") {
+  // Identifier of the policy
+  id string
+  // Name of the policy
+  name string
+  // Region of the policy
+  region string
+  // Owner of the policy: SELF or AMAZON
+  owner string
+  // Time the policy was created
+  createdAt time
+  // Policy document, in JSON
+  policyBody string
+}
+
+// Amazon WorkSpaces WorkSpace-enforced policy
+//
+// A policy document that an AGENTIC WorkSpace enforces on its agent.
+// `owner` tells account-owned (SELF) policies from AMAZON policies.
+private aws.workspaces.workspaceEnforcedPolicy @defaults("name owner region") {
+  // Identifier of the policy
+  id string
+  // Name of the policy
+  name string
+  // Region of the policy
+  region string
+  // Owner of the policy: SELF or AMAZON
+  owner string
+  // Time the policy was created
+  createdAt time
+  // Policy document, in JSON
+  policyBody string
+}
+
+// Agentic configuration of an Amazon WorkSpace
+//
+// The agent runtime and models of an AGENTIC WorkSpace, the health of its
+// agent, its connectors, and its enforced policies with whether each is
+// applied (`agentEnforcedPolicySyncStatus`, `workspaceEnforcedPolicySyncStatus`).
+private aws.workspaces.workspace.agenticConfiguration @defaults("runtimeStatus") {
+  // Identifier of the agent runtime
+  agentRuntimeId string
+  // Name of the agent runtime
+  agentRuntimeName string
+  // Identifiers of the models
+  modelIds []string
+  // Identifiers of the agentic contexts
+  contextIds []string
+  // Health of the agent
+  //
+  // UNKNOWN when the service couldn't determine it, for example because the
+  // WorkSpace isn't running. Null when the service can't get the agent's
+  // health.
+  runtimeStatus string
+  // Description of the agent's health status
+  //
+  // Null when the agent is AVAILABLE.
+  runtimeErrorMessage string
+  // Connectors associated with the WorkSpace
+  connectors() []aws.workspaces.agenticConnector
+  // Agent-enforced policy associated with the WorkSpace
+  //
+  // Null when none is associated.
+  agentEnforcedPolicy() aws.workspaces.agentEnforcedPolicy
+  // Whether the agent-enforced policy is applied
+  //
+  // One of PENDING_UPDATE, IN_SYNC, or FAILED. Null when no policy is
+  // associated or the service can't determine the status.
+  agentEnforcedPolicySyncStatus string
+  // WorkSpace-enforced policy associated with the WorkSpace
+  //
+  // Null when none is associated.
+  workspaceEnforcedPolicy() aws.workspaces.workspaceEnforcedPolicy
+  // Whether the WorkSpace-enforced policy is applied
+  //
+  // One of PENDING_UPDATE, IN_SYNC, or FAILED. Null when no policy is
+  // associated or the service can't determine the status.
+  workspaceEnforcedPolicySyncStatus string
 }
 
 // Amazon WorkSpaces Web user access logging setting
@@ -28374,7 +29343,12 @@ private aws.glue.job @defaults("name region") {
   glueVersion string
   // Number of workers allocated to this job
   numberOfWorkers int
-  // Type of predefined worker allocated: Standard, G.025X, G.1X, G.2X, G.4X, G.8X, G.12X, G.16X, R.1X, R.2X, R.4X, R.8X, or Z.2X
+  // Type of predefined worker allocated
+  //
+  // One of Standard, G.025X, G.1X, G.2X, G.4X, G.8X, G.12X, G.16X, R.1X, R.2X,
+  // R.4X, R.8X, Z.2X, or a Graviton type: G.1X.GRAVITON, G.2X.GRAVITON,
+  // G.4X.GRAVITON, G.8X.GRAVITON, G.12X.GRAVITON, G.16X.GRAVITON,
+  // R.1X.GRAVITON, R.2X.GRAVITON, R.4X.GRAVITON, or R.8X.GRAVITON.
   workerType string
   // Maximum number of Glue data processing units (DPUs) allocated when MaxCapacity is set instead of WorkerType/NumberOfWorkers
   maxCapacity float
@@ -28618,6 +29592,36 @@ private aws.glue.database.table @defaults("name databaseName region") {
   createdBy string
   // Region where the table exists
   region string
+  // Database that contains the table
+  database() aws.glue.database
+  // S3 bucket that stores the table's data
+  //
+  // Read from the storage location, accepting the s3, s3a and s3n schemes. Null
+  // when the location is not in Amazon S3, for example for a view, a JDBC table
+  // or a federated table.
+  s3Bucket() aws.s3.bucket
+  // Columns of the table
+  //
+  // The data columns followed by the partition keys, with name, position, type
+  // and comment, as the Data Catalog returns them to the scanning role. No column
+  // value is read.
+  columns() []aws.glue.database.table.column
+}
+
+// Column of an AWS Glue Data Catalog table
+private aws.glue.database.table.column @defaults("name typeName") {
+  // Column name
+  name string
+  // Position of the column, starting at 1, data columns first and partition keys after
+  position int
+  // Declared type of the column, for example string, bigint or struct<a:int>
+  typeName string
+  // Comment on the column, empty when none is set
+  comment string
+  // Whether the column is a partition key
+  isPartitionKey bool
+  // Properties set on the column
+  parameters map[string]string
 }
 
 // AWS Elastic Beanstalk
@@ -28952,6 +29956,20 @@ private aws.glue.connection @defaults("name connectionType region") {
   createdAt time
   // Date the connection was last updated
   updatedAt time
+  // OAuth2 credential provider a credential broker uses to obtain tokens for the connection
+  //
+  // Null when the connection has no credential broker.
+  credentialBrokerProvider() aws.bedrock.agentCore.oauth2CredentialProvider
+  // OAuth2 grant type the credential broker uses
+  //
+  // One of CLIENT_CREDENTIALS, TOKEN_EXCHANGE, JWT_BEARER, or
+  // AUTHORIZATION_CODE. Null when the connection has no credential broker.
+  credentialBrokerGrantType string
+  // OAuth scopes the credential broker requests
+  //
+  // Empty when the provider's default scopes are used. Null when the
+  // connection has no credential broker.
+  credentialBrokerScopes []string
   // Tags assigned to the connection
   tags() map[string]string
 }
@@ -30488,9 +31506,9 @@ private aws.lightsail.instance @defaults("name arn state") {
   //
   // Inbound firewall governing the instance. Each rule exposes the port range
   // it opens (`fromPort` to `toPort`), the `protocol`, the source ranges
-  // (`cidrs`, `ipv6Cidrs`), and a `publicAccess` predicate that is true when
-  // the rule admits any address (`0.0.0.0/0` or `::/0`), marking the port range
-  // as reachable from the public internet.
+  // (`cidrs`, `ipv6Cidrs`), and an `openToInternet` predicate that is true when
+  // the source ranges together admit the internet, marking the port range as
+  // reachable from the public internet.
   inboundRules() []aws.lightsail.instance.inboundRule
   // Open ports on the instance with access policies
   //
@@ -30524,10 +31542,10 @@ private aws.lightsail.instance @defaults("name arn state") {
 //
 // Single inbound networking rule on the instance: the port range it opens
 // (`fromPort` to `toPort`), the `protocol` (tcp, udp, icmp, icmpv6, or all),
-// and the source ranges (`cidrs`, `ipv6Cidrs`). The `publicAccess` predicate
-// is true when the rule admits any source address (`0.0.0.0/0` or `::/0`),
-// marking the port range as reachable from the public internet.
-private aws.lightsail.instance.inboundRule @defaults("fromPort toPort protocol publicAccess") {
+// and the source ranges (`cidrs`, `ipv6Cidrs`). The `openToInternet` predicate
+// is true when the source ranges together admit the internet, marking the port
+// range as reachable from the public internet.
+private aws.lightsail.instance.inboundRule @defaults("fromPort toPort protocol openToInternet") {
   // Lowest port in the range the rule opens
   fromPort int
   // Highest port in the range the rule opens
@@ -30538,8 +31556,18 @@ private aws.lightsail.instance.inboundRule @defaults("fromPort toPort protocol p
   cidrs []string
   // IPv6 source ranges the rule admits, in CIDR notation
   ipv6Cidrs []string
-  // Whether the rule admits any source address (0.0.0.0/0 or ::/0)
-  publicAccess bool
+  // Whether the rule admits the internet
+  //
+  // Deprecated in favor of openToInternet, which returns the same value.
+  // The name suggests a public access setting of the instance; the value
+  // describes the source ranges of this rule.
+  publicAccess @maturity("deprecated") @replaced_by("aws.lightsail.instance.inboundRule.openToInternet") bool
+  // Whether the rule admits the internet
+  //
+  // True when `cidrs` and `ipv6Cidrs`, taken together, admit the internet:
+  // `0.0.0.0/0`, `::/0`, or ranges as wide, such as `0.0.0.0/1` plus
+  // `128.0.0.0/1`. A single public `/8` is not as wide.
+  openToInternet bool
 }
 
 // Amazon Lightsail relational database
@@ -32177,7 +33205,11 @@ private aws.transfer.connector @defaults("arn connectorId status") {
   // Error message when status is ERRORED
   errorMessage() string
   // Name of the security policy attached to the connector
-  securityPolicyName() string
+  //
+  // Deprecated in favor of securityPolicy, whose name field carries this value.
+  securityPolicyName() @maturity("deprecated") string
+  // Security policy attached to the connector (null when the connector reports none)
+  securityPolicy() aws.transfer.securityPolicy
   // IAM role that grants the connector permissions to invoke AWS APIs
   accessRole() aws.iam.role
   // IAM role used for CloudWatch logging (null when logging is not configured)
@@ -32186,6 +33218,44 @@ private aws.transfer.connector @defaults("arn connectorId status") {
   serviceManagedEgressIpAddresses() []string
   // Tags for the connector
   tags() map[string]string
+  // Algorithm that encrypts the AS2 messages the connector sends
+  //
+  // One of AES128_CBC, AES192_CBC, AES256_CBC, DES_EDE3_CBC, or NONE. NONE is
+  // only accepted for an HTTPS partner URL. Null for SFTP connectors.
+  as2EncryptionAlgorithm() string
+  // Algorithm that signs the AS2 messages the connector sends
+  //
+  // One of SHA256, SHA384, SHA512, SHA1, or NONE. Null for SFTP connectors.
+  as2SigningAlgorithm() string
+  // Signing algorithm requested for the partner's MDN receipts
+  //
+  // One of SHA256, SHA384, SHA512, SHA1, NONE, or DEFAULT. DEFAULT means the
+  // value of as2SigningAlgorithm is used. Null for SFTP connectors.
+  as2MdnSigningAlgorithm() string
+  // Whether the partner returns a Message Disposition Notification (MDN)
+  //
+  // One of SYNC, ASYNC, or NONE. NONE means the connector gets no receipt
+  // confirming that the partner received and verified the message. Null for
+  // SFTP connectors.
+  as2MdnResponse() string
+  // Whether AS2 messages are compressed
+  //
+  // One of ZLIB or DISABLED. Null for SFTP connectors.
+  as2Compression() string
+  // Identifier of the AS2 local profile the connector sends as
+  //
+  // Null for SFTP connectors.
+  as2LocalProfileId() string
+  // Identifier of the AS2 partner profile the connector sends to
+  //
+  // Null for SFTP connectors.
+  as2PartnerProfileId() string
+  // Host keys the connector trusts for the remote SFTP server
+  //
+  // Each entry is a public key in `<key type> <base64 body>` form, for example
+  // `ecdsa-sha2-nistp256 AAAAE2Vj...`. An empty list means the connector has
+  // no pinned host key. Null for AS2 connectors.
+  sftpTrustedHostKeys() []string
 }
 
 // AWS Transfer Family web app
@@ -32266,8 +33336,12 @@ private aws.transfer.server @defaults("arn serverId endpointType protocols") {
   state string
   // IP address type for the server: IPV4, DUALSTACK
   ipAddressType() string
-  // Security policy name (e.g., TransferSecurityPolicy-2024-01)
-  securityPolicyName() string
+  // Security policy name
+  //
+  // Deprecated in favor of securityPolicy, whose name field carries this value, for example TransferSecurityPolicy-2024-01.
+  securityPolicyName() @maturity("deprecated") string
+  // Security policy attached to the server (null when the server reports none)
+  securityPolicy() aws.transfer.securityPolicy
   // Number of users associated with the server
   userCount int
   // Certificate for FTPS protocol
@@ -32300,6 +33374,8 @@ private aws.transfer.server @defaults("arn serverId endpointType protocols") {
   sftpAuthenticationMethods() string
   // RSA, ECDSA, or ED25519 key fingerprint of the server's host key
   hostKeyFingerprint() string
+  // Host keys the server presents to SFTP clients
+  hostKeys() []aws.transfer.server.hostKey
   // Banner shown to users before they authenticate
   preAuthenticationLoginBanner() string
   // Banner shown to users after they authenticate
@@ -32310,6 +33386,56 @@ private aws.transfer.server @defaults("arn serverId endpointType protocols") {
   tlsSessionResumptionMode() string
   // Workflows that run when a file upload completes or is only partially uploaded
   workflows() []aws.transfer.workflow
+}
+
+// AWS Transfer Family security policy
+//
+// The algorithms a Transfer Family server or connector accepts, selected by
+// `name`, for example `TransferSecurityPolicy-2025-03`. `sshKexs` lists the
+// SSH key exchange algorithms, including hybrid post-quantum methods such as
+// `mlkem768x25519-sha256` in the policies that offer them. `sshCiphers`,
+// `sshMacs`, `sshHostKeyAlgorithms`, and `tlsCiphers` list the remaining
+// algorithms, and `fips` tells whether the policy allows only FIPS-validated
+// algorithms.
+private aws.transfer.securityPolicy @defaults("name type fips") {
+  // Security policy name
+  name string
+  // Resource type the policy applies to: SERVER or CONNECTOR
+  type string
+  // Whether the policy allows only FIPS-validated algorithms
+  fips bool
+  // File transfer protocols the policy applies to: SFTP, FTPS
+  protocols []string
+  // SSH key exchange algorithms the policy allows
+  sshKexs []string
+  // SSH ciphers the policy allows
+  sshCiphers []string
+  // SSH message authentication codes the policy allows
+  sshMacs []string
+  // SSH host key algorithms the policy allows (connector policies only)
+  sshHostKeyAlgorithms []string
+  // TLS cipher suites the policy allows (server policies only)
+  tlsCiphers []string
+}
+
+// AWS Transfer Family server host key
+private aws.transfer.server.hostKey @defaults("hostKeyId type") {
+  // ARN of the host key
+  arn string
+  // Host key identifier
+  hostKeyId string
+  // Host key algorithm: ssh-rsa, ssh-ed25519, ecdsa-sha2-nistp256, ecdsa-sha2-nistp384, or ecdsa-sha2-nistp521
+  type string
+  // Public key fingerprint
+  fingerprint string
+  // Description of the host key
+  description string
+  // Where the key material is stored: SERVICE_MANAGED or SECRETS_MANAGER
+  storageType string
+  // Secrets Manager secret that stores the key material (null unless storageType is SECRETS_MANAGER)
+  secret() aws.secretsmanager.secret
+  // Date the host key was added to the server
+  importedAt time
 }
 
 // AWS App Mesh
@@ -33612,7 +34738,9 @@ private aws.bedrock.agentCore {
   // Token vaults that store the credentials agents obtain from credential providers, one per region in use
   tokenVaults() []aws.bedrock.agentCore.tokenVault
   // Agent registries that catalog the MCP servers, agents, and skills available to agents
-  registries() []aws.bedrock.agentCore.registry
+  //
+  // Deprecated in favor of aws.agentRegistry.registries, which reads the AWS Agent Registry API that replaces the AgentCore registry API.
+  registries() @maturity("deprecated") []aws.bedrock.agentCore.registry
 }
 
 // Amazon Bedrock AgentCore registry
@@ -33693,6 +34821,118 @@ private aws.bedrock.agentCore.registryRecord @defaults("name descriptorType stat
   recordVersion string
   // Description of the record
   description string
+  // Time the record was created
+  createdAt time
+  // Time the record was last updated
+  updatedAt time
+}
+
+// AWS Agent Registry
+//
+// Registries in AWS Agent Registry, the managed catalog of MCP servers,
+// agents, and agent skills that agents and developers discover and connect
+// to. `registries` lists the registries in every enabled region.
+aws.agentRegistry {
+  // Registries in the account
+  registries() []aws.agentRegistry.registry
+}
+
+// AWS Agent Registry registry
+//
+// Catalog of MCP servers, agents, and agent skills that agents and developers
+// discover and connect to. `autoApprovalRules` reports which submitted records
+// are published without review, and is empty when every record needs manual
+// approval. `authorizerType` reports how callers searching the registry are
+// authenticated, with `authorizerDiscoveryUrl`, `allowedClients`,
+// `allowedAudiences`, and `allowedScopes` describing the JWTs a CUSTOM_JWT
+// registry accepts. `kmsKey` is the customer-managed key encrypting the
+// registry, and `records` lists its catalog entries. The `arn` field selects a
+// registry.
+private aws.agentRegistry.registry @defaults("name status authorizerType") {
+  // ARN of the registry
+  arn string
+  // Unique identifier of the registry
+  id string
+  // Name of the registry
+  name string
+  // Region where the registry exists
+  region string
+  // Current status of the registry
+  //
+  // One of CREATING, READY, UPDATING, CREATE_FAILED, UPDATE_FAILED, DELETING, or DELETE_FAILED.
+  status string
+  // Reason for the current status
+  statusReason string
+  // Description of the registry
+  description string
+  // How callers searching the registry are authenticated
+  //
+  // CUSTOM_JWT or AWS_IAM.
+  authorizerType string
+  // Time the registry was created
+  createdAt time
+  // Time the registry was last updated
+  updatedAt time
+  // Rules that approve submitted records automatically
+  //
+  // APPROVE_ALL publishes every submitted record without review. Empty when every record needs manual approval.
+  autoApprovalRules() []string
+  // Discovery URL of the identity provider whose JWTs the registry accepts
+  //
+  // Null when the registry does not use a custom JWT authorizer.
+  authorizerDiscoveryUrl() string
+  // Client IDs a caller's JWT must carry to search the registry
+  //
+  // Null when the registry does not use a custom JWT authorizer. Empty when the authorizer does not restrict clients.
+  allowedClients() []string
+  // Audiences a caller's JWT must carry to search the registry
+  //
+  // Null when the registry does not use a custom JWT authorizer. Empty when the authorizer does not restrict audiences.
+  allowedAudiences() []string
+  // Scopes a caller's JWT must carry to search the registry
+  //
+  // Null when the registry does not use a custom JWT authorizer. Empty when the authorizer does not restrict scopes.
+  allowedScopes() []string
+  // Customer-managed KMS key encrypting the registry
+  //
+  // Null when the registry is encrypted with an AWS owned key.
+  kmsKey() aws.kms.key
+  // Tags on the registry
+  tags() map[string]string
+  // Records cataloged in the registry
+  records() []aws.agentRegistry.registryRecord
+}
+
+// AWS Agent Registry record
+private aws.agentRegistry.registryRecord @defaults("name recordType status") {
+  // ARN of the record
+  arn string
+  // Unique identifier of the record
+  id string
+  // Name of the record
+  name string
+  // Display name of the record
+  displayName string
+  // Kind of entry the record describes
+  //
+  // For example MCP, AGENT, CUSTOM, SKILL, GATEWAY, or WEB_BOT.
+  recordType string
+  // Approval status of the record
+  //
+  // For example DRAFT, PENDING_APPROVAL, APPROVED, REJECTED, or DEPRECATED.
+  status string
+  // Version of the record
+  recordVersion string
+  // Description of the record
+  description string
+  // ID of the AWS account that created the record
+  createdByAccountId string
+  // Whether the record was created by auto-detection rather than submitted
+  createdByAutoDetection bool
+  // Quarantine state of the workload the record describes
+  //
+  // QUARANTINING, QUARANTINED, or UNQUARANTINING. Empty when the workload is not quarantined.
+  quarantineStatus string
   // Time the record was created
   createdAt time
   // Time the record was last updated
@@ -34010,10 +35250,18 @@ private aws.bedrock.agentCore.gateway @defaults("name status protocolType") {
   //
   // Empty when no policy is attached. Null when the policy could not be read.
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource-based policy grants access to any principal
+  // Whether the resource-based policy grants access to a wildcard principal
   //
-  // True when a statement allows a wildcard principal without a condition that scopes the caller. Null when the policy could not be read.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.agentCore.gateway.hasWildcardPolicy") bool
+  // Whether the resource-based policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Tags assigned to the gateway
   tags() map[string]string
 }
@@ -34553,6 +35801,11 @@ private aws.bedrock.agentCore.runtime @defaults("name version status") {
   //
   // The version of the AgentCore runtime platform that hosts the agent code, distinct from the agent runtime `version`. Null when the API does not report one.
   platformVersion() string
+  // CPU architectures the agent runtime runs on
+  //
+  // Each entry is ARM64 or X86_64. Empty when the runtime declares no CPU
+  // configuration.
+  cpuArchitectures() []string
   // Resource-based policy document controlling who may invoke the agent runtime
   //
   // Null when no policy is attached or the policy could not be read.
@@ -34561,10 +35814,18 @@ private aws.bedrock.agentCore.runtime @defaults("name version status") {
   //
   // Empty when no policy is attached. Null when the policy could not be read.
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource-based policy grants access to any principal
+  // Whether the resource-based policy grants access to a wildcard principal
   //
-  // True when a statement allows a wildcard principal without a condition that scopes the caller. Null when the policy could not be read.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.agentCore.runtime.hasWildcardPolicy") bool
+  // Whether the resource-based policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Tags assigned to the agent runtime
   tags() map[string]string
 }
@@ -34610,10 +35871,18 @@ private aws.bedrock.agentCore.runtimeEndpoint @defaults("name status liveVersion
   //
   // Empty when no policy is attached. Null when the policy could not be read.
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource-based policy grants access to any principal
+  // Whether the resource-based policy grants access to a wildcard principal
   //
-  // True when a statement allows a wildcard principal without a condition that scopes the caller. Null when the policy could not be read.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.agentCore.runtimeEndpoint.hasWildcardPolicy") bool
+  // Whether the resource-based policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Tags assigned to the runtime endpoint
   tags() map[string]string
 }
@@ -35075,8 +36344,17 @@ private aws.bedrock.customModel @defaults("modelArn modelName") {
   resourcePolicy() string
   // Parsed statements of the resource-based policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants access to any principal
-  isPublic() bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.customModel.hasWildcardPolicy") bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition.
+  hasWildcardPolicy() bool
 }
 
 // Amazon Bedrock guardrail
@@ -35134,6 +36412,10 @@ private aws.bedrock.guardrail @defaults("id name status") {
   crossRegionProfileArn() string
   // Tags assigned to the guardrail
   tags() map[string]string
+  // Message returned to the user when the guardrail blocks a prompt
+  blockedInputMessaging() string
+  // Message returned to the user when the guardrail blocks a model response
+  blockedOutputsMessaging() string
 }
 
 // Amazon Bedrock model invocation logging configuration
@@ -35789,8 +37071,17 @@ private aws.bedrock.evaluationJob @defaults("jobName status jobType") {
   resourcePolicy() string
   // Parsed statements of the resource-based policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants access to any principal
-  isPublic() bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.evaluationJob.hasWildcardPolicy") bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition.
+  hasWildcardPolicy() bool
 }
 
 // Amazon Bedrock model-import job
@@ -35827,6 +37118,18 @@ private aws.bedrock.modelImportJob @defaults("jobName status") {
   lastModifiedTime time
   // Time the import job ended
   endTime time
+  // VPC the model-import job runs in
+  //
+  // Null when the job does not run in a VPC.
+  vpc() aws.vpc
+  // Subnets the model-import job attaches to
+  //
+  // Empty when the job does not run in a VPC.
+  subnets() []aws.vpc.subnet
+  // Security groups applied to the model-import job
+  //
+  // Empty when the job does not run in a VPC.
+  securityGroups() []aws.ec2.securitygroup
 }
 
 // Amazon Bedrock batch inference job
@@ -35991,10 +37294,18 @@ private aws.qBusiness.application @defaults("name status identityType") {
   //
   // Empty when no policy is attached. Null when the policy could not be read.
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource-based policy grants access to any principal
+  // Whether the resource-based policy grants access to a wildcard principal
   //
-  // True when a statement allows a wildcard principal without a condition that scopes the caller. Null when the policy could not be read.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.qBusiness.application.hasWildcardPolicy") bool
+  // Whether the resource-based policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Data accessors that let independent software vendors query the application's content
   dataAccessors() []aws.qBusiness.dataAccessor
 }
@@ -36237,8 +37548,17 @@ private aws.bedrock.inferenceProfile @defaults("name status type") {
   resourcePolicy() string
   // Parsed statements of the resource-based policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants access to any principal
-  isPublic() bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.inferenceProfile.hasWildcardPolicy") bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition.
+  hasWildcardPolicy() bool
   // Tags assigned to the inference profile
   tags() map[string]string
 }
@@ -36268,8 +37588,17 @@ private aws.bedrock.importedModel @defaults("name modelArchitecture") {
   resourcePolicy() string
   // Parsed statements of the resource-based policy
   policyStatements() []aws.iam.policyStatement
-  // Whether the resource policy grants access to any principal
-  isPublic() bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.bedrock.importedModel.hasWildcardPolicy") bool
+  // Whether the resource policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition.
+  hasWildcardPolicy() bool
   // Tags assigned to the imported model
   tags() map[string]string
 }
@@ -36737,7 +38066,7 @@ aws.s3vectors {
 // Amazon S3 Vectors vector bucket
 //
 // Bucket that holds vector indexes. `sseType` and `kmsKey` report how vectors
-// are encrypted at rest, `policy` with `policyStatements` and `isPublic` who
+// are encrypted at rest, `policy` with `policyStatements` and `hasWildcardPolicy` who
 // the bucket policy grants access to, and `indexes` the vector indexes in the
 // bucket. The `arn` field selects a bucket.
 private aws.s3vectors.vectorBucket @defaults("name region sseType") {
@@ -36765,10 +38094,18 @@ private aws.s3vectors.vectorBucket @defaults("name region sseType") {
   //
   // Empty when no policy is attached. Null when the policy could not be read.
   policyStatements() []aws.iam.policyStatement
-  // Whether the bucket policy grants access to any principal
+  // Whether the bucket policy grants access to a wildcard principal
   //
-  // True when a statement allows a wildcard principal without a condition that scopes the caller. Null when the policy could not be read.
-  isPublic() bool
+  // Deprecated in favor of hasWildcardPolicy, which returns the same value.
+  // isPublic means reachable from the internet, and this field reads only
+  // the policy, not whether the resource can be reached.
+  isPublic() @maturity("deprecated") @replaced_by("aws.s3vectors.vectorBucket.hasWildcardPolicy") bool
+  // Whether the bucket policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition. Null when the policy could
+  // not be read.
+  hasWildcardPolicy() bool
   // Tags assigned to the vector bucket
   tags() map[string]string
   // Vector indexes in the bucket
@@ -37865,6 +39202,29 @@ private aws.redshiftserverless.namespace @defaults("name status region") {
   createdAt time
   // Tags for the namespace
   tags() map[string]string
+  // Identity federation mode for IAM federated users with a trusted identity
+  //
+  // One of DEFAULT, FEDERATED, or FEDERATED_WITH_GROUPS. FEDERATED logs an IAM
+  // federated user in as the database user with the same name, creating it if
+  // needed, and FEDERATED_WITH_GROUPS also maps each identity provider group to
+  // the database role with the same name. Null when the namespace reports no
+  // identity configuration.
+  identityFederationMode string
+  // Whether the identity federation mode is inherited from the account
+  //
+  // False when the namespace overrides the account-level mode. Null when the
+  // namespace reports no identity configuration.
+  identityFederationInherited bool
+  // System-defined roles an identity provider group can grant to a federated user
+  //
+  // Applies in FEDERATED_WITH_GROUPS mode. Empty when no system-defined role
+  // can be granted. Null when the namespace reports no identity configuration.
+  systemRolesFederationRoles []string
+  // Whether the system roles federation setting is inherited from the account
+  //
+  // False when the namespace overrides the account-level setting. Null when the
+  // namespace reports no identity configuration.
+  systemRolesFederationInherited bool
 }
 
 // Amazon Managed Workflows for Apache Airflow (MWAA)

@@ -55,7 +55,7 @@ func (k *mqlK8s) gatewayClasses() ([]any, error) {
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"controllerName":  llx.StringData(string(gc.Spec.ControllerName)),
 			"description":     llx.StringDataPtr(gc.Spec.Description),
 			"parametersRef":   parametersRefData,

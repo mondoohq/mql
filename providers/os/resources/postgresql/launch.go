@@ -78,7 +78,9 @@ func Overlay(params map[string]string, inst *Instance) map[string]string {
 	if inst == nil {
 		return out
 	}
-	maps.Copy(out, inst.Settings)
+	for k, v := range inst.Settings {
+		SetParam(out, k, v)
+	}
 	return out
 }
 
@@ -279,8 +281,10 @@ func ParseSystemctlShow(out string) []Unit {
 					cur.Environment[k] = v
 				}
 			}
-		case "EnvironmentFiles":
-			// one line per file: "/etc/sysconfig/postgresql (ignore_errors=yes)"
+		case "EnvironmentFiles", "EnvironmentFile":
+			// one line per file: "/etc/sysconfig/postgresql (ignore_errors=yes)".
+			// systemd before 229 names the line after the unit setting,
+			// EnvironmentFile=, rather than the property asked for.
 			if f, _, _ := strings.Cut(value, " ("); f != "" {
 				cur.EnvironmentFiles = append(cur.EnvironmentFiles, f)
 			}
@@ -496,11 +500,16 @@ func InstanceFor(confPath string, running, units []Instance) *Instance {
 
 // DataDirectory returns the data directory of the server that loads the
 // postgresql.conf at confPath: data_directory when set (relative to the
-// file's directory), otherwise the directory holding postgresql.conf.
-func DataDirectory(confPath string, params map[string]string) string {
+// file's directory), otherwise instDataDir, the -D (or PGDATA) of the cluster
+// that loads the file, otherwise the directory holding postgresql.conf.
+// instDataDir may be empty.
+func DataDirectory(confPath string, params map[string]string, instDataDir string) string {
 	confDir := path.Dir(confPath)
 	dd := params["data_directory"]
 	if dd == "" {
+		if instDataDir != "" {
+			return path.Clean(instDataDir)
+		}
 		return confDir
 	}
 	if path.IsAbs(dd) {
@@ -511,12 +520,11 @@ func DataDirectory(confPath string, params map[string]string) string {
 
 // AuxFilePath returns the pg_hba.conf or pg_ident.conf the server loads for
 // the postgresql.conf at confPath: the value of param (hba_file, ident_file)
-// when set, otherwise defaultName in the data directory. Relative paths
-// resolve against the data directory, which is the server's working
-// directory. The data directory is data_directory when set, otherwise the
-// directory holding postgresql.conf.
-func AuxFilePath(confPath string, params map[string]string, param, defaultName string) string {
-	dataDir := DataDirectory(confPath, params)
+// when set, otherwise defaultName in the data directory (see DataDirectory).
+// Relative paths resolve against the data directory, which is the server's
+// working directory.
+func AuxFilePath(confPath string, params map[string]string, instDataDir, param, defaultName string) string {
+	dataDir := DataDirectory(confPath, params, instDataDir)
 	if v := params[param]; v != "" {
 		if path.IsAbs(v) {
 			return path.Clean(v)

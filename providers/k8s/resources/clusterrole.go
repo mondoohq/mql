@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"reflect"
 	"sync"
 
 	"go.mondoo.com/mql/llx"
@@ -13,12 +14,17 @@ import (
 	"go.mondoo.com/mql/types"
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
 type mqlK8sRbacClusterroleInternal struct {
 	lock sync.Mutex
 	obj  *rbacv1.ClusterRole
+
+	effectiveOnce  sync.Once
+	effectiveRules []rbacv1.PolicyRule
+	effectiveErr   error
 }
 
 func (k *mqlK8s) clusterroles() ([]any, error) {
@@ -52,7 +58,7 @@ func (k *mqlK8s) clusterroles() ([]any, error) {
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"rules":           llx.ArrayData(rules, types.Dict),
 			"aggregationRule": aggregationRuleData,
 		})
@@ -93,19 +99,174 @@ func (k *mqlK8sRbacClusterrole) policyRules() ([]any, error) {
 }
 
 func (k *mqlK8sRbacClusterrole) hasWildcardRule() (bool, error) {
-	return rbacHasWildcardRule(k.obj.Rules), nil
+	rules, err := k.grantedRules()
+	if err != nil {
+		return false, err
+	}
+	return rbacHasWildcardRule(rules), nil
 }
 
 func (k *mqlK8sRbacClusterrole) allowsPrivilegeEscalation() (bool, error) {
-	return rbacAllowsPrivilegeEscalation(k.obj.Rules), nil
+	rules, err := k.grantedRules()
+	if err != nil {
+		return false, err
+	}
+	return rbacAllowsPrivilegeEscalation(rules), nil
 }
 
 func (k *mqlK8sRbacClusterrole) canReadSecrets() (bool, error) {
-	return rbacCanReadSecrets(k.obj.Rules), nil
+	rules, err := k.grantedRules()
+	if err != nil {
+		return false, err
+	}
+	return rbacCanReadSecrets(rules), nil
 }
 
 func (k *mqlK8sRbacClusterrole) grantsClusterAdmin() (bool, error) {
-	return rbacGrantsClusterAdmin(k.obj.Rules), nil
+	rules, err := k.grantedRules()
+	if err != nil {
+		return false, err
+	}
+	return rbacGrantsClusterAdmin(rules), nil
+}
+
+// grantedRules returns the rules a subject bound to this ClusterRole holds:
+// its own rules plus those of every ClusterRole it aggregates. On a live
+// cluster the aggregation controller has already copied the aggregated rules
+// into the role, so the union adds nothing new there; in manifest and
+// admission scans the aggregating role's rules are usually empty and the
+// aggregated ones are the only source of its permissions.
+func (k *mqlK8sRbacClusterrole) grantedRules() ([]rbacv1.PolicyRule, error) {
+	k.effectiveOnce.Do(func() {
+		if k.obj.AggregationRule == nil {
+			k.effectiveRules = k.obj.Rules
+			return
+		}
+		all, err := k.allClusterRoles()
+		if err != nil {
+			k.effectiveErr = err
+			return
+		}
+		objs := make([]*rbacv1.ClusterRole, 0, len(all))
+		for _, cr := range all {
+			objs = append(objs, cr.obj)
+		}
+		k.effectiveRules = effectiveClusterRoleRules(k.obj, objs)
+	})
+	return k.effectiveRules, k.effectiveErr
+}
+
+// allClusterRoles returns the already-listed ClusterRoles of the asset.
+func (k *mqlK8sRbacClusterrole) allClusterRoles() ([]*mqlK8sRbacClusterrole, error) {
+	o, err := CreateResource(k.MqlRuntime, "k8s", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	crs := o.(*mqlK8s).GetClusterroles()
+	if crs.Error != nil {
+		return nil, crs.Error
+	}
+	out := make([]*mqlK8sRbacClusterrole, 0, len(crs.Data))
+	for i := range crs.Data {
+		if cr, ok := crs.Data[i].(*mqlK8sRbacClusterrole); ok && cr.obj != nil {
+			out = append(out, cr)
+		}
+	}
+	return out, nil
+}
+
+func (k *mqlK8sRbacClusterrole) aggregatedFrom() ([]any, error) {
+	if k.obj.AggregationRule == nil {
+		return []any{}, nil
+	}
+	all, err := k.allClusterRoles()
+	if err != nil {
+		return nil, err
+	}
+	out := []any{}
+	for _, cr := range all {
+		if cr.obj.Name != k.obj.Name && clusterRoleAggregates(k.obj, cr.obj) {
+			out = append(out, cr)
+		}
+	}
+	return out, nil
+}
+
+func (k *mqlK8sRbacClusterrole) aggregatesInto() ([]any, error) {
+	all, err := k.allClusterRoles()
+	if err != nil {
+		return nil, err
+	}
+	out := []any{}
+	for _, cr := range all {
+		if cr.obj.Name != k.obj.Name && clusterRoleAggregates(cr.obj, k.obj) {
+			out = append(out, cr)
+		}
+	}
+	return out, nil
+}
+
+// clusterRoleAggregates reports whether aggregator's aggregationRule selects
+// candidate: any clusterRoleSelectors entry matching candidate's labels. An
+// empty selector matches every role; a selector that does not parse matches
+// none, as the aggregation controller skips it too.
+func clusterRoleAggregates(aggregator, candidate *rbacv1.ClusterRole) bool {
+	if aggregator.AggregationRule == nil {
+		return false
+	}
+	set := labels.Set(candidate.GetLabels())
+	for i := range aggregator.AggregationRule.ClusterRoleSelectors {
+		sel, err := metav1.LabelSelectorAsSelector(&aggregator.AggregationRule.ClusterRoleSelectors[i])
+		if err != nil {
+			continue
+		}
+		if sel.Matches(set) {
+			return true
+		}
+	}
+	return false
+}
+
+// effectiveClusterRoleRules unions role's own rules with the rules of every
+// ClusterRole it aggregates, following nested aggregation. Each role
+// contributes once (cycles and role itself included), and a rule already in
+// the result is not added again, so the result is unchanged on a live cluster
+// where the controller already filled role's rules.
+func effectiveClusterRoleRules(role *rbacv1.ClusterRole, all []*rbacv1.ClusterRole) []rbacv1.PolicyRule {
+	out := []rbacv1.PolicyRule{}
+	add := func(rules []rbacv1.PolicyRule) {
+		for _, r := range rules {
+			dup := false
+			for _, have := range out {
+				if reflect.DeepEqual(r, have) {
+					dup = true
+					break
+				}
+			}
+			if !dup {
+				out = append(out, r)
+			}
+		}
+	}
+
+	visited := map[string]bool{role.Name: true}
+	queue := []*rbacv1.ClusterRole{role}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		add(cur.Rules)
+		if cur.AggregationRule == nil {
+			continue
+		}
+		for _, cand := range all {
+			if visited[cand.Name] || !clusterRoleAggregates(cur, cand) {
+				continue
+			}
+			visited[cand.Name] = true
+			queue = append(queue, cand)
+		}
+	}
+	return out
 }
 
 func (k *mqlK8sRbacClusterrole) boundBy() ([]any, error) {

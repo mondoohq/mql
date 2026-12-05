@@ -3206,6 +3206,98 @@ func (a *mqlAwsIamSamlProvider) fetchSamlProviderDetails() (*iam.GetSAMLProvider
 
 type mqlAwsIamServerCertificateInternal struct {
 	lazyTags
+	bodyFetched atomic.Bool
+	bodyLock    sync.Mutex
+	body        *iamtypes.ServerCertificate
+}
+
+// fetchBody loads the PEM certificate body and chain with GetServerCertificate.
+// ListServerCertificates returns only the metadata, so the certificate itself
+// takes one call per server certificate, shared by certificate and
+// certificateChain.
+func (a *mqlAwsIamServerCertificate) fetchBody() (*iamtypes.ServerCertificate, error) {
+	if a.bodyFetched.Load() {
+		return a.body, nil
+	}
+	a.bodyLock.Lock()
+	defer a.bodyLock.Unlock()
+	if a.bodyFetched.Load() {
+		return a.body, nil
+	}
+
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Iam("")
+	name := a.Name.Data
+	resp, err := svc.GetServerCertificate(context.Background(), &iam.GetServerCertificateInput{
+		ServerCertificateName: &name,
+	})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("iam:GetServerCertificate"))
+		}
+		return nil, err
+	}
+	a.body = resp.ServerCertificate
+	a.bodyFetched.Store(true)
+	return a.body, nil
+}
+
+func (a *mqlAwsIamServerCertificate) certificate() (plugin.Resource, error) {
+	body, err := a.fetchBody()
+	if err != nil {
+		return nil, err
+	}
+	pem := ""
+	if body != nil {
+		pem = convert.ToValue(body.CertificateBody)
+	}
+	if strings.TrimSpace(pem) == "" {
+		a.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	certs, err := pemCertificates(a.MqlRuntime, pem)
+	if err != nil {
+		return nil, err
+	}
+	if len(certs) == 0 {
+		return nil, llx.MalformedData(fmt.Errorf("IAM server certificate %q holds no parseable certificate", a.Name.Data))
+	}
+	res, ok := certs[0].(plugin.Resource)
+	if !ok {
+		return nil, errors.New("unexpected certificate data type")
+	}
+	return res, nil
+}
+
+func (a *mqlAwsIamServerCertificate) certificateChain() ([]any, error) {
+	body, err := a.fetchBody()
+	if err != nil {
+		return nil, err
+	}
+	if body == nil || strings.TrimSpace(convert.ToValue(body.CertificateChain)) == "" {
+		return []any{}, nil
+	}
+	return pemCertificates(a.MqlRuntime, *body.CertificateChain)
+}
+
+// pemCertificates parses a PEM bundle into network.certificate resources
+// through the network provider.
+func pemCertificates(runtime *plugin.Runtime, pem string) ([]any, error) {
+	certs, err := runtime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(pem),
+	})
+	if err != nil {
+		return nil, err
+	}
+	list, err := runtime.GetSharedData("certificates", certs.MqlID(), "list")
+	if err != nil {
+		return nil, err
+	}
+	items, ok := list.Value.([]any)
+	if !ok {
+		return nil, errors.New("unexpected certificate list type")
+	}
+	return items, nil
 }
 
 func (a *mqlAwsIamServerCertificate) tags() (map[string]any, error) {

@@ -1,6 +1,8 @@
 // Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
+import network
+
 option provider = "go.mondoo.com/mql/providers/azure"
 option go_package = "go.mondoo.com/mql/providers/azure/resources"
 
@@ -296,6 +298,15 @@ azure.subscription @defaults ("name") {
   resources() []azure.subscription.resource
   // Resource groups in the subscription
   resourceGroups() []azure.subscription.resourcegroup
+  // Azure locations available to the subscription
+  //
+  // Every location the subscription can deploy into, as `az account
+  // list-locations` reports them: physical regions where resources run and
+  // logical locations such as `global` or a geography. Filter on
+  // `regionType == "Physical"` for the regions alone. Each location lists
+  // the resources deployed in it, so the regions in use are
+  // `locations.where(resources.any())`.
+  locations() []azure.subscription.location
   // Subscription-scoped Azure Resource Manager deployments
   deployments() []azure.subscription.deployment
   // Management group ancestry of the subscription
@@ -584,6 +595,60 @@ private azure.subscription.resource @defaults("id name location") {
   changedTime time
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+}
+
+// Azure location available to a subscription
+//
+// A region or logical location the subscription can deploy into, with its
+// geography, physical location, paired regions, and the subscription's
+// mapping of logical availability zones to physical ones. The resources
+// field lists the subscription's resources deployed in the location, which
+// answers whether a region is in use, for example
+// `azure.subscription.locations.where(regionType == "Physical" && resources.any())`.
+private azure.subscription.location @defaults("name regionType") {
+  // Resource ID of the location
+  id string
+  // Location name, as resources report it in their location field
+  name string
+  // Display name of the location
+  displayName string
+  // Display name of the location prefixed with its geography group
+  regionalDisplayName string
+  // Location type
+  //
+  // One of Region or EdgeZone.
+  type string
+  // Region type
+  //
+  // Physical for a region with datacenters, Logical for a location that
+  // groups regions (a geography, or `global`).
+  regionType string
+  // Region category
+  //
+  // Recommended, Extended, or Other. Azure returns this value as is, so
+  // other values may appear.
+  regionCategory string
+  // Geography the location belongs to, such as "United States"
+  geography string
+  // Geography group, such as "US" or "Europe"
+  geographyGroup string
+  // Physical location of the datacenters, such as "Virginia"
+  physicalLocation string
+  // Latitude of the location, null for a logical location
+  latitude float
+  // Longitude of the location, null for a logical location
+  longitude float
+  // Regions paired with this one for disaster recovery
+  pairedRegions() []azure.subscription.location
+  // Availability zone mappings
+  //
+  // The subscription's logical zone numbers mapped to physical zone IDs,
+  // for example `{"1": "eastus-az2"}`. The mapping differs between
+  // subscriptions, so zone 1 in one subscription may be another
+  // datacenter than zone 1 in the next. Empty for a location without zones.
+  availabilityZoneMappings map[string]string
+  // Resources of the subscription deployed in the location
+  resources() []azure.subscription.resource
 }
 
 // Azure Resource Manager system metadata
@@ -3616,10 +3681,14 @@ private azure.subscription.networkService.virtualNetworkGateway.connection @defa
 // IPsec/IKE policy of a virtual network gateway
 //
 // Custom IPsec/IKE cryptographic policy applied to a
-// virtual network gateway. This covers both site-to-site connection
-// policies (from `virtualNetworkGateway.connections.ipsecPolicies`) and
+// virtual network gateway or a Virtual WAN VPN gateway. This covers
+// site-to-site connection policies (from
+// `virtualNetworkGateway.connections.ipsecPolicies`,
+// `vpnGateway.connections.ipsecPolicies` and
+// `vpnGateway.connections.vpnLinkConnections.ipsecPolicies`) and
 // point-to-site client policies (from
-// `virtualNetworkGateway.vpnClientIpsecPolicies`). Surfaces the key-exchange
+// `virtualNetworkGateway.vpnClientIpsecPolicies` and
+// `vpnServerConfiguration.vpnClientIpsecPolicies`). Surfaces the key-exchange
 // and data-channel algorithms, `ikeEncryption` and `ikeIntegrity` for IKE,
 // `ipsecEncryption` and `ipsecIntegrity` for IPsec, together with the
 // `dhGroup` and `pfsGroup` Diffie-Hellman groups and the
@@ -4795,8 +4864,13 @@ private azure.subscription.networkService.securityrule @defaults("id name") {
 // Combines whether the resource has a public IP with whether its effective
 // network security rules permit inbound traffic from the internet. A resource
 // is considered internet-reachable only when it has a public IP AND its
-// effective network security group chain admits ingress from any source
-// (0.0.0.0/0, ::/0, *, or the "Internet" service tag). The effective rules
+// effective network security group chain admits ingress from the internet.
+// Within an NSG, the Allow rules are judged together per protocol and
+// destination port: a port is open when the sources of the rules covering it
+// admit the internet between them (0.0.0.0/0, ::/0, *, the "Internet" service
+// tag, or ranges as wide, such as 0.0.0.0/1 in one rule plus 128.0.0.0/1 in
+// another). A Deny shadows an Allow only when its source holds every address.
+// The effective rules
 // merge the NSG on the NIC, the NSG on its subnet, and application security
 // groups. Inbound traffic must be admitted by every NSG in the chain, and rule
 // priority is honored so a higher-priority Deny that shadows an Allow closes
@@ -4827,10 +4901,12 @@ private azure.subscription.networkService.exposure {
   behindPublicLoadBalancer bool
   // Whether the effective NSG chain (NIC and subnet NSGs, resolved by priority) admits inbound traffic from any internet source
   //
-  // A resource whose network interfaces have no NSG attached at all admits
-  // every inbound flow, so this is true in that case. Check
-  // securityGroupsEvaluated before trusting a false: an unreadable effective
-  // rule set also yields false.
+  // A network interface with no NSG on itself or its subnet is decided by the
+  // SKU of its public path: a Basic public IP or load balancer passes every
+  // inbound flow, so this is true, while a Standard one blocks inbound traffic
+  // that no NSG allows, so it is false. Null when an effective rule set or a
+  // SKU that decides the answer could not be read; check
+  // securityGroupsEvaluated.
   securityGroupAllowsIngress bool
   // Whether Azure returned an authoritative effective rule set for every network interface
   //
@@ -4841,10 +4917,12 @@ private azure.subscription.networkService.exposure {
   // interfaces that could be evaluated and must not be read as proof that
   // the resource is closed.
   securityGroupsEvaluated bool
-  // Effective inbound rules that admit traffic from any internet source
+  // Effective inbound rules that admit traffic from the internet
   //
   // The priority-resolved inbound Allow rules that survive shadowing by any
-  // higher-priority Deny and are admitted by every NSG in the chain. Sourced
+  // higher-priority Deny, take part in a port their NSG opens to the internet
+  // (the sources of the rules covering that port admit the internet between
+  // them), and are admitted by every NSG in the chain. Sourced
   // from the effective rules on the resource's NICs, which merge the NSG on the
   // NIC, the NSG on its subnet, and any application security group rules. Each
   // entry is the raw Azure effective-rule object. Empty when a higher-priority
@@ -5132,6 +5210,25 @@ azure.subscription.networkService.applicationGateway @defaults("id name location
   //
   // Null when the gateway does not report the setting.
   confidentialComputeEnabled bool
+  // Whether the gateway has an internet-facing frontend
+  //
+  // True when a frontend IP configuration has a public IP address bound to
+  // it. False when every frontend is private. Null when the gateway reports no
+  // configuration.
+  publicNetworkAccess() bool
+  // Whether the gateway accepts traffic from the internet
+  //
+  // True when a listener (an HTTP or HTTPS listener, or a TCP or TLS
+  // listener) is bound to a frontend IP configuration that has a public IP
+  // address. A Standard_v2 or WAF_v2 gateway keeps a public frontend for
+  // management traffic even when it serves only private listeners, so a
+  // public frontend with no listener on it does not count
+  // (https://learn.microsoft.com/en-us/azure/application-gateway/configuration-frontend-ip).
+  // Application Gateway has no IP allow-list of its own: the network security
+  // group on the gateway subnet, WAF custom rules, and the operationalState
+  // are not evaluated, so a listener they block still counts. Null when the
+  // gateway reports no configuration.
+  internetReachable() bool
 }
 
 // Azure Application Gateway backend address pool
@@ -5291,6 +5388,13 @@ private azure.subscription.networkService.applicationGateway.sslCertificate @def
   hsmKey() azure.subscription.keyVaultService.key
   // Provisioning state of the certificate resource
   provisioningState string
+  // Certificates decoded from publicCertData
+  //
+  // The X.509 certificates the gateway presents to clients, decoded from the
+  // PKCS #7 bundle in `publicCertData`, with their subject, issuer, validity
+  // dates, key algorithm and signature algorithm. Empty when the gateway
+  // returns no public certificate data.
+  certificates() []network.certificate
 }
 
 // Azure Application Gateway backend HTTP settings
@@ -5388,6 +5492,12 @@ private azure.subscription.networkService.applicationGateway.trustedRootCertific
   keyVaultSecret() azure.subscription.keyVaultService.secret
   // Provisioning state of the trusted root certificate
   provisioningState string
+  // Certificates decoded from data
+  //
+  // The X.509 certificates in `data`, with their subject, issuer, validity
+  // dates, key algorithm and signature algorithm. Empty when the
+  // certificate is sourced from Key Vault.
+  certificates() []network.certificate
 }
 
 // Azure Application Gateway trusted client certificate
@@ -5410,6 +5520,12 @@ private azure.subscription.networkService.applicationGateway.trustedClientCertif
   validatedCertData string
   // Provisioning state of the trusted client certificate
   provisioningState string
+  // Certificates decoded from data
+  //
+  // The X.509 certificate authorities in `data` that client certificates are
+  // validated against, with their subject, issuer, validity dates, key
+  // algorithm and signature algorithm.
+  certificates() []network.certificate
 }
 
 // Azure Application Gateway WAF config
@@ -6601,6 +6717,63 @@ private azure.subscription.networkService.vpnGateway.connection @defaults("name 
   egressBytesTransferred int
   // On-premises VPN site the connection terminates
   remoteVpnSite() azure.subscription.networkService.vpnSite
+  // Whether policy-based traffic selectors are enabled
+  //
+  // Null when the connection's tunnels are configured per link; see
+  // `vpnLinkConnections`.
+  usePolicyBasedTrafficSelectors bool
+  // Dead-peer-detection timeout, in seconds
+  //
+  // Null when the connection's tunnels are configured per link; see
+  // `vpnLinkConnections`.
+  dpdTimeoutSeconds int
+  // Custom IPsec/IKE policies for the connection
+  //
+  // Empty when the connection uses the Azure default policies or configures
+  // its tunnels per link. A site with links negotiates per link, so the
+  // policies in effect are on `vpnLinkConnections`.
+  ipsecPolicies() []azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy
+  // Tunnels of the connection, one per link of the VPN site
+  vpnLinkConnections() []azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection
+}
+
+// Link connection of a Virtual WAN VPN gateway connection
+//
+// A single tunnel between a Virtual WAN VPN gateway and one link of an
+// on-premises VPN site. Each link negotiates its own tunnel, so
+// `ipsecPolicies`, `protocol`, `usePolicyBasedTrafficSelectors` and
+// `dpdTimeoutSeconds` decide the cryptography and liveness checks of that
+// tunnel. `ipsecPolicies` is empty when the link uses the Azure default
+// policies. A field Azure does not report for the link is null.
+private azure.subscription.networkService.vpnGateway.connection.vpnLinkConnection @defaults("name connectionStatus protocol") {
+  // Link connection ID
+  id string
+  // Link connection name
+  name string
+  // Connection status (Connected, Connecting, NotConnected, Unknown)
+  connectionStatus string
+  // Which side initiates the tunnel (Default, InitiatorOnly, ResponderOnly)
+  connectionMode string
+  // Tunnel protocol used by the link (IKEv1, IKEv2)
+  protocol string
+  // Expected bandwidth in Mbps
+  bandwidthMbps int
+  // Whether BGP is enabled on the link
+  bgpEnabled bool
+  // Whether policy-based traffic selectors are enabled
+  usePolicyBasedTrafficSelectors bool
+  // Dead-peer-detection timeout, in seconds
+  dpdTimeoutSeconds int
+  // Routing weight of the link
+  routingWeight int
+  // Provisioning state of the link connection
+  provisioningState string
+  // Total ingress bytes transferred over the link
+  ingressBytesTransferred int
+  // Total egress bytes transferred over the link
+  egressBytesTransferred int
+  // Custom IPsec/IKE policies for the link; empty when the link uses the Azure default policies
+  ipsecPolicies() []azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy
 }
 
 // Azure point-to-site VPN server configuration
@@ -6631,6 +6804,19 @@ azure.subscription.networkService.vpnServerConfiguration @defaults("id name loca
   authenticationTypes []string
   // RADIUS server address used for point-to-site client authentication
   radiusServerAddress string
+  // Custom IPsec/IKE policies offered to point-to-site clients; empty when the configuration uses the Azure default policies
+  vpnClientIpsecPolicies() []azure.subscription.networkService.virtualNetworkGateway.connection.ipsecPolicy
+  // Root certificates that client certificates must chain to
+  //
+  // The X.509 certificates uploaded for certificate authentication, with
+  // their subject, issuer, validity dates, key algorithm and signature
+  // algorithm.
+  vpnClientRootCertificates() []network.certificate
+  // Revoked client certificates
+  //
+  // Thumbprints of the client certificates that may no longer connect,
+  // keyed by the name each revocation was given.
+  vpnClientRevokedCertificates map[string]string
 }
 
 // Azure Virtual WAN ExpressRoute gateway
@@ -7521,11 +7707,29 @@ private azure.subscription.storageService.account @defaults("id name location") 
   systemMetadata() azure.subscription.systemData
   // Whether the storage account is exposed to anonymous public access
   //
+  // Deprecated in favor of allowsAnonymousBlobAccess, which returns the same
+  // value. isPublic means reachable from the internet, while this field
+  // reports whether anonymous blob reads are possible; internetReachable
+  // reports network reachability.
+  isPublic() @maturity("deprecated") @replaced_by("azure.subscription.storageService.account.allowsAnonymousBlobAccess") bool
+  // Whether anonymous clients can read blobs in the storage account
+  //
   // True when public network access is not disabled, the network rule set
-  // defaults to Allow (no deny-by-default firewall), AND blob containers may be
+  // defaults to Allow (no deny-by-default firewall), and blob containers may be
   // configured for anonymous public access (`allowBlobPublicAccess`). All three
-  // gates must be open for anonymous internet reads to be possible.
-  isPublic() bool
+  // gates must be open for anonymous internet reads to be possible. Whether
+  // any internet address can reach the account at all is internetReachable.
+  // Null when `publicNetworkAccess` is SecuredByPerimeter.
+  allowsAnonymousBlobAccess() bool
+  // Whether any internet address can reach the storage account's public endpoints
+  //
+  // False when `publicNetworkAccess` is Disabled. True when public network
+  // access is not disabled and `networkRuleDefaultAction` is not Deny. With a
+  // Deny default, true only when the `networkRuleIpRanges` entries together
+  // admit the internet; virtual network rules and the AzureServices bypass
+  // admit no internet address. Null when `publicNetworkAccess` is
+  // SecuredByPerimeter, where a network security perimeter decides access.
+  internetReachable() bool
   // Diagnostic settings attached to the storage account
   diagnosticSettings() []azure.subscription.monitorService.diagnosticsetting
   // Log and metric categories the storage account can emit
@@ -9090,7 +9294,9 @@ private azure.subscription.webService.staticSite @defaults("name defaultHostname
   branch string
   // Provider that submitted the last deployment ("GitHub", "DevOps", "VisualStudio", "Custom", "None")
   provider string
-  // Public network access setting ("Enabled", "Disabled", or empty)
+  // Public network access setting ("Enabled" or "Disabled")
+  //
+  // Null when not set.
   publicNetworkAccess string
   // Whether the staticwebapp.config.json file in the repo can update the runtime config
   allowConfigFileUpdates bool
@@ -9239,12 +9445,14 @@ private azure.subscription.sqlService.server @defaults("name location properties
   replicationLinks() []azure.subscription.sqlService.server.replicationLink
   // Whether the SQL server is reachable from the public internet
   //
-  // True when `publicNetworkAccess` is enabled AND at least one firewall rule
-  // opens the server to the entire public internet. Both rule lists count: an
-  // IPv4 rule spanning 0.0.0.0-255.255.255.255 and an IPv6 rule spanning
-  // ::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff each open the server on their
-  // own. The special "allow all Azure services" rule (0.0.0.0-0.0.0.0) does
-  // not count, since it admits only Azure-internal IPs.
+  // True when `publicNetworkAccess` is enabled AND the firewall rules, taken
+  // together, admit the internet: a range such as 0.0.0.0-255.255.255.255,
+  // one as wide (0.0.0.0-127.255.255.255), or several rules adding up to it.
+  // A single public /8 is not as wide. Both rule lists count: the IPv6 rules
+  // admit the internet the same way, for example
+  // ::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff. The special "allow all Azure
+  // services" rule (0.0.0.0-0.0.0.0) does not count, since it admits only
+  // Azure-internal IPs.
   internetReachable() bool
   // Type of managed identity configured on the server
   //
@@ -10052,9 +10260,10 @@ private azure.subscription.postgreSqlService.flexibleServer @defaults("name loca
   privateEndpointConnections() []azure.subscription.privateEndpointConnection
   // Whether the PostgreSQL flexible server is reachable from the public internet
   //
-  // True when `publicNetworkAccess` is enabled AND at least one firewall rule
-  // opens the server to the entire public internet, a rule whose range spans
-  // 0.0.0.0-255.255.255.255. The special "allow all Azure services" rule
+  // True when `publicNetworkAccess` is enabled AND the firewall rules, taken
+  // together, admit the internet: a range such as 0.0.0.0-255.255.255.255,
+  // one as wide (0.0.0.0-127.255.255.255), or several rules adding up to it.
+  // A single public /8 is not as wide. The special "allow all Azure services" rule
   // (0.0.0.0-0.0.0.0) does not count, since it admits only Azure-internal IPs.
   internetReachable() bool
   // Type of managed identity configured on the server
@@ -10126,9 +10335,10 @@ private azure.subscription.postgreSqlService.server @defaults("id name location"
   firewallRules() []azure.subscription.sqlService.firewallrule
   // Whether the PostgreSQL server is reachable from the public internet
   //
-  // True when `publicNetworkAccess` is enabled AND at least one firewall rule
-  // opens the server to the entire public internet, a rule whose range spans
-  // 0.0.0.0-255.255.255.255. The special "allow all Azure services" rule
+  // True when `publicNetworkAccess` is enabled AND the firewall rules, taken
+  // together, admit the internet: a range such as 0.0.0.0-255.255.255.255,
+  // one as wide (0.0.0.0-127.255.255.255), or several rules adding up to it.
+  // A single public /8 is not as wide. The special "allow all Azure services" rule
   // (0.0.0.0-0.0.0.0) does not count, since it admits only Azure-internal IPs.
   internetReachable() bool
 }
@@ -10473,9 +10683,10 @@ private azure.subscription.mySqlService.server @defaults("id name location") @ma
   firewallRules() []azure.subscription.sqlService.firewallrule
   // Whether the MySQL server is reachable from the public internet
   //
-  // True when `publicNetworkAccess` is enabled AND at least one firewall rule
-  // opens the server to the entire public internet: a rule whose range spans
-  // 0.0.0.0-255.255.255.255. The special "allow all Azure services" rule
+  // True when `publicNetworkAccess` is enabled AND the firewall rules, taken
+  // together, admit the internet: a range such as 0.0.0.0-255.255.255.255,
+  // one as wide (0.0.0.0-127.255.255.255), or several rules adding up to it.
+  // A single public /8 is not as wide. The special "allow all Azure services" rule
   // (0.0.0.0-0.0.0.0) does not count, since it admits only Azure-internal IPs.
   internetReachable() bool
 }
@@ -10580,9 +10791,10 @@ private azure.subscription.mySqlService.flexibleServer @defaults("name location 
   maintenanceSchedule azure.subscription.maintenanceWindow
   // Whether the MySQL flexible server is reachable from the public internet
   //
-  // True when `publicNetworkAccess` is enabled AND at least one firewall rule
-  // opens the server to the entire public internet: a rule whose range spans
-  // 0.0.0.0-255.255.255.255. The special "allow all Azure services" rule
+  // True when `publicNetworkAccess` is enabled AND the firewall rules, taken
+  // together, admit the internet: a range such as 0.0.0.0-255.255.255.255,
+  // one as wide (0.0.0.0-127.255.255.255), or several rules adding up to it.
+  // A single public /8 is not as wide. The special "allow all Azure services" rule
   // (0.0.0.0-0.0.0.0) does not count, since it admits only Azure-internal IPs.
   internetReachable() bool
   // Type of managed identity configured on the server (for example "UserAssigned")
@@ -10716,6 +10928,17 @@ azure.subscription.cosmosDbService.account @defaults("name kind location") {
   enableMultipleWriteLocations bool
   // IP address or CIDR ranges allowed by IP firewall rules
   ipRangeFilter []string
+  // Whether any internet address can reach the account's public endpoint
+  //
+  // False when `publicNetworkAccess` is Disabled. With an empty
+  // `ipRangeFilter`, true when `isVirtualNetworkFilterEnabled` is false (no
+  // IP or virtual network rules leaves the account open) and false when it
+  // is true. Otherwise true only when the `ipRangeFilter` entries together
+  // admit the internet; the 0.0.0.0 entry, which admits Azure datacenters
+  // rather than an address, counts as nothing. Null when
+  // `publicNetworkAccess` is SecuredByPerimeter, or when the filter is empty
+  // and `isVirtualNetworkFilterEnabled` was not reported.
+  internetReachable() bool
   // Minimum allowed TLS version for the Cosmos DB account
   minimalTlsVersion string
   // Key Vault key used for customer-managed encryption (null if platform-managed)
@@ -11396,6 +11619,17 @@ azure.subscription.keyVaultService.managedHsm @defaults("name location") {
   // them matches. Null when the pool sets no rules, which leaves it
   // reachable from anywhere its publicNetworkAccess allows.
   networkRuleSet() azure.subscription.keyVaultService.managedHsm.networkRuleSet
+  // Whether any internet address can reach the pool's public endpoint
+  //
+  // False when `publicNetworkAccess` is Disabled. True when public network
+  // access is not disabled and `networkRuleSet` is absent or its
+  // `defaultAction` is not Deny. With a Deny default, true when the
+  // `ipRules` together admit the internet or a service tag is Internet;
+  // virtual network rules and the AzureServices bypass admit no internet
+  // address. Null when `publicNetworkAccess` is SecuredByPerimeter, or when
+  // the IP rules do not admit the internet but other service tags are
+  // allowed, whose address ranges are not read.
+  internetReachable() bool
   // Provisioning state
   provisioningState string
   // Scheduled purge date (if soft-deleted)
@@ -11527,6 +11761,16 @@ private azure.subscription.keyVaultService.vault @defaults("vaultName type vault
   roleAssignments() []azure.subscription.authorizationService.roleAssignment
   // Vault network ACL rules
   networkAcls() azure.subscription.keyVaultService.vault.networkAcls
+  // Whether any internet address can reach the vault's public endpoint
+  //
+  // False when `publicNetworkAccess` is Disabled. True when public network
+  // access is not disabled and the `networkAcls` default action is not Deny
+  // (a vault without network ACLs allows every address). With a Deny
+  // default, true only when the `networkAcls` IP rules together admit the
+  // internet; virtual network rules and the AzureServices bypass admit no
+  // internet address. Null when `publicNetworkAccess` is
+  // SecuredByPerimeter, where a network security perimeter decides access.
+  internetReachable() bool
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
 }
@@ -11641,6 +11885,30 @@ private azure.subscription.keyVaultService.key @defaults("kid keyName") {
   versions() []azure.subscription.keyVaultService.key
   // Key rotation policy
   rotationPolicy() azure.subscription.keyVaultService.key.rotationPolicyObject
+  // Whether the private key can be exported
+  //
+  // True for a key created as exportable, which Key Vault releases to a
+  // caller that satisfies `releasePolicy`. Only Premium vaults and Managed
+  // HSM pools hold exportable keys.
+  exportable() bool
+  // Key release policy
+  //
+  // The decoded policy document that decides who may receive the key
+  // material: a `version` and `anyOf` rules naming the attestation
+  // `authority` and the claims (`allOf`, `anyOf`) a caller's attestation
+  // token must carry. Null when the key has no release policy.
+  releasePolicy() dict
+  // Whether the key release policy is immutable
+  //
+  // An immutable policy can never be changed or removed. Null when the key
+  // has no release policy.
+  releasePolicyImmutable() bool
+  // HSM platform that holds the key
+  //
+  // The platform Key Vault reports for the key material, for example `0` for
+  // a software-protected key and `2` for an HSM-protected key in a Premium
+  // vault. Null when the service does not report one.
+  hsmPlatform() string
 }
 
 // Azure Key Vault key rotation policy
@@ -14429,9 +14697,11 @@ azure.subscription.aksService.cluster @defaults("name location kubernetesVersion
   // Whether the AKS API server is reachable from the public internet
   //
   // True when the cluster is not a private cluster, `publicNetworkAccess` is not
-  // disabled, and no authorized-IP-range allowlist restricts API access. False
-  // when any of those gates (private cluster, disabled public access, or a
-  // non-empty authorized-IP-range list) is present.
+  // disabled, and no authorized-IP-range allowlist restricts API access. An
+  // allowlist whose ranges, taken together, admit the internet (0.0.0.0/0,
+  // ::/0, or ranges as wide, such as 0.0.0.0/1 plus 128.0.0.0/1) does not
+  // restrict it. False when the cluster is private, public access is disabled,
+  // or the allowlist restricts access.
   internetReachable() bool
 }
 
@@ -15398,6 +15668,15 @@ azure.subscription.cacheService.redisInstance @defaults("id hostName") {
   privateEndpointConnections() []azure.subscription.cacheService.redisInstance.privateEndpointConnection
   // Firewall rules for the Redis cache
   firewallRules() []azure.subscription.cacheService.redisInstance.firewallRule
+  // Whether any internet address can reach the cache's public endpoint
+  //
+  // False when `publicNetworkAccess` is Disabled or the cache is injected
+  // into a virtual network (`subnet` is set). True when public network
+  // access is not disabled and the cache has no `firewallRules`, which
+  // admits every client. Otherwise true only when the firewall rule ranges
+  // together admit the internet. Null when `publicNetworkAccess` is
+  // SecuredByPerimeter, where a network security perimeter decides access.
+  internetReachable() bool
   // Patch schedules for the Redis cache
   patchSchedules() []azure.subscription.cacheService.redisInstance.patchSchedule
   // Creation and last-modification provenance recorded by Azure Resource Manager
@@ -15819,6 +16098,16 @@ azure.subscription.synapseService.workspace @defaults("name location") {
   // endpoints reachable from anywhere on the internet regardless of
   // publicNetworkAccess, which is what allowsAllIpv4 identifies.
   firewallRules() []azure.subscription.synapseService.workspace.firewallRule
+  // Whether any internet address can reach the workspace's public endpoints
+  //
+  // False when `publicNetworkAccess` is Disabled, which turns off the
+  // firewall rules along with public access. Otherwise true only when the
+  // `firewallRules` ranges together admit the internet; a workspace with no
+  // rules admits nothing, and the 0.0.0.0 to 0.0.0.0 rule that allows Azure
+  // services counts as nothing. A managed virtual network does not change
+  // who reaches the public endpoints. Null when `publicNetworkAccess` is
+  // SecuredByPerimeter, where a network security perimeter decides access.
+  internetReachable() bool
   // Dedicated SQL pools in the workspace
   sqlPools() []azure.subscription.synapseService.workspace.sqlPool
   // Diagnostic settings configured on the Synapse workspace (forwarding logs and metrics to Log Analytics, storage, or Event Hub)
@@ -17160,6 +17449,8 @@ private azure.subscription.serviceBusService.namespace.networkRules @defaults("d
   // Default action for traffic that does not match any rule ("Allow" or "Deny")
   defaultAction string
   // Whether traffic is allowed over the public network ("Enabled" or "Disabled")
+  //
+  // Null when not set.
   publicNetworkAccess string
   // Whether Microsoft-owned trusted services can bypass the rule set
   trustedServiceAccessEnabled bool
@@ -17365,6 +17656,10 @@ azure.subscription.eventHubService.namespace @defaults("id name location") {
   // Minimum TLS version (e.g., "1.0", "1.1", "1.2")
   minimumTlsVersion string
   // Whether public network access is enabled ("Enabled", "Disabled", or "SecuredByPerimeter")
+  //
+  // Read from the namespace's own properties. `networkRules.publicNetworkAccess`
+  // is the value the namespace's network rule set reports, read by a separate
+  // API call. Null when not set.
   publicNetworkAccess string
   // Whether the namespace is zone-redundant
   zoneRedundant bool
@@ -17421,6 +17716,10 @@ private azure.subscription.eventHubService.namespace.networkRules @defaults("def
   // Default action for traffic that does not match any rule ("Allow" or "Deny")
   defaultAction string
   // Whether traffic is allowed over the public network ("Enabled", "Disabled", or "SecuredByPerimeter")
+  //
+  // Read from the namespace's network rule set. The namespace's own
+  // `publicNetworkAccess` is read from the namespace properties by a separate
+  // API call. Null when not set.
   publicNetworkAccess string
   // Whether Microsoft-owned trusted services can bypass the rule set
   trustedServiceAccessEnabled bool
@@ -18417,10 +18716,26 @@ private azure.subscription.frontDoorService.profile.customDomain @defaults("id n
   validationState string
   // Provisioning state
   provisioningState string
-  // Minimum TLS version configured for HTTPS on this domain ("TLS10", "TLS12", or empty if not set)
+  // Minimum TLS version configured for HTTPS on this domain ("TLS10", "TLS12", "TLS13", or empty if not set)
   tlsMinimumVersion string
   // Certificate source ("CustomerCertificate", "ManagedCertificate", or "AzureFirstPartyManagedCertificate")
   tlsCertificateType string
+  // Cipher suite set used for HTTPS
+  //
+  // One of `TLS10_2019`, `TLS12_2022`, `TLS12_2023`, or `Customized` (the suites in tlsCustomizedCipherSuitesTls12 and tlsCustomizedCipherSuitesTls13). Empty if not set.
+  tlsCipherSuiteSetType string
+  // TLS 1.2 cipher suites used when tlsCipherSuiteSetType is Customized
+  tlsCustomizedCipherSuitesTls12 []string
+  // TLS 1.3 cipher suites used when tlsCipherSuiteSetType is Customized
+  tlsCustomizedCipherSuitesTls13 []string
+  // Key exchange group policy used for HTTPS
+  //
+  // `Standard` or `Enhanced` (service-managed sets of key exchange groups), or `Custom` (the groups in tlsServerGroups). Empty if not set.
+  tlsServerGroupPolicy string
+  // Key exchange groups used when tlsServerGroupPolicy is Custom
+  //
+  // Groups such as X25519, prime256v1, secp384r1, and secp521r1, and the hybrid post-quantum groups X25519MLKEM768, SecP256r1MLKEM768, and SecP384r1MLKEM1024.
+  tlsServerGroups []string
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
 }
@@ -18549,7 +18864,9 @@ azure.subscription.containerAppService.managedEnvironment @defaults("name locati
   logAnalyticsDestination string
   // Log Analytics workspace customer ID, when destination is "log-analytics"
   logAnalyticsCustomerId string
-  // Whether public network access is enabled ("Enabled", "Disabled", or empty when not set)
+  // Whether public network access is enabled ("Enabled" or "Disabled")
+  //
+  // Null when not set.
   publicNetworkAccess string
   // Free-form error string set by ARM when deployment or validation failed
   deploymentErrors string
@@ -19830,7 +20147,11 @@ azure.subscription.searchService.service @defaults("id name location publicNetwo
   identity @maturity("deprecated") @replaced_by("azure.subscription.searchService.service.resourceIdentity") dict
   // Managed identity attached to the resource
   resourceIdentity azure.subscription.resourceIdentity
-  // Whether the service is reachable from the public internet ("enabled" or "disabled")
+  // Whether public network access is enabled on the service ("enabled" or "disabled")
+  //
+  // The search API reports these values in lowercase, unlike the "Enabled"
+  // and "Disabled" of most Azure resources, and they are kept as reported.
+  // Null when not set.
   publicNetworkAccess string
   // Whether API-key (local) authentication is disabled, leaving Microsoft Entra ID as the only method
   disableLocalAuth bool
@@ -19899,9 +20220,10 @@ azure.subscription.searchService.service @defaults("id name location publicNetwo
   // Whether any address on the internet can reach the service endpoint
   //
   // True when publicNetworkAccess is enabled and the IP rules in
-  // networkRuleSet are either absent (no firewall) or together cover every
-  // address, for example 0.0.0.0/0. False when public access is disabled or
-  // the rules admit only part of the address space. Null when
+  // networkRuleSet are either absent (no firewall) or together admit the
+  // internet: 0.0.0.0/0, ::/0, or ranges as wide, such as 0.0.0.0/1 plus
+  // 128.0.0.0/1. False when public access is disabled or the rules admit less,
+  // such as a single public /8. Null when
   // publicNetworkAccess is securedByPerimeter, where a network security
   // perimeter decides who may connect.
   internetReachable() bool
@@ -20113,7 +20435,7 @@ azure.subscription.botService.bot @defaults("id name kind publicNetworkAccess") 
   endpointVersion string
   // Provisioning state of the bot
   provisioningState string
-  // Whether the bot is reachable from the public internet ("Enabled" or "Disabled")
+  // Whether public network access is enabled on the bot ("Enabled" or "Disabled")
   publicNetworkAccess string
   // Whether local authentication is disabled, so only managed identities and Entra ID tokens are accepted
   disableLocalAuth bool
@@ -20235,8 +20557,7 @@ private azure.subscription.videoIndexerService {
 //
 // Single Video Indexer account, selected by `name` (for example
 // `azure.subscription.videoIndexer.accounts.where(name == "media-insights")`).
-// `publicNetworkAccess` reports whether the account is reachable from the
-// public internet and `privateEndpointConnections` the private endpoints into
+// `publicNetworkAccess` reports whether public network access is enabled and `privateEndpointConnections` the private endpoints into
 // it. `storageAccount` resolves the storage account holding the account's media
 // and insights, whose own network rules (such as the trusted-service bypass)
 // decide who else can reach that data; `storageAccessIdentity` is the identity
@@ -20257,10 +20578,10 @@ azure.subscription.videoIndexerService.account @defaults("id name location publi
   accountId string
   // Microsoft Entra tenant of the account
   tenantId string
-  // Whether the account is reachable from the public internet ("Enabled" or "Disabled")
+  // Whether public network access is enabled on the account ("Enabled" or "Disabled")
   //
-  // An account that never set it reads "Enabled", which is what Azure uses
-  // then.
+  // Null when the account carries no explicit setting, which Azure treats as
+  // enabled.
   publicNetworkAccess string
   // Private endpoint connections to the account
   privateEndpointConnections() []azure.subscription.privateEndpointConnection
@@ -20475,7 +20796,7 @@ azure.subscription.machineLearningService.registry @defaults("id name location p
   skuData azure.subscription.resourceSku
   // Managed identity attached to the registry
   resourceIdentity azure.subscription.resourceIdentity
-  // Whether the registry is reachable from the public internet ("Enabled" or "Disabled")
+  // Whether public network access is enabled on the registry ("Enabled" or "Disabled")
   publicNetworkAccess string
   // Publisher name for intellectual-property-protected assets
   //
@@ -20558,7 +20879,7 @@ azure.subscription.machineLearningService.workspace @defaults("id name location 
   description string
   // Provisioning state of the workspace
   provisioningState string
-  // Whether the workspace is reachable from the public internet ("Enabled" or "Disabled")
+  // Whether public network access is enabled on the workspace ("Enabled" or "Disabled")
   publicNetworkAccess string
   // Outbound isolation mode of the managed virtual network
   //
@@ -21285,7 +21606,7 @@ azure.subscription.appConfigurationService.configurationStore @defaults("id name
   identity @maturity("deprecated") @replaced_by("azure.subscription.appConfigurationService.configurationStore.resourceIdentity") dict
   // Managed identity attached to the resource
   resourceIdentity azure.subscription.resourceIdentity
-  // Whether the store is reachable from the public internet ("Enabled" or "Disabled")
+  // Whether public network access is enabled on the store ("Enabled" or "Disabled")
   publicNetworkAccess string
   // Whether access-key (local) authentication is disabled, leaving Microsoft Entra ID as the only method
   disableLocalAuth bool
@@ -21382,7 +21703,7 @@ azure.subscription.cognitiveServicesService.account @defaults("id name location 
   identity @maturity("deprecated") @replaced_by("azure.subscription.cognitiveServicesService.account.resourceIdentity") dict
   // Managed identity attached to the resource
   resourceIdentity azure.subscription.resourceIdentity
-  // Whether the account is reachable from the public internet ("Enabled" or "Disabled")
+  // Whether public network access is enabled on the account ("Enabled" or "Disabled")
   publicNetworkAccess string
   // Whether API-key (local) authentication is disabled, leaving Microsoft Entra ID as the only method
   disableLocalAuth bool
@@ -21412,9 +21733,10 @@ azure.subscription.cognitiveServicesService.account @defaults("id name location 
   //
   // True when publicNetworkAccess is enabled and either networkAcls lets
   // unmatched traffic through (defaultAction Allow, or no network rule set
-  // at all) or the ipRules together cover every address, for example
-  // 0.0.0.0/0. False when public access is disabled or the default action
-  // is Deny and the rules admit only part of the address space.
+  // at all) or the ipRules together admit the internet: 0.0.0.0/0, ::/0, or
+  // ranges as wide, such as 0.0.0.0/1 plus 128.0.0.0/1. False when public
+  // access is disabled or the default action is Deny and the rules admit less,
+  // such as a single public /8.
   // Virtual-network rules are not counted: they admit a subnet, not the
   // internet.
   internetReachable() bool
@@ -22399,7 +22721,7 @@ azure.subscription.signalRService.signalR @defaults("id name location publicNetw
   externalIp string
   // Service software version
   version string
-  // Whether the instance is reachable from the public internet ("Enabled" or "Disabled")
+  // Whether public network access is enabled on the instance ("Enabled" or "Disabled")
   publicNetworkAccess string
   // Whether access-key (local) authentication is disabled
   disableLocalAuth bool
@@ -22472,7 +22794,7 @@ azure.subscription.webPubSubService.webPubSub @defaults("id name location public
   externalIp string
   // Service software version
   version string
-  // Whether the instance is reachable from the public internet ("Enabled" or "Disabled")
+  // Whether public network access is enabled on the instance ("Enabled" or "Disabled")
   publicNetworkAccess string
   // Whether access-key (local) authentication is disabled
   disableLocalAuth bool
@@ -22546,7 +22868,7 @@ azure.subscription.kustoService.cluster @defaults("id name location publicNetwor
   state string
   // Provisioning state
   provisioningState string
-  // Whether the cluster is reachable from the public internet, one of "Enabled", "Disabled", or "SecuredByPerimeter"
+  // Whether public network access is enabled on the cluster, one of "Enabled", "Disabled", or "SecuredByPerimeter"
   publicNetworkAccess string
   // Public IP exposure type ("IPv4" or "DualStack")
   publicIpType string
@@ -22856,7 +23178,9 @@ azure.subscription.automationService.account @defaults("id name location publicN
   resourceIdentity azure.subscription.resourceIdentity
   // Account lifecycle state ("Ok", "Unavailable", "Suspended")
   state string
-  // Whether the account is reachable from the public internet
+  // Whether public network access is enabled on the account
+  //
+  // Null when the account carries no explicit setting.
   publicNetworkAccess bool
   // Whether key-based (local) authentication is disabled
   disableLocalAuth bool
@@ -23108,7 +23432,7 @@ azure.subscription.desktopVirtualizationService.hostPool @defaults("id name loca
   ring int
   // Public network access setting
   //
-  // Controls whether the host pool is reachable from the public internet.
+  // Controls whether the host pool accepts connections over public networks.
   // One of "Enabled", "Disabled", "EnabledForSessionHostsOnly", or
   // "EnabledForClientsOnly".
   publicNetworkAccess string
@@ -23218,6 +23542,17 @@ azure.subscription.dataProtectionService.backupVault @defaults("id name location
   // from being deleted before it expires. "Unlocked" can still be turned off,
   // "Locked" cannot.
   immutabilityState string
+  // Immutability type ("AsPerPolicy" or "TimeBased")
+  //
+  // "AsPerPolicy" keeps each recovery point immutable for as long as its
+  // backup policy retains it. "TimeBased" keeps it immutable for a fixed
+  // window of `immutabilityDurationDays`. Null when the vault reports no
+  // immutability configuration.
+  immutabilityType string
+  // Days a recovery point stays immutable under time-based immutability
+  //
+  // Null unless `immutabilityType` is "TimeBased".
+  immutabilityDurationDays int
   // Encryption state of the vault ("Enabled", "Disabled", or "Inconsistent")
   //
   // Says whether a customer-managed key is in effect. "Inconsistent" means
@@ -23327,6 +23662,10 @@ private azure.subscription.dataProtectionService.backupVault.backupInstance @def
   currentProtectionState string
   // Provisioning state of the backup instance
   provisioningState string
+  // Backup type for a PostgreSQL flexible server ("LogicalBackup" or "PhysicalBackup")
+  //
+  // Null for every other datasource type.
+  backupSolutionType string
   // Backup policy applied to the protected resource
   policy() azure.subscription.dataProtectionService.backupVault.backupPolicy
   // Managed disk the instance protects; null when the datasource is not a managed disk
@@ -23335,6 +23674,50 @@ private azure.subscription.dataProtectionService.backupVault.backupInstance @def
   storageAccount() azure.subscription.storageService.account
   // Creation and last-modification provenance recorded by Azure Resource Manager
   systemMetadata() azure.subscription.systemData
+  // Recovery points taken for the protected resource
+  recoveryPoints() []azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint
+}
+
+// Recovery point of an Azure Backup instance
+//
+// One backup taken for a protected resource, with when it was taken
+// (`recoveryPointTime`), when it expires (`expiryTime`), whether it completed
+// (`recoveryPointState`), and which datastores hold it (`dataStoreTypes`).
+// `isImmutable` says whether the point is inside its immutability window and
+// so cannot be deleted before it expires.
+private azure.subscription.dataProtectionService.backupVault.backupInstance.recoveryPoint @defaults("recoveryPointTime recoveryPointType isImmutable") {
+  // Recovery point resource ID
+  id string
+  // Recovery point name
+  name string
+  // Friendly name of the recovery point
+  friendlyName string
+  // When the backup was taken
+  recoveryPointTime time
+  // Recovery point type, for example "Full" or "Incremental"
+  recoveryPointType string
+  // Recovery point completeness ("Completed" or "Partial")
+  //
+  // "Partial" means only some of the intended items were backed up.
+  recoveryPointState string
+  // When the recovery point expires and is deleted
+  //
+  // Null when the service reports none.
+  expiryTime time
+  // Name of the retention rule that kept the recovery point
+  retentionTagName string
+  // Datastores holding the recovery point
+  //
+  // Any of "OperationalStore", "VaultStore", or "ArchiveStore".
+  dataStoreTypes []string
+  // Whether the recovery point is inside its immutability window
+  //
+  // Null when the vault reports no immutability for the point.
+  isImmutable bool
+  // When the recovery point's immutability window ends
+  //
+  // Null for vaults whose immutability follows the backup policy.
+  immutabilityExpiryTime time
 }
 
 // Backup policy in an Azure Backup vault
@@ -23509,7 +23892,7 @@ azure.subscription.fileSharesService.fileShare @defaults("id name location publi
   // Public network access to the share ("Enabled" or "Disabled")
   //
   // Disabled means the share is reachable only through a private endpoint.
-  // Empty when the share carries no explicit setting.
+  // Null when the share carries no explicit setting.
   publicNetworkAccess string
   // Subnets admitted when public access is restricted
   //
@@ -23589,7 +23972,7 @@ azure.subscription.elasticSanService.elasticSan @defaults("id name location publ
   // Public network access to the SAN ("Enabled" or "Disabled")
   //
   // Disabled means the SAN answers only through private endpoints on its
-  // volume groups. Empty when the SAN carries no explicit setting, which
+  // volume groups. Null when the SAN carries no explicit setting, which
   // Azure treats as enabled.
   publicNetworkAccess string
   // SKU name of the SAN ("Premium_LRS" or "Premium_ZRS")

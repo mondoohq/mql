@@ -46,6 +46,10 @@ type Package struct {
 	Origin string `json:"origin"`
 	Format string `json:"format"`
 
+	// maintainer and originalMaintainer are dpkg's Maintainer and
+	// Original-Maintainer fields. They only feed the source heuristic.
+	maintainer, originalMaintainer string
+
 	// Package Url follows https://github.com/package-url/purl-spec
 	PUrl string `json:"purl,omitempty"`
 
@@ -135,6 +139,12 @@ type Package struct {
 	// installed package was built. The sync database lists the same value for
 	// the same build.
 	pacmanBuildDate string
+
+	// pythonCandidate marks a dpkg package that can ship Python metadata: it is
+	// named like Python or depends on a Python interpreter. The static
+	// ownership read opens the file lists of these packages only. Unexported:
+	// it never reaches MQL.
+	pythonCandidate bool
 }
 
 // MacOSApp describes a macOS application bundle.

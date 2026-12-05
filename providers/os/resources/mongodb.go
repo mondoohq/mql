@@ -107,8 +107,12 @@ func (s *mqlMongodbConf) id() (string, error) {
 type mqlMongodbConfInternal struct {
 	// launchArgs is the command line, without the program name, of the
 	// mongod that named the configuration file, when file() found it from a
-	// process or the unit. Empty for an explicit path.
+	// process or the unit, or of a running mongod that reads no file (see
+	// bareMongod). Empty for an explicit path.
 	launchArgs []string
+	// bareMongod is set when no configuration file was found but a running
+	// mongod names none, so the server runs on its defaults and launchArgs.
+	bareMongod bool
 }
 
 // mongodUnits are the systemd services that start mongod: mongod.service from
@@ -260,7 +264,8 @@ func (s *mqlMongodbConf) file() (*mqlFile, error) {
 	conn := s.MqlRuntime.Connection.(shared.Connection)
 	afs := &afero.Afero{Fs: conn.FileSystem()}
 
-	path, argv, err := mongodConfigPath(afs, mongodPids(s.MqlRuntime, afs))
+	pids := mongodPids(s.MqlRuntime, afs)
+	path, argv, err := mongodConfigPath(afs, pids)
 	if err != nil && plugin.StructuredErrors() {
 		return nil, llx.Forbidden(err)
 	}
@@ -292,24 +297,70 @@ func (s *mqlMongodbConf) file() (*mqlFile, error) {
 		}
 	}
 
-	// No configuration file anywhere, so MongoDB is most likely not
-	// installed. Mark the field set and null so dependent fields report
-	// empty instead of cascading a missing-file error.
+	// No configuration file anywhere. A mongod running without one uses its
+	// defaults and its command line, which params reports; otherwise MongoDB
+	// is most likely not installed. Mark the field set and null so dependent
+	// fields report null instead of cascading a missing-file error.
+	s.launchArgs, s.bareMongod = mongodWithoutConfig(afs, pids)
 	s.File.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
 }
 
+// mongodWithoutConfig returns the arguments, without the program name, of a
+// running mongod whose command line names no configuration file, and whether
+// there is one. Such a server reads no file and runs on its defaults and its
+// command line, as the official container image does with
+// `mongod --bind_ip_all`.
+func mongodWithoutConfig(afs *afero.Afero, pids []string) ([]string, bool) {
+	for _, pid := range pids {
+		raw, err := afs.ReadFile(path.Join("/proc", pid, "cmdline"))
+		if err != nil {
+			continue
+		}
+		argv := haproxy.SplitProcCmdline(raw)
+		if len(argv) == 0 || path.Base(argv[0]) != "mongod" {
+			continue
+		}
+		if mongodb.ConfigFromArgs(argv[1:]) == "" {
+			return argv[1:], true
+		}
+	}
+	return nil, false
+}
+
+// params parses the configuration file. With no file found it is null, and
+// so is every setting, since there is no configuration to apply the server's
+// defaults to, unless a running mongod reads no file (see
+// mongodWithoutConfig). An explicit path with no file is an error naming it.
 func (s *mqlMongodbConf) params(file *mqlFile) (any, error) {
 	if file == nil {
-		return map[string]any{}, nil
+		if s.bareMongod {
+			return mongodb.ApplyArgOverrides(map[string]any{}, mongodb.ArgOverrides(s.launchArgs)), nil
+		}
+		s.Params.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
-	if exists := file.GetExists(); exists.Error != nil || !exists.Data {
-		return map[string]any{}, nil
+
+	exists := file.GetExists()
+	if exists.Error != nil {
+		// v13 read a file it could not stat as an empty one.
+		if !plugin.StructuredErrors() {
+			return map[string]any{}, nil
+		}
+		return nil, classifyFsError(exists.Error)
+	}
+	// file() only returns a file that exists, so this is an explicit path.
+	if !exists.Data {
+		err := fmt.Errorf("mongodb configuration file %s does not exist", file.Path.Data)
+		if plugin.StructuredErrors() {
+			err = llx.NotFound(err)
+		}
+		return nil, err
 	}
 
 	content := file.GetContent()
 	if content.Error != nil {
-		return nil, content.Error
+		return nil, classifyFsError(content.Error)
 	}
 
 	cfg, err := mongodb.ParseConf(content.Data)
@@ -333,9 +384,25 @@ func mongoParams(params any) map[string]any {
 	return m
 }
 
+// mongoConfAbsent marks field set and null when params is null, which it is
+// when no configuration was found. The accessors apply the server's defaults
+// to the options a file leaves out; with no file there is nothing to apply
+// them to, and javascriptEnabled reading true on a host without MongoDB looks
+// like a finding.
+func mongoConfAbsent[T any](params any, field *plugin.TValue[T]) bool {
+	if params != nil {
+		return false
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return true
+}
+
 // networking
 
 func (s *mqlMongodbConf) port(params any) (int64, error) {
+	if mongoConfAbsent(params, &s.Port) {
+		return 0, nil
+	}
 	return mongodb.Int(mongoParams(params), 27017, "net", "port"), nil
 }
 
@@ -347,6 +414,9 @@ func (s *mqlMongodbConf) port(params any) (int64, error) {
 // tell a localhost-only server from one listening on every interface, so the
 // field is null rather than a guess.
 func (s *mqlMongodbConf) bindIp(params any) ([]any, error) {
+	if mongoConfAbsent(params, &s.BindIp) {
+		return nil, nil
+	}
 	p := mongoParams(params)
 	if addrs := mongodb.BindAddresses(p, ""); addrs != nil {
 		return toAnySlice(addrs), nil
@@ -379,22 +449,37 @@ func (s *mqlMongodbConf) serverVersion() (string, error) {
 }
 
 func (s *mqlMongodbConf) bindIpAll(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.BindIpAll) {
+		return false, nil
+	}
 	return mongodb.Bool(mongoParams(params), false, "net", "bindIpAll"), nil
 }
 
 func (s *mqlMongodbConf) ipv6(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.Ipv6) {
+		return false, nil
+	}
 	return mongodb.Bool(mongoParams(params), false, "net", "ipv6"), nil
 }
 
 func (s *mqlMongodbConf) maxIncomingConnections(params any) (int64, error) {
+	if mongoConfAbsent(params, &s.MaxIncomingConnections) {
+		return 0, nil
+	}
 	return mongodb.Int(mongoParams(params), 65536, "net", "maxIncomingConnections"), nil
 }
 
 func (s *mqlMongodbConf) unixDomainSocketEnabled(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.UnixDomainSocketEnabled) {
+		return false, nil
+	}
 	return mongodb.Bool(mongoParams(params), true, "net", "unixDomainSocket", "enabled"), nil
 }
 
 func (s *mqlMongodbConf) unixDomainSocketPathPrefix(params any) (string, error) {
+	if mongoConfAbsent(params, &s.UnixDomainSocketPathPrefix) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "net", "unixDomainSocket", "pathPrefix"), nil
 }
 
@@ -404,6 +489,9 @@ func (s *mqlMongodbConf) unixDomainSocketPathPrefix(params any) (string, error) 
 // a decimal number. Formatting it back keeps the value readable as the mode it
 // denotes rather than as the 448 it decoded to.
 func (s *mqlMongodbConf) unixDomainSocketFilePermissions(params any) (string, error) {
+	if mongoConfAbsent(params, &s.UnixDomainSocketFilePermissions) {
+		return "", nil
+	}
 	p := mongoParams(params)
 	path := []string{"net", "unixDomainSocket", "filePermissions"}
 
@@ -420,51 +508,88 @@ func (s *mqlMongodbConf) unixDomainSocketFilePermissions(params any) (string, er
 // TLS
 
 func (s *mqlMongodbConf) tlsMode(params any) (string, error) {
+	if mongoConfAbsent(params, &s.TlsMode) {
+		return "", nil
+	}
 	return mongodb.TLSMode(mongoParams(params)), nil
 }
 
 func (s *mqlMongodbConf) tlsCertificateKeyFile(params any) (string, error) {
+	if mongoConfAbsent(params, &s.TlsCertificateKeyFile) {
+		return "", nil
+	}
 	return mongodb.TLSString(mongoParams(params), "certificateKeyFile"), nil
 }
 
 func (s *mqlMongodbConf) tlsCaFile(params any) (string, error) {
+	if mongoConfAbsent(params, &s.TlsCaFile) {
+		return "", nil
+	}
 	return mongodb.TLSString(mongoParams(params), "CAFile"), nil
 }
 
 func (s *mqlMongodbConf) tlsClusterFile(params any) (string, error) {
+	if mongoConfAbsent(params, &s.TlsClusterFile) {
+		return "", nil
+	}
 	return mongodb.TLSString(mongoParams(params), "clusterFile"), nil
 }
 
 func (s *mqlMongodbConf) tlsClusterCaFile(params any) (string, error) {
+	if mongoConfAbsent(params, &s.TlsClusterCaFile) {
+		return "", nil
+	}
 	return mongodb.TLSString(mongoParams(params), "clusterCAFile"), nil
 }
 
 func (s *mqlMongodbConf) tlsCrlFile(params any) (string, error) {
+	if mongoConfAbsent(params, &s.TlsCrlFile) {
+		return "", nil
+	}
 	return mongodb.TLSString(mongoParams(params), "CRLFile"), nil
 }
 
 func (s *mqlMongodbConf) tlsAllowConnectionsWithoutCertificates(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.TlsAllowConnectionsWithoutCertificates) {
+		return false, nil
+	}
 	return mongodb.TLSBool(mongoParams(params), false, "allowConnectionsWithoutCertificates"), nil
 }
 
 func (s *mqlMongodbConf) tlsAllowInvalidCertificates(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.TlsAllowInvalidCertificates) {
+		return false, nil
+	}
 	return mongodb.TLSBool(mongoParams(params), false, "allowInvalidCertificates"), nil
 }
 
 func (s *mqlMongodbConf) tlsAllowInvalidHostnames(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.TlsAllowInvalidHostnames) {
+		return false, nil
+	}
 	return mongodb.TLSBool(mongoParams(params), false, "allowInvalidHostnames"), nil
 }
 
 func (s *mqlMongodbConf) tlsDisabledProtocols(params any) ([]any, error) {
+	if mongoConfAbsent(params, &s.TlsDisabledProtocols) {
+		return nil, nil
+	}
 	return toAnySlice(mongodb.TLSList(mongoParams(params), "disabledProtocols")), nil
 }
 
 func (s *mqlMongodbConf) tlsFipsMode(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.TlsFipsMode) {
+		return false, nil
+	}
 	return mongodb.TLSBool(mongoParams(params), false, "FIPSMode"), nil
 }
 
 func (s *mqlMongodbConf) certificate() ([]any, error) {
 	path := s.GetTlsCertificateKeyFile()
+	if path.Error == nil && path.IsNull() {
+		s.Certificate.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	if path.Error != nil || path.Data == "" {
 		return []any{}, nil
 	}
@@ -474,50 +599,83 @@ func (s *mqlMongodbConf) certificate() ([]any, error) {
 // authentication, authorization, and encryption at rest
 
 func (s *mqlMongodbConf) authorization(params any) (string, error) {
+	if mongoConfAbsent(params, &s.Authorization) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "security", "authorization"), nil
 }
 
 func (s *mqlMongodbConf) keyFile(params any) (string, error) {
+	if mongoConfAbsent(params, &s.KeyFile) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "security", "keyFile"), nil
 }
 
 func (s *mqlMongodbConf) clusterAuthMode(params any) (string, error) {
+	if mongoConfAbsent(params, &s.ClusterAuthMode) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "security", "clusterAuthMode"), nil
 }
 
 // javascriptEnabled defaults to true, matching the server: an absent option
 // leaves server-side JavaScript execution on.
 func (s *mqlMongodbConf) javascriptEnabled(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.JavascriptEnabled) {
+		return false, nil
+	}
 	return mongodb.Bool(mongoParams(params), true, "security", "javascriptEnabled"), nil
 }
 
 func (s *mqlMongodbConf) redactClientLogData(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.RedactClientLogData) {
+		return false, nil
+	}
 	return mongodb.Bool(mongoParams(params), false, "security", "redactClientLogData"), nil
 }
 
 func (s *mqlMongodbConf) enableEncryption(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.EnableEncryption) {
+		return false, nil
+	}
 	return mongodb.Bool(mongoParams(params), false, "security", "enableEncryption"), nil
 }
 
 func (s *mqlMongodbConf) encryptionKeyFile(params any) (string, error) {
+	if mongoConfAbsent(params, &s.EncryptionKeyFile) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "security", "encryptionKeyFile"), nil
 }
 
 func (s *mqlMongodbConf) encryptionCipherMode(params any) (string, error) {
+	if mongoConfAbsent(params, &s.EncryptionCipherMode) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "security", "encryptionCipherMode"), nil
 }
 
 func (s *mqlMongodbConf) ldapServers(params any) ([]any, error) {
+	if mongoConfAbsent(params, &s.LdapServers) {
+		return nil, nil
+	}
 	return toAnySlice(mongodb.List(mongoParams(params), "security", "ldap", "servers")), nil
 }
 
 func (s *mqlMongodbConf) ldapTransportSecurity(params any) (string, error) {
+	if mongoConfAbsent(params, &s.LdapTransportSecurity) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "security", "ldap", "transportSecurity"), nil
 }
 
 // setParameter
 
 func (s *mqlMongodbConf) setParameters(params any) (any, error) {
+	if mongoConfAbsent(params, &s.SetParameters) {
+		return nil, nil
+	}
 	v, ok := mongodb.Lookup(mongoParams(params), "setParameter")
 	if !ok || v == nil {
 		return map[string]any{}, nil
@@ -532,6 +690,9 @@ func (s *mqlMongodbConf) setParameters(params any) (any, error) {
 // enableLocalhostAuthBypass defaults to true, matching the server: an absent
 // option leaves the bypass in place.
 func (s *mqlMongodbConf) enableLocalhostAuthBypass(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.EnableLocalhostAuthBypass) {
+		return false, nil
+	}
 	return mongodb.Bool(mongoParams(params), true, "setParameter", "enableLocalhostAuthBypass"), nil
 }
 
@@ -540,6 +701,9 @@ func (s *mqlMongodbConf) enableLocalhostAuthBypass(params any) (bool, error) {
 // not an empty list: a server with no setting accepts SCRAM and X.509. It is
 // null when the option is unset and the version cannot be read.
 func (s *mqlMongodbConf) authenticationMechanisms(params any) ([]any, error) {
+	if mongoConfAbsent(params, &s.AuthenticationMechanisms) {
+		return nil, nil
+	}
 	p := mongoParams(params)
 	if mechs := mongodb.List(p, "setParameter", "authenticationMechanisms"); len(mechs) > 0 {
 		return toAnySlice(mechs), nil
@@ -560,6 +724,9 @@ func (s *mqlMongodbConf) authenticationMechanisms(params any) ([]any, error) {
 // scramIterationCount reports the SCRAM-SHA-1 iteration count, 10000 when
 // unset. It is null for a server too old to have SCRAM.
 func (s *mqlMongodbConf) scramIterationCount(params any) (int64, error) {
+	if mongoConfAbsent(params, &s.ScramIterationCount) {
+		return 0, nil
+	}
 	p := mongoParams(params)
 	if _, ok := mongodb.Lookup(p, "setParameter", "scramIterationCount"); ok {
 		return mongodb.Int(p, 10000, "setParameter", "scramIterationCount"), nil
@@ -578,105 +745,174 @@ func (s *mqlMongodbConf) scramIterationCount(params any) (int64, error) {
 }
 
 func (s *mqlMongodbConf) opensslCipherConfig(params any) (string, error) {
+	if mongoConfAbsent(params, &s.OpensslCipherConfig) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "setParameter", "opensslCipherConfig"), nil
 }
 
 func (s *mqlMongodbConf) auditAuthorizationSuccess(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.AuditAuthorizationSuccess) {
+		return false, nil
+	}
 	return mongodb.Bool(mongoParams(params), false, "setParameter", "auditAuthorizationSuccess"), nil
 }
 
 // audit log
 
 func (s *mqlMongodbConf) auditLogDestination(params any) (string, error) {
+	if mongoConfAbsent(params, &s.AuditLogDestination) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "auditLog", "destination"), nil
 }
 
 func (s *mqlMongodbConf) auditLogFormat(params any) (string, error) {
+	if mongoConfAbsent(params, &s.AuditLogFormat) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "auditLog", "format"), nil
 }
 
 func (s *mqlMongodbConf) auditLogPath(params any) (string, error) {
+	if mongoConfAbsent(params, &s.AuditLogPath) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "auditLog", "path"), nil
 }
 
 func (s *mqlMongodbConf) auditLogFilter(params any) (string, error) {
+	if mongoConfAbsent(params, &s.AuditLogFilter) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "auditLog", "filter"), nil
 }
 
 // system log
 
 func (s *mqlMongodbConf) logDestination(params any) (string, error) {
+	if mongoConfAbsent(params, &s.LogDestination) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "systemLog", "destination"), nil
 }
 
 func (s *mqlMongodbConf) logPath(params any) (string, error) {
+	if mongoConfAbsent(params, &s.LogPath) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "systemLog", "path"), nil
 }
 
 func (s *mqlMongodbConf) logAppend(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.LogAppend) {
+		return false, nil
+	}
 	return mongodb.Bool(mongoParams(params), false, "systemLog", "logAppend"), nil
 }
 
 func (s *mqlMongodbConf) logRotate(params any) (string, error) {
+	if mongoConfAbsent(params, &s.LogRotate) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "systemLog", "logRotate"), nil
 }
 
 func (s *mqlMongodbConf) logVerbosity(params any) (int64, error) {
+	if mongoConfAbsent(params, &s.LogVerbosity) {
+		return 0, nil
+	}
 	return mongodb.Int(mongoParams(params), 0, "systemLog", "verbosity"), nil
 }
 
 func (s *mqlMongodbConf) quiet(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.Quiet) {
+		return false, nil
+	}
 	return mongodb.Bool(mongoParams(params), false, "systemLog", "quiet"), nil
 }
 
 // storage
 
 func (s *mqlMongodbConf) dbPath(params any) (string, error) {
+	if mongoConfAbsent(params, &s.DbPath) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "storage", "dbPath"), nil
 }
 
 func (s *mqlMongodbConf) storageEngine(params any) (string, error) {
+	if mongoConfAbsent(params, &s.StorageEngine) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "storage", "engine"), nil
 }
 
 func (s *mqlMongodbConf) directoryPerDB(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.DirectoryPerDB) {
+		return false, nil
+	}
 	return mongodb.Bool(mongoParams(params), false, "storage", "directoryPerDB"), nil
 }
 
 // process management
 
 func (s *mqlMongodbConf) fork(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.Fork) {
+		return false, nil
+	}
 	return mongodb.Bool(mongoParams(params), false, "processManagement", "fork"), nil
 }
 
 func (s *mqlMongodbConf) pidFilePath(params any) (string, error) {
+	if mongoConfAbsent(params, &s.PidFilePath) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "processManagement", "pidFilePath"), nil
 }
 
 // replication and sharding
 
 func (s *mqlMongodbConf) replSetName(params any) (string, error) {
+	if mongoConfAbsent(params, &s.ReplSetName) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "replication", "replSetName"), nil
 }
 
 func (s *mqlMongodbConf) oplogSizeMB(params any) (int64, error) {
+	if mongoConfAbsent(params, &s.OplogSizeMB) {
+		return 0, nil
+	}
 	return mongodb.Int(mongoParams(params), 0, "replication", "oplogSizeMB"), nil
 }
 
 func (s *mqlMongodbConf) enableMajorityReadConcern(params any) (bool, error) {
+	if mongoConfAbsent(params, &s.EnableMajorityReadConcern) {
+		return false, nil
+	}
 	return mongodb.Bool(mongoParams(params), true, "replication", "enableMajorityReadConcern"), nil
 }
 
 func (s *mqlMongodbConf) clusterRole(params any) (string, error) {
+	if mongoConfAbsent(params, &s.ClusterRole) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "sharding", "clusterRole"), nil
 }
 
 // query profiling
 
 func (s *mqlMongodbConf) profilingMode(params any) (string, error) {
+	if mongoConfAbsent(params, &s.ProfilingMode) {
+		return "", nil
+	}
 	return mongodb.String(mongoParams(params), "operationProfiling", "mode"), nil
 }
 
 func (s *mqlMongodbConf) slowOpThresholdMs(params any) (int64, error) {
+	if mongoConfAbsent(params, &s.SlowOpThresholdMs) {
+		return 0, nil
+	}
 	return mongodb.Int(mongoParams(params), 100, "operationProfiling", "slowOpThresholdMs"), nil
 }

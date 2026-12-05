@@ -1,0 +1,111 @@
+# Synthetic: pods whose ownerReferences name an owner that must not resolve to
+# the built-in object of the same kind and name: a controller from another API
+# group, a non-controller reference listed before the controller, a recreated
+# owner with a new UID, and a static pod mirrored by its Node.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: web, namespace: owners, uid: ss-web}
+spec:
+  serviceName: web
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec: {containers: [{name: c, image: nginx:1.27}]}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: web-0
+  namespace: owners
+  labels: {app: web}
+  ownerReferences:
+  - {apiVersion: apps.kruise.io/v1beta1, kind: StatefulSet, name: web, uid: kruise-web, controller: true}
+spec: {containers: [{name: c, image: nginx:1.27}]}
+---
+apiVersion: batch/v1
+kind: Job
+metadata: {name: train, namespace: owners, uid: job-train}
+spec:
+  template:
+    metadata: {labels: {job: train}}
+    spec: {restartPolicy: Never, containers: [{name: c, image: busybox:1.37}]}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: train-worker-0
+  namespace: owners
+  ownerReferences:
+  - {apiVersion: batch.volcano.sh/v1alpha1, kind: Job, name: train, uid: volcano-train, controller: true}
+spec: {containers: [{name: c, image: busybox:1.37}]}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api, namespace: owners, uid: dep-api}
+spec:
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata: {labels: {app: api}}
+    spec: {containers: [{name: c, image: nginx:1.27}]}
+---
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata:
+  name: api-1
+  namespace: owners
+  uid: rs-api
+  ownerReferences:
+  - {apiVersion: apps/v1, kind: Deployment, name: api, uid: dep-api, controller: true}
+spec:
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata: {labels: {app: api}}
+    spec: {containers: [{name: c, image: nginx:1.27}]}
+---
+apiVersion: apps/v1
+kind: ReplicaSet
+metadata: {name: decoy, namespace: owners, uid: rs-decoy}
+spec:
+  selector: {matchLabels: {app: decoy}}
+  template:
+    metadata: {labels: {app: decoy}}
+    spec: {containers: [{name: c, image: nginx:1.27}]}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: api-1-abcde
+  namespace: owners
+  labels: {app: api}
+  ownerReferences:
+  - {apiVersion: apps/v1, kind: ReplicaSet, name: decoy, uid: rs-decoy}
+  - {apiVersion: apps/v1, kind: ReplicaSet, name: api-1, uid: rs-api, controller: true}
+spec: {containers: [{name: c, image: nginx:1.27}]}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata: {name: agent, namespace: owners, uid: ds-new}
+spec:
+  selector: {matchLabels: {app: agent}}
+  template:
+    metadata: {labels: {app: agent}}
+    spec: {containers: [{name: c, image: busybox:1.37}]}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: agent-old
+  namespace: owners
+  labels: {app: agent}
+  ownerReferences:
+  - {apiVersion: apps/v1, kind: DaemonSet, name: agent, uid: ds-old, controller: true}
+spec: {containers: [{name: c, image: busybox:1.37}]}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: kube-apiserver-node-1
+  namespace: owners
+  ownerReferences:
+  - {apiVersion: v1, kind: Node, name: node-1, uid: node-uid-1, controller: true}
+spec: {containers: [{name: c, image: registry.k8s.io/kube-apiserver:v1.34.0}]}

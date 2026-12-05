@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
-  "version": "14.11.0",
-  "generated_at": "2026-11-23T12:39:01-08:00",
+  "version": "14.15.0",
+  "generated_at": "2026-12-04T11:51:09Z",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -42,6 +42,7 @@
     "aiplatform.pipelineJobs.get",
     "aiplatform.pipelineJobs.list",
     "aiplatform.ragCorpora.list",
+    "aiplatform.reasoningEngines.get",
     "aiplatform.reasoningEngines.getIamPolicy",
     "aiplatform.reasoningEngines.list",
     "aiplatform.schedules.get",
@@ -125,6 +126,7 @@
     "compute.instanceGroupManagers.list",
     "compute.instanceGroups.list",
     "compute.instanceTemplates.list",
+    "compute.instances.getEffectiveFirewalls",
     "compute.instances.getIamPolicy",
     "compute.instances.list",
     "compute.interconnectAttachments.list",
@@ -576,6 +578,12 @@
       "permission": "aiplatform.ragCorpora.list",
       "service": "aiplatform",
       "action": "ListRagCorpora",
+      "source_file": "vertexai.go"
+    },
+    {
+      "permission": "aiplatform.reasoningEngines.get",
+      "service": "aiplatform",
+      "action": "ReasoningEngines.Get",
       "source_file": "vertexai.go"
     },
     {
@@ -1113,6 +1121,12 @@
       "service": "compute",
       "action": "InstanceTemplates.List",
       "source_file": "compute_instance_templates.go"
+    },
+    {
+      "permission": "compute.instances.getEffectiveFirewalls",
+      "service": "compute",
+      "action": "Instances.GetEffectiveFirewalls",
+      "source_file": "compute.go"
     },
     {
       "permission": "compute.instances.getIamPolicy",

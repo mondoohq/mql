@@ -5,6 +5,7 @@ package resources
 
 import (
 	"sync"
+	"sync/atomic"
 
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 )
@@ -13,6 +14,12 @@ type mqlK8sInternal struct {
 	lock                  sync.Mutex
 	nodesByName           map[string]*mqlK8sNode
 	serviceAccountsByName map[string]*mqlK8sServiceaccount
+	// indexes holds the traversal indexes built by cachedIndex, by name.
+	indexes sync.Map
+	// allNamespaces marks the root k8sAllNamespacesRoot returns, whose lists
+	// of the kinds a Gateway's relationships read cross the connection's
+	// namespace scope.
+	allNamespaces atomic.Bool
 }
 
 func (k *mqlK8s) serverVersion() (any, error) {

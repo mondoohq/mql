@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers/os/fsutil"
 	"go.mondoo.com/mql/providers/os/resources/languages/python"
+	"go.mondoo.com/mql/providers/os/resources/packages"
 )
 
 // The default paths overlap by design -- a specific pattern such as
@@ -524,4 +525,17 @@ func TestCollectPythonPackages_UnreadableEntryDoesNotAbortDirectory(t *testing.T
 	_, err = collectPythonPackages(nil, fs, siteDir)
 	assert.NoError(t, err,
 		"one unreadable entry must be skipped, not fail the entire site-packages directory")
+}
+
+// osOwned is false only when the whole package database was read and no
+// package owns the metadata. Everything the index cannot tell is null.
+func TestPythonOwnedFromState(t *testing.T) {
+	for state, want := range map[packages.OwnerState][2]bool{
+		packages.OwnerFound:        {true, true},
+		packages.OwnerNone:         {false, true},
+		packages.OwnerUndetermined: {false, false},
+	} {
+		v, known := pythonOwnedFromState(state)
+		assert.Equal(t, want, [2]bool{v, known}, "state %d", state)
+	}
 }

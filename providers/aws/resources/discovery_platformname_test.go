@@ -38,6 +38,7 @@ var discoveredObjectShapes = []struct{ service, objectType string }{
 	{"ec2", "volume"},
 	{"ecr", "image"},
 	{"ecr", "repository"},
+	{"ecs", "cluster"},
 	{"ecs", "container"},
 	{"ecs", "instance"},
 	{"ecs", "taskdefinition"},

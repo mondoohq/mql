@@ -192,6 +192,10 @@ type botManagementSettings struct {
 	AutoUpdateModel              *bool   `json:"auto_update_model"`
 	UsingLatestModel             *bool   `json:"using_latest_model"`
 	AIBotsProtection             *string `json:"ai_bots_protection"`
+	AITraining                   *string `json:"ai_training"`
+	AIUser                       *string `json:"ai_user"`
+	AISearch                     *string `json:"ai_search"`
+	CrawlerProtection            *string `json:"crawler_protection"`
 }
 
 func (c *mqlCloudflareZone) botManagement() (*mqlCloudflareZoneBotManagement, error) {
@@ -223,6 +227,10 @@ func (c *mqlCloudflareZone) botManagement() (*mqlCloudflareZoneBotManagement, er
 		"autoUpdateModel":              llx.BoolDataPtr(bm.AutoUpdateModel),
 		"usingLatestModel":             llx.BoolDataPtr(bm.UsingLatestModel),
 		"aiBotsProtection":             llx.StringDataPtr(bm.AIBotsProtection),
+		"aiTraining":                   llx.StringDataPtr(bm.AITraining),
+		"aiUser":                       llx.StringDataPtr(bm.AIUser),
+		"aiSearch":                     llx.StringDataPtr(bm.AISearch),
+		"crawlerProtection":            llx.StringDataPtr(bm.CrawlerProtection),
 	})
 	if err != nil {
 		return nil, err

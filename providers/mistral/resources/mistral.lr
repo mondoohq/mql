@@ -11,8 +11,10 @@ option root = "mistral"
 //
 // Mistral AI workspace covering the available models, fine-tuning jobs,
 // uploaded files, batch inference jobs, document libraries, the remote
-// servers the models may call, agents, and the webhooks and triggers that
-// start work on incoming events, all reachable through a single
+// servers the models may call, agents, skills, workflows with their
+// deployments and schedules, the webhooks and triggers that start work on
+// incoming events, and the organization's service accounts, all reachable
+// through a single
 // API key. Backs AI security posture assessment and AI Bill of
 // Materials generation. API keys are scoped to one workspace, so add
 // each workspace as a separate asset to scan an entire organization.
@@ -37,6 +39,19 @@ mistral @defaults("ownedBy") @maturity("preview") @root {
   webhooks() []mistral.webhook
   // Triggers that start a workflow, agent, or app when a webhook receives an event
   triggers() []mistral.trigger
+  // Skills registered in this workspace
+  skills() []mistral.skill
+  // Workflows registered in this workspace, including shared workflows
+  workflows() []mistral.workflow
+  // Worker deployments that run workflows, including those with no live worker
+  workflowDeployments() []mistral.workflow.deployment
+  // Schedules that start workflows on a timetable
+  workflowSchedules() []mistral.workflow.schedule
+  // Service accounts of the organization
+  //
+  // Listing them requires the organization admin role; for any other key
+  // this field fails with a permission error.
+  serviceAccounts() []mistral.serviceAccount
 }
 
 // Mistral AI model
@@ -405,6 +420,80 @@ mistral.connector @defaults("name visibility server") @maturity("preview") {
   createdAt time
   // Last modification time
   modifiedAt time
+  // Tools the connector exposes to models
+  tools() []mistral.connector.tool
+  // Credentials configured on the connector for the organization and the workspace
+  //
+  // Metadata only: name, authentication type, scope, and the result of the
+  // last check. Credential values are never read. A scope the key may not
+  // read is left out; the field fails only when both scopes are refused.
+  credentials() []mistral.connector.credential
+}
+
+// Tool a Mistral AI connector exposes
+//
+// Tool of a connector, with whether it is switched on, who may call it, the
+// system prompt attached to it, and how it is executed. For example,
+// `mistral.connectors.all(tools.all(active == false || visibility != "shared_global"))`
+// checks that no active tool is shared beyond the organization.
+mistral.connector.tool @defaults("name active visibility") @maturity("preview") {
+  // Tool identifier
+  id string
+  // Tool name
+  name string
+  // Tool description
+  description string
+  // Whether the tool is switched on
+  //
+  // Null when the connector does not state it.
+  active bool
+  // Who may call the tool
+  //
+  // One of private, shared_workspace, shared_org, or shared_global.
+  visibility string
+  // System prompt attached to the tool
+  systemPrompt string
+  // How the tool is executed
+  executionType string
+  // Tool creation time
+  createdAt time
+  // Last modification time
+  modifiedAt time
+}
+
+// Credential configured on a Mistral AI connector
+//
+// Metadata of a set of credentials a connector uses at the organization or
+// workspace level: its name, authentication type, whether it is the default,
+// who created it, and the result of the last check. For example,
+// `mistral.connectors.where(credentials.any(status == "invalid"))` finds
+// connectors with broken credentials. Credential values are never read.
+mistral.connector.credential @defaults("name scope authenticationType status") @maturity("preview") {
+  // Credential name
+  name string
+  // Display title
+  title string
+  // Authentication type
+  //
+  // Values include oauth2, bearer, none, github_app, and slack_app.
+  authenticationType string
+  // Level the credential is configured at
+  //
+  // One of org or workspace.
+  scope string
+  // Whether this is the default credential at its scope
+  isDefault bool
+  // Identifier of the user who created the credential
+  creatorId string
+  // Result of the last credential check
+  //
+  // One of valid, invalid, or error. Null when the credential was never
+  // checked.
+  status string
+  // Time of the last credential check
+  statusCheckedAt time
+  // Reason the last check failed, such as "oauth expired" or "MCP server unreachable"
+  statusError string
 }
 
 // Document library in a Mistral AI workspace
@@ -505,6 +594,34 @@ mistral.agent @defaults("id name modelName") @maturity("preview") {
   createdAt time
   // Last update time
   updatedAt time
+  // Sampling temperature the agent fixes
+  //
+  // Null when the agent leaves it to the model default.
+  temperature float
+  // Maximum number of tokens the agent generates per completion
+  maxTokens int
+  // How the agent picks tools
+  //
+  // One of auto, none, any, or required. Null when the agent sets none.
+  toolChoice string
+  // Reasoning effort the agent asks for
+  //
+  // Values include none, minimal, low, medium, high, xhigh, and max.
+  reasoningEffort string
+  // Whether the agent is published to Le Chat
+  publishedToChat bool
+  // Identifier of the user who owns the agent
+  ownerId string
+  // Where the agent was created
+  source string
+  // Custom metadata attached to the agent
+  metadata dict
+  // Every version number of the agent configuration
+  versions []int
+  // Message describing the reported version
+  versionMessage string
+  // Named aliases that point at versions of the agent
+  aliases() []mistral.agent.alias
 }
 
 // Tool an agent may call
@@ -615,4 +732,200 @@ mistral.trigger @defaults("title handler actionType") @maturity("preview") {
   //
   // One of workspace or user.
   ownerType string
+}
+
+// Version alias of a Mistral AI agent
+mistral.agent.alias @defaults("alias version") @maturity("preview") {
+  // Alias name
+  alias string
+  // Agent version the alias points at
+  version int
+  // Alias creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+}
+
+// Mistral AI skill
+//
+// Reusable set of instructions registered in the workspace that agents can
+// load, with its sharing scope, latest version number, the description
+// models read to decide when to use it, and every published version with
+// its aliases and release notes. For example,
+// `mistral.skills.where(sharingScope == "workspace")` lists the skills
+// shared with the whole workspace.
+mistral.skill @defaults("name sharingScope latestVersion") @maturity("preview") {
+  // Skill identifier
+  id string
+  // Skill name
+  name string
+  // Description models read to decide when to use the skill
+  description string
+  // Who can use the skill
+  //
+  // One of private or workspace.
+  sharingScope string
+  // Latest published version
+  latestVersion int
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Every published version of the skill
+  versions() []mistral.skill.version
+}
+
+// Published version of a Mistral AI skill
+mistral.skill.version @defaults("version aliases createdAt") @maturity("preview") {
+  // Version number
+  version int
+  // Release notes
+  notes string
+  // Aliases pointing to this version
+  aliases []string
+  // Publication time
+  createdAt time
+}
+
+// Mistral AI workflow
+//
+// Workflow registered in the workspace, with its name, display name,
+// description, tags, whether it is archived, the shared namespace it comes
+// from when another party publishes it, and the schedules that start it.
+// For example, `mistral.workflows.where(schedules.any(paused == false))`
+// lists workflows that run on a timetable.
+mistral.workflow @defaults("name displayName archived") @maturity("preview") {
+  // Workflow identifier
+  id string
+  // Workflow name, which schedules and deployments refer to
+  name string
+  // Display name
+  displayName string
+  // Description
+  description string
+  // Whether the workflow is archived
+  archived bool
+  // Tags
+  tags []string
+  // Namespace of a shared workflow
+  //
+  // Null for a workflow the workspace owns.
+  sharedNamespace string
+  // Schedules that start this workflow
+  schedules() []mistral.workflow.schedule
+}
+
+// Mistral AI workflow deployment
+//
+// Set of workers that runs workflows, with its owner, whether at least one
+// worker is live, whether it accepts registrations only from authorized
+// principals, its worker counts and locations, and the schedules that target
+// it. For example, `mistral.workflowDeployments.where(isHardened == false)`
+// lists deployments that accept workers from any principal.
+mistral.workflow.deployment @defaults("name isActive isHardened") @maturity("preview") {
+  // Deployment identifier
+  id string
+  // Deployment name
+  name string
+  // Whether at least one worker is live
+  isActive bool
+  // Whether the deployment accepts worker registrations only from authorized principals
+  isHardened bool
+  // Identifier of the user who owns the deployment
+  //
+  // Null when administrators manage the deployment.
+  ownerId string
+  // Number of workers registered to the deployment
+  workerCount int
+  // Number of workers currently live
+  activeWorkerCount int
+  // Location types the workers report
+  //
+  // Values include local, k8s, and managed.
+  locations []string
+  // Time the deployment was first registered
+  createdAt time
+  // Time a worker last registered with the deployment
+  lastHeartbeatAt time
+  // Schedules that target this deployment
+  schedules() []mistral.workflow.schedule
+}
+
+// Mistral AI workflow schedule
+//
+// Timetable that starts a workflow, with its cron expressions, time zone,
+// start and end times, whether it is paused, how many runs remain, who
+// created it, and the workflow and deployment it targets.
+mistral.workflow.schedule @defaults("id cronExpressions paused") @maturity("preview") {
+  // Schedule identifier
+  id string
+  // Workflow the schedule starts
+  //
+  // Null when the workflow is not in the workspace workflow list.
+  workflow() mistral.workflow
+  // Deployment the schedule targets
+  //
+  // Null when the schedule names no deployment or the deployment is not
+  // listed.
+  deployment() mistral.workflow.deployment
+  // Whether the schedule is paused
+  paused bool
+  // Cron expressions that set when the workflow runs
+  cronExpressions []string
+  // IANA time zone the cron expressions are read in
+  timeZone string
+  // Time after which the first run may start
+  startAt time
+  // Time after which no more runs start
+  endAt time
+  // Runs left before the schedule stops
+  //
+  // Null means unlimited; 0 means the limit is reached.
+  remainingExecutions int
+  // Identifier of the user who created the schedule
+  creatorId string
+}
+
+// Mistral AI service account
+//
+// Non-human principal of the organization, with its workspace, description,
+// creation and update times, and the workspace roles it holds. Deleted
+// service accounts are not listed. For example,
+// `mistral.serviceAccounts.where(roles.any(isCustomRole))` finds service
+// accounts that hold a custom role.
+mistral.serviceAccount @defaults("name workspaceId") @maturity("preview") {
+  // Service account identifier
+  id string
+  // Display name
+  name string
+  // Description
+  description string
+  // Identifier of the workspace the service account belongs to
+  workspaceId string
+  // Creation time
+  createdAt time
+  // Last update time
+  updatedAt time
+  // Workspace roles the service account holds
+  //
+  // Reading them requires the workspace admin role in the service account's
+  // workspace.
+  roles() []mistral.role
+}
+
+// Mistral AI workspace role
+//
+// Role a principal can hold in a workspace: its name, description, and
+// whether the organization defined it as a custom role. Name, description,
+// and isCustomRole are null for a held role that the workspace no longer
+// offers for assignment.
+mistral.role @defaults("name isCustomRole") @maturity("preview") {
+  // Role identifier
+  id string
+  // Role name
+  name string
+  // Role description
+  description string
+  // Whether the organization defined this role rather than Mistral
+  isCustomRole bool
 }

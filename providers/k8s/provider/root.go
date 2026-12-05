@@ -51,6 +51,8 @@ func assetRoot(platform *inventory.Platform) string {
 		return "k8s.service"
 	case "k8s-ingress":
 		return "k8s.ingress"
+	case "k8s-gateway":
+		return "k8s.gateway"
 	default:
 		return "k8s"
 	}

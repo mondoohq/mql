@@ -42,8 +42,7 @@ func initSudoers(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 			return nil, nil, errors.New("wrong type for 'path' it must be a string")
 		}
 
-		// If a custom path is provided, just use that file
-		files, err := getSortedPathFiles(runtime, path)
+		files, err := sudoersPathFiles(runtime, path)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -52,6 +51,47 @@ func initSudoers(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 	}
 
 	return args, nil, nil
+}
+
+// sudoersPathFiles returns the files of the sudoers configuration at a path
+// given to sudoers("<path>"). A file is read as the root sudoers file, with
+// the files its @include and @includedir lines name. A directory is read as
+// an @includedir: the files directly in it whose names sudo accepts, and the
+// files they include.
+func sudoersPathFiles(runtime *plugin.Runtime, path string) ([]any, error) {
+	conn, ok := runtime.Connection.(shared.Connection)
+	if !ok {
+		return nil, errors.New("sudoers requires a connection with a file system")
+	}
+	raw, err := CreateResource(runtime, "file", map[string]*llx.RawData{
+		"path": llx.StringData(path),
+	})
+	if err != nil {
+		return nil, err
+	}
+	f := raw.(*mqlFile)
+	exists := f.GetExists()
+	if exists.Error != nil {
+		return nil, exists.Error
+	}
+	if !exists.Data {
+		return nil, errors.New("The path doesn't exist: " + path)
+	}
+	perm := f.GetPermissions()
+	if perm.Error != nil {
+		return nil, perm.Error
+	}
+
+	s := &mqlSudoers{MqlRuntime: runtime}
+	visited := map[string]bool{}
+	files := []any{}
+	var errs []error
+	if perm.Data.IsDirectory.Data {
+		s.collectSudoersDir(conn, path, visited, &files, &errs)
+	} else {
+		s.collectSudoersFiles(conn, path, visited, &files, &errs)
+	}
+	return files, errors.Join(errs...)
 }
 
 func (s *mqlSudoers) id() (string, error) {

@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/pkg/errors"
 	"github.com/rs/zerolog/log"
@@ -376,6 +377,34 @@ func (c *Connection) resources(kind string, name string, namespace string) (*sha
 	}, err
 }
 
+// NamespaceScoped reports whether Resources leaves out some namespaces.
+func (c *Connection) NamespaceScoped() bool {
+	return c.namespace != "" || !c.nsFilter.IsEmpty()
+}
+
+// AllNamespacesResources lists the objects of the kind in every namespace,
+// ignoring the namespace scope. Namespace-scoped RBAC refuses such a list.
+func (c *Connection) AllNamespacesResources(kind string) (*shared.ResourceResult, error) {
+	resTypes, err := c.d.SupportedResourceTypes()
+	if err != nil {
+		return nil, err
+	}
+	resType, err := resTypes.Lookup(kind)
+	if err != nil {
+		return nil, err
+	}
+	objs, err := c.d.GetKindResources(context.Background(), *resType, "", true)
+	if err != nil {
+		return nil, err
+	}
+	return &shared.ResourceResult{
+		Kind:         kind,
+		ResourceType: resType,
+		Resources:    objs,
+		AllNs:        true,
+	}, nil
+}
+
 func (c *Connection) AdmissionReviews() ([]admissionv1.AdmissionReview, error) {
 	return []admissionv1.AdmissionReview{}, nil
 }
@@ -384,17 +413,23 @@ func (c *Connection) AdmissionReviews() ([]admissionv1.AdmissionReview, error) {
 // subject may perform verb on the (group, resource, name) in namespace. It
 // returns the decision and the authorizer's reason. This folds in aggregated
 // ClusterRoles, group bindings, and built-in roles that a static rule analysis
-// cannot reconstruct.
-func (c *Connection) SubjectAccessAllowed(ctx context.Context, subject, namespace, verb, group, resource, name string) (bool, string, error) {
-	return subjectAccessAllowed(ctx, c.clientset, subject, namespace, verb, group, resource, name)
+// cannot reconstruct. subjectKind is "User", "Group" or "ServiceAccount"; empty
+// infers it from the subject (see SubjectAccessIdentity).
+func (c *Connection) SubjectAccessAllowed(ctx context.Context, subject, subjectKind, namespace, verb, group, resource, name string) (bool, string, error) {
+	return subjectAccessAllowed(ctx, c.clientset, subject, subjectKind, namespace, verb, group, resource, name)
 }
 
 // subjectAccessAllowed runs a SubjectAccessReview against the given client. It is
 // split out from the connection method so it can be tested with a fake clientset.
-func subjectAccessAllowed(ctx context.Context, client kubernetes.Interface, subject, namespace, verb, group, resource, name string) (bool, string, error) {
+func subjectAccessAllowed(ctx context.Context, client kubernetes.Interface, subject, subjectKind, namespace, verb, group, resource, name string) (bool, string, error) {
+	user, groups, err := SubjectAccessIdentity(subject, subjectKind)
+	if err != nil {
+		return false, "", err
+	}
 	sar := &authorizationv1.SubjectAccessReview{
 		Spec: authorizationv1.SubjectAccessReviewSpec{
-			User: subject,
+			User:   user,
+			Groups: groups,
 			ResourceAttributes: &authorizationv1.ResourceAttributes{
 				Namespace: namespace,
 				Verb:      verb,
@@ -409,6 +444,97 @@ func subjectAccessAllowed(ctx context.Context, client kubernetes.Interface, subj
 		return false, "", err
 	}
 	return res.Status.Allowed, res.Status.Reason, nil
+}
+
+const (
+	groupAuthenticated   = "system:authenticated"
+	groupUnauthenticated = "system:unauthenticated"
+	groupServiceAccounts = "system:serviceaccounts"
+	groupNodes           = "system:nodes"
+	userAnonymous        = "system:anonymous"
+	saUserPrefix         = "system:serviceaccount:"
+	saGroupPrefix        = "system:serviceaccounts:"
+	nodeUserPrefix       = "system:node:"
+	bootstrapGroupPrefix = "system:bootstrappers:"
+)
+
+// builtinGroups are group names Kubernetes itself assigns or binds and that are
+// never usernames. A subject given without a kind that matches one is reviewed
+// as a group.
+var builtinGroups = map[string]struct{}{
+	"system:masters":       {},
+	"system:monitoring":    {},
+	"system:bootstrappers": {},
+	groupAuthenticated:     {},
+	groupUnauthenticated:   {},
+	groupServiceAccounts:   {},
+	groupNodes:             {},
+}
+
+// SubjectAccessIdentity maps a subject to the user and groups of a
+// SubjectAccessReview. The authorizer evaluates exactly the identity in the
+// request and adds nothing, so a request without groups describes a user in no
+// group, and every grant through a group binding reads as denied. The groups
+// returned are the ones the API server's authenticators attach to that
+// identity: system:authenticated for every authenticated user, the
+// system:serviceaccounts groups for a service account, system:nodes for a node,
+// and system:unauthenticated for system:anonymous.
+//
+// kind is the RBAC subject kind ("User", "Group" or "ServiceAccount"). Empty
+// infers it: "system:serviceaccount:<ns>:<name>" is a service account, a
+// built-in group name (system:masters, system:serviceaccounts:<ns>, ...) is a
+// group, and anything else is a user. A custom group, such as one from an OIDC
+// claim, cannot be told apart from a username and needs kind "Group". A
+// ServiceAccount subject is the full username or "<ns>:<name>".
+func SubjectAccessIdentity(subject, kind string) (string, []string, error) {
+	if subject == "" {
+		return "", nil, errors.New("subject is required")
+	}
+	switch kind {
+	case "":
+		if strings.HasPrefix(subject, saUserPrefix) {
+			return serviceAccountIdentity(strings.TrimPrefix(subject, saUserPrefix))
+		}
+		if isBuiltinGroup(subject) {
+			return "", []string{subject}, nil
+		}
+		return subject, userGroups(subject), nil
+	case "User":
+		return subject, userGroups(subject), nil
+	case "Group":
+		return "", []string{subject}, nil
+	case "ServiceAccount":
+		return serviceAccountIdentity(strings.TrimPrefix(subject, saUserPrefix))
+	default:
+		return "", nil, fmt.Errorf("unsupported subject kind %q, expected User, Group or ServiceAccount", kind)
+	}
+}
+
+func isBuiltinGroup(name string) bool {
+	if _, ok := builtinGroups[name]; ok {
+		return true
+	}
+	return strings.HasPrefix(name, saGroupPrefix) || strings.HasPrefix(name, bootstrapGroupPrefix)
+}
+
+func userGroups(user string) []string {
+	switch {
+	case user == userAnonymous:
+		return []string{groupUnauthenticated}
+	case strings.HasPrefix(user, nodeUserPrefix):
+		return []string{groupNodes, groupAuthenticated}
+	default:
+		return []string{groupAuthenticated}
+	}
+}
+
+// serviceAccountIdentity takes "<namespace>:<name>".
+func serviceAccountIdentity(nsName string) (string, []string, error) {
+	ns, name, ok := strings.Cut(nsName, ":")
+	if !ok || ns == "" || name == "" || strings.Contains(name, ":") {
+		return "", nil, fmt.Errorf("service account subject must be system:serviceaccount:<namespace>:<name> or <namespace>:<name>, got %q", nsName)
+	}
+	return saUserPrefix + nsName, []string{groupServiceAccounts, saGroupPrefix + ns, groupAuthenticated}, nil
 }
 
 func (c *Connection) Namespace(name string) (*v1.Namespace, error) {

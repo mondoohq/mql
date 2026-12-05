@@ -96,6 +96,17 @@ func TestProtocolPortsMergesRepeatedProtocol(t *testing.T) {
 	assert.Equal(t, map[string]any{"tcp": []any{"22", "443"}}, got)
 }
 
+func TestProtocolPortsAllPortsEntryWins(t *testing.T) {
+	// Synthetic: an entry with no ports is every port of its protocol, in
+	// either order, so a second entry with ports must not narrow it.
+	for _, entries := range [][]protocolPort{
+		{{protocol: "tcp", ports: []string{"22"}}, {protocol: "tcp"}},
+		{{protocol: "tcp"}, {protocol: "tcp", ports: []string{"22"}}},
+	} {
+		assert.Equal(t, map[string]any{"tcp": []any{}}, protocolPorts(entries))
+	}
+}
+
 func TestProtocolPortsSkipsNilAndEmpty(t *testing.T) {
 	// A nil SDK entry must not panic, and an entry with no protocol has nothing
 	// to key on so it is dropped rather than creating an "" bucket.

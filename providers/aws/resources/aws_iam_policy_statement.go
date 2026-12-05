@@ -287,8 +287,22 @@ func (a *mqlAwsEfsFilesystem) policyStatements() ([]any, error) {
 	return policyStatementsFromString(a.MqlRuntime, a.Arn.Data, a.GetFileSystemPolicy())
 }
 
+// policyUnread reports whether a policy field is null without an error: no
+// policy was read. A resource without a policy reads as an empty value, not
+// null, so only a read that never happened lands here, and the statement list
+// built from it must be null too rather than an empty list that claims the
+// policy grants nothing.
+func policyUnread[T any](doc *plugin.TValue[T]) bool {
+	return doc.Error == nil && doc.IsNull()
+}
+
 func (a *mqlAwsSnsTopic) policyStatements() ([]any, error) {
-	return policyStatementsFromDict(a.MqlRuntime, a.Arn.Data, a.GetPolicy())
+	policy := a.GetPolicy()
+	if policyUnread(policy) {
+		a.PolicyStatements.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return policyStatementsFromDict(a.MqlRuntime, a.Arn.Data, policy)
 }
 
 func (a *mqlAwsSqsQueue) policyStatements() ([]any, error) {
@@ -299,7 +313,12 @@ func (a *mqlAwsSqsQueue) policyStatements() ([]any, error) {
 	if arn.Error != nil {
 		return nil, arn.Error
 	}
-	return policyStatementsFromDict(a.MqlRuntime, arn.Data, a.GetPolicy())
+	policy := a.GetPolicy()
+	if policyUnread(policy) {
+		a.PolicyStatements.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return policyStatementsFromDict(a.MqlRuntime, arn.Data, policy)
 }
 
 func (a *mqlAwsEcrRepository) policyStatements() ([]any, error) {
@@ -316,11 +335,21 @@ func (a *mqlAwsEcrRepository) policyStatements() ([]any, error) {
 }
 
 func (a *mqlAwsLambdaFunction) policyStatements() ([]any, error) {
-	return policyStatementsFromDict(a.MqlRuntime, a.Arn.Data, a.GetPolicy())
+	policy := a.GetPolicy()
+	if policyUnread(policy) {
+		a.PolicyStatements.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return policyStatementsFromDict(a.MqlRuntime, a.Arn.Data, policy)
 }
 
 func (a *mqlAwsSecretsmanagerSecret) policyStatements() ([]any, error) {
-	return policyStatementsFromString(a.MqlRuntime, a.Arn.Data, a.GetResourcePolicy())
+	policy := a.GetResourcePolicy()
+	if policyUnread(policy) {
+		a.PolicyStatements.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return policyStatementsFromString(a.MqlRuntime, a.Arn.Data, policy)
 }
 
 func (a *mqlAwsS3Bucket) policyStatements() ([]any, error) {
@@ -415,12 +444,11 @@ func resourceIsPublic(statements *plugin.TValue[[]any]) (bool, error) {
 // how a denied read became a confident isPublic:false.
 //
 // Not every caller is migrated yet. resourceIsPublic above still collapses an
-// unread policy into false for sns.topic, sqs.queue, lambda.function,
-// s3.bucket, secretsmanager.secret, backup.vault, es.domain, opensearch.domain,
-// apigatewayv2.route, sagemaker.modelPackageGroup, the bedrock resources and
-// the snapshot resources. Those are the same defect and want the same helper;
-// each needs its policy accessor to null a denied read first, or the null never
-// reaches here.
+// unread policy into false for s3.bucket, apigatewayv2.route,
+// sagemaker.modelPackageGroup, the bedrock resources and the snapshot
+// resources. Those are the same defect and want the same helper; each needs
+// its policy accessor to null a denied read first, or the null never reaches
+// here.
 func resourceIsPublicOrUnknown(statements *plugin.TValue[[]any], field *plugin.TValue[bool]) (bool, error) {
 	if statements.Error != nil {
 		return false, statements.Error
@@ -436,42 +464,78 @@ func (a *mqlAwsKmsKey) isPublic() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
 }
 
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsKmsKey) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
+}
+
 func (a *mqlAwsSnsTopic) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
+}
+
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsSnsTopic) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
 func (a *mqlAwsSqsQueue) isPublic() (bool, error) {
-	return resourceIsPublic(a.GetPolicyStatements())
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
+}
+
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsSqsQueue) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
 }
 
 func (a *mqlAwsEcrRepository) isPublic() (bool, error) {
 	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.IsPublic)
 }
 
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsEcrRepository) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublicOrUnknown(a.GetPolicyStatements(), &a.HasWildcardPolicy)
+}
+
 // isPublic reports whether the function is exposed publicly — either its
 // resource policy grants a wildcard principal, or it has a Function URL whose
 // auth type is NONE (unauthenticated invocation over the internet).
+//
+// A policy that could not be read leaves the answer null unless the Function
+// URL alone makes the function public.
 func (a *mqlAwsLambdaFunction) isPublic() (bool, error) {
-	policyPublic, err := resourceIsPublic(a.GetPolicyStatements())
-	if err != nil {
-		return false, err
-	}
-	if policyPublic {
-		return true, nil
+	statements := a.GetPolicyStatements()
+	policyUnknown := statements.Error == nil && statements.IsNull()
+	if !policyUnknown {
+		policyPublic, err := resourceIsPublic(statements)
+		if err != nil {
+			return false, err
+		}
+		if policyPublic {
+			return true, nil
+		}
 	}
 
+	urlPublic := false
 	url := a.GetUrlConfig()
 	if url.Error != nil {
 		return false, url.Error
 	}
-	if url.Data == nil {
+	if url.Data != nil {
+		authType := url.Data.GetAuthType()
+		if authType.Error != nil {
+			return false, authType.Error
+		}
+		urlPublic = functionUrlIsPublic(authType.Data)
+	}
+	if !urlPublic && policyUnknown {
+		a.IsPublic.State = plugin.StateIsSet | plugin.StateIsNull
 		return false, nil
 	}
-	authType := url.Data.GetAuthType()
-	if authType.Error != nil {
-		return false, authType.Error
-	}
-	return functionUrlIsPublic(authType.Data), nil
+	return urlPublic, nil
 }
 
 // functionUrlIsPublic reports whether a Lambda Function URL auth type permits

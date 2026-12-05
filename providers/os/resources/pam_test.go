@@ -9,11 +9,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/fs"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/resources/filesfind"
 	"go.mondoo.com/mql/utils/syncx"
@@ -822,6 +824,37 @@ func TestPamConfEntryIgnoreMissing(t *testing.T) {
 	assert.False(t, list[1].(*mqlPamConfServiceEntry).IgnoreMissing.Data)
 }
 
+// Linux-PAM joins a line that ends in a backslash with the next one. The
+// continuation used to become an entry of its own, and the module got `\`
+// as an argument.
+func TestPamConfEntryContinuedLine(t *testing.T) {
+	// Synthetic: the issue's pam_faillock line; Linux-PAM's joining of it was
+	// measured with pam_exec.so (see pam.TestLines).
+	rt := newPamVendorRuntime(t, map[string]string{
+		"/etc/pam.d/system-auth": "auth required pam_faillock.so \\\n    preauth deny=5 unlock_time=900\nauth required pam_unix.so\n",
+	})
+	res, err := NewResource(rt, "pam.conf", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	entries := res.(*mqlPamConf).GetEntries()
+	require.NoError(t, entries.Error)
+	list := entries.Data["/etc/pam.d/system-auth"].([]any)
+	require.Len(t, list, 2)
+	faillock := list[0].(*mqlPamConfServiceEntry)
+	assert.Equal(t, "pam_faillock.so", faillock.Module.Data)
+	assert.Equal(t, []any{"preauth", "deny=5", "unlock_time=900"}, faillock.Options.Data)
+	assert.Equal(t, int64(0), faillock.LineNumber.Data)
+	unix := list[1].(*mqlPamConfServiceEntry)
+	assert.Equal(t, "pam_unix.so", unix.Module.Data)
+	assert.Equal(t, int64(2), unix.LineNumber.Data)
+
+	services := res.(*mqlPamConf).GetServices()
+	require.NoError(t, services.Error)
+	assert.Equal(t, []any{
+		"auth required pam_faillock.so      preauth deny=5 unlock_time=900",
+		"auth required pam_unix.so",
+	}, services.Data["/etc/pam.d/system-auth"])
+}
+
 // An authselect profile template is pam.d format outside a pam.d directory.
 // It used to be read in the single-file layout, taking the type as the service.
 func TestPamConfPathReadsPamDFormatOutsidePamD(t *testing.T) {
@@ -854,4 +887,170 @@ func TestIsPamSingleFileFormat(t *testing.T) {
 		"{imply \"with-smartcard\" if \"with-smartcard-required\"}\nauth        required      pam_env.so\n"))
 	assert.True(t, isPamSingleFileFormat("/srv/pam.conf", "other auth required pam_deny.so\n"))
 	assert.True(t, isPamSingleFileFormat("/srv/empty.conf", "# nothing\n"), "an empty file keeps the single-file default")
+}
+
+func TestIsPamLeftoverFile(t *testing.T) {
+	for _, name := range []string{
+		// Measured: SLES 15 SP5, from the issue report: pam-config keeps the
+		// file it replaced
+		"common-session.pam-config-backup",
+		// Synthetic: package manager, editor and hidden leftovers
+		"login.rpmsave", "login.rpmnew", "login.rpmorig",
+		"common-auth.dpkg-old", "common-auth.dpkg-dist", "common-auth.dpkg-new", "common-auth.dpkg-bak", "common-auth.dpkg-tmp",
+		"common-auth.ucf-old", "common-auth.ucf-dist", "common-auth.ucf-new",
+		"sshd.bak", "sshd.orig", "sshd~", ".sshd.swp", ".hidden",
+	} {
+		assert.True(t, isPamLeftoverFile(name), name)
+	}
+	for _, name := range []string{
+		"common-session", "common-session-pc", "su-l", "sshd", "system-auth",
+		"password-auth", "other", "backup", "orig-login", "sudo-i",
+	} {
+		assert.False(t, isPamLeftoverFile(name), name)
+	}
+}
+
+func TestPamFilesWithoutLinkTargets(t *testing.T) {
+	paths := []string{
+		"/etc/pam.d/common-auth",
+		"/etc/pam.d/common-auth-pc",
+		"/etc/pam.d/common-session",
+		"/etc/pam.d/common-session-pc",
+		"/etc/pam.d/postlogin",
+		"/etc/pam.d/su",
+		"/etc/pam.d/system-auth",
+	}
+	links := map[string]string{
+		// Measured: SLES 15 SP5, from the issue report: pam-config links
+		// common-* to common-*-pc
+		"/etc/pam.d/common-auth":    "common-auth-pc",
+		"/etc/pam.d/common-session": "common-session-pc",
+		// Synthetic: an absolute target in the same directory
+		"/etc/pam.d/postlogin": "/etc/pam.d/su",
+		// Synthetic: authselect's link to a file outside pam.d keeps the link
+		"/etc/pam.d/system-auth": "/etc/authselect/system-auth",
+	}
+	keep := pamFilesWithoutLinkTargets(paths, links)
+	var kept []string
+	for i, p := range paths {
+		if keep[i] {
+			kept = append(kept, p)
+		}
+	}
+	assert.Equal(t, []string{
+		"/etc/pam.d/common-auth",
+		"/etc/pam.d/common-session",
+		"/etc/pam.d/postlogin",
+		"/etc/pam.d/system-auth",
+	}, kept)
+
+	// Synthetic: no links, nothing dropped
+	assert.Equal(t, []bool{true, true}, pamFilesWithoutLinkTargets([]string{"/etc/pam.d/a", "/etc/pam.d/b"}, nil))
+}
+
+func TestPamConfSkipsLeftoverFiles(t *testing.T) {
+	// Synthetic: the mock connection reads no links, so only the leftover
+	// names are dropped
+	rt := newPamVendorRuntime(t, map[string]string{
+		"/etc/pam.d/common-session-pc":                "session optional pam_umask.so umask=0027\n",
+		"/etc/pam.d/common-session.pam-config-backup": "session optional pam_umask.so\n",
+		"/etc/pam.d/.common-session-pc.swp":           "session optional pam_umask.so umask=0000\n",
+		"/etc/pam.d/login.rpmnew":                     "auth required pam_nologin.so\n",
+		"/etc/pam.d/login":                            "auth required pam_unix.so\n",
+	})
+
+	res, err := NewResource(rt, "pam.conf", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/etc/pam.d/common-session-pc", "/etc/pam.d/login"}, pamPaths(t, res))
+
+	mod, err := NewResource(rt, "pam.module", map[string]*llx.RawData{"name": llx.StringData("pam_umask")})
+	require.NoError(t, err)
+	entries := mod.(*mqlPamModule).GetEntries()
+	require.NoError(t, entries.Error)
+	require.Len(t, entries.Data, 1)
+	assert.Equal(t, "/etc/pam.d/common-session-pc", entries.Data[0].(*mqlPamConfServiceEntry).Service.Data)
+
+	mods := res.(*mqlPamConf).GetModules()
+	require.NoError(t, mods.Error)
+	var names []string
+	for _, m := range mods.Data {
+		names = append(names, m.(*mqlPamModule).Name.Data)
+	}
+	assert.ElementsMatch(t, []string{"pam_umask", "pam_unix"}, names, "login.rpmnew is not loaded")
+}
+
+func TestPamConfKeepsIncludedLeftoverFiles(t *testing.T) {
+	// Synthetic: common-session includes a .bak-named file, so PAM runs its
+	// lines; the backup nobody includes stays out
+	rt := newPamVendorRuntime(t, map[string]string{
+		"/etc/pam.d/common-session":                   "session include common-session-local.bak\n",
+		"/etc/pam.d/common-session-local.bak":         "session optional pam_umask.so umask=0077\n@include nested~\n",
+		"/etc/pam.d/nested~":                          "session optional pam_limits.so\n",
+		"/etc/pam.d/common-session.pam-config-backup": "session optional pam_umask.so\n",
+	})
+
+	res, err := NewResource(rt, "pam.conf", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"/etc/pam.d/common-session",
+		"/etc/pam.d/common-session-local.bak",
+		"/etc/pam.d/nested~",
+	}, pamPaths(t, res), "included leftovers are kept, through every level")
+}
+
+func TestPamIncludeTargets(t *testing.T) {
+	// Synthetic: each include form names a file
+	assert.Equal(t, []string{"common-auth", "/etc/pam.d/x.bak", "common-session"}, pamIncludeTargets(strings.Join([]string{
+		"auth include common-auth",
+		"account substack /etc/pam.d/x.bak",
+		"@include common-session",
+		"session optional pam_umask.so",
+		"# auth include commented-out",
+	}, "\n")))
+}
+
+// newPamDiskRuntime builds a runtime on a directory on disk, since the
+// in-memory file system has no symlinks. links maps a link path to its
+// target as written in the link.
+func newPamDiskRuntime(t *testing.T, files map[string]string, links map[string]string) *plugin.Runtime {
+	t.Helper()
+	root := t.TempDir()
+	disk := afero.NewBasePathFs(afero.NewOsFs(), root)
+	for p, content := range files {
+		writeMemFSFile(t, disk, p, []byte(content))
+	}
+	for link, target := range links {
+		require.NoError(t, os.Symlink(target, filepath.Join(root, link)))
+	}
+	asset := &inventory.Asset{Platform: &inventory.Platform{Name: "sles", Family: []string{"suse", "linux", "unix", "os"}}}
+	conn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, asset, "", nil, disk)
+	require.NoError(t, err)
+	return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}, Callback: &providerCallbacks{}}
+}
+
+func TestPamConfLinkTargetLookups(t *testing.T) {
+	// Synthetic: pam-config's common-session -> common-session-pc link; both
+	// names resolve to the lines, and pam.module counts them once
+	rt := newPamDiskRuntime(t,
+		map[string]string{"/etc/pam.d/common-session-pc": "session optional pam_umask.so umask=0027\n"},
+		map[string]string{"/etc/pam.d/common-session": "common-session-pc"})
+
+	res, err := NewResource(rt, "pam.conf", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/etc/pam.d/common-session", "/etc/pam.d/common-session-pc"}, pamPaths(t, res))
+
+	for _, name := range []string{"common-session", "common-session-pc"} {
+		args, _, err := initPamConfService(rt, map[string]*llx.RawData{"name": llx.StringData(name)})
+		require.NoError(t, err)
+		svc, err := CreateResource(rt, "pam.conf.service", args)
+		require.NoError(t, err)
+		assert.Len(t, svc.(*mqlPamConfService).Entries.Data, 1, name)
+	}
+
+	mod, err := NewResource(rt, "pam.module", map[string]*llx.RawData{"name": llx.StringData("pam_umask")})
+	require.NoError(t, err)
+	entries := mod.(*mqlPamModule).GetEntries()
+	require.NoError(t, entries.Error)
+	require.Len(t, entries.Data, 1)
+	assert.Equal(t, "/etc/pam.d/common-session", entries.Data[0].(*mqlPamConfServiceEntry).Service.Data)
 }

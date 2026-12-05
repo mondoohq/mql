@@ -76,6 +76,24 @@ customer runs, and a newer client requests API paths that GA Prism Central answe
 404. If a user asks for one of these, relay the reason rather than working around it —
 the failure is invisible locally and only shows up against the customer's server.
 
+**Hold back a bump that breaks the build with a pin, so the weekly job stops repeating it.**
+The `update-deps` workflow runs `version mod-update --latest` every Monday. A bump you
+reverted by hand comes back the next week, and the PR fails CI on the same break again.
+Put a `// pin <version>` comment on the line above the `require` entry, in the `go.mod`
+of each module that requires it, with the reason in the PR:
+
+```
+require (
+	// pin v6.3.0
+	sigs.k8s.io/structured-merge-diff/v6 v6.3.0 // indirect
+)
+```
+
+The tool holds a pinned module at that version even when it is `// indirect` or arrives
+through another module's update. Pin at the version that builds today; a pin below what
+the other requirements need is pulled back up. Remove the pin with the fix that makes the
+new version build.
+
 The general form of that rule: **newest is not automatically correct.** An SDK is a client
 for a server someone else operates. Where a provider talks to self-hosted or
 version-negotiated software, the right target is the oldest version in the major that

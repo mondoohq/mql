@@ -320,7 +320,8 @@ func (a *mqlAzureSubscriptionEventGridService) namespaces() ([]any, error) {
 				}
 			}
 
-			var provisioningState, publicNetworkAccess, minTLS, topicSpacesState string
+			var publicNetworkAccess *string
+			var provisioningState, minTLS, topicSpacesState string
 			var topicSpacesHostname, routeTopicResourceID string
 			isZoneRedundant := false
 			inboundIPRules := []any{}
@@ -329,7 +330,7 @@ func (a *mqlAzureSubscriptionEventGridService) namespaces() ([]any, error) {
 
 			if props := ns.Properties; props != nil {
 				provisioningState = string(convert.ToValue(props.ProvisioningState))
-				publicNetworkAccess = string(convert.ToValue(props.PublicNetworkAccess))
+				publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
 				minTLS = string(convert.ToValue(props.MinimumTLSVersionAllowed))
 				isZoneRedundant = convert.ToValue(props.IsZoneRedundant)
 
@@ -378,7 +379,7 @@ func (a *mqlAzureSubscriptionEventGridService) namespaces() ([]any, error) {
 					"skuName":                  llx.StringData(skuName),
 					"skuCapacity":              llx.IntDataPtr(skuCapacity),
 					"provisioningState":        llx.StringData(provisioningState),
-					"publicNetworkAccess":      llx.StringData(publicNetworkAccess),
+					"publicNetworkAccess":      llx.StringDataPtr(publicNetworkAccess),
 					"minimumTlsVersionAllowed": llx.StringData(minTLS),
 					"inboundIpRules":           llx.ArrayData(inboundIPRules, types.Dict),
 					"inboundIpAllowRules":      llx.ArrayData(inboundIPAllowRules, types.Resource("azure.subscription.eventGridService.inboundIpRule")),

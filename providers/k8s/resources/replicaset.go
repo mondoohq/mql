@@ -40,7 +40,7 @@ func (k *mqlK8s) replicasets() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 		})
 		if err != nil {
 			return nil, err
@@ -116,7 +116,7 @@ func (k *mqlK8sReplicaset) pods() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return podsMatchingSelector(k.MqlRuntime, rs.Spec.Selector, rs.Namespace)
+	return workloadPods(k.MqlRuntime, rs.Spec.Selector, rs.Namespace, directOwners(rs.UID))
 }
 
 func (k *mqlK8sReplicaset) desiredReplicas() (int64, error) {
@@ -200,4 +200,58 @@ func (k *mqlK8sReplicaset) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sReplicaset) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+func (k *mqlK8sReplicaset) horizontalPodAutoscalers() ([]any, error) {
+	w, err := k.getReplicaSet()
+	if err != nil {
+		return nil, err
+	}
+	return autoscalersTargeting(k.MqlRuntime, "ReplicaSet", w.Namespace, w.Name)
+}
+
+func (k *mqlK8sReplicaset) podDisruptionBudgets() ([]any, error) {
+	w, err := k.getReplicaSet()
+	if err != nil {
+		return nil, err
+	}
+	return disruptionBudgetsSelecting(k.MqlRuntime, w.Namespace, w.Spec.Template.Labels)
+}
+
+// deploymentOwner is the controller kind that manages ReplicaSets.
+var deploymentOwner = ownerKind{group: "apps", kind: "Deployment"}
+
+func replicaSetObject(item any) metav1.Object {
+	r, ok := item.(*mqlK8sReplicaset)
+	if !ok {
+		return nil
+	}
+	rs, err := r.getReplicaSet()
+	if err != nil {
+		return nil
+	}
+	return rs
+}
+
+// deployment returns the Deployment that controls the ReplicaSet, or null when
+// none does or it is gone.
+func (k *mqlK8sReplicaset) deployment() (*mqlK8sDeployment, error) {
+	rs, err := k.getReplicaSet()
+	if err != nil {
+		return nil, err
+	}
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	owner, err := controllingObject(root, "deployments by name", func() *plugin.TValue[[]any] { return root.GetDeployments() },
+		deploymentObject, deploymentOwner, rs)
+	if err != nil {
+		return nil, err
+	}
+	if owner == nil {
+		k.Deployment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return owner.(*mqlK8sDeployment), nil
 }

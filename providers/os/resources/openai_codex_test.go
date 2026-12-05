@@ -29,8 +29,21 @@ func createTestCodexConfig(t *testing.T) string {
 		"last_refresh": "2026-04-01T12:00:00Z"
 	}`)
 
+	// Installed plugins live under plugins/cache/<marketplace>/<plugin>/<version>
+	// and load only when config.toml enables them.
+	writeTestFile(t, dir, "config.toml", `
+[plugins."github@openai-curated"]
+enabled = true
+
+[plugins."cloudflare@openai-curated"]
+enabled = true
+
+[plugins."slack@openai-curated"]
+enabled = true
+`)
+
 	// Plugin: github (with .codex-plugin/plugin.json, .app.json, skills)
-	githubPluginDir := filepath.Join(".tmp", "plugins", "plugins", "github")
+	githubPluginDir := filepath.Join("plugins", "cache", "openai-curated", "github", "0.1.0")
 	mkdirAllTest(t, dir, filepath.Join(githubPluginDir, ".codex-plugin"))
 	mkdirAllTest(t, dir, filepath.Join(githubPluginDir, "skills", "gh-fix-ci"))
 	mkdirAllTest(t, dir, filepath.Join(githubPluginDir, "skills", "github"))
@@ -66,7 +79,7 @@ description: Debug and fix failing CI checks.
 `)
 
 	// Plugin: cloudflare (with .mcp.json, hooks/hooks.json)
-	cfPluginDir := filepath.Join(".tmp", "plugins", "plugins", "cloudflare")
+	cfPluginDir := filepath.Join("plugins", "cache", "openai-curated", "cloudflare", "0.2.0")
 	mkdirAllTest(t, dir, filepath.Join(cfPluginDir, ".codex-plugin"))
 	mkdirAllTest(t, dir, filepath.Join(cfPluginDir, "hooks"))
 
@@ -99,7 +112,7 @@ description: Debug and fix failing CI checks.
 	}`)
 
 	// Plugin: slack (minimal, with .app.json only)
-	slackPluginDir := filepath.Join(".tmp", "plugins", "plugins", "slack")
+	slackPluginDir := filepath.Join("plugins", "cache", "openai-curated", "slack", "local")
 	mkdirAllTest(t, dir, slackPluginDir)
 	writeTestFile(t, dir, filepath.Join(slackPluginDir, ".app.json"), `{
 		"apps": {
@@ -136,7 +149,7 @@ func TestCodexAuthParsing(t *testing.T) {
 func TestCodexPluginParsing(t *testing.T) {
 	afs := testAfero()
 	dir := createTestCodexConfig(t)
-	pluginDir := filepath.Join(dir, ".tmp", "plugins", "plugins", "github")
+	pluginDir := filepath.Join(dir, "plugins", "cache", "openai-curated", "github", "0.1.0")
 
 	var pj codexPluginJSON
 	err := readJSONFileAfero(afs, pluginDir, ".codex-plugin/plugin.json", &pj)
@@ -172,7 +185,7 @@ func TestCodexPluginHasHooks(t *testing.T) {
 func TestCodexMcpServerParsing(t *testing.T) {
 	afs := testAfero()
 	dir := createTestCodexConfig(t)
-	cfDir := filepath.Join(dir, ".tmp", "plugins", "plugins", "cloudflare")
+	cfDir := filepath.Join(dir, "plugins", "cache", "openai-curated", "cloudflare", "0.2.0")
 
 	data, err := afs.ReadFile(filepath.Join(cfDir, ".mcp.json"))
 	require.NoError(t, err)
@@ -199,7 +212,7 @@ func TestCodexMcpServerParsing(t *testing.T) {
 func TestCodexConnectorParsing(t *testing.T) {
 	afs := testAfero()
 	dir := createTestCodexConfig(t)
-	githubDir := filepath.Join(dir, ".tmp", "plugins", "plugins", "github")
+	githubDir := filepath.Join(dir, "plugins", "cache", "openai-curated", "github", "0.1.0")
 
 	var appConfig struct {
 		Apps map[string]struct {
@@ -219,11 +232,21 @@ func TestCodexSkillDirs(t *testing.T) {
 		"/home/u/.codex/skills/other-skill",        // user-installed
 		"/home/u/.codex/skills/.system/imagegen",   // bundled with Codex
 		"/home/u/.codex/skills/.cache/not-a-skill", // hidden, not a skill dir
-		"/home/u/.codex/.tmp/plugins/plugins/github/skills/gh-fix-ci",
-		"/home/u/.codex/.tmp/plugins/plugins/empty", // plugin without skills
+		"/home/u/.codex/plugins/cache/openai-curated/github/0.1.0/skills/gh-fix-ci",
+		"/home/u/.codex/plugins/cache/openai-curated/empty/0.1.0",              // plugin without skills
+		"/home/u/.codex/plugins/cache/openai-curated/figma/1.0.0/skills/figma", // installed, disabled
+		"/home/u/.codex/.tmp/plugins/plugins/vercel/skills/deploy",             // catalog, not installed
 	} {
 		require.NoError(t, mem.MkdirAll(d, 0o755))
 	}
+	require.NoError(t, afero.WriteFile(mem, "/home/u/.codex/config.toml", []byte(`
+[plugins."github@openai-curated"]
+enabled = true
+[plugins."empty@openai-curated"]
+enabled = true
+[plugins."figma@openai-curated"]
+enabled = false
+`), 0o644))
 	// A file directly under skills/ is not a skill directory.
 	require.NoError(t, afero.WriteFile(mem, "/home/u/.codex/skills/README.md", []byte("x"), 0o644))
 
@@ -232,7 +255,7 @@ func TestCodexSkillDirs(t *testing.T) {
 		{name: "my-skill", path: "/home/u/.codex/skills/my-skill"},
 		{name: "other-skill", path: "/home/u/.codex/skills/other-skill"},
 		{name: "imagegen", path: "/home/u/.codex/skills/.system/imagegen", plugin: "system"},
-		{name: "gh-fix-ci", path: "/home/u/.codex/.tmp/plugins/plugins/github/skills/gh-fix-ci", plugin: "github"},
+		{name: "gh-fix-ci", path: "/home/u/.codex/plugins/cache/openai-curated/github/0.1.0/skills/gh-fix-ci", plugin: "github"},
 	}, got)
 }
 
@@ -244,7 +267,7 @@ func TestCodexSkillParsing(t *testing.T) {
 	afs := testAfero()
 	dir := createTestCodexConfig(t)
 
-	skillPath := filepath.Join(dir, ".tmp", "plugins", "plugins", "github", "skills", "github", "SKILL.md")
+	skillPath := filepath.Join(dir, "plugins", "cache", "openai-curated", "github", "0.1.0", "skills", "github", "SKILL.md")
 	data, err := afs.ReadFile(skillPath)
 	require.NoError(t, err)
 
@@ -265,18 +288,23 @@ func TestCodexConfigIntegration(t *testing.T) {
 	assert.Equal(t, "test-account-uuid", auth.Tokens.AccountID)
 
 	// Plugins with metadata
-	pluginsDir := filepath.Join(dir, ".tmp", "plugins", "plugins")
+	plugins := codexEnabledPlugins(afs, dir)
+	require.Len(t, plugins, 3)
+	pluginDir := map[string]string{}
+	for _, p := range plugins {
+		pluginDir[p.name] = p.path
+	}
 
 	// github plugin
 	var ghPlugin codexPluginJSON
-	require.NoError(t, readJSONFileAfero(afs, filepath.Join(pluginsDir, "github"), ".codex-plugin/plugin.json", &ghPlugin))
+	require.NoError(t, readJSONFileAfero(afs, pluginDir["github"], ".codex-plugin/plugin.json", &ghPlugin))
 	assert.Equal(t, "0.1.0", ghPlugin.Version)
 
 	// cloudflare plugin has MCP
 	var mcpConfig struct {
 		McpServers map[string]codexMcpServerEntry `json:"mcpServers"`
 	}
-	mcpData, err := afs.ReadFile(filepath.Join(pluginsDir, "cloudflare", ".mcp.json"))
+	mcpData, err := afs.ReadFile(filepath.Join(pluginDir["cloudflare"], ".mcp.json"))
 	require.NoError(t, err)
 	require.NoError(t, json.Unmarshal(mcpData, &mcpConfig))
 	assert.Len(t, mcpConfig.McpServers, 2)
@@ -287,7 +315,7 @@ func TestCodexConfigIntegration(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"apps"`
 	}
-	require.NoError(t, readJSONFileAfero(afs, filepath.Join(pluginsDir, "github"), ".app.json", &ghApp))
+	require.NoError(t, readJSONFileAfero(afs, pluginDir["github"], ".app.json", &ghApp))
 	assert.Equal(t, "connector_abc123", ghApp.Apps["github"].ID)
 
 	var slackApp struct {
@@ -295,7 +323,7 @@ func TestCodexConfigIntegration(t *testing.T) {
 			ID string `json:"id"`
 		} `json:"apps"`
 	}
-	require.NoError(t, readJSONFileAfero(afs, filepath.Join(pluginsDir, "slack"), ".app.json", &slackApp))
+	require.NoError(t, readJSONFileAfero(afs, pluginDir["slack"], ".app.json", &slackApp))
 	assert.Equal(t, "asdk_app_slack123", slackApp.Apps["slack"].ID)
 
 	// System skill
@@ -392,4 +420,34 @@ bearer_token_env_var = "MCP_BEARER"
 	bearer := cfg.McpServers["bearer"]
 	assert.True(t, bearer.hasHeaders(), "a bearer token is sent as a header")
 	assert.Empty(t, bearer.headerNames())
+}
+
+// Codex loads the "local" version of a plugin when present, otherwise the highest.
+func TestCodexActiveVersion(t *testing.T) {
+	v := func(names ...string) []subdirEntry {
+		out := make([]subdirEntry, len(names))
+		for i, n := range names {
+			out[i] = subdirEntry{name: n, path: "/p/" + n}
+		}
+		return out
+	}
+	assert.Equal(t, "1.10.0", codexActiveVersion(v("1.2.0", "1.10.0", "1.9.1")).name)
+	assert.Equal(t, "local", codexActiveVersion(v("2.0.0", "local")).name)
+	assert.Equal(t, "0.1.0", codexActiveVersion(v("0.1.0")).name)
+}
+
+// A plugin key that would leave plugins/cache is ignored.
+func TestCodexEnabledPluginsRejectsTraversal(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	require.NoError(t, mem.MkdirAll("/home/u/.codex/plugins/cache/m/ok/1.0.0", 0o755))
+	require.NoError(t, afero.WriteFile(mem, "/home/u/.codex/config.toml", []byte(`
+[plugins."ok@m"]
+enabled = true
+[plugins."..@m"]
+enabled = true
+[plugins."x@../../.."]
+enabled = true
+`), 0o644))
+	got := codexEnabledPlugins(&afero.Afero{Fs: mem}, "/home/u/.codex")
+	assert.Equal(t, []subdirEntry{{name: "ok", path: "/home/u/.codex/plugins/cache/m/ok/1.0.0"}}, got)
 }

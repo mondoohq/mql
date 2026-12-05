@@ -168,3 +168,28 @@ func TestDiscoverContainerImagesUnknownArch(t *testing.T) {
 		assert.NotContains(t, assets[0].Claims[0].Claims, inventory.AssetClaimArch)
 	})
 }
+
+func TestDiscoverContainerImagesLabelsTags(t *testing.T) {
+	resolved := "registry.k8s.io/kube-proxy@" + claimTestDigest
+	t.Run("the tags pods run the digest by", func(t *testing.T) {
+		assets := discoverClaimTestImages(t,
+			[]*mqlK8sPod{
+				claimTestPod("p1", "node-a", "registry.k8s.io/kube-proxy:v1.37.0", resolved),
+				claimTestPod("p2", "node-b", "registry.k8s.io/kube-proxy:v1.37", resolved),
+				claimTestPod("p3", "node-a", "registry.k8s.io/kube-proxy:v1.37.0", resolved),
+			},
+			[]*mqlK8sNode{claimTestNode("node-a", "amd64"), claimTestNode("node-b", "amd64")},
+		)
+		require.Len(t, assets, 1)
+		assert.Equal(t, map[string]string{imageTagsLabel: "registry.k8s.io/kube-proxy:v1.37,registry.k8s.io/kube-proxy:v1.37.0"}, assets[0].Labels,
+			"sorted, each once")
+	})
+	t.Run("no label when pods name the image by digest", func(t *testing.T) {
+		assets := discoverClaimTestImages(t,
+			[]*mqlK8sPod{claimTestPod("p1", "node-a", resolved, resolved)},
+			[]*mqlK8sNode{claimTestNode("node-a", "amd64")},
+		)
+		require.Len(t, assets, 1)
+		assert.Nil(t, assets[0].Labels)
+	})
+}

@@ -907,6 +907,9 @@ func newMqlVm(runtime *plugin.Runtime, vm *vmmconfig.Vm) (*mqlNutanixVm, error) 
 		}
 	}
 
+	bootType, secureBootEnabled := vmBootSettings(vm.BootConfig)
+	vtpmEnabled, vtpmVersion := vmVtpmSettings(vm.VtpmConfig)
+
 	res, err := CreateResource(runtime, "nutanix.vm", map[string]*llx.RawData{
 		"__id":     llx.StringDataPtr(vm.ExtId),
 		"id":       llx.StringDataPtr(vm.ExtId),
@@ -939,6 +942,10 @@ func newMqlVm(runtime *plugin.Runtime, vm *vmmconfig.Vm) (*mqlNutanixVm, error) 
 		"isLiveMigrateCapable":              llx.BoolData(derefBool(vm.IsLiveMigrateCapable)),
 		"isCrossClusterMigrationInProgress": llx.BoolData(derefBool(vm.IsCrossClusterMigrationInProgress)),
 		"isBrandingEnabled":                 llx.BoolData(derefBool(vm.IsBrandingEnabled)),
+		"bootType":                          llx.StringDataPtr(bootType),
+		"secureBootEnabled":                 llx.BoolDataPtr(secureBootEnabled),
+		"vtpmEnabled":                       llx.BoolData(vtpmEnabled),
+		"vtpmVersion":                       llx.StringDataPtr(vtpmVersion),
 		"createTime":                        llx.TimeDataPtr(vm.CreateTime),
 		"updateTime":                        llx.TimeDataPtr(vm.UpdateTime),
 	})
@@ -965,6 +972,33 @@ func newMqlVm(runtime *plugin.Runtime, vm *vmmconfig.Vm) (*mqlNutanixVm, error) 
 	mqlVm.cacheCdRoms = vm.CdRoms
 	mqlVm.cacheGuestTools = vm.GuestTools
 	return mqlVm, nil
+}
+
+// vmBootSettings reads the firmware boot mode and Secure Boot state from a
+// VM's boot configuration. Both are nil when the configuration is absent or
+// holds a variant this SDK does not know. Legacy boot cannot use Secure Boot,
+// so it reports false.
+func vmBootSettings(bc *vmmconfig.OneOfVmBootConfig) (*string, *bool) {
+	if bc == nil {
+		return nil, nil
+	}
+	switch v := bc.GetValue().(type) {
+	case vmmconfig.LegacyBoot:
+		return new("LEGACY"), new(false)
+	case vmmconfig.UefiBoot:
+		return new("UEFI"), new(derefBool(v.IsSecureBootEnabled))
+	default:
+		return nil, nil
+	}
+}
+
+// vmVtpmSettings reads whether a vTPM is enabled and its version. A VM
+// without a vTPM configuration has no vTPM.
+func vmVtpmSettings(cfg *vmmconfig.VtpmConfig) (bool, *string) {
+	if cfg == nil {
+		return false, nil
+	}
+	return derefBool(cfg.IsVtpmEnabled), cfg.Version
 }
 
 func (a *mqlNutanixVm) disks() ([]any, error) {

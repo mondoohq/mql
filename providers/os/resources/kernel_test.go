@@ -38,10 +38,24 @@ func TestDebianImageKernelName(t *testing.T) {
 		// Bare name, no release and no trailing dash.
 		{"linux-image", "", false, "bare metapackage"},
 
-		// Unsigned builds: ubuntu puts the marker in front of the release,
-		// debian appends it, so only ubuntu needs the prefix stripped.
+		// Unsigned builds boot as the plain release, which is what uname -r
+		// reports: ubuntu puts the marker in front of the release, debian
+		// appends it.
 		{"linux-image-unsigned-6.17.0-1019-aws", "6.17.0-1019-aws", true, "ubuntu unsigned"},
-		{"linux-image-5.10.0-46-cloud-amd64-unsigned", "5.10.0-46-cloud-amd64-unsigned", true, "debian unsigned"},
+		{"linux-image-5.10.0-46-cloud-amd64-unsigned", "5.10.0-46-cloud-amd64", true, "debian unsigned"},
+		// Measured: apt-cache pkgnames on Debian 12 and 13 containers, 2026-12-04.
+		{"linux-image-6.1.0-47-cloud-arm64-unsigned", "6.1.0-47-cloud-arm64", true, "debian 12 unsigned"},
+		{"linux-image-6.12.107+deb13-arm64-16k-unsigned", "6.12.107+deb13-arm64-16k", true, "debian 13 unsigned"},
+
+		// Debug-symbol packages name a release but hold no kernel.
+		// Measured: apt-cache pkgnames on Debian 12 and 13 containers, 2026-12-04.
+		{"linux-image-6.1.0-47-arm64-dbg", "", false, "debian 12 dbg"},
+		{"linux-image-6.12.107+deb13-cloud-arm64-dbg", "", false, "debian 13 dbg"},
+		// Synthetic: Ubuntu ddebs archive names; no container had it configured.
+		{"linux-image-6.17.0-1019-aws-dbgsym", "", false, "ubuntu dbgsym"},
+		{"linux-image-unsigned-6.17.0-1019-aws-dbgsym", "", false, "ubuntu unsigned dbgsym"},
+		// Debian's dbg metapackage was already dropped by the digit check.
+		{"linux-image-cloud-amd64-dbg", "", false, "debian dbg metapackage"},
 
 		// Neighbours that share the prefix but hold no kernel.
 		{"linux-image-extra-virtual", "", false, "extra metapackage"},
@@ -71,6 +85,11 @@ func TestDebianImageKernelNameMatchesRunning(t *testing.T) {
 	// why it looked like a second kernel. It must not be considered at all.
 	_, ok = debianImageKernelName("linux-image-cloud-amd64")
 	assert.False(t, ok, "the metapackage is never a kernel, matching or not")
+
+	// Debian's unsigned build of the running release is the running kernel.
+	name, ok = debianImageKernelName("linux-image-" + running + "-unsigned")
+	assert.True(t, ok)
+	assert.Equal(t, running, name, "the unsigned image is the running kernel")
 }
 
 // TestParseModprobeConfig locks down the modprobe.d parser used by the
@@ -429,6 +448,40 @@ func TestSuseKernelMatchesRunning(t *testing.T) {
 		runningKernel  string
 		expectedResult bool
 	}{
+		// Measured: openSUSE Leap 15.6 repo, 2026-12-04. rpm -qp of the
+		// kernel-default and kernel-default-base rpms against the
+		// /lib/modules/<release> directory each one ships.
+		{
+			name:           "leap 15.6 kernel-default matches its module release",
+			pkgVersion:     "6.4.0-150600.23.103.1",
+			pkgName:        "kernel-default",
+			runningKernel:  "6.4.0-150600.23.103-default",
+			expectedResult: true,
+		},
+		{
+			name:           "leap 15.6 kernel-default-base matches its module release",
+			pkgVersion:     "6.4.0-150600.23.103.1.150600.12.48.1",
+			pkgName:        "kernel-default-base",
+			runningKernel:  "6.4.0-150600.23.103-default",
+			expectedResult: true,
+		},
+		// Synthetic: a kernel-default-base build that is not the running one.
+		{
+			name:           "kernel-default-base at another release does not match",
+			pkgVersion:     "6.4.0-150600.23.10.1.150600.12.48.1",
+			pkgName:        "kernel-default-base",
+			runningKernel:  "6.4.0-150600.23.103-default",
+			expectedResult: false,
+		},
+		// Measured: openSUSE Leap 16.0, 2026-12-04. rpm -q kernel-default
+		// after zypper install, against ls /usr/lib/modules.
+		{
+			name:           "leap 16.0 kernel-default matches its module release",
+			pkgVersion:     "6.12.0-160000.41.1",
+			pkgName:        "kernel-default",
+			runningKernel:  "6.12.0-160000.41-default",
+			expectedResult: true,
+		},
 		{
 			name:           "kernel-default matches running with extra release segment",
 			pkgVersion:     "4.12.14-122.23.1",
@@ -456,6 +509,29 @@ func TestSuseKernelMatchesRunning(t *testing.T) {
 			pkgName:        "kernel-default",
 			runningKernel:  "4.12.14-122.23-default",
 			expectedResult: true,
+		},
+		// Synthetic: a running release that is a string prefix of another
+		// installed release; no target showed this pair.
+		{
+			name:           "running 160000.3 does not match installed 160000.35.1",
+			pkgVersion:     "6.12.0-160000.35.1",
+			pkgName:        "kernel-default",
+			runningKernel:  "6.12.0-160000.3-default",
+			expectedResult: false,
+		},
+		{
+			name:           "running 160000.3 matches installed 160000.3.1",
+			pkgVersion:     "6.12.0-160000.3.1",
+			pkgName:        "kernel-default",
+			runningKernel:  "6.12.0-160000.3-default",
+			expectedResult: true,
+		},
+		{
+			name:           "running 122.2 does not match installed 122.23.1",
+			pkgVersion:     "4.12.14-122.23.1",
+			pkgName:        "kernel-default",
+			runningKernel:  "4.12.14-122.2-default",
+			expectedResult: false,
 		},
 		{
 			name:           "empty running-kernel string never matches",
@@ -1093,6 +1169,63 @@ func TestKernelFilters(t *testing.T) {
 			pkg:           kernelPackage{Name: "bash", Version: "5.0-1.ph3"},
 			runningKernel: "4.19.97-1.ph3",
 			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-api-headers is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-api-headers", Version: "6.1.79-6.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-esx-devel is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-esx-devel", Version: "6.12.111-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-devel is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-devel", Version: "6.12.111-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-docs is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-docs", Version: "6.12.111-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-drivers-gpu is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-drivers-gpu", Version: "6.12.111-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-tools is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-tools", Version: "6.12.111-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: linux-firmware is not a kernel",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-firmware", Version: "20240521-1.ph5"},
+			runningKernel: "6.12.111-1.ph5-esx",
+			wantOK:        false,
+		},
+		{
+			name:          "photon: the rt flavor is recognised",
+			filter:        photonKernelVersion,
+			pkg:           kernelPackage{Name: "linux-rt", Version: "6.1.83-1.ph5"},
+			runningKernel: "6.1.83-1.ph5-rt",
+			wantOK:        true,
+			want:          KernelVersion{Name: "linux-rt", Version: "6.1.83-1.ph5-rt", Running: true},
 		},
 
 		// --- suse (regression) ---

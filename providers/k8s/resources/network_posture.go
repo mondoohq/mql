@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -21,6 +22,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/k8s/connection/shared"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -68,6 +70,16 @@ var optionalNetworkPolicyCoverageKinds = []string{
 	"globalnetworkpolicies.v1.crd.projectcalico.org",
 	"ciliumnetworkpolicies.v2.cilium.io",
 	"ciliumclusterwidenetworkpolicies.v2.cilium.io",
+}
+
+// optionalEgressNatKinds are the kinds egressNats reads. Calico serves IPPool
+// as crd.projectcalico.org/v1 (its CRD storage) and, with the Calico API server
+// or Calico's projectcalico.org CRDs, as projectcalico.org/v3; the two can list
+// the same pools.
+var optionalEgressNatKinds = []string{
+	"egresses.v2.coil.cybozu.com",
+	"ippools.v1.crd.projectcalico.org",
+	"ippools.v3.projectcalico.org",
 }
 
 var optionalGatewayRouteExposureKinds = []string{
@@ -318,10 +330,7 @@ func (k *mqlK8s) egressRoutes() ([]any, error) {
 
 func (k *mqlK8s) egressNats() ([]any, error) {
 	settings := networkInventorySettingsFromRuntime(k.MqlRuntime)
-	objects, err := optionalK8sResources(k.MqlRuntime,
-		"egresses.v2.coil.cybozu.com",
-		"ippools.v3.crd.projectcalico.org",
-	)
+	objects, err := optionalK8sResources(k.MqlRuntime, optionalEgressNatKinds...)
 	if err != nil {
 		return nil, err
 	}
@@ -334,6 +343,7 @@ func (k *mqlK8s) egressNats() ([]any, error) {
 		}
 		inputs = append(inputs, egressNatInputsFromUnstructured(u, settings)...)
 	}
+	inputs = uniqueEgressNatInputs(inputs)
 
 	if hbnKinds := enabledHBNOptionalKinds(settings, optionalHBNStableEgressKinds); len(hbnKinds) > 0 {
 		stableObjects, err := optionalK8sResources(k.MqlRuntime, hbnKinds...)
@@ -486,6 +496,110 @@ func (k *mqlK8sNetworkpolicy) coverage() (*mqlK8sNetworkPolicyCoverage, error) {
 	return coverage.(*mqlK8sNetworkPolicyCoverage), nil
 }
 
+// primaryInterfaceCoverageID is the __id of a pod's primary-interface coverage.
+func primaryInterfaceCoverageID(namespace, name string) string {
+	return fmt.Sprintf("primary-interface:%s:%s", namespace, name)
+}
+
+// parseNamespacedSourceRef splits a networkSourceRef of the given kind in
+// kind:namespace:name form. Kubernetes names never contain a colon.
+func parseNamespacedSourceRef(ref, kind string) (string, string, bool) {
+	parts := strings.Split(ref, ":")
+	if len(parts) != 3 || parts[0] != kind || parts[1] == "" || parts[2] == "" {
+		return "", "", false
+	}
+	return parts[1], parts[2], true
+}
+
+// networkPolicyCoverage returns the coverage of the pod's primary interface,
+// read from an index over the cluster's coverage list.
+func (k *mqlK8sPod) networkPolicyCoverage() (*mqlK8sNetworkPolicyCoverage, error) {
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "network policy coverages by id", func() (map[string]*mqlK8sNetworkPolicyCoverage, error) {
+		coverages := root.GetNetworkPolicyCoverages()
+		if coverages.Error != nil {
+			return nil, coverages.Error
+		}
+		out := make(map[string]*mqlK8sNetworkPolicyCoverage, len(coverages.Data))
+		for _, item := range coverages.Data {
+			if c, ok := item.(*mqlK8sNetworkPolicyCoverage); ok {
+				out[c.__id] = c
+			}
+		}
+		return out, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if c, ok := idx[primaryInterfaceCoverageID(k.Namespace.Data, k.Name.Data)]; ok {
+		return c, nil
+	}
+	k.NetworkPolicyCoverage.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+// pod resolves workloadRef against the cluster's pod list.
+func (k *mqlK8sNetworkPolicyCoverage) pod() (*mqlK8sPod, error) {
+	namespace, name, ok := parseNamespacedSourceRef(k.WorkloadRef.Data, "Pod")
+	if !ok {
+		k.Pod.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := podsByNamespacedName(root)
+	if err != nil {
+		return nil, err
+	}
+	items := idx[namespacedNameKey(namespace, name)]
+	if len(items) == 0 {
+		k.Pod.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return items[0].(*mqlK8sPod), nil
+}
+
+// networkPolicies resolves nativeNetworkPolicies against the cluster's
+// NetworkPolicy list. A reference with no matching policy is omitted.
+func (k *mqlK8sNetworkPolicyCoverage) networkPolicies() ([]any, error) {
+	out := []any{}
+	if len(k.NativeNetworkPolicies.Data) == 0 {
+		return out, nil
+	}
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "network policies by name", func() (map[string][]any, error) {
+		policies := root.GetNetworkPolicies()
+		if policies.Error != nil {
+			return nil, policies.Error
+		}
+		return groupBy(policies.Data, func(np *mqlK8sNetworkpolicy) []string {
+			return []string{namespacedNameKey(np.Namespace.Data, np.Name.Data)}
+		}), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, raw := range k.NativeNetworkPolicies.Data {
+		ref, _ := raw.(string)
+		namespace, name, ok := parseNamespacedSourceRef(ref, "NetworkPolicy")
+		if !ok {
+			continue
+		}
+		if items := idx[namespacedNameKey(namespace, name)]; len(items) > 0 {
+			out = append(out, items[0])
+		}
+	}
+	return out, nil
+}
+
 // These synthetic resources have no public id field; their deterministic
 // identity is the __id set at construction. The generated __id fallback still
 // references id(), so keep a trivial accessor returning the internal id.
@@ -494,23 +608,16 @@ func (k *mqlK8sEgressRoute) id() (string, error)           { return k.__id, nil 
 func (k *mqlK8sEgressNat) id() (string, error)             { return k.__id, nil }
 func (k *mqlK8sNetworkPolicyCoverage) id() (string, error) { return k.__id, nil }
 
+// publicNodeAddresses is every public node address in the cluster, the set the
+// NodePort classification publishes a Service on.
 func (k *mqlK8s) publicNodeAddresses() ([]string, error) {
-	nodes := k.GetNodes()
-	if nodes.Error != nil {
-		return nil, nodes.Error
+	byName, err := k.nodePublicAddressesByName()
+	if err != nil {
+		return nil, err
 	}
-
 	addresses := []string{}
-	for _, item := range nodes.Data {
-		node, ok := item.(*mqlK8sNode)
-		if !ok {
-			continue
-		}
-		for _, addr := range node.obj.Status.Addresses {
-			if (addr.Type == corev1.NodeExternalIP || addr.Type == corev1.NodeExternalDNS) && addressIsPublicNodeAddress(addr.Address) {
-				addresses = append(addresses, addr.Address)
-			}
-		}
+	for _, addrs := range byName {
+		addresses = append(addresses, addrs...)
 	}
 	return sortedUniqueStrings(addresses), nil
 }
@@ -540,14 +647,26 @@ func serviceNetworkExposureArgs(svc *corev1.Service, publicNodeAddresses []strin
 
 	switch svc.Spec.Type {
 	case corev1.ServiceTypeLoadBalancer:
+		// The load balancer and spec.externalIPs are separate paths. kube-proxy
+		// serves an externalIP on every node whatever the load balancer's scheme
+		// and loadBalancerSourceRanges are, so the externalIPs are classified
+		// after those checks instead of being merged into the load balancer's
+		// addresses.
+		lbAddresses := serviceLoadBalancerAddresses(svc)
+		lbClassifications := classifyAddresses(lbAddresses)
+		internetExposed = contains(lbClassifications, "internet") || contains(lbClassifications, "hostname")
 		sourceRangeClassifications := classifyCIDRs(svc.Spec.LoadBalancerSourceRanges)
-		if len(addresses) == 0 {
+		if len(lbAddresses) == 0 {
+			internetExposed = false
 			exposureReason = "loadBalancerPending"
 			confidence = "low"
-		} else if internetExposed && hasInternalLoadBalancerAnnotation(svc.Annotations) {
-			// The declared scheme wins over the published address. An internal AWS
-			// NLB's DNS name looks exactly like an internet-facing one, so without
-			// this the address classification reports it as internet-reachable.
+		} else if internetExposed && hasInternalLoadBalancerAnnotation(svc.Annotations) && !serviceStatusHasUnambiguousPublicAddress(svc) {
+			// The annotation is a request and the published address is the result.
+			// It settles reachability only while the address cannot tell for
+			// itself: an internal AWS NLB's DNS name looks exactly like an
+			// internet-facing one. A public IP or an AWS Classic or Application
+			// Load Balancer name without the internal- prefix shows the
+			// controller ignored the annotation, so those fall through.
 			internetExposed = false
 			exposureReason = "internalLoadBalancerScheme"
 		} else if internetExposed && len(svc.Spec.LoadBalancerSourceRanges) > 0 && !contains(sourceRangeClassifications, "publicSourceRange") {
@@ -558,7 +677,23 @@ func serviceNetworkExposureArgs(svc *corev1.Service, publicNodeAddresses []strin
 		} else {
 			exposureReason = "privateLoadBalancerAddress"
 		}
+		if !internetExposed && contains(classifyAddresses(svc.Spec.ExternalIPs), "internet") {
+			internetExposed = true
+			exposureReason = "externalIP"
+			confidence = "medium"
+		}
 		classifications = append(classifications, sourceRangeClassifications...)
+		// A LoadBalancer Service also opens its NodePorts on every node, and
+		// neither the load balancer's scheme nor loadBalancerSourceRanges
+		// restrict that path. On a node with a public address, they are
+		// reachable from the Internet whatever the load balancer is.
+		if !internetExposed && len(publicNodeAddresses) > 0 && serviceAllocatesNodePorts(svc) {
+			addresses = sortedUniqueStrings(append(addresses, publicNodeAddresses...))
+			classifications = append(classifications, classifyAddresses(publicNodeAddresses)...)
+			internetExposed = true
+			exposureReason = "nodePortPublicNode"
+			confidence = "high"
+		}
 	case corev1.ServiceTypeNodePort:
 		addresses = sortedUniqueStrings(append(addresses, publicNodeAddresses...))
 		classifications = classifyAddresses(addresses)
@@ -609,6 +744,18 @@ func serviceNetworkExposureArgs(svc *corev1.Service, publicNodeAddresses []strin
 	}))}
 }
 
+// serviceAllocatesNodePorts reports whether a LoadBalancer Service has
+// NodePorts: one is already allocated, or allocateLoadBalancerNodePorts is
+// unset or true, in which case the API server allocates them.
+func serviceAllocatesNodePorts(svc *corev1.Service) bool {
+	for _, port := range svc.Spec.Ports {
+		if port.NodePort != 0 {
+			return true
+		}
+	}
+	return svc.Spec.AllocateLoadBalancerNodePorts == nil || *svc.Spec.AllocateLoadBalancerNodePorts
+}
+
 func ingressNetworkExposureArgs(ing *networkingv1.Ingress) []map[string]*llx.RawData {
 	if ing == nil {
 		return nil
@@ -634,10 +781,12 @@ func ingressNetworkExposureArgs(ing *networkingv1.Ingress) []map[string]*llx.Raw
 
 	exposureReason := "ingressNoPublishedAddress"
 	confidence := "low"
-	if hasInternalLoadBalancerAnnotation(ing.Annotations) {
-		// A declared scheme is authoritative and is reported as the reason in its own
-		// right: the controller provisions the load balancer from it, so it settles
-		// reachability whatever the published address or rule hostnames suggest.
+	if hasInternalLoadBalancerAnnotation(ing.Annotations) && !ingressStatusHasUnambiguousPublicAddress(ing) {
+		// A declared scheme settles reachability while the published address
+		// cannot tell for itself. A public IP or an AWS Application Load Balancer
+		// name without the internal- prefix shows the annotation was not honored
+		// (a stale scheme on an Ingress another controller serves), so those fall
+		// through to the address classification.
 		internetExposed = false
 		exposureReason = "internalLoadBalancerScheme"
 		confidence = "high"
@@ -946,15 +1095,58 @@ func nativeNetworkPolicySelectorCovers(candidate, target map[string]any) bool {
 	}
 	candidateLabels := selectorMatchLabels(candidate)
 	targetLabels := selectorMatchLabels(target)
-	if len(candidateLabels) == 0 {
-		return false
-	}
 	for key, value := range candidateLabels {
 		if targetLabels[key] != value {
 			return false
 		}
 	}
+	// Every pod the target selects must also meet each of the candidate's
+	// matchExpressions, or the candidate does not cover all of them.
+	targetExpressions := nestedSlice(target, "matchExpressions")
+	for _, expression := range nestedSlice(candidate, "matchExpressions") {
+		if !labelSelectorRequirementImplied(expression, targetLabels, targetExpressions) {
+			return false
+		}
+	}
 	return true
+}
+
+// labelSelectorRequirementImplied reports whether every pod that has the
+// target's matchLabels and meets the target's matchExpressions also meets the
+// requirement. Only what follows from the target's own terms counts: the same
+// requirement, an In or Exists met by a matchLabels value, or a NotIn that a
+// matchLabels value lies outside of.
+func labelSelectorRequirementImplied(requirement any, targetLabels map[string]string, targetExpressions []any) bool {
+	req, ok := requirement.(map[string]any)
+	if !ok {
+		return false
+	}
+	normalized := normalizedLabelSelectorRequirement(req)
+	for _, expression := range targetExpressions {
+		if other, ok := expression.(map[string]any); ok && slices.Equal(normalized, normalizedLabelSelectorRequirement(other)) {
+			return true
+		}
+	}
+	value, hasLabel := targetLabels[stringValue(req["key"])]
+	values := stringSlice(req["values"])
+	switch stringValue(req["operator"]) {
+	case string(metav1.LabelSelectorOpIn):
+		return hasLabel && slices.Contains(values, value)
+	case string(metav1.LabelSelectorOpNotIn):
+		return hasLabel && !slices.Contains(values, value)
+	case string(metav1.LabelSelectorOpExists):
+		return hasLabel
+	default:
+		return false
+	}
+}
+
+// normalizedLabelSelectorRequirement returns a requirement's key, operator and
+// sorted values, so two spellings of one requirement compare equal.
+func normalizedLabelSelectorRequirement(req map[string]any) []string {
+	values := slices.Clone(stringSlice(req["values"]))
+	slices.Sort(values)
+	return append([]string{stringValue(req["key"]), stringValue(req["operator"])}, values...)
 }
 
 func selectorMatchLabels(selector map[string]any) map[string]string {
@@ -1143,6 +1335,10 @@ func isMultiNetworkPolicyKind(kind string) bool {
 }
 
 func optionalK8sResources(rt *plugin.Runtime, kinds ...string) ([]runtime.Object, error) {
+	return optionalListedK8sResources(rt, scopedResources, kinds...)
+}
+
+func optionalListedK8sResources(rt *plugin.Runtime, list resourceListFn, kinds ...string) ([]runtime.Object, error) {
 	kt, err := k8sProvider(rt.Connection)
 	if err != nil {
 		return nil, err
@@ -1151,10 +1347,17 @@ func optionalK8sResources(rt *plugin.Runtime, kinds ...string) ([]runtime.Object
 	seen := map[string]struct{}{}
 	out := []runtime.Object{}
 	for _, kind := range kinds {
-		result, err := kt.Resources(kind, "", "")
+		result, err := list(kt, kind)
 		if err != nil {
 			if optionalResourceUnavailable(err) {
 				log.Debug().Err(err).Str("kind", kind).Msg("skipping optional Kubernetes resource")
+				continue
+			}
+			// One refused kind among several is a partial answer (ADR 046
+			// §8): keep the kinds that could be read rather than failing
+			// the whole derivation.
+			if isListRefusal(err) {
+				log.Warn().Err(err).Str("kind", kind).Msg("no permission to list this Kubernetes kind, leaving it out")
 				continue
 			}
 			return nil, err
@@ -1180,11 +1383,21 @@ func optionalResourceNotFound(err error) bool {
 	return err != nil && (apierrors.IsNotFound(err) || strings.Contains(err.Error(), "could not find api kind"))
 }
 
+// optionalResourceUnavailable reports whether an optional kind should read as
+// "none here". A kind the cluster does not serve always does. A refused list
+// does only on the v13 path: with structured errors it is a Forbidden error,
+// because "no Gateways" and "may not list Gateways" are different answers.
 func optionalResourceUnavailable(err error) bool {
 	if err == nil {
 		return false
 	}
-	return optionalResourceNotFound(err) || apierrors.IsForbidden(err) || strings.Contains(strings.ToLower(err.Error()), "forbidden")
+	if optionalResourceNotFound(err) {
+		return true
+	}
+	if plugin.StructuredErrors() {
+		return false
+	}
+	return apierrors.IsForbidden(err) || strings.Contains(strings.ToLower(err.Error()), "forbidden")
 }
 
 func asUnstructured(object runtime.Object) *unstructured.Unstructured {
@@ -1414,6 +1627,21 @@ func egressNatInputsFromUnstructured(u *unstructured.Unstructured, settings netw
 	}
 }
 
+// uniqueEgressNatInputs keeps the first input of each id, so a Calico IPPool
+// listed through both of its API groups is reported once.
+func uniqueEgressNatInputs(inputs []egressNatInput) []egressNatInput {
+	seen := map[string]struct{}{}
+	out := make([]egressNatInput, 0, len(inputs))
+	for _, input := range inputs {
+		if _, ok := seen[input.id]; ok {
+			continue
+		}
+		seen[input.id] = struct{}{}
+		out = append(out, input)
+	}
+	return out
+}
+
 func hbnNetworkExposureArgs(u *unstructured.Unstructured) []map[string]*llx.RawData {
 	spec := nestedMap(u.Object, "spec")
 	addresses := collectNetworkStrings(spec, []string{
@@ -1585,15 +1813,25 @@ func adminNetworkPolicyCoverageArgs(u *unstructured.Unstructured) map[string]*ll
 	egressCovered := len(egressRules) > 0
 	defaultDenyIngress := adminNetworkPolicyHasCatchAllDenyAction(ingressRules, "from")
 	defaultDenyEgress := adminNetworkPolicyHasCatchAllDenyAction(egressRules, "to")
+	// Only an AdminNetworkPolicy Allow is final. A BaselineAdminNetworkPolicy
+	// is evaluated after NetworkPolicy, so its allows never override a
+	// NetworkPolicy default deny.
+	isBaseline := u.GetKind() == "BaselineAdminNetworkPolicy"
 	gaps := []string{}
 	if !ingressCovered {
 		gaps = append(gaps, "admin network policy ingress was not observed")
 	} else if !defaultDenyIngress {
+		if !isBaseline && adminNetworkPolicyHasCatchAllAllowAction(ingressRules, "from") {
+			gaps = append(gaps, "admin network policy ingress allows all traffic")
+		}
 		gaps = append(gaps, "admin network policy ingress does not define catch-all deny traffic")
 	}
 	if !egressCovered {
 		gaps = append(gaps, "admin network policy egress was not observed")
 	} else if !defaultDenyEgress {
+		if !isBaseline && adminNetworkPolicyHasCatchAllAllowAction(egressRules, "to") {
+			gaps = append(gaps, "admin network policy egress allows all traffic")
+		}
 		gaps = append(gaps, "admin network policy egress does not define catch-all deny traffic")
 	}
 
@@ -1627,48 +1865,269 @@ func adminNetworkPolicyHasCatchAllDenyAction(rules []any, peerField string) bool
 		if len(nestedSlice(rule, "ports")) > 0 {
 			continue
 		}
-		if !adminNetworkPolicyRuleHasCatchAllPeers(rule, peerField) {
-			continue
-		}
+		action := stringValue(rule["action"])
 		switch {
-		case strings.EqualFold(stringValue(rule["action"]), "Deny"):
-			return true
-		case strings.EqualFold(stringValue(rule["action"]), "Allow"),
-			strings.EqualFold(stringValue(rule["action"]), "Pass"):
-			return false
+		case strings.EqualFold(action, "Deny"):
+			// A deny is the evidence of default-deny, so its networks are
+			// read strictly.
+			if adminNetworkPolicyRuleHasCatchAllPeers(rule, peerField, true) {
+				return true
+			}
+		case strings.EqualFold(action, "Allow"),
+			strings.EqualFold(action, "Pass"):
+			if adminNetworkPolicyRuleHasCatchAllPeers(rule, peerField, false) {
+				return false
+			}
 		}
 	}
 	return false
 }
 
-func adminNetworkPolicyRuleHasCatchAllPeers(rule map[string]any, peerField string) bool {
+// adminNetworkPolicyHasCatchAllAllowAction reports whether an AdminNetworkPolicy
+// Allow reaches every pod, every node, or every IPv4 or IPv6 address before a
+// Deny or Pass decides that traffic. Such an Allow is final and overrides a
+// NetworkPolicy default deny. A narrow Allow admits only its peers, and a
+// catch-all Pass hands the traffic to NetworkPolicy, so neither opens the
+// direction. An Allow whose ports cover every port of a protocol counts as
+// having no ports. Networks of Allow rules add up across rules, and a Deny
+// or Pass decides only the peer kinds it covers whole, so a Deny of every
+// namespace still lets a later Allow of every IPv4 address through.
+func adminNetworkPolicyHasCatchAllAllowAction(rules []any, peerField string) bool {
+	var podsDecided, nodesDecided, v4Decided, v6Decided bool
+	var allowedNetworks []string
+	for _, item := range rules {
+		rule, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		ports := nestedSlice(rule, "ports")
+		peers := nestedSlice(rule, peerField)
+		action := stringValue(rule["action"])
+		switch {
+		case strings.EqualFold(action, "Allow"):
+			if len(ports) > 0 && !adminNetworkPolicyPortsCoverAProtocol(ports) {
+				continue
+			}
+			if len(peers) == 0 {
+				return true
+			}
+			for _, peer := range peers {
+				peerMap, ok := peer.(map[string]any)
+				if !ok {
+					continue
+				}
+				if !podsDecided && adminNetworkPolicyPeerSelectsAllPods(peerMap) {
+					return true
+				}
+				if !nodesDecided && adminNetworkPolicyPeerSelectsAllNodes(peerMap) {
+					return true
+				}
+				allowedNetworks = append(allowedNetworks, stringSlice(peerMap["networks"])...)
+			}
+			v4, v6 := networksContainAllAddressesByFamily(allowedNetworks, false)
+			if (v4 && !v4Decided) || (v6 && !v6Decided) {
+				return true
+			}
+		case strings.EqualFold(action, "Deny"),
+			strings.EqualFold(action, "Pass"):
+			// A Deny or Pass with ports decides only those ports, so it
+			// shadows nothing.
+			if len(ports) > 0 {
+				continue
+			}
+			if len(peers) == 0 {
+				return false
+			}
+			var networks []string
+			for _, peer := range peers {
+				peerMap, ok := peer.(map[string]any)
+				if !ok {
+					continue
+				}
+				podsDecided = podsDecided || adminNetworkPolicyPeerSelectsAllPods(peerMap)
+				nodesDecided = nodesDecided || adminNetworkPolicyPeerSelectsAllNodes(peerMap)
+				networks = append(networks, stringSlice(peerMap["networks"])...)
+			}
+			v4, v6 := networksContainAllAddressesByFamily(networks, true)
+			v4Decided = v4Decided || v4
+			v6Decided = v6Decided || v6
+			if podsDecided && nodesDecided && v4Decided && v6Decided {
+				return false
+			}
+		}
+	}
+	return false
+}
+
+// adminNetworkPolicyPortsCoverAProtocol reports whether an AdminNetworkPolicy
+// rule's ports, port numbers and port ranges taken together, hold every port
+// 1 to 65535 of at least one protocol (TCP when none is set). Named ports are
+// not counted.
+func adminNetworkPolicyPortsCoverAProtocol(ports []any) bool {
+	type portInterval struct{ start, end int64 }
+	byProtocol := map[string][]portInterval{}
+	add := func(spec map[string]any, start, end int64) {
+		protocol := strings.ToUpper(stringValue(spec["protocol"]))
+		if protocol == "" {
+			protocol = "TCP"
+		}
+		byProtocol[protocol] = append(byProtocol[protocol], portInterval{start, end})
+	}
+	for _, item := range ports {
+		port, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		if number := nestedMap(port, "portNumber"); number != nil {
+			if n, ok := int64Value(number["port"]); ok {
+				add(number, n, n)
+			}
+		}
+		if portRange := nestedMap(port, "portRange"); portRange != nil {
+			start, okStart := int64Value(portRange["start"])
+			end, okEnd := int64Value(portRange["end"])
+			if okStart && okEnd && start <= end {
+				add(portRange, start, end)
+			}
+		}
+	}
+	for _, intervals := range byProtocol {
+		slices.SortFunc(intervals, func(a, b portInterval) int { return cmp.Compare(a.start, b.start) })
+		next := int64(1)
+		for _, iv := range intervals {
+			if iv.start > next {
+				break
+			}
+			next = max(next, iv.end+1)
+		}
+		if next > 65535 {
+			return true
+		}
+	}
+	return false
+}
+
+// adminNetworkPolicyRuleHasCatchAllPeers reports whether a rule's peers match
+// every peer: no peers at all, or networks that together, across all of the
+// rule's peers, hold every IPv4 or every IPv6 address, or an empty
+// namespaces, pods or nodes selector. strict, the reading for a deny, requires
+// every IPv4 and every IPv6 address and reads the networks never wider than
+// written (see networksContainAllAddresses). It does not count selectors: an
+// empty namespaces or pods selector covers only the cluster's pods and an
+// empty nodes selector only its nodes, not addresses outside the cluster.
+func adminNetworkPolicyRuleHasCatchAllPeers(rule map[string]any, peerField string, strict bool) bool {
 	peers := nestedSlice(rule, peerField)
 	if len(peers) == 0 {
 		return true
 	}
-	return slices.ContainsFunc(peers, adminNetworkPolicyPeerIsCatchAll)
+	if !strict && slices.ContainsFunc(peers, adminNetworkPolicyPeerSelectsAll) {
+		return true
+	}
+	var networks []string
+	for _, peer := range peers {
+		if peerMap, ok := peer.(map[string]any); ok {
+			networks = append(networks, stringSlice(peerMap["networks"])...)
+		}
+	}
+	return networksContainAllAddresses(networks, strict)
 }
 
-func adminNetworkPolicyPeerIsCatchAll(peer any) bool {
+// adminNetworkPolicyPeerSelectsAll reports whether a peer selects every pod
+// or every node (see adminNetworkPolicyPeerSelectsAllPods and
+// adminNetworkPolicyPeerSelectsAllNodes).
+func adminNetworkPolicyPeerSelectsAll(peer any) bool {
 	peerMap, ok := peer.(map[string]any)
 	if !ok {
 		return false
 	}
-	for _, field := range []string{"namespaces", "pods", "nodes"} {
-		selector := nestedMap(peerMap, field)
-		if selector == nil {
-			continue
-		}
-		if len(selector) == 0 || selectorIsEmpty(selector) {
-			return true
-		}
+	return adminNetworkPolicyPeerSelectsAllPods(peerMap) || adminNetworkPolicyPeerSelectsAllNodes(peerMap)
+}
+
+// adminNetworkPolicyPeerSelectsAllPods reports whether a peer has a namespaces
+// selector that matches every namespace, or a pods peer whose
+// namespaceSelector matches every namespace and whose podSelector is empty.
+func adminNetworkPolicyPeerSelectsAllPods(peer map[string]any) bool {
+	if namespaces := nestedMap(peer, "namespaces"); namespaces != nil && selectorMatchesEveryNamespace(namespaces) {
+		return true
 	}
-	for _, cidr := range stringSlice(peerMap["networks"]) {
-		if cidr == "0.0.0.0/0" || cidr == "::/0" {
-			return true
-		}
+	if pods := nestedMap(peer, "pods"); pods != nil {
+		return selectorMatchesEveryNamespace(nestedMap(pods, "namespaceSelector")) && selectorIsEmpty(nestedMap(pods, "podSelector"))
 	}
 	return false
+}
+
+// adminNetworkPolicyPeerSelectsAllNodes reports whether a peer has an empty
+// nodes selector.
+func adminNetworkPolicyPeerSelectsAllNodes(peer map[string]any) bool {
+	nodes := nestedMap(peer, "nodes")
+	return nodes != nil && selectorIsEmpty(nodes)
+}
+
+// selectorMatchesEveryNamespace reports whether a namespace selector is empty
+// or only requires that kubernetes.io/metadata.name exists, a label that
+// Kubernetes sets on every namespace. A missing selector (nil) also counts
+// as every namespace: the AdminNetworkPolicy API requires
+// pods.namespaceSelector, so nil only comes from invalid input, and reading
+// it as every namespace leans toward reporting an allow-all, the safe side
+// for this check.
+func selectorMatchesEveryNamespace(selector map[string]any) bool {
+	if selectorIsEmpty(selector) {
+		return true
+	}
+	if matchLabels, ok := selector["matchLabels"].(map[string]any); ok && len(matchLabels) > 0 {
+		return false
+	}
+	for _, item := range nestedSlice(selector, "matchExpressions") {
+		expr, ok := item.(map[string]any)
+		if !ok || stringValue(expr["key"]) != "kubernetes.io/metadata.name" || stringValue(expr["operator"]) != "Exists" {
+			return false
+		}
+	}
+	return true
+}
+
+// networksContainAllAddresses reports whether CIDRs, taken together, hold every
+// IPv4 or every IPv6 address, as netx judges them. With strict, they must hold
+// every IPv4 and every IPv6 address, since a deny of one family leaves the
+// other open, and each entry is read never wider than written: a CIDR with
+// host bits set, an IPv4-mapped IPv6 prefix, or anything that is not a CIDR is
+// dropped, and each family is judged on its own entries.
+func networksContainAllAddresses(cidrs []string, strict bool) bool {
+	if !strict {
+		set, _ := netx.ParseAddressSet(cidrs, netx.ParseOptions{})
+		return set.ContainsAllAddresses()
+	}
+	v4, v6 := networksContainAllAddressesByFamily(cidrs, true)
+	return v4 && v6
+}
+
+// networksContainAllAddressesByFamily reports, per family, whether CIDRs taken
+// together hold every IPv4 and every IPv6 address. With strict, each entry is
+// read never wider than written, as in networksContainAllAddresses; without,
+// an entry counts as netx reads it, host bits and all.
+func networksContainAllAddressesByFamily(cidrs []string, strict bool) (bool, bool) {
+	var v4, v6 []string
+	for _, c := range cidrs {
+		c = strings.TrimSpace(c)
+		p, err := netip.ParsePrefix(c)
+		if err != nil {
+			continue
+		}
+		if strict {
+			if p != p.Masked() || p.Addr().Is4In6() {
+				continue
+			}
+			c = p.String()
+		}
+		if p.Addr().Is4() {
+			v4 = append(v4, c)
+		} else {
+			v6 = append(v6, c)
+		}
+	}
+	set4, _ := netx.ParseAddressSet(v4, netx.ParseOptions{})
+	set6, _ := netx.ParseAddressSet(v6, netx.ParseOptions{})
+	return set4.ContainsAllAddresses(), set6.ContainsAllAddresses()
 }
 
 func cniPolicyCoverageArgs(u *unstructured.Unstructured, source string) map[string]*llx.RawData {
@@ -1678,15 +2137,21 @@ func cniPolicyCoverageArgs(u *unstructured.Unstructured, source string) map[stri
 	defaultDenyIngress := cniPolicyDefaultDeny(spec, source, "ingress")
 	defaultDenyEgress := cniPolicyDefaultDeny(spec, source, "egress")
 	gaps := []string{}
-	if !ingressCovered {
-		gaps = append(gaps, source+" ingress policy was not observed")
-	} else if !defaultDenyIngress {
-		gaps = append(gaps, source+" ingress default-deny was not observed")
-	}
-	if !egressCovered {
-		gaps = append(gaps, source+" egress policy was not observed")
-	} else if !defaultDenyEgress {
-		gaps = append(gaps, source+" egress default-deny was not observed")
+	for _, direction := range []string{"ingress", "egress"} {
+		covered, defaultDeny := ingressCovered, defaultDenyIngress
+		if direction == "egress" {
+			covered, defaultDeny = egressCovered, defaultDenyEgress
+		}
+		switch {
+		case !covered:
+			gaps = append(gaps, source+" "+direction+" policy was not observed")
+		case cniPolicyAllowsAll(spec, source, direction):
+			// Allows from every policy engine add up on a pod, so this gap
+			// also cancels a default deny from another policy.
+			gaps = append(gaps, source+" "+direction+" allows all traffic")
+		case !defaultDeny:
+			gaps = append(gaps, source+" "+direction+" default-deny was not observed")
+		}
 	}
 	calicoPolicies := []string{}
 	ciliumPolicies := []string{}
@@ -1695,12 +2160,17 @@ func cniPolicyCoverageArgs(u *unstructured.Unstructured, source string) map[stri
 	} else {
 		ciliumPolicies = []string{unstructuredSourceRef(u)}
 	}
+	interfaces := []string{"primary"}
+	if source == "cilium" && ciliumHostPolicy(spec) {
+		// A host policy applies to the nodes it selects, not to pods.
+		interfaces = []string{"host"}
+	}
 	return networkPolicyCoverageRawArgsWithSources(
 		fmt.Sprintf("%s:%s:%s", strings.ToLower(u.GetKind()), u.GetNamespace(), u.GetName()),
 		u.GetNamespace(),
 		unstructuredSourceRef(u),
 		selectorFromCniPolicy(spec),
-		[]string{"primary"},
+		interfaces,
 		nil,
 		nil,
 		nil,
@@ -1714,6 +2184,13 @@ func cniPolicyCoverageArgs(u *unstructured.Unstructured, source string) map[stri
 		false,
 		gaps,
 	)
+}
+
+// ciliumHostPolicy reports whether a Cilium policy is a host policy: it has a
+// nodeSelector instead of an endpointSelector (the two are mutually
+// exclusive), so it applies to the selected nodes' host endpoints.
+func ciliumHostPolicy(spec map[string]any) bool {
+	return nestedMap(spec, "nodeSelector") != nil && nestedMap(spec, "endpointSelector") == nil
 }
 
 func cniPolicyDirectionCovered(spec map[string]any, source, direction string) bool {
@@ -1744,7 +2221,7 @@ func cniPolicyDefaultDeny(spec map[string]any, source, direction string) bool {
 		}
 		for _, item := range nestedSlice(spec, direction) {
 			rule, ok := item.(map[string]any)
-			if ok && cniAllowRuleAllowsAll(rule, source, direction) {
+			if ok && ciliumAllowRuleAllowsAll(rule, direction) {
 				return false
 			}
 		}
@@ -1797,11 +2274,91 @@ func cniRuleIsCatchAllDeny(rule map[string]any, source, direction string) bool {
 	return true
 }
 
-func cniAllowRuleAllowsAll(rule map[string]any, source, direction string) bool {
-	if len(rule) == 0 {
-		return true
+// cniPolicyAllowsAll reports whether a Calico or Cilium policy admits all
+// traffic in a direction. A Calico policy does when its first rule without
+// match criteria is an Allow, since Calico applies the first rule that
+// matches. A Cilium policy does when an allow rule admits every peer and no
+// catch-all deny rule overrides it, since Cilium deny rules take precedence.
+func cniPolicyAllowsAll(spec map[string]any, source, direction string) bool {
+	if source == "cilium" {
+		for _, item := range nestedSlice(spec, direction+"Deny") {
+			if rule, ok := item.(map[string]any); ok && cniRuleIsCatchAllDeny(rule, source, direction) {
+				return false
+			}
+		}
+		for _, item := range nestedSlice(spec, direction) {
+			if rule, ok := item.(map[string]any); ok && ciliumAllowRuleAllowsAll(rule, direction) {
+				return true
+			}
+		}
+		return false
 	}
-	return cniRuleIsCatchAllDeny(rule, source, direction)
+	for _, item := range nestedSlice(spec, direction) {
+		rule, ok := item.(map[string]any)
+		if !ok || !cniRuleIsCatchAllDeny(rule, source, direction) {
+			continue
+		}
+		switch strings.ToLower(stringValue(rule["action"])) {
+		case "allow":
+			return true
+		case "deny", "pass":
+			return false
+		}
+	}
+	return false
+}
+
+// ciliumAllowRuleAllowsAll reports whether a Cilium allow rule admits every
+// peer on every port: its entities include all, or world (every address
+// outside the cluster, the same as 0.0.0.0/0); or its CIDR or CIDRSet peers
+// together hold every IPv4 or every IPv6 address (see ciliumRuleCIDRsAllowAll);
+// and no port, ICMP, requires or authentication clause narrows it. An empty
+// rule ({}) admits nothing: it only puts the endpoint into default deny.
+func ciliumAllowRuleAllowsAll(rule map[string]any, direction string) bool {
+	prefix := "from"
+	if direction == "egress" {
+		prefix = "to"
+	}
+	allEntities := slices.ContainsFunc(stringSlice(rule[prefix+"Entities"]), func(entity string) bool {
+		return entity == "all" || entity == "world"
+	})
+	if !allEntities && !ciliumRuleCIDRsAllowAll(rule, prefix) {
+		return false
+	}
+	for _, field := range []string{"toPorts", "icmps", "fromRequires", "toRequires", "authentication"} {
+		if !fieldIsEmpty(rule[field]) {
+			return false
+		}
+	}
+	return true
+}
+
+// ciliumRuleCIDRsAllowAll reports whether a rule's <prefix>CIDR and
+// <prefix>CIDRSet entries together hold every IPv4 or every IPv6 address. As
+// with a NetworkPolicy ipBlock, a CIDRSet's except entries apply only to its
+// own cidr: they block some destinations and admit the rest, and only a
+// CIDRSet whose excepts take out all of its cidr admits nothing.
+func ciliumRuleCIDRsAllowAll(rule map[string]any, prefix string) bool {
+	admitted := slices.Clone(stringSlice(rule[prefix+"CIDR"]))
+	for _, item := range nestedSlice(rule, prefix+"CIDRSet") {
+		set, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		cidr := stringValue(set["cidr"])
+		if cidr == "" {
+			// A CIDRSet that names a CiliumCIDRGroup instead of a cidr is
+			// left out; its prefixes are not read here.
+			continue
+		}
+		block, _ := netx.ParseAddressSet([]string{cidr}, netx.ParseOptions{})
+		except, _ := netx.ParseAddressSet(stringSlice(set["except"]), netx.ParseOptions{})
+		if block.Subtract(except).IsEmpty() {
+			continue
+		}
+		admitted = append(admitted, cidr)
+	}
+	return networksContainAllAddresses(admitted, false)
 }
 
 func cniRuleFieldConstrainDeny(key string, value any, source, direction string) bool {
@@ -1812,17 +2369,11 @@ func cniRuleFieldConstrainDeny(key string, value any, source, direction string) 
 		"toCIDRSet", "fromCIDRSet", "toFQDNs", "toServices", "fromRequires", "toRequires":
 		return !fieldIsEmpty(value)
 	case "toEntities", "fromEntities":
+		// Only the entity all denies every peer. world is only the
+		// addresses outside the cluster, so a deny of world leaves the
+		// cluster's endpoints, hosts and nodes open.
 		values := stringSlice(value)
-		if len(values) == 0 {
-			return false
-		}
-		for _, entity := range values {
-			if entity == "all" || entity == "world" {
-				continue
-			}
-			return true
-		}
-		return false
+		return len(values) > 0 && !slices.Contains(values, "all")
 	default:
 		return !fieldIsEmpty(value)
 	}
@@ -1924,7 +2475,7 @@ func primaryInterfaceCoverageArgsForPodWithSelectorContext(pod *corev1.Pod, poli
 		gaps = append(gaps, "primary egress is not default-deny for pod "+pod.Namespace+"/"+pod.Name)
 	}
 	args := networkPolicyCoverageRawArgsWithSources(
-		fmt.Sprintf("primary-interface:%s:%s", pod.Namespace, pod.Name),
+		primaryInterfaceCoverageID(pod.Namespace, pod.Name),
 		pod.Namespace,
 		strings.Join(sortedUniqueStrings(policyRefs), ","),
 		podLabelSelectorArgs(pod.Labels),
@@ -1961,7 +2512,131 @@ func primaryPolicyCoversPodWithServiceAccount(policy map[string]*llx.RawData, po
 	if !contains(rawStringArrayData(policy, "interfaces"), "primary") {
 		return false
 	}
+	if len(rawStringArrayData(policy, "ciliumPolicies")) > 0 {
+		return ciliumSelectorMatchesPod(rawMapData(policy, "podSelector"), pod, namespaceLabels)
+	}
 	return selectorOrSubjectMatchesPod(rawMapData(policy, "podSelector"), pod, namespaceLabels, serviceAccountLabels)
+}
+
+// Labels Cilium adds to every pod endpoint, all with the k8s source. Cilium
+// strips any pod label under ciliumLabelPrefix before adding them, so a pod
+// can't claim another namespace.
+const (
+	ciliumLabelPrefix               = "io.cilium.k8s"
+	ciliumPodNamespaceLabel         = "io.kubernetes.pod.namespace"
+	ciliumNamespaceLabelsPrefix     = ciliumLabelPrefix + ".namespace.labels."
+	ciliumPolicyServiceAccountLabel = ciliumLabelPrefix + ".policy.serviceaccount"
+)
+
+// ciliumSelectorMatchesPod reports whether a Cilium endpointSelector selects
+// a pod. Cilium selector keys aren't plain pod labels: they can carry a
+// source prefix (k8s:app, any:app) and name labels Cilium synthesizes for the
+// endpoint (k8s:io.kubernetes.pod.namespace). The selector keys and the pod
+// labels are both brought into Cilium's form before matching. The cluster
+// name label (io.cilium.k8s.policy.cluster) isn't known here and stays absent.
+func ciliumSelectorMatchesPod(selector map[string]any, pod *corev1.Pod, namespaceLabels map[string]string) bool {
+	if pod == nil {
+		return false
+	}
+	normalized, ok := normalizeCiliumSelector(selector)
+	if !ok {
+		return false
+	}
+	return selectorMatchesPodLabels(normalized, ciliumEndpointLabels(pod, namespaceLabels))
+}
+
+// ciliumEndpointLabels returns the k8s-source labels Cilium gives a pod's
+// endpoint: the pod labels without Cilium-owned keys, the pod namespace, the
+// namespace labels under io.cilium.k8s.namespace.labels, and the service
+// account.
+func ciliumEndpointLabels(pod *corev1.Pod, namespaceLabels map[string]string) map[string]string {
+	out := make(map[string]string, len(pod.Labels)+len(namespaceLabels)+2)
+	for k, v := range pod.Labels {
+		if strings.HasPrefix(k, ciliumLabelPrefix) {
+			continue
+		}
+		out[k] = v
+	}
+	for k, v := range namespaceLabels {
+		out[ciliumNamespaceLabelsPrefix+k] = v
+	}
+	if pod.Namespace != "" {
+		// The API server sets kubernetes.io/metadata.name on every namespace;
+		// a namespace from a manifest may not carry it.
+		out[ciliumNamespaceLabelsPrefix+corev1.LabelMetadataName] = pod.Namespace
+	}
+	out[ciliumPodNamespaceLabel] = pod.Namespace
+	serviceAccount := pod.Spec.ServiceAccountName
+	if serviceAccount == "" {
+		// The API server sets this on admission; manifests often omit it.
+		serviceAccount = "default"
+	}
+	out[ciliumPolicyServiceAccountLabel] = serviceAccount
+	return out
+}
+
+// normalizeCiliumSelector rewrites a Cilium endpoint selector into a plain
+// label selector over ciliumEndpointLabels. The k8s: and any: source prefixes
+// are stripped, since every label of a pod endpoint has the k8s source. A key
+// of any other source (reserved:host, $host, cidr:...) names a label no pod
+// endpoint carries: an In or Exists on it, or a matchLabels entry, selects no
+// pod (ok is false), and a NotIn or DoesNotExist on it always holds and is
+// dropped. matchLabels become In expressions so that k8s:app and app in one
+// selector are both required instead of one overwriting the other.
+func normalizeCiliumSelector(selector map[string]any) (normalized map[string]any, ok bool) {
+	if len(selector) == 0 || !selectorHasLabelSelectorFields(selector) {
+		return selector, true
+	}
+	expressions := []any{}
+	matchLabels := nestedMap(selector, "matchLabels")
+	for _, key := range slices.Sorted(maps.Keys(matchLabels)) {
+		podKey, isPodKey := ciliumSelectorKey(key)
+		if !isPodKey {
+			return nil, false
+		}
+		expressions = append(expressions, map[string]any{
+			"key":      podKey,
+			"operator": string(metav1.LabelSelectorOpIn),
+			"values":   []any{matchLabels[key]},
+		})
+	}
+	for _, item := range nestedSlice(selector, "matchExpressions") {
+		expression, isMap := item.(map[string]any)
+		if !isMap {
+			expressions = append(expressions, item)
+			continue
+		}
+		podKey, isPodKey := ciliumSelectorKey(stringValue(expression["key"]))
+		if !isPodKey {
+			switch metav1.LabelSelectorOperator(stringValue(expression["operator"])) {
+			case metav1.LabelSelectorOpNotIn, metav1.LabelSelectorOpDoesNotExist:
+				continue
+			default:
+				return nil, false
+			}
+		}
+		rewritten := maps.Clone(expression)
+		rewritten["key"] = podKey
+		expressions = append(expressions, rewritten)
+	}
+	return map[string]any{"matchExpressions": expressions}, true
+}
+
+// ciliumSelectorKey returns the pod endpoint label a Cilium selector key
+// names, and false when the key has a source other than k8s or any, or the
+// $ short form of the reserved source.
+func ciliumSelectorKey(key string) (string, bool) {
+	if strings.HasPrefix(key, "$") {
+		return "", false
+	}
+	source, rest, hasSource := strings.Cut(key, ":")
+	if !hasSource {
+		return key, true
+	}
+	if source == "k8s" || source == "any" {
+		return rest, true
+	}
+	return "", false
 }
 
 const (
@@ -2408,14 +3083,19 @@ func splitCalicoSelector(expr, sep string) []string {
 	return parts
 }
 
+// adminNetworkPolicySubjectMatchesPod reports whether an AdminNetworkPolicy or
+// BaselineAdminNetworkPolicy subject selects a pod. The subject sets exactly
+// one of namespaces (a namespace label selector) or pods, which holds a
+// namespaceSelector and a podSelector that must both match.
 func adminNetworkPolicySubjectMatchesPod(subject map[string]any, podLabels, namespaceLabels map[string]string) bool {
 	if namespaceSelector := nestedMap(subject, "namespaces"); namespaceSelector != nil {
 		if !selectorMatchesPodLabels(namespaceSelector, namespaceLabels) {
 			return false
 		}
 	}
-	if podSelector := nestedMap(subject, "pods"); podSelector != nil {
-		return selectorMatchesPodLabels(podSelector, podLabels)
+	if pods := nestedMap(subject, "pods"); pods != nil {
+		return selectorMatchesPodLabels(nestedMap(pods, "namespaceSelector"), namespaceLabels) &&
+			selectorMatchesPodLabels(nestedMap(pods, "podSelector"), podLabels)
 	}
 	return true
 }
@@ -2427,13 +3107,19 @@ func selectorHasLabelSelectorFields(selector map[string]any) bool {
 }
 
 func coverageGapMarksDirectionUnsafe(policy map[string]*llx.RawData, scope, direction string) bool {
+	sources := []string{scope}
+	if scope == "primary" {
+		// Calico, Cilium and AdminNetworkPolicy apply to the primary
+		// interface. A missing catch-all deny in an AdminNetworkPolicy does
+		// not open a direction: only a catch-all Allow overrides NetworkPolicy.
+		sources = append(sources, "calico", "cilium", "admin network policy")
+	}
 	for _, item := range rawStringArrayData(policy, "coverageGaps") {
 		gap := strings.ToLower(item)
-		if strings.Contains(gap, scope+" "+direction+" allows all traffic") {
-			return true
-		}
-		if strings.Contains(gap, direction+" does not define catch-all deny traffic") {
-			return true
+		for _, source := range sources {
+			if strings.Contains(gap, source+" "+direction+" allows all traffic") {
+				return true
+			}
 		}
 	}
 	return false
@@ -2805,15 +3491,43 @@ func createNetworkExposures(runtime *plugin.Runtime, args []map[string]*llx.RawD
 }
 
 func serviceExposureAddresses(svc *corev1.Service) []string {
+	return sortedUniqueStrings(append(serviceLoadBalancerAddresses(svc), svc.Spec.ExternalIPs...))
+}
+
+// serviceLoadBalancerAddresses is the load balancer's published status
+// addresses plus the requested spec.loadBalancerIP, without spec.externalIPs.
+func serviceLoadBalancerAddresses(svc *corev1.Service) []string {
 	addresses := []string{}
 	for _, ingress := range svc.Status.LoadBalancer.Ingress {
 		addresses = append(addresses, ingress.IP, ingress.Hostname)
 	}
-	addresses = append(addresses, svc.Spec.ExternalIPs...)
 	if svc.Spec.LoadBalancerIP != "" {
 		addresses = append(addresses, svc.Spec.LoadBalancerIP)
 	}
 	return sortedUniqueStrings(addresses)
+}
+
+// serviceStatusHasUnambiguousPublicAddress reports whether the load balancer
+// published an address that is internet-facing on its own evidence, whatever
+// the annotations requested.
+func serviceStatusHasUnambiguousPublicAddress(svc *corev1.Service) bool {
+	for _, ingress := range svc.Status.LoadBalancer.Ingress {
+		if addressIsUnambiguouslyPublic(ingress.IP) || addressIsUnambiguouslyPublic(ingress.Hostname) {
+			return true
+		}
+	}
+	return false
+}
+
+// ingressStatusHasUnambiguousPublicAddress is serviceStatusHasUnambiguousPublicAddress
+// for an Ingress's published status addresses.
+func ingressStatusHasUnambiguousPublicAddress(ing *networkingv1.Ingress) bool {
+	for _, ingress := range ing.Status.LoadBalancer.Ingress {
+		if addressIsUnambiguouslyPublic(ingress.IP) || addressIsUnambiguouslyPublic(ingress.Hostname) {
+			return true
+		}
+	}
+	return false
 }
 
 func ingressExposureAddresses(ing *networkingv1.Ingress) []string {
@@ -3157,7 +3871,7 @@ func effectiveNetworkPolicyTypes(policy *networkingv1.NetworkPolicy) []string {
 
 func networkPolicyIngressAllowsAll(rules []networkingv1.NetworkPolicyIngressRule) bool {
 	for _, rule := range rules {
-		if len(rule.Ports) == 0 && len(rule.From) == 0 {
+		if len(rule.Ports) == 0 && networkPolicyPeersAllowAll(rule.From) {
 			return true
 		}
 	}
@@ -3166,7 +3880,49 @@ func networkPolicyIngressAllowsAll(rules []networkingv1.NetworkPolicyIngressRule
 
 func networkPolicyEgressAllowsAll(rules []networkingv1.NetworkPolicyEgressRule) bool {
 	for _, rule := range rules {
-		if len(rule.Ports) == 0 && len(rule.To) == 0 {
+		if len(rule.Ports) == 0 && networkPolicyPeersAllowAll(rule.To) {
+			return true
+		}
+	}
+	return false
+}
+
+// networkPolicyPeersAllowAll reports whether a rule's peers admit every
+// address: no peers at all, or ipBlocks that together hold every IPv4 or every
+// IPv6 address (see ipBlocksAllowAll).
+func networkPolicyPeersAllowAll(peers []networkingv1.NetworkPolicyPeer) bool {
+	if len(peers) == 0 {
+		return true
+	}
+	var cidrs, excepts []string
+	for _, peer := range peers {
+		if peer.IPBlock == nil {
+			continue
+		}
+		cidrs = append(cidrs, peer.IPBlock.CIDR)
+		excepts = append(excepts, peer.IPBlock.Except...)
+	}
+	return ipBlocksAllowAll(cidrs, excepts)
+}
+
+// ipBlocksAllowAll reports whether ipBlock CIDRs hold every IPv4 or every IPv6
+// address. Their except entries do not change that: 0.0.0.0/0 except
+// 169.254.169.254/32 blocks one destination and admits every other, so the
+// direction is not default-deny. Only excepts that themselves hold every
+// address of that family leave nothing admitted in it.
+func ipBlocksAllowAll(cidrs, excepts []string) bool {
+	byFamily := func(in []string, v6 bool) []string {
+		out := []string{}
+		for _, c := range in {
+			if strings.Contains(c, ":") == v6 {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+	for _, v6 := range []bool{false, true} {
+		if networksContainAllAddresses(byFamily(cidrs, v6), false) &&
+			!networksContainAllAddresses(byFamily(excepts, v6), false) {
 			return true
 		}
 	}
@@ -3183,17 +3939,44 @@ func unstructuredNetworkPolicyRulesAllowAll(rules []any) bool {
 			return true
 		}
 		allowAll := true
-		for _, value := range rule {
-			if !fieldIsEmpty(value) {
-				allowAll = false
-				break
+		for key, value := range rule {
+			if fieldIsEmpty(value) {
+				continue
 			}
+			if (key == "from" || key == "to") && unstructuredNetworkPolicyPeersAllowAll(value) {
+				continue
+			}
+			allowAll = false
+			break
 		}
 		if allowAll {
 			return true
 		}
 	}
 	return false
+}
+
+// unstructuredNetworkPolicyPeersAllowAll is networkPolicyPeersAllowAll for the
+// peers of an unstructured policy such as a MultiNetworkPolicy.
+func unstructuredNetworkPolicyPeersAllowAll(value any) bool {
+	peers, ok := value.([]any)
+	if !ok {
+		return false
+	}
+	var cidrs, excepts []string
+	for _, item := range peers {
+		peer, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+		ipBlock := nestedMap(peer, "ipBlock")
+		if ipBlock == nil {
+			continue
+		}
+		cidrs = append(cidrs, stringValue(ipBlock["cidr"]))
+		excepts = append(excepts, stringSlice(ipBlock["except"])...)
+	}
+	return ipBlocksAllowAll(cidrs, excepts)
 }
 
 func classifyAddresses(addresses []string) []string {
@@ -3331,6 +4114,32 @@ func isInternalCloudLoadBalancerHostname(hostname string) bool {
 		strings.Contains(hostname, ".elb.")
 }
 
+// addressIsUnambiguouslyPublic reports whether a published load balancer
+// address is internet-facing on its own evidence, so that no internal-scheme
+// annotation can outweigh it: a public IP literal, or an AWS Classic or
+// Application Load Balancer DNS name without the internal- prefix.
+//
+// AWS names Classic and Application Load Balancers
+// <name>-<id>.<region>.elb.amazonaws.com (.com.cn in the China regions) and
+// prefixes every internal one with internal-. Network Load Balancers are named
+// <name>-<id>.elb.<region>.amazonaws.com with no marker for an internal one,
+// so an NLB name, like any non-AWS hostname, is ambiguous and returns false.
+func addressIsUnambiguouslyPublic(address string) bool {
+	address = strings.TrimSpace(address)
+	if address == "" {
+		return false
+	}
+	if addr, err := netip.ParseAddr(address); err == nil {
+		return isPublicAddr(addr)
+	}
+	hostname := strings.TrimSuffix(strings.ToLower(address), ".")
+	hostname = strings.TrimPrefix(hostname, "dualstack.")
+	if !strings.HasSuffix(hostname, ".elb.amazonaws.com") && !strings.HasSuffix(hostname, ".elb.amazonaws.com.cn") {
+		return false
+	}
+	return !strings.HasPrefix(hostname, "internal-")
+}
+
 // internalLoadBalancerAnnotations maps the cloud controller annotations that
 // explicitly request an internal load balancer to the value that means internal.
 // The AWS NLB case is the reason this exists: unlike an ALB, an internal NLB's DNS
@@ -3349,9 +4158,11 @@ var internalLoadBalancerAnnotations = map[string]string{
 }
 
 // hasInternalLoadBalancerAnnotation reports whether the object explicitly requests
-// an internal load balancer through a cloud controller annotation. A declared
-// scheme is authoritative: the controller provisions the load balancer from it, so
-// it outranks any inference drawn from the published address.
+// an internal load balancer through a cloud controller annotation. It is a
+// request that a controller may ignore (the in-tree AWS controller ignores
+// aws-load-balancer-scheme, EKS and GKE ignore the Azure annotation), so callers
+// let it override only a published address that is ambiguous on its own (see
+// addressIsUnambiguouslyPublic).
 func hasInternalLoadBalancerAnnotation(annotations map[string]string) bool {
 	for key, internalValue := range internalLoadBalancerAnnotations {
 		if value, ok := annotations[key]; ok {

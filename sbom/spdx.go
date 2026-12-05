@@ -762,7 +762,11 @@ func spdxLicense(licenses []*License, fallback string, extracted extractedLicens
 // LicenseRef-* registered in extracted, as a free-form name does, so the value
 // survives and the expression stays valid.
 //
-// These stay as written: the operators, the exception after WITH, a
+// SPDX has no reference form for an exception. When the exception after WITH is
+// not on the SPDX exceptions list, the whole expression becomes one
+// LicenseRef-*, so the text survives.
+//
+// These stay as written: the operators, a listed exception after WITH, a
 // LicenseRef-* or DocumentRef-*, a listed identifier in any letter case, a
 // listed identifier with the "+" suffix, and NONE and NOASSERTION.
 //
@@ -773,7 +777,7 @@ func spdxListedExpression(expr string, extracted extractedLicenseSet) string {
 		return expr
 	}
 	var out, word strings.Builder
-	exception, invalid := false, false
+	exception, invalid, unlistedException := false, false, false
 	refs := map[string]string{}
 	flush := func() {
 		w := word.String()
@@ -787,10 +791,11 @@ func spdxListedExpression(expr string, extracted extractedLicenseSet) string {
 			out.WriteString(w)
 		case exception:
 			exception = false
+			unlistedException = unlistedException || !isSPDXExceptionID(w)
 			out.WriteString(w)
 		case strings.HasPrefix(w, licenseRefPrefix) || strings.HasPrefix(w, "DocumentRef-"):
 			out.WriteString(w)
-		case isSPDXLicenseIDFold(strings.TrimSuffix(w, "+")):
+		case isSPDXLicenseID(strings.TrimSuffix(w, "+")):
 			out.WriteString(w)
 		default:
 			ref := spdxLicenseRef(w)
@@ -814,6 +819,11 @@ func spdxListedExpression(expr string, extracted extractedLicenseSet) string {
 	flush()
 	if invalid {
 		return ""
+	}
+	if unlistedException {
+		ref := spdxLicenseRef(expr)
+		extracted.addNamed(ref, expr)
+		return ref
 	}
 	for ref, name := range refs {
 		extracted.addNamed(ref, name)

@@ -129,6 +129,37 @@ func (u *mqlUmask) lastSetting(source string) *mqlUmaskSetting {
 	return nil
 }
 
+// pamLoginDefsSetting returns the login.defs UMASK that pam_umask falls back
+// to without a umask= argument. When it or libpam links libeconf (SLES 16),
+// pam_umask reads login.defs and its drop-ins like the shadow tools.
+// Otherwise (Linux-PAM 1.1.8 on SLES 12, 1.3.0 on SLES 15) it reads
+// /etc/login.defs alone, which is also assumed when pam_umask.so cannot be
+// found.
+func (u *mqlUmask) pamLoginDefsSetting() *mqlUmaskSetting {
+	last := u.lastSetting(umaskSourceLoginDefs)
+	if last == nil || umaskSettingPath(last) == defaultLoginDefsConfig {
+		return last
+	}
+	if conn, ok := u.MqlRuntime.Connection.(shared.Connection); ok {
+		if links, _ := logindefs.PamUmaskLinksLibeconf(conn.FileSystem()); links {
+			return last
+		}
+	}
+	for _, v := range slices.Backward(u.cachedSettings) {
+		if v.Source.Data == umaskSourceLoginDefs && umaskSettingPath(v) == defaultLoginDefsConfig {
+			return v
+		}
+	}
+	return nil
+}
+
+func umaskSettingPath(s *mqlUmaskSetting) string {
+	if s.File.Data == nil {
+		return ""
+	}
+	return s.File.Data.Path.Data
+}
+
 func (u *mqlUmask) pam() ([]any, error) {
 	if err := u.load(); err != nil {
 		return nil, err
@@ -136,6 +167,11 @@ func (u *mqlUmask) pam() ([]any, error) {
 	entries, err := umaskPamEntries(u.MqlRuntime)
 	if err != nil {
 		return nil, err
+	}
+
+	var loginDefs *mqlUmaskSetting
+	if len(entries) > 0 {
+		loginDefs = u.pamLoginDefsSetting()
 	}
 
 	res := []any{}
@@ -152,7 +188,7 @@ func (u *mqlUmask) pam() ([]any, error) {
 		// /etc/default/login, as pam_umask looks them up
 		setting := u.pamSettings[umaskPamKey(entry.Service.Data, entry.LineNumber.Data)]
 		if setting == nil {
-			setting = u.lastSetting(umaskSourceLoginDefs)
+			setting = loginDefs
 		}
 		if setting == nil {
 			setting = u.lastSetting(umaskSourceDefaultLogin)
@@ -224,8 +260,13 @@ func umaskPamEntries(runtime *plugin.Runtime) ([]*mqlPamConfServiceEntry, error)
 		return nil, entries.Error
 	}
 
+	// a file another one links to is read once, under the link's name
+	aliases := obj.(*mqlPamConf).pamAliasTargets()
 	services := make([]string, 0, len(entries.Data))
 	for service := range entries.Data {
+		if aliases[service] {
+			continue
+		}
 		services = append(services, service)
 	}
 	sort.Strings(services)

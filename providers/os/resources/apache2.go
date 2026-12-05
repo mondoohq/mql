@@ -872,7 +872,7 @@ func (s *mqlApache2Conf) parse(file *mqlFile) error {
 		}
 		s.Modules = plugin.TValue[[]any]{Data: modules, State: plugin.StateIsSet}
 
-		vhosts, err := apacheVHosts2Resources(cfg.VHosts, s.MqlRuntime, s.__id)
+		vhosts, err := apacheVHosts2Resources(cfg.VHosts, cfg.SSLOpenSSLConfCmds, s.MqlRuntime, s.__id)
 		if err != nil {
 			return err
 		}
@@ -1051,8 +1051,12 @@ func apacheLaunch(afs *afero.Afero, dirs systemd.DropInDirs) (*apache2.Launch, e
 	if l := apacheRunningLaunch(afs); l != nil {
 		return l, nil
 	}
-	if ok, _ := afs.Exists(apacheSUSEStartScript); ok {
-		return apacheSUSELaunch(afs, dirs)
+	script, err := afs.ReadFile(apacheSUSEStartScript)
+	if err == nil || !errors.Is(err, fs.ErrNotExist) {
+		// a start_apache2 that exists but cannot be read still builds the
+		// command line; apacheSUSELaunch then applies only what every
+		// release of it applies
+		return apacheSUSELaunch(afs, dirs, string(script))
 	}
 	return apacheUnitLaunch(afs, dirs), nil
 }
@@ -1115,8 +1119,9 @@ func apacheRunningLaunch(afs *afero.Afero) *apache2.Launch {
 }
 
 // apacheSUSELaunch returns the command line SUSE's start_apache2 runs httpd
-// with, built from /etc/sysconfig/apache2, or nil on any other layout.
-func apacheSUSELaunch(afs *afero.Afero, dirs systemd.DropInDirs) (*apache2.Launch, error) {
+// with, built from /etc/sysconfig/apache2, or nil on any other layout. script
+// is the text of start_apache2, "" when it cannot be read.
+func apacheSUSELaunch(afs *afero.Afero, dirs systemd.DropInDirs, script string) (*apache2.Launch, error) {
 	data, err := afs.ReadFile(apacheSUSESysconfig)
 	if errors.Is(err, fs.ErrNotExist) {
 		// start_apache2 then leaves out -DSYSCONFIG, and httpd.conf loads
@@ -1139,6 +1144,7 @@ func apacheSUSELaunch(afs *afero.Afero, dirs systemd.DropInDirs) (*apache2.Launc
 		Vars:     vars,
 		MPM:      mpm,
 		UnitArgs: unitArgs,
+		Script:   script,
 		Exists: func(p string) bool {
 			ok, _ := afs.Exists(p)
 			return ok
@@ -1375,7 +1381,10 @@ func apacheModules2Resources(modules []apache2.Module, runtime *plugin.Runtime, 
 	return res, nil
 }
 
-func apacheVHosts2Resources(vhosts []apache2.VirtualHost, runtime *plugin.Runtime, ownerID string) ([]any, error) {
+// apacheVHosts2Resources creates the virtual host resources. serverConfCmds
+// are the server-level SSLOpenSSLConfCmd directives every virtual host
+// inherits.
+func apacheVHosts2Resources(vhosts []apache2.VirtualHost, serverConfCmds []apache2.SSLConfCmd, runtime *plugin.Runtime, ownerID string) ([]any, error) {
 	res := make([]any, len(vhosts))
 	for i, vh := range vhosts {
 		aliases := convert.SliceAnyToInterface(vh.ServerAliases)
@@ -1402,6 +1411,7 @@ func apacheVHosts2Resources(vhosts []apache2.VirtualHost, runtime *plugin.Runtim
 			"sslCertificateFile":      llx.StringData(vh.SSLCertificateFile),
 			"sslCertificateKeyFile":   llx.StringData(vh.SSLCertificateKeyFile),
 			"sslCertificateChainFile": llx.StringData(vh.SSLCertificateChainFile),
+			"sslOpenSSLConfCmds":      llx.MapData(apacheEffectiveConfCmds(serverConfCmds, vh.SSLOpenSSLConfCmds), types.String),
 			"redirects":               llx.ArrayData(redirects, types.Dict),
 			"params":                  llx.MapData(vh.Params, types.String),
 		})
@@ -1412,6 +1422,21 @@ func apacheVHosts2Resources(vhosts []apache2.VirtualHost, runtime *plugin.Runtim
 		res[i] = obj
 	}
 	return res, nil
+}
+
+// apacheEffectiveConfCmds returns the OpenSSL configuration commands a virtual
+// host runs with. mod_ssl appends the virtual host's SSLOpenSSLConfCmd
+// directives to the server-level ones and applies them in that order, so a
+// command the virtual host sets replaces the server-level value and the
+// server-level commands it does not set still apply.
+func apacheEffectiveConfCmds(server, vhost []apache2.SSLConfCmd) map[string]any {
+	var cmds []opensslConfCmd
+	for _, list := range [][]apache2.SSLConfCmd{server, vhost} {
+		for _, c := range list {
+			cmds = append(cmds, opensslConfCmd{Name: c.Name, Value: c.Value})
+		}
+	}
+	return opensslConfCmdMap(cmds)
 }
 
 // mqlApache2ConfVirtualHostInternal keeps what websites reads from a virtual
@@ -1474,35 +1499,9 @@ func (v *mqlApache2ConfVirtualHost) certificate() ([]any, error) {
 // holds no certificate yields an empty slice. A file that exists but cannot be
 // read is an error once structured errors are on, see certificateReadError.
 func readCertificatesFromPath(runtime *plugin.Runtime, path string) ([]any, error) {
-	f, err := CreateResource(runtime, "file", map[string]*llx.RawData{
-		"path": llx.StringData(path),
-	})
+	content, err := readCertificateFile(runtime, path)
 	if err != nil {
-		return []any{}, nil
+		return nil, err
 	}
-	mqlF := f.(*mqlFile)
-	content := mqlF.GetContent()
-	if content.Error != nil {
-		if err := certificateReadError(content.Error); err != nil {
-			return nil, err
-		}
-		return []any{}, nil
-	}
-	if content.Data == "" {
-		return []any{}, nil
-	}
-	c, err := runtime.CreateSharedResource("certificates", map[string]*llx.RawData{
-		"pem": llx.StringData(content.Data),
-	})
-	if err != nil {
-		return []any{}, nil
-	}
-	list, err := runtime.GetSharedData("certificates", c.MqlID(), "list")
-	if err != nil || list == nil {
-		return []any{}, nil
-	}
-	if v, ok := list.Value.([]any); ok {
-		return v, nil
-	}
-	return []any{}, nil
+	return certificatesFromPEM(runtime, content), nil
 }

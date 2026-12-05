@@ -93,7 +93,7 @@ func (a *mqlAzureSubscriptionDataFactoryService) factories() ([]any, error) {
 			factoryIdentity := orZero(factory.Identity)
 			userAssignedIdentityIds := sortedUserAssignedIdentityIDs(factoryIdentity.UserAssignedIdentities)
 
-			var publicNetworkAccess string
+			var publicNetworkAccess *string
 			var provisioningState string
 			var version string
 			var repoConfig any
@@ -103,7 +103,7 @@ func (a *mqlAzureSubscriptionDataFactoryService) factories() ([]any, error) {
 
 			if factory.Properties != nil {
 				if factory.Properties.PublicNetworkAccess != nil {
-					publicNetworkAccess = string(*factory.Properties.PublicNetworkAccess)
+					publicNetworkAccess = enumStringPtr(factory.Properties.PublicNetworkAccess)
 				}
 				if factory.Properties.ProvisioningState != nil {
 					provisioningState = *factory.Properties.ProvisioningState
@@ -155,7 +155,7 @@ func (a *mqlAzureSubscriptionDataFactoryService) factories() ([]any, error) {
 					"tags":                llx.MapData(convert.PtrMapStrToInterface(factory.Tags), types.String),
 					"type":                llx.StringDataPtr(factory.Type),
 					"properties":          llx.DictData(properties),
-					"publicNetworkAccess": llx.StringData(publicNetworkAccess),
+					"publicNetworkAccess": llx.StringDataPtr(publicNetworkAccess),
 					"identity":            llx.DictData(identity),
 					"resourceIdentity":    resourceIdentity,
 					"provisioningState":   llx.StringData(provisioningState),

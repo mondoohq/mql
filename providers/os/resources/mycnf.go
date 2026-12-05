@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"path"
@@ -20,6 +21,7 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/haproxy"
 	"go.mondoo.com/mql/providers/os/resources/mycnf"
+	"go.mondoo.com/mql/providers/os/resources/services"
 	"go.mondoo.com/mql/providers/os/resources/systemd"
 	"go.mondoo.com/mql/types"
 )
@@ -98,6 +100,15 @@ type mycnfState struct {
 	// because the scan was refused, while structured errors are off. The
 	// resource then reports its fields null (see markUnsetFieldsNull).
 	refused bool
+	// missing reports that an explicitly named option file does not exist,
+	// while structured errors are off. The resource then reports its fields
+	// null, as for a refusal.
+	missing bool
+	// absent reports that this product is not on the target: no option file
+	// of its own, no server command line, and no server binary. The
+	// resource then reports every field null, userFiles included, rather
+	// than the server's defaults.
+	absent bool
 	// rootPath is the option file that was parsed, empty when the product
 	// this resource covers is not installed on the target.
 	rootPath string
@@ -145,7 +156,11 @@ func (st *mycnfState) resolve(runtime *plugin.Runtime, wantFlavor string, candid
 	}
 	afs := &afero.Afero{Fs: conn.FileSystem()}
 
-	if err := st.locate(runtime, afs, wantFlavor, candidates, explicitPath); err != nil {
+	err := st.locate(runtime, afs, wantFlavor, candidates, explicitPath)
+	if st.rootPath == "" && st.launch.Binary == "" && !st.refused {
+		st.absent = !serverInstalled(runtime, afs, wantFlavor)
+	}
+	if err != nil {
 		return err
 	}
 	if explicitPath == "" && st.rootPath != "" && wantFlavor == mycnf.FlavorMySQL {
@@ -203,6 +218,17 @@ func (st *mycnfState) locate(runtime *plugin.Runtime, afs *afero.Afero, wantFlav
 	}
 
 	if explicitPath != "" {
+		if _, err := afs.Stat(explicitPath); errors.Is(err, fs.ErrNotExist) {
+			// The file resource reads a missing file as null content,
+			// which would parse as an empty file and report the server's
+			// defaults.
+			if plugin.StructuredErrors() {
+				st.parseErr = llx.NotFound(fmt.Errorf("%s does not exist", explicitPath))
+				return st.parseErr
+			}
+			st.missing = true
+			return nil
+		}
 		conf, err := mycnf.Parse(explicitPath, reader, dirLister)
 		if err != nil {
 			st.parseErr = classifyOptionFileError(err)
@@ -523,13 +549,67 @@ func launchPath(p string) string {
 // be missed.
 var mysqlServerUnits = []string{"mariadb.service", "mysql.service", "mysqld.service"}
 
+// mysqlInstanceTemplates are the template prefixes additional server
+// instances run under: mariadb@<instance>.service from MariaDB's packages,
+// and mysql@ and mysqld@ where those names exist (SUSE links mysql@.service to
+// mariadb@.service). SUSE's mariadb@.service starts
+// `mysql-systemd-helper start %i`, which reads /etc/my<instance>.cnf.
+var mysqlInstanceTemplates = []string{"mariadb@", "mysql@", "mysqld@"}
+
+// serverUnitCandidates returns the systemd services that may start the server,
+// in the order they are consulted when no server is running: the fixed units
+// that are enabled, then the enabled instances of the server templates
+// (sorted), then the fixed units whether enabled or not. An enabled instance
+// thereby wins over a main service that is disabled or not installed, which
+// is what starts at boot, while a host where nothing is enabled, such as a
+// container image, still reads the main service.
+func serverUnitCandidates(afs *afero.Afero) []string {
+	enabled := services.EnabledSystemdUnits(afs.Fs)
+	var out []string
+	for _, unit := range mysqlServerUnits {
+		if enabled[unit] {
+			out = append(out, unit)
+		}
+	}
+	var instances []string
+	for unit := range enabled {
+		if isServerInstanceUnit(unit) {
+			instances = append(instances, unit)
+		}
+	}
+	slices.Sort(instances)
+	out = append(out, instances...)
+	for _, unit := range mysqlServerUnits {
+		if !slices.Contains(out, unit) {
+			out = append(out, unit)
+		}
+	}
+	return out
+}
+
+// isServerInstanceUnit reports whether unit is an instance of one of the
+// server templates, mariadb@extra.service, but not the template itself.
+func isServerInstanceUnit(unit string) bool {
+	stem, ok := strings.CutSuffix(unit, ".service")
+	if !ok {
+		return false
+	}
+	for _, prefix := range mysqlInstanceTemplates {
+		if instance, ok := strings.CutPrefix(stem, prefix); ok && instance != "" {
+			return true
+		}
+	}
+	return false
+}
+
 // mysqlServerPidsCmd lists the server processes. pgrep exits 1 when nothing
 // matches.
 const mysqlServerPidsCmd = "pgrep -x 'mysqld|mariadbd'"
 
 // mysqlServerLaunch returns the command line the wantFlavor server is started
 // with: a running server's own, read from /proc, or else the ExecStart= of
-// its systemd unit with the unit's environment expanded. It reports false
+// its systemd unit with the unit's environment expanded (see
+// serverUnitCandidates for which units). It reports false
 // when neither names a server of this product.
 func mysqlServerLaunch(runtime *plugin.Runtime, afs *afero.Afero, wantFlavor string) (mycnf.ServerLaunch, bool) {
 	for _, argv := range runningServerArgs(runtime, afs) {
@@ -537,7 +617,7 @@ func mysqlServerLaunch(runtime *plugin.Runtime, afs *afero.Afero, wantFlavor str
 			return launch, true
 		}
 	}
-	for _, unit := range mysqlServerUnits {
+	for _, unit := range serverUnitCandidates(afs) {
 		if launch, ok := unitLaunch(afs, unit); ok && launchFlavorMatches(runtime, launch, wantFlavor) {
 			return launch, true
 		}
@@ -694,6 +774,21 @@ func (st *mycnfState) refuse(runtime *plugin.Runtime, probe mycnf.FileProbe, wan
 	return true
 }
 
+// serverInstalled reports whether a server binary of wantFlavor is on the
+// target, judged from the binaries alone, the way refuse judges a refused
+// option file.
+func serverInstalled(runtime *plugin.Runtime, afs *afero.Afero, wantFlavor string) bool {
+	probe := func(path string) (bool, bool) {
+		fi, err := afs.Stat(path)
+		if err != nil {
+			return false, false
+		}
+		return true, fi.IsDir()
+	}
+	banner := func() string { return installedServerFlavor(runtime) }
+	return mycnf.DetectFlavor(&mycnf.Conf{}, probe, banner) == wantFlavor
+}
+
 // installedServerVersion returns the version of the server the named resource
 // ("mysql" or "mariadb") reports, or the empty string when it reports none.
 // Going through the resource shares its cached version detection.
@@ -819,6 +914,11 @@ var userOptionFileNames = []string{".my.cnf", ".mylogin.cnf"}
 
 // userOptionFiles enumerates the per-user option files across every account's
 // home directory. resourceName selects the product's sub-resource.
+//
+// A file the scan is refused a stat of, such as /root/.my.cnf in a 0700 home
+// on a scan that does not run as root, is a Forbidden error with structured
+// errors on: a check over the list would otherwise decide over part of it.
+// Without them it is skipped, as v13 did.
 func userOptionFiles(runtime *plugin.Runtime, resourceName string) ([]any, error) {
 	raw, err := CreateResource(runtime, "users", nil)
 	if err != nil {
@@ -854,7 +954,11 @@ func userOptionFiles(runtime *plugin.Runtime, resourceName string) ([]any, error
 			if seen[path] {
 				continue
 			}
-			if exists, err := afs.Exists(path); err != nil || !exists {
+			exists, err := afs.Exists(path)
+			if err != nil && errors.Is(err, fs.ErrPermission) && plugin.StructuredErrors() {
+				return nil, llx.Forbidden(err)
+			}
+			if err != nil || !exists {
 				continue
 			}
 			seen[path] = true
@@ -991,6 +1095,16 @@ func detectServer(runtime *plugin.Runtime) (version string, flavor string, bin s
 // ---------------------------------------------------------------------------
 // option accessors
 // ---------------------------------------------------------------------------
+
+// optionStringIfSet resolves an option to its string value and reports whether
+// the option files or the command line set it. It is for paths the server
+// derives from its built-in defaults when unset (socket, datadir, pid_file),
+// where an empty string could not be told apart from an explicitly empty
+// option.
+func optionStringIfSet(options map[string]any, key string) (string, bool) {
+	v, ok := options[key].(string)
+	return v, ok
+}
 
 func optionString(options map[string]any, key string) string {
 	v, ok := options[key]

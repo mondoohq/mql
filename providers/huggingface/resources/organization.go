@@ -13,11 +13,12 @@ import (
 )
 
 // The organization settings endpoints are limited to some plans and to
-// administrators. Like the provider's other listers, a refused or missing
-// answer (401, 403, 404) reads as an empty list, or as null for the singular
-// network security settings.
+// administrators. A missing answer (404) reads as an empty list, or as null for
+// the singular network security settings. A refusal (401, 403) is returned as
+// a classified error; through v14 it reads like the missing answer unless
+// structured errors are on (ADR 046 §9).
 func orgSettingsUnavailable(err error) bool {
-	return isAccessDenied(err) || isNotFound(err)
+	return isNotFound(err) || keepLegacyRefusal(err)
 }
 
 func (r *mqlHuggingfaceOrganization) members() ([]any, error) {
@@ -27,7 +28,7 @@ func (r *mqlHuggingfaceOrganization) members() ([]any, error) {
 		return []any{}, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 
 	res := make([]any, 0, len(members))
@@ -85,7 +86,7 @@ func (r *mqlHuggingfaceOrganization) networkSecurity() (*mqlHuggingfaceOrganizat
 		return nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 
 	base := "huggingface.organization.networkSecuritySettings/" + r.Id.Data
@@ -146,7 +147,7 @@ func (r *mqlHuggingfaceOrganization) memberTokens() ([]any, error) {
 		return []any{}, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, classifyHFError(err)
 	}
 
 	res := make([]any, 0, len(tokens))

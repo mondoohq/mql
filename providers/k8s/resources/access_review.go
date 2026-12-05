@@ -26,11 +26,11 @@ type mqlK8sAccessReviewInternal struct {
 // run a SubjectAccessReview against the cluster. Manifest connections do not
 // implement it, so k8s.accessReview reports a clear error there.
 type subjectAccessChecker interface {
-	SubjectAccessAllowed(ctx context.Context, subject, namespace, verb, group, resource, name string) (bool, string, error)
+	SubjectAccessAllowed(ctx context.Context, subject, subjectKind, namespace, verb, group, resource, name string) (bool, string, error)
 }
 
 func initK8sAccessReview(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
-	for _, f := range []string{"subject", "verb", "resource", "group", "namespace", "name"} {
+	for _, f := range []string{"subject", "subjectKind", "verb", "resource", "group", "namespace", "name"} {
 		if _, ok := args[f]; !ok {
 			args[f] = llx.StringData("")
 		}
@@ -45,8 +45,8 @@ func initK8sAccessReview(runtime *plugin.Runtime, args map[string]*llx.RawData) 
 	}
 	// Join with NUL, which cannot appear in a Kubernetes identifier, so values
 	// containing "/" (or any other character) can't produce an ambiguous id.
-	args["__id"] = llx.StringData(fmt.Sprintf("k8s.accessReview\x00sub=%s\x00ns=%s\x00grp=%s\x00res=%s\x00name=%s\x00verb=%s",
-		str("subject"), str("namespace"), str("group"), str("resource"), str("name"), str("verb")))
+	args["__id"] = llx.StringData(fmt.Sprintf("k8s.accessReview\x00sub=%s\x00kind=%s\x00ns=%s\x00grp=%s\x00res=%s\x00name=%s\x00verb=%s",
+		str("subject"), str("subjectKind"), str("namespace"), str("group"), str("resource"), str("name"), str("verb")))
 	return args, nil, nil
 }
 
@@ -72,7 +72,7 @@ func (k *mqlK8sAccessReview) resolve() error {
 	}
 
 	allowed, reason, err := conn.SubjectAccessAllowed(context.Background(),
-		k.Subject.Data, k.Namespace.Data, k.Verb.Data, k.Group.Data, k.Resource.Data, k.Name.Data)
+		k.Subject.Data, k.SubjectKind.Data, k.Namespace.Data, k.Verb.Data, k.Group.Data, k.Resource.Data, k.Name.Data)
 	k.resolveErr = err
 	if err != nil {
 		return err // transient — leave fetched unset so a later access retries

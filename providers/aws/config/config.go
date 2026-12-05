@@ -15,8 +15,9 @@ import (
 var Config = plugin.Provider{
 	Name:    "aws",
 	ID:      "go.mondoo.com/mql/providers/aws",
-	Version: "14.16.0",
+	Version: "14.23.0",
 	Requires: []plugin.ProviderDep{
+		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
 		{ID: "go.mondoo.com/mql/providers/network", Name: "network", MinVersion: "13.0.0"},
 	},
 	ConnectionTypes: []string{provider.DefaultConnectionType, string(awsec2ebsconn.EBSConnectionType)},
@@ -53,7 +54,8 @@ Examples:
 	cnspec shell aws --role <role-arn>
 	cnspec scan aws ec2 instance-connect <user@host>
 	cnspec scan aws ec2 instance-connect <user@host> --identity-file <path>
-	cnspec scan aws ec2 ebs <snapshot-id>
+	cnspec scan aws ec2 ebs <instance-id>
+	cnspec scan aws ec2 ebs snapshot <snapshot-id>
 	cnspec scan aws --filters regions=ap-south-1,us-east-1
 
 Notes:
@@ -80,6 +82,7 @@ Notes:
 				resources.DiscoveryEcrRepositories,
 				resources.DiscoveryECS,
 				resources.DiscoveryECSContainersAPI,
+				resources.DiscoveryEcsClusters,
 				resources.DiscoveryEcsTaskDefinitions,
 				resources.DiscoveryEFSFilesystems,
 				resources.DiscoveryEKSClusters,

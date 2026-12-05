@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"io/fs"
+	"maps"
 	"path/filepath"
 	"strings"
 
@@ -58,9 +59,17 @@ func dropInDirsOnDisk(afs *afero.Afero, typeLevelBackport bool) systemd.DropInDi
 // <unit>.d (see systemdDropInDirs). It returns nil when none of the units
 // exists.
 func systemdServiceArgv(afs *afero.Afero, dirs systemd.DropInDirs, units ...string) []string {
+	argv, _ := systemdServiceLaunch(afs, dirs, units...)
+	return argv
+}
+
+// systemdServiceLaunch is systemdServiceArgv with the environment the service
+// runs with: its Environment= variables, overridden by those of its
+// EnvironmentFile= files.
+func systemdServiceLaunch(afs *afero.Afero, dirs systemd.DropInDirs, units ...string) ([]string, map[string]string) {
 	name, aliases, unit, err := systemdServiceUnit(afs, units...)
 	if err != nil || name == "" {
-		return nil
+		return nil, nil
 	}
 
 	// Drop-ins with the same name shadow each other by directory
@@ -74,12 +83,14 @@ func systemdServiceArgv(afs *afero.Afero, dirs systemd.DropInDirs, units ...stri
 
 	svc := haproxy.ParseSystemdService(contents...)
 	var envFiles []string
+	env := maps.Clone(svc.Environment)
 	for _, p := range svc.EnvironmentFiles {
 		if data, err := afs.ReadFile(p); err == nil {
 			envFiles = append(envFiles, string(data))
+			maps.Copy(env, haproxy.ParseEnvironmentFile(string(data)))
 		}
 	}
-	return haproxy.ServiceArgv(svc, envFiles)
+	return haproxy.ServiceArgv(svc, envFiles), env
 }
 
 // systemdServiceUnit returns the first of the given service units that is

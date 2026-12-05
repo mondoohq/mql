@@ -1,0 +1,151 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package resources
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"testing"
+	"time"
+
+	"github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+)
+
+func TestAnalyticsWindowStart(t *testing.T) {
+	// Synthetic: midnight UTC seven days back, whatever the time zone.
+	now := time.Date(2026, 12, 3, 22, 15, 0, 0, time.FixedZone("x", 5*3600))
+	assert.Equal(t, time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC), analyticsWindowStart(now))
+}
+
+func TestAnalyticsUsageArgs(t *testing.T) {
+	// Synthetic: shaped like the response example in the usage and cost
+	// analytics API reference.
+	item := decodeAPI[anthropic.BetaAnalyticsUsageItem](t, `{
+		"starting_at": "2026-11-26T00:00:00Z",
+		"ending_at": "2026-12-03T22:00:00Z",
+		"group": {"product": "claude_code", "model": "claude-opus-5-5", "workspace_id": "wrkspc_01", "agent_id": null},
+		"usage": {
+			"uncached_input_tokens": 1284500,
+			"cache_read_input_tokens": 3200000,
+			"cache_creation": {"ephemeral_5m_input_tokens": 300, "ephemeral_1h_input_tokens": 40},
+			"output_tokens": 891000,
+			"total_tokens": 5375840,
+			"requests": 128,
+			"server_tool_use": {"web_search_requests": 10}
+		}
+	}`)
+	args := analyticsUsageArgs("organization", item)
+	assert.Equal(t, "claude_code", args["product"].Value)
+	assert.Equal(t, "claude-opus-5-5", args["model"].Value)
+	assert.Equal(t, int64(1284500), args["uncachedInputTokens"].Value)
+	assert.Equal(t, int64(3200000), args["cacheReadInputTokens"].Value)
+	assert.Equal(t, int64(300), args["cacheCreation5mInputTokens"].Value)
+	assert.Equal(t, int64(40), args["cacheCreation1hInputTokens"].Value)
+	assert.Equal(t, int64(891000), args["outputTokens"].Value)
+	assert.Equal(t, int64(5375840), args["totalTokens"].Value)
+	assert.Equal(t, int64(128), args["requests"].Value)
+	assert.Equal(t, int64(10), args["webSearchRequests"].Value)
+
+	// Synthetic: a row with no product, model or request count.
+	bare := decodeAPI[anthropic.BetaAnalyticsUsageItem](t, `{
+		"starting_at": "2026-11-26T00:00:00Z",
+		"group": {"product": null, "model": null},
+		"usage": {"requests": null, "total_tokens": 5}
+	}`)
+	args = analyticsUsageArgs("organization", bare)
+	assert.Nil(t, args["product"].Value)
+	assert.Nil(t, args["model"].Value)
+	assert.Nil(t, args["requests"].Value)
+}
+
+func TestAnalyticsCostArgs(t *testing.T) {
+	// Synthetic: a cost row.
+	item := decodeAPI[anthropic.BetaAnalyticsCostItem](t, `{
+		"starting_at": "2026-11-26T00:00:00Z",
+		"ending_at": "2026-12-03T22:00:00Z",
+		"group": {"product": "messages_api", "model": "claude-opus-5-5", "workspace_id": "wrkspc_01", "agent_id": "agent_01"},
+		"cost": {"amount": "1234.5", "list_amount": "1500", "currency": "USD", "requests": 7}
+	}`)
+	args := analyticsCostArgs("rbac_group_01", item)
+	assert.Equal(t, "1234.5", args["amount"].Value)
+	assert.Equal(t, "1500", args["listAmount"].Value)
+	assert.Equal(t, "USD", args["currency"].Value)
+	assert.Equal(t, int64(7), args["requests"].Value)
+	assert.Equal(t, "messages_api", args["product"].Value)
+}
+
+func TestAnalyticsEntryID(t *testing.T) {
+	start := time.Date(2026, 11, 26, 0, 0, 0, 0, time.UTC)
+	base := analyticsEntryID("usage", "organization", start, "chat", "m", "ws", "agent")
+	// Synthetic: every dimension and the scope tell rows apart.
+	assert.NotEqual(t, base, analyticsEntryID("usage", "rbac_group_01", start, "chat", "m", "ws", "agent"))
+	assert.NotEqual(t, base, analyticsEntryID("cost", "organization", start, "chat", "m", "ws", "agent"))
+	assert.NotEqual(t, base, analyticsEntryID("usage", "organization", start, "claude_code", "m", "ws", "agent"))
+	assert.NotEqual(t, base, analyticsEntryID("usage", "organization", start, "chat", "m2", "ws", "agent"))
+	assert.NotEqual(t, base, analyticsEntryID("usage", "organization", start, "chat", "m", "", "agent"))
+	assert.NotEqual(t, base, analyticsEntryID("usage", "organization", start, "chat", "m", "ws", ""))
+	assert.NotEqual(t, base, analyticsEntryID("usage", "organization", start.AddDate(0, 0, 1), "chat", "m", "ws", "agent"))
+}
+
+func TestClassifyAnalyticsError(t *testing.T) {
+	respond := func(status int, body string) error {
+		client := testAdminClient(t, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(status)
+			_, _ = w.Write([]byte(body))
+		})
+		_, err := client.Beta.Organization.Analytics.Usage.List(context.Background(),
+			anthropic.BetaOrganizationAnalyticsUsageListParams{StartingAt: time.Now()})
+		require.Error(t, err)
+		return classifyAnalyticsError(err)
+	}
+
+	// Synthetic: the documented 400 for an organization with HIPAA readiness
+	// enabled; the exact message is not documented.
+	err := respond(400, `{"type":"error","error":{"type":"invalid_request_error","message":"This endpoint is not available to organizations with HIPAA readiness enabled."}}`)
+	assert.True(t, errors.Is(err, llx.ErrNotApplicable))
+
+	// Synthetic: any other 400 stays unclassified.
+	err = respond(400, `{"type":"error","error":{"type":"invalid_request_error","message":"starting_at must be within the last 365 days"}}`)
+	assert.False(t, errors.Is(err, llx.ErrNotApplicable))
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
+
+	// Synthetic: a 403 is still Forbidden.
+	err = respond(403, `{"type":"error","error":{"type":"permission_error","message":"missing read:analytics"}}`)
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+}
+
+func TestCollectReportPages(t *testing.T) {
+	// Synthetic: two pages, then a stop on has_more false.
+	client := testAdminClient(t, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/v1/organizations/analytics/usage", r.URL.Path)
+		assert.Contains(t, r.Header.Get("anthropic-beta"), "analytics-usage-cost-2026-08-24")
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("page") == "" {
+			_, _ = w.Write([]byte(`{"data":[{"group":{"product":"chat"}}],"has_more":true,"next_page":"p2"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[{"group":{"product":"claude_code"}}],"has_more":false,"next_page":null}`))
+	})
+	items, err := collectReportPages(client.Beta.Organization.Analytics.Usage.List(context.Background(),
+		anthropic.BetaOrganizationAnalyticsUsageListParams{StartingAt: time.Now(), GroupBy: analyticsUsageGroupBy}))
+	require.NoError(t, err)
+	require.Len(t, items, 2)
+	assert.Equal(t, "claude_code", items[1].Group.Product)
+}
+
+func TestCollectReportPagesRejectsRepeatedCursor(t *testing.T) {
+	// Synthetic: a server that hands out the same cursor forever.
+	client := testAdminClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"group":{"product":"chat"}}],"has_more":true,"next_page":"same"}`))
+	})
+	_, err := collectReportPages(client.Beta.Organization.Analytics.Usage.List(context.Background(),
+		anthropic.BetaOrganizationAnalyticsUsageListParams{StartingAt: time.Now()}))
+	assert.True(t, errors.Is(err, llx.ErrMalformedData))
+}

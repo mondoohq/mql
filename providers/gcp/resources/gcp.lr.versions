@@ -1221,6 +1221,7 @@ gcp.project.certificateAuthorityService.caPools 11.5.1
 gcp.project.certificateAuthorityService.certificate 11.5.1
 gcp.project.certificateAuthorityService.certificate.caPool 11.5.1
 gcp.project.certificateAuthorityService.certificate.certDescription 11.5.1
+gcp.project.certificateAuthorityService.certificate.certificates 14.14.1
 gcp.project.certificateAuthorityService.certificate.createdAt 11.5.1
 gcp.project.certificateAuthorityService.certificate.issuerCertificateAuthority 11.5.1
 gcp.project.certificateAuthorityService.certificate.labels 11.5.1
@@ -1237,6 +1238,7 @@ gcp.project.certificateAuthorityService.certificate.subjectDescription 11.5.1
 gcp.project.certificateAuthorityService.certificate.updatedAt 11.5.1
 gcp.project.certificateAuthorityService.certificateAuthority 11.5.1
 gcp.project.certificateAuthorityService.certificateAuthority.accessUrls 11.5.1
+gcp.project.certificateAuthorityService.certificateAuthority.caCertificates 14.14.1
 gcp.project.certificateAuthorityService.certificateAuthority.caPool 11.5.1
 gcp.project.certificateAuthorityService.certificateAuthority.certificateRevocationLists 13.32.1
 gcp.project.certificateAuthorityService.certificateAuthority.config 11.5.1
@@ -1290,6 +1292,7 @@ gcp.project.certificateAuthorityService.projectId 11.5.1
 gcp.project.certificateManager 13.13.4
 gcp.project.certificateManagerService 13.13.4
 gcp.project.certificateManagerService.certificate 13.13.4
+gcp.project.certificateManagerService.certificate.certificates 14.14.1
 gcp.project.certificateManagerService.certificate.createTime 13.13.4
 gcp.project.certificateManagerService.certificate.daysUntilExpiry 13.21.2
 gcp.project.certificateManagerService.certificate.description 13.13.4
@@ -1979,6 +1982,7 @@ gcp.project.computeService.backendService.cdnPolicy.serveWhileStale 9.0.0
 gcp.project.computeService.backendService.cdnPolicy.signedUrlCacheMaxAgeSec 9.0.0
 gcp.project.computeService.backendService.cdnPolicy.signedUrlKeyNames 9.0.0
 gcp.project.computeService.backendService.circuitBreakers 9.0.0
+gcp.project.computeService.backendService.clientTlsPolicy 14.14.1
 gcp.project.computeService.backendService.cloudArmorEnabled 13.12.2
 gcp.project.computeService.backendService.compressionMode 9.0.0
 gcp.project.computeService.backendService.connectionDraining 9.0.0
@@ -2019,6 +2023,10 @@ gcp.project.computeService.backendService.serviceBindingUrls 9.0.0
 gcp.project.computeService.backendService.serviceLbPolicy 11.6.6
 gcp.project.computeService.backendService.sessionAffinity 9.0.0
 gcp.project.computeService.backendService.timeoutSec 9.0.0
+gcp.project.computeService.backendService.tlsAuthenticationConfig 14.14.1
+gcp.project.computeService.backendService.tlsIdentity 14.14.1
+gcp.project.computeService.backendService.tlsSni 14.14.1
+gcp.project.computeService.backendService.tlsSubjectAltNames 14.14.1
 gcp.project.computeService.backendServices 9.0.0
 gcp.project.computeService.customerEncryptionKey 13.37.1
 gcp.project.computeService.customerEncryptionKey.kmsKey 13.37.1
@@ -2805,6 +2813,7 @@ gcp.project.computeService.snapshot.storageBytesStatus 9.0.0
 gcp.project.computeService.snapshot.storageLocations 11.6.6
 gcp.project.computeService.snapshots 9.0.0
 gcp.project.computeService.sslCertificate 11.5.1
+gcp.project.computeService.sslCertificate.certificates 14.14.1
 gcp.project.computeService.sslCertificate.createdAt 11.5.1
 gcp.project.computeService.sslCertificate.description 11.5.1
 gcp.project.computeService.sslCertificate.expireTime 11.5.1
@@ -2827,6 +2836,7 @@ gcp.project.computeService.sslPolicy.enabledFeatures 11.5.1
 gcp.project.computeService.sslPolicy.id 11.5.1
 gcp.project.computeService.sslPolicy.minTlsVersion 11.5.1
 gcp.project.computeService.sslPolicy.name 11.5.1
+gcp.project.computeService.sslPolicy.postQuantumKeyExchange 14.13.4
 gcp.project.computeService.sslPolicy.profile 11.5.1
 gcp.project.computeService.sslPolicy.region 13.16.3
 gcp.project.computeService.sslPolicy.selfLink 11.5.1
@@ -2907,6 +2917,8 @@ gcp.project.computeService.targetHttpsProxy.certificateMap 13.32.1
 gcp.project.computeService.targetHttpsProxy.created 11.6.6
 gcp.project.computeService.targetHttpsProxy.description 11.6.6
 gcp.project.computeService.targetHttpsProxy.id 11.6.6
+gcp.project.computeService.targetHttpsProxy.inboundAuthorizationPolicy 14.14.1
+gcp.project.computeService.targetHttpsProxy.inboundTlsPolicy 14.14.1
 gcp.project.computeService.targetHttpsProxy.name 11.6.6
 gcp.project.computeService.targetHttpsProxy.projectId 11.6.6
 gcp.project.computeService.targetHttpsProxy.proxyBind 11.6.6
@@ -2917,6 +2929,7 @@ gcp.project.computeService.targetHttpsProxy.serverTlsPolicy 13.32.1
 gcp.project.computeService.targetHttpsProxy.sslCertificateUrls 11.6.6
 gcp.project.computeService.targetHttpsProxy.sslCertificates 13.21.2
 gcp.project.computeService.targetHttpsProxy.sslPolicy 11.6.6
+gcp.project.computeService.targetHttpsProxy.tlsCertificateMap 14.14.1
 gcp.project.computeService.targetHttpsProxy.tlsEarlyData 13.32.1
 gcp.project.computeService.targetHttpsProxy.urlMap 11.6.6
 gcp.project.computeService.targetPool 13.6.1
@@ -2948,6 +2961,7 @@ gcp.project.computeService.targetSslProxy.service 13.29.1
 gcp.project.computeService.targetSslProxy.sslCertificateUrls 13.6.1
 gcp.project.computeService.targetSslProxy.sslCertificates 13.21.2
 gcp.project.computeService.targetSslProxy.sslPolicy 13.6.1
+gcp.project.computeService.targetSslProxy.tlsCertificateMap 14.14.1
 gcp.project.computeService.targetTcpProxies 13.6.1
 gcp.project.computeService.targetTcpProxy 13.6.1
 gcp.project.computeService.targetTcpProxy.created 13.6.1
@@ -4454,6 +4468,7 @@ gcp.project.kmsService.ekmConnections 13.16.3
 gcp.project.kmsService.keyring 9.0.0
 gcp.project.kmsService.keyring.created 9.0.0
 gcp.project.kmsService.keyring.cryptokey 9.0.0
+gcp.project.kmsService.keyring.cryptokey.algorithm 14.14.1
 gcp.project.kmsService.keyring.cryptokey.created 9.0.0
 gcp.project.kmsService.keyring.cryptokey.cryptoKeyBackend 9.0.0
 gcp.project.kmsService.keyring.cryptokey.destroyScheduledDuration 9.0.0
@@ -4474,6 +4489,7 @@ gcp.project.kmsService.keyring.cryptokey.protectedResources.projectCount 13.37.1
 gcp.project.kmsService.keyring.cryptokey.protectedResources.resourceCount 13.37.1
 gcp.project.kmsService.keyring.cryptokey.protectedResources.resourceTypes 13.37.1
 gcp.project.kmsService.keyring.cryptokey.protectedResources.warnings 13.37.1
+gcp.project.kmsService.keyring.cryptokey.protectionLevel 14.14.1
 gcp.project.kmsService.keyring.cryptokey.public 13.12.2
 gcp.project.kmsService.keyring.cryptokey.purpose 9.0.0
 gcp.project.kmsService.keyring.cryptokey.resourcePath 9.0.0
@@ -4505,6 +4521,7 @@ gcp.project.kmsService.keyring.cryptokey.version.hsmTrusted 13.33.3
 gcp.project.kmsService.keyring.cryptokey.version.importFailureReason 9.0.0
 gcp.project.kmsService.keyring.cryptokey.version.importJob 9.0.0
 gcp.project.kmsService.keyring.cryptokey.version.importTime 9.0.0
+gcp.project.kmsService.keyring.cryptokey.version.lastImportJob 14.14.1
 gcp.project.kmsService.keyring.cryptokey.version.name 9.0.0
 gcp.project.kmsService.keyring.cryptokey.version.protectionLevel 9.0.0
 gcp.project.kmsService.keyring.cryptokey.version.reimportEligible 9.0.0
@@ -6285,10 +6302,12 @@ gcp.project.vertexaiService.reasoningEngine.containerImage 14.7.5
 gcp.project.vertexaiService.reasoningEngine.createdAt 13.20.2
 gcp.project.vertexaiService.reasoningEngine.description 13.20.2
 gcp.project.vertexaiService.reasoningEngine.displayName 13.20.2
+gcp.project.vertexaiService.reasoningEngine.effectiveIdentity 14.15.1
 gcp.project.vertexaiService.reasoningEngine.encryptionSpec 13.20.2
 gcp.project.vertexaiService.reasoningEngine.envVarNames 14.7.5
 gcp.project.vertexaiService.reasoningEngine.etag 13.20.2
 gcp.project.vertexaiService.reasoningEngine.iamPolicy 14.7.5
+gcp.project.vertexaiService.reasoningEngine.identityType 14.15.1
 gcp.project.vertexaiService.reasoningEngine.kmsKey 13.20.2
 gcp.project.vertexaiService.reasoningEngine.labels 13.20.2
 gcp.project.vertexaiService.reasoningEngine.maxInstances 14.7.5

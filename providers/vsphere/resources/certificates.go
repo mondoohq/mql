@@ -5,6 +5,11 @@ package resources
 
 import (
 	"context"
+	"crypto/dsa" //nolint:staticcheck // DSA keys are only measured, never used
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/mldsa"
+	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
@@ -179,10 +184,44 @@ func (v *mqlVsphere) appendCert(res *[]any, seen map[string]struct{}, certType s
 		"serialNumber":       llx.StringData(c.SerialNumber.String()),
 		"thumbprint":         llx.StringData(thumbprint),
 		"signatureAlgorithm": llx.StringData(c.SignatureAlgorithm.String()),
+		"publicKeyAlgorithm": llx.StringDataPtr(certPublicKeyAlgorithm(c)),
+		"publicKeyBits":      llx.IntDataPtr(certPublicKeyBits(c)),
 	})
 	if err != nil {
 		log.Debug().Err(err).Msg("vsphere> failed to create certificate resource")
 		return
 	}
 	*res = append(*res, mqlCert)
+}
+
+// certPublicKeyAlgorithm names the certificate's public key algorithm; nil
+// when Go does not recognize it.
+func certPublicKeyAlgorithm(c *x509.Certificate) *string {
+	if c.PublicKeyAlgorithm == x509.UnknownPublicKeyAlgorithm {
+		return nil
+	}
+	name := c.PublicKeyAlgorithm.String()
+	return &name
+}
+
+// certPublicKeyBits returns the certificate's public key size in bits: the
+// modulus size for RSA and DSA, the curve size for ECDSA, and the encoded
+// key size for Ed25519 (256) and ML-DSA. Nil for an unrecognized key.
+func certPublicKeyBits(c *x509.Certificate) *int64 {
+	var bits int64
+	switch key := c.PublicKey.(type) {
+	case *rsa.PublicKey:
+		bits = int64(key.N.BitLen())
+	case *dsa.PublicKey:
+		bits = int64(key.P.BitLen())
+	case *ecdsa.PublicKey:
+		bits = int64(key.Curve.Params().BitSize)
+	case ed25519.PublicKey:
+		bits = int64(len(key) * 8)
+	case *mldsa.PublicKey:
+		bits = int64(key.Parameters().PublicKeySize() * 8)
+	default:
+		return nil
+	}
+	return &bits
 }

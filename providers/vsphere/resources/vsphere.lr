@@ -308,8 +308,48 @@ private vsphere.kmsCluster @defaults("clusterId useAsDefault managementType") {
   managementType string
   // Number of KMS servers configured under this cluster
   serverCount int
-  // KMS server entries. Each is a dict with `name`, `address`, and `port` (no secret material exposed).
-  servers []dict
+  // KMS server entries
+  //
+  // Deprecated in favor of `kmsServers`, which also reports each server's connection and trust status. Each entry is a dict with `name`, `address`, and `port`.
+  servers @maturity("deprecated") @replaced_by("vsphere.kmsCluster.kmsServers") []dict
+  // KMS servers configured under this cluster
+  kmsServers() []vsphere.kmsCluster.server
+  // Overall cluster status reported by vCenter (green, yellow, red, gray)
+  //
+  // vCenter contacts the key servers to answer. Red means vCenter cannot use the cluster to issue keys.
+  overallStatus() string
+  // Expiry of the client certificate vCenter presents to the key servers
+  //
+  // Null when vCenter reports no client certificate. An expired client certificate stops vCenter from retrieving keys, so encrypted VMs fail to power on.
+  clientCertificateNotAfter() time
+}
+
+// vSphere KMIP Key Server
+//
+// A key server registered under a KMIP cluster, identified by its `name`
+// within the cluster, with its `address` and `port`. `connectionStatus` and
+// `status` report whether vCenter can reach the server, `clientTrustsServer`
+// and `serverTrustsClient` report the two directions of the TLS trust
+// between vCenter and the server, and `certificateNotAfter` is the expiry of
+// the certificate the server presents. vCenter contacts the server to answer
+// the status fields.
+private vsphere.kmsCluster.server @defaults("name address connectionStatus") {
+  // Server name, unique within its cluster
+  name string
+  // Host name or IP address of the server
+  address string
+  // KMIP port of the server
+  port int
+  // Server status reported by vCenter (green, yellow, red, gray)
+  status() string
+  // Connection status description reported by vCenter; empty when vCenter reports none
+  connectionStatus() string
+  // Expiry of the certificate the server presents; null when vCenter could not read it
+  certificateNotAfter() time
+  // Whether vCenter trusts the certificate the server presents; null when not reported
+  clientTrustsServer() bool
+  // Whether the server trusts the client certificate vCenter presents; null when not reported
+  serverTrustsClient() bool
 }
 
 // vSphere Authorization Role
@@ -511,10 +551,11 @@ private vsphere.cluster @defaults("moid name") {
 //
 // ESXi hypervisor host managed by vCenter, covering hardware identity,
 // security posture (lockdown mode, host firewall defaults, UEFI Secure
-// Boot), network and storage configuration, installed software inventory,
-// and operational settings such as advanced settings, management services,
-// NTP, SNMP, and the host TLS certificate. Audit these to assess a host's
-// hardening and patch state.
+// Boot, TPM and Intel TXT support, host encryption state), network and
+// storage configuration, installed software inventory, and operational
+// settings such as advanced settings, management services, NTP, SNMP, and
+// the host TLS certificate. Audit these to assess a host's hardening and
+// patch state.
 private vsphere.host @defaults("moid name") @root {
   // vSphere managed object ID
   moid string
@@ -565,6 +606,24 @@ private vsphere.host @defaults("moid name") @root {
   firewallOutgoingBlocked bool
   // Whether the host firmware reports UEFI Secure Boot was used during system boot (requires vSphere 8.0.3 or later)
   secureBootEnabled bool
+  // Whether the host supports integrity measurement with a TPM
+  //
+  // Null when the host capabilities were not reported.
+  tpmSupported bool
+  // Version of the host TPM, such as "2.0"
+  //
+  // Empty when the host has no supported TPM. Null when the host capabilities were not reported.
+  tpmVersion string
+  // Whether Intel Trusted Execution Technology (TXT) is enabled on the host
+  //
+  // Null when the host does not report the setting.
+  txtEnabled bool
+  // Host encryption state (incapable, prepared, safe, pendingIncapable)
+  //
+  // `safe` means the host has a host key and core dumps are encrypted, which is required before the host runs encrypted VMs. Null when the host does not report the state.
+  cryptoState string
+  // Host key used to encrypt the host's core dumps; null when the host has no host key
+  cryptoKey() vsphere.encryptionKey
   // Maximum failed login attempts before an account is locked (Security.AccountLockFailures); 0 disables lockout
   accountLockFailures() int
   // Seconds a locked account stays locked before automatic unlock (Security.AccountUnlockTime)
@@ -1033,7 +1092,8 @@ private esxi.certificate @defaults("subject status notAfter") @maturity("depreca
 //
 // Virtual machine managed by vCenter, exposing its security posture (boot
 // firmware, UEFI Secure Boot, Virtualization-Based Security, VM encryption
-// and the wrapping KMS cluster, and virtual TPM presence), hardware sizing
+// and the wrapping KMS cluster, virtual TPM presence, and the confidential
+// computing technologies SEV, SEV-SNP, TDX, and vSGX), hardware sizing
 // (virtual CPU and memory counts with their reservation, limit, and share
 // allocations), power and VMware Tools state, and attached devices (disks,
 // CD/DVD drives, network adapters, and snapshots). The `host` field points at
@@ -1082,6 +1142,26 @@ private vsphere.vm @defaults("moid name") {
   kmsCluster() vsphere.kmsCluster
   // Whether a virtual TPM 2.0 device is attached to the VM
   vtpmPresent bool
+  // Whether AMD Secure Encrypted Virtualization (SEV) is enabled
+  //
+  // Null when the VM configuration does not report the setting (vSphere API before 7.0.1).
+  sevEnabled bool
+  // Whether AMD SEV with Secure Nested Paging (SEV-SNP) is enabled
+  //
+  // Null when the VM configuration does not report the setting (vSphere API before 9.0).
+  sevSnpEnabled bool
+  // Whether Intel Trust Domain Extensions (TDX) is enabled
+  //
+  // Null when the VM configuration does not report the setting (vSphere API before 9.0).
+  tdxEnabled bool
+  // Whether virtual Intel Software Guard Extensions (vSGX) is enabled
+  //
+  // True when the VM has an enclave page cache configured. Null when the VM configuration was not read.
+  sgxEnabled bool
+  // Whether the VM requires remote attestation of its SGX enclaves
+  //
+  // Null when vSGX is not configured or the VM configuration does not report the setting (vSphere API before 8.0 Update 1).
+  sgxRequireAttestation bool
   // Number of virtual CPUs configured
   numCpu int
   // Configured memory size in megabytes
@@ -2459,4 +2539,8 @@ private vsphere.certificate @defaults("type subject notAfter") {
   thumbprint string
   // Signature algorithm used to sign the certificate
   signatureAlgorithm string
+  // Public key algorithm (RSA, DSA, ECDSA, Ed25519, ML-DSA); null when the algorithm is not recognized
+  publicKeyAlgorithm string
+  // Public key size in bits (RSA modulus size, ECDSA curve size, 256 for Ed25519); null when the algorithm is not recognized
+  publicKeyBits int
 }

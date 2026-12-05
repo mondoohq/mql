@@ -202,6 +202,10 @@ func NewRegistryImage(id uint32, conf *inventory.Config, asset *inventory.Asset)
 	if err == nil {
 		labels["mondoo.com/image-id"] = manifest.Config.Digest.String()
 	}
+	// Where the image comes from: its source repository and revision.
+	if imgConfig != nil {
+		containerid.CopyProvenanceLabels(labels, imgConfig.Config.Labels)
+	}
 
 	conn.Metadata.Labels = labels
 	if asset.Labels == nil {

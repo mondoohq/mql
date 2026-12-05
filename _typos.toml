@@ -12,12 +12,19 @@ extend-exclude = [
   "*.permissions.json",
   # Test fixtures and recordings often contain captured real-world data.
   "**/testdata/**",
-  # The SPDX license identifiers, copied from the CycloneDX schema.
+  # The license identifiers that CycloneDX and SPDX publish.
+  "sbom/cyclonedx_license_ids.txt",
+  "sbom/spdx_exception_ids.txt",
   "sbom/spdx_license_ids.txt",
   # Lockfiles and binary-ish assets.
   "go.sum",
   "*.svg",
 ]
+
+[default]
+# OpenSSH SHA-256 key fingerprints, as `ssh-keygen -l` prints them: base64,
+# so any two letters in them can look like a misspelled word.
+extend-ignore-re = ["SHA256:[A-Za-z0-9+/]{43}"]
 
 # Words typos must not flag. Each maps to itself (i.e. "this spelling is fine").
 # Three groups: real technical terms/abbreviations, a company name, and

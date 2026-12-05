@@ -53,7 +53,7 @@ func (k *mqlKernel) loadSysctls() (*kernelSysctls, error) {
 			k.sysctlErr = err
 			return
 		}
-		config, err := readSysctlConfig(k.MqlRuntime, conn)
+		config, err := readSysctlConfig(k.MqlRuntime, conn, sysctlKernelRelease(conn, live, observable))
 		if err != nil {
 			k.sysctlErr = err
 			return
@@ -159,13 +159,13 @@ func systemdSysctlFeatures(conn shared.Connection, binary string) kernel.SysctlF
 // the order it applies them. A file that exists but can't be read is an
 // error: leaving it out would report a configured value that isn't the one
 // the system applies.
-func readSysctlConfig(runtime *plugin.Runtime, conn shared.Connection) (*kernel.SysctlConfig, error) {
+func readSysctlConfig(runtime *plugin.Runtime, conn shared.Connection, release string) (*kernel.SysctlConfig, error) {
 	// listConfDFiles returns the files it could list alongside the error for
 	// a directory it couldn't. modprobe uses that partial list; here it is
 	// rejected, because a missing directory can hide the file whose
 	// assignment wins, and configured would name a value the system does
 	// not apply.
-	files, err := sysctlConfigFiles(runtime, conn)
+	files, err := sysctlConfigFiles(runtime, conn, release)
 	if err != nil {
 		return nil, err
 	}
@@ -195,6 +195,25 @@ func readSysctlConfig(runtime *plugin.Runtime, conn shared.Connection) (*kernel.
 	return config, nil
 }
 
+// sysctlKernelRelease returns the release of the kernel whose per-kernel
+// sysctl file a SUSE host applies, or "" on another platform. It is the
+// running kernel's kernel.osrelease, the release `uname -r` prints. Without a
+// running kernel, such as on an image scan, it is the one release that has a
+// per-kernel file, since that is the kernel the image boots; with several
+// there is no telling which one boots, and it is "".
+func sysctlKernelRelease(conn shared.Connection, live map[string]string, observable bool) string {
+	if !conn.Asset().Platform.IsFamily("suse") {
+		return ""
+	}
+	if observable {
+		return live["kernel.osrelease"]
+	}
+	if releases := kernel.SuseKernelSysctlReleases(conn.FileSystem()); len(releases) == 1 {
+		return releases[0]
+	}
+	return ""
+}
+
 // sysctlConfigFiles returns the sysctl configuration files the platform
 // applies at boot, in order.
 //
@@ -202,8 +221,10 @@ func readSysctlConfig(runtime *plugin.Runtime, conn shared.Connection) (*kernel.
 // at boot on a systemd host, does not read /etc/sysctl.conf; distributions
 // link it in as /etc/sysctl.d/99-sysctl.conf, so it is applied in that
 // position. Without systemd-sysctl, procps `sysctl --system` is what applies
-// them, and it reads /etc/sysctl.conf after every sysctl.d file.
-func sysctlConfigFiles(runtime *plugin.Runtime, conn shared.Connection) ([]string, error) {
+// them, and it reads /etc/sysctl.conf after every sysctl.d file. On SUSE the
+// per-kernel sysctl file of the kernel release comes first: it is applied
+// before systemd-sysctl, so every sysctl.d file overrides it.
+func sysctlConfigFiles(runtime *plugin.Runtime, conn shared.Connection, release string) ([]string, error) {
 	fs := conn.FileSystem()
 	platform := conn.Asset().Platform
 
@@ -219,6 +240,11 @@ func sysctlConfigFiles(runtime *plugin.Runtime, conn shared.Connection) ([]strin
 		}
 		if !anyRegularFile(fs, kernel.SystemdSysctlBinaries...) {
 			files = append(files, existingRegularFiles(fs, kernel.SysctlConf)...)
+		}
+		if platform.IsFamily("suse") {
+			if f := kernel.SuseKernelSysctlFile(fs, release); f != "" {
+				files = append([]string{f}, files...)
+			}
 		}
 		return files, nil
 	case platform.Name == "freebsd":

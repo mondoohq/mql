@@ -382,6 +382,12 @@ type RpmPkgManager struct {
 	dbPathMu       sync.Mutex
 	dbPathResolved bool
 	dbPathFiles    []FileRecord
+
+	// staticOwners is the Python metadata ownership the static rpmdb read
+	// collected while it iterated the packages, so a later ownership query
+	// needs no second parse. Nil until staticList has read a database.
+	staticOwnersMu sync.Mutex
+	staticOwners   *PythonOwnership
 }
 
 func (rpm *RpmPkgManager) Name() string {
@@ -681,10 +687,84 @@ func (rpm *RpmPkgManager) readRpmDB(path string) ([]Package, error) {
 	}
 
 	resultList := []Package{}
+	owners := NewPythonOwnership(OwnershipComplete)
 	for _, pkg := range pkgList {
 		resultList = append(resultList, newRpmPackageFromDB(rpm.platform, pkg, path))
+		if !addRpmDBPythonOwners(owners, pkg) {
+			// a header whose file tables do not line up: its paths are
+			// unknown, so a missing path can no longer be called not owned
+			owners.Downgrade(OwnershipPartial)
+		}
+	}
+	if len(resultList) > 0 {
+		rpm.staticOwnersMu.Lock()
+		rpm.staticOwners = owners
+		rpm.staticOwnersMu.Unlock()
 	}
 	return resultList, nil
+}
+
+// addRpmDBPythonOwners records the Python metadata paths of one rpmdb entry.
+// It walks the directory and base name tables itself instead of calling
+// InstalledFileNames, which would build a string for every file of every
+// package; a package without a dist-info or egg-info directory or file costs
+// one scan of its directory names and one of its base names.
+func addRpmDBPythonOwners(owners *PythonOwnership, pkg *rpmdb.PackageInfo) (ok bool) {
+	if len(pkg.DirNames) == 0 && len(pkg.BaseNames) == 0 && len(pkg.DirIndexes) == 0 {
+		return true // a package without files
+	}
+	if len(pkg.DirNames) == 0 || len(pkg.DirIndexes) != len(pkg.BaseNames) {
+		return false
+	}
+	dirHit := make([]bool, len(pkg.DirNames))
+	for i, d := range pkg.DirNames {
+		if strings.Contains(d, ".dist-info/") || strings.Contains(d, ".egg-info/") || strings.HasSuffix(d, ".dist-info") || strings.HasSuffix(d, ".egg-info") {
+			dirHit[i] = true
+		}
+	}
+	ok = true
+	for i, b := range pkg.BaseNames {
+		idx := int(pkg.DirIndexes[i])
+		if idx < 0 || idx >= len(pkg.DirNames) {
+			ok = false
+			continue
+		}
+		if dirHit[idx] || strings.HasSuffix(b, ".dist-info") || strings.HasSuffix(b, ".egg-info") {
+			if p := pkg.DirNames[idx] + b; IsPythonMetadataPath(p) {
+				owners.Add(p, pkg.Name)
+			}
+		}
+	}
+	return ok
+}
+
+// PythonMetadataOwners implements PythonOwnerResolver. When rpm runs it asks
+// once for every owned dist-info and egg-info path. When it cannot run (an
+// image, a snapshot, a host without the rpm binary) it returns what the rpmdb
+// read already collected; with no database read the answer is unavailable.
+func (rpm *RpmPkgManager) PythonMetadataOwners(_ []Package) (*PythonOwnership, error) {
+	if rpm.isStaticAnalysis() {
+		rpm.staticOwnersMu.Lock()
+		defer rpm.staticOwnersMu.Unlock()
+		if rpm.staticOwners == nil {
+			return UnavailablePythonOwnership(), nil
+		}
+		return rpm.staticOwners, nil
+	}
+	cmd, err := rpm.conn.RunCommand(rpmPythonOwnersCmd)
+	if err != nil {
+		return UnavailablePythonOwnership(), err
+	}
+	// The pipe hides rpm's own exit status, so rpm's failure shows as output
+	// on stderr. grep exits 1 when nothing matches, which is a valid answer.
+	if stderr := strings.TrimSpace(readCommandOutput(cmd.Stderr)); stderr != "" || cmd.ExitStatus > 1 {
+		return UnavailablePythonOwnership(), fmt.Errorf("rpm file listing failed (exit %d): %s", cmd.ExitStatus, firstLine(stderr))
+	}
+	idx, ok := ParseRpmPythonOwners(readCommandOutput(cmd.Stdout))
+	if !ok {
+		return UnavailablePythonOwnership(), errors.New("rpm did not report a successful exit, the file listing may be truncated")
+	}
+	return idx, nil
 }
 
 // staticAvailable is the update check when rpm cannot be run, so there is

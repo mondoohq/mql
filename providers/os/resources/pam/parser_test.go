@@ -127,6 +127,21 @@ func TestParseLine(t *testing.T) {
 		})
 	})
 
+	t.Run("bracketed arguments are one option each", func(t *testing.T) {
+		// Measured: pam_exec.so running printf on Debian 12/13 and Ubuntu
+		// 22.04 to 26.10 (Linux-PAM 1.4.0 to 1.7.0), 2026-12-04, received
+		// <x y> <a]b> for these arguments.
+		result, err := ParseLine(`password requisite pam_pwquality.so [badwords=foo bar] [a\]b] retry=3`)
+		require.NoError(t, err)
+		assert.Equal(t, []any{"badwords=foo bar", "a]b", "retry=3"}, result.Options)
+
+		// Synthetic: an argument whose bracket is never closed runs to the end
+		// of the line, as _pam_tokenize reads it; no target showed this.
+		result, err = ParseLine("auth required pam_x.so [a b")
+		require.NoError(t, err)
+		assert.Equal(t, []any{"a b"}, result.Options)
+	})
+
 	t.Run("unterminated bracketed control does not panic", func(t *testing.T) {
 		require.NotPanics(t, func() {
 			_, err := ParseLine("auth [success=1 default=ignore pam_unix.so")
@@ -405,4 +420,32 @@ func TestIsType(t *testing.T) {
 	for _, tok := range []string{"", "-", "@include", "su", "sshd", "include", "--auth", "authx"} {
 		assert.False(t, IsType(tok), tok)
 	}
+}
+
+func TestLines(t *testing.T) {
+	// Measured: Debian 12/13 and Ubuntu 22.04 to 26.10 (Linux-PAM 1.4.0 to
+	// 1.7.0), 2026-12-04. pam_exec.so running printf from this continued line
+	// received first, x y and second as its arguments.
+	content := "session optional pam_exec.so /usr/bin/printf first \\\n   [x y] second\nsession required pam_unix.so\n"
+	assert.Equal(t, []Line{
+		{Number: 0, Text: "session optional pam_exec.so /usr/bin/printf first     [x y] second"},
+		{Number: 2, Text: "session required pam_unix.so"},
+		{Number: 3, Text: ""},
+	}, Lines(content))
+
+	// Synthetic: continuation edge cases; no target showed these.
+	content = "auth required pam_a.so one \\  \r\n" + // blanks after the backslash
+		"  two \\\n" + // continued twice
+		"  three\n" +
+		"auth required pam_b.so \\ # no continuation after a comment\n" +
+		"auth required pam_c.so\n" +
+		"# auth required pam_d.so \\\n" + // a comment line does not continue
+		"auth required pam_e.so \\" // the last line has nothing to join
+	assert.Equal(t, []Line{
+		{Number: 0, Text: "auth required pam_a.so one    two    three"},
+		{Number: 3, Text: "auth required pam_b.so \\ # no continuation after a comment"},
+		{Number: 4, Text: "auth required pam_c.so"},
+		{Number: 5, Text: "# auth required pam_d.so \\"},
+		{Number: 6, Text: "auth required pam_e.so \\"},
+	}, Lines(content))
 }

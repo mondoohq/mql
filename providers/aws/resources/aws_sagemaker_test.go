@@ -328,3 +328,18 @@ func TestSagemakerCrossRegionTraffic(t *testing.T) {
 		assert.Nil(t, sagemakerCrossRegionTraffic(cfg, sagemakerCrossRegionMaxInvocations))
 	})
 }
+
+func TestSagemakerTracing(t *testing.T) {
+	// Synthetic: tracing on at 25 percent.
+	on := &sagemakerTypes.TracingConfig{EnableTracing: aws.Bool(true), InitialSamplingPercentage: aws.Int32(25)}
+	assert.True(t, sagemakerTracingEnabled(on))
+	require.NotNil(t, sagemakerTracingSampling(on))
+	assert.Equal(t, int64(25), *sagemakerTracingSampling(on))
+
+	// Synthetic: an explicit off.
+	assert.False(t, sagemakerTracingEnabled(&sagemakerTypes.TracingConfig{EnableTracing: aws.Bool(false), InitialSamplingPercentage: aws.Int32(0)}))
+
+	// Synthetic: no tracing configuration means tracing is disabled and the sampling rate is unknown.
+	assert.False(t, sagemakerTracingEnabled(nil))
+	assert.Nil(t, sagemakerTracingSampling(nil))
+}

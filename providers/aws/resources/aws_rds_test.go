@@ -58,6 +58,42 @@ func TestRdsPerformanceInsightsKmsKey(t *testing.T) {
 	})
 }
 
+func TestMasterUserSecretArn(t *testing.T) {
+	// Synthetic: the dict comes from masterUserSecretToDict, so the key the
+	// accessor reads must be the key that function writes.
+	arn := "arn:aws:secretsmanager:us-east-1:123456789012:secret:rds!cluster-0a1b2c3d-AbCdEf"
+	dict := masterUserSecretToDict(&rds_types.MasterUserSecret{
+		SecretArn:    aws.String(arn),
+		KmsKeyId:     aws.String("arn:aws:kms:us-east-1:123456789012:key/1234"),
+		SecretStatus: aws.String("active"),
+	})
+	assert.Equal(t, arn, masterUserSecretArn(dict))
+
+	// Synthetic: no managed master password.
+	assert.Equal(t, "", masterUserSecretArn(masterUserSecretToDict(nil)))
+	assert.Equal(t, "", masterUserSecretArn(masterUserSecretToDict(&rds_types.MasterUserSecret{SecretStatus: aws.String("creating")})))
+}
+
+func TestRdsMasterCredentialsSecretNull(t *testing.T) {
+	t.Run("instance without a managed master password", func(t *testing.T) {
+		db := &mqlAwsRdsDbinstance{}
+		result, err := db.masterCredentialsSecret()
+		require.NoError(t, err)
+		require.Nil(t, result)
+		assert.True(t, db.MasterCredentialsSecret.IsNull())
+		assert.True(t, db.MasterCredentialsSecret.IsSet())
+	})
+
+	t.Run("cluster without a managed master password", func(t *testing.T) {
+		c := &mqlAwsRdsDbcluster{}
+		result, err := c.masterCredentialsSecret()
+		require.NoError(t, err)
+		require.Nil(t, result)
+		assert.True(t, c.MasterCredentialsSecret.IsNull())
+		assert.True(t, c.MasterCredentialsSecret.IsSet())
+	})
+}
+
 func TestRdsClusterMonitoringRole(t *testing.T) {
 	t.Run("empty arn sets null state", func(t *testing.T) {
 		c := &mqlAwsRdsDbcluster{}

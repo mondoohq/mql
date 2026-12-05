@@ -31,18 +31,16 @@ func ingressTLSSecret(t *testing.T, runtime *plugin.Runtime, name string, certs 
 	return s
 }
 
-// TestGetTLSDegradesPerEntry pins that one unreadable certificate does not take
-// the Ingress's other TLS entries with it.
+// TestGetTLSListsEveryEntry pins that tls lists each spec.tls entry as
+// written, whether or not its Secret resolves to a readable certificate.
 //
-// getTLS used to return an error for the whole field the moment any referenced
-// Secret failed to yield a certificate, so an Ingress carrying a single
-// placeholder or not-yet-issued certificate reported no TLS configuration at
-// all rather than the entries that were fine. Its own comment already said the
-// intent was to "keep trying to process as much as we can", which is what the
-// missing-Secret and empty-data paths do.
-func TestGetTLSDegradesPerEntry(t *testing.T) {
+// getTLS used to drop an entry whose Secret was missing or whose tls.crt could
+// not be read, so a manifest scan, which carries no Secrets, reported `tls: []`
+// while tlsHosts listed the hosts of the same entries.
+func TestGetTLSListsEveryEntry(t *testing.T) {
 	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
 
+	// Synthetic: one Secret per way an entry's certificate can be (un)readable.
 	secrets := []any{
 		ingressTLSSecret(t, runtime, "tls-broken", nil, errors.New("certificate has invalid pem data")),
 		ingressTLSSecret(t, runtime, "tls-good", []any{"cert"}, nil),
@@ -60,17 +58,60 @@ func TestGetTLSDegradesPerEntry(t *testing.T) {
 				{Hosts: []string{"good.example.com"}, SecretName: "tls-good"},
 				{Hosts: []string{"empty.example.com"}, SecretName: "tls-empty"},
 				{Hosts: []string{"absent.example.com"}, SecretName: "tls-absent"},
+				{SecretName: "tls-absent"},
+				{Hosts: []string{"www.good.example.com"}, SecretName: "tls-good"},
+				{Hosts: []string{"default-cert.example.com"}},
 			},
 		},
 	}
 
 	out, err := getTLS(ing, "ingress:default:mixed", runtime, getSecrets)
 	require.NoError(t, err, "one bad certificate must not fail the whole tls field")
-	require.Len(t, out, 1, "only the entry with a readable certificate is returned")
+	require.Len(t, out, 7, "every spec.tls entry is listed")
 
-	entry := out[0].(*mqlK8sIngresstls)
-	assert.Equal(t, []any{"good.example.com"}, entry.Hosts.Data)
-	assert.Equal(t, []any{"cert"}, entry.Certificates.Data)
+	type want struct {
+		hosts      []any
+		secretName string
+		certs      []any
+		secret     string // name of the resolved Secret, "" for null
+	}
+	wants := []want{
+		// Secret exists, tls.crt does not parse: entry kept, no certificates.
+		{[]any{"broken.example.com"}, "tls-broken", []any{}, "tls-broken"},
+		// Secret resolves to a certificate: unchanged.
+		{[]any{"good.example.com"}, "tls-good", []any{"cert"}, "tls-good"},
+		// Secret exists but holds no certificate (not of type kubernetes.io/tls).
+		{[]any{"empty.example.com"}, "tls-empty", []any{}, "tls-empty"},
+		// Secret absent, as in a manifest scan.
+		{[]any{"absent.example.com"}, "tls-absent", []any{}, ""},
+		// No hosts: a catch-all entry, Secret absent.
+		{[]any{}, "tls-absent", []any{}, ""},
+		// A second entry naming the same Secret as an earlier one.
+		{[]any{"www.good.example.com"}, "tls-good", []any{"cert"}, "tls-good"},
+		// No secretName: the controller's default certificate.
+		{[]any{"default-cert.example.com"}, "", []any{}, ""},
+	}
+
+	ids := map[string]bool{}
+	for i, w := range wants {
+		entry := out[i].(*mqlK8sIngresstls)
+		assert.Equal(t, w.hosts, entry.Hosts.Data, "entry %d hosts", i)
+		assert.Equal(t, w.secretName, entry.SecretName.Data, "entry %d secretName", i)
+		assert.Equal(t, w.certs, entry.Certificates.Data, "entry %d certificates", i)
+
+		secret := entry.GetSecret()
+		require.NoError(t, secret.Error)
+		if w.secret == "" {
+			assert.Nil(t, secret.Data, "entry %d secret", i)
+			assert.True(t, secret.IsNull(), "entry %d secret is null", i)
+		} else {
+			require.NotNil(t, secret.Data, "entry %d secret", i)
+			assert.Equal(t, w.secret, secret.Data.Name.Data, "entry %d secret", i)
+		}
+
+		assert.False(t, ids[entry.Id.Data], "entry %d id %q is unique", i, entry.Id.Data)
+		ids[entry.Id.Data] = true
+	}
 }
 
 // TestGetTLSNoEntries keeps the empty case explicit: an Ingress without TLS

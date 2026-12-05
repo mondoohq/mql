@@ -4,8 +4,12 @@
 package tlsshake
 
 import (
+	"bytes"
+	"io"
 	"net"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -103,7 +107,8 @@ func TestParsers_MalformedInputReturnsErrorNotPanic(t *testing.T) {
 	t.Run("parseServerHello shorter than fixed fields", func(t *testing.T) {
 		s := newTester()
 		assert.NotPanics(t, func() {
-			assert.Error(t, s.parseServerHello([]byte{0x03, 0x03}, "tls1.2", conf))
+			_, err := s.parseServerHello([]byte{0x03, 0x03}, "tls1.2", conf)
+			assert.Error(t, err)
 		})
 	})
 
@@ -112,7 +117,8 @@ func TestParsers_MalformedInputReturnsErrorNotPanic(t *testing.T) {
 		data := make([]byte, 35) // version(2)+random(32)+sessionIDlen(1)
 		data[34] = 0xff          // sessionIDlen=255 pushes idx past the buffer
 		assert.NotPanics(t, func() {
-			assert.Error(t, s.parseServerHello(data, "tls1.2", conf))
+			_, err := s.parseServerHello(data, "tls1.2", conf)
+			assert.Error(t, err)
 		})
 	})
 
@@ -131,4 +137,257 @@ func TestParsers_MalformedInputReturnsErrorNotPanic(t *testing.T) {
 			assert.Error(t, s.parseCertificate(data, conf))
 		})
 	})
+}
+
+// groupServer answers each TLS 1.3 ClientHello the way an OpenSSL 3.5
+// s_server does when the client sends an empty key_share: a HelloRetryRequest
+// naming the first offered group it accepts, or a handshake_failure alert.
+func groupServer(t *testing.T, accepted ...string) int {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go answerGroups(conn, accepted)
+		}
+	}()
+	return ln.Addr().(*net.TCPAddr).Port
+}
+
+func answerGroups(conn net.Conn, accepted []string) {
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	header := make([]byte, 5)
+	if _, err := io.ReadFull(conn, header); err != nil {
+		return
+	}
+	body := make([]byte, bytes2int(header[3:5]))
+	if _, err := io.ReadFull(conn, body); err != nil {
+		return
+	}
+	for _, g := range offeredGroups(body) {
+		if slices.Contains(accepted, NAMED_GROUPS[g]) {
+			_, _ = conn.Write(helloRetryRequest(g))
+			return
+		}
+	}
+	_, _ = conn.Write(constructTLSMsg(CONTENT_TYPE_Alert, []byte{0x02, 0x28}, []byte(VERSIONS["tls1.2"])))
+}
+
+// offeredGroups returns the group IDs of a ClientHello's supported_groups
+// extension.
+func offeredGroups(handshake []byte) []string {
+	ext, ok := helloExtension(handshake, EXTENSION_SupportedGroups)
+	if !ok {
+		return nil
+	}
+	var res []string
+	for i := 2; i+2 <= len(ext); i += 2 {
+		res = append(res, string(ext[i:i+2]))
+	}
+	return res
+}
+
+// helloExtension returns the body of the extension of the given type in a
+// ClientHello handshake message, and whether the hello has that extension.
+func helloExtension(handshake []byte, typ string) ([]byte, bool) {
+	// type(1) + length(3) + version(2) + random(32)
+	idx := 4 + 2 + 32
+	idx += 1 + int(handshake[idx])             // session ID
+	idx += 2 + bytes2int(handshake[idx:idx+2]) // cipher suites
+	idx += 1 + int(handshake[idx])             // compression methods
+	end := idx + 2 + bytes2int(handshake[idx:idx+2])
+	idx += 2
+	for idx+4 <= end {
+		t := string(handshake[idx : idx+2])
+		n := bytes2int(handshake[idx+2 : idx+4])
+		ext := handshake[idx+4 : idx+4+n]
+		idx += 4 + n
+		if t == typ {
+			return ext, true
+		}
+	}
+	return nil, false
+}
+
+func TestHelloTLSMsg_SignatureAlgorithms(t *testing.T) {
+	// The schemes every version offers, in the order of the probes before
+	// ML-DSA was added; a change here changes what every server sees.
+	classic := []byte{
+		0x04, 0x03, 0x08, 0x04, 0x04, 0x01, 0x05, 0x03, 0x08, 0x05,
+		0x05, 0x01, 0x08, 0x06, 0x06, 0x01, 0x02, 0x01,
+	}
+	// Measured: the signature_algorithms extension of an openssl s_client
+	// -tls1_3 ClientHello, OpenSSL 3.5.10 (Alpine 3.22), 2026-12-03, sent
+	// mldsa65, mldsa87 and mldsa44 as 0x0905, 0x0906 and 0x0904, the code
+	// points the IANA TLS SignatureScheme registry assigns them.
+	mldsa := []byte{0x09, 0x04, 0x09, 0x05, 0x09, 0x06}
+
+	cases := []struct {
+		version string
+		schemes []byte
+	}{
+		{"tls1.3", append(slices.Clone(classic), mldsa...)},
+		// Synthetic: the draft defines ML-DSA for TLS 1.3 only, so earlier
+		// probes must not offer it; no target showed this.
+		{"tls1.2", classic},
+		{"tls1.1", classic},
+		{"tls1.0", classic},
+	}
+	for _, tc := range cases {
+		t.Run(tc.version, func(t *testing.T) {
+			s := New("tcp", "example.com", "127.0.0.1", 443)
+			msg, _, err := s.helloTLSMsg(&ScanConfig{
+				version:       tc.version,
+				ciphersFilter: func(string) bool { return true },
+			})
+			require.NoError(t, err)
+
+			// strip the record header
+			ext, ok := helloExtension(msg[5:], EXTENSION_SignatureAlgorithms)
+			require.True(t, ok)
+			assert.Equal(t, append(int2bytes(len(tc.schemes)), tc.schemes...), ext)
+		})
+	}
+
+	t.Run("ssl3", func(t *testing.T) {
+		// Synthetic: SSLv3 has no extensions; no target showed this.
+		s := New("tcp", "example.com", "127.0.0.1", 443)
+		msg, _, err := s.helloTLSMsg(&ScanConfig{
+			version:       "ssl3",
+			ciphersFilter: func(string) bool { return true },
+		})
+		require.NoError(t, err)
+		_, ok := helloExtension(msg[5:], EXTENSION_SignatureAlgorithms)
+		assert.False(t, ok)
+	})
+}
+
+// helloRetryRequest builds a TLS record holding a HelloRetryRequest for the
+// group with the given 2-byte ID (RFC 8446 4.1.4).
+func helloRetryRequest(group string) []byte {
+	var hello bytes.Buffer
+	hello.WriteString(VERSIONS["tls1.2"])
+	hello.Write(helloRetryRequestRandom)
+	hello.WriteByte(0)            // session ID length
+	hello.WriteString("\x13\x02") // TLS_AES_256_GCM_SHA384
+	hello.WriteByte(0)            // compression method
+	var exts bytes.Buffer
+	writeExtension(&exts, EXTENSION_SupportedVersions, []byte(VERSIONS["tls1.3"]))
+	writeExtension(&exts, EXTENSION_KeyShare, []byte(group))
+	hello.Write(int2bytes(exts.Len()))
+	hello.Write(exts.Bytes())
+
+	var hs bytes.Buffer
+	hs.WriteByte(HANDSHAKE_TYPE_ServerHello)
+	hs.Write(int3bytes(hello.Len()))
+	hs.Write(hello.Bytes())
+	return constructTLSMsg(CONTENT_TYPE_Handshake, hs.Bytes(), []byte(VERSIONS["tls1.2"]))
+}
+
+func TestProbeGroups(t *testing.T) {
+	cases := []struct {
+		name     string
+		accepted []string
+	}{
+		// Measured: openssl s_server -groups X25519MLKEM768, OpenSSL 3.5.10
+		// (Alpine 3.22), 2026-12-03. openssl s_client completed a TLS 1.3
+		// handshake with this group alone and with no other.
+		{"post-quantum only", []string{"X25519MLKEM768"}},
+		// Measured: openssl s_server with its default groups, OpenSSL 3.5.10
+		// (Alpine 3.22), 2026-12-03, accepted exactly these groups one by one.
+		{"OpenSSL 3.5 default", []string{"X25519MLKEM768", "ffdhe2048", "ffdhe3072", "secp256r1", "secp384r1", "secp521r1", "x25519", "x448"}},
+		// Synthetic: a server that accepts no group a probe offers; no target
+		// showed this.
+		{"none", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			port := groupServer(t, tc.accepted...)
+			tester := New("tcp", "", "127.0.0.1", port)
+			tester.probeGroups()
+
+			require.Len(t, tester.Findings.Groups, len(NAMED_GROUPS))
+			for _, name := range NAMED_GROUPS {
+				assert.Equal(t, slices.Contains(tc.accepted, name), tester.Findings.Groups[name], name)
+			}
+			assert.Empty(t, tester.Findings.Versions, "a group probe records no version")
+			assert.Empty(t, tester.Findings.Ciphers, "a group probe records no cipher suite")
+		})
+	}
+}
+
+// Synthetic: a probe that cannot reach the server leaves every group
+// unrecorded, since their support is unknown.
+func TestProbeGroups_UnreachableIsUnknown(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	port := ln.Addr().(*net.TCPAddr).Port
+	require.NoError(t, ln.Close())
+
+	tester := New("tcp", "", "127.0.0.1", port)
+	tester.probeGroups()
+	assert.Empty(t, tester.Findings.Groups)
+	assert.Len(t, tester.Findings.Errors, len(NAMED_GROUPS))
+}
+
+func TestParseServerHello_HelloRetryRequest(t *testing.T) {
+	// strips the record (5) and handshake (4) headers
+	body := func(rec []byte) []byte { return rec[9:] }
+
+	t.Run("names an accepted group", func(t *testing.T) {
+		// Synthetic: the HRR shape of RFC 8446 4.1.4 for X25519MLKEM768.
+		s := New("tcp", "", "127.0.0.1", 0)
+		retry, err := s.parseServerHello(body(helloRetryRequest("\x11\xec")), "tls1.2", &ScanConfig{version: "tls1.3"})
+		require.NoError(t, err)
+		assert.True(t, retry)
+		assert.Equal(t, map[string]bool{"X25519MLKEM768": true}, s.Findings.Groups)
+		assert.Empty(t, s.Findings.NegotiatedGroup, "a retry request negotiates no group")
+		assert.True(t, s.Findings.Versions["tls1.3"])
+	})
+
+	t.Run("unknown group keeps its ID", func(t *testing.T) {
+		// Synthetic: a group ID missing from NAMED_GROUPS.
+		s := New("tcp", "", "127.0.0.1", 0)
+		_, err := s.parseServerHello(body(helloRetryRequest("\x02\x00")), "tls1.2", &ScanConfig{version: "tls1.3"})
+		require.NoError(t, err)
+		assert.Equal(t, map[string]bool{"0x0200": true}, s.Findings.Groups)
+	})
+
+	t.Run("without key_share", func(t *testing.T) {
+		// Synthetic: an HRR that names no group is malformed.
+		var hello bytes.Buffer
+		hello.WriteString(VERSIONS["tls1.2"])
+		hello.Write(helloRetryRequestRandom)
+		hello.Write([]byte{0, 0x13, 0x02, 0, 0, 0})
+		s := New("tcp", "", "127.0.0.1", 0)
+		retry, err := s.parseServerHello(hello.Bytes(), "tls1.2", &ScanConfig{version: "tls1.3"})
+		assert.Error(t, err)
+		assert.True(t, retry)
+		assert.Empty(t, s.Findings.Groups)
+	})
+}
+
+func TestNew_TargetBracketsIPv6(t *testing.T) {
+	tests := []struct {
+		host string
+		want string
+	}{
+		// Synthetic: hosts as the port and socket resources pass them; no
+		// target showed these.
+		{"127.0.0.1", "127.0.0.1:8443"},
+		{"example.com", "example.com:8443"},
+		{"::1", "[::1]:8443"},
+		{"fe80::1%eth0", "[fe80::1%eth0]:8443"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.host, func(t *testing.T) {
+			assert.Equal(t, tt.want, New("tcp", "", tt.host, 8443).target)
+		})
+	}
 }

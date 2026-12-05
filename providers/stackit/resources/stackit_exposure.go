@@ -6,12 +6,14 @@ package resources
 import (
 	"errors"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
 // errFlexReachabilityUnknown is returned by a Flex instance's
@@ -36,18 +38,194 @@ func nicsHavePublicIp(nics []any) bool {
 	return false
 }
 
-// securityRuleOpenToInternet reports whether a security group rule is an ingress
-// rule whose remote CIDR admits any address (0.0.0.0/0 or ::/0).
-func securityRuleOpenToInternet(direction, ipRange string) bool {
-	if !strings.EqualFold(direction, "ingress") {
-		return false
+// protocolAny is the normalized protocol of a rule that matches every
+// protocol.
+const protocolAny = "any"
+
+// normalizeRuleProtocol folds a rule protocol's names and numbers onto one
+// spelling. An empty value, "any", "all" or "-1" matches every protocol.
+func normalizeRuleProtocol(protocol string) string {
+	switch p := strings.ToLower(strings.TrimSpace(protocol)); p {
+	case "", "any", "all", "-1":
+		return protocolAny
+	case "6":
+		return "tcp"
+	case "17":
+		return "udp"
+	case "1":
+		return "icmp"
+	default:
+		return p
 	}
-	return ipRange == "0.0.0.0/0" || ipRange == "::/0"
+}
+
+// ingressPortRule is one ingress rule as openIngressPortGroups reads it.
+type ingressPortRule struct {
+	// protocol is normalized (normalizeRuleProtocol).
+	protocol string
+	// allPorts is true for a rule on every port of its protocol, or on a
+	// protocol without ports; from and to are ignored then.
+	allPorts bool
+	from, to int64
+	source   string
+}
+
+// newIngressPortRule builds an ingressPortRule from a rule's protocol, port
+// range and remote range. Only TCP and UDP carry ports; a range of 0-0 (not
+// set) is every port. A range whose upper bound is unset or below the lower
+// one is the lower port alone.
+func newIngressPortRule(protocol string, portMin, portMax int64, source string) ingressPortRule {
+	r := ingressPortRule{protocol: normalizeRuleProtocol(protocol), source: source, allPorts: true}
+	if (r.protocol == "tcp" || r.protocol == "udp") && (portMin > 0 || portMax > 0) {
+		if portMax < portMin {
+			portMax = portMin
+		}
+		if portMin > 1 || portMax < 65535 {
+			r.allPorts = false
+			r.from, r.to = portMin, portMax
+		}
+	}
+	return r
+}
+
+// openIngressPortGroups returns, for every protocol and port that some rules
+// open to the internet together, the indexes of the rules covering it. Rules
+// are judged together per port, not one at a time: two rules on the same port,
+// each for one half of a /7, admit the internet between them.
+//
+// For each protocol, the candidate ports are the first port of every rule's
+// range: the rules covering any port are the same as or a subset of those
+// covering the nearest candidate at or below it. -1 stands for a port only
+// all-ports rules cover. A port is open when the sources of every rule
+// covering it, taken together, admit the internet as netx judges them.
+func openIngressPortGroups(rules []ingressPortRule) [][]int {
+	protocols := []string{protocolAny}
+	for _, r := range rules {
+		if !slices.Contains(protocols, r.protocol) {
+			protocols = append(protocols, r.protocol)
+		}
+	}
+	var groups [][]int
+	for _, proto := range protocols {
+		var candidates []int
+		for i, r := range rules {
+			if r.protocol == protocolAny || r.protocol == proto {
+				candidates = append(candidates, i)
+			}
+		}
+		ports := []int64{-1}
+		for _, i := range candidates {
+			if !rules[i].allPorts {
+				ports = append(ports, rules[i].from)
+			}
+		}
+		for _, port := range ports {
+			var members []int
+			var sources []string
+			for _, i := range candidates {
+				r := rules[i]
+				if r.allPorts || (port >= r.from && port <= r.to) {
+					members = append(members, i)
+					sources = append(sources, r.source)
+				}
+			}
+			if len(members) == 0 || !netx.CoversInternet(sources...) {
+				continue
+			}
+			if !slices.ContainsFunc(groups, func(g []int) bool { return slices.Equal(g, members) }) {
+				groups = append(groups, members)
+			}
+		}
+	}
+	return groups
+}
+
+// openIngressRuleIndexes returns the indexes of the rules that take part in
+// some port's opening (openIngressPortGroups), in ascending order.
+func openIngressRuleIndexes(rules []ingressPortRule) []int {
+	res := []int{}
+	for _, g := range openIngressPortGroups(rules) {
+		for _, i := range g {
+			if !slices.Contains(res, i) {
+				res = append(res, i)
+			}
+		}
+	}
+	slices.Sort(res)
+	return res
+}
+
+// securityRuleOpenness is securityRuleOpenToInternet with the rule's remote
+// security group taken into account. An ingress rule naming neither an IP
+// range nor a remote security group has no remote the API defines: the SDK
+// documents ipRange only as "the remote IP range which the rule should match",
+// and the console asks for an explicit "Any Source" (0.0.0.0/0) to match
+// every source
+// (https://docs.stackit.cloud/products/network/core-networking/security-groups/how-tos/create-and-manage-security-groups-and-rules/).
+// known is false for that rule.
+func securityRuleOpenness(direction, ipRange, remoteSecurityGroupId string) (open, known bool) {
+	if !strings.EqualFold(direction, "ingress") {
+		return false, true
+	}
+	if strings.TrimSpace(ipRange) == "" {
+		return false, strings.TrimSpace(remoteSecurityGroupId) != ""
+	}
+	return netx.CoversInternet(ipRange), true
+}
+
+func (r *mqlStackitSecurityGroupRule) openToInternet() (bool, error) {
+	open, known := securityRuleOpenness(r.Direction.Data, r.IpRange.Data, r.RemoteSecurityGroupId.Data)
+	if !known {
+		r.OpenToInternet.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return open, nil
+}
+
+// skeControlPlaneInternetReachable reports whether an SKE kube-apiserver
+// accepts connections from the internet. "By default, your Kubernetes control
+// plane is exposed to the public internet. This is equivalent to setting
+// accessScope: "PUBLIC". If you set accessScope: "SNA" instead, your
+// Kubernetes control plane will only be exposed within the SNA"
+// (https://docs.stackit.cloud/products/runtime/kubernetes-engine/basics/networking/),
+// so an empty scope is public. A public control plane is then open unless the
+// ACL extension is enabled, and with it only "requests that origin from an IP
+// within one of the specified ranges are allowed"
+// (https://docs.stackit.cloud/products/runtime/kubernetes-engine/how-tos/configure-access-control-for-your-cluster/),
+// judged together; an enabled ACL with no CIDRs admits no client. known is
+// false for a scope this provider does not know.
+func skeControlPlaneInternetReachable(accessScope string, aclEnabled bool, allowedCidrs []string) (reachable, known bool) {
+	switch strings.ToUpper(strings.TrimSpace(accessScope)) {
+	case "SNA":
+		return false, true
+	case "", "PUBLIC":
+	default:
+		return false, false
+	}
+	if !aclEnabled {
+		return true, true
+	}
+	return netx.CoversInternet(allowedCidrs...), true
+}
+
+func (c *mqlStackitSkeCluster) internetReachable() (bool, error) {
+	cidrs := make([]string, 0, len(c.ApiServerAclAllowedCidrs.Data))
+	for _, v := range c.ApiServerAclAllowedCidrs.Data {
+		if s, ok := v.(string); ok {
+			cidrs = append(cidrs, s)
+		}
+	}
+	reachable, known := skeControlPlaneInternetReachable(c.ControlPlaneAccessScope.Data, c.ApiServerAclEnabled.Data, cidrs)
+	if !known {
+		c.InternetReachable.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return reachable, nil
 }
 
 // exposure breaks down whether the server is reachable from the internet: a
-// network interface with a public IP combined with a security group ingress
-// rule that admits any address.
+// network interface with a public IP combined with security group ingress
+// rules that, judged together per protocol and port, admit the internet.
 func (s *mqlStackitServer) exposure() (*mqlStackitNetworkExposure, error) {
 	id := s.GetId()
 	if id.Error != nil {
@@ -56,7 +234,10 @@ func (s *mqlStackitServer) exposure() (*mqlStackitNetworkExposure, error) {
 
 	hasPublicIp := nicsHavePublicIp(s.cacheNics)
 
-	openRules := []any{}
+	// The groups attached to the server apply together, so their ingress rules
+	// are judged together.
+	var ingress []*mqlStackitSecurityGroupRule
+	var portRules []ingressPortRule
 	sgs := s.GetSecurityGroups()
 	if sgs.Error != nil {
 		return nil, sgs.Error
@@ -79,14 +260,32 @@ func (s *mqlStackitServer) exposure() (*mqlStackitNetworkExposure, error) {
 			if direction.Error != nil {
 				return nil, direction.Error
 			}
+			if !strings.EqualFold(direction.Data, "ingress") {
+				continue
+			}
 			ipRange := rule.GetIpRange()
 			if ipRange.Error != nil {
 				return nil, ipRange.Error
 			}
-			if securityRuleOpenToInternet(direction.Data, ipRange.Data) {
-				openRules = append(openRules, rule)
+			protocol := rule.GetProtocol()
+			if protocol.Error != nil {
+				return nil, protocol.Error
 			}
+			portMin := rule.GetPortRangeMin()
+			if portMin.Error != nil {
+				return nil, portMin.Error
+			}
+			portMax := rule.GetPortRangeMax()
+			if portMax.Error != nil {
+				return nil, portMax.Error
+			}
+			ingress = append(ingress, rule)
+			portRules = append(portRules, newIngressPortRule(protocol.Data, portMin.Data, portMax.Data, ipRange.Data))
 		}
+	}
+	openRules := []any{}
+	for _, i := range openIngressRuleIndexes(portRules) {
+		openRules = append(openRules, ingress[i])
 	}
 	sgAllows := len(openRules) > 0
 	internetReachable := hasPublicIp && sgAllows
@@ -104,30 +303,20 @@ func (s *mqlStackitServer) exposure() (*mqlStackitNetworkExposure, error) {
 	return res.(*mqlStackitNetworkExposure), nil
 }
 
-// cidrIsAnyAddress reports whether a CIDR string admits any address — the
-// IPv4 default route 0.0.0.0/0 or the IPv6 default route ::/0. Surrounding
-// whitespace is tolerated.
-func cidrIsAnyAddress(cidr string) bool {
-	c := strings.TrimSpace(cidr)
-	return c == "0.0.0.0/0" || c == "::/0"
-}
-
 // aclAllowsAnyAddress reports whether a list of allowed source CIDRs leaves the
 // resource open to the internet. An empty (or all-blank) allow-list means "no
-// restriction" — every address is admitted — and a list that explicitly
-// contains a default route (0.0.0.0/0 or ::/0) is equally open.
+// restriction" — every address is admitted. Otherwise the entries are judged
+// together, so 0.0.0.0/1 plus 128.0.0.0/1 is as open as 0.0.0.0/0 (see
+// netx.AdmitsInternet).
 func aclAllowsAnyAddress(ranges []string) bool {
 	hasEntry := false
 	for _, r := range ranges {
-		if strings.TrimSpace(r) == "" {
-			continue
-		}
-		hasEntry = true
-		if cidrIsAnyAddress(r) {
-			return true
+		if strings.TrimSpace(r) != "" {
+			hasEntry = true
+			break
 		}
 	}
-	return !hasEntry
+	return !hasEntry || netx.CoversInternet(ranges...)
 }
 
 // dictStrSlice coerces a dict value that should be a list of strings into a
@@ -276,8 +465,8 @@ func dbaasInstanceReachable(parameters any) bool {
 // flexInstanceReachable reports whether a Flex managed database (Postgres,
 // MongoDB, SQLServer) is reachable from the internet. These services expose
 // their connection allow-list directly as an ACL CIDR list, and the instance is
-// internet-reachable only when that list explicitly admits a default route
-// (0.0.0.0/0 or ::/0).
+// internet-reachable only when the entries of that list, taken together, admit
+// the internet (see netx.AdmitsInternet).
 //
 // Unlike the DBaaS and load-balancer paths — which gate on an explicit
 // enable_public_access / public-IP signal before consulting the allow-list —
@@ -287,12 +476,13 @@ func dbaasInstanceReachable(parameters any) bool {
 // VPC-only instance, or one whose ACL simply has not been populated, that is not
 // actually reachable from the public internet.
 func flexInstanceReachable(acl []any) bool {
+	ranges := make([]string, 0, len(acl))
 	for _, a := range acl {
-		if s, ok := a.(string); ok && cidrIsAnyAddress(s) {
-			return true
+		if s, ok := a.(string); ok {
+			ranges = append(ranges, s)
 		}
 	}
-	return false
+	return netx.CoversInternet(ranges...)
 }
 
 // flexScopedReachable adds the instance's network access scope, which the v3

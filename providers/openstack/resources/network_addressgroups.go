@@ -99,20 +99,16 @@ func initOpenstackNetworkAddressGroup(runtime *plugin.Runtime, args map[string]*
 	return nil, nil, fmt.Errorf("openstack.network.addressGroup with id %q not found", id)
 }
 
-// containsPublicAddress reports whether any member address opens a broad slice
-// of the public internet. Security-group rules that match this group inherit
-// that reach, so widening the group widens every rule referencing it.
+// containsPublicAddress reports whether the member addresses, taken together,
+// admit the internet (addressesAdmitInternet). Security-group rules that match
+// this group inherit that reach, so widening the group widens every rule
+// referencing it.
 func (r *mqlOpenstackNetworkAddressGroup) containsPublicAddress() (bool, error) {
 	addresses := r.GetAddresses()
 	if addresses.Error != nil {
 		return false, addresses.Error
 	}
-	for _, raw := range addresses.Data {
-		if s, ok := raw.(string); ok && addressIsPublic(s) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return addressesAdmitInternet(addresses.Data), nil
 }
 
 func (r *mqlOpenstackNetworkAddressGroup) project() (*mqlOpenstackProject, error) {

@@ -15,7 +15,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "oci",
 	ID:      "go.mondoo.com/mql/providers/oci",
-	Version: "14.9.1",
+	Version: "14.10.0",
 	Requires: []plugin.ProviderDep{
 		// Every root carries `asset`, which core owns (ADR 042).
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -30,11 +30,19 @@ var Config = plugin.Provider{
 			Short: "an Oracle Cloud Infrastructure tenancy",
 			Long: `Use the oci provider to query resources in an Oracle Cloud Infrastructure tenancy, including compute instances, networks, storage, and identity resources.
 
+API key values are each taken from the flag, else the OCI CLI environment variable
+(OCI_CLI_TENANCY, OCI_CLI_USER, OCI_CLI_FINGERPRINT, OCI_CLI_REGION, OCI_CLI_KEY_FILE,
+OCI_CLI_KEY_CONTENT, OCI_CLI_PASSPHRASE), else the config file profile. OCI_CLI_CONFIG_FILE
+and OCI_CLI_PROFILE choose the file and profile when --config-file and --profile are not set.
+Pass private key content in OCI_CLI_KEY_CONTENT rather than on the command line.
+
 Examples:
   cnspec shell oci --tenancy <tenancy_ocid> --user <user_ocid> --region <region> --key-path <path_to_private_key> --fingerprint <key_fingerprint>
   cnspec scan oci --tenancy <tenancy_ocid> --user <user_ocid> --region <region> --key-path <path_to_private_key> --fingerprint <key_fingerprint>
   cnspec shell oci --profile MYPROFILE
   cnspec shell oci --config-file /path/to/config --profile MYPROFILE
+  cnspec shell oci --profile MYPROFILE --region eu-frankfurt-1
+  OCI_CLI_PROFILE=MYPROFILE cnspec scan oci
   cnspec scan oci --auth-method instance-principal
   cnspec scan oci --auth-method workload-identity
 `,

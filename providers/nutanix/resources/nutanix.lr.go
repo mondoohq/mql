@@ -716,6 +716,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"nutanix.vm.isBrandingEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNutanixVm).GetIsBrandingEnabled()).ToDataRes(types.Bool)
 	},
+	"nutanix.vm.bootType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixVm).GetBootType()).ToDataRes(types.String)
+	},
+	"nutanix.vm.secureBootEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixVm).GetSecureBootEnabled()).ToDataRes(types.Bool)
+	},
+	"nutanix.vm.vtpmEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixVm).GetVtpmEnabled()).ToDataRes(types.Bool)
+	},
+	"nutanix.vm.vtpmVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixVm).GetVtpmVersion()).ToDataRes(types.String)
+	},
 	"nutanix.vm.createTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNutanixVm).GetCreateTime()).ToDataRes(types.Time)
 	},
@@ -1111,6 +1123,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"nutanix.iam.samlIdentityProvider.isSignedAuthnReqEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNutanixIamSamlIdentityProvider).GetIsSignedAuthnReqEnabled()).ToDataRes(types.Bool)
+	},
+	"nutanix.iam.samlIdentityProvider.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlNutanixIamSamlIdentityProvider).GetCertificate()).ToDataRes(types.Resource("certificate"))
 	},
 	"nutanix.iam.samlIdentityProvider.createdTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlNutanixIamSamlIdentityProvider).GetCreatedTime()).ToDataRes(types.Time)
@@ -2091,6 +2106,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlNutanixVm).IsBrandingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"nutanix.vm.bootType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixVm).BootType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"nutanix.vm.secureBootEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixVm).SecureBootEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nutanix.vm.vtpmEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixVm).VtpmEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nutanix.vm.vtpmVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixVm).VtpmVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
 	"nutanix.vm.createTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNutanixVm).CreateTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -2661,6 +2692,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"nutanix.iam.samlIdentityProvider.isSignedAuthnReqEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlNutanixIamSamlIdentityProvider).IsSignedAuthnReqEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"nutanix.iam.samlIdentityProvider.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlNutanixIamSamlIdentityProvider).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
 		return
 	},
 	"nutanix.iam.samlIdentityProvider.createdTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -4515,6 +4550,10 @@ type mqlNutanixVm struct {
 	IsLiveMigrateCapable              plugin.TValue[bool]
 	IsCrossClusterMigrationInProgress plugin.TValue[bool]
 	IsBrandingEnabled                 plugin.TValue[bool]
+	BootType                          plugin.TValue[string]
+	SecureBootEnabled                 plugin.TValue[bool]
+	VtpmEnabled                       plugin.TValue[bool]
+	VtpmVersion                       plugin.TValue[string]
 	CreateTime                        plugin.TValue[*time.Time]
 	UpdateTime                        plugin.TValue[*time.Time]
 	TenantId                          plugin.TValue[string]
@@ -4665,6 +4704,22 @@ func (c *mqlNutanixVm) GetIsCrossClusterMigrationInProgress() *plugin.TValue[boo
 
 func (c *mqlNutanixVm) GetIsBrandingEnabled() *plugin.TValue[bool] {
 	return &c.IsBrandingEnabled
+}
+
+func (c *mqlNutanixVm) GetBootType() *plugin.TValue[string] {
+	return &c.BootType
+}
+
+func (c *mqlNutanixVm) GetSecureBootEnabled() *plugin.TValue[bool] {
+	return &c.SecureBootEnabled
+}
+
+func (c *mqlNutanixVm) GetVtpmEnabled() *plugin.TValue[bool] {
+	return &c.VtpmEnabled
+}
+
+func (c *mqlNutanixVm) GetVtpmVersion() *plugin.TValue[string] {
+	return &c.VtpmVersion
 }
 
 func (c *mqlNutanixVm) GetCreateTime() *plugin.TValue[*time.Time] {
@@ -5849,7 +5904,7 @@ func (c *mqlNutanixIamDirectoryService) GetLastUpdatedTime() *plugin.TValue[*tim
 type mqlNutanixIamSamlIdentityProvider struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlNutanixIamSamlIdentityProviderInternal it will be used here
+	mqlNutanixIamSamlIdentityProviderInternal
 	Id                      plugin.TValue[string]
 	Name                    plugin.TValue[string]
 	EntityIssuer            plugin.TValue[string]
@@ -5858,6 +5913,7 @@ type mqlNutanixIamSamlIdentityProvider struct {
 	GroupsAttribute         plugin.TValue[string]
 	IdpMetadataUrl          plugin.TValue[string]
 	IsSignedAuthnReqEnabled plugin.TValue[bool]
+	Certificate             plugin.TValue[plugin.Resource]
 	CreatedTime             plugin.TValue[*time.Time]
 	LastUpdatedTime         plugin.TValue[*time.Time]
 }
@@ -5924,6 +5980,22 @@ func (c *mqlNutanixIamSamlIdentityProvider) GetIdpMetadataUrl() *plugin.TValue[s
 
 func (c *mqlNutanixIamSamlIdentityProvider) GetIsSignedAuthnReqEnabled() *plugin.TValue[bool] {
 	return &c.IsSignedAuthnReqEnabled
+}
+
+func (c *mqlNutanixIamSamlIdentityProvider) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("nutanix.iam.samlIdentityProvider", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
 }
 
 func (c *mqlNutanixIamSamlIdentityProvider) GetCreatedTime() *plugin.TValue[*time.Time] {

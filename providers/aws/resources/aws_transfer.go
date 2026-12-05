@@ -19,6 +19,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers-sdk/v1/util/jobpool"
 	"go.mondoo.com/mql/providers/aws/connection"
+	"go.mondoo.com/mql/types"
 )
 
 func (a *mqlAwsTransfer) id() (string, error) {
@@ -541,6 +542,60 @@ func (a *mqlAwsTransferConnector) serviceManagedEgressIpAddresses() ([]any, erro
 		out = append(out, ip)
 	}
 	return out, nil
+}
+
+// as2Value reads one AS2 setting of the connector. SFTP connectors carry no
+// AS2 configuration, so the field is null for them rather than an empty string.
+func (a *mqlAwsTransferConnector) as2Value(field *plugin.TValue[string], get func(*transfertypes.As2ConnectorConfig) string) (string, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	if resp.Connector.As2Config == nil {
+		field.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
+	return get(resp.Connector.As2Config), nil
+}
+
+func (a *mqlAwsTransferConnector) as2EncryptionAlgorithm() (string, error) {
+	return a.as2Value(&a.As2EncryptionAlgorithm, func(c *transfertypes.As2ConnectorConfig) string { return string(c.EncryptionAlgorithm) })
+}
+
+func (a *mqlAwsTransferConnector) as2SigningAlgorithm() (string, error) {
+	return a.as2Value(&a.As2SigningAlgorithm, func(c *transfertypes.As2ConnectorConfig) string { return string(c.SigningAlgorithm) })
+}
+
+func (a *mqlAwsTransferConnector) as2MdnSigningAlgorithm() (string, error) {
+	return a.as2Value(&a.As2MdnSigningAlgorithm, func(c *transfertypes.As2ConnectorConfig) string { return string(c.MdnSigningAlgorithm) })
+}
+
+func (a *mqlAwsTransferConnector) as2MdnResponse() (string, error) {
+	return a.as2Value(&a.As2MdnResponse, func(c *transfertypes.As2ConnectorConfig) string { return string(c.MdnResponse) })
+}
+
+func (a *mqlAwsTransferConnector) as2Compression() (string, error) {
+	return a.as2Value(&a.As2Compression, func(c *transfertypes.As2ConnectorConfig) string { return string(c.Compression) })
+}
+
+func (a *mqlAwsTransferConnector) as2LocalProfileId() (string, error) {
+	return a.as2Value(&a.As2LocalProfileId, func(c *transfertypes.As2ConnectorConfig) string { return convert.ToValue(c.LocalProfileId) })
+}
+
+func (a *mqlAwsTransferConnector) as2PartnerProfileId() (string, error) {
+	return a.as2Value(&a.As2PartnerProfileId, func(c *transfertypes.As2ConnectorConfig) string { return convert.ToValue(c.PartnerProfileId) })
+}
+
+func (a *mqlAwsTransferConnector) sftpTrustedHostKeys() ([]any, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	if resp.Connector.SftpConfig == nil {
+		a.SftpTrustedHostKeys.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return convert.SliceAnyToInterface(resp.Connector.SftpConfig.TrustedHostKeys), nil
 }
 
 func (a *mqlAwsTransferConnector) tags() (map[string]any, error) {
@@ -1094,4 +1149,162 @@ func (a *mqlAwsTransferServer) workflows() ([]any, error) {
 		}
 	}
 	return res, nil
+}
+
+func (a *mqlAwsTransferServer) securityPolicy() (*mqlAwsTransferSecurityPolicy, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	name := convert.ToValue(resp.Server.SecurityPolicyName)
+	if name == "" {
+		a.SecurityPolicy.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return transferSecurityPolicy(a.MqlRuntime, a.Region.Data, name)
+}
+
+func (a *mqlAwsTransferConnector) securityPolicy() (*mqlAwsTransferSecurityPolicy, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	name := convert.ToValue(resp.Connector.SecurityPolicyName)
+	if name == "" {
+		a.SecurityPolicy.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	return transferSecurityPolicy(a.MqlRuntime, a.Region.Data, name)
+}
+
+func (a *mqlAwsTransferSecurityPolicy) id() (string, error) {
+	return a.Name.Data, nil
+}
+
+// transferSecurityPolicy resolves a security policy by name. AWS defines the
+// policies and they are the same in every region, so the resource is keyed on
+// the name alone, and servers that share a policy share one
+// DescribeSecurityPolicy call.
+func transferSecurityPolicy(runtime *plugin.Runtime, region, name string) (*mqlAwsTransferSecurityPolicy, error) {
+	if cached := cachedResource(runtime, ResourceAwsTransferSecurityPolicy, name); cached != nil {
+		return cached.(*mqlAwsTransferSecurityPolicy), nil
+	}
+	conn := runtime.Connection.(*connection.AwsConnection)
+	resp, err := conn.Transfer(region).DescribeSecurityPolicy(context.Background(), &transfer.DescribeSecurityPolicyInput{
+		SecurityPolicyName: &name,
+	})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("transfer:DescribeSecurityPolicy"))
+		}
+		return nil, err
+	}
+	if resp == nil || resp.SecurityPolicy == nil {
+		return nil, fmt.Errorf("aws.transfer.securityPolicy with name %q not found", name)
+	}
+	res, err := CreateResource(runtime, ResourceAwsTransferSecurityPolicy, transferSecurityPolicyArgs(resp.SecurityPolicy))
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsTransferSecurityPolicy), nil
+}
+
+func transferSecurityPolicyArgs(p *transfertypes.DescribedSecurityPolicy) map[string]*llx.RawData {
+	protocols := make([]any, 0, len(p.Protocols))
+	for _, proto := range p.Protocols {
+		protocols = append(protocols, string(proto))
+	}
+	return map[string]*llx.RawData{
+		"name":                 llx.StringDataPtr(p.SecurityPolicyName),
+		"type":                 llx.StringData(string(p.Type)),
+		"fips":                 llx.BoolDataPtr(p.Fips),
+		"protocols":            llx.ArrayData(protocols, types.String),
+		"sshKexs":              llx.ArrayData(convert.SliceAnyToInterface(p.SshKexs), types.String),
+		"sshCiphers":           llx.ArrayData(convert.SliceAnyToInterface(p.SshCiphers), types.String),
+		"sshMacs":              llx.ArrayData(convert.SliceAnyToInterface(p.SshMacs), types.String),
+		"sshHostKeyAlgorithms": llx.ArrayData(convert.SliceAnyToInterface(p.SshHostKeyAlgorithms), types.String),
+		"tlsCiphers":           llx.ArrayData(convert.SliceAnyToInterface(p.TlsCiphers), types.String),
+	}
+}
+
+type mqlAwsTransferServerHostKeyInternal struct {
+	cacheSecretArn string
+}
+
+func (a *mqlAwsTransferServerHostKey) id() (string, error) {
+	return a.Arn.Data, nil
+}
+
+func (a *mqlAwsTransferServer) hostKeys() ([]any, error) {
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	svc := conn.Transfer(a.Region.Data)
+	serverId := a.ServerId.Data
+
+	var keys []transfertypes.ListedHostKey
+	var token *string
+	for {
+		resp, err := svc.ListHostKeys(context.Background(), &transfer.ListHostKeysInput{
+			ServerId:  &serverId,
+			NextToken: token,
+		})
+		if err != nil {
+			if Is400AccessDeniedError(err) {
+				return nil, llx.Forbidden(err, llx.WithPermissions("transfer:ListHostKeys"))
+			}
+			return nil, err
+		}
+		keys = append(keys, resp.HostKeys...)
+		if !transferNextToken(token, resp.NextToken) {
+			break
+		}
+		token = resp.NextToken
+	}
+
+	res := make([]any, 0, len(keys))
+	for i := range keys {
+		args, secretArn := transferHostKeyArgs(&keys[i])
+		mqlKey, err := CreateResource(a.MqlRuntime, ResourceAwsTransferServerHostKey, args)
+		if err != nil {
+			return nil, err
+		}
+		mqlKey.(*mqlAwsTransferServerHostKey).cacheSecretArn = secretArn
+		res = append(res, mqlKey)
+	}
+	return res, nil
+}
+
+// transferNextToken reports whether a paged Transfer listing should fetch
+// another page: only when the service returned a token that differs from the
+// one just sent, so a service that repeats its token cannot loop forever.
+func transferNextToken(sent, next *string) bool {
+	if next == nil || *next == "" {
+		return false
+	}
+	return sent == nil || *sent != *next
+}
+
+func transferHostKeyArgs(k *transfertypes.ListedHostKey) (map[string]*llx.RawData, string) {
+	return map[string]*llx.RawData{
+		"arn":         llx.StringDataPtr(k.Arn),
+		"hostKeyId":   llx.StringDataPtr(k.HostKeyId),
+		"type":        llx.StringDataPtr(k.Type),
+		"fingerprint": llx.StringDataPtr(k.Fingerprint),
+		"description": llx.StringDataPtr(k.Description),
+		"storageType": llx.StringData(string(k.StorageType)),
+		"importedAt":  llx.TimeDataPtr(k.DateImported),
+	}, convert.ToValue(k.SecretId)
+}
+
+func (a *mqlAwsTransferServerHostKey) secret() (*mqlAwsSecretsmanagerSecret, error) {
+	if a.cacheSecretArn == "" {
+		a.Secret.State = plugin.StateIsNull | plugin.StateIsSet
+		return nil, nil
+	}
+	res, err := NewResource(a.MqlRuntime, ResourceAwsSecretsmanagerSecret, map[string]*llx.RawData{
+		"arn": llx.StringData(a.cacheSecretArn),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsSecretsmanagerSecret), nil
 }

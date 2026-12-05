@@ -233,6 +233,23 @@ func stringsFromSpec(spec *corev1.PodSpec, err error, fn func(*corev1.PodSpec) [
 	return fn(spec), nil
 }
 
+// specHostAliases returns the spec's /etc/hosts entries as k8s.pod.hostAliases
+// reports them: one dict per entry with keys ip and hostnames. A nil spec or
+// one without entries yields an empty list.
+func specHostAliases(spec *corev1.PodSpec) ([]any, error) {
+	if spec == nil || len(spec.HostAliases) == 0 {
+		return []any{}, nil
+	}
+	return convert.JsonToDictSlice(spec.HostAliases)
+}
+
+func hostAliasesFromSpec(spec *corev1.PodSpec, err error) ([]any, error) {
+	if err != nil {
+		return nil, err
+	}
+	return specHostAliases(spec)
+}
+
 func dictFromSpec(spec *corev1.PodSpec, err error) (map[string]any, error) {
 	if err != nil {
 		return nil, err
@@ -314,7 +331,14 @@ func (k *mqlK8sPod) hostUsers() (bool, error) {
 
 func (k *mqlK8sPod) volumes() ([]any, error) {
 	spec, err := k.podSpecTyped()
-	return volumesFromSpec(k.MqlRuntime, k.Id.Data, k.Namespace.Data, spec, err)
+	vols, err := volumesFromSpec(k.MqlRuntime, k.Id.Data, k.Namespace.Data, spec, err)
+	if err != nil {
+		return nil, err
+	}
+	for _, v := range vols {
+		v.(*mqlK8sVolume).podName = k.Name.Data
+	}
+	return vols, nil
 }
 
 func (k *mqlK8sPod) usesUnconfinedSeccomp() (bool, error) {
@@ -345,6 +369,11 @@ func (k *mqlK8sDeployment) serviceAccountName() (string, error) {
 	return spec.ServiceAccountName, nil
 }
 
+func (k *mqlK8sDeployment) serviceAccount() (*mqlK8sServiceaccount, error) {
+	spec, err := k.securitySpec()
+	return serviceAccountFromSpec(k.MqlRuntime, k.Namespace.Data, spec, err, &k.ServiceAccount)
+}
+
 func (k *mqlK8sDeployment) automountServiceAccountToken() (bool, error) {
 	spec, err := k.securitySpec()
 	if err != nil {
@@ -366,6 +395,10 @@ func (k *mqlK8sDeployment) hostPID() (bool, error) {
 func (k *mqlK8sDeployment) hostIPC() (bool, error) {
 	spec, err := k.securitySpec()
 	return boolFromSpec(spec, err, func(s *corev1.PodSpec) bool { return s != nil && s.HostIPC })
+}
+
+func (k *mqlK8sDeployment) hostAliases() ([]any, error) {
+	return hostAliasesFromSpec(k.securitySpec())
 }
 
 func (k *mqlK8sDeployment) securityContext() (map[string]any, error) {
@@ -450,6 +483,11 @@ func (k *mqlK8sDaemonset) serviceAccountName() (string, error) {
 	return spec.ServiceAccountName, nil
 }
 
+func (k *mqlK8sDaemonset) serviceAccount() (*mqlK8sServiceaccount, error) {
+	spec, err := k.securitySpec()
+	return serviceAccountFromSpec(k.MqlRuntime, k.Namespace.Data, spec, err, &k.ServiceAccount)
+}
+
 func (k *mqlK8sDaemonset) automountServiceAccountToken() (bool, error) {
 	spec, err := k.securitySpec()
 	if err != nil {
@@ -471,6 +509,10 @@ func (k *mqlK8sDaemonset) hostPID() (bool, error) {
 func (k *mqlK8sDaemonset) hostIPC() (bool, error) {
 	spec, err := k.securitySpec()
 	return boolFromSpec(spec, err, func(s *corev1.PodSpec) bool { return s != nil && s.HostIPC })
+}
+
+func (k *mqlK8sDaemonset) hostAliases() ([]any, error) {
+	return hostAliasesFromSpec(k.securitySpec())
 }
 
 func (k *mqlK8sDaemonset) securityContext() (map[string]any, error) {
@@ -555,6 +597,11 @@ func (k *mqlK8sStatefulset) serviceAccountName() (string, error) {
 	return spec.ServiceAccountName, nil
 }
 
+func (k *mqlK8sStatefulset) serviceAccount() (*mqlK8sServiceaccount, error) {
+	spec, err := k.securitySpec()
+	return serviceAccountFromSpec(k.MqlRuntime, k.Namespace.Data, spec, err, &k.ServiceAccount)
+}
+
 func (k *mqlK8sStatefulset) automountServiceAccountToken() (bool, error) {
 	spec, err := k.securitySpec()
 	if err != nil {
@@ -576,6 +623,10 @@ func (k *mqlK8sStatefulset) hostPID() (bool, error) {
 func (k *mqlK8sStatefulset) hostIPC() (bool, error) {
 	spec, err := k.securitySpec()
 	return boolFromSpec(spec, err, func(s *corev1.PodSpec) bool { return s != nil && s.HostIPC })
+}
+
+func (k *mqlK8sStatefulset) hostAliases() ([]any, error) {
+	return hostAliasesFromSpec(k.securitySpec())
 }
 
 func (k *mqlK8sStatefulset) securityContext() (map[string]any, error) {
@@ -660,6 +711,11 @@ func (k *mqlK8sReplicaset) serviceAccountName() (string, error) {
 	return spec.ServiceAccountName, nil
 }
 
+func (k *mqlK8sReplicaset) serviceAccount() (*mqlK8sServiceaccount, error) {
+	spec, err := k.securitySpec()
+	return serviceAccountFromSpec(k.MqlRuntime, k.Namespace.Data, spec, err, &k.ServiceAccount)
+}
+
 func (k *mqlK8sReplicaset) automountServiceAccountToken() (bool, error) {
 	spec, err := k.securitySpec()
 	if err != nil {
@@ -681,6 +737,10 @@ func (k *mqlK8sReplicaset) hostPID() (bool, error) {
 func (k *mqlK8sReplicaset) hostIPC() (bool, error) {
 	spec, err := k.securitySpec()
 	return boolFromSpec(spec, err, func(s *corev1.PodSpec) bool { return s != nil && s.HostIPC })
+}
+
+func (k *mqlK8sReplicaset) hostAliases() ([]any, error) {
+	return hostAliasesFromSpec(k.securitySpec())
 }
 
 func (k *mqlK8sReplicaset) securityContext() (map[string]any, error) {
@@ -765,6 +825,11 @@ func (k *mqlK8sJob) serviceAccountName() (string, error) {
 	return spec.ServiceAccountName, nil
 }
 
+func (k *mqlK8sJob) serviceAccount() (*mqlK8sServiceaccount, error) {
+	spec, err := k.securitySpec()
+	return serviceAccountFromSpec(k.MqlRuntime, k.Namespace.Data, spec, err, &k.ServiceAccount)
+}
+
 func (k *mqlK8sJob) automountServiceAccountToken() (bool, error) {
 	spec, err := k.securitySpec()
 	if err != nil {
@@ -786,6 +851,10 @@ func (k *mqlK8sJob) hostPID() (bool, error) {
 func (k *mqlK8sJob) hostIPC() (bool, error) {
 	spec, err := k.securitySpec()
 	return boolFromSpec(spec, err, func(s *corev1.PodSpec) bool { return s != nil && s.HostIPC })
+}
+
+func (k *mqlK8sJob) hostAliases() ([]any, error) {
+	return hostAliasesFromSpec(k.securitySpec())
 }
 
 func (k *mqlK8sJob) securityContext() (map[string]any, error) {
@@ -870,6 +939,11 @@ func (k *mqlK8sCronjob) serviceAccountName() (string, error) {
 	return spec.ServiceAccountName, nil
 }
 
+func (k *mqlK8sCronjob) serviceAccount() (*mqlK8sServiceaccount, error) {
+	spec, err := k.securitySpec()
+	return serviceAccountFromSpec(k.MqlRuntime, k.Namespace.Data, spec, err, &k.ServiceAccount)
+}
+
 func (k *mqlK8sCronjob) automountServiceAccountToken() (bool, error) {
 	spec, err := k.securitySpec()
 	if err != nil {
@@ -891,6 +965,10 @@ func (k *mqlK8sCronjob) hostPID() (bool, error) {
 func (k *mqlK8sCronjob) hostIPC() (bool, error) {
 	spec, err := k.securitySpec()
 	return boolFromSpec(spec, err, func(s *corev1.PodSpec) bool { return s != nil && s.HostIPC })
+}
+
+func (k *mqlK8sCronjob) hostAliases() ([]any, error) {
+	return hostAliasesFromSpec(k.securitySpec())
 }
 
 func (k *mqlK8sCronjob) securityContext() (map[string]any, error) {

@@ -211,7 +211,18 @@ func newMqlMicrosoftApplication(runtime *plugin.Runtime, app models.Applicationa
 	if err != nil {
 		return nil, err
 	}
-	return mqlResource.(*mqlMicrosoftApplication), nil
+	res := mqlResource.(*mqlMicrosoftApplication)
+	if res.certKeys == nil {
+		res.certKeys = applicationKeyCredentials(runtime, res.Id.Data)
+	}
+	attachKeyCredentialKeys(res.certKeys, certificates)
+	return res, nil
+}
+
+type mqlMicrosoftApplicationInternal struct {
+	// certKeys holds the certificate data of the key credentials, read on
+	// first use and shared by all of them
+	certKeys *keyCredentialKeys
 }
 
 func initMicrosoftApplication(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {

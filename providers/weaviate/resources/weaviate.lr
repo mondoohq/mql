@@ -111,8 +111,9 @@ weaviate.alias @defaults("name") {
 // Weaviate collection
 //
 // A single collection (class) and its data-governance settings: vectorizer
-// module, multi-tenancy, replication, and vector index type. The name field
-// selects the collection, for example
+// and generative modules and the models they call, multi-tenancy,
+// replication, and the vector index type, distance metric, and compression.
+// The name field selects the collection, for example
 // weaviate.instance.collections.where(name == "Article").
 weaviate.collection @defaults("name vectorizer multiTenancyEnabled") {
   // Collection (class) name
@@ -160,6 +161,38 @@ weaviate.collection @defaults("name vectorizer multiTenancyEnabled") {
   // Empty for a collection without named vectors, whose single vectorizer is
   // in vectorizer. A vector without a vectorizer reads "none".
   vectorizers map[string]string
+  // Model the generative module calls, for example "gpt-4o-mini"
+  //
+  // Null when no generative module is configured or its configuration names
+  // no model, in which case the module's own default model is used.
+  generativeModel string
+  // Model the collection's vectorizer calls, for example "text-embedding-3-small"
+  //
+  // Null when the collection has no vectorizer, uses named vectors (see
+  // vectorizerModels), or its vectorizer configuration names no model.
+  vectorizerModel string
+  // Model each named vector's vectorizer calls, keyed by vector name
+  //
+  // Only vectors whose vectorizer configuration names a model appear, for
+  // example vectorizerModels["title"] == "text-embedding-3-large".
+  vectorizerModels map[string]string
+  // Distance metric of the vector index, for example "cosine", "dot", or "l2-squared"
+  //
+  // Null for a collection that uses named vectors (see vectorIndexDistances).
+  vectorIndexDistance string
+  // Vector compression of the vector index: "pq", "bq", "sq", "rq", or "none"
+  //
+  // Product, binary, scalar, or rotational quantization. For a dynamic index,
+  // the compression its HNSW stage uses. Null for a collection that uses
+  // named vectors (see vectorIndexQuantizations).
+  vectorIndexQuantization string
+  // Distance metric of each named vector's index, keyed by vector name
+  vectorIndexDistances map[string]string
+  // Vector compression of each named vector's index, keyed by vector name
+  //
+  // Each value is "pq", "bq", "sq", "rq", or "none", as in
+  // vectorIndexQuantization.
+  vectorIndexQuantizations map[string]string
   // Whether objects expire after a time to live
   objectTtlEnabled bool
   // Seconds added to the deleteOn time to compute an object's expiry

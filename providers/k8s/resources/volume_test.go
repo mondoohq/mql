@@ -7,6 +7,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	corev1 "k8s.io/api/core/v1"
 )
 
@@ -225,4 +228,60 @@ func TestProjectedServiceAccountTokens(t *testing.T) {
 			"path":              "token",
 		}}, got)
 	})
+}
+
+// Synthetic: the claim a volume uses, for a pod and for a pod template.
+func TestVolumeClaimName(t *testing.T) {
+	pvc := corev1.Volume{Name: "data", VolumeSource: corev1.VolumeSource{PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: "shared"}}}
+	eph := corev1.Volume{Name: "cache", VolumeSource: corev1.VolumeSource{Ephemeral: &corev1.EphemeralVolumeSource{}}}
+	empty := corev1.Volume{Name: "tmp", VolumeSource: corev1.VolumeSource{EmptyDir: &corev1.EmptyDirVolumeSource{}}}
+
+	assert.Equal(t, "shared", volumeClaimName(pvc, "app"))
+	assert.Equal(t, "shared", volumeClaimName(pvc, ""))
+	assert.Equal(t, "app-cache", volumeClaimName(eph, "app"))
+	assert.Equal(t, "", volumeClaimName(eph, ""))
+	assert.Equal(t, "", volumeClaimName(empty, "app"))
+}
+
+// Synthetic: storage_edges.yaml volumes of a pod and of a Deployment template.
+func TestVolumePersistentVolumeClaim(t *testing.T) {
+	runtime := storageEdgesRuntime(t)
+	claimOf := func(vols []any) map[string]string {
+		out := map[string]string{}
+		for _, v := range vols {
+			vol := v.(*mqlK8sVolume)
+			c := vol.GetPersistentVolumeClaim()
+			require.NoError(t, c.Error)
+			if c.Data == nil {
+				assert.NotZero(t, c.State&plugin.StateIsNull, vol.Name.Data)
+				out[vol.Name.Data] = ""
+				continue
+			}
+			out[vol.Name.Data] = c.Data.Namespace.Data + "/" + c.Data.Name.Data
+		}
+		return out
+	}
+
+	obj, err := NewResource(runtime, "k8s.pod", map[string]*llx.RawData{
+		"name":      llx.StringData("scratch"),
+		"namespace": llx.StringData("apps"),
+	})
+	require.NoError(t, err)
+	vols := obj.(*mqlK8sPod).GetVolumes()
+	require.NoError(t, vols.Error)
+	assert.Equal(t, map[string]string{
+		"shared": "apps/data-web-0",
+		"cache":  "apps/scratch-cache",
+		"gone":   "",
+		"tmp":    "",
+	}, claimOf(vols.Data))
+
+	obj, err = NewResource(runtime, "k8s.deployment", map[string]*llx.RawData{
+		"name":      llx.StringData("templ"),
+		"namespace": llx.StringData("apps"),
+	})
+	require.NoError(t, err)
+	vols = obj.(*mqlK8sDeployment).GetVolumes()
+	require.NoError(t, vols.Error)
+	assert.Equal(t, map[string]string{"cache": ""}, claimOf(vols.Data))
 }

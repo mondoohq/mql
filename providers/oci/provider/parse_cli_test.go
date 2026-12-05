@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/oci/provider"
 	"go.mondoo.com/mql/providers/oci/resources"
 	"go.mondoo.com/mql/types"
@@ -74,4 +75,31 @@ func TestParseCLI_DiscoverFlag(t *testing.T) {
 			assert.Equal(t, tc.expected, conf.Discover.Targets)
 		})
 	}
+}
+
+// --key-secret is the passphrase. With --key-path it rides on the key
+// credential; on its own it is kept as a password credential so it can
+// decrypt a key from OCI_CLI_KEY_CONTENT, OCI_CLI_KEY_FILE or the config file.
+func TestParseCLI_KeySecret(t *testing.T) {
+	parse := func(flags map[string]*llx.Primitive) []*vault.Credential {
+		res, err := provider.Init().ParseCLI(&plugin.ParseCLIReq{Connector: "oci", Flags: flags})
+		require.NoError(t, err)
+		return res.Asset.Connections[0].Credentials
+	}
+
+	creds := parse(map[string]*llx.Primitive{
+		"key-path":   llx.StringPrimitive("/keys/oci.pem"),
+		"key-secret": llx.StringPrimitive("pass"),
+	})
+	require.Len(t, creds, 1)
+	assert.Equal(t, vault.CredentialType_private_key, creds[0].Type)
+	assert.Equal(t, "/keys/oci.pem", creds[0].PrivateKeyPath)
+	assert.Equal(t, "pass", creds[0].Password)
+
+	creds = parse(map[string]*llx.Primitive{"key-secret": llx.StringPrimitive("pass")})
+	require.Len(t, creds, 1)
+	assert.Equal(t, vault.CredentialType_password, creds[0].Type)
+	assert.Equal(t, "pass", creds[0].Password)
+
+	assert.Empty(t, parse(map[string]*llx.Primitive{"region": llx.StringPrimitive("us-ashburn-1")}))
 }

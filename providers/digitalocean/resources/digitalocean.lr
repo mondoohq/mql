@@ -925,8 +925,9 @@ private digitalocean.firewall.ingressRule @defaults("protocol ports openToIntern
   ports string
   // Action the rule takes on matching traffic
   //
-  // Either allow or deny. Rules the API returns without an action are
-  // allow rules, the API default, and are reported as allow.
+  // Either allow or deny. The DigitalOcean API makes the action optional
+  // and defines an unset action as allow, so rules returned without one
+  // are reported as allow.
   action string
   // Whether the rule admits traffic from any address
   //
@@ -961,9 +962,19 @@ private digitalocean.network.exposure @defaults("internetReachable hasPublicIp")
   internetReachable bool
   // Whether the resource has a public IPv4 or IPv6 address
   hasPublicIp bool
-  // Whether inbound traffic from any address is admitted: a firewall ingress rule open to the internet, or no firewall restricting ingress at all
+  // Whether inbound traffic from any address is admitted
+  //
+  // True when a firewall ingress rule is open to the internet, or when no
+  // firewall restricts ingress at all. For a droplet, deny rules on any of
+  // its firewalls take precedence over allow rules: an allow rule stops
+  // counting once deny rules for the same protocol, covering all of its
+  // ports, block enough of its sources.
   firewallAllowsIngress bool
-  // Droplet firewall ingress rules that admit traffic from any address; empty for resources that do not use cloud-firewall ingress rules
+  // Droplet firewall ingress rules that admit traffic from any address
+  //
+  // Allow rules open to the internet that no deny rule on the droplet's
+  // firewalls overrides. Empty for resources that do not use cloud-firewall
+  // ingress rules.
   openIngressRules []digitalocean.firewall.ingressRule
 }
 
@@ -990,8 +1001,9 @@ private digitalocean.firewall.egressRule @defaults("protocol ports openToInterne
   ports string
   // Action the rule takes on matching traffic
   //
-  // Either allow or deny. Rules the API returns without an action are
-  // allow rules, the API default, and are reported as allow.
+  // Either allow or deny. The DigitalOcean API makes the action optional
+  // and defines an unset action as allow, so rules returned without one
+  // are reported as allow.
   action string
   // Whether the rule permits traffic to any address
   //

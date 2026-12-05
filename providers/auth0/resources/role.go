@@ -6,8 +6,8 @@ package resources
 import (
 	"context"
 
-	"github.com/auth0/go-auth0"
-	"github.com/auth0/go-auth0/management"
+	"github.com/auth0/go-auth0/v3/management"
+	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/auth0/connection"
@@ -15,31 +15,20 @@ import (
 
 // roles lists the administrative and application roles defined in the tenant.
 func (a *mqlAuth0) roles() ([]any, error) {
-	conn := a.conn()
-	client := conn.Client()
+	ctx := context.Background()
+	page, err := a.conn().Client().Roles.List(ctx, &management.ListRolesRequestParameters{})
+	list, err := collectPages(ctx, page, err)
+	if err != nil {
+		return nil, classifyAuth0Error(err, "read:roles")
+	}
 
-	var all []any
-	page := 0
-	for {
-		list, err := client.Role.List(context.Background(),
-			management.Page(page),
-			management.PerPage(50),
-			management.IncludeTotals(true),
-		)
+	all := make([]any, 0, len(list))
+	for _, role := range list {
+		r, err := newMqlAuth0Role(a.MqlRuntime, role)
 		if err != nil {
 			return nil, err
 		}
-		for _, role := range list.Roles {
-			r, err := newMqlAuth0Role(a.MqlRuntime, role)
-			if err != nil {
-				return nil, err
-			}
-			all = append(all, r)
-		}
-		if !list.HasNext() {
-			break
-		}
-		page++
+		all = append(all, r)
 	}
 	return all, nil
 }
@@ -60,62 +49,66 @@ func newMqlAuth0Role(runtime *plugin.Runtime, role *management.Role) (plugin.Res
 // permissions lists the resource-server scopes the role grants.
 func (r *mqlAuth0Role) permissions() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.Auth0Connection)
-	client := conn.Client()
+	ctx := context.Background()
 
-	var all []any
-	page := 0
-	for {
-		list, err := client.Role.Permissions(context.Background(), r.Id.Data,
-			management.Page(page),
-			management.PerPage(50),
-			management.IncludeTotals(true),
-		)
-		if err != nil {
-			return nil, err
+	page, err := conn.Client().Roles.Permissions.List(ctx, r.Id.Data, &management.ListRolePermissionsRequestParameters{})
+	list, err := collectPages(ctx, page, err)
+	if err != nil {
+		return nil, classifyAuth0Error(err, "read:roles")
+	}
+
+	all := make([]any, 0, len(list))
+	for _, p := range list {
+		if p == nil {
+			continue
 		}
-		for _, p := range list.Permissions {
-			all = append(all, map[string]any{
-				"permissionName":           auth0.StringValue(p.Name),
-				"resourceServerIdentifier": auth0.StringValue(p.ResourceServerIdentifier),
-				"resourceServerName":       auth0.StringValue(p.ResourceServerName),
-				"description":              auth0.StringValue(p.Description),
-			})
-		}
-		if !list.HasNext() {
-			break
-		}
-		page++
+		all = append(all, rolePermission(p))
 	}
 	return all, nil
 }
 
-// users lists the accounts currently assigned this role.
+// rolePermission maps a role permission to the dict shape the permissions
+// field carries.
+func rolePermission(p *management.PermissionsResponsePayload) map[string]any {
+	str := func(s *string) string {
+		if s == nil {
+			return ""
+		}
+		return *s
+	}
+	return map[string]any{
+		"permissionName":           str(p.PermissionName),
+		"resourceServerIdentifier": str(p.ResourceServerIdentifier),
+		"resourceServerName":       str(p.ResourceServerName),
+		"description":              str(p.Description),
+	}
+}
+
+// users lists the accounts currently assigned this role. The listing returns
+// only a summary of each user, so each is resolved by its ID to the full
+// auth0.user.
 func (r *mqlAuth0Role) users() ([]any, error) {
 	conn := r.MqlRuntime.Connection.(*connection.Auth0Connection)
-	client := conn.Client()
+	ctx := context.Background()
 
-	var all []any
-	page := 0
-	for {
-		list, err := client.Role.Users(context.Background(), r.Id.Data,
-			management.Page(page),
-			management.PerPage(50),
-			management.IncludeTotals(true),
-		)
+	page, err := conn.Client().Roles.Users.List(ctx, r.Id.Data, &management.ListRoleUsersRequestParameters{})
+	list, err := collectPages(ctx, page, err)
+	if err != nil {
+		return nil, classifyAuth0Error(err, "read:users")
+	}
+
+	all := []any{}
+	for _, u := range list {
+		if u == nil || u.UserID == nil || *u.UserID == "" {
+			continue
+		}
+		res, err := NewResource(r.MqlRuntime, "auth0.user",
+			map[string]*llx.RawData{"id": llx.StringData(*u.UserID)})
 		if err != nil {
-			return nil, err
+			log.Debug().Err(err).Str("user", *u.UserID).Msg("auth0> unable to resolve role member")
+			continue
 		}
-		for _, u := range list.Users {
-			res, err := newMqlAuth0User(r.MqlRuntime, u)
-			if err != nil {
-				return nil, err
-			}
-			all = append(all, res)
-		}
-		if !list.HasNext() {
-			break
-		}
-		page++
+		all = append(all, res)
 	}
 	return all, nil
 }

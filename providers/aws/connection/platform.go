@@ -105,7 +105,7 @@ func getServiceName(platformName string) string {
 		return "ecr"
 	case "aws-ecr-repository":
 		return "ecr"
-	case "aws-ecs-taskdefinition":
+	case "aws-ecs-cluster", "aws-ecs-taskdefinition":
 		return "ecs"
 	case "aws-route53-hostedzone":
 		return "route53"

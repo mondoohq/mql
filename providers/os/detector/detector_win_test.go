@@ -172,46 +172,44 @@ func TestDetectIntuneDeviceID(t *testing.T) {
 		assert.Equal(t, "abcdef12-3456-7890-abcd-ef1234567890", pf.Labels["windows.mondoo.com/intune-device-id"])
 	})
 
-	t.Run("Windows Server should skip Intune detection", func(t *testing.T) {
+	t.Run("Windows Server should detect Intune device ID", func(t *testing.T) {
 		conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(intuneEnrolledMock))
 		require.NoError(t, err)
 
 		pf := &inventory.Platform{
-			Title: "Windows Server 2022 Datacenter",
+			Title: "Windows Server 2028 Datacenter Azure Edition",
 			Labels: map[string]string{
 				"windows.mondoo.com/product-type": "3",
 			},
 		}
 
 		detectIntuneDeviceID(pf, conn)
-		_, exists := pf.Labels["windows.mondoo.com/intune-device-id"]
-		assert.False(t, exists)
+		assert.Equal(t, "abcdef12-3456-7890-abcd-ef1234567890", pf.Labels["windows.mondoo.com/intune-device-id"])
 	})
 
-	t.Run("Windows Server 2025 should skip Intune detection", func(t *testing.T) {
+	t.Run("domain controller should detect Intune device ID", func(t *testing.T) {
 		conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(intuneEnrolledMock))
 		require.NoError(t, err)
 
 		pf := &inventory.Platform{
-			Title: "Windows Server 2025 Datacenter",
-			Labels: map[string]string{
-				"windows.mondoo.com/product-type": "3",
-			},
-		}
-
-		detectIntuneDeviceID(pf, conn)
-		_, exists := pf.Labels["windows.mondoo.com/intune-device-id"]
-		assert.False(t, exists)
-	})
-
-	t.Run("domain controller should skip Intune detection", func(t *testing.T) {
-		conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(intuneEnrolledMock))
-		require.NoError(t, err)
-
-		pf := &inventory.Platform{
-			Title: "Windows Server 2022 Datacenter",
+			Title: "Windows Server 2028 Datacenter",
 			Labels: map[string]string{
 				"windows.mondoo.com/product-type": "2",
+			},
+		}
+
+		detectIntuneDeviceID(pf, conn)
+		assert.Equal(t, "abcdef12-3456-7890-abcd-ef1234567890", pf.Labels["windows.mondoo.com/intune-device-id"])
+	})
+
+	t.Run("Windows Server that is not enrolled gets no label", func(t *testing.T) {
+		conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(intuneNotEnrolledMock))
+		require.NoError(t, err)
+
+		pf := &inventory.Platform{
+			Title: "Windows Server 2028 Datacenter Azure Edition",
+			Labels: map[string]string{
+				"windows.mondoo.com/product-type": "3",
 			},
 		}
 

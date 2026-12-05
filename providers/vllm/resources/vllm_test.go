@@ -204,3 +204,34 @@ func TestModelArgsKeepsParent(t *testing.T) {
 		t.Fatalf("__id got %q", got)
 	}
 }
+
+// Synthetic: a series the scrape did not carry renders as null, and one it did
+// carry renders its value, including a zero count.
+func TestMetricsModelArgs(t *testing.T) {
+	zero := int64(0)
+	running := int64(2)
+	args := metricsModelArgs("http://h:8000/metrics", "m", &connection.ModelStats{
+		PromptTokens:    &zero,
+		RequestsRunning: &running,
+	})
+	if got := args["__id"].Value; got != "http://h:8000/metrics/model/m" {
+		t.Fatalf("__id got %v", got)
+	}
+	if got := args["promptTokens"].Value; got != int64(0) {
+		t.Fatalf("promptTokens got %v want 0", got)
+	}
+	if got := args["requestsRunning"].Value; got != int64(2) {
+		t.Fatalf("requestsRunning got %v want 2", got)
+	}
+	for _, key := range []string{"generationTokens", "requestsWaiting", "kvCacheUsage", "requestsFinished"} {
+		if args[key].Value != nil {
+			t.Errorf("%s got %v want null", key, args[key].Value)
+		}
+	}
+
+	finished := metricsModelArgs("x", "m", &connection.ModelStats{RequestSuccess: map[string]int64{"stop": 3}})
+	m, ok := finished["requestsFinished"].Value.(map[string]any)
+	if !ok || m["stop"] != int64(3) {
+		t.Fatalf("requestsFinished got %#v", finished["requestsFinished"].Value)
+	}
+}

@@ -1,0 +1,48 @@
+# Synthetic: ClusterTrustBundles as a cluster before Kubernetes 1.37 serves
+# them, as certificates.k8s.io/v1beta1 (1.33 to 1.36) or v1alpha1 (1.26 to
+# 1.34). No such cluster was available. The certificate is the throwaway CA of
+# clustertrustbundle.yaml. The last object repeats beta-roots as v1alpha1 and
+# is listed once.
+apiVersion: certificates.k8s.io/v1beta1
+kind: ClusterTrustBundle
+metadata:
+  name: beta-roots
+spec:
+  signerName: example.com/mqlv-beta
+  trustBundle: |
+      -----BEGIN CERTIFICATE-----
+      MIIBZzCCAQ6gAwIBAgIUCrgKgszssjisu9Mcv9SIL+GPdkYwCgYIKoZIzj0EAwIw
+      GTEXMBUGA1UEAwwObXFsdi10ZXN0LXJvb3QwIBcNMjYxMjAzMTc0MjAzWhgPMjEy
+      NjExMDkxNzQyMDNaMBkxFzAVBgNVBAMMDm1xbHYtdGVzdC1yb290MFkwEwYHKoZI
+      zj0CAQYIKoZIzj0DAQcDQgAE54zJ+DgXMAlePCTRW9771tfnFlstMMY7WZq01hPI
+      S6O4SADPL6l5X8h2KnXxg9ljwmQqhqLQaqXB3s1VUmgapaMyMDAwHQYDVR0OBBYE
+      FM4nzA755F1ynMFaFvuYdsH7jPL3MA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0E
+      AwIDRwAwRAIgcGj7ZAI7r+anKYkPIEvGMOrEiT80MMv//eEy2f83Rq0CIDUgOAm2
+      7ZJWrzq2/Fdm13bho25b1qSEfQD8MtEsgzwb
+      -----END CERTIFICATE-----
+---
+apiVersion: certificates.k8s.io/v1alpha1
+kind: ClusterTrustBundle
+metadata:
+  name: alpha-roots
+spec:
+  signerName: example.com/mqlv-alpha
+  trustBundle: |
+      -----BEGIN CERTIFICATE-----
+      MIIBZzCCAQ6gAwIBAgIUCrgKgszssjisu9Mcv9SIL+GPdkYwCgYIKoZIzj0EAwIw
+      GTEXMBUGA1UEAwwObXFsdi10ZXN0LXJvb3QwIBcNMjYxMjAzMTc0MjAzWhgPMjEy
+      NjExMDkxNzQyMDNaMBkxFzAVBgNVBAMMDm1xbHYtdGVzdC1yb290MFkwEwYHKoZI
+      zj0CAQYIKoZIzj0DAQcDQgAE54zJ+DgXMAlePCTRW9771tfnFlstMMY7WZq01hPI
+      S6O4SADPL6l5X8h2KnXxg9ljwmQqhqLQaqXB3s1VUmgapaMyMDAwHQYDVR0OBBYE
+      FM4nzA755F1ynMFaFvuYdsH7jPL3MA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0E
+      AwIDRwAwRAIgcGj7ZAI7r+anKYkPIEvGMOrEiT80MMv//eEy2f83Rq0CIDUgOAm2
+      7ZJWrzq2/Fdm13bho25b1qSEfQD8MtEsgzwb
+      -----END CERTIFICATE-----
+---
+apiVersion: certificates.k8s.io/v1alpha1
+kind: ClusterTrustBundle
+metadata:
+  name: beta-roots
+spec:
+  signerName: example.com/mqlv-duplicate
+  trustBundle: ""

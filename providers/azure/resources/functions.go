@@ -23,13 +23,13 @@ func (a *mqlAzureSubscriptionFunctionsService) id() (string, error) {
 }
 
 // functionAppPublicNetworkAccess returns the site's public network access
-// setting ("Enabled" or "Disabled"), or "" when the properties or field are
-// absent.
-func functionAppPublicNetworkAccess(props *web.SiteProperties) string {
-	if props == nil || props.PublicNetworkAccess == nil {
-		return ""
+// setting ("Enabled" or "Disabled"), or nil when the properties or field are
+// absent, so the field reads null rather than "".
+func functionAppPublicNetworkAccess(props *web.SiteProperties) *string {
+	if props == nil {
+		return nil
 	}
-	return *props.PublicNetworkAccess
+	return props.PublicNetworkAccess
 }
 
 func initAzureSubscriptionFunctionsService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -169,7 +169,7 @@ func functionAppSiteToMql(runtime *plugin.Runtime, site *web.Site) (plugin.Resou
 		"clientCertMode":            llx.StringData(clientCertMode),
 		"principalId":               llx.StringDataPtr(principalId),
 		"keyVaultReferenceIdentity": llx.StringData(keyVaultReferenceIdentity),
-		"publicNetworkAccess":       llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":       llx.StringDataPtr(publicNetworkAccess),
 		"virtualNetworkSubnetId":    llx.StringData(virtualNetworkSubnetId),
 		"properties":                llx.DictData(properties),
 		"enabled":                   llx.BoolDataPtr(enabled),

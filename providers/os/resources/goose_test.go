@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"sigs.k8s.io/yaml"
 )
 
@@ -101,10 +102,51 @@ func TestGooseTelemetryEnabled(t *testing.T) {
 }
 
 func TestGooseConfigDir(t *testing.T) {
-	assert.Equal(t, filepath.Join("AppData", "Roaming", "Block", "goose", "config"), gooseConfigDir("windows"))
-	assert.Equal(t, filepath.Join(".config", "goose"), gooseConfigDir("darwin"))
-	assert.Equal(t, filepath.Join(".config", "goose"), gooseConfigDir("linux"))
-	assert.Equal(t, filepath.Join(".config", "goose"), gooseConfigDir(""))
+	// Synthetic: Goose v1.61.1 uses etcetera 0.11's choose_app_strategy
+	// (crates/goose/src/config/paths.rs:22-30), which is the Windows strategy
+	// on Windows (%APPDATA%\Block\goose\config) and XDG on macOS and Linux
+	// (~/.config/goose).
+	assert.Equal(t, `AppData\Roaming\Block\goose\config`, gooseConfigDir("windows"))
+	assert.Equal(t, ".config/goose", gooseConfigDir("darwin"))
+	assert.Equal(t, ".config/goose", gooseConfigDir("linux"))
+	assert.Equal(t, ".config/goose", gooseConfigDir(""))
+}
+
+func TestGooseSkills(t *testing.T) {
+	// Synthetic: Goose v1.61.1 reads ~/.agents/skills, <config dir>/skills,
+	// ~/.claude/skills and ~/.config/agents/skills
+	// (all_skill_dirs_with_config, crates/goose/src/skills/mod.rs:354-380).
+	for family, home := range map[string]string{"linux": "/home/alice", "darwin": "/Users/alice"} {
+		t.Run(family, func(t *testing.T) {
+			runtime, mem := skillsTestRuntime(t, family, home)
+			want := writeSkills(t, mem,
+				home+"/.agents/skills/shared",
+				home+"/.config/goose/skills/own",
+				home+"/.claude/skills/claude",
+				home+"/.config/agents/skills/xdg-agents",
+			)
+			r := &mqlGoose{MqlRuntime: runtime, ConfigPath: configPathValue(home + "/.config/goose")}
+			res, err := r.skills()
+			require.NoError(t, err)
+			assert.ElementsMatch(t, want, skillSources(t, res))
+		})
+	}
+
+	t.Run("windows", func(t *testing.T) {
+		runtime, _ := vscodeProfileRuntime(t, map[string]string{"S-1-5-21-1-2-3-1001": `C:\Users\alice`})
+		args, _, err := initGoose(runtime, map[string]*llx.RawData{})
+		require.NoError(t, err)
+		configPath := args["configPath"].Value.(string)
+		assert.Equal(t, `C:\Users\alice\AppData\Roaming\Block\goose\config`, configPath)
+		dirs, err := resolvePerUserDirList(runtime, configPath, gooseConfigDir("windows"), gooseSkillsDirs("windows"), nil)
+		require.NoError(t, err)
+		assert.Equal(t, []string{
+			`C:\Users\alice\.agents\skills`,
+			`C:\Users\alice\AppData\Roaming\Block\goose\config\skills`,
+			`C:\Users\alice\.claude\skills`,
+			`C:\Users\alice\.config\agents\skills`,
+		}, dirs)
+	})
 }
 
 // config.yaml written by `goose configure` after adding a command-line

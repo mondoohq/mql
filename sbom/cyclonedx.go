@@ -709,7 +709,7 @@ func cycloneDXExpression(expression string) string {
 // fail validation there, so it goes in license.name. The value is kept as
 // written in both cases.
 func cycloneDXLicenseByID(id string) *cyclonedx.License {
-	if isSPDXLicenseID(id) {
+	if isCycloneDXLicenseID(id) {
 		return &cyclonedx.License{ID: id}
 	}
 	return &cyclonedx.License{Name: id}

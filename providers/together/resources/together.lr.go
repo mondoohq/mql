@@ -20,6 +20,7 @@ const (
 	ResourceTogetherModel                     string = "together.model"
 	ResourceTogetherFineTune                  string = "together.fineTune"
 	ResourceTogetherEndpoint                  string = "together.endpoint"
+	ResourceTogetherEndpointAnalytics         string = "together.endpointAnalytics"
 	ResourceTogetherEndpointDeployment        string = "together.endpoint.deployment"
 	ResourceTogetherEndpointTrafficSplitEntry string = "together.endpoint.trafficSplitEntry"
 	ResourceTogetherFile                      string = "together.file"
@@ -33,7 +34,10 @@ const (
 	ResourceTogetherBatch                     string = "together.batch"
 	ResourceTogetherEval                      string = "together.eval"
 	ResourceTogetherVolume                    string = "together.volume"
+	ResourceTogetherUsageLineItem             string = "together.usageLineItem"
 	ResourceTogetherProject                   string = "together.project"
+	ResourceTogetherProjectModel              string = "together.project.model"
+	ResourceTogetherInstanceType              string = "together.instanceType"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -55,6 +59,10 @@ func init() {
 		"together.endpoint": {
 			// to override args, implement: initTogetherEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createTogetherEndpoint,
+		},
+		"together.endpointAnalytics": {
+			// to override args, implement: initTogetherEndpointAnalytics(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTogetherEndpointAnalytics,
 		},
 		"together.endpoint.deployment": {
 			// to override args, implement: initTogetherEndpointDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -108,9 +116,21 @@ func init() {
 			// to override args, implement: initTogetherVolume(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createTogetherVolume,
 		},
+		"together.usageLineItem": {
+			// to override args, implement: initTogetherUsageLineItem(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTogetherUsageLineItem,
+		},
 		"together.project": {
 			// to override args, implement: initTogetherProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createTogetherProject,
+		},
+		"together.project.model": {
+			// to override args, implement: initTogetherProjectModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTogetherProjectModel,
+		},
+		"together.instanceType": {
+			// to override args, implement: initTogetherInstanceType(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createTogetherInstanceType,
 		},
 	}
 }
@@ -240,6 +260,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"together.volumes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTogether).GetVolumes()).ToDataRes(types.Array(types.Resource("together.volume")))
 	},
+	"together.instanceTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogether).GetInstanceTypes()).ToDataRes(types.Array(types.Resource("together.instanceType")))
+	},
+	"together.usage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogether).GetUsage()).ToDataRes(types.Array(types.Resource("together.usageLineItem")))
+	},
 	"together.model.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTogetherModel).GetId()).ToDataRes(types.String)
 	},
@@ -281,6 +307,39 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"together.model.description": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTogetherModel).GetDescription()).ToDataRes(types.String)
+	},
+	"together.model.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherModel).GetStatus()).ToDataRes(types.String)
+	},
+	"together.model.capabilities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherModel).GetCapabilities()).ToDataRes(types.Array(types.String))
+	},
+	"together.model.features": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherModel).GetFeatures()).ToDataRes(types.Array(types.String))
+	},
+	"together.model.inputModalities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherModel).GetInputModalities()).ToDataRes(types.Array(types.String))
+	},
+	"together.model.outputModalities": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherModel).GetOutputModalities()).ToDataRes(types.Array(types.String))
+	},
+	"together.model.products": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherModel).GetProducts()).ToDataRes(types.Array(types.String))
+	},
+	"together.model.serverlessEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherModel).GetServerlessEndpoint()).ToDataRes(types.String)
+	},
+	"together.model.baseModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherModel).GetBaseModel()).ToDataRes(types.Resource("together.model"))
+	},
+	"together.model.architecture": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherModel).GetArchitecture()).ToDataRes(types.String)
+	},
+	"together.model.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherModel).GetTags()).ToDataRes(types.Array(types.String))
+	},
+	"together.model.pricingCachedInput": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherModel).GetPricingCachedInput()).ToDataRes(types.Float)
 	},
 	"together.fineTune.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTogetherFineTune).GetId()).ToDataRes(types.String)
@@ -390,6 +449,42 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"together.endpoint.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTogetherEndpoint).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"together.endpoint.analytics": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherEndpoint).GetAnalytics()).ToDataRes(types.Resource("together.endpointAnalytics"))
+	},
+	"together.endpointAnalytics.startTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherEndpointAnalytics).GetStartTime()).ToDataRes(types.Time)
+	},
+	"together.endpointAnalytics.endTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherEndpointAnalytics).GetEndTime()).ToDataRes(types.Time)
+	},
+	"together.endpointAnalytics.totalRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherEndpointAnalytics).GetTotalRequests()).ToDataRes(types.Int)
+	},
+	"together.endpointAnalytics.successfulRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherEndpointAnalytics).GetSuccessfulRequests()).ToDataRes(types.Int)
+	},
+	"together.endpointAnalytics.failedRequests": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherEndpointAnalytics).GetFailedRequests()).ToDataRes(types.Int)
+	},
+	"together.endpointAnalytics.requestsPerSecond": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherEndpointAnalytics).GetRequestsPerSecond()).ToDataRes(types.Float)
+	},
+	"together.endpointAnalytics.errorRate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherEndpointAnalytics).GetErrorRate()).ToDataRes(types.Float)
+	},
+	"together.endpointAnalytics.totalInputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherEndpointAnalytics).GetTotalInputTokens()).ToDataRes(types.Int)
+	},
+	"together.endpointAnalytics.totalOutputTokens": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherEndpointAnalytics).GetTotalOutputTokens()).ToDataRes(types.Int)
+	},
+	"together.endpointAnalytics.gpuUtilization": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherEndpointAnalytics).GetGpuUtilization()).ToDataRes(types.Float)
+	},
+	"together.endpointAnalytics.gpuMemoryUtilization": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherEndpointAnalytics).GetGpuMemoryUtilization()).ToDataRes(types.Float)
+	},
 	"together.endpoint.deployment.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTogetherEndpointDeployment).GetId()).ToDataRes(types.String)
 	},
@@ -410,6 +505,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"together.endpoint.deployment.hardware": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTogetherEndpointDeployment).GetHardware()).ToDataRes(types.String)
+	},
+	"together.endpoint.deployment.instanceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherEndpointDeployment).GetInstanceType()).ToDataRes(types.Resource("together.instanceType"))
 	},
 	"together.endpoint.deployment.desiredReplicas": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTogetherEndpointDeployment).GetDesiredReplicas()).ToDataRes(types.Int)
@@ -828,6 +926,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"together.volume.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTogetherVolume).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"together.usageLineItem.date": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherUsageLineItem).GetDate()).ToDataRes(types.String)
+	},
+	"together.usageLineItem.startTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherUsageLineItem).GetStartTime()).ToDataRes(types.Time)
+	},
+	"together.usageLineItem.endTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherUsageLineItem).GetEndTime()).ToDataRes(types.Time)
+	},
+	"together.usageLineItem.productName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherUsageLineItem).GetProductName()).ToDataRes(types.String)
+	},
+	"together.usageLineItem.cost": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherUsageLineItem).GetCost()).ToDataRes(types.Float)
+	},
+	"together.usageLineItem.quantity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherUsageLineItem).GetQuantity()).ToDataRes(types.Float)
+	},
+	"together.usageLineItem.unitPrice": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherUsageLineItem).GetUnitPrice()).ToDataRes(types.Float)
+	},
+	"together.usageLineItem.pricingDimensions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherUsageLineItem).GetPricingDimensions()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"together.project.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTogetherProject).GetId()).ToDataRes(types.String)
 	},
@@ -842,6 +964,66 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"together.project.organizationName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTogetherProject).GetOrganizationName()).ToDataRes(types.String)
+	},
+	"together.project.models": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherProject).GetModels()).ToDataRes(types.Array(types.Resource("together.project.model")))
+	},
+	"together.project.model.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherProjectModel).GetId()).ToDataRes(types.String)
+	},
+	"together.project.model.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherProjectModel).GetName()).ToDataRes(types.String)
+	},
+	"together.project.model.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherProjectModel).GetDescription()).ToDataRes(types.String)
+	},
+	"together.project.model.visibility": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherProjectModel).GetVisibility()).ToDataRes(types.String)
+	},
+	"together.project.model.project": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherProjectModel).GetProject()).ToDataRes(types.Resource("together.project"))
+	},
+	"together.project.model.baseModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherProjectModel).GetBaseModel()).ToDataRes(types.Resource("together.project.model"))
+	},
+	"together.project.model.weightsType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherProjectModel).GetWeightsType()).ToDataRes(types.String)
+	},
+	"together.project.model.architecture": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherProjectModel).GetArchitecture()).ToDataRes(types.String)
+	},
+	"together.project.model.contextLength": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherProjectModel).GetContextLength()).ToDataRes(types.Int)
+	},
+	"together.project.model.parameterCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherProjectModel).GetParameterCount()).ToDataRes(types.Int)
+	},
+	"together.instanceType.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherInstanceType).GetId()).ToDataRes(types.String)
+	},
+	"together.instanceType.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherInstanceType).GetName()).ToDataRes(types.String)
+	},
+	"together.instanceType.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherInstanceType).GetDescription()).ToDataRes(types.String)
+	},
+	"together.instanceType.gpuType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherInstanceType).GetGpuType()).ToDataRes(types.String)
+	},
+	"together.instanceType.gpuCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherInstanceType).GetGpuCount()).ToDataRes(types.Int)
+	},
+	"together.instanceType.gpuMemoryGib": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherInstanceType).GetGpuMemoryGib()).ToDataRes(types.Int)
+	},
+	"together.instanceType.priceCentsPerHour": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherInstanceType).GetPriceCentsPerHour()).ToDataRes(types.Int)
+	},
+	"together.instanceType.regions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherInstanceType).GetRegions()).ToDataRes(types.Array(types.String))
+	},
+	"together.instanceType.hipaaRegions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTogetherInstanceType).GetHipaaRegions()).ToDataRes(types.Array(types.String))
 	},
 }
 
@@ -935,6 +1117,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTogether).Volumes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"together.instanceTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogether).InstanceTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"together.usage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogether).Usage, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"together.model.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTogetherModel).__id, ok = v.Value.(string)
 		return
@@ -993,6 +1183,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"together.model.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTogetherModel).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.model.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherModel).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.model.capabilities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherModel).Capabilities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"together.model.features": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherModel).Features, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"together.model.inputModalities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherModel).InputModalities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"together.model.outputModalities": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherModel).OutputModalities, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"together.model.products": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherModel).Products, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"together.model.serverlessEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherModel).ServerlessEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.model.baseModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherModel).BaseModel, ok = plugin.RawToTValue[*mqlTogetherModel](v.Value, v.Error)
+		return
+	},
+	"together.model.architecture": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherModel).Architecture, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.model.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherModel).Tags, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"together.model.pricingCachedInput": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherModel).PricingCachedInput, ok = plugin.RawToTValue[float64](v.Value, v.Error)
 		return
 	},
 	"together.fineTune.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1147,6 +1381,58 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTogetherEndpoint).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"together.endpoint.analytics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherEndpoint).Analytics, ok = plugin.RawToTValue[*mqlTogetherEndpointAnalytics](v.Value, v.Error)
+		return
+	},
+	"together.endpointAnalytics.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherEndpointAnalytics).__id, ok = v.Value.(string)
+		return
+	},
+	"together.endpointAnalytics.startTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherEndpointAnalytics).StartTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"together.endpointAnalytics.endTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherEndpointAnalytics).EndTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"together.endpointAnalytics.totalRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherEndpointAnalytics).TotalRequests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"together.endpointAnalytics.successfulRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherEndpointAnalytics).SuccessfulRequests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"together.endpointAnalytics.failedRequests": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherEndpointAnalytics).FailedRequests, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"together.endpointAnalytics.requestsPerSecond": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherEndpointAnalytics).RequestsPerSecond, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"together.endpointAnalytics.errorRate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherEndpointAnalytics).ErrorRate, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"together.endpointAnalytics.totalInputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherEndpointAnalytics).TotalInputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"together.endpointAnalytics.totalOutputTokens": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherEndpointAnalytics).TotalOutputTokens, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"together.endpointAnalytics.gpuUtilization": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherEndpointAnalytics).GpuUtilization, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"together.endpointAnalytics.gpuMemoryUtilization": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherEndpointAnalytics).GpuMemoryUtilization, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
 	"together.endpoint.deployment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTogetherEndpointDeployment).__id, ok = v.Value.(string)
 		return
@@ -1177,6 +1463,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"together.endpoint.deployment.hardware": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTogetherEndpointDeployment).Hardware, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.endpoint.deployment.instanceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherEndpointDeployment).InstanceType, ok = plugin.RawToTValue[*mqlTogetherInstanceType](v.Value, v.Error)
 		return
 	},
 	"together.endpoint.deployment.desiredReplicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -1783,6 +2073,42 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTogetherVolume).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"together.usageLineItem.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherUsageLineItem).__id, ok = v.Value.(string)
+		return
+	},
+	"together.usageLineItem.date": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherUsageLineItem).Date, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.usageLineItem.startTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherUsageLineItem).StartTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"together.usageLineItem.endTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherUsageLineItem).EndTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"together.usageLineItem.productName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherUsageLineItem).ProductName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.usageLineItem.cost": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherUsageLineItem).Cost, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"together.usageLineItem.quantity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherUsageLineItem).Quantity, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"together.usageLineItem.unitPrice": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherUsageLineItem).UnitPrice, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"together.usageLineItem.pricingDimensions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherUsageLineItem).PricingDimensions, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"together.project.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTogetherProject).__id, ok = v.Value.(string)
 		return
@@ -1805,6 +2131,94 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"together.project.organizationName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTogetherProject).OrganizationName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.project.models": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherProject).Models, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"together.project.model.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherProjectModel).__id, ok = v.Value.(string)
+		return
+	},
+	"together.project.model.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherProjectModel).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.project.model.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherProjectModel).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.project.model.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherProjectModel).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.project.model.visibility": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherProjectModel).Visibility, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.project.model.project": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherProjectModel).Project, ok = plugin.RawToTValue[*mqlTogetherProject](v.Value, v.Error)
+		return
+	},
+	"together.project.model.baseModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherProjectModel).BaseModel, ok = plugin.RawToTValue[*mqlTogetherProjectModel](v.Value, v.Error)
+		return
+	},
+	"together.project.model.weightsType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherProjectModel).WeightsType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.project.model.architecture": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherProjectModel).Architecture, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.project.model.contextLength": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherProjectModel).ContextLength, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"together.project.model.parameterCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherProjectModel).ParameterCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"together.instanceType.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherInstanceType).__id, ok = v.Value.(string)
+		return
+	},
+	"together.instanceType.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherInstanceType).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.instanceType.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherInstanceType).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.instanceType.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherInstanceType).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.instanceType.gpuType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherInstanceType).GpuType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"together.instanceType.gpuCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherInstanceType).GpuCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"together.instanceType.gpuMemoryGib": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherInstanceType).GpuMemoryGib, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"together.instanceType.priceCentsPerHour": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherInstanceType).PriceCentsPerHour, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"together.instanceType.regions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherInstanceType).Regions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"together.instanceType.hipaaRegions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTogetherInstanceType).HipaaRegions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 }
@@ -1855,6 +2269,8 @@ type mqlTogether struct {
 	Batches               plugin.TValue[[]any]
 	Evals                 plugin.TValue[[]any]
 	Volumes               plugin.TValue[[]any]
+	InstanceTypes         plugin.TValue[[]any]
+	Usage                 plugin.TValue[[]any]
 }
 
 // createTogether creates a new instance of this resource
@@ -2128,25 +2544,68 @@ func (c *mqlTogether) GetVolumes() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlTogether) GetInstanceTypes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InstanceTypes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("together", c.__id, "instanceTypes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.instanceTypes()
+	})
+}
+
+func (c *mqlTogether) GetUsage() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Usage, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("together", c.__id, "usage")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.usage()
+	})
+}
+
 // mqlTogetherModel for the together.model resource
 type mqlTogetherModel struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlTogetherModelInternal it will be used here
-	Id            plugin.TValue[string]
-	DisplayName   plugin.TValue[string]
-	Type          plugin.TValue[string]
-	Organization  plugin.TValue[string]
-	License       plugin.TValue[string]
-	ContextLength plugin.TValue[int64]
-	Link          plugin.TValue[string]
-	Created       plugin.TValue[*time.Time]
-	PricingInput  plugin.TValue[float64]
-	PricingOutput plugin.TValue[float64]
-	Family        plugin.TValue[string]
-	ParameterSize plugin.TValue[string]
-	Quantization  plugin.TValue[string]
-	Description   plugin.TValue[string]
+	mqlTogetherModelInternal
+	Id                 plugin.TValue[string]
+	DisplayName        plugin.TValue[string]
+	Type               plugin.TValue[string]
+	Organization       plugin.TValue[string]
+	License            plugin.TValue[string]
+	ContextLength      plugin.TValue[int64]
+	Link               plugin.TValue[string]
+	Created            plugin.TValue[*time.Time]
+	PricingInput       plugin.TValue[float64]
+	PricingOutput      plugin.TValue[float64]
+	Family             plugin.TValue[string]
+	ParameterSize      plugin.TValue[string]
+	Quantization       plugin.TValue[string]
+	Description        plugin.TValue[string]
+	Status             plugin.TValue[string]
+	Capabilities       plugin.TValue[[]any]
+	Features           plugin.TValue[[]any]
+	InputModalities    plugin.TValue[[]any]
+	OutputModalities   plugin.TValue[[]any]
+	Products           plugin.TValue[[]any]
+	ServerlessEndpoint plugin.TValue[string]
+	BaseModel          plugin.TValue[*mqlTogetherModel]
+	Architecture       plugin.TValue[string]
+	Tags               plugin.TValue[[]any]
+	PricingCachedInput plugin.TValue[float64]
 }
 
 // createTogetherModel creates a new instance of this resource
@@ -2248,6 +2707,62 @@ func (c *mqlTogetherModel) GetDescription() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
 		return c.description()
 	})
+}
+
+func (c *mqlTogetherModel) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlTogetherModel) GetCapabilities() *plugin.TValue[[]any] {
+	return &c.Capabilities
+}
+
+func (c *mqlTogetherModel) GetFeatures() *plugin.TValue[[]any] {
+	return &c.Features
+}
+
+func (c *mqlTogetherModel) GetInputModalities() *plugin.TValue[[]any] {
+	return &c.InputModalities
+}
+
+func (c *mqlTogetherModel) GetOutputModalities() *plugin.TValue[[]any] {
+	return &c.OutputModalities
+}
+
+func (c *mqlTogetherModel) GetProducts() *plugin.TValue[[]any] {
+	return &c.Products
+}
+
+func (c *mqlTogetherModel) GetServerlessEndpoint() *plugin.TValue[string] {
+	return &c.ServerlessEndpoint
+}
+
+func (c *mqlTogetherModel) GetBaseModel() *plugin.TValue[*mqlTogetherModel] {
+	return plugin.GetOrCompute[*mqlTogetherModel](&c.BaseModel, func() (*mqlTogetherModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("together.model", c.__id, "baseModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTogetherModel), nil
+			}
+		}
+
+		return c.baseModel()
+	})
+}
+
+func (c *mqlTogetherModel) GetArchitecture() *plugin.TValue[string] {
+	return &c.Architecture
+}
+
+func (c *mqlTogetherModel) GetTags() *plugin.TValue[[]any] {
+	return &c.Tags
+}
+
+func (c *mqlTogetherModel) GetPricingCachedInput() *plugin.TValue[float64] {
+	return &c.PricingCachedInput
 }
 
 // mqlTogetherFineTune for the together.fineTune resource
@@ -2455,6 +2970,7 @@ type mqlTogetherEndpoint struct {
 	TrafficSplit plugin.TValue[[]any]
 	CreatedAt    plugin.TValue[*time.Time]
 	UpdatedAt    plugin.TValue[*time.Time]
+	Analytics    plugin.TValue[*mqlTogetherEndpointAnalytics]
 }
 
 // createTogetherEndpoint creates a new instance of this resource
@@ -2578,6 +3094,116 @@ func (c *mqlTogetherEndpoint) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
 }
 
+func (c *mqlTogetherEndpoint) GetAnalytics() *plugin.TValue[*mqlTogetherEndpointAnalytics] {
+	return plugin.GetOrCompute[*mqlTogetherEndpointAnalytics](&c.Analytics, func() (*mqlTogetherEndpointAnalytics, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("together.endpoint", c.__id, "analytics")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTogetherEndpointAnalytics), nil
+			}
+		}
+
+		return c.analytics()
+	})
+}
+
+// mqlTogetherEndpointAnalytics for the together.endpointAnalytics resource
+type mqlTogetherEndpointAnalytics struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTogetherEndpointAnalyticsInternal it will be used here
+	StartTime            plugin.TValue[*time.Time]
+	EndTime              plugin.TValue[*time.Time]
+	TotalRequests        plugin.TValue[int64]
+	SuccessfulRequests   plugin.TValue[int64]
+	FailedRequests       plugin.TValue[int64]
+	RequestsPerSecond    plugin.TValue[float64]
+	ErrorRate            plugin.TValue[float64]
+	TotalInputTokens     plugin.TValue[int64]
+	TotalOutputTokens    plugin.TValue[int64]
+	GpuUtilization       plugin.TValue[float64]
+	GpuMemoryUtilization plugin.TValue[float64]
+}
+
+// createTogetherEndpointAnalytics creates a new instance of this resource
+func createTogetherEndpointAnalytics(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTogetherEndpointAnalytics{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("together.endpointAnalytics", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTogetherEndpointAnalytics) MqlName() string {
+	return "together.endpointAnalytics"
+}
+
+func (c *mqlTogetherEndpointAnalytics) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTogetherEndpointAnalytics) GetStartTime() *plugin.TValue[*time.Time] {
+	return &c.StartTime
+}
+
+func (c *mqlTogetherEndpointAnalytics) GetEndTime() *plugin.TValue[*time.Time] {
+	return &c.EndTime
+}
+
+func (c *mqlTogetherEndpointAnalytics) GetTotalRequests() *plugin.TValue[int64] {
+	return &c.TotalRequests
+}
+
+func (c *mqlTogetherEndpointAnalytics) GetSuccessfulRequests() *plugin.TValue[int64] {
+	return &c.SuccessfulRequests
+}
+
+func (c *mqlTogetherEndpointAnalytics) GetFailedRequests() *plugin.TValue[int64] {
+	return &c.FailedRequests
+}
+
+func (c *mqlTogetherEndpointAnalytics) GetRequestsPerSecond() *plugin.TValue[float64] {
+	return &c.RequestsPerSecond
+}
+
+func (c *mqlTogetherEndpointAnalytics) GetErrorRate() *plugin.TValue[float64] {
+	return &c.ErrorRate
+}
+
+func (c *mqlTogetherEndpointAnalytics) GetTotalInputTokens() *plugin.TValue[int64] {
+	return &c.TotalInputTokens
+}
+
+func (c *mqlTogetherEndpointAnalytics) GetTotalOutputTokens() *plugin.TValue[int64] {
+	return &c.TotalOutputTokens
+}
+
+func (c *mqlTogetherEndpointAnalytics) GetGpuUtilization() *plugin.TValue[float64] {
+	return &c.GpuUtilization
+}
+
+func (c *mqlTogetherEndpointAnalytics) GetGpuMemoryUtilization() *plugin.TValue[float64] {
+	return &c.GpuMemoryUtilization
+}
+
 // mqlTogetherEndpointDeployment for the together.endpoint.deployment resource
 type mqlTogetherEndpointDeployment struct {
 	MqlRuntime *plugin.Runtime
@@ -2590,6 +3216,7 @@ type mqlTogetherEndpointDeployment struct {
 	StatusMessage                   plugin.TValue[string]
 	TrafficMode                     plugin.TValue[string]
 	Hardware                        plugin.TValue[string]
+	InstanceType                    plugin.TValue[*mqlTogetherInstanceType]
 	DesiredReplicas                 plugin.TValue[int64]
 	ReadyReplicas                   plugin.TValue[int64]
 	InactiveTimeout                 plugin.TValue[int64]
@@ -2667,6 +3294,22 @@ func (c *mqlTogetherEndpointDeployment) GetTrafficMode() *plugin.TValue[string] 
 
 func (c *mqlTogetherEndpointDeployment) GetHardware() *plugin.TValue[string] {
 	return &c.Hardware
+}
+
+func (c *mqlTogetherEndpointDeployment) GetInstanceType() *plugin.TValue[*mqlTogetherInstanceType] {
+	return plugin.GetOrCompute[*mqlTogetherInstanceType](&c.InstanceType, func() (*mqlTogetherInstanceType, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("together.endpoint.deployment", c.__id, "instanceType")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTogetherInstanceType), nil
+			}
+		}
+
+		return c.instanceType()
+	})
 }
 
 func (c *mqlTogetherEndpointDeployment) GetDesiredReplicas() *plugin.TValue[int64] {
@@ -3958,6 +4601,85 @@ func (c *mqlTogetherVolume) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
 }
 
+// mqlTogetherUsageLineItem for the together.usageLineItem resource
+type mqlTogetherUsageLineItem struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTogetherUsageLineItemInternal it will be used here
+	Date              plugin.TValue[string]
+	StartTime         plugin.TValue[*time.Time]
+	EndTime           plugin.TValue[*time.Time]
+	ProductName       plugin.TValue[string]
+	Cost              plugin.TValue[float64]
+	Quantity          plugin.TValue[float64]
+	UnitPrice         plugin.TValue[float64]
+	PricingDimensions plugin.TValue[map[string]any]
+}
+
+// createTogetherUsageLineItem creates a new instance of this resource
+func createTogetherUsageLineItem(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTogetherUsageLineItem{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("together.usageLineItem", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTogetherUsageLineItem) MqlName() string {
+	return "together.usageLineItem"
+}
+
+func (c *mqlTogetherUsageLineItem) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTogetherUsageLineItem) GetDate() *plugin.TValue[string] {
+	return &c.Date
+}
+
+func (c *mqlTogetherUsageLineItem) GetStartTime() *plugin.TValue[*time.Time] {
+	return &c.StartTime
+}
+
+func (c *mqlTogetherUsageLineItem) GetEndTime() *plugin.TValue[*time.Time] {
+	return &c.EndTime
+}
+
+func (c *mqlTogetherUsageLineItem) GetProductName() *plugin.TValue[string] {
+	return &c.ProductName
+}
+
+func (c *mqlTogetherUsageLineItem) GetCost() *plugin.TValue[float64] {
+	return &c.Cost
+}
+
+func (c *mqlTogetherUsageLineItem) GetQuantity() *plugin.TValue[float64] {
+	return &c.Quantity
+}
+
+func (c *mqlTogetherUsageLineItem) GetUnitPrice() *plugin.TValue[float64] {
+	return &c.UnitPrice
+}
+
+func (c *mqlTogetherUsageLineItem) GetPricingDimensions() *plugin.TValue[map[string]any] {
+	return &c.PricingDimensions
+}
+
 // mqlTogetherProject for the together.project resource
 type mqlTogetherProject struct {
 	MqlRuntime *plugin.Runtime
@@ -3968,6 +4690,7 @@ type mqlTogetherProject struct {
 	Slug             plugin.TValue[string]
 	OrganizationId   plugin.TValue[string]
 	OrganizationName plugin.TValue[string]
+	Models           plugin.TValue[[]any]
 }
 
 // createTogetherProject creates a new instance of this resource
@@ -4025,4 +4748,227 @@ func (c *mqlTogetherProject) GetOrganizationId() *plugin.TValue[string] {
 
 func (c *mqlTogetherProject) GetOrganizationName() *plugin.TValue[string] {
 	return &c.OrganizationName
+}
+
+func (c *mqlTogetherProject) GetModels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Models, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("together.project", c.__id, "models")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.models()
+	})
+}
+
+// mqlTogetherProjectModel for the together.project.model resource
+type mqlTogetherProjectModel struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlTogetherProjectModelInternal
+	Id             plugin.TValue[string]
+	Name           plugin.TValue[string]
+	Description    plugin.TValue[string]
+	Visibility     plugin.TValue[string]
+	Project        plugin.TValue[*mqlTogetherProject]
+	BaseModel      plugin.TValue[*mqlTogetherProjectModel]
+	WeightsType    plugin.TValue[string]
+	Architecture   plugin.TValue[string]
+	ContextLength  plugin.TValue[int64]
+	ParameterCount plugin.TValue[int64]
+}
+
+// createTogetherProjectModel creates a new instance of this resource
+func createTogetherProjectModel(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTogetherProjectModel{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("together.project.model", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTogetherProjectModel) MqlName() string {
+	return "together.project.model"
+}
+
+func (c *mqlTogetherProjectModel) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTogetherProjectModel) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlTogetherProjectModel) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTogetherProjectModel) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlTogetherProjectModel) GetVisibility() *plugin.TValue[string] {
+	return &c.Visibility
+}
+
+func (c *mqlTogetherProjectModel) GetProject() *plugin.TValue[*mqlTogetherProject] {
+	return plugin.GetOrCompute[*mqlTogetherProject](&c.Project, func() (*mqlTogetherProject, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("together.project.model", c.__id, "project")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTogetherProject), nil
+			}
+		}
+
+		return c.project()
+	})
+}
+
+func (c *mqlTogetherProjectModel) GetBaseModel() *plugin.TValue[*mqlTogetherProjectModel] {
+	return plugin.GetOrCompute[*mqlTogetherProjectModel](&c.BaseModel, func() (*mqlTogetherProjectModel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("together.project.model", c.__id, "baseModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlTogetherProjectModel), nil
+			}
+		}
+
+		return c.baseModel()
+	})
+}
+
+func (c *mqlTogetherProjectModel) GetWeightsType() *plugin.TValue[string] {
+	return &c.WeightsType
+}
+
+func (c *mqlTogetherProjectModel) GetArchitecture() *plugin.TValue[string] {
+	return &c.Architecture
+}
+
+func (c *mqlTogetherProjectModel) GetContextLength() *plugin.TValue[int64] {
+	return &c.ContextLength
+}
+
+func (c *mqlTogetherProjectModel) GetParameterCount() *plugin.TValue[int64] {
+	return &c.ParameterCount
+}
+
+// mqlTogetherInstanceType for the together.instanceType resource
+type mqlTogetherInstanceType struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlTogetherInstanceTypeInternal it will be used here
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Description       plugin.TValue[string]
+	GpuType           plugin.TValue[string]
+	GpuCount          plugin.TValue[int64]
+	GpuMemoryGib      plugin.TValue[int64]
+	PriceCentsPerHour plugin.TValue[int64]
+	Regions           plugin.TValue[[]any]
+	HipaaRegions      plugin.TValue[[]any]
+}
+
+// createTogetherInstanceType creates a new instance of this resource
+func createTogetherInstanceType(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlTogetherInstanceType{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("together.instanceType", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlTogetherInstanceType) MqlName() string {
+	return "together.instanceType"
+}
+
+func (c *mqlTogetherInstanceType) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlTogetherInstanceType) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlTogetherInstanceType) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlTogetherInstanceType) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlTogetherInstanceType) GetGpuType() *plugin.TValue[string] {
+	return &c.GpuType
+}
+
+func (c *mqlTogetherInstanceType) GetGpuCount() *plugin.TValue[int64] {
+	return &c.GpuCount
+}
+
+func (c *mqlTogetherInstanceType) GetGpuMemoryGib() *plugin.TValue[int64] {
+	return &c.GpuMemoryGib
+}
+
+func (c *mqlTogetherInstanceType) GetPriceCentsPerHour() *plugin.TValue[int64] {
+	return &c.PriceCentsPerHour
+}
+
+func (c *mqlTogetherInstanceType) GetRegions() *plugin.TValue[[]any] {
+	return &c.Regions
+}
+
+func (c *mqlTogetherInstanceType) GetHipaaRegions() *plugin.TValue[[]any] {
+	return &c.HipaaRegions
 }

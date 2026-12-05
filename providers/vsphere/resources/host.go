@@ -82,6 +82,102 @@ func hostRuntimeArgs(hostInfo *mo.HostSystem) (bootTime *time.Time, inMaintenanc
 	return
 }
 
+// hostTrust holds the host's TPM, Intel TXT and encryption-state settings.
+// A nil pointer means the host did not report the value, which surfaces as
+// null rather than an invented false or empty string.
+type hostTrust struct {
+	tpmSupported *bool
+	tpmVersion   *string
+	txtEnabled   *bool
+	cryptoState  *string
+}
+
+func hostTrustFrom(hostInfo *mo.HostSystem) hostTrust {
+	var t hostTrust
+	if hostInfo == nil {
+		return t
+	}
+	if c := hostInfo.Capability; c != nil {
+		tpmSupported := c.TpmSupported
+		tpmVersion := c.TpmVersion
+		t.tpmSupported = &tpmSupported
+		t.tpmVersion = &tpmVersion
+		t.txtEnabled = c.TxtEnabled
+	}
+	if cs := hostInfo.Runtime.CryptoState; cs != "" {
+		t.cryptoState = &cs
+	}
+	return t
+}
+
+// args returns the hostTrust values as vsphere.host resource arguments.
+func (t hostTrust) args() map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"tpmSupported": llx.BoolDataPtr(t.tpmSupported),
+		"tpmVersion":   llx.StringDataPtr(t.tpmVersion),
+		"txtEnabled":   llx.BoolDataPtr(t.txtEnabled),
+		"cryptoState":  llx.StringDataPtr(t.cryptoState),
+	}
+}
+
+// hostInfo returns the cached *mo.HostSystem, fetching it when the resource
+// was created by initVsphereHost without one.
+func (v *mqlVsphereHost) hostInfo() (*mo.HostSystem, error) {
+	if v.host != nil {
+		return v.host, nil
+	}
+	h, err := v.hostObject()
+	if err != nil {
+		return nil, err
+	}
+	info, err := resourceclient.HostInfo(context.Background(), h)
+	if err != nil {
+		return nil, err
+	}
+	v.setHost(info)
+	return v.host, nil
+}
+
+// cryptoKey returns the host key that encrypts the host's core dumps; null
+// when the host has no host key.
+func (v *mqlVsphereHost) cryptoKey() (*mqlVsphereEncryptionKey, error) {
+	info, err := v.hostInfo()
+	if err != nil {
+		return nil, err
+	}
+	keyId, providerId := hostCryptoKeyIds(info)
+	if keyId == "" {
+		v.CryptoKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	id := keyId
+	if providerId != "" {
+		id = providerId + "/" + keyId
+	}
+	res, err := CreateResource(v.MqlRuntime, "vsphere.encryptionKey", map[string]*llx.RawData{
+		"__id":       llx.StringData(id),
+		"keyId":      llx.StringData(keyId),
+		"providerId": llx.StringData(providerId),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlVsphereEncryptionKey), nil
+}
+
+// hostCryptoKeyIds returns the key and provider IDs of the host key, both
+// empty when the host has none.
+func hostCryptoKeyIds(hostInfo *mo.HostSystem) (keyId, providerId string) {
+	if hostInfo == nil || hostInfo.Runtime.CryptoKeyId == nil {
+		return "", ""
+	}
+	k := hostInfo.Runtime.CryptoKeyId
+	if k.ProviderId != nil {
+		providerId = k.ProviderId.Id
+	}
+	return k.KeyId, providerId
+}
+
 func initVsphereHost(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if len(args) > 0 {
 		return args, nil, nil
@@ -117,6 +213,9 @@ func initVsphereHost(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 	args["bootTime"] = llx.TimeDataPtr(bootTime)
 	args["inMaintenanceMode"] = llx.BoolData(inMaintenanceMode)
 	args["rebootRequired"] = llx.BoolData(rebootRequired)
+	for k, val := range hostTrustFrom(hostInfo).args() {
+		args[k] = val
+	}
 
 	return args, nil, nil
 }

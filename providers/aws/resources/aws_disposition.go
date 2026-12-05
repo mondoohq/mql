@@ -144,6 +144,15 @@ var serviceRules = map[string][]dispositionRule{
 			disposition: dispositionEmpty,
 		},
 	},
+	// Secondary networks are not offered in every region; DescribeSecondary*
+	// answers UnsupportedOperation there. Scoped to these calls because EC2
+	// uses the same code for unrelated request errors elsewhere.
+	"ec2/secondaryNetworkAcls": {
+		{
+			code:        "UnsupportedOperation",
+			disposition: dispositionEmpty,
+		},
+	},
 	"securitylake": {
 		{
 			code:        "ResourceNotFoundException",

@@ -5,14 +5,15 @@ replace go.mondoo.com/mql => ../..
 go 1.27.4
 
 require (
-	github.com/aws/aws-sdk-go-v2 v1.48.2
+	github.com/aws/aws-sdk-go-v2 v1.49.0
 	github.com/aws/aws-sdk-go-v2/config v1.33.23
 	github.com/aws/aws-sdk-go-v2/credentials v1.21.5
 	github.com/aws/aws-sdk-go-v2/feature/ec2/imds v1.20.11
 	github.com/aws/aws-sdk-go-v2/service/accessanalyzer v1.57.14
 	github.com/aws/aws-sdk-go-v2/service/account v1.42.13
-	github.com/aws/aws-sdk-go-v2/service/acm v1.52.2
+	github.com/aws/aws-sdk-go-v2/service/acm v1.53.0
 	github.com/aws/aws-sdk-go-v2/service/acmpca v1.57.2
+	github.com/aws/aws-sdk-go-v2/service/agentregistrycontrol v1.12.0
 	github.com/aws/aws-sdk-go-v2/service/apigateway v1.53.2
 	github.com/aws/aws-sdk-go-v2/service/apigatewayv2 v1.46.11
 	github.com/aws/aws-sdk-go-v2/service/appflow v1.61.14
@@ -23,13 +24,13 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/appsync v1.62.14
 	github.com/aws/aws-sdk-go-v2/service/athena v1.68.2
 	github.com/aws/aws-sdk-go-v2/service/autoscaling v1.82.2
-	github.com/aws/aws-sdk-go-v2/service/backup v1.71.2
+	github.com/aws/aws-sdk-go-v2/service/backup v1.72.0
 	github.com/aws/aws-sdk-go-v2/service/batch v1.79.3
 	github.com/aws/aws-sdk-go-v2/service/bedrock v1.75.2
 	github.com/aws/aws-sdk-go-v2/service/bedrockagent v1.70.3
-	github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol v1.84.2
+	github.com/aws/aws-sdk-go-v2/service/bedrockagentcorecontrol v1.85.0
 	github.com/aws/aws-sdk-go-v2/service/budgets v1.53.11
-	github.com/aws/aws-sdk-go-v2/service/cloudformation v1.86.2
+	github.com/aws/aws-sdk-go-v2/service/cloudformation v1.87.0
 	github.com/aws/aws-sdk-go-v2/service/cloudfront v1.78.2
 	github.com/aws/aws-sdk-go-v2/service/cloudhsmv2 v1.44.2
 	github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.65.14
@@ -55,24 +56,24 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/drs v1.51.9
 	github.com/aws/aws-sdk-go-v2/service/dsql v1.23.2
 	github.com/aws/aws-sdk-go-v2/service/dynamodb v1.74.3
-	github.com/aws/aws-sdk-go-v2/service/ec2 v1.350.2
-	github.com/aws/aws-sdk-go-v2/service/ecr v1.69.2
-	github.com/aws/aws-sdk-go-v2/service/ecrpublic v1.47.14
+	github.com/aws/aws-sdk-go-v2/service/ec2 v1.351.0
+	github.com/aws/aws-sdk-go-v2/service/ecr v1.70.0
+	github.com/aws/aws-sdk-go-v2/service/ecrpublic v1.48.0
 	github.com/aws/aws-sdk-go-v2/service/ecs v1.106.2
-	github.com/aws/aws-sdk-go-v2/service/efs v1.51.8
+	github.com/aws/aws-sdk-go-v2/service/efs v1.52.0
 	github.com/aws/aws-sdk-go-v2/service/eks v1.105.8
 	github.com/aws/aws-sdk-go-v2/service/elasticache v1.66.2
 	github.com/aws/aws-sdk-go-v2/service/elasticbeanstalk v1.45.2
 	github.com/aws/aws-sdk-go-v2/service/elasticloadbalancing v1.42.2
 	github.com/aws/aws-sdk-go-v2/service/elasticloadbalancingv2 v1.65.2
 	github.com/aws/aws-sdk-go-v2/service/elasticsearchservice v1.53.0
-	github.com/aws/aws-sdk-go-v2/service/emr v1.71.5
+	github.com/aws/aws-sdk-go-v2/service/emr v1.72.0
 	github.com/aws/aws-sdk-go-v2/service/eventbridge v1.55.13
 	github.com/aws/aws-sdk-go-v2/service/firehose v1.52.14
 	github.com/aws/aws-sdk-go-v2/service/fms v1.54.11
 	github.com/aws/aws-sdk-go-v2/service/fsx v1.76.2
 	github.com/aws/aws-sdk-go-v2/service/globalaccelerator v1.45.14
-	github.com/aws/aws-sdk-go-v2/service/glue v1.177.2
+	github.com/aws/aws-sdk-go-v2/service/glue v1.178.0
 	github.com/aws/aws-sdk-go-v2/service/guardduty v1.102.2
 	github.com/aws/aws-sdk-go-v2/service/iam v1.68.2
 	github.com/aws/aws-sdk-go-v2/service/identitystore v1.50.2
@@ -101,15 +102,15 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/qbusiness v1.43.7
 	github.com/aws/aws-sdk-go-v2/service/ram v1.46.3
 	github.com/aws/aws-sdk-go-v2/service/rds v1.135.0
-	github.com/aws/aws-sdk-go-v2/service/redshift v1.72.2
-	github.com/aws/aws-sdk-go-v2/service/redshiftserverless v1.46.8
+	github.com/aws/aws-sdk-go-v2/service/redshift v1.73.0
+	github.com/aws/aws-sdk-go-v2/service/redshiftserverless v1.47.0
 	github.com/aws/aws-sdk-go-v2/service/route53 v1.73.2
 	github.com/aws/aws-sdk-go-v2/service/route53domains v1.47.2
 	github.com/aws/aws-sdk-go-v2/service/route53resolver v1.55.2
-	github.com/aws/aws-sdk-go-v2/service/s3 v1.116.2
-	github.com/aws/aws-sdk-go-v2/service/s3control v1.81.3
+	github.com/aws/aws-sdk-go-v2/service/s3 v1.117.0
+	github.com/aws/aws-sdk-go-v2/service/s3control v1.82.0
 	github.com/aws/aws-sdk-go-v2/service/s3vectors v1.18.2
-	github.com/aws/aws-sdk-go-v2/service/sagemaker v1.293.2
+	github.com/aws/aws-sdk-go-v2/service/sagemaker v1.294.0
 	github.com/aws/aws-sdk-go-v2/service/scheduler v1.27.2
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.51.2
 	github.com/aws/aws-sdk-go-v2/service/securityhub v1.88.2
@@ -130,7 +131,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/vpclattice v1.34.2
 	github.com/aws/aws-sdk-go-v2/service/wafv2 v1.88.1
 	github.com/aws/aws-sdk-go-v2/service/workdocs v1.39.7
-	github.com/aws/aws-sdk-go-v2/service/workspaces v1.86.2
+	github.com/aws/aws-sdk-go-v2/service/workspaces v1.87.0
 	github.com/aws/aws-sdk-go-v2/service/workspacesweb v1.48.7
 	github.com/aws/smithy-go v1.28.11
 	github.com/cockroachdb/errors v1.14.0
@@ -156,8 +157,8 @@ require (
 	github.com/Microsoft/go-winio v0.6.4 // indirect
 	github.com/ProtonMail/go-crypto v1.5.2 // indirect
 	github.com/aws/aws-sdk-go-v2/aws/protocol/eventstream v1.7.29 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.14 // indirect
-	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.14 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.15 // indirect
+	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.15 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.14 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.27 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.15 // indirect
@@ -258,7 +259,6 @@ require (
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.43.0 // indirect
 	golang.org/x/tools v0.52.0 // indirect
-	golang.org/x/xerrors v0.0.0-20240903120638-7835f813f4da // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261104224025-d1e00e9f33ab // indirect
 	google.golang.org/grpc v1.85.0 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,6 +23,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/gcp/connection"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 	"google.golang.org/api/cloudresourcemanager/v3"
 	"google.golang.org/api/compute/v1"
 	"google.golang.org/api/iam/v1"
@@ -50,6 +50,8 @@ type mqlGcpProjectComputeServiceNetworkPeeringInternal struct {
 
 type mqlGcpProjectComputeServiceSslCertificateInternal struct {
 	cacheRegionUrl string
+	// cachePem is the certificate and its chain in PEM, as the API returns it.
+	cachePem string
 }
 
 type mqlGcpProjectComputeServiceSslPolicyInternal struct {
@@ -589,6 +591,41 @@ type mqlGcpProjectComputeServiceInternal struct {
 	// sharedVpcState caches the project's Shared VPC topology; see
 	// compute_shared_vpc.go.
 	sharedVpcState sharedVpcState
+	// firewallPoliciesIncomplete is set when firewallPolicies() left out
+	// policies it was refused or could not reach, so a reader that needs every
+	// policy (instance exposure) knows the list is partial.
+	firewallPoliciesIncomplete bool
+	// computeRest is the Compute REST client built once for the project and
+	// reused by every instance's effective-firewall read; see
+	// effectiveFirewalls.
+	computeRestOnce sync.Once
+	computeRest     *compute.Service
+	computeRestErr  error
+}
+
+// effectiveFirewalls calls Compute's getEffectiveFirewalls for one network
+// interface of an instance in this project. The REST client is built on first
+// use and reused for every later call. It uses the same read-only scope set as
+// the instance listing, so the connection's cached HTTP client is shared too.
+//
+// The client is created and called in this one function so the permission
+// extractor ties the call to the compute service.
+func (g *mqlGcpProjectComputeService) effectiveFirewalls(zone, instance, nic string) (*compute.InstancesGetEffectiveFirewallsResponse, error) {
+	g.computeRestOnce.Do(func() {
+		conn := g.MqlRuntime.Connection.(*connection.GcpConnection)
+		client, err := conn.Client(cloudresourcemanager.CloudPlatformReadOnlyScope, compute.ComputeReadonlyScope)
+		if err != nil {
+			g.computeRestErr = err
+			return
+		}
+		computeSvc, err := compute.NewService(context.Background(), option.WithHTTPClient(client))
+		g.computeRest, g.computeRestErr = computeSvc, err
+	})
+	if g.computeRestErr != nil {
+		return nil, g.computeRestErr
+	}
+	computeSvc := g.computeRest
+	return computeSvc.Instances.GetEffectiveFirewalls(g.ProjectId.Data, zone, instance, nic).Context(context.Background()).Do()
 }
 
 // machineTypeByZoneAndName resolves a machine type from the project's
@@ -1564,8 +1601,17 @@ func (g *mqlGcpProjectComputeServiceFirewall) id() (string, error) {
 	if g.Id.Error != nil {
 		return "", g.Id.Error
 	}
-	id := g.Id.Data
-	return "gcloud.compute.firewall/" + id, nil
+	if g.ProjectId.Error != nil {
+		return "", g.ProjectId.Error
+	}
+	return firewallResourceId(g.ProjectId.Data, g.Id.Data), nil
+}
+
+// firewallResourceId is the cache key of a VPC firewall rule. It carries the
+// project so firewalls read from different projects (a Shared VPC host and its
+// service projects) never share a key.
+func firewallResourceId(projectId, id string) string {
+	return "gcloud.compute.firewall/" + projectId + "/" + id
 }
 
 func initGcpProjectComputeServiceFirewall(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -1653,70 +1699,15 @@ func (g *mqlGcpProjectComputeService) firewalls() ([]any, error) {
 		return nil, err
 	}
 
-	type mqlFirewall struct {
-		IpProtocol string   `json:"ipProtocol"`
-		Ports      []string `json:"ports"`
-	}
-
 	res := []any{}
 	req := computeSvc.Firewalls.List(projectId)
 	if err := req.Pages(ctx, func(page *compute.FirewallList) error {
 		for _, firewall := range page.Items {
-			allowed := make([]mqlFirewall, 0, len(firewall.Allowed))
-			for _, a := range firewall.Allowed {
-				allowed = append(allowed, mqlFirewall{IpProtocol: a.IPProtocol, Ports: a.Ports})
-			}
-			allowedDict, err := convert.JsonToDictSlice(allowed)
+			mqlFw, err := newMqlComputeFirewall(g.MqlRuntime, projectId, firewall)
 			if err != nil {
 				return err
 			}
-
-			denied := make([]mqlFirewall, 0, len(firewall.Denied))
-			for _, d := range firewall.Denied {
-				denied = append(denied, mqlFirewall{IpProtocol: d.IPProtocol, Ports: d.Ports})
-			}
-			deniedDict, err := convert.JsonToDictSlice(denied)
-			if err != nil {
-				return err
-			}
-			firewallLogConfigDict, err := convert.JsonToDict(firewall.LogConfig)
-			if err != nil {
-				return err
-			}
-			var firewallLogConfigMetadata string
-			if firewall.LogConfig != nil {
-				firewallLogConfigMetadata = firewall.LogConfig.Metadata
-			}
-
-			mqlFirewall, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.firewall", map[string]*llx.RawData{
-				"id":                    llx.StringData(strconv.FormatUint(firewall.Id, 10)),
-				"projectId":             llx.StringData(projectId),
-				"name":                  llx.StringData(firewall.Name),
-				"description":           llx.StringData(firewall.Description),
-				"priority":              llx.IntData(firewall.Priority),
-				"disabled":              llx.BoolData(firewall.Disabled),
-				"direction":             llx.StringData(firewall.Direction),
-				"sourceRanges":          llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceRanges), types.String),
-				"sourceServiceAccounts": llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceServiceAccounts), types.String),
-				"sourceTags":            llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceTags), types.String),
-				"destinationRanges":     llx.ArrayData(convert.SliceAnyToInterface(firewall.DestinationRanges), types.String),
-				"targetServiceAccounts": llx.ArrayData(convert.SliceAnyToInterface(firewall.TargetServiceAccounts), types.String),
-				"created":               llx.TimeDataPtr(parseTime(firewall.CreationTimestamp)),
-				"allowed":               llx.ArrayData(allowedDict, types.Dict),
-				"denied":                llx.ArrayData(deniedDict, types.Dict),
-				"allowedProtocols":      llx.MapData(firewallAllowedProtocolPorts(firewall.Allowed), types.Array(types.String)),
-				"deniedProtocols":       llx.MapData(firewallDeniedProtocolPorts(firewall.Denied), types.Array(types.String)),
-				"targetTags":            llx.ArrayData(convert.SliceAnyToInterface(firewall.TargetTags), types.String),
-				"loggingEnabled":        llx.BoolData(firewall.LogConfig != nil && firewall.LogConfig.Enable),
-				"logConfig":             llx.DictData(firewallLogConfigDict),
-				"logConfigMetadata":     llx.StringData(firewallLogConfigMetadata),
-			})
-			if err != nil {
-				return err
-			}
-			mqlFw := mqlFirewall.(*mqlGcpProjectComputeServiceFirewall)
-			mqlFw.cacheNetworkUrl = firewall.Network
-			res = append(res, mqlFirewall)
+			res = append(res, mqlFw)
 		}
 		return nil
 	}); err != nil {
@@ -1724,6 +1715,71 @@ func (g *mqlGcpProjectComputeService) firewalls() ([]any, error) {
 	}
 
 	return res, nil
+}
+
+// newMqlComputeFirewall maps a VPC firewall rule onto its MQL resource. The
+// project is the one that owns the rule, which is the project of its network.
+func newMqlComputeFirewall(runtime *plugin.Runtime, projectId string, firewall *compute.Firewall) (*mqlGcpProjectComputeServiceFirewall, error) {
+	type mqlFirewall struct {
+		IpProtocol string   `json:"ipProtocol"`
+		Ports      []string `json:"ports"`
+	}
+
+	allowed := make([]mqlFirewall, 0, len(firewall.Allowed))
+	for _, a := range firewall.Allowed {
+		allowed = append(allowed, mqlFirewall{IpProtocol: a.IPProtocol, Ports: a.Ports})
+	}
+	allowedDict, err := convert.JsonToDictSlice(allowed)
+	if err != nil {
+		return nil, err
+	}
+
+	denied := make([]mqlFirewall, 0, len(firewall.Denied))
+	for _, d := range firewall.Denied {
+		denied = append(denied, mqlFirewall{IpProtocol: d.IPProtocol, Ports: d.Ports})
+	}
+	deniedDict, err := convert.JsonToDictSlice(denied)
+	if err != nil {
+		return nil, err
+	}
+	firewallLogConfigDict, err := convert.JsonToDict(firewall.LogConfig)
+	if err != nil {
+		return nil, err
+	}
+	var firewallLogConfigMetadata string
+	if firewall.LogConfig != nil {
+		firewallLogConfigMetadata = firewall.LogConfig.Metadata
+	}
+
+	created, err := CreateResource(runtime, "gcp.project.computeService.firewall", map[string]*llx.RawData{
+		"id":                    llx.StringData(strconv.FormatUint(firewall.Id, 10)),
+		"projectId":             llx.StringData(projectId),
+		"name":                  llx.StringData(firewall.Name),
+		"description":           llx.StringData(firewall.Description),
+		"priority":              llx.IntData(firewall.Priority),
+		"disabled":              llx.BoolData(firewall.Disabled),
+		"direction":             llx.StringData(firewall.Direction),
+		"sourceRanges":          llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceRanges), types.String),
+		"sourceServiceAccounts": llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceServiceAccounts), types.String),
+		"sourceTags":            llx.ArrayData(convert.SliceAnyToInterface(firewall.SourceTags), types.String),
+		"destinationRanges":     llx.ArrayData(convert.SliceAnyToInterface(firewall.DestinationRanges), types.String),
+		"targetServiceAccounts": llx.ArrayData(convert.SliceAnyToInterface(firewall.TargetServiceAccounts), types.String),
+		"created":               llx.TimeDataPtr(parseTime(firewall.CreationTimestamp)),
+		"allowed":               llx.ArrayData(allowedDict, types.Dict),
+		"denied":                llx.ArrayData(deniedDict, types.Dict),
+		"allowedProtocols":      llx.MapData(firewallAllowedProtocolPorts(firewall.Allowed), types.Array(types.String)),
+		"deniedProtocols":       llx.MapData(firewallDeniedProtocolPorts(firewall.Denied), types.Array(types.String)),
+		"targetTags":            llx.ArrayData(convert.SliceAnyToInterface(firewall.TargetTags), types.String),
+		"loggingEnabled":        llx.BoolData(firewall.LogConfig != nil && firewall.LogConfig.Enable),
+		"logConfig":             llx.DictData(firewallLogConfigDict),
+		"logConfigMetadata":     llx.StringData(firewallLogConfigMetadata),
+	})
+	if err != nil {
+		return nil, err
+	}
+	mqlFw := created.(*mqlGcpProjectComputeServiceFirewall)
+	mqlFw.cacheNetworkUrl = firewall.Network
+	return mqlFw, nil
 }
 
 func (g *mqlGcpProjectComputeServiceSnapshot) id() (string, error) {
@@ -3113,6 +3169,7 @@ func (g *mqlGcpProjectComputeService) backendServices() ([]any, error) {
 					securitySettingsClientTlsPolicy = b.SecuritySettings.ClientTlsPolicy
 					securitySettingsSubjectAltNames = b.SecuritySettings.SubjectAltNames
 				}
+				tls := flattenBackendServiceTlsSettings(b.TlsSettings)
 
 				var maxStreamDuration *time.Time
 				if b.MaxStreamDuration != nil {
@@ -3149,6 +3206,10 @@ func (g *mqlGcpProjectComputeService) backendServices() ([]any, error) {
 					"securitySettings":                llx.DictData(mqlSecuritySettings),
 					"securitySettingsClientTlsPolicy": llx.StringData(securitySettingsClientTlsPolicy),
 					"securitySettingsSubjectAltNames": llx.ArrayData(convert.SliceAnyToInterface(securitySettingsSubjectAltNames), types.String),
+					"tlsSni":                          llx.StringData(tls.sni),
+					"tlsSubjectAltNames":              llx.ArrayData(tls.subjectAltNames, types.String),
+					"tlsAuthenticationConfig":         llx.StringData(tls.authenticationConfig),
+					"tlsIdentity":                     llx.StringData(tls.identity),
 					"serviceBindingUrls":              llx.ArrayData(convert.SliceAnyToInterface(b.ServiceBindings), types.String),
 					"sessionAffinity":                 llx.StringData(b.SessionAffinity),
 					"timeoutSec":                      llx.IntData(b.TimeoutSec),
@@ -3182,6 +3243,53 @@ func (g *mqlGcpProjectComputeServiceBackendService) id() (string, error) {
 	}
 	id := g.Id.Data
 	return "gcp.project.computeService.backendService/" + id, nil
+}
+
+// backendServiceTlsSettings holds a backend service's authenticated TLS
+// settings for the connection from the load balancer to its backends.
+type backendServiceTlsSettings struct {
+	sni                  string
+	subjectAltNames      []any
+	authenticationConfig string
+	identity             string
+}
+
+// flattenBackendServiceTlsSettings reads the TLS settings of a backend
+// service. Each subject alternative name is either a DNS name or a URI, and
+// is reported as whichever one is set. Absent settings yield empty values.
+func flattenBackendServiceTlsSettings(t *compute.BackendServiceTlsSettings) backendServiceTlsSettings {
+	res := backendServiceTlsSettings{subjectAltNames: []any{}}
+	if t == nil {
+		return res
+	}
+	res.sni = t.Sni
+	res.authenticationConfig = t.AuthenticationConfig
+	res.identity = t.Identity
+	for _, san := range t.SubjectAltNames {
+		if san == nil {
+			continue
+		}
+		if san.DnsName != "" {
+			res.subjectAltNames = append(res.subjectAltNames, san.DnsName)
+		} else if san.UniformResourceIdentifier != "" {
+			res.subjectAltNames = append(res.subjectAltNames, san.UniformResourceIdentifier)
+		}
+	}
+	return res
+}
+
+func (g *mqlGcpProjectComputeServiceBackendService) clientTlsPolicy() (*mqlGcpProjectNetworkSecurityServiceClientTlsPolicy, error) {
+	if g.SecuritySettingsClientTlsPolicy.Error != nil {
+		return nil, g.SecuritySettingsClientTlsPolicy.Error
+	}
+	p, err := clientTlsPolicyByRef(g.MqlRuntime, g.SecuritySettingsClientTlsPolicy.Data, projectFromResourceName(g.SelfLink.Data))
+	if err != nil {
+		return nil, err
+	}
+	if p == nil {
+		g.ClientTlsPolicy.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return p, nil
 }
 
 func (g *mqlGcpProjectComputeServiceBackendServiceBackend) id() (string, error) {
@@ -3866,16 +3974,17 @@ func (g *mqlGcpProjectComputeService) sslPolicies() ([]any, error) {
 				}
 
 				mqlPolicy, err := CreateResource(g.MqlRuntime, "gcp.project.computeService.sslPolicy", map[string]*llx.RawData{
-					"id":              llx.StringData(strconv.FormatUint(policy.Id, 10)),
-					"name":            llx.StringData(policy.Name),
-					"description":     llx.StringData(policy.Description),
-					"profile":         llx.StringData(policy.Profile),
-					"minTlsVersion":   llx.StringData(policy.MinTlsVersion),
-					"customFeatures":  llx.ArrayData(convert.SliceAnyToInterface(policy.CustomFeatures), types.String),
-					"enabledFeatures": llx.ArrayData(convert.SliceAnyToInterface(policy.EnabledFeatures), types.String),
-					"selfLink":        llx.StringData(policy.SelfLink),
-					"warnings":        llx.ArrayData(warnings, types.Dict),
-					"createdAt":       llx.TimeDataPtr(parseTime(policy.CreationTimestamp)),
+					"id":                     llx.StringData(strconv.FormatUint(policy.Id, 10)),
+					"name":                   llx.StringData(policy.Name),
+					"description":            llx.StringData(policy.Description),
+					"profile":                llx.StringData(policy.Profile),
+					"minTlsVersion":          llx.StringData(policy.MinTlsVersion),
+					"customFeatures":         llx.ArrayData(convert.SliceAnyToInterface(policy.CustomFeatures), types.String),
+					"enabledFeatures":        llx.ArrayData(convert.SliceAnyToInterface(policy.EnabledFeatures), types.String),
+					"postQuantumKeyExchange": llx.StringData(policy.PostQuantumKeyExchange),
+					"selfLink":               llx.StringData(policy.SelfLink),
+					"warnings":               llx.ArrayData(warnings, types.Dict),
+					"createdAt":              llx.TimeDataPtr(parseTime(policy.CreationTimestamp)),
 				})
 				if err != nil {
 					return err
@@ -3910,6 +4019,10 @@ func (g *mqlGcpProjectComputeServiceSslCertificate) expired() (bool, error) {
 		return false, fmt.Errorf("parsing ssl certificate expireTime %q: %w", g.ExpireTime.Data, err)
 	}
 	return t.Before(time.Now()), nil
+}
+
+func (g *mqlGcpProjectComputeServiceSslCertificate) certificates() ([]any, error) {
+	return certificatesFromPem(g.MqlRuntime, g.cachePem)
 }
 
 func (g *mqlGcpProjectComputeService) sslCertificates() ([]any, error) {
@@ -3971,6 +4084,7 @@ func (g *mqlGcpProjectComputeService) sslCertificates() ([]any, error) {
 				}
 				mqlRef := mqlCert.(*mqlGcpProjectComputeServiceSslCertificate)
 				mqlRef.cacheRegionUrl = cert.Region
+				mqlRef.cachePem = cert.Certificate
 				res = append(res, mqlCert)
 			}
 		}
@@ -4333,11 +4447,7 @@ func (g *mqlGcpProjectComputeServiceInstance) hasPublicIp() (bool, error) {
 		if !ok {
 			continue
 		}
-		accessConfigs := nic.GetAccessConfigs()
-		if accessConfigs.Error != nil {
-			return false, accessConfigs.Error
-		}
-		if len(accessConfigs.Data) > 0 {
+		if v4, v6 := nic.externalAddressFamilies(); v4 || v6 {
 			return true, nil
 		}
 	}
@@ -4629,34 +4739,19 @@ func (g *mqlGcpProjectComputeServiceNetwork) legacy() (bool, error) {
 }
 
 // firewallSourceRangesContainPublic reports whether a firewall rule's source
-// ranges admit a large part of the internet, in either address family. See
+// ranges admit the internet in either address family. See
 // internetSourceFamilies for the rule.
 func firewallSourceRangesContainPublic(ranges []any) bool {
 	v4, v6 := internetSourceFamilies(ranges)
 	return v4 || v6
 }
 
-// internetSourceFamilies reports which address families a rule's source ranges
-// open to the internet.
-//
-// 0.0.0.0/0 and ::/0 are the common case, but 0.0.0.0/1 plus 128.0.0.0/1,
-// 2000::/3, or 256 adjacent /8s admit every internet host just the same, and so
-// does a list of many narrow ranges whose union covers most of the address
-// space. The verdict therefore depends on the union of the source ranges, not on
-// how they are written. A family is open when that union, restricted to the
-// space internet hosts send from (IPv4 outside 224.0.0.0/3, IPv6 inside
-// 2000::/3), either:
-//
-//   - contains an aligned IPv4 /7 or IPv6 /11, the next size up from the blocks
-//     IANA allocates to the regional registries, or
-//   - covers at least half of that space, however it is scattered.
-//
-// Private ranges never qualify on the first test: 10.0.0.0/8 is not a /7, and
-// fc00::/7 lies outside 2000::/3. IPv6 ranges longer than /64 are ignored, since
-// no realistic number of them adds up to either threshold. An entry that does
-// not parse is skipped.
+// internetSourceFamilies reports which address families a rule's source ranges,
+// taken together, open to the internet, as netx.AdmitsInternetIPv4 and
+// netx.AdmitsInternetIPv6 decide it. Only CIDR entries count; an entry that
+// does not parse as one is skipped.
 func internetSourceFamilies(ranges []any) (v4 bool, v6 bool) {
-	var spans4, spans6 []addrSpan
+	cidrs := make([]string, 0, len(ranges))
 	for _, r := range ranges {
 		s, ok := r.(string)
 		if !ok {
@@ -4666,97 +4761,10 @@ func internetSourceFamilies(ranges []any) (v4 bool, v6 bool) {
 		if err != nil {
 			continue
 		}
-		span, ok := prefixSpan(p)
-		if !ok {
-			continue
-		}
-		if p.Addr().Is4() {
-			spans4 = append(spans4, span)
-		} else {
-			spans6 = append(spans6, span)
-		}
+		cidrs = append(cidrs, p.String())
 	}
-	return ipv4InternetSpace.admittedBy(spans4), ipv6InternetSpace.admittedBy(spans6)
-}
-
-// addrSpan is an inclusive range of addresses. IPv4 spans hold the 32-bit
-// address; IPv6 spans hold the top 64 bits, so one unit is a /64.
-type addrSpan struct{ lo, hi uint64 }
-
-// prefixSpan converts a prefix to the span it covers. An IPv6 prefix longer than
-// /64 reports false.
-func prefixSpan(p netip.Prefix) (addrSpan, bool) {
-	p = p.Masked()
-	if p.Addr().Is4() {
-		b := p.Addr().As4()
-		lo := uint64(b[0])<<24 | uint64(b[1])<<16 | uint64(b[2])<<8 | uint64(b[3])
-		return addrSpan{lo, lo + (uint64(1) << (32 - p.Bits())) - 1}, true
-	}
-	if p.Bits() > 64 {
-		return addrSpan{}, false
-	}
-	b := p.Addr().As16()
-	var lo uint64
-	for _, x := range b[:8] {
-		lo = lo<<8 | uint64(x)
-	}
-	if p.Bits() == 0 {
-		return addrSpan{0, ^uint64(0)}, true
-	}
-	return addrSpan{lo, lo + (uint64(1) << (64 - p.Bits())) - 1}, true
-}
-
-// mergeSpans returns the union of spans as sorted, disjoint, non-adjacent spans.
-func mergeSpans(spans []addrSpan) []addrSpan {
-	sorted := slices.Clone(spans)
-	sort.Slice(sorted, func(i, j int) bool { return sorted[i].lo < sorted[j].lo })
-	out := []addrSpan{}
-	for _, sp := range sorted {
-		if n := len(out); n > 0 && (sp.lo <= out[n-1].hi || sp.lo-out[n-1].hi == 1) {
-			if sp.hi > out[n-1].hi {
-				out[n-1].hi = sp.hi
-			}
-			continue
-		}
-		out = append(out, sp)
-	}
-	return out
-}
-
-// internetSpace is the part of an address family internet hosts send from, in
-// addrSpan units, with the block size whose presence alone counts as open.
-type internetSpace struct {
-	lo, hi uint64
-	block  uint64
-}
-
-var (
-	// IPv4 outside 224.0.0.0/3 (multicast plus the reserved 240.0.0.0/4); the
-	// block is a /7.
-	ipv4InternetSpace = internetSpace{lo: 0, hi: 224<<24 - 1, block: 1 << 25}
-	// IPv6 2000::/3, the space routed on the internet, in /64 units; the block
-	// is a /11.
-	ipv6InternetSpace = internetSpace{lo: 0x2000 << 48, hi: 0x3fff_ffff_ffff_ffff, block: 1 << 53}
-)
-
-// admittedBy reports whether the union of spans opens this space to the
-// internet: it contains an aligned block, or covers at least half the space.
-func (s internetSpace) admittedBy(spans []addrSpan) bool {
-	var total uint64
-	for _, sp := range mergeSpans(spans) {
-		lo, hi := max(sp.lo, s.lo), min(sp.hi, s.hi)
-		if lo > hi {
-			continue
-		}
-		total += hi - lo + 1
-		// s.lo is block-aligned, so the first aligned block at or after lo
-		// starts here.
-		start := (lo + s.block - 1) / s.block * s.block
-		if start <= hi && hi-start >= s.block-1 {
-			return true
-		}
-	}
-	return total >= (s.hi-s.lo+1)/2
+	set, _ := netx.ParseAddressSet(cidrs, netx.ParseOptions{})
+	return set.AdmitsInternetIPv4(), set.AdmitsInternetIPv6()
 }
 
 func allowedRulePermitsPort(rule map[string]any, port int) bool {

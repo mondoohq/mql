@@ -232,13 +232,6 @@ func TestInternetSourceFamilies(t *testing.T) {
 	}
 }
 
-func TestMergeSpans(t *testing.T) {
-	got := mergeSpans([]addrSpan{{10, 20}, {0, 4}, {21, 30}, {5, 5}, {40, 50}, {45, 46}})
-	assert.Equal(t, []addrSpan{{0, 5}, {10, 30}, {40, 50}}, got)
-	full := mergeSpans([]addrSpan{{0, ^uint64(0)}, {7, 9}})
-	assert.Equal(t, []addrSpan{{0, ^uint64(0)}}, full)
-}
-
 func TestAllowedRulePermitsPortWithHalvesSourceRanges(t *testing.T) {
 	// allowsSshFromInternet combines the source-range test with the port test.
 	ranges := []any{"0.0.0.0/1", "128.0.0.0/1"}
@@ -246,4 +239,41 @@ func TestAllowedRulePermitsPortWithHalvesSourceRanges(t *testing.T) {
 	assert.True(t, firewallSourceRangesContainPublic(ranges))
 	assert.True(t, allowedRulePermitsPort(rule, 22))
 	assert.True(t, allowedRulePermitsPort(rule, 3389))
+}
+
+func TestFirewallResourceId(t *testing.T) {
+	// Synthetic: the same firewall id read from two projects.
+	assert.NotEqual(t, firewallResourceId("host", "123"), firewallResourceId("svc", "123"))
+	assert.Equal(t, "gcloud.compute.firewall/host/123", firewallResourceId("host", "123"))
+}
+
+func TestFlattenBackendServiceTlsSettings(t *testing.T) {
+	// Measured: global EXTERNAL_MANAGED backend service, 2026-12-03, as
+	// gcloud compute backend-services describe returned its tlsSettings.
+	got := flattenBackendServiceTlsSettings(&compute.BackendServiceTlsSettings{
+		AuthenticationConfig: "//networksecurity.googleapis.com/projects/p/locations/global/backendAuthenticationConfigs/mqlv-bac",
+		Sni:                  "backend.mqlv.example.test",
+		SubjectAltNames: []*compute.BackendServiceTlsSettingsSubjectAltName{
+			{DnsName: "backend.mqlv.example.test"},
+			{UniformResourceIdentifier: "spiffe://mqlv.example.test/ns/default/sa/backend"},
+		},
+	})
+	assert.Equal(t, "backend.mqlv.example.test", got.sni)
+	assert.Equal(t, "//networksecurity.googleapis.com/projects/p/locations/global/backendAuthenticationConfigs/mqlv-bac", got.authenticationConfig)
+	assert.Equal(t, []any{"backend.mqlv.example.test", "spiffe://mqlv.example.test/ns/default/sa/backend"}, got.subjectAltNames)
+	assert.Empty(t, got.identity)
+
+	// Synthetic: managed identity set, nil and empty SAN entries; no target showed this.
+	got = flattenBackendServiceTlsSettings(&compute.BackendServiceTlsSettings{
+		Identity:        "//td.example/ns/default/sa/lb",
+		SubjectAltNames: []*compute.BackendServiceTlsSettingsSubjectAltName{nil, {}},
+	})
+	assert.Equal(t, "//td.example/ns/default/sa/lb", got.identity)
+	assert.Equal(t, []any{}, got.subjectAltNames)
+
+	// Synthetic: no TLS settings yields empty values, not a nil list; no target showed this.
+	got = flattenBackendServiceTlsSettings(nil)
+	assert.Empty(t, got.sni)
+	assert.Empty(t, got.authenticationConfig)
+	assert.Equal(t, []any{}, got.subjectAltNames)
 }

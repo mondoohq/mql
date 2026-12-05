@@ -810,6 +810,12 @@ gitlab.project.pagesDomain.url 14.1.15
 gitlab.project.pagesDomain.verified 14.1.15
 gitlab.project.pagesDomains 14.1.15
 gitlab.project.pagesSetting 14.1.15
+gitlab.project.pagesSetting.deployment 14.3.1
+gitlab.project.pagesSetting.deployment.createdAt 14.3.1
+gitlab.project.pagesSetting.deployment.pathPrefix 14.3.1
+gitlab.project.pagesSetting.deployment.rootDirectory 14.3.1
+gitlab.project.pagesSetting.deployment.url 14.3.1
+gitlab.project.pagesSetting.deployments 14.3.1
 gitlab.project.pagesSetting.forceHttps 14.1.15
 gitlab.project.pagesSetting.isUniqueDomainEnabled 14.1.15
 gitlab.project.pagesSetting.primaryDomain 14.1.15
@@ -942,6 +948,7 @@ gitlab.project.removeSourceBranchAfterMerge 11.1.107
 gitlab.project.repositoryAccessLevel 13.3.9
 gitlab.project.requirementsAccessLevel 14.1.15
 gitlab.project.requirementsEnabled 9.0.1
+gitlab.project.restrictUserDefinedVariables 14.2.3
 gitlab.project.runner 11.1.130
 gitlab.project.runner.accessLevel 13.2.3
 gitlab.project.runner.contactedAt 13.2.3

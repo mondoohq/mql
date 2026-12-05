@@ -245,9 +245,10 @@ func machineLearningWorkspaceToMql(runtime *plugin.Runtime, ws *ml.Workspace) (*
 		props = &ml.WorkspaceProperties{}
 	}
 
-	var publicNetworkAccess, provisioningState, managedNetworkIsolationMode string
+	var publicNetworkAccess *string
+	var provisioningState, managedNetworkIsolationMode string
 	if props.PublicNetworkAccess != nil {
-		publicNetworkAccess = string(*props.PublicNetworkAccess)
+		publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
 	}
 	if props.ProvisioningState != nil {
 		provisioningState = string(*props.ProvisioningState)
@@ -303,7 +304,7 @@ func machineLearningWorkspaceToMql(runtime *plugin.Runtime, ws *ml.Workspace) (*
 		"friendlyName":                    llx.StringDataPtr(props.FriendlyName),
 		"description":                     llx.StringDataPtr(props.Description),
 		"provisioningState":               llx.StringData(provisioningState),
-		"publicNetworkAccess":             llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":             llx.StringDataPtr(publicNetworkAccess),
 		"managedNetworkIsolationMode":     llx.StringData(managedNetworkIsolationMode),
 		"managedNetworkStatus":            llx.StringDataPtr(managedNetworkStatus),
 		"managedNetworkSparkReady":        llx.BoolDataPtr(managedNetworkSparkReady),
@@ -483,7 +484,8 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) onlineEndpoints() 
 			if err != nil {
 				return nil, err
 			}
-			var authMode, publicNetworkAccess, scoringUri, swaggerUri, computeId, description, provisioningState string
+			var publicNetworkAccess *string
+			var authMode, scoringUri, swaggerUri, computeId, description, provisioningState string
 			traffic := map[string]any{}
 			mirrorTraffic := map[string]any{}
 			if p := ep.Properties; p != nil {
@@ -491,7 +493,7 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) onlineEndpoints() 
 					authMode = string(*p.AuthMode)
 				}
 				if p.PublicNetworkAccess != nil {
-					publicNetworkAccess = string(*p.PublicNetworkAccess)
+					publicNetworkAccess = enumStringPtr(p.PublicNetworkAccess)
 				}
 				if p.ScoringURI != nil {
 					scoringUri = *p.ScoringURI
@@ -520,7 +522,7 @@ func (a *mqlAzureSubscriptionMachineLearningServiceWorkspace) onlineEndpoints() 
 				"identity":            llx.DictData(identity),
 				"description":         llx.StringData(description),
 				"authMode":            llx.StringData(authMode),
-				"publicNetworkAccess": llx.StringData(publicNetworkAccess),
+				"publicNetworkAccess": llx.StringDataPtr(publicNetworkAccess),
 				"scoringUri":          llx.StringData(scoringUri),
 				"swaggerUri":          llx.StringData(swaggerUri),
 				"traffic":             llx.MapData(traffic, types.Int),

@@ -599,7 +599,7 @@ var DefaultProviders Providers = map[string]*Provider{
 		Provider: &plugin.Provider{
 			Name:            "gitlab",
 			ID:              "go.mondoo.com/mql/providers/gitlab",
-			ConnectionTypes: []string{"gitlab", "gitlab-group", "gitlab-project"},
+			ConnectionTypes: []string{"gitlab", "gitlab-group", "gitlab-project", "gitlab-instance"},
 			Connectors: []plugin.Connector{
 
 				{
@@ -1655,6 +1655,22 @@ var DefaultProviders Providers = map[string]*Provider{
 					Name:  "unifi",
 					Use:   "unifi",
 					Short: "a Ubiquiti UniFi network controller",
+				},
+			},
+		},
+	},
+
+	"vault": {
+		Provider: &plugin.Provider{
+			Name:            "vault",
+			ID:              "go.mondoo.com/mql/providers/vault",
+			ConnectionTypes: []string{"vault"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "vault",
+					Use:   "vault ADDRESS",
+					Short: "a HashiCorp Vault cluster",
 				},
 			},
 		},

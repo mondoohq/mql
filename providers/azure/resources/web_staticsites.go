@@ -69,7 +69,7 @@ func (a *mqlAzureSubscriptionWebService) staticSites() ([]any, error) {
 				repositoryUrl               string
 				branch                      string
 				provider                    string
-				publicNetworkAccess         string
+				publicNetworkAccess         *string
 				allowConfigFileUpdates      *bool
 				stagingEnvironmentPolicy    string
 				enterpriseGradeCdnStatus    string
@@ -101,7 +101,7 @@ func (a *mqlAzureSubscriptionWebService) staticSites() ([]any, error) {
 					provider = *p.Provider
 				}
 				if p.PublicNetworkAccess != nil {
-					publicNetworkAccess = *p.PublicNetworkAccess
+					publicNetworkAccess = p.PublicNetworkAccess
 				}
 				allowConfigFileUpdates = p.AllowConfigFileUpdates
 				if p.StagingEnvironmentPolicy != nil {
@@ -135,7 +135,7 @@ func (a *mqlAzureSubscriptionWebService) staticSites() ([]any, error) {
 					"repositoryUrl":                  llx.StringData(repositoryUrl),
 					"branch":                         llx.StringData(branch),
 					"provider":                       llx.StringData(provider),
-					"publicNetworkAccess":            llx.StringData(publicNetworkAccess),
+					"publicNetworkAccess":            llx.StringDataPtr(publicNetworkAccess),
 					"allowConfigFileUpdates":         llx.BoolDataPtr(allowConfigFileUpdates),
 					"stagingEnvironmentPolicy":       llx.StringData(stagingEnvironmentPolicy),
 					"enterpriseGradeCdnStatus":       llx.StringData(enterpriseGradeCdnStatus),

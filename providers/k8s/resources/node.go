@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,6 +22,9 @@ import (
 type mqlK8sNodeInternal struct {
 	lock sync.Mutex
 	obj  *corev1.Node
+
+	cloudOnce sync.Once
+	cloudInfo nodeCloud
 }
 
 func initK8sNode(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -89,7 +93,7 @@ func (k *mqlK8s) nodes() ([]any, error) {
 			"resourceVersion": llx.StringData(obj.GetResourceVersion()),
 			"name":            llx.StringData(obj.GetName()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 			"kubeletPort":     llx.IntData(n.Status.DaemonEndpoints.KubeletEndpoint.Port),
 		})
 		if err != nil {
@@ -118,6 +122,10 @@ func (k *mqlK8sNode) labels() (map[string]any, error) {
 
 func (k *mqlK8sNode) nodeInfo() (map[string]any, error) {
 	return convert.JsonToDict(k.obj.Status.NodeInfo)
+}
+
+func (k *mqlK8sNode) manifest() (map[string]any, error) {
+	return convert.JsonToDict(k.obj)
 }
 
 func (k *mqlK8sNode) capacity() (map[string]any, error) {
@@ -160,8 +168,8 @@ func (k *mqlK8sNode) conditions() ([]any, error) {
 			"__id":               llx.StringData(fmt.Sprintf("%s/condition/%s", uid, c.Type)),
 			"type":               llx.StringData(string(c.Type)),
 			"status":             llx.StringData(string(c.Status)),
-			"lastHeartbeatTime":  llx.TimeData(c.LastHeartbeatTime.Time),
-			"lastTransitionTime": llx.TimeData(c.LastTransitionTime.Time),
+			"lastHeartbeatTime":  llx.TimeDataPtr(optionalTime(c.LastHeartbeatTime.Time)),
+			"lastTransitionTime": llx.TimeDataPtr(optionalTime(c.LastTransitionTime.Time)),
 			"reason":             llx.StringData(c.Reason),
 			"message":            llx.StringData(c.Message),
 		})
@@ -178,7 +186,9 @@ func (k *mqlK8sNode) addresses() ([]any, error) {
 	res := make([]any, 0, len(k.obj.Status.Addresses))
 	for _, a := range k.obj.Status.Addresses {
 		r, err := CreateResource(k.MqlRuntime, "k8s.nodeAddress", map[string]*llx.RawData{
-			"__id":    llx.StringData(fmt.Sprintf("%s/address/%s", uid, a.Type)),
+			// A node can report several addresses of one type (a dual-stack node
+			// has an IPv4 and an IPv6 InternalIP), so the address is part of the id.
+			"__id":    llx.StringData(fmt.Sprintf("%s/address/%s/%s", uid, a.Type, a.Address)),
 			"type":    llx.StringData(string(a.Type)),
 			"address": llx.StringData(a.Address),
 		})
@@ -300,4 +310,208 @@ func (k *mqlK8sNode) supportsSupplementalGroupsPolicy() (bool, error) {
 		return false, nil
 	}
 	return *features.SupplementalGroupsPolicy, nil
+}
+
+// pods returns the pods bound to this node. The cluster's pod list is indexed
+// by node name once, so every node resolves its pods from the same index.
+func (k *mqlK8sNode) pods() ([]any, error) {
+	cluster, err := k8sCluster(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	index, err := cluster.podsByNodeName()
+	if err != nil {
+		return nil, err
+	}
+	pods := index[k.Name.Data]
+	if pods == nil {
+		return []any{}, nil
+	}
+	return pods, nil
+}
+
+// podsByNodeName indexes the cluster's pods by spec.nodeName. Unscheduled
+// pods (empty nodeName) are left out.
+func (k *mqlK8s) podsByNodeName() (map[string][]any, error) {
+	return cachedIndex(k, "podsByNodeName", func() (map[string][]any, error) {
+		pods := k.GetPods()
+		if pods.Error != nil {
+			return nil, pods.Error
+		}
+		return indexPodsByNodeName(pods.Data)
+	})
+}
+
+func indexPodsByNodeName(pods []any) (map[string][]any, error) {
+	index := map[string][]any{}
+	for i := range pods {
+		p, ok := pods[i].(*mqlK8sPod)
+		if !ok {
+			continue
+		}
+		nodeName := p.GetNodeName()
+		if nodeName.Error != nil {
+			return nil, nodeName.Error
+		}
+		if nodeName.Data == "" {
+			continue
+		}
+		index[nodeName.Data] = append(index[nodeName.Data], p)
+	}
+	return index, nil
+}
+
+// csiVolumeNamePrefix starts the unique name the attach/detach controller and
+// the kubelet report in node.status.volumesAttached and volumesInUse for a CSI
+// volume. The name is the CSI plugin name, a slash, then the driver name and
+// the volume handle joined by "^" (k8s.io/kubernetes pkg/volume/csi:
+// GetVolumeName), for example
+// "kubernetes.io/csi/ebs.csi.aws.com^vol-0123456789abcdef0".
+const csiVolumeNamePrefix = "kubernetes.io/csi/"
+
+// csiVolumeKey reduces a unique volume name to the "<driver>^<handle>" key the
+// PersistentVolume index uses. It returns false for in-tree plugin names, whose
+// suffix has a per-plugin format, and for malformed CSI names. Driver names
+// cannot hold "^", so the first one separates driver from handle.
+func csiVolumeKey(uniqueName string) (string, bool) {
+	rest, ok := strings.CutPrefix(uniqueName, csiVolumeNamePrefix)
+	if !ok {
+		return "", false
+	}
+	driver, handle, ok := strings.Cut(rest, "^")
+	if !ok || driver == "" || handle == "" {
+		return "", false
+	}
+	return driver + "^" + handle, true
+}
+
+// persistentVolumes returns the PersistentVolumes behind the node's attached
+// and in-use CSI volumes, attached ones first, each once.
+func (k *mqlK8sNode) persistentVolumes() ([]any, error) {
+	status := k.obj.Status
+	names := make([]string, 0, len(status.VolumesAttached)+len(status.VolumesInUse))
+	for _, v := range status.VolumesAttached {
+		names = append(names, string(v.Name))
+	}
+	for _, v := range status.VolumesInUse {
+		names = append(names, string(v))
+	}
+	if len(names) == 0 {
+		return []any{}, nil
+	}
+
+	cluster, err := k8sCluster(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	index, err := cluster.persistentVolumesByCSIHandle()
+	if err != nil {
+		return nil, err
+	}
+	return nodePersistentVolumes(names, index), nil
+}
+
+func nodePersistentVolumes(uniqueNames []string, index map[string]any) []any {
+	out := []any{}
+	seen := map[string]bool{}
+	for _, name := range uniqueNames {
+		key, ok := csiVolumeKey(name)
+		if !ok || seen[key] {
+			continue
+		}
+		seen[key] = true
+		if pv, ok := index[key]; ok {
+			out = append(out, pv)
+		}
+	}
+	return out
+}
+
+// persistentVolumesByCSIHandle indexes the cluster's CSI PersistentVolumes by
+// "<driver>^<volumeHandle>". PersistentVolumes with another source are left out.
+func (k *mqlK8s) persistentVolumesByCSIHandle() (map[string]any, error) {
+	return cachedIndex(k, "persistentVolumesByCSIHandle", func() (map[string]any, error) {
+		pvs := k.GetPersistentVolumes()
+		if pvs.Error != nil {
+			return nil, pvs.Error
+		}
+		index := map[string]any{}
+		for _, item := range pvs.Data {
+			pv, ok := item.(*mqlK8sPersistentvolume)
+			if !ok || pv.obj == nil || pv.obj.Spec.CSI == nil {
+				continue
+			}
+			csi := pv.obj.Spec.CSI
+			if csi.Driver == "" || csi.VolumeHandle == "" {
+				continue
+			}
+			key := csi.Driver + "^" + csi.VolumeHandle
+			if _, dup := index[key]; !dup {
+				index[key] = pv
+			}
+		}
+		return index, nil
+	})
+}
+
+// resourceSlices returns the ResourceSlices whose spec.nodeName names this
+// node, the reverse of resourceslice.node().
+func (k *mqlK8sNode) resourceSlices() ([]any, error) {
+	cluster, err := k8sCluster(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	index, err := cachedIndex(cluster, "resourceSlicesByNodeName", func() (map[string][]any, error) {
+		slices := cluster.GetResourceSlices()
+		if slices.Error != nil {
+			return nil, slices.Error
+		}
+		return groupBy(slices.Data, func(s *mqlK8sResourceslice) []string {
+			if s.NodeName.Data == "" {
+				return nil
+			}
+			return []string{s.NodeName.Data}
+		}), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if slices := index[k.Name.Data]; slices != nil {
+		return slices, nil
+	}
+	return []any{}, nil
+}
+
+// nodeLeaseNamespace holds the Lease each kubelet renews as its heartbeat.
+const nodeLeaseNamespace = "kube-node-lease"
+
+func (k *mqlK8sNode) lease() (*mqlK8sLease, error) {
+	cluster, err := k8sCluster(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	index, err := cachedIndex(cluster, "nodeLeasesByName", func() (map[string]*mqlK8sLease, error) {
+		leases := cluster.GetLeases()
+		if leases.Error != nil {
+			return nil, leases.Error
+		}
+		index := map[string]*mqlK8sLease{}
+		for _, item := range leases.Data {
+			l, ok := item.(*mqlK8sLease)
+			if !ok || l.Namespace.Data != nodeLeaseNamespace {
+				continue
+			}
+			index[l.Name.Data] = l
+		}
+		return index, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	l, ok := index[k.Name.Data]
+	if !ok {
+		k.Lease.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return l, nil
 }

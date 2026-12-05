@@ -6,6 +6,7 @@ package providers
 import (
 	"reflect"
 	"sync"
+	"sync/atomic"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/resources"
@@ -25,8 +26,21 @@ type extensibleSchema struct {
 	// Optional prioritization order of select schemas in aggregation.
 	prioritization []string
 	lastRefreshed  int64
+	// checkedInstall is the LastProviderInstall generation at which the loaded
+	// schemas were last compared with the installed provider versions.
+	checkedInstall int64
 	coordinator    ProvidersCoordinator
 	sync           sync.Mutex
+	// version counts how often the aggregate was replaced. Two reads with the
+	// same version saw the same schema.
+	version atomic.Uint64
+}
+
+// SchemaVersion identifies the schema's current content: the object, and how
+// often its aggregate was replaced. A compile of the same query against the
+// same version gives the same code, which is what mqlc's compile cache uses.
+func (x *extensibleSchema) SchemaVersion() (uintptr, uint64) {
+	return reflect.ValueOf(x).Pointer(), x.version.Load()
 }
 
 func newExtensibleSchema() extensibleSchema {
@@ -37,6 +51,7 @@ func newExtensibleSchema() extensibleSchema {
 		},
 		loaded:         map[string]resources.ResourcesSchema{},
 		prioritization: []string{BuiltinCoreID},
+		checkedInstall: LastProviderInstall,
 	}
 }
 
@@ -130,6 +145,9 @@ func (x *extensibleSchema) AllProviderRoots() map[string]string {
 
 func (x *extensibleSchema) Close() {
 	x.sync.Lock()
+	// Under the lock: a compile that sees the new version has to wait for
+	// the lock to read the schema, so it reads what is left after Close.
+	x.version.Add(1)
 	x.loaded = map[string]resources.ResourcesSchema{}
 	x.roAggregate = resources.Schema{
 		Resources:        map[string]*resources.ResourceInfo{},
@@ -142,6 +160,7 @@ func (x *extensibleSchema) Lookup(name string) *resources.ResourceInfo {
 	x.sync.Lock()
 	defer x.sync.Unlock()
 
+	x.unsafeReloadUpgraded()
 	if found, ok := x.roAggregate.Resources[name]; ok {
 		return found
 	}
@@ -159,6 +178,7 @@ func (x *extensibleSchema) LookupField(resource string, field string) (*resource
 	x.sync.Lock()
 	defer x.sync.Unlock()
 
+	x.unsafeReloadUpgraded()
 	res, f := x.roAggregate.LookupField(resource, field)
 	if res != nil && f != nil {
 		return res, f
@@ -178,6 +198,7 @@ func (x *extensibleSchema) FindField(resource *resources.ResourceInfo, field str
 	x.sync.Lock()
 	defer x.sync.Unlock()
 
+	x.unsafeReloadUpgraded()
 	filePath, fieldinfos, found := x.roAggregate.FindField(resource, field)
 	if found {
 		return filePath, fieldinfos, found
@@ -208,6 +229,8 @@ func (x *extensibleSchema) unsafeLoadAll() {
 		return
 	}
 	x.lastRefreshed = LastProviderInstall
+	// Everything listed is loaded below, so every loaded schema is current.
+	x.checkedInstall = LastProviderInstall
 
 	providers, err := ListActive()
 	if err != nil {
@@ -225,6 +248,42 @@ func (x *extensibleSchema) unsafeLoadAll() {
 	}
 }
 
+// unsafeReloadUpgraded replaces every loaded schema whose provider is now
+// installed at another version. Lookups that find what they asked for never
+// reach unsafeLoadAll, so without this an upgraded provider kept answering
+// with the fields of the version that was loaded first. A provider that is
+// still installed at the version that was loaded is not read again.
+func (x *extensibleSchema) unsafeReloadUpgraded() {
+	if x.checkedInstall >= LastProviderInstall {
+		return
+	}
+	x.checkedInstall = LastProviderInstall
+
+	installed, err := ListActive()
+	if err != nil {
+		log.Error().Err(err).Msg("failed to list all providers, can't check for upgraded schemas")
+		return
+	}
+
+	changed := false
+	for id, schema := range x.loaded {
+		provider, ok := installed[id]
+		if !ok || provider.Version == schema.AllProviderVersions()[id] {
+			continue
+		}
+		fresh, err := x.coordinator.LoadSchema(id)
+		if err != nil {
+			log.Error().Err(err).Str("provider", id).Msg("load schema failed")
+			continue
+		}
+		x.unsafeAdd(id, fresh)
+		changed = true
+	}
+	if changed {
+		x.unsafeRefresh()
+	}
+}
+
 func (x *extensibleSchema) unsafeAdd(name string, schema resources.ResourcesSchema) {
 	if schema == nil {
 		return
@@ -238,6 +297,7 @@ func (x *extensibleSchema) unsafeAdd(name string, schema resources.ResourcesSche
 }
 
 func (x *extensibleSchema) unsafeRefresh() {
+	x.version.Add(1)
 	res := resources.Schema{
 		Resources:        map[string]*resources.ResourceInfo{},
 		Dependencies:     map[string]*resources.ProviderInfo{},

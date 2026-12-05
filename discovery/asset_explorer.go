@@ -49,6 +49,10 @@ const (
 	// AssetClosed means the asset's connection has been explicitly closed.
 	// This is a terminal state — closed assets cannot be reconnected.
 	AssetClosed
+	// AssetConnecting means Connect is creating the asset's runtime. It is
+	// neither Discovered nor Connected: no one else connects it, and no one
+	// closes a runtime it does not have yet.
+	AssetConnecting
 )
 
 // TrackedAsset holds a discovered asset along with its lifecycle state and
@@ -80,6 +84,13 @@ type AssetExplorerConfig struct {
 // to and when to release connections.
 type AssetExplorer struct {
 	mu sync.Mutex
+
+	// closeRuntime closes the runtime of an asset. It is only set by tests,
+	// to stand in for a provider that is slow to disconnect.
+	closeRuntime func(*providers.Runtime)
+	// createRuntime creates and connects the runtime of an asset. It is only
+	// set by tests, to stand in for a provider that is slow to connect.
+	createRuntime func(*inventory.Asset) (*AssetWithRuntime, error)
 
 	allAssets []*TrackedAsset
 
@@ -207,22 +218,53 @@ func (e *AssetExplorer) Connected() []*TrackedAsset {
 // asset (either detected by the coordinator or by platform ID dedup). In this
 // case the asset's runtime is closed and its state is set to AssetClosed.
 func (e *AssetExplorer) Connect(asset *TrackedAsset) (*TrackedAsset, error) {
-	e.mu.Lock()
-	defer e.mu.Unlock()
+	// The runtimes dedup evicts are closed after the lock is released, as in
+	// CloseAsset. Deferred before the unlock, this runs after it.
+	var evicted []*providers.Runtime
+	defer func() {
+		for _, runtime := range evicted {
+			e.close(runtime)
+		}
+	}()
 
+	e.mu.Lock()
 	if !e.isKnown(asset) {
+		e.mu.Unlock()
 		return nil, fmt.Errorf("asset %q is not tracked by this explorer", asset.Asset.GetName())
 	}
 
-	if asset.State == AssetConnected {
+	switch asset.State {
+	case AssetConnected:
+		e.mu.Unlock()
 		return asset, nil
-	}
-
-	if asset.State == AssetClosed {
+	case AssetClosed:
+		e.mu.Unlock()
 		return nil, fmt.Errorf("asset %q has been closed and cannot be reconnected", asset.Asset.GetName())
+	case AssetConnecting:
+		e.mu.Unlock()
+		return nil, fmt.Errorf("asset %q is already being connected", asset.Asset.GetName())
 	}
+	asset.State = AssetConnecting
+	e.mu.Unlock()
 
-	awr, err := createRuntimeForAsset(asset.Asset, e.upstream, e.recording, e.features)
+	// Connecting waits for the provider, so it is done without the lock:
+	// meanwhile assets that finished scanning close, and the explorer
+	// answers. The asset is Connecting, which keeps everyone else off it.
+	awr, err := e.create(asset.Asset)
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	// Shutdown closed the asset while it connected. What it connected to is
+	// closed as well, after the lock is released.
+	if asset.State == AssetClosed {
+		if awr != nil && awr.Runtime != nil {
+			evicted = append(evicted, awr.Runtime)
+		}
+		return nil, fmt.Errorf("asset %q was closed while it connected", asset.Asset.GetName())
+	}
+	asset.State = AssetDiscovered
+
 	if err != nil {
 		// A child a peer provider does not want is not an error the user needs
 		// to see; every other failure is.
@@ -246,7 +288,9 @@ func (e *AssetExplorer) Connect(asset *TrackedAsset) (*TrackedAsset, error) {
 	if len(asset.Asset.PlatformIds) > 0 {
 		rootAsset := e.findRootAsset(asset)
 		prepareAsset(asset.Asset, rootAsset, e.runtimeLabels)
-		if e.dedup(asset) {
+		var duplicate bool
+		duplicate, evicted = e.dedup(asset)
+		if duplicate {
 			return nil, fmt.Errorf("asset %q: %w", asset.Asset.GetName(), ErrDuplicateAsset)
 		}
 		for _, id := range asset.Asset.PlatformIds {
@@ -265,19 +309,18 @@ func (e *AssetExplorer) Connect(asset *TrackedAsset) (*TrackedAsset, error) {
 // gateway assets that were connected just to discover children.
 func (e *AssetExplorer) CloseAsset(asset *TrackedAsset) error {
 	e.mu.Lock()
-	defer e.mu.Unlock()
 
 	if !e.isKnown(asset) {
+		e.mu.Unlock()
 		return fmt.Errorf("asset %q is not tracked by this explorer", asset.Asset.GetName())
 	}
 
 	if asset.State != AssetConnected {
+		e.mu.Unlock()
 		return fmt.Errorf("asset %q is not connected (state: %d)", asset.Asset.GetName(), asset.State)
 	}
 
-	if asset.Runtime != nil {
-		asset.Runtime.Close()
-	}
+	runtime := asset.Runtime
 	asset.Runtime = nil
 	asset.State = AssetClosed
 
@@ -286,8 +329,35 @@ func (e *AssetExplorer) CloseAsset(asset *TrackedAsset) error {
 	// scan to finish. seenPlatformIDs preserves dedup state independently.
 	asset.Children = nil
 	asset.Parent = nil
+	e.mu.Unlock()
+
+	// Closing the runtime waits for its provider, so it is done after the
+	// lock is released: the asset is already closed as far as the explorer is
+	// concerned. Under the lock, every asset that finished scanning waited
+	// for the one before it to disconnect, and so did the next Connect.
+	e.close(runtime)
 
 	return nil
+}
+
+// create creates and connects the runtime of an asset.
+func (e *AssetExplorer) create(asset *inventory.Asset) (*AssetWithRuntime, error) {
+	if e.createRuntime != nil {
+		return e.createRuntime(asset)
+	}
+	return createRuntimeForAsset(asset, e.upstream, e.recording, e.features)
+}
+
+// close closes a runtime, if there is one. It must not be called with e.mu
+// held: closing waits for the provider.
+func (e *AssetExplorer) close(runtime *providers.Runtime) {
+	switch {
+	case runtime == nil:
+	case e.closeRuntime != nil:
+		e.closeRuntime(runtime)
+	default:
+		runtime.Close()
+	}
 }
 
 // Errors returns all connection/discovery errors encountered so far.
@@ -304,16 +374,26 @@ func (e *AssetExplorer) Errors() []*AssetWithError {
 // After Shutdown the AssetExplorer should not be used.
 func (e *AssetExplorer) Shutdown() {
 	e.mu.Lock()
-	defer e.mu.Unlock()
-
+	var runtimes []*providers.Runtime
 	for _, a := range e.allAssets {
-		if a.State == AssetConnected {
+		switch a.State {
+		case AssetConnected:
 			if a.Runtime != nil {
-				a.Runtime.Close()
+				runtimes = append(runtimes, a.Runtime)
 			}
 			a.Runtime = nil
 			a.State = AssetClosed
+		case AssetConnecting:
+			// Connect closes what it connected to when it finds the asset
+			// closed.
+			a.State = AssetClosed
 		}
+	}
+	e.mu.Unlock()
+
+	// As in CloseAsset: the runtimes are closed outside the lock.
+	for _, runtime := range runtimes {
+		e.close(runtime)
 	}
 }
 
@@ -358,9 +438,12 @@ func (e *AssetExplorer) discoverChildren(parent *TrackedAsset) {
 // connected asset. Applies subset/superset eviction logic.
 // Returns true if the given asset was evicted (closed as a duplicate).
 // Must be called with e.mu held.
-func (e *AssetExplorer) dedup(asset *TrackedAsset) bool {
+//
+// The runtimes of the assets it closes are returned, not closed: closing
+// waits for the provider, and the caller closes them once e.mu is released.
+func (e *AssetExplorer) dedup(asset *TrackedAsset) (duplicate bool, evicted []*providers.Runtime) {
 	if len(asset.Asset.PlatformIds) == 0 {
-		return false
+		return false, nil
 	}
 
 	// Check if the new asset is a subset of an existing asset → evict new
@@ -375,11 +458,11 @@ func (e *AssetExplorer) dedup(asset *TrackedAsset) bool {
 			log.Debug().Str("asset", asset.Asset.Name).Strs("platform-ids", asset.Asset.PlatformIds).
 				Msg("asset-explorer> closing duplicate asset (subset of existing)")
 			if asset.Runtime != nil {
-				asset.Runtime.Close()
+				evicted = append(evicted, asset.Runtime)
 			}
 			asset.Runtime = nil
 			asset.State = AssetClosed
-			return true
+			return true, evicted
 		}
 	}
 
@@ -395,7 +478,7 @@ func (e *AssetExplorer) dedup(asset *TrackedAsset) bool {
 			log.Debug().Str("asset", existing.Asset.Name).Strs("platform-ids", existing.Asset.PlatformIds).
 				Msg("asset-explorer> evicting asset (subset of new asset)")
 			if existing.Runtime != nil {
-				existing.Runtime.Close()
+				evicted = append(evicted, existing.Runtime)
 			}
 			existing.Runtime = nil
 			existing.State = AssetClosed
@@ -403,7 +486,7 @@ func (e *AssetExplorer) dedup(asset *TrackedAsset) bool {
 			existing.Parent = nil
 		}
 	}
-	return false
+	return false, evicted
 }
 
 // isKnown returns true if the given TrackedAsset pointer is tracked by this explorer.

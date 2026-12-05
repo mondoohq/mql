@@ -1,0 +1,18 @@
+[
+  {
+    "id": "cdedde4ac19d6fe302daa2f4dce4802753c94d33964517ca4f3c6632d85d6b6b",
+    "created": "2026-12-04T16:36:52.581003095Z",
+    "compressed-diff-digest": "sha256:8d1f91f4b920985fac62a4b2d20676ac41ea1dffe6ffeed0582c00563dff544d",
+    "compressed-size": 6645828,
+    "diff-digest": "sha256:cdedde4ac19d6fe302daa2f4dce4802753c94d33964517ca4f3c6632d85d6b6b",
+    "diff-size": 24559616,
+    "compression": 2,
+    "uidset": [
+      0
+    ],
+    "gidset": [
+      0,
+      12
+    ]
+  }
+]

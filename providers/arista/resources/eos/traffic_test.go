@@ -72,8 +72,9 @@ sflow run
 	assert.Equal(t, "Management1", c.SourceInterface)
 
 	require.Len(t, c.Destinations, 3)
-	assert.Equal(t, SflowDestination{Address: "10.0.0.50", Port: 6343}, c.Destinations[0])
-	assert.Equal(t, SflowDestination{Address: "10.0.0.51", Port: 6344}, c.Destinations[1])
+	// A line naming no routing instance uses the default one.
+	assert.Equal(t, SflowDestination{Address: "10.0.0.50", Port: 6343, VRF: "default"}, c.Destinations[0])
+	assert.Equal(t, SflowDestination{Address: "10.0.0.51", Port: 6344, VRF: "default"}, c.Destinations[1])
 	assert.Equal(t, SflowDestination{Address: "10.0.0.52", Port: 6343, VRF: "MGMT"}, c.Destinations[2])
 }
 

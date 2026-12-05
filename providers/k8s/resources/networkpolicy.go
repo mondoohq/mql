@@ -12,6 +12,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	networkingv1 "k8s.io/api/networking/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 )
 
@@ -36,7 +37,7 @@ func (k *mqlK8s) networkPolicies() ([]any, error) {
 			"name":            llx.StringData(obj.GetName()),
 			"namespace":       llx.StringData(obj.GetNamespace()),
 			"kind":            llx.StringData(objT.GetKind()),
-			"created":         llx.TimeData(ts.Time),
+			"created":         creationTimestampData(ts),
 		})
 		if err != nil {
 			return nil, err
@@ -104,4 +105,120 @@ func (k *mqlK8sNetworkpolicy) ownerReferences() ([]any, error) {
 
 func (k *mqlK8sNetworkpolicy) managedFields() ([]any, error) {
 	return k8sManagedFields(k.MqlRuntime, k.obj)
+}
+
+// pods returns the pods in the policy's namespace that its podSelector
+// selects. Pods are grouped by namespace once per scan, so only the
+// namespace's pods are matched.
+func (k *mqlK8sNetworkpolicy) pods() ([]any, error) {
+	if k.obj == nil {
+		return []any{}, nil
+	}
+	nsPods, err := podsInNamespace(k.MqlRuntime, k.obj.Namespace)
+	if err != nil {
+		return nil, err
+	}
+	out := []any{}
+	for _, item := range nsPods {
+		pod, err := item.(*mqlK8sPod).getPod()
+		if err != nil {
+			continue
+		}
+		if networkPolicySelects(k.obj, pod.Labels) {
+			out = append(out, item)
+		}
+	}
+	return out, nil
+}
+
+// podsInNamespace returns the pods in namespace. Pods are grouped by
+// namespace once per scan.
+func podsInNamespace(runtime *plugin.Runtime, namespace string) ([]any, error) {
+	root, err := k8sRoot(runtime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "pods by namespace", func() (map[string][]any, error) {
+		pods := root.GetPods()
+		if pods.Error != nil {
+			return nil, pods.Error
+		}
+		return groupBy(pods.Data, func(p *mqlK8sPod) []string {
+			return []string{p.Namespace.Data}
+		}), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return idx[namespace], nil
+}
+
+// networkPolicySelects reports whether the policy's podSelector matches a
+// pod's labels. An empty podSelector selects every pod in the namespace; an
+// invalid one selects none.
+func networkPolicySelects(np *networkingv1.NetworkPolicy, podLabels map[string]string) bool {
+	if np == nil {
+		return false
+	}
+	sel, err := metav1.LabelSelectorAsSelector(&np.Spec.PodSelector)
+	if err != nil {
+		return false
+	}
+	return sel.Matches(labels.Set(podLabels))
+}
+
+// networkPolicies returns the NetworkPolicies whose podSelector selects the
+// pod. The reverse index is built once per scan from the policy and pod lists.
+func (k *mqlK8sPod) networkPolicies() ([]any, error) {
+	root, err := k8sRoot(k.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	idx, err := cachedIndex(root, "network policies by pod", func() (map[string][]any, error) {
+		policies := root.GetNetworkPolicies()
+		if policies.Error != nil {
+			return nil, policies.Error
+		}
+		pods := root.GetPods()
+		if pods.Error != nil {
+			return nil, pods.Error
+		}
+		return networkPoliciesByPod(policies.Data, pods.Data), nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return indexLookup(idx, namespacedNameKey(k.Namespace.Data, k.Name.Data)), nil
+}
+
+// networkPoliciesByPod maps namespacedNameKey of each pod to the policies, in
+// list order, whose podSelector selects it. A policy is matched only against
+// the pods of its own namespace.
+func networkPoliciesByPod(policies, pods []any) map[string][]any {
+	podsByNamespace := groupBy(pods, func(p *mqlK8sPod) []string {
+		return []string{p.Namespace.Data}
+	})
+	out := map[string][]any{}
+	for _, item := range policies {
+		np, ok := item.(*mqlK8sNetworkpolicy)
+		if !ok || np.obj == nil {
+			continue
+		}
+		sel, err := metav1.LabelSelectorAsSelector(&np.obj.Spec.PodSelector)
+		if err != nil {
+			continue
+		}
+		for _, p := range podsByNamespace[np.obj.Namespace] {
+			podResource := p.(*mqlK8sPod)
+			pod, err := podResource.getPod()
+			if err != nil {
+				continue
+			}
+			if sel.Matches(labels.Set(pod.Labels)) {
+				key := namespacedNameKey(podResource.Namespace.Data, podResource.Name.Data)
+				out[key] = append(out[key], item)
+			}
+		}
+	}
+	return out
 }

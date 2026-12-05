@@ -39,6 +39,27 @@ func isForbidden(err error) bool {
 	return false
 }
 
+// classifyError turns a refusal by the server into a classified error (ADR
+// 046): 401 means the credential was not accepted, 403 that it may not perform
+// the request, and permissions names the RBAC actions the request needs. Any
+// other error is returned unchanged.
+func classifyError(err error, permissions ...string) error {
+	ce, ok := errors.AsType[*fault.WeaviateClientError](err)
+	if !ok {
+		return err
+	}
+	switch ce.StatusCode {
+	case 401:
+		return llx.Unauthenticated(err)
+	case 403:
+		if len(permissions) > 0 {
+			return llx.Forbidden(err, llx.WithPermissions(permissions...))
+		}
+		return llx.Forbidden(err)
+	}
+	return err
+}
+
 // isNotFound reports whether an error is a Weaviate HTTP 404. The group
 // endpoints answer 404 on a server with no OpenID Connect configuration, where
 // the honest answer is that no group holds a role rather than an error.

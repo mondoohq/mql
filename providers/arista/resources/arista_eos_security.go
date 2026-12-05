@@ -130,10 +130,6 @@ func sshSettingsArgs(s *eos.SshSettings) map[string]*llx.RawData {
 		"idleTimeout":            llx.IntData(int64(s.IdleTimeout)),
 		"serverPort":             llx.IntData(int64(s.ServerPort)),
 		"authenticationMode":     llx.StringData(s.AuthenticationMode),
-		"ciphers":                llx.ArrayData(stringSliceToAny(s.Ciphers), types.String),
-		"keyExchange":            llx.ArrayData(stringSliceToAny(s.KeyExchange), types.String),
-		"macs":                   llx.ArrayData(stringSliceToAny(s.Macs), types.String),
-		"hostkeyAlgorithms":      llx.ArrayData(stringSliceToAny(s.HostkeyAlgorithms), types.String),
 		"fipsRestrictions":       llx.BoolData(s.FipsRestrictions),
 		"vrfs":                   llx.ArrayData(stringSliceToAny(s.Vrfs), types.String),
 		"loginTimeout":           llx.IntData(int64(s.LoginTimeout)),
@@ -145,42 +141,107 @@ func sshSettingsArgs(s *eos.SshSettings) map[string]*llx.RawData {
 }
 
 // sshSettingsComputedFields are the fields sshSettingsArgs leaves out on
-// purpose: they are computed on access, because their default can only be
-// read from the device with a further command.
+// purpose: they are computed on access, because their value is read from the
+// device's sshd configuration with a further command.
 var sshSettingsComputedFields = map[string]bool{
 	"clientAliveInterval": true,
 	"clientAliveCountMax": true,
+	"ciphers":             true,
+	"keyExchange":         true,
+	"macs":                true,
+	"hostkeyAlgorithms":   true,
 }
 
 type mqlAristaEosSshSettingsInternal struct {
 	parsed *eos.SshSettings
 
-	sshdOnce     sync.Once
-	sshdInterval int
-	sshdCountMax int
+	// sshdConf is the sshd_config EOS generates, read once; sshdOk is false
+	// when it could not be read.
+	sshdOnce sync.Once
+	sshdConf string
+	sshdOk   bool
+
+	// sshdAlgs is the parsed algorithm settings of sshdConf, nil when the
+	// file could not be read.
+	sshdAlgsOnce sync.Once
+	sshdAlgs     *eos.SshdAlgorithms
+}
+
+// sshdConfig returns the sshd_config EOS generates from `management ssh`.
+// ok is false where the file cannot be read, for example when command
+// authorization denies `bash`.
+func (a *mqlAristaEosSshSettings) sshdConfig() (string, bool) {
+	a.sshdOnce.Do(func() {
+		conf, err := aristaClient(a.MqlRuntime).SshdConfig()
+		if err != nil {
+			log.Debug().Err(err).Msg("arista> could not read the sshd configuration, using the configured values and EOS defaults")
+			return
+		}
+		a.sshdConf, a.sshdOk = conf, true
+	})
+	return a.sshdConf, a.sshdOk
 }
 
 // sshdClientAlive returns the client-alive values the SSH daemon runs with,
 // read from the sshd_config EOS generates. Where that file cannot be read, or
 // does not set a value, it returns the EOS default for it.
 func (a *mqlAristaEosSshSettings) sshdClientAlive() (int, int) {
-	a.sshdOnce.Do(func() {
-		a.sshdInterval = eos.DefaultSshClientAliveInterval
-		a.sshdCountMax = eos.DefaultSshClientAliveCountMax
-		conf, err := aristaClient(a.MqlRuntime).SshdConfig()
-		if err != nil {
-			log.Debug().Err(err).Msg("arista> could not read the sshd configuration, using the EOS client-alive defaults")
-			return
-		}
-		interval, intervalOk, countMax, countMaxOk := eos.ParseSshdClientAlive(conf)
-		if intervalOk {
-			a.sshdInterval = interval
-		}
-		if countMaxOk {
-			a.sshdCountMax = countMax
+	interval, countMax := eos.DefaultSshClientAliveInterval, eos.DefaultSshClientAliveCountMax
+	conf, ok := a.sshdConfig()
+	if !ok {
+		return interval, countMax
+	}
+	i, intervalOk, c, countMaxOk := eos.ParseSshdClientAlive(conf)
+	if intervalOk {
+		interval = i
+	}
+	if countMaxOk {
+		countMax = c
+	}
+	return interval, countMax
+}
+
+// effectiveAlgorithms returns the ciphers, key exchange, MAC and host key
+// algorithms the SSH daemon offers, see eos.EffectiveSshAlgorithms.
+func (a *mqlAristaEosSshSettings) effectiveAlgorithms() (ciphers, kex, macs, hostkeys []string) {
+	s := a.parsed
+	if s == nil {
+		s = &eos.SshSettings{}
+	}
+	return eos.EffectiveSshAlgorithms(s, a.sshdAlgorithms())
+}
+
+// sshdAlgorithms returns the algorithm settings of the generated sshd_config,
+// parsed once for all four algorithm fields. nil when the file could not be
+// read.
+func (a *mqlAristaEosSshSettings) sshdAlgorithms() *eos.SshdAlgorithms {
+	a.sshdAlgsOnce.Do(func() {
+		if conf, ok := a.sshdConfig(); ok {
+			parsed := eos.ParseSshdAlgorithms(conf)
+			a.sshdAlgs = &parsed
 		}
 	})
-	return a.sshdInterval, a.sshdCountMax
+	return a.sshdAlgs
+}
+
+func (a *mqlAristaEosSshSettings) ciphers() ([]any, error) {
+	ciphers, _, _, _ := a.effectiveAlgorithms()
+	return stringSliceToAny(ciphers), nil
+}
+
+func (a *mqlAristaEosSshSettings) keyExchange() ([]any, error) {
+	_, kex, _, _ := a.effectiveAlgorithms()
+	return stringSliceToAny(kex), nil
+}
+
+func (a *mqlAristaEosSshSettings) macs() ([]any, error) {
+	_, _, macs, _ := a.effectiveAlgorithms()
+	return stringSliceToAny(macs), nil
+}
+
+func (a *mqlAristaEosSshSettings) hostkeyAlgorithms() ([]any, error) {
+	_, _, _, hostkeys := a.effectiveAlgorithms()
+	return stringSliceToAny(hostkeys), nil
 }
 
 func (a *mqlAristaEosSshSettings) clientAliveInterval() (int64, error) {

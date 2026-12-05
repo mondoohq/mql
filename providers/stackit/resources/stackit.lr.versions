@@ -995,6 +995,8 @@ stackit.routingTable.name 13.5.2
 stackit.routingTable.route 14.3.5
 stackit.routingTable.route.createdAt 14.3.5
 stackit.routingTable.route.destination 14.3.5
+stackit.routingTable.route.destinationPrefixListId 14.5.1
+stackit.routingTable.route.destinationType 14.5.1
 stackit.routingTable.route.id 14.3.5
 stackit.routingTable.route.labels 14.3.5
 stackit.routingTable.route.nexthopInternet 14.3.5
@@ -1062,6 +1064,7 @@ stackit.securityGroup.rule.icmpCode 13.0.0
 stackit.securityGroup.rule.icmpType 13.0.0
 stackit.securityGroup.rule.id 13.0.0
 stackit.securityGroup.rule.ipRange 13.0.0
+stackit.securityGroup.rule.openToInternet 14.6.1
 stackit.securityGroup.rule.portRangeMax 13.0.0
 stackit.securityGroup.rule.portRangeMin 13.0.0
 stackit.securityGroup.rule.protocol 13.0.0
@@ -1176,6 +1179,7 @@ stackit.server.updateServiceEnabled 13.7.2
 stackit.server.updatedAt 13.0.0
 stackit.server.updates 13.4.2
 stackit.server.userData 13.0.0
+stackit.server.vmMonitoring 14.5.1
 stackit.server.volumeIds 13.0.0
 stackit.server.volumes 13.0.0
 stackit.serverBackupPolicies 13.7.2
@@ -1321,6 +1325,7 @@ stackit.ske.cluster.hibernated 14.3.5
 stackit.ske.cluster.hibernations 13.0.0
 stackit.ske.cluster.idpEnabled 13.1.1
 stackit.ske.cluster.idpType 13.1.1
+stackit.ske.cluster.internetReachable 14.6.1
 stackit.ske.cluster.kubernetesExpirationDate 13.5.2
 stackit.ske.cluster.kubernetesVersion 13.0.0
 stackit.ske.cluster.labels 13.4.4
@@ -1364,6 +1369,7 @@ stackit.ske.clusters 13.0.0
 stackit.snapshot 13.0.0
 stackit.snapshot.availabilityZone 13.4.2
 stackit.snapshot.createdAt 13.0.0
+stackit.snapshot.encrypted 14.5.1
 stackit.snapshot.id 13.0.0
 stackit.snapshot.labels 13.0.0
 stackit.snapshot.name 13.0.0

@@ -4,6 +4,8 @@
 package resources
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -11,22 +13,18 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
-	"go.mondoo.com/mql/providers-sdk/v1/plugin"
-	"go.mondoo.com/mql/providers/os/connection/fs"
-	"go.mondoo.com/mql/utils/syncx"
+	"go.mondoo.com/mql/providers/os/resources/internal/elftest"
 )
 
 func newTestUmask(t *testing.T, mem afero.Fs) *mqlUmask {
 	t.Helper()
 	// pam.conf lists /etc/pam.d with files.find, which needs a platform
-	asset := &inventory.Asset{Platform: &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}}}
-	conn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, asset, "", nil, mem)
-	require.NoError(t, err)
-	rt := &plugin.Runtime{
-		Resources:  &syncx.Map[plugin.Resource]{},
-		Connection: conn,
-		Callback:   &providerCallbacks{},
-	}
+	return newTestUmaskOn(t, mem, &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}})
+}
+
+func newTestUmaskOn(t *testing.T, mem afero.Fs, platform *inventory.Platform) *mqlUmask {
+	t.Helper()
+	rt := memFSRuntimeOn(t, mem, platform)
 	args, _, err := initUmask(rt, map[string]*llx.RawData{})
 	require.NoError(t, err)
 	raw, err := CreateResource(rt, "umask", args)
@@ -202,6 +200,138 @@ func TestUmaskPamFallbacks(t *testing.T) {
 		pam := u.GetPam()
 		require.NoError(t, pam.Error)
 		assert.Empty(t, pam.Data)
+	})
+}
+
+func TestUmaskPamSkipsLeftoverPamFiles(t *testing.T) {
+	// Measured: SLES 15 SP5, from the issue report: pam-config links
+	// common-session to common-session-pc and keeps the file it replaced as
+	// common-session.pam-config-backup, with a bare pam_umask line. A
+	// directory on disk, since the in-memory file system has no symlinks.
+	root := t.TempDir()
+	disk := afero.NewBasePathFs(afero.NewOsFs(), root)
+	writeMemFSFile(t, disk, "/etc/login.defs", []byte("UMASK\t\t022\n"))
+	writeMemFSFile(t, disk, "/etc/pam.d/common-session-pc", []byte("session optional\tpam_umask.so umask=0027\n"))
+	writeMemFSFile(t, disk, "/etc/pam.d/common-session.pam-config-backup", []byte("session optional\tpam_umask.so\n"))
+	require.NoError(t, os.Symlink("common-session-pc", filepath.Join(root, "etc/pam.d/common-session")))
+	u := newTestUmask(t, disk)
+
+	pam := u.GetPam()
+	require.NoError(t, pam.Error)
+	require.Len(t, pam.Data, 1, "the backup is skipped and the link target is listed once")
+	mod := pam.Data[0].(*mqlUmaskPamModule)
+	assert.Equal(t, "/etc/pam.d/common-session", mod.Service.Data, "under the name services include")
+	assert.Equal(t, "0027", mod.Setting.Data.Octal.Data)
+}
+
+func TestUmaskPamLoginDefsDropIns(t *testing.T) {
+	sles := &inventory.Platform{Name: "sles", Family: []string{"suse", "linux", "unix", "os"}}
+	useradd := elftest.Build(t, "libeconf.so.0", "libc.so.6")
+	// DT_NEEDED entries of pam_umask.so and libpam.so.0, measured on the
+	// registry.suse.com/bci/bci-base 15.5 and 16.0 images
+	pamUmask := elftest.Build(t, "libpam.so.0", "libc.so.6")
+	libpam15 := elftest.Build(t, "libaudit.so.1", "libdl.so.2", "libc.so.6")
+	libpam16 := elftest.Build(t, "libaudit.so.1", "libeconf.so.0", "libc.so.6")
+
+	pamSetting := func(t *testing.T, u *mqlUmask) *mqlUmaskSetting {
+		t.Helper()
+		pam := u.GetPam()
+		require.NoError(t, pam.Error)
+		require.Len(t, pam.Data, 1)
+		return pam.Data[0].(*mqlUmaskPamModule).Setting.Data
+	}
+
+	t.Run("SLES 15 pam_umask without libeconf", func(t *testing.T) {
+		// Measured: SLES 15 SP5, from the issue report, and the
+		// registry.suse.com/bci/bci-base:15.5 image: useradd links libeconf,
+		// pam_umask and libpam (Linux-PAM 1.3.0) do not, and
+		// `su t1 -c umask` prints 0022 with the drop-in in place
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/usr/sbin/useradd", useradd)
+		writeMemFSFile(t, mem, "/lib64/security/pam_umask.so", pamUmask)
+		writeMemFSFile(t, mem, "/lib64/libpam.so.0", libpam15)
+		writeMemFSFile(t, mem, "/etc/login.defs", []byte("UMASK\t\t022\n"))
+		writeMemFSFile(t, mem, "/etc/login.defs.d/60-umask.defs", []byte("UMASK 077\n"))
+		writeMemFSFile(t, mem, "/etc/pam.d/common-session", []byte("session optional\tpam_umask.so\n"))
+		u := newTestUmaskOn(t, mem, sles)
+
+		ld := u.GetLoginDefs()
+		require.NoError(t, ld.Error)
+		assert.Equal(t, "0077", ld.Data.Octal.Data, "useradd applies the drop-in")
+
+		setting := pamSetting(t, u)
+		require.NotNil(t, setting)
+		assert.Equal(t, "0022", setting.Octal.Data)
+		assert.Equal(t, "/etc/login.defs", setting.File.Data.Path.Data)
+	})
+
+	t.Run("SLES 16 pam_umask with libeconf", func(t *testing.T) {
+		// Measured: registry.suse.com/bci/bci-base:16.0: libpam
+		// (Linux-PAM 1.7.1) links libeconf, login.defs is in /usr/etc, and
+		// `su t1 -c umask` prints 0077 with the drop-in in place
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/usr/sbin/useradd", useradd)
+		writeMemFSFile(t, mem, "/usr/lib64/security/pam_umask.so", pamUmask)
+		writeMemFSFile(t, mem, "/usr/lib64/libpam.so.0", libpam16)
+		writeMemFSFile(t, mem, "/usr/etc/login.defs", []byte("UMASK\t\t022\n"))
+		writeMemFSFile(t, mem, "/etc/login.defs.d/60-umask.defs", []byte("UMASK 077\n"))
+		writeMemFSFile(t, mem, "/usr/lib/pam.d/common-session", []byte("session optional\tpam_umask.so\n"))
+		u := newTestUmaskOn(t, mem, sles)
+
+		setting := pamSetting(t, u)
+		require.NotNil(t, setting)
+		assert.Equal(t, "0077", setting.Octal.Data)
+		assert.Equal(t, "/etc/login.defs.d/60-umask.defs", setting.File.Data.Path.Data)
+	})
+
+	t.Run("Debian multiarch pam_umask with libeconf", func(t *testing.T) {
+		// Synthetic: the probe finds pam_umask and libpam in the multiarch
+		// directory
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/usr/sbin/useradd", useradd)
+		writeMemFSFile(t, mem, "/usr/lib/x86_64-linux-gnu/security/pam_umask.so", pamUmask)
+		writeMemFSFile(t, mem, "/usr/lib/x86_64-linux-gnu/libpam.so.0", libpam16)
+		writeMemFSFile(t, mem, "/etc/login.defs", []byte("UMASK 022\n"))
+		writeMemFSFile(t, mem, "/etc/login.defs.d/60-umask.defs", []byte("UMASK 077\n"))
+		writeMemFSFile(t, mem, "/etc/pam.d/common-session", []byte("session optional pam_umask.so\n"))
+		u := newTestUmaskOn(t, mem, sles)
+
+		setting := pamSetting(t, u)
+		require.NotNil(t, setting)
+		assert.Equal(t, "0077", setting.Octal.Data)
+	})
+
+	t.Run("UMASK only in a drop-in", func(t *testing.T) {
+		// Synthetic: pam_umask without libeconf finds no UMASK in
+		// /etc/login.defs and falls back to /etc/default/login
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/usr/sbin/useradd", useradd)
+		writeMemFSFile(t, mem, "/lib64/security/pam_umask.so", pamUmask)
+		writeMemFSFile(t, mem, "/lib64/libpam.so.0", libpam15)
+		writeMemFSFile(t, mem, "/etc/login.defs", []byte("PASS_MAX_DAYS 90\n"))
+		writeMemFSFile(t, mem, "/etc/login.defs.d/60-umask.defs", []byte("UMASK 077\n"))
+		writeMemFSFile(t, mem, "/etc/default/login", []byte("UMASK=027\n"))
+		writeMemFSFile(t, mem, "/etc/pam.d/common-session", []byte("session optional pam_umask.so\n"))
+		u := newTestUmaskOn(t, mem, sles)
+
+		setting := pamSetting(t, u)
+		require.NotNil(t, setting)
+		assert.Equal(t, "default-login", setting.Source.Data)
+		assert.Equal(t, "0027", setting.Octal.Data)
+	})
+
+	t.Run("no pam_umask.so to probe", func(t *testing.T) {
+		// Synthetic: without a pam_umask.so to probe, /etc/login.defs alone
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/usr/sbin/useradd", useradd)
+		writeMemFSFile(t, mem, "/etc/login.defs", []byte("UMASK 022\n"))
+		writeMemFSFile(t, mem, "/etc/login.defs.d/60-umask.defs", []byte("UMASK 077\n"))
+		writeMemFSFile(t, mem, "/etc/pam.d/common-session", []byte("session optional pam_umask.so\n"))
+		u := newTestUmaskOn(t, mem, sles)
+
+		setting := pamSetting(t, u)
+		require.NotNil(t, setting)
+		assert.Equal(t, "0022", setting.Octal.Data)
 	})
 }
 

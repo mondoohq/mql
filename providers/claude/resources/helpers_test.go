@@ -4,12 +4,22 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+// decodeAPI decodes an API payload into an SDK type, the way the SDK decodes
+// a response, so the type's JSON field metadata (null versus absent) is set.
+func decodeAPI[T any](t *testing.T, payload string) T {
+	t.Helper()
+	var v T
+	require.NoError(t, json.Unmarshal([]byte(payload), &v))
+	return v
+}
 
 func TestParseTime(t *testing.T) {
 	// An empty string is a valid "not set" value and must yield the zero time

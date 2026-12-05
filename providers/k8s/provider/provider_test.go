@@ -179,28 +179,44 @@ func TestIngress(t *testing.T) {
 		assert.Empty(t, tlsResp.Data.RawData().Value)
 	})
 
-	t.Run("with-tls", func(t *testing.T) {
+	// tlsEntry reads the ingress's tls field, requires exactly one entry, and
+	// returns the named fields of that entry.
+	tlsEntry := func(t *testing.T, ingressId string, fields ...string) map[string]any {
 		tlsResp, err := srv.GetData(&plugin.DataReq{
 			Connection: connRes.Id,
 			Resource:   "k8s.ingress",
-			ResourceId: string(dataResp.Data.Array[1].Value),
+			ResourceId: ingressId,
 			Field:      "tls",
 		})
 		require.NoError(t, err)
+		require.Len(t, tlsResp.Data.Array, 1, "the spec.tls entry is listed")
 
-		assert.Empty(t, tlsResp.Data.RawData().Value)
+		out := map[string]any{}
+		for _, f := range fields {
+			res, err := srv.GetData(&plugin.DataReq{
+				Connection: connRes.Id,
+				Resource:   "k8s.ingresstls",
+				ResourceId: string(tlsResp.Data.Array[0].Value),
+				Field:      f,
+			})
+			require.NoError(t, err)
+			out[f] = res.Data.RawData().Value
+		}
+		return out
+	}
+
+	t.Run("with-tls", func(t *testing.T) {
+		e := tlsEntry(t, string(dataResp.Data.Array[1].Value), "secretName", "hosts")
+		assert.Equal(t, "my-certificates", e["secretName"])
+		assert.Equal(t, []any{"api.example.com", "altapi.example.com"}, e["hosts"])
 	})
 
 	t.Run("missing-tls-secret", func(t *testing.T) {
-		tlsResp, err := srv.GetData(&plugin.DataReq{
-			Connection: connRes.Id,
-			Resource:   "k8s.ingress",
-			ResourceId: string(dataResp.Data.Array[1].Value),
-			Field:      "tls",
-		})
-		require.NoError(t, err)
-
-		assert.Empty(t, tlsResp.Data.RawData().Value)
+		e := tlsEntry(t, string(dataResp.Data.Array[2].Value), "secretName", "hosts", "certificates", "secret")
+		assert.Equal(t, "my-missing-certificates", e["secretName"])
+		assert.Equal(t, []any{"api.example.com", "altapi.example.com"}, e["hosts"])
+		assert.Empty(t, e["certificates"])
+		assert.Nil(t, e["secret"])
 	})
 }
 

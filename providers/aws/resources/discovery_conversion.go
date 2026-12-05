@@ -182,6 +182,8 @@ func getPlatformName(awsObject awsObject) string {
 			return "aws-ecs-container"
 		case "instance":
 			return "aws-ecs-instance"
+		case "cluster":
+			return "aws-ecs-cluster"
 		case "taskdefinition":
 			return "aws-ecs-taskdefinition"
 		}
@@ -991,6 +993,12 @@ func EbsConnectAsset(args []string, opts map[string]string) (*inventory.Asset, e
 				}
 				target = args[3]
 				targetType = awsec2ebstypes.EBSTargetSnapshot
+			case awsec2ebstypes.EBSTargetInstance:
+				if len(args) != 4 {
+					return nil, errors.New("missing instance-id")
+				}
+				target = args[3]
+				targetType = awsec2ebstypes.EBSTargetInstance
 			default:
 				// in the case of an instance target, this is the instance id
 				target = args[2]

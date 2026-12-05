@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -409,6 +410,68 @@ func TestDict_Methods_NotIn(t *testing.T) {
 			Expectation: true,
 		},
 	})
+}
+
+// TestDict_Ordering holds <, <=, > and >= to the plain meaning of the
+// operators wherever one side is a value from a dict, such as a value read
+// from JSON: with a dict on either side of an int, a float, a string, or
+// another dict.
+func TestDict_Ordering(t *testing.T) {
+	p := "parse.json('/dummy.json').params"
+	type operand struct {
+		code   string
+		dict   bool
+		number float64
+		text   string
+		isText bool
+	}
+	operands := []operand{
+		{code: "1", number: 1},
+		{code: "3", number: 3},
+		{code: "5", number: 5},
+		{code: "0.5", number: 0.5},
+		{code: "3.0", number: 3},
+		{code: p + "['1']", dict: true, number: 1},
+		{code: p + "['dict']['ee']", dict: true, number: 3},
+		{code: p + "['dict']['ek']", dict: true, number: 5},
+		{code: "'1'", isText: true, text: "1"},
+		{code: "'hello'", isText: true, text: "hello"},
+		{code: p + "['eins']", dict: true, isText: true, text: "1"},
+		{code: p + "['hello']", dict: true, isText: true, text: "hello"},
+	}
+
+	x := testutils.InitTester(testutils.LinuxMock())
+	for _, a := range operands {
+		for _, b := range operands {
+			if !a.dict && !b.dict || a.isText != b.isText {
+				continue
+			}
+			var cmp int
+			if a.isText {
+				cmp = strings.Compare(a.text, b.text)
+			} else if a.number < b.number {
+				cmp = -1
+			} else if a.number > b.number {
+				cmp = 1
+			}
+			for op, want := range map[string]bool{"<": cmp < 0, "<=": cmp <= 0, ">": cmp > 0, ">=": cmp >= 0} {
+				code := a.code + " " + op + " " + b.code
+				t.Run(code, func(t *testing.T) {
+					// The operands are reported next to the answer; the
+					// answer is the one boolean.
+					answered := false
+					for _, res := range x.TestQuery(t, code) {
+						if res.Data.Type == types.Bool {
+							require.NoError(t, res.Data.Error)
+							assert.Equal(t, want, res.Data.Value)
+							answered = true
+						}
+					}
+					assert.True(t, answered, "no answer")
+				})
+			}
+		}
+	}
 }
 
 func TestDict_Methods_InRange(t *testing.T) {
@@ -1247,6 +1310,21 @@ bin:x:1:1::/:/usr/bin/nologin
 daemon:x:2:2::/:/usr/bin/nologin
 mail:x:8:12::/var/spool/mail:/usr/bin/nologin
 `
+
+// Synthetic: the positional and the named form create the same resource.
+func TestResource_ContainerImage(t *testing.T) {
+	for _, call := range []string{
+		`container.image("registry.suse.com/bci/bci-base:15.6")`,
+		`container.image(reference: "registry.suse.com/bci/bci-base:15.6")`,
+	} {
+		x.TestSimple(t, []testutils.SimpleTest{
+			{Code: call + ".reference", Expectation: "registry.suse.com/bci/bci-base:15.6"},
+			{Code: call + ".name", Expectation: "registry.suse.com/bci/bci-base:15.6"},
+			{Code: call + ".identifier", Expectation: "15.6"},
+			{Code: call + ".identifierType", Expectation: "tag"},
+		})
+	}
+}
 
 func TestResource_File(t *testing.T) {
 	x.TestSimple(t, []testutils.SimpleTest{
@@ -4687,5 +4765,83 @@ func TestUserSystem(t *testing.T) {
 			Code:        "users.where(system).map(name)",
 			Expectation: []any{"root", "bin"},
 		},
+	})
+}
+
+// Where two types can never be equal, or always are, `!=` says the opposite
+// of `==`.
+func TestInequalityIsTheOppositeOfEquality(t *testing.T) {
+	x := testutils.InitTester(testutils.LinuxMock())
+	x.TestSimple(t, []testutils.SimpleTest{
+		{Code: "/a/ == true", ResultIndex: 0, Expectation: false},
+		{Code: "/a/ != true", ResultIndex: 0, Expectation: true},
+		{Code: "/a/ != false", ResultIndex: 0, Expectation: true},
+		{Code: "true != /a/", ResultIndex: 0, Expectation: true},
+		{Code: "null == empty", ResultIndex: 0, Expectation: true},
+		{Code: "null != empty", ResultIndex: 0, Expectation: false},
+	})
+}
+
+// A list or a map out of a dict equals an equal one: one from another dict,
+// and a list written out in the query, whatever its elements are.
+func TestDict_ListsAndMapsAreEqualToEqualOnes(t *testing.T) {
+	doc := `parse.json(content: '{"ints":[1,2],"same":[1,2],"other":[1,3],"short":[1],"strs":["a","b"],` +
+		`"bools":[true,false],"floats":[1.5,2.5],"map":{"k":1,"l":[1]},"samemap":{"k":1,"l":[1]},"othermap":{"k":2,"l":[1]},` +
+		`"nested":[[1],{"k":"v"}],"samenested":[[1],{"k":"v"}],"nulls":[null],"samenulls":[null],"lists":[[1],[2,3]]}').params`
+	x := testutils.InitTester(testutils.LinuxMock())
+	for _, c := range []struct {
+		left, right string
+		equal       bool
+	}{
+		// out of two dicts
+		{doc + `["ints"]`, doc + `["same"]`, true},
+		{doc + `["ints"]`, doc + `["other"]`, false},
+		{doc + `["ints"]`, doc + `["short"]`, false},
+		{doc + `["ints"]`, doc + `["strs"]`, false},
+		{doc + `["map"]`, doc + `["samemap"]`, true},
+		{doc + `["map"]`, doc + `["othermap"]`, false},
+		{doc + `["map"]`, doc + `["ints"]`, false},
+		{doc + `["nested"]`, doc + `["samenested"]`, true},
+		{doc + `["nulls"]`, doc + `["samenulls"]`, true},
+		// next to a list in the query
+		{doc + `["strs"]`, `["a", "b"]`, true},
+		{doc + `["ints"]`, `[1, 2]`, true},
+		{doc + `["ints"]`, `[1, 3]`, false},
+		{doc + `["ints"]`, `[1]`, false},
+		{doc + `["floats"]`, `[1.5, 2.5]`, true},
+		{doc + `["floats"]`, `[1.5, 2.0]`, false},
+		{doc + `["bools"]`, `[true, false]`, true},
+		{doc + `["bools"]`, `[true, true]`, false},
+		{doc + `["lists"]`, `[[1], [2, 3]]`, true},
+		{doc + `["lists"]`, `[[1], [2, 4]]`, false},
+	} {
+		for op, want := range map[string]bool{"==": c.equal, "!=": !c.equal} {
+			code := c.left + " " + op + " " + c.right
+			t.Run(code[len(doc)-len(`.params`)-1:], func(t *testing.T) {
+				answered := false
+				for _, res := range x.TestQuery(t, code) {
+					if res.Data.Type == types.Bool {
+						require.NoError(t, res.Data.Error)
+						assert.Equal(t, want, res.Data.Value)
+						answered = true
+					}
+				}
+				assert.True(t, answered, "no answer")
+			})
+		}
+	}
+}
+
+// What `map` gives for an element is the value of its block, whatever else
+// the block computes on the way.
+func TestDict_MapGivesTheValueOfItsBlock(t *testing.T) {
+	doc := `parse.json(content: '{"l": [1, 2, 3], "n": 1, "s": ["a", "b"], "t": "b"}').params`
+	x := testutils.InitTester(testutils.LinuxMock())
+	x.TestSimple(t, []testutils.SimpleTest{
+		{Code: doc + `["l"].map(_ == ` + doc + `["n"])`, ResultIndex: 0, Expectation: []any{true, false, false}},
+		{Code: doc + `["l"].map(_ != ` + doc + `["n"])`, ResultIndex: 0, Expectation: []any{false, true, true}},
+		{Code: doc + `["s"].map(_ == ` + doc + `["t"])`, ResultIndex: 0, Expectation: []any{false, true}},
+		{Code: doc + `["l"].map(_ == 1)`, ResultIndex: 0, Expectation: []any{true, false, false}},
+		{Code: doc + `["l"].map(_)`, ResultIndex: 0, Expectation: []any{float64(1), float64(2), float64(3)}},
 	})
 }

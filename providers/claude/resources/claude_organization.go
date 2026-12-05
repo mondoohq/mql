@@ -65,7 +65,7 @@ func workspaceArgs(w connection.AdminWorkspace) (map[string]*llx.RawData, error)
 		"id":           llx.StringData(w.ID),
 		"name":         llx.StringData(w.Name),
 		"displayColor": llx.StringData(w.DisplayColor),
-		"createdAt":    llx.TimeData(createdAt),
+		"createdAt":    llx.TimeDataPtr(nullableTime(createdAt)),
 		"archivedAt":   llx.TimeDataPtr(archivedAt),
 		// A workspace on Anthropic-managed encryption has no key at all,
 		// which has to read as null. An empty string would make
@@ -133,7 +133,7 @@ func (r *mqlClaudeOrganization) members() ([]any, error) {
 			"name":    llx.StringData(u.Name),
 			"email":   llx.StringData(u.Email),
 			"role":    llx.StringData(u.Role),
-			"addedAt": llx.TimeData(addedAt),
+			"addedAt": llx.TimeDataPtr(nullableTime(addedAt)),
 		})
 		if err != nil {
 			return nil, err
@@ -165,22 +165,58 @@ func (r *mqlClaudeOrganization) invites() ([]any, error) {
 		if err != nil {
 			return nil, fmt.Errorf("parsing invite expiresAt: %w", err)
 		}
+		acceptedAt, err := parseTime(inv.AcceptedAt)
+		if err != nil {
+			return nil, fmt.Errorf("parsing invite acceptedAt: %w", err)
+		}
 
 		mqlInvite, err := CreateResource(r.MqlRuntime, "claude.organization.invite", map[string]*llx.RawData{
-			"__id":      llx.StringData(inv.ID),
-			"id":        llx.StringData(inv.ID),
-			"email":     llx.StringData(inv.Email),
-			"role":      llx.StringData(inv.Role),
-			"status":    llx.StringData(inv.Status),
-			"invitedAt": llx.TimeData(invitedAt),
-			"expiresAt": llx.TimeData(expiresAt),
+			"__id":       llx.StringData(inv.ID),
+			"id":         llx.StringData(inv.ID),
+			"email":      llx.StringData(inv.Email),
+			"role":       llx.StringData(inv.Role),
+			"status":     llx.StringData(inv.Status),
+			"invitedAt":  llx.TimeDataPtr(nullableTime(invitedAt)),
+			"expiresAt":  llx.TimeDataPtr(nullableTime(expiresAt)),
+			"acceptedAt": llx.TimeDataPtr(nullableTime(acceptedAt)),
 		})
 		if err != nil {
 			return nil, err
 		}
+		mqlInvite.(*mqlClaudeOrganizationInvite).cacheRbacGroupIDs = inv.RBACGroupIDs
 		res = append(res, mqlInvite)
 	}
 
+	return res, nil
+}
+
+type mqlClaudeOrganizationInviteInternal struct {
+	cacheRbacGroupIDs []string
+}
+
+// rbacGroups resolves the invite's group ids against the organization's group
+// list, fetched once for every invite.
+func (r *mqlClaudeOrganizationInvite) rbacGroups() ([]any, error) {
+	return organizationChildrenByID[*mqlClaudeOrganizationRbacGroup](r.MqlRuntime, r.cacheRbacGroupIDs, (*mqlClaudeOrganization).GetRbacGroups)
+}
+
+// organizationChildrenByID resolves ids against one of the organization's
+// lists, in the order given. An id the list does not hold is skipped, as for
+// a group deleted after it was recorded.
+func organizationChildrenByID[T identifiedResource](runtime *plugin.Runtime, ids []string, get func(*mqlClaudeOrganization) *plugin.TValue[[]any]) ([]any, error) {
+	res := []any{}
+	if len(ids) == 0 {
+		return res, nil
+	}
+	all, err := organizationList(runtime, get)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if item, ok := findByID[T](all, id); ok {
+			res = append(res, item)
+		}
+	}
 	return res, nil
 }
 
@@ -670,14 +706,20 @@ func (r *mqlClaudeOrganization) usageReport() ([]any, error) {
 
 		for _, result := range b.Results {
 			mqlEntry, err := CreateResource(r.MqlRuntime, "claude.organization.usageEntry", map[string]*llx.RawData{
-				"__id":                 llx.StringData(usageEntryID(b.StartingAt, result)),
-				"startingAt":           llx.TimeData(startingAt),
-				"endingAt":             llx.TimeData(endingAt),
-				"model":                llx.StringData(result.Model),
-				"serviceTier":          llx.StringData(result.ServiceTier),
-				"uncachedInputTokens":  llx.IntData(result.UncachedInputTokens),
-				"cacheReadInputTokens": llx.IntData(result.CacheReadInputTokens),
-				"outputTokens":         llx.IntData(result.OutputTokens),
+				"__id":                       llx.StringData(usageEntryID(b.StartingAt, result)),
+				"startingAt":                 llx.TimeDataPtr(nullableTime(startingAt)),
+				"endingAt":                   llx.TimeDataPtr(nullableTime(endingAt)),
+				"model":                      llx.StringData(result.Model),
+				"serviceTier":                llx.StringData(result.ServiceTier),
+				"uncachedInputTokens":        llx.IntData(result.UncachedInputTokens),
+				"cacheReadInputTokens":       llx.IntData(result.CacheReadInputTokens),
+				"cacheCreation5mInputTokens": llx.IntData(result.CacheCreation.Ephemeral5mInputTokens),
+				"cacheCreation1hInputTokens": llx.IntData(result.CacheCreation.Ephemeral1hInputTokens),
+				"outputTokens":               llx.IntData(result.OutputTokens),
+				"webSearchRequests":          llx.IntData(result.ServerToolUse.WebSearchRequests),
+				"contextWindow":              llx.StringData(result.ContextWindow),
+				"inferenceGeo":               llx.StringData(result.InferenceGeo),
+				"speed":                      llx.StringData(result.Speed),
 			})
 			if err != nil {
 				return nil, err
@@ -701,7 +743,8 @@ func (r *mqlClaudeOrganization) usageReport() ([]any, error) {
 // dimension reads as the empty string, which no real id equals.
 func usageEntryID(startingAt string, result connection.AdminUsageResult) string {
 	return "usage/" + startingAt + "/" + result.WorkspaceID + "/" + result.Model + "/" + result.ServiceTier +
-		"/" + result.APIKeyID + "/" + result.AccountID + "/" + result.ServiceAccountID
+		"/" + result.APIKeyID + "/" + result.AccountID + "/" + result.ServiceAccountID +
+		"/" + result.ContextWindow + "/" + result.InferenceGeo + "/" + result.Speed
 }
 
 // claude.organization.costEntry
@@ -746,14 +789,18 @@ func (r *mqlClaudeOrganization) costReport() ([]any, error) {
 
 		for _, result := range b.Results {
 			mqlEntry, err := CreateResource(r.MqlRuntime, "claude.organization.costEntry", map[string]*llx.RawData{
-				"__id":        llx.StringData(costEntryID(b.StartingAt, result)),
-				"startingAt":  llx.TimeData(startingAt),
-				"endingAt":    llx.TimeData(endingAt),
-				"amount":      llx.StringData(result.Amount),
-				"currency":    llx.StringData(result.Currency),
-				"costType":    llx.StringData(result.CostType),
-				"model":       llx.StringData(result.Model),
-				"description": llx.StringData(result.Description),
+				"__id":          llx.StringData(costEntryID(b.StartingAt, result)),
+				"startingAt":    llx.TimeDataPtr(nullableTime(startingAt)),
+				"endingAt":      llx.TimeDataPtr(nullableTime(endingAt)),
+				"amount":        llx.StringData(result.Amount),
+				"currency":      llx.StringData(result.Currency),
+				"costType":      llx.StringData(result.CostType),
+				"model":         llx.StringData(result.Model),
+				"description":   llx.StringData(result.Description),
+				"tokenType":     llx.StringData(result.TokenType),
+				"serviceTier":   llx.StringData(result.ServiceTier),
+				"contextWindow": llx.StringData(result.ContextWindow),
+				"speed":         llx.StringData(result.Speed),
 			})
 			if err != nil {
 				return nil, err
@@ -769,10 +816,13 @@ func (r *mqlClaudeOrganization) costReport() ([]any, error) {
 }
 
 // costEntryID keys a cost report row. The report is grouped by workspace and
-// description, so those two identify a row within a bucket: one model and cost
-// type yields several rows (one per token type, service tier, context window).
+// description; one model and cost type yields several rows (one per token
+// type, service tier, context window and speed), so those are part of the id
+// too, in case two rows share a description. A null dimension reads as the
+// empty string, which no real value equals.
 func costEntryID(startingAt string, result connection.AdminCostResult) string {
-	return "cost/" + startingAt + "/" + result.WorkspaceID + "/" + result.Description
+	return "cost/" + startingAt + "/" + result.WorkspaceID + "/" + result.Description +
+		"/" + result.TokenType + "/" + result.ServiceTier + "/" + result.ContextWindow + "/" + result.Speed
 }
 
 // claude.organization.activity
@@ -837,7 +887,7 @@ func activityArgs(a connection.AdminActivity) (map[string]*llx.RawData, error) {
 		"directoryId":          llx.StringDataPtr(nullableString(a.Actor.DirectoryID)),
 		"idpConnectionType":    llx.StringDataPtr(nullableString(a.Actor.IdpConnectionType)),
 		"workosEventId":        llx.StringDataPtr(nullableString(a.Actor.WorkosEventID)),
-		"createdAt":            llx.TimeData(createdAt),
+		"createdAt":            llx.TimeDataPtr(nullableTime(createdAt)),
 	}, nil
 }
 

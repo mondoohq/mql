@@ -78,8 +78,9 @@ func (p *mqlGitlabProject) containerRegistryTagProtectionRules() ([]any, error) 
 // GitLab Pages
 //
 
-// pagesSettings reads how the Pages site is served. GitLab answers 404 for a
-// project without a Pages site, which reads as null.
+// pagesSettings reads how the Pages site is served. A project that has never
+// deployed a site still answers 200 with its default settings; a 404 (Pages
+// not enabled) reads as null.
 func (p *mqlGitlabProject) pagesSettings() (*mqlGitlabProjectPagesSetting, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 
@@ -105,7 +106,50 @@ func (p *mqlGitlabProject) pagesSettings() (*mqlGitlabProjectPagesSetting, error
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlGitlabProjectPagesSetting), nil
+	settings := res.(*mqlGitlabProjectPagesSetting)
+	settings.projectID = p.Id.Data
+	settings.cacheDeployments = pages.Deployments
+	return settings, nil
+}
+
+type mqlGitlabProjectPagesSettingInternal struct {
+	projectID        int64
+	cacheDeployments []*gitlab.PagesDeployment
+}
+
+// deployments lists the live deployments from the same Pages response the
+// settings were read from.
+func (s *mqlGitlabProjectPagesSetting) deployments() ([]any, error) {
+	res := make([]any, 0, len(s.cacheDeployments))
+	for _, d := range s.cacheDeployments {
+		if d == nil {
+			continue
+		}
+		dep, err := CreateResource(s.MqlRuntime, "gitlab.project.pagesSetting.deployment", pagesDeploymentArgs(s.projectID, d))
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, dep)
+	}
+	return res, nil
+}
+
+// pagesDeploymentArgs builds a Pages deployment. Parallel deployments of one
+// site share the project and differ by path prefix, so the key carries the
+// url and the prefix. The SDK decodes an absent created_at into a zero time,
+// which reads as null rather than year 1.
+func pagesDeploymentArgs(projectID int64, d *gitlab.PagesDeployment) map[string]*llx.RawData {
+	createdAt := llx.NilData
+	if !d.CreatedAt.IsZero() {
+		createdAt = llx.TimeData(d.CreatedAt)
+	}
+	return map[string]*llx.RawData{
+		"__id":          llx.StringData(projectScopedID("gitlab.project.pagesSetting.deployment", projectID, d.URL, d.PathPrefix)),
+		"createdAt":     createdAt,
+		"url":           llx.StringData(d.URL),
+		"pathPrefix":    llx.StringData(d.PathPrefix),
+		"rootDirectory": llx.StringData(d.RootDirectory),
+	}
 }
 
 // pagesDomainCertificate returns the certificate fields of a Pages domain, all

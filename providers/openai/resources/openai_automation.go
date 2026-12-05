@@ -17,9 +17,10 @@ import (
 // automationRefs carries the ids an automation names, which the typed
 // accessors resolve against the project's cached collections.
 type automationRefs struct {
-	agentID    string
-	vaultIDs   []string
-	templateID string
+	agentID       string
+	vaultIDs      []string
+	templateID    string
+	environmentID string
 }
 
 // automationArgs builds the scalar resource args for an openai.automation and
@@ -120,6 +121,7 @@ func automationEnvironmentArgs(args map[string]*llx.RawData, refs *automationRef
 
 	case "openai_hosted":
 		refs.templateID = env.EnvironmentTemplateID
+		refs.environmentID = env.EnvironmentID
 		args["environmentId"] = llx.StringDataPtr(emptyToNil(env.EnvironmentID))
 		args["containerSize"] = llx.StringDataPtr(emptyToNil(env.ContainerSize))
 		if env.JSON.Network.Valid() {
@@ -223,13 +225,15 @@ func newAutomation(runtime *plugin.Runtime, a openai.AutomationUnion) (plugin.Re
 	mqlAutomation.cacheAgentID = refs.agentID
 	mqlAutomation.cacheVaultIDs = refs.vaultIDs
 	mqlAutomation.cacheTemplateID = refs.templateID
+	mqlAutomation.cacheEnvironmentID = refs.environmentID
 	return mqlAutomation, nil
 }
 
 type mqlOpenaiAutomationInternal struct {
-	cacheAgentID    string
-	cacheVaultIDs   []string
-	cacheTemplateID string
+	cacheAgentID       string
+	cacheVaultIDs      []string
+	cacheTemplateID    string
+	cacheEnvironmentID string
 }
 
 func (r *mqlOpenai) automations() ([]any, error) {
@@ -329,6 +333,101 @@ func (r *mqlOpenaiAutomation) environmentTemplate() (*mqlOpenaiEnvironmentTempla
 		return nil, nil
 	}
 	return t, nil
+}
+
+func (r *mqlOpenaiAutomation) environment() (*mqlOpenaiAgentEnvironment, error) {
+	e, err := resolveAgentEnvironment(r.MqlRuntime, r.cacheEnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	if e == nil {
+		r.Environment.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return e, nil
+}
+
+// openai.automation.invocation
+
+type mqlOpenaiAutomationInvocationInternal struct {
+	cacheSessionID string
+}
+
+// automationInvocationArgs builds the resource args for an
+// openai.automation.invocation. scheduled_at, error and skip_reason are null
+// on the wire when they do not apply (a manual run, a delivery that did not
+// fail, an occurrence that was not skipped), so each is read only when its JSON
+// field is valid.
+func automationInvocationArgs(automationID string, inv openai.AutomationInvocation) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		// an invocation is listed under its automation, so the automation is
+		// part of the key
+		"__id":         llx.StringData(automationID + "/" + inv.ID),
+		"id":           llx.StringData(inv.ID),
+		"status":       llx.StringDataPtr(emptyToNil(string(inv.Status))),
+		"sourceType":   llx.StringDataPtr(emptyToNil(inv.Source.Type)),
+		"scheduledAt":  llx.NilData,
+		"skipReason":   llx.NilData,
+		"errorCode":    llx.NilData,
+		"errorMessage": llx.NilData,
+		"createdAt":    llx.TimeDataPtr(unixToNullableTime(inv.CreatedAt)),
+	}
+	if inv.JSON.ScheduledAt.Valid() {
+		args["scheduledAt"] = llx.TimeDataPtr(unixToNullableTime(inv.ScheduledAt))
+	}
+	if inv.JSON.SkipReason.Valid() {
+		args["skipReason"] = llx.StringDataPtr(emptyToNil(string(inv.SkipReason)))
+	}
+	if inv.JSON.Error.Valid() {
+		args["errorCode"] = llx.StringDataPtr(emptyToNil(inv.Error.Code))
+		args["errorMessage"] = llx.StringDataPtr(emptyToNil(inv.Error.Message))
+	}
+	return args
+}
+
+func (r *mqlOpenaiAutomation) invocations() ([]any, error) {
+	conn := openaiConn(r.MqlRuntime)
+	client, err := dataPlaneClient(conn, "openai.automation.invocations")
+	if err != nil {
+		return nil, err
+	}
+	if client == nil {
+		return []any{}, nil
+	}
+	ctx := context.Background()
+
+	automationID := r.Id.Data
+	res := []any{}
+	err = walkPages(
+		client.Beta.Agents.Automations.Invocations.ListAutoPaging(ctx, automationID, openai.BetaAgentAutomationInvocationListParams{Limit: openai.Int(100)}),
+		func(inv openai.AutomationInvocation) string { return inv.ID },
+		func(inv openai.AutomationInvocation) error {
+			mqlInv, err := CreateResource(r.MqlRuntime, "openai.automation.invocation", automationInvocationArgs(automationID, inv))
+			if err != nil {
+				return err
+			}
+			if inv.JSON.SessionID.Valid() {
+				mqlInv.(*mqlOpenaiAutomationInvocation).cacheSessionID = inv.SessionID
+			}
+			res = append(res, mqlInv)
+			return nil
+		})
+	if err != nil {
+		return nil, classifyReportError(err, "invocation list of agent automation "+automationID)
+	}
+	return res, nil
+}
+
+func (r *mqlOpenaiAutomationInvocation) session() (*mqlOpenaiAgentSession, error) {
+	s, err := resolveAgentSession(r.MqlRuntime, r.cacheSessionID)
+	if err != nil {
+		return nil, err
+	}
+	if s == nil {
+		r.Session.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return s, nil
 }
 
 // openai.agent.automations

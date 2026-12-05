@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	together "github.com/togethercomputer/together-go"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/together/connection"
@@ -166,6 +168,95 @@ func TestIsAccessDenied(t *testing.T) {
 	}
 }
 
+// apiError builds the error the SDK returns for a request the API answered
+// with status and the given response headers.
+func apiError(status int, header http.Header) *together.Error {
+	req, _ := http.NewRequest(http.MethodGet, "https://api.together.xyz/v1/files", nil)
+	if header == nil {
+		header = http.Header{}
+	}
+	return &together.Error{
+		StatusCode: status,
+		Request:    req,
+		Response:   &http.Response{StatusCode: status, Header: header},
+	}
+}
+
+func TestRefusedList(t *testing.T) {
+	// Synthetic: refusals shaped like the SDK's API error; no live account
+	// refused a list call for this change.
+	forbidden := apiError(403, nil)
+	unauthenticated := apiError(401, nil)
+	serverErr := apiError(500, nil)
+	transport := errors.New("dial tcp: connection refused")
+
+	t.Cleanup(func() { plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)})) })
+
+	t.Run("structured errors off keeps the v13 empty list", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+		for _, err := range []error{forbidden, unauthenticated} {
+			res, got := refusedList(err)
+			require.NoError(t, got)
+			assert.NotNil(t, res)
+			assert.Empty(t, res)
+		}
+		_, got := refusedList(serverErr)
+		assert.Same(t, serverErr, got)
+		_, got = refusedList(transport)
+		assert.Same(t, transport, got)
+	})
+
+	t.Run("structured errors on classifies the refusal", func(t *testing.T) {
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		res, got := refusedList(forbidden)
+		assert.Nil(t, res)
+		assert.True(t, errors.Is(got, llx.ErrForbidden), "want Forbidden, got %v", got)
+
+		_, got = refusedList(unauthenticated)
+		assert.True(t, errors.Is(got, llx.ErrUnauthenticated), "want Unauthenticated, got %v", got)
+
+		_, got = refusedList(serverErr)
+		assert.Same(t, serverErr, got)
+		_, got = refusedList(transport)
+		assert.Same(t, transport, got)
+	})
+}
+
+func TestClassifyRefusal(t *testing.T) {
+	// Synthetic: status codes the API documents for refusals.
+	assert.True(t, errors.Is(classifyRefusal(apiError(401, nil)), llx.ErrUnauthenticated))
+	assert.True(t, errors.Is(classifyRefusal(apiError(403, nil)), llx.ErrForbidden))
+	assert.False(t, errors.Is(classifyRefusal(apiError(403, nil)), llx.ErrUnauthenticated))
+
+	limited := classifyRefusal(apiError(429, http.Header{"Retry-After": []string{"30"}}))
+	require.True(t, errors.Is(limited, llx.ErrTooManyRequests), "want TooManyRequests, got %v", limited)
+	var lerr *llx.Error
+	require.True(t, errors.As(limited, &lerr))
+	assert.Equal(t, 30*time.Second, lerr.RetryAfter)
+
+	notFound := apiError(404, nil)
+	assert.Same(t, notFound, classifyRefusal(notFound))
+	transport := errors.New("connection refused")
+	assert.Same(t, transport, classifyRefusal(transport))
+}
+
+func TestRetryAfter(t *testing.T) {
+	// Synthetic: both Retry-After forms RFC 9110 allows, and malformed values.
+	hdr := func(v string) *http.Response {
+		return &http.Response{Header: http.Header{"Retry-After": []string{v}}}
+	}
+	assert.Equal(t, 12*time.Second, retryAfter(hdr("12")))
+	assert.Equal(t, time.Duration(0), retryAfter(hdr("0")))
+	assert.Equal(t, time.Duration(0), retryAfter(hdr("-5")))
+	assert.Equal(t, time.Duration(0), retryAfter(hdr("soon")))
+	assert.Equal(t, time.Duration(0), retryAfter(hdr(time.Now().Add(-time.Hour).UTC().Format(http.TimeFormat))))
+	future := retryAfter(hdr(time.Now().Add(2 * time.Minute).UTC().Format(http.TimeFormat)))
+	assert.Greater(t, future, time.Minute)
+	assert.LessOrEqual(t, future, 2*time.Minute)
+	assert.Equal(t, time.Duration(0), retryAfter(&http.Response{Header: http.Header{}}))
+	assert.Equal(t, time.Duration(0), retryAfter(nil))
+}
+
 func TestParseContextLength(t *testing.T) {
 	// Synthetic: the catalog serializes the length as a decimal string.
 	n := parseContextLength("131072")
@@ -195,7 +286,16 @@ func TestSupportedModelArgs(t *testing.T) {
 	  "contextLength": "131072",
 	  "createdAt": "2026-01-01T00:00:00Z",
 	  "description": "Instruction-tuned Llama 3.3",
-	  "pricing": {"input": 0.88, "output": 0.88}
+	  "pricing": {"input": 0.88, "output": 0.88, "cachedInput": 0.44},
+	  "status": "SUPPORTED_MODEL_STATUS_DEPRECATED",
+	  "capabilities": ["CAPABILITY_CHAT"],
+	  "features": ["FEATURE_TOOL_CALLING", "FEATURE_STRUCTURED_OUTPUT"],
+	  "inputModalities": ["MODALITY_TEXT", "MODALITY_IMAGE"],
+	  "outputModalities": ["MODALITY_TEXT"],
+	  "products": ["PRODUCT_SERVERLESS", "PRODUCT_DEDICATED"],
+	  "serverlessEndpoint": "meta-llama/Llama-3.3-70B-Instruct-Turbo",
+	  "architecture": "LlamaForCausalLM",
+	  "tags": ["popular"]
 	}`)
 
 	args := supportedModelArgs(m)
@@ -210,6 +310,16 @@ func TestSupportedModelArgs(t *testing.T) {
 	assert.Equal(t, "Instruction-tuned Llama 3.3", args["description"].Value)
 	assert.Nil(t, args["license"].Value)
 	assert.Nil(t, args["link"].Value)
+	assert.Equal(t, 0.44, args["pricingCachedInput"].Value)
+	assert.Equal(t, "SUPPORTED_MODEL_STATUS_DEPRECATED", args["status"].Value)
+	assert.Equal(t, []any{"CAPABILITY_CHAT"}, args["capabilities"].Value)
+	assert.Equal(t, []any{"FEATURE_TOOL_CALLING", "FEATURE_STRUCTURED_OUTPUT"}, args["features"].Value)
+	assert.Equal(t, []any{"MODALITY_TEXT", "MODALITY_IMAGE"}, args["inputModalities"].Value)
+	assert.Equal(t, []any{"MODALITY_TEXT"}, args["outputModalities"].Value)
+	assert.Equal(t, []any{"PRODUCT_SERVERLESS", "PRODUCT_DEDICATED"}, args["products"].Value)
+	assert.Equal(t, "meta-llama/Llama-3.3-70B-Instruct-Turbo", args["serverlessEndpoint"].Value)
+	assert.Equal(t, "LlamaForCausalLM", args["architecture"].Value)
+	assert.Equal(t, []any{"popular"}, args["tags"].Value)
 }
 
 func TestSupportedModelArgsWithoutServerlessPricing(t *testing.T) {
@@ -220,8 +330,49 @@ func TestSupportedModelArgsWithoutServerlessPricing(t *testing.T) {
 	assert.Nil(t, args["pricingInput"].Value, "no price is not a free model")
 	assert.Nil(t, args["pricingOutput"].Value)
 	assert.Nil(t, args["contextLength"].Value)
+	assert.Nil(t, args["pricingCachedInput"].Value, "no cached-input price is not a free one")
+	assert.Nil(t, args["features"].Value, "an unreported feature list is not an empty one")
+	assert.Nil(t, args["tags"].Value)
+	assert.Nil(t, args["serverlessEndpoint"].Value)
+	assert.Nil(t, args["architecture"].Value)
+	assert.Equal(t, []any{}, args["capabilities"].Value)
 	_, hasDescription := args["description"]
 	assert.False(t, hasDescription, "an empty description falls back to the display name")
+}
+
+func TestModelBaseModelResolvesThroughTheCatalog(t *testing.T) {
+	// Synthetic: a catalog where one model derives from another listed one,
+	// one names a base outside the catalog, and one names itself.
+	r := newRoutedTogether(t, map[string]string{
+		"/v2/supported-models": `{"data": [
+		  {"id": "sm-base", "name": "example-org/Base-8B", "displayName": "Base 8B"},
+		  {"id": "sm-tuned", "name": "example-org/Base-8B-Instruct", "displayName": "Base 8B Instruct", "baseModelId": "sm-base"},
+		  {"id": "sm-orphan", "name": "example-org/Orphan-8B", "displayName": "Orphan 8B", "baseModelId": "sm-unlisted"},
+		  {"id": "sm-self", "name": "example-org/Self-8B", "displayName": "Self 8B", "baseModelId": "sm-self"}
+		]}`,
+	})
+
+	models, err := r.models()
+	require.NoError(t, err)
+	require.Len(t, models, 4)
+	byName := map[string]*mqlTogetherModel{}
+	for _, raw := range models {
+		m := raw.(*mqlTogetherModel)
+		byName[m.DisplayName.Data] = m
+	}
+
+	base, err := byName["Base 8B Instruct"].baseModel()
+	require.NoError(t, err)
+	require.NotNil(t, base)
+	assert.Equal(t, "example-org/Base-8B", base.Id.Data)
+
+	for _, name := range []string{"Base 8B", "Orphan 8B", "Self 8B"} {
+		m := byName[name]
+		got, err := m.baseModel()
+		require.NoError(t, err)
+		assert.Nil(t, got, name)
+		assertNull(t, m.BaseModel, name+" baseModel")
+	}
 }
 
 func TestFileProcessed(t *testing.T) {

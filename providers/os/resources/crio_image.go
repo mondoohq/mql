@@ -15,10 +15,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/rs/zerolog/log"
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/types"
 )
 
@@ -74,10 +75,21 @@ type crioStorageImage struct {
 	Digest        string            `json:"digest"`
 	Digests       []string          `json:"digests"`
 	Names         []string          `json:"names"`
+	NamesHistory  []string          `json:"names-history"`
 	Layer         string            `json:"layer"`
 	BigDataNames  []string          `json:"big-data-names"`
 	BigDataSizes  map[string]int64  `json:"big-data-sizes"`
 	BigDataDigest map[string]string `json:"big-data-digests"`
+	// Metadata is containers/image's own record for the image, a JSON
+	// document in a string.
+	Metadata string `json:"metadata"`
+}
+
+// crioStorageImageMetadata is the part of an image's metadata the size
+// depends on: the sizes of the signatures stored with the image.
+// https://github.com/containers/container-libs/blob/3679c607fdb12065658fc5258040528299edc5e3/image/storage/storage_image.go#L39-L43
+type crioStorageImageMetadata struct {
+	SignatureSizes []int64 `json:"signature-sizes"`
 }
 
 // crioStorageLayer is an entry of containers/storage's layers.json.
@@ -88,6 +100,26 @@ type crioStorageLayer struct {
 }
 
 var crioImageID = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+// readCrioStorageList reads one of containers/storage's lists (images.json,
+// layers.json, containers.json). A missing list is empty. A list that cannot
+// be read is an error, a refusal classified as forbidden, so that an
+// unreadable storage never reads as one without images or containers.
+// Without structured errors a refusal reads as empty, as in v13.
+func readCrioStorageList(runtime *plugin.Runtime, p string) (string, error) {
+	conn, ok := runtime.Connection.(shared.Connection)
+	if !ok {
+		return "", nil
+	}
+	b, err := readBoundedRegularFile(&afero.Afero{Fs: conn.FileSystem()}, p, maxStorageListSize)
+	if err != nil {
+		if isAbsentPath(err) || isLegacyRefusal(err) {
+			return "", nil
+		}
+		return "", fmt.Errorf("cannot read %s: %w", p, err)
+	}
+	return string(b), nil
+}
 
 func parseCrioStorageImages(content string) ([]crioStorageImage, error) {
 	if strings.TrimSpace(content) == "" {
@@ -115,9 +147,15 @@ func parseCrioStorageLayers(content string) (map[string]crioStorageLayer, error)
 	return res, nil
 }
 
-// crioImageSize is the size containers/storage reports for an image, which is
-// what crictl and the kubelet show: the uncompressed size of its layer chain
-// and the size of its stored metadata (manifests, configuration).
+// crioImageSize is the size CRI-O reports for an image, which is what crictl
+// and the kubelet show. CRI-O takes it from containers/image's storage
+// transport (getSize), which adds the uncompressed size of the layer chain,
+// the size of every big data item (manifests, configuration, signatures) and,
+// once more, the size of each signature listed in the image's metadata:
+// https://github.com/containers/container-libs/blob/3679c607fdb12065658fc5258040528299edc5e3/image/storage/storage_src.go#L462-L505
+// https://github.com/cri-o/cri-o/blob/2eb61527a031ae212a30e6458da6535a625312bc/internal/storage/image.go#L706-L714
+// Podman reports containers/storage's ImageSize instead, which leaves out the
+// metadata's signature sizes.
 func crioImageSize(img crioStorageImage, layers map[string]crioStorageLayer) int64 {
 	var size int64
 	seen := map[string]bool{}
@@ -127,11 +165,22 @@ func crioImageSize(img crioStorageImage, layers map[string]crioStorageLayer) int
 		if !ok {
 			break
 		}
-		size += l.DiffSize
+		// a layer whose size is unknown (-1) is not counted
+		if l.DiffSize >= 0 {
+			size += l.DiffSize
+		}
 		id = l.Parent
 	}
 	for _, s := range img.BigDataSizes {
 		size += s
+	}
+	if img.Metadata != "" {
+		var meta crioStorageImageMetadata
+		if err := json.Unmarshal([]byte(img.Metadata), &meta); err == nil {
+			for _, s := range meta.SignatureSizes {
+				size += s
+			}
+		}
 	}
 	return size
 }
@@ -168,7 +217,9 @@ func crioImageConfigKey(img crioStorageImage) string {
 
 // crioRepoDigests lists the content-addressed references of an image: the
 // repository of each of its names with each manifest digest it is stored
-// under, as Podman reports them.
+// under, as Podman reports them. An image without names (a dangling image)
+// gets the repository of its most recent former name with its manifest
+// digest, as CRI-O reports it to crictl.
 func crioRepoDigests(img crioStorageImage) []string {
 	digests := []string{}
 	seenDigest := map[string]bool{}
@@ -200,6 +251,16 @@ func crioRepoDigests(img crioStorageImage) []string {
 			}
 		}
 	}
+	if len(res) == 0 && len(img.NamesHistory) > 0 {
+		// names-history is newest first and holds no duplicates.
+		d := img.Digest
+		if d == "" {
+			d = img.BigDataDigest["manifest"]
+		}
+		if repo := imageRepository(img.NamesHistory[0]); repo != "" && d != "" {
+			res = append(res, repo+"@"+d)
+		}
+	}
 	sort.Strings(res)
 	return res
 }
@@ -224,10 +285,9 @@ func (c *mqlCrio) images() ([]any, error) {
 	}
 
 	imagesFile := path.Join(root, driver+"-images", "images.json")
-	content, ok := readSmallRegularFile(c.MqlRuntime, imagesFile, maxStorageListSize)
-	if !ok {
-		log.Debug().Str("path", imagesFile).Msg("crio> cannot read the image list")
-		return []any{}, nil
+	content, err := readCrioStorageList(c.MqlRuntime, imagesFile)
+	if err != nil {
+		return nil, err
 	}
 	images, err := parseCrioStorageImages(content)
 	if err != nil {
@@ -236,7 +296,10 @@ func (c *mqlCrio) images() ([]any, error) {
 
 	layers := map[string]crioStorageLayer{}
 	for _, list := range []string{"layers.json", "volatile-layers.json"} {
-		content, _ := readSmallRegularFile(c.MqlRuntime, path.Join(root, driver+"-layers", list), maxStorageListSize)
+		content, err := readCrioStorageList(c.MqlRuntime, path.Join(root, driver+"-layers", list))
+		if err != nil {
+			return nil, err
+		}
 		parsed, err := parseCrioStorageLayers(content)
 		if err != nil {
 			return nil, err

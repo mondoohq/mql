@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/netip"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,18 +19,22 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/azure/connection"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
 
-// ipv4RangeSpansAll reports whether a firewall rule's range covers the whole
-// IPv4 address space. Compared as parsed addresses rather than as strings so an
-// equivalent but differently written range still matches.
+// ipv4RangeSpansAll reports whether a firewall rule's range holds every IPv4
+// address (netx ContainsAllAddresses). The range is parsed rather than
+// string-compared, so an equivalent but differently written range still
+// matches; an IPv6 range never does, and neither does one written as
+// IPv4-mapped IPv6.
 func ipv4RangeSpansAll(startIP, endIP string) bool {
-	start := net.ParseIP(startIP)
-	end := net.ParseIP(endIP)
-	if start == nil || end == nil {
-		return false
+	for _, ip := range []string{startIP, endIP} {
+		if a, err := netip.ParseAddr(strings.TrimSpace(ip)); err != nil || !a.Is4() {
+			return false
+		}
 	}
-	return start.Equal(net.IPv4zero) && end.Equal(net.IPv4bcast)
+	set, _ := netx.ParseAddressSet([]string{strings.TrimSpace(startIP) + "-" + strings.TrimSpace(endIP)}, netx.ParseOptions{})
+	return set.ContainsAllAddresses()
 }
 
 // isAzureServicesRule reports whether a rule is the 0.0.0.0-to-0.0.0.0 range.

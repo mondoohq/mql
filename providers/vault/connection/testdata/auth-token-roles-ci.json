@@ -1,0 +1,29 @@
+{
+  "request_id": "720316a4-a895-c6df-9b66-70be12625800",
+  "lease_id": "",
+  "renewable": false,
+  "lease_duration": 0,
+  "data": {
+    "allowed_entity_aliases": null,
+    "allowed_policies": [
+      "default"
+    ],
+    "allowed_policies_glob": [],
+    "disallowed_policies": [],
+    "disallowed_policies_glob": [],
+    "explicit_max_ttl": 0,
+    "name": "ci",
+    "orphan": true,
+    "path_suffix": "",
+    "period": 0,
+    "renewable": true,
+    "token_explicit_max_ttl": 0,
+    "token_no_default_policy": false,
+    "token_period": 0,
+    "token_type": "default-service"
+  },
+  "wrap_info": null,
+  "warnings": null,
+  "auth": null,
+  "mount_type": "token"
+}

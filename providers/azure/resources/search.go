@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
@@ -66,7 +65,7 @@ func (a *mqlAzureSubscriptionSearchService) services() ([]any, error) {
 			var respErr *azcore.ResponseError
 			if errors.As(err, &respErr) && respErr.StatusCode == http.StatusForbidden {
 				log.Warn().Err(err).Msg("could not list search services due to access denied")
-				return res, nil
+				return keepTagMatches(a.MqlRuntime, res), nil
 			}
 			return nil, err
 		}
@@ -81,7 +80,7 @@ func (a *mqlAzureSubscriptionSearchService) services() ([]any, error) {
 			res = append(res, mqlSvc)
 		}
 	}
-	return res, nil
+	return keepTagMatches(a.MqlRuntime, res), nil
 }
 
 func searchServiceToMql(runtime *plugin.Runtime, svc *armsearch.Service) (*mqlAzureSubscriptionSearchServiceService, error) {
@@ -95,7 +94,8 @@ func searchServiceToMql(runtime *plugin.Runtime, svc *armsearch.Service) (*mqlAz
 		return nil, err
 	}
 
-	var publicNetworkAccess, cmkEnforcement, cmkComplianceStatus string
+	var publicNetworkAccess *string
+	var cmkEnforcement, cmkComplianceStatus string
 	var hostingMode, endpoint, provisioningState, status string
 	var disableLocalAuth bool
 	var replicaCount, partitionCount int64
@@ -108,7 +108,7 @@ func searchServiceToMql(runtime *plugin.Runtime, svc *armsearch.Service) (*mqlAz
 
 	if p := svc.Properties; p != nil {
 		if p.PublicNetworkAccess != nil {
-			publicNetworkAccess = string(*p.PublicNetworkAccess)
+			publicNetworkAccess = enumStringPtr(p.PublicNetworkAccess)
 		}
 		if p.DisableLocalAuth != nil {
 			disableLocalAuth = *p.DisableLocalAuth
@@ -180,7 +180,7 @@ func searchServiceToMql(runtime *plugin.Runtime, svc *armsearch.Service) (*mqlAz
 		"tags":                          llx.MapData(convert.PtrMapStrToInterface(svc.Tags), types.String),
 		"sku":                           llx.DictData(sku),
 		"identity":                      llx.DictData(identity),
-		"publicNetworkAccess":           llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":           llx.StringDataPtr(publicNetworkAccess),
 		"disableLocalAuth":              llx.BoolData(disableLocalAuth),
 		"cmkEnforcement":                llx.StringData(cmkEnforcement),
 		"cmkEncryptionComplianceStatus": llx.StringData(cmkComplianceStatus),
@@ -321,7 +321,7 @@ func (a *mqlAzureSubscriptionSearchServiceService) networkSecurityPerimeterConfi
 // between them count as open. When access is securedByPerimeter a network
 // security perimeter decides instead, and its rules are not on the service.
 func searchServiceInternetReachable(publicNetworkAccess string, ipRules []string) (bool, bool) {
-	if strings.EqualFold(strings.TrimSpace(publicNetworkAccess), string(armsearch.PublicNetworkAccessSecuredByPerimeter)) {
+	if securedByPerimeter(publicNetworkAccess) {
 		return false, false
 	}
 	if !publicNetworkAccessEnabled(publicNetworkAccess) {

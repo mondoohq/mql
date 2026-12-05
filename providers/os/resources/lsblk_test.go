@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestParseBlockEntries(t *testing.T) {
@@ -164,6 +165,9 @@ func TestParseBlockEntries(t *testing.T) {
 			Uuid:        "e6c06bf4-70a3-4524-84fa-35484afc0d19",
 			Mountpoint:  "/",
 			Mountpoints: []any{"/"},
+			// An lsblk without MOUNTPOINTS: the mount table is read for
+			// the rest of this device's mounts.
+			singleMountpoint: true,
 		}},
 	}})
 }
@@ -290,4 +294,131 @@ func TestNormalizeMountpointsNested(t *testing.T) {
 	assert.Empty(t, devices.Blockdevices[0].Mountpoints)
 	assert.Empty(t, devices.Blockdevices[0].Children[0].Mountpoints)
 	assert.Equal(t, []any{"/"}, devices.Blockdevices[0].Children[0].Children[0].Mountpoints)
+}
+
+// Measured: Debian 12 (util-linux 2.38.1), privileged container, 2026-12-04.
+// A Btrfs filesystem on loop0 mounted at /mnt/top, its subvolumes @a and @b
+// at /mnt/a and /mnt/b, and /mnt/a/d bound to /mnt/bind. Every Btrfs mount
+// carries the filesystem's anonymous device number 0:67, not loop0's 7:0.
+// lsblk 2.38.1 reported "mountpoints": ["/mnt/bind", "/mnt/b", "/mnt/a",
+// "/mnt/top"] for the same layout.
+const btrfsSubvolMountinfo = `22 1 0:21 / / rw,relatime - overlay overlay rw,lowerdir=/l,upperdir=/u,workdir=/w
+95 152 0:67 / /mnt/top rw,relatime - btrfs /dev/loop0 rw,ssd,discard=async,noacl,space_cache=v2,subvolid=5,subvol=/
+96 152 0:67 /@a /mnt/a rw,relatime - btrfs /dev/loop0 rw,ssd,discard=async,noacl,space_cache=v2,subvolid=256,subvol=/@a
+98 152 0:67 /@b /mnt/b rw,relatime - btrfs /dev/loop0 rw,ssd,discard=async,noacl,space_cache=v2,subvolid=257,subvol=/@b
+85 152 0:67 /@a/d /mnt/bind rw,relatime - btrfs /dev/loop0 rw,ssd,discard=async,noacl,space_cache=v2,subvolid=256,subvol=/@a
+`
+
+func TestFillMountpointsFromMountinfo(t *testing.T) {
+	tests := []struct {
+		name      string
+		lsblk     string
+		mountinfo string
+		want      map[string][]any
+	}{
+		{
+			// Synthetic: the issue's layout, a Btrfs device with subvolumes
+			// mounted, in the JSON of an lsblk without MOUNTPOINTS (the
+			// shape util-linux 2.33.1 prints, measured below), with the
+			// Btrfs mount table measured on Debian 12.
+			name: "btrfs subvolumes and a bind mount, old JSON",
+			lsblk: `{"blockdevices": [
+				{"name":"loop0", "fstype":"btrfs", "label":null, "uuid":"9f6e", "mountpoint":"/mnt/top", "type":"loop", "kname":"loop0", "maj:min":"7:0"},
+				{"name":"loop1", "fstype":null, "label":null, "uuid":null, "mountpoint":null, "type":"loop", "kname":"loop1", "maj:min":"7:1"}
+			]}`,
+			mountinfo: btrfsSubvolMountinfo,
+			want: map[string][]any{
+				"loop0": {"/mnt/bind", "/mnt/b", "/mnt/a", "/mnt/top"},
+				"loop1": nil,
+			},
+		},
+		{
+			// Measured: Debian 10 (util-linux 2.33.1), privileged container,
+			// 2026-12-04. ext4 on loop0 at /mnt/top with /mnt/top/d bound to
+			// /mnt/bind; lsblk names only /mnt/top.
+			name: "ext4 bind mount matched by device number, old JSON",
+			lsblk: `{
+			   "blockdevices": [
+			      {"name":"loop0", "fstype":null, "label":null, "uuid":null, "fsavail":"261.5M", "fsuse%":"0%", "mountpoint":"/mnt/top", "type":"loop", "kname":"loop0", "maj:min":"7:0"}
+			   ]
+			}`,
+			mountinfo: `85 152 7:0 / /mnt/top rw,relatime - ext4 /dev/loop0 rw
+95 152 7:0 /d /mnt/bind rw,relatime - ext4 /dev/loop0 rw
+`,
+			want: map[string][]any{"loop0": {"/mnt/bind", "/mnt/top"}},
+		},
+		{
+			// Synthetic: an LVM volume nested under its disk, mounted twice
+			// by its /dev/mapper path, with an escaped space in one mount
+			// point; and an active swap partition, which has no mount.
+			name: "nested device mapper volume and swap, pairs",
+			lsblk: `NAME="sda" KNAME="sda" PKNAME="" TYPE="disk" FSTYPE="" LABEL="" UUID="" MOUNTPOINT="" MAJ:MIN="8:0"
+NAME="sda1" KNAME="sda1" PKNAME="sda" TYPE="part" FSTYPE="swap" LABEL="" UUID="11" MOUNTPOINT="[SWAP]" MAJ:MIN="8:1"
+NAME="sda2" KNAME="sda2" PKNAME="sda" TYPE="part" FSTYPE="LVM2_member" LABEL="" UUID="22" MOUNTPOINT="" MAJ:MIN="8:2"
+NAME="vg-data" KNAME="dm-0" PKNAME="sda2" TYPE="lvm" FSTYPE="btrfs" LABEL="" UUID="33" MOUNTPOINT="/data" MAJ:MIN="253:0"
+`,
+			mountinfo: `40 1 0:40 / /data rw - btrfs /dev/mapper/vg-data rw,subvol=/
+41 1 0:40 /@x /srv/my\040share rw - btrfs /dev/mapper/vg-data rw,subvol=/@x
+`,
+			want: map[string][]any{
+				"sda":     nil,
+				"sda1":    {"[SWAP]"},
+				"sda2":    nil,
+				"vg-data": {"/srv/my share", "/data"},
+			},
+		},
+		{
+			// Synthetic: an lsblk with MOUNTPOINTS is left as it reported,
+			// even where the mount table names more mounts.
+			name: "MOUNTPOINTS column present",
+			lsblk: `{"blockdevices": [
+				{"name":"loop0", "fstype":"btrfs", "mountpoints":["/mnt/top"], "type":"loop", "kname":"loop0", "maj:min":"7:0"}
+			]}`,
+			mountinfo: btrfsSubvolMountinfo,
+			want:      map[string][]any{"loop0": {"/mnt/top"}},
+		},
+		{
+			// Synthetic: the mount table could not be read, so the device
+			// keeps the one mount point lsblk named.
+			name: "mount table unreadable",
+			lsblk: `{"blockdevices": [
+				{"name":"loop0", "fstype":"btrfs", "mountpoint":"/mnt/top", "type":"loop", "kname":"loop0", "maj:min":"7:0"}
+			]}`,
+			mountinfo: "",
+			want:      map[string][]any{"loop0": {"/mnt/top"}},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			devices, err := parseBlockEntries([]byte(tc.lsblk))
+			require.NoError(t, err)
+			if hasSingleMountpoint(devices.Blockdevices) {
+				fillMountpointsFromMountinfo(devices.Blockdevices, parseMountinfo(tc.mountinfo))
+			}
+
+			got := map[string][]any{}
+			var walk func([]blockdevice)
+			walk = func(ds []blockdevice) {
+				for _, d := range ds {
+					got[d.Name] = d.Mountpoints
+					walk(d.Children)
+				}
+			}
+			walk(devices.Blockdevices)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+func TestParseMountinfo(t *testing.T) {
+	// Measured: Debian 12, privileged container, 2026-12-04, plus a synthetic
+	// line with an escaped space and one truncated before its source.
+	mounts := parseMountinfo(btrfsSubvolMountinfo +
+		"50 1 8:3 / /mnt/with\\040space rw - ext4 /dev/sda3 rw\n" +
+		"51 1 8:4 / /broken rw - ext4\n")
+	require.Len(t, mounts, 6)
+	assert.Equal(t, mountinfoMount{majMin: "0:21", mountPoint: "/", source: "overlay"}, mounts[0])
+	assert.Equal(t, mountinfoMount{majMin: "0:67", mountPoint: "/mnt/bind", source: "/dev/loop0"}, mounts[4])
+	assert.Equal(t, mountinfoMount{majMin: "8:3", mountPoint: "/mnt/with space", source: "/dev/sda3"}, mounts[5])
 }

@@ -1,3 +1,6 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+//
 // copyright: 2019, Dominik Richter and Christoph Hartmann
 // author: Dominik Richter
 // author: Christoph Hartmann
@@ -21,6 +24,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/util/sshutil"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/sshd"
 	"go.mondoo.com/mql/types"
@@ -457,6 +461,26 @@ func (s *mqlSshdConfig) kexs(params map[string]any) ([]any, error) {
 	return parseConfigEntrySlice(rawkexs)
 }
 
+// sshdRepeatedKeywords are the sshd -T keywords printed once per value
+// (servconf.c dump_config: dump_cfg_strarray, plus the port, listenaddress
+// and subsystem loops). Keywords printed on one line with all their values,
+// such as authorizedkeysfile, permitopen, permitlisten, channeltimeout and
+// authenticationmethods, are not listed: any other keyword printed twice
+// keeps its last value.
+var sshdRepeatedKeywords = map[string]bool{
+	"acceptenv":       true,
+	"allowgroups":     true,
+	"allowusers":      true,
+	"denygroups":      true,
+	"denyusers":       true,
+	"hostcertificate": true,
+	"hostkey":         true,
+	"listenaddress":   true,
+	"port":            true,
+	"setenv":          true,
+	"subsystem":       true,
+}
+
 func parseEffectiveSshdConfig(input string) map[string]string {
 	res := map[string]string{}
 	lines := strings.Split(input, "\n")
@@ -466,13 +490,16 @@ func parseEffectiveSshdConfig(input string) map[string]string {
 			continue
 		}
 
-		key, value, ok := strings.Cut(line, " ")
+		key, value, _ := strings.Cut(line, " ")
 		key = strings.ToLower(strings.TrimSpace(key))
-		if !ok {
-			res[key] = ""
-			continue
+		value = strings.TrimSpace(value)
+		// sshd -T prints one line per value of a repeated keyword such as
+		// hostkey or listenaddress; keep them all, comma-separated as the
+		// sshd_config parser keeps them.
+		if prev, seen := res[key]; seen && sshdRepeatedKeywords[key] && prev != "" && value != "" {
+			value = prev + "," + value
 		}
-		res[key] = strings.TrimSpace(value)
+		res[key] = value
 	}
 	return res
 }
@@ -831,6 +858,127 @@ func (s *mqlSshdConfig) effectiveKexs() ([]any, error) {
 		return nil, err
 	}
 	return effectiveConfigEntrySlice(params, "kexalgorithms")
+}
+
+func (s *mqlSshdConfig) effectiveHostkeyalgorithms() ([]any, error) {
+	params, err := s.effectiveParams()
+	if err != nil {
+		return nil, err
+	}
+	return effectiveConfigEntrySlice(params, "hostkeyalgorithms")
+}
+
+func (s *mqlSshdConfig) effectivePubkeyAcceptedAlgorithms() ([]any, error) {
+	params, err := s.effectiveParams()
+	if err != nil {
+		return nil, err
+	}
+	// OpenSSH before 8.5 names it PubkeyAcceptedKeyTypes.
+	if _, ok := params["pubkeyacceptedalgorithms"]; !ok {
+		return effectiveConfigEntrySlice(params, "pubkeyacceptedkeytypes")
+	}
+	return effectiveConfigEntrySlice(params, "pubkeyacceptedalgorithms")
+}
+
+// defaultSshdHostKeys are the host key files sshd loads when no HostKey is
+// set (servconf.c fill_default_server_options).
+var defaultSshdHostKeys = []string{
+	"/etc/ssh/ssh_host_rsa_key",
+	"/etc/ssh/ssh_host_ecdsa_key",
+	"/etc/ssh/ssh_host_ed25519_key",
+}
+
+// hostKeyPaths returns the private key files sshd loads: the hostkey lines
+// of sshd -T when it runs, which include the defaults and options on the
+// daemon's command line. Without it, the HostKey settings of the
+// configuration file, or OpenSSH's defaults when there are none.
+func (s *mqlSshdConfig) hostKeyPaths(params map[string]any) []string {
+	var raw string
+	if effective, err := s.effectiveParams(); err == nil && effective["hostkey"] != "" {
+		raw = effective["hostkey"]
+	} else if configured, ok := params["HostKey"].(string); ok && configured != "" {
+		raw = configured
+	}
+
+	var paths []string
+	if raw == "" {
+		paths = defaultSshdHostKeys
+		if s.isWindows() {
+			paths = make([]string, len(defaultSshdHostKeys))
+			for i, p := range defaultSshdHostKeys {
+				paths[i] = windowsSshdDir + `\` + pathpkg.Base(p)
+			}
+		}
+	} else {
+		for p := range strings.SplitSeq(raw, ",") {
+			p = strings.TrimSpace(p)
+			if p == "" {
+				continue
+			}
+			if s.isWindows() && len(p) >= len(windowsProgramDataPlaceholder) && strings.EqualFold(p[:len(windowsProgramDataPlaceholder)], windowsProgramDataPlaceholder) {
+				p = windowsProgramData + p[len(windowsProgramDataPlaceholder):]
+			}
+			paths = append(paths, p)
+		}
+	}
+	return paths
+}
+
+func (s *mqlSshdConfig) hostPublicKeys(params map[string]any) ([]any, error) {
+	conn, ok := s.MqlRuntime.Connection.(shared.Connection)
+	if !ok {
+		return nil, errors.New("sshd.config host keys need an OS connection")
+	}
+	afs := &afero.Afero{Fs: conn.FileSystem()}
+
+	res := []any{}
+	seen := map[string]bool{}
+	for _, path := range s.hostKeyPaths(params) {
+		if seen[path] {
+			continue
+		}
+		seen[path] = true
+
+		// The public half is world-readable, the private key only to root.
+		content, err := afs.ReadFile(path + ".pub")
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				log.Debug().Str("path", path).Msg("sshd> host key has no public key file, skipping it")
+				continue
+			}
+			return nil, err
+		}
+		key, ok := parseHostPublicKey(string(content))
+		if !ok {
+			log.Debug().Str("path", path).Msg("sshd> cannot read the host's public key file, skipping it")
+			continue
+		}
+
+		r, err := CreateResource(s.MqlRuntime, ResourceSshdConfigHostKey, map[string]*llx.RawData{
+			"__id":        llx.StringData(path),
+			"path":        llx.StringData(path),
+			"type":        llx.StringData(key.Algorithm),
+			"bits":        llx.IntData(key.Bits),
+			"fingerprint": llx.StringData(key.Fingerprint),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+// parseHostPublicKey reads the first key of a host key's .pub file.
+func parseHostPublicKey(content string) (sshutil.PublicKey, bool) {
+	for line := range strings.SplitSeq(content, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		return sshutil.ParsePublicKeyLine(line)
+	}
+	return sshutil.PublicKey{}, false
 }
 
 func (s *mqlSshdConfig) hostkeys(params map[string]any) ([]any, error) {

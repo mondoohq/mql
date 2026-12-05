@@ -4,10 +4,12 @@
 package resources
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
 )
 
@@ -64,4 +66,34 @@ func TestDependencyLicenseNames(t *testing.T) {
 func TestVulnerabilityGID(t *testing.T) {
 	// Synthetic: GraphQL global id format GitLab uses for vulnerabilities.
 	assert.Equal(t, "gid://gitlab/Vulnerability/42", vulnerabilityGID(42))
+}
+
+func TestPagesDeploymentArgs(t *testing.T) {
+	// Synthetic: a deployment whose created_at is absent; no target showed this.
+	t.Run("absent created_at reads as null, not year 1", func(t *testing.T) {
+		var d gitlab.PagesDeployment
+		require.NoError(t, json.Unmarshal([]byte(`{"url": "https://ns.gitlab.io/site", "path_prefix": "", "root_directory": "public"}`), &d))
+		args := pagesDeploymentArgs(1, &d)
+		assert.Nil(t, args["createdAt"].Value)
+		assert.Equal(t, "public", args["rootDirectory"].Value)
+	})
+
+	// Synthetic: a deployment with every field set; no target was read.
+	t.Run("created_at is reported", func(t *testing.T) {
+		created := time.Date(2026, 11, 2, 10, 11, 12, 0, time.UTC)
+		args := pagesDeploymentArgs(1, &gitlab.PagesDeployment{CreatedAt: created, URL: "https://ns.gitlab.io/site", PathPrefix: "", RootDirectory: "public"})
+		assert.Equal(t, &created, args["createdAt"].Value)
+		assert.Equal(t, "https://ns.gitlab.io/site", args["url"].Value)
+		assert.Equal(t, "", args["pathPrefix"].Value)
+	})
+
+	// Synthetic: parallel deployments of one site, and the same site path in
+	// two projects; no target was read.
+	t.Run("ids differ across path prefixes and projects", func(t *testing.T) {
+		root := pagesDeploymentArgs(1, &gitlab.PagesDeployment{URL: "https://ns.gitlab.io/site", PathPrefix: ""})
+		staging := pagesDeploymentArgs(1, &gitlab.PagesDeployment{URL: "https://ns.gitlab.io/site", PathPrefix: "staging"})
+		otherProject := pagesDeploymentArgs(2, &gitlab.PagesDeployment{URL: "https://ns.gitlab.io/site", PathPrefix: ""})
+		assert.NotEqual(t, root["__id"].Value, staging["__id"].Value)
+		assert.NotEqual(t, root["__id"].Value, otherProject["__id"].Value)
+	})
 }

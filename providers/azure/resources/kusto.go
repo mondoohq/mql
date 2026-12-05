@@ -90,7 +90,8 @@ func kustoClusterToMql(runtime *plugin.Runtime, cluster *armkusto.Cluster) (*mql
 	}
 
 	var uri, dataIngestionURI, state, provisioningState string
-	var publicNetworkAccess, publicIPType, restrictOutbound string
+	var publicNetworkAccess *string
+	var publicIPType, restrictOutbound string
 	var cmkKeyName, cmkKeyVaultURI, cmkKeyVersion, cmkFederatedIdentityClientID string
 	var enableDiskEncryption, enableDoubleEncryption, enableStreamingIngest, enablePurge bool
 	allowedIPRangeList := []any{}
@@ -102,7 +103,7 @@ func kustoClusterToMql(runtime *plugin.Runtime, cluster *armkusto.Cluster) (*mql
 		dataIngestionURI = convert.ToValue(p.DataIngestionURI)
 		state = string(convert.ToValue(p.State))
 		provisioningState = string(convert.ToValue(p.ProvisioningState))
-		publicNetworkAccess = string(convert.ToValue(p.PublicNetworkAccess))
+		publicNetworkAccess = enumStringPtr(p.PublicNetworkAccess)
 		publicIPType = string(convert.ToValue(p.PublicIPType))
 		restrictOutbound = string(convert.ToValue(p.RestrictOutboundNetworkAccess))
 		enableDiskEncryption = convert.ToValue(p.EnableDiskEncryption)
@@ -143,7 +144,7 @@ func kustoClusterToMql(runtime *plugin.Runtime, cluster *armkusto.Cluster) (*mql
 		"dataIngestionUri":              llx.StringData(dataIngestionURI),
 		"state":                         llx.StringData(state),
 		"provisioningState":             llx.StringData(provisioningState),
-		"publicNetworkAccess":           llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":           llx.StringDataPtr(publicNetworkAccess),
 		"publicIpType":                  llx.StringData(publicIPType),
 		"restrictOutboundNetworkAccess": llx.StringData(restrictOutbound),
 		"enableDiskEncryption":          llx.BoolData(enableDiskEncryption),

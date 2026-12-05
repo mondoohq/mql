@@ -4,10 +4,19 @@
 package provider
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	gitlab "gitlab.com/gitlab-org/api/client-go/v3"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
+	"go.mondoo.com/mql/providers/gitlab/connection"
 )
 
 func TestIsSubgroup(t *testing.T) {
@@ -94,4 +103,160 @@ func TestIsKustomization(t *testing.T) {
 	for _, base := range []string{"Chart.yaml", "values.yaml", "kustomize.yaml"} {
 		assert.False(t, isKustomization(base), base)
 	}
+}
+
+// fakeInstance serves the endpoints instance discovery reads. GET /user answers
+// with isAdmin, and the group listing is empty. Every request path is counted
+// so a test can tell whether a call was made at all.
+func fakeInstance(t *testing.T, isAdmin bool) (*httptest.Server, map[string]int) {
+	t.Helper()
+	var mu sync.Mutex
+	calls := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls[r.URL.Path]++
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v4/user":
+			// Synthetic: the fields of GET /user that discovery reads.
+			fmt.Fprintf(w, `{"id": 1, "username": "root", "is_admin": %t}`, isAdmin)
+		case "/api/v4/groups":
+			fmt.Fprint(w, `[]`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv, calls
+}
+
+func testConn(t *testing.T, options map[string]string, targets ...string) *connection.GitLabConnection {
+	t.Helper()
+	conf := &inventory.Config{
+		Type:    ConnectionType,
+		Options: options,
+		Credentials: []*vault.Credential{
+			vault.NewPasswordCredential("", "token"),
+		},
+		Discover: &inventory.Discovery{Targets: targets},
+	}
+	conn, err := connection.NewGitLabConnection(7, &inventory.Asset{}, conf)
+	require.NoError(t, err)
+	return conn
+}
+
+func TestWantsInstance(t *testing.T) {
+	whole := testConn(t, map[string]string{})
+	group := testConn(t, map[string]string{"group": "acme"})
+	project := testConn(t, map[string]string{"group": "acme", "project": "api"})
+
+	assert.True(t, wantsInstance([]string{DiscoveryInstance}, whole))
+	assert.True(t, wantsInstance([]string{DiscoveryInstance}, group))
+	assert.True(t, wantsInstance([]string{DiscoveryAuto}, whole))
+	// auto on a scan scoped with --group or --project stays about that scope
+	assert.False(t, wantsInstance([]string{DiscoveryAuto}, group))
+	assert.False(t, wantsInstance([]string{DiscoveryAuto}, project))
+	assert.False(t, wantsInstance([]string{DiscoveryGroup, DiscoveryProject}, whole))
+}
+
+func TestDiscoverInstance(t *testing.T) {
+	s := Init()
+
+	t.Run("administrator token yields the instance asset", func(t *testing.T) {
+		srv, calls := fakeInstance(t, true)
+		conn := testConn(t, map[string]string{"url": srv.URL, "group": "acme", "project": "api"})
+
+		asset := s.discoverInstance(conn, true)
+		require.NotNil(t, asset)
+		assert.Equal(t, 1, calls["/api/v4/user"])
+
+		address := strings.TrimPrefix(srv.URL, "http://")
+		assert.Equal(t, "gitlab-instance", asset.Platform.Name)
+		assert.Equal(t, []string{newGitLabInstanceID(address)}, asset.PlatformIds)
+
+		require.Len(t, asset.Connections, 1)
+		conf := asset.Connections[0]
+		assert.Equal(t, GitlabInstanceConnection, conf.Type)
+		// group and project are not carried over, or the connection would
+		// resolve them
+		assert.Equal(t, map[string]string{"url": srv.URL}, conf.Options)
+		assert.Empty(t, conf.Discover.GetTargets())
+		assert.Equal(t, uint32(7), conf.ParentConnectionId)
+		require.Len(t, conf.Credentials, 1)
+	})
+
+	t.Run("non-administrator token yields nothing", func(t *testing.T) {
+		srv, calls := fakeInstance(t, false)
+		conn := testConn(t, map[string]string{"url": srv.URL})
+
+		assert.Nil(t, s.discoverInstance(conn, false))
+		assert.Equal(t, 1, calls["/api/v4/user"])
+	})
+
+	t.Run("a failed user lookup yields nothing", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, `{"message":"401 Unauthorized"}`, http.StatusUnauthorized)
+		}))
+		t.Cleanup(srv.Close)
+		conn := testConn(t, map[string]string{"url": srv.URL})
+
+		assert.Nil(t, s.discoverInstance(conn, true))
+	})
+
+}
+
+func TestIsGitLabSaaS(t *testing.T) {
+	// Synthetic: addresses as instanceAddress produces them.
+	assert.True(t, isGitLabSaaS("gitlab.com"))
+	assert.True(t, isGitLabSaaS("www.gitlab.com"))
+	assert.False(t, isGitLabSaaS("gitlab.example.com"))
+	assert.False(t, isGitLabSaaS("example.com/gitlab.com"))
+	assert.False(t, isGitLabSaaS("customer.gitlab-dedicated.com"))
+}
+
+func TestDiscoverTargetsInstance(t *testing.T) {
+	s := Init()
+
+	t.Run("instance alone lists no groups", func(t *testing.T) {
+		srv, calls := fakeInstance(t, true)
+		conn := testConn(t, map[string]string{"url": srv.URL}, DiscoveryInstance)
+
+		inv, err := s.discover(&inventory.Asset{}, conn)
+		require.NoError(t, err)
+		require.NotNil(t, inv)
+		require.Len(t, inv.Spec.Assets, 1)
+		assert.Equal(t, "gitlab-instance", inv.Spec.Assets[0].Platform.Name)
+		assert.Zero(t, calls["/api/v4/groups"])
+	})
+
+	t.Run("auto includes the instance for an administrator", func(t *testing.T) {
+		srv, calls := fakeInstance(t, true)
+		conn := testConn(t, map[string]string{"url": srv.URL}, DiscoveryAuto)
+
+		inv, err := s.discover(&inventory.Asset{}, conn)
+		require.NoError(t, err)
+		require.NotNil(t, inv)
+		require.Len(t, inv.Spec.Assets, 1)
+		assert.Equal(t, "gitlab-instance", inv.Spec.Assets[0].Platform.Name)
+		assert.Equal(t, 1, calls["/api/v4/groups"])
+	})
+
+	t.Run("auto skips the instance for a non-administrator", func(t *testing.T) {
+		srv, _ := fakeInstance(t, false)
+		conn := testConn(t, map[string]string{"url": srv.URL}, DiscoveryAuto)
+
+		inv, err := s.discover(&inventory.Asset{}, conn)
+		require.NoError(t, err)
+		assert.Nil(t, inv)
+	})
+
+	t.Run("groups does not ask whether the token is an administrator", func(t *testing.T) {
+		srv, calls := fakeInstance(t, true)
+		conn := testConn(t, map[string]string{"url": srv.URL}, DiscoveryGroup)
+
+		_, err := s.discover(&inventory.Asset{}, conn)
+		require.NoError(t, err)
+		assert.Zero(t, calls["/api/v4/user"])
+	})
 }

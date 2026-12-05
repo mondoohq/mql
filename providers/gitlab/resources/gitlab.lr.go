@@ -98,6 +98,7 @@ const (
 	ResourceGitlabGroupProtectedEnvironment                 string = "gitlab.group.protectedEnvironment"
 	ResourceGitlabProjectContainerRegistryTagProtectionRule string = "gitlab.project.containerRegistryTagProtectionRule"
 	ResourceGitlabProjectPagesSetting                       string = "gitlab.project.pagesSetting"
+	ResourceGitlabProjectPagesSettingDeployment             string = "gitlab.project.pagesSetting.deployment"
 	ResourceGitlabProjectPagesDomain                        string = "gitlab.project.pagesDomain"
 	ResourceGitlabPendingInvitation                         string = "gitlab.pendingInvitation"
 	ResourceGitlabGroupBillableMember                       string = "gitlab.group.billableMember"
@@ -442,6 +443,10 @@ func init() {
 		"gitlab.project.pagesSetting": {
 			// to override args, implement: initGitlabProjectPagesSetting(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGitlabProjectPagesSetting,
+		},
+		"gitlab.project.pagesSetting.deployment": {
+			// to override args, implement: initGitlabProjectPagesSettingDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGitlabProjectPagesSettingDeployment,
 		},
 		"gitlab.project.pagesDomain": {
 			// to override args, implement: initGitlabProjectPagesDomain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -1928,6 +1933,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gitlab.project.ciPipelineVariablesMinimumOverrideRole": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabProject).GetCiPipelineVariablesMinimumOverrideRole()).ToDataRes(types.String)
+	},
+	"gitlab.project.restrictUserDefinedVariables": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabProject).GetRestrictUserDefinedVariables()).ToDataRes(types.Bool)
 	},
 	"gitlab.project.ciPushRepositoryForJobTokenAllowed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabProject).GetCiPushRepositoryForJobTokenAllowed()).ToDataRes(types.Bool)
@@ -4037,6 +4045,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gitlab.project.pagesSetting.primaryDomain": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabProjectPagesSetting).GetPrimaryDomain()).ToDataRes(types.String)
+	},
+	"gitlab.project.pagesSetting.deployments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabProjectPagesSetting).GetDeployments()).ToDataRes(types.Array(types.Resource("gitlab.project.pagesSetting.deployment")))
+	},
+	"gitlab.project.pagesSetting.deployment.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabProjectPagesSettingDeployment).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gitlab.project.pagesSetting.deployment.url": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabProjectPagesSettingDeployment).GetUrl()).ToDataRes(types.String)
+	},
+	"gitlab.project.pagesSetting.deployment.pathPrefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabProjectPagesSettingDeployment).GetPathPrefix()).ToDataRes(types.String)
+	},
+	"gitlab.project.pagesSetting.deployment.rootDirectory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGitlabProjectPagesSettingDeployment).GetRootDirectory()).ToDataRes(types.String)
 	},
 	"gitlab.project.pagesDomain.domain": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGitlabProjectPagesDomain).GetDomain()).ToDataRes(types.String)
@@ -6194,6 +6217,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gitlab.project.ciPipelineVariablesMinimumOverrideRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGitlabProject).CiPipelineVariablesMinimumOverrideRole, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gitlab.project.restrictUserDefinedVariables": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabProject).RestrictUserDefinedVariables, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"gitlab.project.ciPushRepositoryForJobTokenAllowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -9274,6 +9301,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gitlab.project.pagesSetting.primaryDomain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGitlabProjectPagesSetting).PrimaryDomain, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gitlab.project.pagesSetting.deployments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabProjectPagesSetting).Deployments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gitlab.project.pagesSetting.deployment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabProjectPagesSettingDeployment).__id, ok = v.Value.(string)
+		return
+	},
+	"gitlab.project.pagesSetting.deployment.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabProjectPagesSettingDeployment).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gitlab.project.pagesSetting.deployment.url": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabProjectPagesSettingDeployment).Url, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gitlab.project.pagesSetting.deployment.pathPrefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabProjectPagesSettingDeployment).PathPrefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gitlab.project.pagesSetting.deployment.rootDirectory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGitlabProjectPagesSettingDeployment).RootDirectory, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"gitlab.project.pagesDomain.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -12908,6 +12959,7 @@ type mqlGitlabProject struct {
 	MarkedForDeletionOn                             plugin.TValue[*time.Time]
 	Topics                                          plugin.TValue[[]any]
 	CiPipelineVariablesMinimumOverrideRole          plugin.TValue[string]
+	RestrictUserDefinedVariables                    plugin.TValue[bool]
 	CiPushRepositoryForJobTokenAllowed              plugin.TValue[bool]
 	CiSeparatedCaches                               plugin.TValue[bool]
 	AllowPipelineTriggerApproveDeployment           plugin.TValue[bool]
@@ -13865,6 +13917,12 @@ func (c *mqlGitlabProject) GetTopics() *plugin.TValue[[]any] {
 func (c *mqlGitlabProject) GetCiPipelineVariablesMinimumOverrideRole() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.CiPipelineVariablesMinimumOverrideRole, func() (string, error) {
 		return c.ciPipelineVariablesMinimumOverrideRole()
+	})
+}
+
+func (c *mqlGitlabProject) GetRestrictUserDefinedVariables() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.RestrictUserDefinedVariables, func() (bool, error) {
+		return c.restrictUserDefinedVariables()
 	})
 }
 
@@ -20940,11 +20998,12 @@ func (c *mqlGitlabProjectContainerRegistryTagProtectionRule) GetMinimumAccessLev
 type mqlGitlabProjectPagesSetting struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlGitlabProjectPagesSettingInternal it will be used here
+	mqlGitlabProjectPagesSettingInternal
 	Url                   plugin.TValue[string]
 	ForceHttps            plugin.TValue[bool]
 	IsUniqueDomainEnabled plugin.TValue[bool]
 	PrimaryDomain         plugin.TValue[string]
+	Deployments           plugin.TValue[[]any]
 }
 
 // createGitlabProjectPagesSetting creates a new instance of this resource
@@ -20993,6 +21052,81 @@ func (c *mqlGitlabProjectPagesSetting) GetIsUniqueDomainEnabled() *plugin.TValue
 
 func (c *mqlGitlabProjectPagesSetting) GetPrimaryDomain() *plugin.TValue[string] {
 	return &c.PrimaryDomain
+}
+
+func (c *mqlGitlabProjectPagesSetting) GetDeployments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Deployments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gitlab.project.pagesSetting", c.__id, "deployments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.deployments()
+	})
+}
+
+// mqlGitlabProjectPagesSettingDeployment for the gitlab.project.pagesSetting.deployment resource
+type mqlGitlabProjectPagesSettingDeployment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGitlabProjectPagesSettingDeploymentInternal it will be used here
+	CreatedAt     plugin.TValue[*time.Time]
+	Url           plugin.TValue[string]
+	PathPrefix    plugin.TValue[string]
+	RootDirectory plugin.TValue[string]
+}
+
+// createGitlabProjectPagesSettingDeployment creates a new instance of this resource
+func createGitlabProjectPagesSettingDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGitlabProjectPagesSettingDeployment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gitlab.project.pagesSetting.deployment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGitlabProjectPagesSettingDeployment) MqlName() string {
+	return "gitlab.project.pagesSetting.deployment"
+}
+
+func (c *mqlGitlabProjectPagesSettingDeployment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGitlabProjectPagesSettingDeployment) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGitlabProjectPagesSettingDeployment) GetUrl() *plugin.TValue[string] {
+	return &c.Url
+}
+
+func (c *mqlGitlabProjectPagesSettingDeployment) GetPathPrefix() *plugin.TValue[string] {
+	return &c.PathPrefix
+}
+
+func (c *mqlGitlabProjectPagesSettingDeployment) GetRootDirectory() *plugin.TValue[string] {
+	return &c.RootDirectory
 }
 
 // mqlGitlabProjectPagesDomain for the gitlab.project.pagesDomain resource

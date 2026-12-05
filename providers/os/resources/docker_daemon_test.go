@@ -345,3 +345,229 @@ func TestDockerDaemonLinuxBinaryMeansInstalled(t *testing.T) {
 	assert.Equal(t, []any{"unix:///var/run/docker.sock"}, d.GetHosts().Data)
 	assert.Equal(t, "/var/lib/docker", d.GetDataRoot().Data)
 }
+
+func TestSelinuxLabelsContainers(t *testing.T) {
+	// Synthetic: the modes selinux.mode reports; no target showed the last one.
+	for mode, want := range map[string]bool{
+		"enforcing":  true,
+		"permissive": true,
+		"disabled":   false,
+		// a disk or image scan without /etc/selinux/config
+		"": false,
+	} {
+		got, err := selinuxLabelsContainers(mode)
+		require.NoError(t, err, mode)
+		assert.Equal(t, want, got, mode)
+	}
+	_, err := selinuxLabelsContainers("unknown")
+	assert.Error(t, err)
+}
+
+func TestDockerRemappedRoot(t *testing.T) {
+	passwd := []byte("root:x:0:0:root:/root:/bin/bash\n" +
+		"dockremap:x:499:499::/home/dockremap:/bin/false\n" +
+		"builder:x:1001:1001::/home/builder:/bin/bash\n")
+
+	tests := []struct {
+		name           string
+		dataRoot       string
+		remap          string
+		passwd         []byte
+		subuid, subgid string
+		want           string
+		ok             bool
+	}{
+		{
+			// Measured: SLES 15 SP5 docker 28.5/29.4, from the issue report:
+			// "userns-remap": "default" and docker info's DockerRootDir.
+			// The dockremap passwd entry's IDs are synthetic.
+			name:     "default remaps to dockremap",
+			dataRoot: "/var/lib/docker",
+			remap:    "default",
+			passwd:   passwd,
+			subuid:   "dockremap:100000:65536\n",
+			subgid:   "dockremap:100000:65536\n",
+			want:     "/var/lib/docker/100000.100000",
+			ok:       true,
+		},
+		{
+			// Synthetic: dockerd creates dockremap when it is missing and
+			// takes the ranges the files already grant the name.
+			name:     "default before dockremap exists",
+			dataRoot: "/var/lib/docker",
+			remap:    "default",
+			passwd:   []byte("root:x:0:0:root:/root:/bin/bash\n"),
+			subuid:   "dockremap:100000:65536\n",
+			subgid:   "dockremap:100000:65536\n",
+			want:     "/var/lib/docker/100000.100000",
+			ok:       true,
+		},
+		{
+			// Synthetic: an explicit user, with different subuid and subgid starts
+			name:     "explicit user",
+			dataRoot: "/var/lib/docker",
+			remap:    "builder",
+			passwd:   passwd,
+			subuid:   "dockremap:100000:65536\nbuilder:200000:65536\n",
+			subgid:   "dockremap:100000:65536\nbuilder:300000:65536\n",
+			want:     "/var/lib/docker/200000.300000",
+			ok:       true,
+		},
+		{
+			// Synthetic: the group part picks no range, the user's subgid
+			// line decides the GID
+			name:     "user and group",
+			dataRoot: "/var/lib/docker",
+			remap:    "builder:dockremap",
+			passwd:   passwd,
+			subuid:   "builder:200000:65536\n",
+			subgid:   "dockremap:100000:65536\nbuilder:300000:65536\n",
+			want:     "/var/lib/docker/200000.300000",
+			ok:       true,
+		},
+		{
+			// Synthetic: a numeric UID, with the subuid line keyed by UID
+			name:     "numeric uid",
+			dataRoot: "/var/lib/docker",
+			remap:    "1001",
+			passwd:   passwd,
+			subuid:   "1001:500000:65536\n",
+			subgid:   "builder:600000:65536\n",
+			want:     "/var/lib/docker/500000.600000",
+			ok:       true,
+		},
+		{
+			// Synthetic: a custom data-root, written with a trailing slash
+			name:     "custom data-root",
+			dataRoot: "/srv/docker/",
+			remap:    "default",
+			passwd:   passwd,
+			subuid:   "dockremap:100000:65536\n",
+			subgid:   "dockremap:100000:65536\n",
+			want:     "/srv/docker/100000.100000",
+			ok:       true,
+		},
+		{
+			// Synthetic: container root maps into the first range that holds
+			// an ID; empty ranges and malformed lines are skipped
+			name:     "first non-empty range",
+			dataRoot: "/var/lib/docker",
+			remap:    "builder",
+			passwd:   passwd,
+			subuid:   "# comment\nbuilder:150000:0\nbuilder:x:65536\nbuilder:200000:65536\nbuilder:400000:65536\n",
+			subgid:   "builder:300000:65536\nbuilder:700000:65536\n",
+			want:     "/var/lib/docker/200000.300000",
+			ok:       true,
+		},
+		{
+			// Synthetic: remapping to root leaves IDs unmapped
+			name:     "root",
+			dataRoot: "/var/lib/docker",
+			remap:    "root",
+			passwd:   passwd,
+			want:     "/var/lib/docker/0.0",
+			ok:       true,
+		},
+		{
+			// Synthetic: dockerd refuses to start without a subuid range
+			name:     "missing subuid entry",
+			dataRoot: "/var/lib/docker",
+			remap:    "builder",
+			passwd:   passwd,
+			subuid:   "dockremap:100000:65536\n",
+			subgid:   "builder:300000:65536\n",
+		},
+		{
+			name:     "missing subgid entry",
+			dataRoot: "/var/lib/docker",
+			remap:    "builder",
+			passwd:   passwd,
+			subuid:   "builder:200000:65536\n",
+			subgid:   "dockremap:100000:65536\n",
+		},
+		{
+			// Synthetic: an account that is not in /etc/passwd
+			name:     "unknown user",
+			dataRoot: "/var/lib/docker",
+			remap:    "ghost",
+			passwd:   passwd,
+			subuid:   "ghost:200000:65536\n",
+			subgid:   "ghost:200000:65536\n",
+		},
+		{
+			name:     "too many parts",
+			dataRoot: "/var/lib/docker",
+			remap:    "builder:builder:x",
+			passwd:   passwd,
+			subuid:   "builder:200000:65536\n",
+			subgid:   "builder:200000:65536\n",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := dockerRemappedRoot(tc.dataRoot, tc.remap, tc.passwd, []byte(tc.subuid), []byte(tc.subgid))
+			assert.Equal(t, tc.ok, ok)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
+
+// Measured: SLES 15 SP5 docker 28.5/29.4, from the issue report. An AppArmor
+// host (no /etc/selinux/config) whose daemon.json turns selinux-enabled on
+// and remaps to the default user: dockerd labels nothing and keeps its state
+// in /var/lib/docker/100000.100000. The passwd entry's IDs are synthetic.
+func TestDockerDaemonSLESAppArmorUsernsRemap(t *testing.T) {
+	rt := dockerDaemonTestRuntime(t, []string{"sles", "suse", "linux", "unix"}, map[string]string{
+		"/etc/docker/daemon.json": `{"selinux-enabled": true, "userns-remap": "default"}`,
+		"/etc/passwd":             "root:x:0:0:root:/root:/bin/bash\ndockremap:x:499:499::/home/dockremap:/bin/false\n",
+		"/etc/subuid":             "dockremap:100000:65536\n",
+		"/etc/subgid":             "dockremap:100000:65536\n",
+	})
+	d := newTestDockerDaemon(t, rt)
+
+	sel := d.GetSelinuxEnabled()
+	require.NoError(t, sel.Error)
+	assert.False(t, sel.IsNull())
+	assert.False(t, sel.Data)
+
+	root := d.GetDataRoot()
+	require.NoError(t, root.Error)
+	assert.Equal(t, "/var/lib/docker/100000.100000", root.Data)
+}
+
+// Synthetic: the same remap without a subordinate range leaves the directory
+// unknown, which reads null rather than the unremapped data-root.
+func TestDockerDaemonUsernsRemapWithoutSubuid(t *testing.T) {
+	rt := dockerDaemonTestRuntime(t, []string{"debian", "linux", "unix"}, map[string]string{
+		"/etc/docker/daemon.json": `{"userns-remap": "default", "data-root": "/srv/docker"}`,
+		"/etc/passwd":             "root:x:0:0:root:/root:/bin/bash\n",
+	})
+	root := newTestDockerDaemon(t, rt).GetDataRoot()
+	require.NoError(t, root.Error)
+	assert.True(t, root.IsNull())
+}
+
+// Synthetic: selinux-enabled against the SELinux mode of a scanned disk, read
+// from /etc/selinux/config.
+func TestDockerDaemonSelinuxEnabled(t *testing.T) {
+	for _, tc := range []struct {
+		name, daemonJSON, selinuxConfig string
+		want                            bool
+	}{
+		{"enforcing", `{"selinux-enabled": true}`, "SELINUX=enforcing\nSELINUXTYPE=targeted\n", true},
+		{"permissive", `{"selinux-enabled": true}`, "SELINUX=permissive\nSELINUXTYPE=targeted\n", true},
+		{"disabled", `{"selinux-enabled": true}`, "SELINUX=disabled\n", false},
+		{"absent", `{"selinux-enabled": true}`, "", false},
+		{"setting off", `{}`, "SELINUX=enforcing\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			files := map[string]string{"/etc/docker/daemon.json": tc.daemonJSON}
+			if tc.selinuxConfig != "" {
+				files["/etc/selinux/config"] = tc.selinuxConfig
+			}
+			sel := newTestDockerDaemon(t, dockerDaemonTestRuntime(t, []string{"redhat", "linux", "unix"}, files)).GetSelinuxEnabled()
+			require.NoError(t, sel.Error)
+			assert.Equal(t, tc.want, sel.Data)
+		})
+	}
+}

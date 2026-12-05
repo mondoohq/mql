@@ -278,6 +278,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"http.get.followRedirects": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHttpGet).GetFollowRedirects()).ToDataRes(types.Bool)
 	},
+	"http.get.requestHeaders": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlHttpGet).GetRequestHeaders()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"http.get.header": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlHttpGet).GetHeader()).ToDataRes(types.Resource("http.header"))
 	},
@@ -409,6 +412,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"tls.negotiatedGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTls).GetNegotiatedGroup()).ToDataRes(types.String)
+	},
+	"tls.supportedGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlTls).GetSupportedGroups()).ToDataRes(types.Array(types.String))
 	},
 	"tls.negotiatedVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlTls).GetNegotiatedVersion()).ToDataRes(types.String)
@@ -550,6 +556,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"certificate.publicKeyBits": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCertificate).GetPublicKeyBits()).ToDataRes(types.Int)
+	},
+	"certificate.publicKeyCurve": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlCertificate).GetPublicKeyCurve()).ToDataRes(types.String)
 	},
 	"certificate.isExpired": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCertificate).GetIsExpired()).ToDataRes(types.Bool)
@@ -1081,6 +1090,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlHttpGet).FollowRedirects, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"http.get.requestHeaders": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlHttpGet).RequestHeaders, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"http.get.header": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlHttpGet).Header, ok = plugin.RawToTValue[*mqlHttpHeader](v.Value, v.Error)
 		return
@@ -1285,6 +1298,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlTls).NegotiatedGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"tls.supportedGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlTls).SupportedGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"tls.negotiatedVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlTls).NegotiatedVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -1483,6 +1500,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"certificate.publicKeyBits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlCertificate).PublicKeyBits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"certificate.publicKeyCurve": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlCertificate).PublicKeyCurve, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"certificate.isExpired": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -2346,6 +2367,7 @@ type mqlHttpGet struct {
 	mqlHttpGetInternal
 	Url             plugin.TValue[*mqlUrl]
 	FollowRedirects plugin.TValue[bool]
+	RequestHeaders  plugin.TValue[map[string]any]
 	Header          plugin.TValue[*mqlHttpHeader]
 	StatusCode      plugin.TValue[int64]
 	Version         plugin.TValue[string]
@@ -2395,6 +2417,10 @@ func (c *mqlHttpGet) GetUrl() *plugin.TValue[*mqlUrl] {
 
 func (c *mqlHttpGet) GetFollowRedirects() *plugin.TValue[bool] {
 	return &c.FollowRedirects
+}
+
+func (c *mqlHttpGet) GetRequestHeaders() *plugin.TValue[map[string]any] {
+	return &c.RequestHeaders
 }
 
 func (c *mqlHttpGet) GetHeader() *plugin.TValue[*mqlHttpHeader] {
@@ -2940,6 +2966,7 @@ type mqlTls struct {
 	CipherSuites             plugin.TValue[[]any]
 	Extensions               plugin.TValue[[]any]
 	NegotiatedGroup          plugin.TValue[string]
+	SupportedGroups          plugin.TValue[[]any]
 	NegotiatedVersion        plugin.TValue[string]
 	NegotiatedCipher         plugin.TValue[string]
 	Certificates             plugin.TValue[[]any]
@@ -3075,6 +3102,17 @@ func (c *mqlTls) GetNegotiatedGroup() *plugin.TValue[string] {
 		}
 
 		return c.negotiatedGroup(vargSocket.Data, vargDomainName.Data)
+	})
+}
+
+func (c *mqlTls) GetSupportedGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SupportedGroups, func() ([]any, error) {
+		vargParams := c.GetParams()
+		if vargParams.Error != nil {
+			return nil, vargParams.Error
+		}
+
+		return c.supportedGroups(vargParams.Data)
 	})
 }
 
@@ -3368,6 +3406,7 @@ type mqlCertificate struct {
 	SanExtension          plugin.TValue[*mqlPkixSanExtension]
 	PublicKeyAlgorithm    plugin.TValue[string]
 	PublicKeyBits         plugin.TValue[int64]
+	PublicKeyCurve        plugin.TValue[string]
 	IsExpired             plugin.TValue[bool]
 	HasSCTs               plugin.TValue[bool]
 	MaxPathLen            plugin.TValue[int64]
@@ -3613,6 +3652,12 @@ func (c *mqlCertificate) GetPublicKeyAlgorithm() *plugin.TValue[string] {
 func (c *mqlCertificate) GetPublicKeyBits() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.PublicKeyBits, func() (int64, error) {
 		return c.publicKeyBits()
+	})
+}
+
+func (c *mqlCertificate) GetPublicKeyCurve() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PublicKeyCurve, func() (string, error) {
+		return c.publicKeyCurve()
 	})
 }
 

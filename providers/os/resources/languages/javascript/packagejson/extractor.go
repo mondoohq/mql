@@ -54,12 +54,12 @@ func (p *packageJson) Root() *languages.Package {
 	// root package
 	root := &languages.Package{
 		Name:         p.Name,
-		Version:      p.Version,
+		Version:      string(p.Version),
 		Description:  p.Description,
 		Author:       p.authorName(),
 		License:      p.licenseExpression(),
-		Purl:         javascript.NewPackageUrl(p.Name, p.Version),
-		Cpes:         javascript.NewCpes(p.Name, p.Version),
+		Purl:         javascript.NewPackageUrl(p.Name, string(p.Version)),
+		Cpes:         javascript.NewCpes(p.Name, string(p.Version)),
 		EvidenceList: javascript.NewEvidenceList(p.evidence),
 	}
 

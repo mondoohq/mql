@@ -1,0 +1,106 @@
+[
+  {
+    "Id": "1c3ba173e3fb1617630b113a9388a568220cb505b52e5b356d637105925ea999",
+    "Digest": "sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc",
+    "RepoTags": [
+      "docker.io/library/alpine:latest"
+    ],
+    "RepoDigests": [
+      "docker.io/library/alpine@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc",
+      "docker.io/library/alpine@sha256:ca854714302d4ae20c984954864dd1e314230ddbf2164d78300429d975f9c306"
+    ],
+    "Os": "linux",
+    "Architecture": "arm64"
+  },
+  {
+    "Id": "7f2d42982b61384c4808f31f7215d19db7ceed3056dc680b84be5790b0cb4c39",
+    "Digest": "sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae",
+    "RepoTags": [
+      "docker.io/library/nginx:alpine"
+    ],
+    "RepoDigests": [
+      "docker.io/library/nginx@sha256:0479a5870f142f22fef1c11983253f4dee7fb63ed3e5483e751950493cd7812d",
+      "docker.io/library/nginx@sha256:7fc0fb4af7bf006aeb31aea88069976060f8f0a0a86b667126742cc17f4e31ae"
+    ],
+    "Os": "linux",
+    "Architecture": "arm64"
+  },
+  {
+    "Id": "db0c453ec2f712af2dd84861feb7ac1d3a082f21ca08a8dde52d5d1e1bf69e91",
+    "Digest": "sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
+    "RepoTags": [
+      "docker.io/library/redis:alpine"
+    ],
+    "RepoDigests": [
+      "docker.io/library/redis@sha256:5af80107c1eeecb484a2269b80a26d12bfa6521787da4663bd9f19f60a163483",
+      "docker.io/library/redis@sha256:95f35d033e2a07b986450bd9c6191fd5ca04adf3a9ff1ba815f087059ee120c8"
+    ],
+    "Os": "linux",
+    "Architecture": "arm64"
+  },
+  {
+    "Id": "04f359327c420b04cb9687b3aa9d00a44ace611f5abfe6eb690bdb627635cdee",
+    "Digest": "sha256:a64d9dbf633e2a2503afac76be521dc25d9b5765150b30d31a3914d4ae969cab",
+    "RepoTags": [
+      "docker.io/library/debian:stable-slim"
+    ],
+    "RepoDigests": [
+      "docker.io/library/debian@sha256:3c74e116b53a116979c629a6bfffca3398d3e2474f5b95184c0c874c95b558b6",
+      "docker.io/library/debian@sha256:a64d9dbf633e2a2503afac76be521dc25d9b5765150b30d31a3914d4ae969cab"
+    ],
+    "Os": "linux",
+    "Architecture": "arm64"
+  },
+  {
+    "Id": "95841b52afccd2e35c8dc984e4c6b2d5e6d2f95d8349bfdca504c92358f135d8",
+    "Digest": "sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd",
+    "RepoTags": [
+      "docker.io/library/python:3-alpine"
+    ],
+    "RepoDigests": [
+      "docker.io/library/python@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd",
+      "docker.io/library/python@sha256:4e2ab0675612ba77cc94ed8d3522d1c7c1ec5c521bc4db61c6e3d00a011841f9"
+    ],
+    "Os": "linux",
+    "Architecture": "arm64"
+  },
+  {
+    "Id": "d2482869a6b838d3b4c9cad0c8085c06277909482771eb525d298fc3a7d07927",
+    "Digest": "sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4",
+    "RepoTags": [
+      "docker.io/library/busybox:latest"
+    ],
+    "RepoDigests": [
+      "docker.io/library/busybox@sha256:365a051f12e05767b598e643676f14a450fb678a75ccf2beb0052c95d5c73b83",
+      "docker.io/library/busybox@sha256:a46257e06c82ad85242d0d38077d0a52d9896389ca60a1a59d3463db586e5fa4"
+    ],
+    "Os": "linux",
+    "Architecture": "arm64"
+  },
+  {
+    "Id": "eb84fdc6f2a3a064445bb2a2fbc89c515666c428d6c96b6ab68a4cd218819688",
+    "Digest": "sha256:1e4c05b897a751332ce85c7e9449da2d93514ea2dea6dbb0e2753c9e949b2bfa",
+    "RepoTags": [
+      "docker.io/library/hello-world:latest"
+    ],
+    "RepoDigests": [
+      "docker.io/library/hello-world@sha256:1e4c05b897a751332ce85c7e9449da2d93514ea2dea6dbb0e2753c9e949b2bfa",
+      "docker.io/library/hello-world@sha256:5099b89d7666cc2186cad769ddc262ddc7c335b33f5fe79f9ffe50a01282b23e"
+    ],
+    "Os": "linux",
+    "Architecture": "arm64"
+  },
+  {
+    "Id": "915beeae46751fc564998c79e73a1026542e945ca4f73dc841d09ccc6c2c0672",
+    "Digest": "sha256:fa93b01658e3a5a1686dc3ae55f170d8de487006fb53a28efcd12ab0710a2e5f",
+    "RepoTags": [
+      "quay.io/libpod/alpine:latest"
+    ],
+    "RepoDigests": [
+      "quay.io/libpod/alpine@sha256:f270dcd11e64b85919c3bab66886e59d677cf657528ac0e4805d3c71e458e525",
+      "quay.io/libpod/alpine@sha256:fa93b01658e3a5a1686dc3ae55f170d8de487006fb53a28efcd12ab0710a2e5f"
+    ],
+    "Os": "linux",
+    "Architecture": "arm64"
+  }
+]

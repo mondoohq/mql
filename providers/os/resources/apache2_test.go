@@ -17,6 +17,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/resources/apache2"
 	"go.mondoo.com/mql/providers/os/resources/systemd"
 	"go.mondoo.com/mql/utils/syncx"
 )
@@ -394,15 +395,33 @@ func TestApacheLaunch(t *testing.T) {
 		"-f\x00/etc/apache2/httpd.conf\x00-c\x00Include /etc/apache2/sysconfig.d//include.conf\x00" +
 		"-DSYSTEMD\x00-DFOREGROUND\x00-k\x00start\x00"
 	suseUnit := "[Service]\nType=notify\nExecStart=/usr/sbin/start_apache2 -DSYSTEMD -DFOREGROUND -k start\n"
+	// the lines of start_apache2 that read APACHE_SERVERTOKENS and
+	// APACHE_TRACEENABLE, as SLES 15 SP6 and later ship them; SP5 and
+	// older have only the first
+	serverTokensLine := `    echo "ServerTokens $APACHE_SERVERTOKENS" >> ${sysconfd_dir}/global.conf` + "\n"
+	traceEnableLine := `    echo "TraceEnable $APACHE_TRACEENABLE" >> ${sysconfd_dir}/global.conf` + "\n"
 	suseHost := func() afero.Fs {
 		fs := afero.NewMemMapFs()
-		write(fs, "/usr/sbin/start_apache2", "#!/bin/sh\n")
+		write(fs, "/usr/sbin/start_apache2", "#!/bin/bash\n"+serverTokensLine+traceEnableLine)
 		write(fs, "/usr/sbin/httpd-prefork", "")
 		write(fs, "/usr/lib/systemd/system/apache2.service", suseUnit)
 		write(fs, "/usr/lib64/apache2-prefork/mod_info.so", "")
-		write(fs, "/etc/sysconfig/apache2", "APACHE_MODULES=\"info\"\nAPACHE_SERVERTOKENS=\"OS\"\nAPACHE_SERVER_FLAGS=\"\"\n")
+		write(fs, "/etc/sysconfig/apache2", "APACHE_MODULES=\"info\"\nAPACHE_SERVERTOKENS=\"OS\"\nAPACHE_TRACEENABLE=\"off\"\nAPACHE_SERVER_FLAGS=\"\"\n")
 		return fs
 	}
+
+	t.Run("SUSE applies only the variables the installed start_apache2 reads", func(t *testing.T) {
+		fs := suseHost()
+		write(fs, "/usr/sbin/start_apache2", "#!/bin/sh\n"+serverTokensLine)
+		l, err := apacheLaunch(&afero.Afero{Fs: fs}, systemd.AllDropInDirs)
+		require.NoError(t, err)
+		require.NotNil(t, l)
+		assert.Equal(t, []string{
+			"PidFile /run/httpd.pid",
+			"LoadModule info_module /usr/lib64/apache2-prefork/mod_info.so",
+			"ServerTokens OS",
+		}, l.PreDirectives)
+	})
 
 	t.Run("the running master's command line", func(t *testing.T) {
 		fs := suseHost()
@@ -428,6 +447,7 @@ func TestApacheLaunch(t *testing.T) {
 			"PidFile /run/httpd.pid",
 			"LoadModule info_module /usr/lib64/apache2-prefork/mod_info.so",
 			"ServerTokens OS",
+			"TraceEnable off",
 		}, l.PreDirectives)
 	})
 
@@ -583,4 +603,65 @@ func TestApacheConfigExists(t *testing.T) {
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, llx.ErrForbidden))
 	})
+}
+
+// testdata/apache2/httpd-tls-groups.conf is the file the live check included
+// into the httpd:latest image's httpd.conf, accepted by `httpd -t`. The
+// comment on each case is what `openssl s_client -tls1_3 -groups <g>`
+// agreed on against that virtual host's port, one group at a time out of
+// X25519MLKEM768, X25519, prime256v1 and secp384r1.
+// Fails if the server-level commands stop being applied before the virtual
+// host's own, or if a virtual host's list replaces the server-level one
+// instead of extending it.
+func TestApacheEffectiveConfCmds(t *testing.T) {
+	// Measured: httpd:latest (httpd 2.4.71, OpenSSL 3.5.9), 2026-12-03.
+	data, err := os.ReadFile("testdata/apache2/httpd-tls-groups.conf")
+	require.NoError(t, err)
+	cfg := apache2.Parse(string(data))
+
+	byName := map[string]apache2.VirtualHost{}
+	for _, vh := range cfg.VHosts {
+		byName[vh.ServerName] = vh
+	}
+	for _, tc := range []struct {
+		server string
+		want   map[string]any
+	}{
+		// handshake: X25519MLKEM768, X25519
+		{"inherit.test", map[string]any{"Groups": "X25519MLKEM768:X25519"}},
+		// handshake: X25519
+		{"override.test", map[string]any{"Groups": "X25519"}},
+		// handshake: X25519MLKEM768, X25519. Unlike nginx, a virtual host
+		// with commands of its own still applies the server-level ones.
+		{"options.test", map[string]any{"Groups": "X25519MLKEM768:X25519", "Options": "ServerPreference"}},
+		// handshake: secp384r1
+		{"twice.test", map[string]any{"Groups": "secp384r1"}},
+		// handshake: X25519, with and without SNI for either name
+		{"sni-default.test", map[string]any{"Groups": "X25519"}},
+		// handshake: X25519 even with SNI sni.test. The field reports what
+		// the virtual host configures; the first virtual host on the shared
+		// address decides the groups.
+		{"sni.test", map[string]any{"Groups": "secp384r1"}},
+	} {
+		t.Run(tc.server, func(t *testing.T) {
+			vh, ok := byName[tc.server]
+			require.True(t, ok)
+			assert.Equal(t, tc.want, apacheEffectiveConfCmds(cfg.SSLOpenSSLConfCmds, vh.SSLOpenSSLConfCmds))
+		})
+	}
+}
+
+// Fails if a virtual host that sets no command, under a server that sets
+// none, reports any.
+func TestApacheEffectiveConfCmdsDefault(t *testing.T) {
+	// Measured: httpd:latest (httpd 2.4.71, OpenSSL 3.5.9), 2026-12-03, with
+	// no SSLOpenSSLConfCmd anywhere. The handshake agreed on each of
+	// X25519MLKEM768, X25519, prime256v1 and secp384r1.
+	cfg := apache2.Parse(`
+<VirtualHost *:8443>
+    ServerName default.test
+    SSLEngine on
+</VirtualHost>`)
+	require.Len(t, cfg.VHosts, 1)
+	assert.Empty(t, apacheEffectiveConfCmds(cfg.SSLOpenSSLConfCmds, cfg.VHosts[0].SSLOpenSSLConfCmds))
 }

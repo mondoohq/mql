@@ -49,10 +49,10 @@ func (r *mqlOpenai) users() ([]any, error) {
 		res = append(res, mqlUser)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list organization users: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list organization users: %w", err))
 	}
 	return res, nil
 }
@@ -92,10 +92,10 @@ func (r *mqlOpenai) invites() ([]any, error) {
 		res = append(res, mqlInvite)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list invites: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list invites: %w", err))
 	}
 	return res, nil
 }
@@ -214,8 +214,78 @@ func auditLogDetails(raw string, eventType string) (any, error) {
 }
 
 type mqlOpenaiAuditLogInternal struct {
-	cacheActorUserId string
-	cacheProjectId   string
+	cacheActorUserId           string
+	cacheActorApiKeyId         string
+	cacheActorServiceAccountId string
+	cacheProjectId             string
+}
+
+// auditLogActorAPIKeyID returns the id of the API key behind an audit log
+// actor, and "" for a browser session.
+func auditLogActorAPIKeyID(actor openai.AdminOrganizationAuditLogListResponseActor) string {
+	if actor.Type != "api_key" {
+		return ""
+	}
+	return actor.APIKey.ID
+}
+
+// auditLogActorServiceAccountID returns the id of the service account an API
+// key actor's key was issued to, and "" for every other actor.
+func auditLogActorServiceAccountID(actor openai.AdminOrganizationAuditLogListResponseActor) string {
+	if actor.Type != "api_key" || actor.APIKey.Type != "service_account" {
+		return ""
+	}
+	return actor.APIKey.ServiceAccount.ID
+}
+
+// actorApiKey resolves the key through the key list of the project the entry
+// is scoped to. An admin key is not listed there, and is resolved by
+// actorAdminApiKey instead.
+func (r *mqlOpenaiAuditLog) actorApiKey() (*mqlOpenaiProjectApiKey, error) {
+	k, err := findProjectApiKey(r.MqlRuntime, r.cacheProjectId, r.cacheActorApiKeyId)
+	if err != nil {
+		return nil, err
+	}
+	if k == nil {
+		r.ActorApiKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return k, nil
+}
+
+func (r *mqlOpenaiAuditLog) actorAdminApiKey() (*mqlOpenaiAdminApiKey, error) {
+	if r.cacheActorApiKeyId == "" {
+		r.ActorAdminApiKey.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	root, err := openaiRoot(r.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	keys := root.GetAdminApiKeys()
+	if keys.Error != nil {
+		return nil, keys.Error
+	}
+	for i := range keys.Data {
+		k, ok := keys.Data[i].(*mqlOpenaiAdminApiKey)
+		if ok && k.Id.Data == r.cacheActorApiKeyId {
+			return k, nil
+		}
+	}
+	r.ActorAdminApiKey.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
+}
+
+func (r *mqlOpenaiAuditLog) actorServiceAccount() (*mqlOpenaiProjectServiceAccount, error) {
+	sa, err := findProjectServiceAccount(r.MqlRuntime, r.cacheProjectId, r.cacheActorServiceAccountId)
+	if err != nil {
+		return nil, err
+	}
+	if sa == nil {
+		r.ActorServiceAccount.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return sa, nil
 }
 
 func (r *mqlOpenaiAuditLog) actorUser() (*mqlOpenaiOrganizationUser, error) {
@@ -295,14 +365,16 @@ func (r *mqlOpenai) auditLogs() ([]any, error) {
 		}
 		auditLog := mqlLog.(*mqlOpenaiAuditLog)
 		auditLog.cacheActorUserId = auditLogActorUserID(entry.Actor)
+		auditLog.cacheActorApiKeyId = auditLogActorAPIKeyID(entry.Actor)
+		auditLog.cacheActorServiceAccountId = auditLogActorServiceAccountID(entry.Actor)
 		auditLog.cacheProjectId = entry.Project.ID
 		res = append(res, mqlLog)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list audit logs: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list audit logs: %w", err))
 	}
 	return res, nil
 }

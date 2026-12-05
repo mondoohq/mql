@@ -918,12 +918,18 @@ alicloud.ecs.instance @defaults("instanceId instanceName status instanceType") {
   tags map[string]string
   // Security groups controlling the instance's traffic
   securityGroups() []alicloud.ecs.securitygroup
-  // Whether the instance is reachable from the internet
+  // Whether the instance has a public IP address
+  //
+  // Deprecated in favor of publicNetworkAccess, which returns the same value.
+  // It reports only that a public address is assigned, not whether security
+  // group rules admit the internet.
+  internetExposed() @maturity("deprecated") @replaced_by("alicloud.ecs.instance.publicNetworkAccess") bool
+  // Whether the instance has a public IP address
   //
   // True when the instance has a directly-assigned public IP address or an
-  // associated elastic IP address, indicating inbound reachability from the
-  // public internet before security-group rules are considered.
-  internetExposed() bool
+  // associated elastic IP address. Security group rules are not considered, so
+  // a true value does not mean the internet can reach the instance.
+  publicNetworkAccess() bool
   // Instance RAM role assumed by workloads on the instance
   //
   // The role whose temporary credentials the instance metadata service hands
@@ -949,6 +955,11 @@ alicloud.ecs.instance @defaults("instanceId instanceName status instanceType") {
   // A limit of 1 keeps metadata responses on the instance itself, so a
   // containerized workload on a bridged network cannot reach them.
   metadataHopLimit int
+  // Whether UEFI Secure Boot is enabled
+  //
+  // True when the instance boots only firmware and boot loaders signed by a
+  // trusted key. Null when the instance reports no security options.
+  secureBootEnabled bool
   // Startup script and cloud-init data supplied to the instance
   //
   // The user data as plain text, decoded from the base64 form the API returns.
@@ -2986,9 +2997,10 @@ alicloud.slb.acl @defaults("aclName aclId addressIPVersion entryCount") {
   entryCount() int
   // Whether the list covers every address
   //
-  // True when an entry is 0.0.0.0/0 or ::/0. On a listener whose aclType is
-  // white this makes the allowlist a no-op, so access control reads as enabled
-  // while admitting the whole internet.
+  // True when the entries together hold every address of a family: 0.0.0.0/0,
+  // ::/0, or blocks that add up to it, such as 0.0.0.0/1 plus 128.0.0.0/1. On a
+  // listener whose aclType is white this makes the allowlist a no-op, so access
+  // control reads as enabled while admitting the whole internet.
   allowsAllAddresses() bool
   // ID of the resource group the list belongs to
   resourceGroupId string
@@ -3096,11 +3108,28 @@ alicloud.slb.loadBalancer {
   backends() []alicloud.slb.backendServer
   // vServer groups defined on the CLB instance
   vServerGroups() []alicloud.slb.vServerGroup
-  // Whether the load balancer is reachable from the internet
+  // Whether the load balancer has a public address
   //
-  // True when addressType is internet, meaning the CLB has a public IP address
-  // and forwards requests from the public internet to its backend servers.
-  internetFacing() bool
+  // Deprecated in favor of publicNetworkAccess, which returns the same value.
+  // It reports only the address type, not whether a listener admits the
+  // internet; that is internetReachable.
+  internetFacing() @maturity("deprecated") @replaced_by("alicloud.slb.loadBalancer.publicNetworkAccess") bool
+  // Whether the load balancer has a public address
+  //
+  // True when addressType is internet, meaning the CLB has a public IP address.
+  // Listener access control is not considered; internetReachable reports
+  // whether a listener admits the internet.
+  publicNetworkAccess() bool
+  // Whether some listener of the load balancer accepts requests from the internet
+  //
+  // True when addressType is internet and a listener that is not stopped
+  // admits the internet in the family of addressIPVersion: its aclStatus is
+  // off, or its aclType is white and the entries of its access control lists
+  // together admit the internet, or its aclType is black and the entries of
+  // its lists, read never wider than written, leave the internet admitted.
+  // False for an intranet load balancer. Null when no listener admits the
+  // internet but the access control lists of one could not be read.
+  internetReachable() bool
 }
 
 // Server Load Balancer (CLB) listener
@@ -3367,6 +3396,34 @@ alicloud.rds.instance {
   sslEnabled() bool
   // Expiration time of the server certificate used for SSL/TLS
   sslExpireTime() time
+  // Minimum TLS version accepted for client connections
+  //
+  // One of 1.0, 1.1, or 1.2. Reported by SQL Server instances only, null for
+  // other engines.
+  tlsVersion() string
+  // Whether the instance refuses connections that are not encrypted
+  //
+  // True when forced SSL encryption is on, so a client that does not
+  // negotiate TLS cannot connect. Reported by SQL Server instances only, null
+  // for other engines.
+  forceEncryption() bool
+  // Type of the server certificate
+  //
+  // One of aliyun (a certificate issued by Alibaba Cloud) or custom (a
+  // certificate you uploaded). Reported by PostgreSQL instances with cloud
+  // disks only, null for other engines.
+  caType() string
+  // Whether a client certificate authority is configured
+  //
+  // True when the instance holds a client CA certificate, which lets it
+  // authenticate clients by certificate. False when none is configured.
+  clientCaEnabled() bool
+  // Whether the server certificate has to be renewed
+  //
+  // The server certificate is valid for one year, and clients that connect
+  // over TLS cannot reach the instance once it expires. Null when the
+  // instance reports no renewal state.
+  sslRequiresUpdate() bool
   // Whether Transparent Data Encryption (TDE) is enabled for the instance
   tdeEnabled() bool
   // Key generation method used for Transparent Data Encryption
@@ -3417,6 +3474,26 @@ alicloud.rds.instance {
   // space, or ::/0. An empty whitelist reports false, and an entry that cannot
   // be parsed is not counted as open.
   whitelistAllowsAllAddresses() bool
+  // Whether the instance has a public endpoint
+  //
+  // True when the instance has an internet-facing connection string, an
+  // endpoint whose IP type is Public. False when every endpoint is internal to
+  // a VPC or the classic network. Endpoints of the database proxy are not
+  // counted.
+  publicNetworkAccess() bool
+  // Whether the instance accepts connections from the internet
+  //
+  // True when publicNetworkAccess is true and the IP address whitelist admits
+  // the internet: an entry admitting every address (as in
+  // whitelistAllowsAllAddresses), or entries whose union covers a large part
+  // of the public IPv4 or IPv6 space, such as 0.0.0.0/1 with 128.0.0.0/1, or
+  // 2000::/3. Every whitelist group counts, including the groups an enhanced
+  // whitelist applies to VPC connections only. A whitelist holding only
+  // 127.0.0.1, or an empty one, admits no client
+  // (https://www.alibabacloud.com/help/en/rds/apsaradb-rds-for-mysql/configure-an-ip-address-whitelist).
+  // ECS security groups attached to the instance admit only their member
+  // instances and are not counted.
+  internetReachable() bool
   // ECS security groups attached to the instance
   //
   // The groups whose rules govern which sources may reach the instance.
@@ -3693,6 +3770,10 @@ alicloud.redis.instance {
   tags map[string]string
   // Whether TLS (SSL) encryption is enabled for in-transit traffic
   sslEnabled() bool
+  // Expiration time of the CA certificate used for TLS
+  //
+  // Null when TLS was never configured on the instance.
+  sslExpireTime() time
   // Whether transparent data encryption (TDE) is enabled for data at rest
   tdeEnabled() bool
   // IP addresses and CIDR blocks allowed by the instance whitelists
@@ -4078,6 +4159,20 @@ alicloud.polardb.cluster {
   //
   // True when the cluster TDE status is Enabled. False when TDE is disabled.
   tdeEnabled() bool
+  // Key Management Service key that protects the cluster under TDE
+  //
+  // Null when TDE is disabled or the cluster reports no key.
+  tdeEncryptionKey() alicloud.kms.key
+  // Whether the TDE key is rotated automatically
+  //
+  // Reported by PostgreSQL-compatible and Oracle-compatible clusters only,
+  // null for MySQL-compatible clusters.
+  tdeAutomaticRotation() bool
+  // Whether new tables are encrypted automatically
+  //
+  // True when every newly created table is encrypted under TDE. Reported by
+  // MySQL-compatible clusters only, null for other engines.
+  tdeEncryptNewTables() bool
   // IP access whitelist entries
   //
   // The flattened set of CIDR entries permitted to connect to the cluster,
@@ -4104,6 +4199,20 @@ alicloud.polardb.cluster {
   // Custom), dbEndpointId, addressType (the network type, Public or Private),
   // connectionString, port, readWriteMode, and nodes.
   endpoints() []dict
+  // Whether the cluster has a public endpoint
+  //
+  // True when an entry of endpoints has the addressType Public. False when
+  // every endpoint address is private.
+  publicNetworkAccess() bool
+  // Whether the cluster accepts connections from the internet
+  //
+  // True when publicNetworkAccess is true and the entries of accessWhitelist
+  // and projectAccessWhitelist together admit the internet: an entry
+  // admitting every address (as in whitelistAllowsAllAddresses), or entries
+  // whose union covers a large part of the public IPv4 or IPv6 space. A
+  // whitelist holding only 127.0.0.1 admits no client
+  // (https://www.alibabacloud.com/help/en/polardb/polardb-for-mysql/user-guide/configure-a-whitelist-for-a-cluster).
+  internetReachable() bool
   // Whether SQL audit collection is running on the cluster
   //
   // False when the collector is off, and when the setting could not be read, so
@@ -5646,11 +5755,17 @@ alicloud.cs.cluster {
   apiServerPublicEndpoint string
   // Intranet (private) API server endpoint
   apiServerIntranetEndpoint string
-  // Whether the Kubernetes API server is reachable from the internet
+  // Whether the Kubernetes API server has a public endpoint
   //
-  // True when the cluster exposes a public API server endpoint. A publicly
-  // reachable API server broadens the attack surface of the control plane.
-  apiServerInternetExposed bool
+  // Deprecated in favor of apiServerPublicNetworkAccess, which returns the
+  // same value. It reports only that a public endpoint exists, not whether the
+  // internet can reach it.
+  apiServerInternetExposed @maturity("deprecated") @replaced_by("alicloud.cs.cluster.apiServerPublicNetworkAccess") bool
+  // Whether the Kubernetes API server has a public endpoint
+  //
+  // True when apiServerPublicEndpoint is set. A public API server endpoint
+  // broadens the attack surface of the control plane.
+  apiServerPublicNetworkAccess bool
   // Time the cluster was created
   created time
   // Time the cluster was last updated
@@ -6019,11 +6134,18 @@ alicloud.alb.loadBalancer {
   accessLoggingEnabled bool
   // Tags applied to the load balancer
   tags map[string]string
-  // Whether the load balancer serves traffic from the public internet
+  // Whether the load balancer has a public address
   //
-  // True when the address type is Internet. An internet-facing load balancer is
-  // reachable from outside the VPC.
-  internetFacing() bool
+  // Deprecated in favor of publicNetworkAccess, which returns the same value.
+  // It reports only the address type, not whether security groups or listener
+  // access control admit the internet.
+  internetFacing() @maturity("deprecated") @replaced_by("alicloud.alb.loadBalancer.publicNetworkAccess") bool
+  // Whether the load balancer has a public address
+  //
+  // True when the address type is Internet. Security groups and listener
+  // access control are not considered, so a true value does not mean the
+  // internet can reach the load balancer.
+  publicNetworkAccess() bool
   // VPC the load balancer runs in
   vpc() alicloud.vpc.network
   // Security groups applied to the load balancer
@@ -6281,11 +6403,18 @@ alicloud.nlb.loadBalancer {
   modificationProtectionStatus string
   // Tags applied to the load balancer
   tags map[string]string
-  // Whether the load balancer serves traffic from the public internet
+  // Whether the load balancer has a public address
   //
-  // True when the address type is Internet. An internet-facing load balancer is
-  // reachable from outside the VPC.
-  internetFacing() bool
+  // Deprecated in favor of publicNetworkAccess, which returns the same value.
+  // It reports only the address type, not whether security groups or listener
+  // access control admit the internet.
+  internetFacing() @maturity("deprecated") @replaced_by("alicloud.nlb.loadBalancer.publicNetworkAccess") bool
+  // Whether the load balancer has a public address
+  //
+  // True when the address type is Internet. Security groups and listener
+  // access control are not considered, so a true value does not mean the
+  // internet can reach the load balancer.
+  publicNetworkAccess() bool
   // VPC the load balancer runs in
   vpc() alicloud.vpc.network
   // Security groups applied to the load balancer
@@ -6531,6 +6660,22 @@ alicloud.fc.function {
   logProject() alicloud.log.project
   // Triggers configured on the function
   triggers() []alicloud.fc.trigger
+  // Whether the function has a public invocation endpoint
+  //
+  // True when an http trigger on the function exposes a public URL that
+  // accepts requests: the trigger has a public URL and its disableURLInternet
+  // setting is off. Custom domains that route to the function are not counted.
+  // Unrelated to internetAccess, which governs outbound traffic.
+  publicNetworkAccess() bool
+  // Whether anyone on the internet can invoke the function
+  //
+  // True when an http trigger counted by publicNetworkAccess also has the
+  // anonymous authType, so requests to its public URL need no signature or
+  // token. HTTP triggers have no IP address allow-list, so the authType is
+  // what decides who may invoke the function; a trigger without an authType
+  // uses the function default, which requires authentication
+  // (https://www.alibabacloud.com/help/en/functioncompute/fc-3-0/user-guide/http-triggers-overview).
+  internetReachable() bool
 }
 
 // Function Compute trigger
@@ -6919,6 +7064,17 @@ alicloud.waf.domain {
   tls13Enabled() bool
   // Expiry time of the bound certificate, null when no certificate is configured
   certExpireTime() time
+  // Cipher suite set accepted by the HTTPS listener
+  //
+  // 1 (all cipher suites), 2 (strong cipher suites only, available with
+  // tlsv1.2), or 99 (the suites listed in customCiphers). Null when the domain
+  // reports no cipher suite setting.
+  cipherSuite() int
+  // Custom cipher suites accepted by the HTTPS listener
+  //
+  // The suites in effect when cipherSuite is 99, for example
+  // ECDHE-ECDSA-AES128-GCM-SHA256. Empty for any other cipherSuite setting.
+  customCiphers() []string
 }
 
 // Web Application Firewall protection template
@@ -9295,11 +9451,28 @@ alicloud.es.instance @defaults("description instanceId esVersion status") {
   kibanaDomain() string
   // Addresses allowed to reach the Kibana console
   kibanaIpWhitelist() []string
-  // Whether the cluster is reachable from the internet
+  // Whether the cluster or its Kibana console has a public endpoint
   //
-  // True when either the cluster endpoint or the Kibana console answers
-  // publicly. False means both are confined to the VPC.
-  internetExposed() bool
+  // Deprecated in favor of publicNetworkAccess, which returns the same value.
+  // It reports only a public endpoint, not whether the whitelists admit the
+  // internet; that is internetReachable.
+  internetExposed() @maturity("deprecated") @replaced_by("alicloud.es.instance.publicNetworkAccess") bool
+  // Whether the cluster or its Kibana console has a public endpoint
+  //
+  // True when publicNetworkEnabled or kibanaPublicNetworkEnabled is true.
+  publicNetworkAccess() bool
+  // Whether the cluster or its Kibana console accepts connections from the internet
+  //
+  // True when publicNetworkEnabled is true and the entries of
+  // publicIpWhitelist together admit the internet, or when
+  // kibanaPublicNetworkEnabled is true and the entries of kibanaIpWhitelist
+  // together admit the internet. An empty whitelist admits no client: only
+  // addresses in the whitelist can reach the cluster, the public whitelist is
+  // empty by default, and the Kibana whitelist defaults to 127.0.0.1, which
+  // denies every IPv4 address
+  // (https://www.alibabacloud.com/help/en/es/user-guide/configure-a-public-or-private-ip-address-whitelist-for-an-elasticsearch-cluster,
+  // https://www.alibabacloud.com/help/en/es/user-guide/configure-kibana-public-network-or-private-network).
+  internetReachable() bool
   // Whether automatic snapshots are enabled
   //
   // False means the cluster takes no scheduled backups, so deleted or

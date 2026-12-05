@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.16.0",
-  "generated_at": "2026-11-28T23:57:01+01:00",
+  "version": "14.22.0",
+  "generated_at": "2026-12-04T08:36:24Z",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -14,8 +14,15 @@
     "acm-pca:ListCertificateAuthorities",
     "acm:DescribeCertificate",
     "acm:GetCertificate",
+    "acm:GetInventoryConfiguration",
     "acm:ListCertificates",
+    "acm:ListInventoryFindings",
     "acm:ListTagsForCertificate",
+    "acm:SearchInventory",
+    "agent-registry:GetRegistry",
+    "agent-registry:ListRegistries",
+    "agent-registry:ListRegistryRecords",
+    "agent-registry:ListTagsForResource",
     "airflow:GetEnvironment",
     "airflow:ListEnvironments",
     "aoss:BatchGetCollection",
@@ -93,6 +100,7 @@
     "backup:ListBackupSelections",
     "backup:ListBackupVaults",
     "backup:ListLegalHolds",
+    "backup:ListProtectedResources",
     "backup:ListRecoveryPointsByBackupVault",
     "backup:ListScanJobs",
     "backup:ListTags",
@@ -492,6 +500,7 @@
     "elasticloadbalancing:DescribeListenerCertificates",
     "elasticloadbalancing:DescribeListeners",
     "elasticloadbalancing:DescribeLoadBalancerAttributes",
+    "elasticloadbalancing:DescribeLoadBalancerPolicies",
     "elasticloadbalancing:DescribeLoadBalancers",
     "elasticloadbalancing:DescribeRules",
     "elasticloadbalancing:DescribeSSLPolicies",
@@ -506,6 +515,7 @@
     "elasticmapreduce:DescribeStudio",
     "elasticmapreduce:GetAutoTerminationPolicy",
     "elasticmapreduce:GetBlockPublicAccessConfiguration",
+    "elasticmapreduce:GetSystemTablesConfiguration",
     "elasticmapreduce:ListBootstrapActions",
     "elasticmapreduce:ListClusters",
     "elasticmapreduce:ListInstanceGroups",
@@ -607,6 +617,7 @@
     "iam:GetRole",
     "iam:GetRolePolicy",
     "iam:GetSAMLProvider",
+    "iam:GetServerCertificate",
     "iam:GetServiceLastAccessedDetails",
     "iam:GetUser",
     "iam:GetUserPolicy",
@@ -1122,7 +1133,13 @@
     "timestream:ListDatabases",
     "timestream:ListTables",
     "timestream:ListTagsForResource",
+    "transfer:DescribeConnector",
+    "transfer:DescribeSecurityPolicy",
+    "transfer:DescribeServer",
+    "transfer:DescribeWebApp",
+    "transfer:DescribeWorkflow",
     "transfer:ListConnectors",
+    "transfer:ListHostKeys",
     "transfer:ListServers",
     "transfer:ListWebApps",
     "transfer:ListWorkflows",
@@ -1159,6 +1176,10 @@
     "workspaces-web:ListTrustStores",
     "workspaces-web:ListUserAccessLoggingSettings",
     "workspaces-web:ListUserSettings",
+    "workspaces:BatchGetAgentEnforcedPolicy",
+    "workspaces:BatchGetAgenticConnector",
+    "workspaces:BatchGetAgenticPersonaConfiguration",
+    "workspaces:BatchGetWorkspaceEnforcedPolicy",
     "workspaces:DescribeClientProperties",
     "workspaces:DescribeIpGroups",
     "workspaces:DescribeTags",
@@ -1166,7 +1187,12 @@
     "workspaces:DescribeWorkspaceDirectories",
     "workspaces:DescribeWorkspaceImages",
     "workspaces:DescribeWorkspaces",
-    "workspaces:DescribeWorkspacesConnectionStatus"
+    "workspaces:DescribeWorkspacesConnectionStatus",
+    "workspaces:GetAgenticWorkspaceConfiguration",
+    "workspaces:ListAgentEnforcedPolicies",
+    "workspaces:ListAgenticConnectors",
+    "workspaces:ListAgenticPersonaConfigurations",
+    "workspaces:ListWorkspaceEnforcedPolicies"
   ],
   "details": [
     {
@@ -1242,16 +1268,58 @@
       "source_file": "aws_acm.go"
     },
     {
+      "permission": "acm:GetInventoryConfiguration",
+      "service": "acm",
+      "action": "GetInventoryConfiguration",
+      "source_file": "aws_acm_inventory.go"
+    },
+    {
       "permission": "acm:ListCertificates",
       "service": "acm",
       "action": "ListCertificates",
       "source_file": "aws_acm.go"
     },
     {
+      "permission": "acm:ListInventoryFindings",
+      "service": "acm",
+      "action": "ListInventoryFindings",
+      "source_file": "aws_acm_inventory.go"
+    },
+    {
       "permission": "acm:ListTagsForCertificate",
       "service": "acm",
       "action": "ListTagsForCertificate",
       "source_file": "aws_acm.go"
+    },
+    {
+      "permission": "acm:SearchInventory",
+      "service": "acm",
+      "action": "SearchInventory",
+      "source_file": "aws_acm_inventory.go"
+    },
+    {
+      "permission": "agent-registry:GetRegistry",
+      "service": "agent-registry",
+      "action": "GetRegistry",
+      "source_file": "aws_agentregistry.go"
+    },
+    {
+      "permission": "agent-registry:ListRegistries",
+      "service": "agent-registry",
+      "action": "ListRegistries",
+      "source_file": "aws_agentregistry.go"
+    },
+    {
+      "permission": "agent-registry:ListRegistryRecords",
+      "service": "agent-registry",
+      "action": "ListRegistryRecords",
+      "source_file": "aws_agentregistry.go"
+    },
+    {
+      "permission": "agent-registry:ListTagsForResource",
+      "service": "agent-registry",
+      "action": "ListTagsForResource",
+      "source_file": "aws_agentregistry.go"
     },
     {
       "permission": "airflow:GetEnvironment",
@@ -1312,6 +1380,12 @@
       "service": "apigateway",
       "action": "GetApiKeys",
       "source_file": "aws_apigateway.go"
+    },
+    {
+      "permission": "apigateway:GET",
+      "service": "apigateway",
+      "action": "GetBasePathMappings",
+      "source_file": "aws_apigateway_domainname.go"
     },
     {
       "permission": "apigateway:GET",
@@ -1738,6 +1812,12 @@
       "service": "backup",
       "action": "ListLegalHolds",
       "source_file": "aws_backup_settings.go"
+    },
+    {
+      "permission": "backup:ListProtectedResources",
+      "service": "backup",
+      "action": "ListProtectedResources",
+      "source_file": "aws_backups.go"
     },
     {
       "permission": "backup:ListRecoveryPointsByBackupVault",
@@ -4236,6 +4316,12 @@
       "source_file": "aws_elb.go"
     },
     {
+      "permission": "elasticloadbalancing:DescribeLoadBalancerPolicies",
+      "service": "elasticloadbalancing",
+      "action": "DescribeLoadBalancerPolicies",
+      "source_file": "aws_elb.go"
+    },
+    {
       "permission": "elasticloadbalancing:DescribeLoadBalancers",
       "service": "elasticloadbalancing",
       "action": "DescribeLoadBalancers",
@@ -4318,6 +4404,12 @@
       "service": "elasticmapreduce",
       "action": "GetBlockPublicAccessConfiguration",
       "source_file": "aws_emr.go"
+    },
+    {
+      "permission": "elasticmapreduce:GetSystemTablesConfiguration",
+      "service": "elasticmapreduce",
+      "action": "GetSystemTablesConfiguration",
+      "source_file": "aws_emr_systemtables.go"
     },
     {
       "permission": "elasticmapreduce:ListBootstrapActions",
@@ -4935,6 +5027,12 @@
       "permission": "iam:GetSAMLProvider",
       "service": "iam",
       "action": "GetSAMLProvider",
+      "source_file": "aws_iam.go"
+    },
+    {
+      "permission": "iam:GetServerCertificate",
+      "service": "iam",
+      "action": "GetServerCertificate",
       "source_file": "aws_iam.go"
     },
     {
@@ -8202,9 +8300,45 @@
       "source_file": "aws_timestream.go"
     },
     {
+      "permission": "transfer:DescribeConnector",
+      "service": "transfer",
+      "action": "DescribeConnector",
+      "source_file": "aws_transfer.go"
+    },
+    {
+      "permission": "transfer:DescribeSecurityPolicy",
+      "service": "transfer",
+      "action": "DescribeSecurityPolicy",
+      "source_file": "aws_transfer.go"
+    },
+    {
+      "permission": "transfer:DescribeServer",
+      "service": "transfer",
+      "action": "DescribeServer",
+      "source_file": "aws_transfer.go"
+    },
+    {
+      "permission": "transfer:DescribeWebApp",
+      "service": "transfer",
+      "action": "DescribeWebApp",
+      "source_file": "aws_transfer.go"
+    },
+    {
+      "permission": "transfer:DescribeWorkflow",
+      "service": "transfer",
+      "action": "DescribeWorkflow",
+      "source_file": "aws_transfer.go"
+    },
+    {
       "permission": "transfer:ListConnectors",
       "service": "transfer",
       "action": "ListConnectors",
+      "source_file": "aws_transfer.go"
+    },
+    {
+      "permission": "transfer:ListHostKeys",
+      "service": "transfer",
+      "action": "ListHostKeys",
       "source_file": "aws_transfer.go"
     },
     {
@@ -8424,6 +8558,30 @@
       "source_file": "aws_workspacesweb.go"
     },
     {
+      "permission": "workspaces:BatchGetAgentEnforcedPolicy",
+      "service": "workspaces",
+      "action": "BatchGetAgentEnforcedPolicy",
+      "source_file": "aws_workspaces_agentic.go"
+    },
+    {
+      "permission": "workspaces:BatchGetAgenticConnector",
+      "service": "workspaces",
+      "action": "BatchGetAgenticConnector",
+      "source_file": "aws_workspaces_agentic.go"
+    },
+    {
+      "permission": "workspaces:BatchGetAgenticPersonaConfiguration",
+      "service": "workspaces",
+      "action": "BatchGetAgenticPersonaConfiguration",
+      "source_file": "aws_workspaces_agentic.go"
+    },
+    {
+      "permission": "workspaces:BatchGetWorkspaceEnforcedPolicy",
+      "service": "workspaces",
+      "action": "BatchGetWorkspaceEnforcedPolicy",
+      "source_file": "aws_workspaces_agentic.go"
+    },
+    {
       "permission": "workspaces:DescribeClientProperties",
       "service": "workspaces",
       "action": "DescribeClientProperties",
@@ -8470,6 +8628,36 @@
       "service": "workspaces",
       "action": "DescribeWorkspacesConnectionStatus",
       "source_file": "aws_workspaces.go"
+    },
+    {
+      "permission": "workspaces:GetAgenticWorkspaceConfiguration",
+      "service": "workspaces",
+      "action": "GetAgenticWorkspaceConfiguration",
+      "source_file": "aws_workspaces_agentic.go"
+    },
+    {
+      "permission": "workspaces:ListAgentEnforcedPolicies",
+      "service": "workspaces",
+      "action": "ListAgentEnforcedPolicies",
+      "source_file": "aws_workspaces_agentic.go"
+    },
+    {
+      "permission": "workspaces:ListAgenticConnectors",
+      "service": "workspaces",
+      "action": "ListAgenticConnectors",
+      "source_file": "aws_workspaces_agentic.go"
+    },
+    {
+      "permission": "workspaces:ListAgenticPersonaConfigurations",
+      "service": "workspaces",
+      "action": "ListAgenticPersonaConfigurations",
+      "source_file": "aws_workspaces_agentic.go"
+    },
+    {
+      "permission": "workspaces:ListWorkspaceEnforcedPolicies",
+      "service": "workspaces",
+      "action": "ListWorkspaceEnforcedPolicies",
+      "source_file": "aws_workspaces_agentic.go"
     }
   ]
 }

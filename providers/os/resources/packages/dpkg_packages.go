@@ -103,6 +103,7 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 		}
 		// do sanitization checks to ensure we have minimal information
 		if pkg.Name != "" && pkg.Version != "" {
+			pkg.pythonCandidate = pkg.pythonCandidate || dpkgNameIsPythonRelated(pkg.Name)
 			// A hold lives in the status triple that was just parsed, so it
 			// costs no extra read and is answered the same way on an image.
 			pkg.Pinned = isHeldStatus(pkg.Status)
@@ -130,7 +131,12 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 	// follow it are lost. Raise the cap so a long Depends line cannot shorten
 	// the package list.
 	scanner.Buffer(nil, dpkgMaxLine)
-	pkg := Package{Format: DpkgPkgFormat}
+	// Every package starts the same way, the first one included: dpkg keeps
+	// each package's file list in /var/lib/dpkg/info, read on demand.
+	newPkg := func() Package {
+		return Package{Format: DpkgPkgFormat, FilesAvailable: PkgFilesAsync}
+	}
+	pkg := newPkg()
 	state := STATE_RESET
 	for scanner.Scan() {
 		// Bytes avoids one string allocation per line. Every field we keep is
@@ -140,10 +146,7 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 		// reset package definition once we reach a newline
 		if len(line) == 0 {
 			add(pkg)
-			pkg = Package{
-				Format:         DpkgPkgFormat,
-				FilesAvailable: PkgFilesAsync,
-			}
+			pkg = newPkg()
 		}
 
 		key, value, ok := dpkgControlField(line)
@@ -159,6 +162,14 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 			pkg.Arch = string(bytes.TrimSpace(value))
 		case string(key) == "Status":
 			pkg.Status = string(bytes.TrimSpace(value))
+		case string(key) == "Maintainer":
+			pkg.maintainer = string(bytes.TrimSpace(value))
+		case string(key) == "Original-Maintainer":
+			pkg.originalMaintainer = string(bytes.TrimSpace(value))
+		case string(key) == "Depends" || string(key) == "Pre-Depends":
+			if !pkg.pythonCandidate && dpkgDependsOnPython(string(value)) {
+				pkg.pythonCandidate = true
+			}
 		case string(key) == "Source":
 			pkg.Origin = string(bytes.TrimSpace(value))
 		// description supports multi-line statements, start desc
@@ -167,7 +178,7 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 			state = STATE_DESC
 		// next desc line, append to previous one
 		case state == STATE_DESC:
-			pkg.Description += "\n" + string(bytes.TrimSpace(line))
+			pkg.Description += "\n" + dpkgDescriptionLine(line)
 		}
 	}
 
@@ -186,6 +197,22 @@ func ParseDpkgPackages(pf *inventory.Platform, input io.Reader) ([]Package, erro
 	}
 
 	return pkgs, nil
+}
+
+// dpkgDescriptionLine renders one continuation line of the extended
+// description as Debian policy 5.6.13 defines it: the single leading space
+// that marks a continuation is not part of the text, further indentation is
+// (lists and verbatim blocks use it), and a line holding only " ." is an
+// empty line separating paragraphs.
+func dpkgDescriptionLine(line []byte) string {
+	if len(line) > 0 && (line[0] == ' ' || line[0] == '\t') {
+		line = line[1:]
+	}
+	line = bytes.TrimRight(line, " \t\r")
+	if len(line) == 1 && line[0] == '.' {
+		return ""
+	}
+	return string(line)
 }
 
 // ParseDpkgCopyrightLicense reads the per-package DEP-5 copyright file at
@@ -744,4 +771,62 @@ func (dpm *DebPkgManager) Files(name string, version string, arch string) ([]Fil
 	}
 
 	return fileRecords, nil
+}
+
+// PythonMetadataOwners implements PythonOwnerResolver. With a connection that
+// runs commands it asks dpkg once (COMPLETE). Without one, or on a host with
+// no dpkg binary, it reads the file lists of the packages that can ship Python
+// metadata (PARTIAL, see pythonOwnersFromLists).
+func (dpm *DebPkgManager) PythonMetadataOwners(pkgs []Package) (*PythonOwnership, error) {
+	if dpm.conn.Capabilities().Has(shared.Capability_RunCommand) {
+		cmd, err := dpm.conn.RunCommand(dpkgPythonOwnersCmd)
+		if err == nil && cmd != nil {
+			out := readCommandOutput(cmd.Stdout)
+			// dpkg exits 1 when one pattern matches nothing, with the other
+			// patterns' lines on stdout. Empty output and exit 1 is the answer
+			// "nothing owned". Any other exit with no output is a failure
+			// (dpkg missing is 127) that falls through to the static read.
+			if strings.TrimSpace(out) != "" || cmd.ExitStatus == 0 || cmd.ExitStatus == 1 {
+				idx := ParseDpkgPythonOwners(out)
+				// stderr other than "no path found" means dpkg could not see
+				// every package (an image that stripped the file lists), so
+				// the owners it found are right but a missing one is unknown
+				if !dpkgStderrIsBenign(readCommandOutput(cmd.Stderr)) {
+					idx.Downgrade(OwnershipPartial)
+				}
+				return idx, nil
+			}
+		}
+		log.Debug().Err(err).Msg("mql[packages]> dpkg -S for python metadata failed, reading file lists")
+	}
+	return dpm.pythonOwnersFromLists(pkgs), nil
+}
+
+// pythonOwnersFromLists reads /var/lib/dpkg/info/<pkg>.list (or
+// <pkg>:<arch>.list) for the Python candidates only, keeping the metadata
+// lines. Reading every list would cost a file per installed package. Images
+// without file lists (distroless status.d) yield an empty PARTIAL index, which
+// reads as undetermined.
+func (dpm *DebPkgManager) pythonOwnersFromLists(pkgs []Package) *PythonOwnership {
+	idx := NewPythonOwnership(OwnershipPartial)
+	fs := dpm.conn.FileSystem()
+	for _, pkg := range pkgs {
+		if !pkg.pythonCandidate {
+			continue
+		}
+		names := []string{pkg.Name}
+		if pkg.Arch != "" {
+			names = append(names, pkg.Name+":"+pkg.Arch)
+		}
+		for _, n := range names {
+			data, err := afero.ReadFile(fs, dpkgInfoDir+"/"+n+".list")
+			if err != nil {
+				continue
+			}
+			for _, p := range parseDpkgListPythonPaths(string(data)) {
+				idx.Add(p, pkg.Name)
+			}
+		}
+	}
+	return idx
 }

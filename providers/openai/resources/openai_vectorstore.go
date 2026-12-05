@@ -74,10 +74,10 @@ func (r *mqlOpenai) vectorStores() ([]any, error) {
 		res = append(res, mqlVS)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list vector stores: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list vector stores: %w", err))
 	}
 	return res, nil
 }
@@ -169,10 +169,10 @@ func (r *mqlOpenaiVectorStore) files() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list files in vector store %s: %w", r.Id.Data, err)
+		return nil, classifyError(fmt.Errorf("failed to list files in vector store %s: %w", r.Id.Data, err))
 	}
 	return res, nil
 }

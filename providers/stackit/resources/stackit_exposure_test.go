@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -31,42 +32,107 @@ func TestNicsHavePublicIp(t *testing.T) {
 	}
 }
 
-func TestSecurityRuleOpenToInternet(t *testing.T) {
+func TestOpenIngressRuleIndexes(t *testing.T) {
+	// Synthetic: 4.0.0.0/8 and 5.0.0.0/8 make up the aligned /7 4.0.0.0/7,
+	// which admits the internet; either /8 alone does not.
+	tcp := func(min, max int64, source string) ingressPortRule {
+		return newIngressPortRule("tcp", min, max, source)
+	}
 	cases := []struct {
-		direction string
-		ipRange   string
-		want      bool
+		name  string
+		rules []ingressPortRule
+		want  []int
 	}{
-		{"ingress", "0.0.0.0/0", true},
-		{"ingress", "::/0", true},
-		{"INGRESS", "0.0.0.0/0", true},
-		{"ingress", "203.0.113.0/24", false},
-		{"ingress", "", false},
-		{"egress", "0.0.0.0/0", false},
+		{"split halves on the same port", []ingressPortRule{tcp(22, 22, "4.0.0.0/8"), tcp(22, 22, "5.0.0.0/8")}, []int{0, 1}},
+		{"split halves on different ports", []ingressPortRule{tcp(22, 22, "4.0.0.0/8"), tcp(443, 443, "5.0.0.0/8")}, []int{}},
+		{"a range plus a single port", []ingressPortRule{tcp(20, 30, "4.0.0.0/8"), tcp(22, 22, "5.0.0.0/8")}, []int{0, 1}},
+		{"all ports plus one port", []ingressPortRule{newIngressPortRule("", 0, 0, "4.0.0.0/8"), tcp(443, 443, "5.0.0.0/8")}, []int{0, 1}},
+		{"a lone /8", []ingressPortRule{tcp(22, 22, "4.0.0.0/8")}, []int{}},
+		{"split halves on different protocols", []ingressPortRule{tcp(53, 53, "4.0.0.0/8"), newIngressPortRule("udp", 53, 53, "5.0.0.0/8")}, []int{}},
+		{"protocol number and name compare equal", []ingressPortRule{tcp(22, 22, "4.0.0.0/8"), newIngressPortRule("6", 22, 22, "5.0.0.0/8")}, []int{0, 1}},
+		{"one rule from anywhere", []ingressPortRule{tcp(22, 22, "0.0.0.0/0"), tcp(443, 443, "10.0.0.0/8")}, []int{0}},
+		{"a rule without a range", []ingressPortRule{tcp(22, 22, "")}, []int{}},
 	}
 	for _, c := range cases {
-		if got := securityRuleOpenToInternet(c.direction, c.ipRange); got != c.want {
-			t.Errorf("securityRuleOpenToInternet(%q, %q) = %v, want %v", c.direction, c.ipRange, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			got := openIngressRuleIndexes(c.rules)
+			if !slices.Equal(got, c.want) {
+				t.Errorf("openIngressRuleIndexes() = %v, want %v", got, c.want)
+			}
+		})
 	}
 }
 
-func TestCidrIsAnyAddress(t *testing.T) {
+func TestNewIngressPortRule(t *testing.T) {
+	// Synthetic: the port shapes a rule can carry.
+	if r := newIngressPortRule("tcp", 0, 0, ""); !r.allPorts {
+		t.Error("tcp 0-0 is every port")
+	}
+	if r := newIngressPortRule("icmp", 8, 0, ""); !r.allPorts {
+		t.Error("icmp carries no ports")
+	}
+	if r := newIngressPortRule("TCP", 22, 0, ""); r.allPorts || r.from != 22 || r.to != 22 || r.protocol != "tcp" {
+		t.Errorf("tcp 22 with no upper bound = %+v, want port 22", r)
+	}
+	if r := newIngressPortRule("tcp", 1, 65535, ""); !r.allPorts {
+		t.Error("tcp 1-65535 is every port")
+	}
+}
+
+func TestSecurityRuleOpenness(t *testing.T) {
+	// Synthetic: the remote shapes a STACKIT security group rule can carry.
+	const sg = "3f2b1a8e-0c6d-4e5f-9a7b-1c2d3e4f5a6b"
 	cases := []struct {
-		in   string
-		want bool
+		name                    string
+		direction, ipRange, rsg string
+		open, known             bool
 	}{
-		{"0.0.0.0/0", true},
-		{"::/0", true},
-		{" 0.0.0.0/0 ", true},
-		{"10.0.0.0/8", false},
-		{"203.0.113.0/24", false},
-		{"", false},
+		{"ingress any v4", "ingress", "0.0.0.0/0", "", true, true},
+		{"ingress any v6", "ingress", "::/0", "", true, true},
+		{"ingress half of v4", "ingress", "0.0.0.0/1", "", true, true},
+		{"ingress private range", "ingress", "10.0.0.0/8", "", false, true},
+		{"egress any", "egress", "0.0.0.0/0", "", false, true},
+		{"ingress from a security group", "ingress", "", sg, false, true},
+		{"ingress with no remote is undefined", "ingress", "", "", false, false},
+		{"egress with no remote", "egress", "", "", false, true},
 	}
 	for _, c := range cases {
-		if got := cidrIsAnyAddress(c.in); got != c.want {
-			t.Errorf("cidrIsAnyAddress(%q) = %v, want %v", c.in, got, c.want)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			open, known := securityRuleOpenness(c.direction, c.ipRange, c.rsg)
+			if known != c.known || (known && open != c.open) {
+				t.Errorf("securityRuleOpenness(%q, %q, %q) = (%v, %v), want (%v, %v)", c.direction, c.ipRange, c.rsg, open, known, c.open, c.known)
+			}
+		})
+	}
+}
+
+func TestSkeControlPlaneInternetReachable(t *testing.T) {
+	// Synthetic: control-plane settings an SKE cluster can report.
+	cases := []struct {
+		name        string
+		scope       string
+		aclEnabled  bool
+		cidrs       []string
+		want, known bool
+	}{
+		{"public, no acl", "PUBLIC", false, nil, true, true},
+		{"scope not reported is public", "", false, nil, true, true},
+		{"sna", "SNA", false, nil, false, true},
+		{"sna ignores an open acl", "SNA", true, []string{"0.0.0.0/0"}, false, true},
+		{"acl with an office range", "PUBLIC", true, []string{"203.0.113.0/24"}, false, true},
+		{"acl with any", "PUBLIC", true, []string{"0.0.0.0/0"}, true, true},
+		{"acl with halves", "", true, []string{"0.0.0.0/1", "128.0.0.0/1"}, true, true},
+		{"enabled acl with no cidrs admits no client", "PUBLIC", true, nil, false, true},
+		{"acl cidrs ignored when the acl is off", "PUBLIC", false, []string{"10.0.0.0/8"}, true, true},
+		{"unknown scope", "unknown_default_open_api", false, nil, false, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, known := skeControlPlaneInternetReachable(c.scope, c.aclEnabled, c.cidrs)
+			if known != c.known || (known && got != c.want) {
+				t.Errorf("skeControlPlaneInternetReachable(%q, %v, %v) = (%v, %v), want (%v, %v)", c.scope, c.aclEnabled, c.cidrs, got, known, c.want, c.known)
+			}
+		})
 	}
 }
 
@@ -82,6 +148,9 @@ func TestAclAllowsAnyAddress(t *testing.T) {
 		{"contains ipv6 default route", []string{"::/0"}, true},
 		{"restricted ranges only", []string{"10.0.0.0/8", "203.0.113.0/24"}, false},
 		{"single restricted range", []string{"192.168.0.0/16"}, false},
+		// Synthetic: halves that together cover the internet.
+		{"ipv4 halves", []string{"0.0.0.0/1", "128.0.0.0/1"}, true},
+		{"whitespace around a default route", []string{" 0.0.0.0/0 "}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -223,6 +292,8 @@ func TestDbaasInstanceReachable(t *testing.T) {
 		// Reading the absent key as false made every instance unreachable.
 		{"absent public flag + open acl is reachable", map[string]any{"sgw_acl": "0.0.0.0/0"}, true},
 		{"absent public flag + restricted acl", map[string]any{"sgw_acl": "10.0.0.0/8"}, false},
+		// Synthetic: the comma-separated form holding halves of the internet.
+		{"comma-separated halves are open", map[string]any{"sgw_acl": "0.0.0.0/1,128.0.0.0/1"}, true},
 		{"absent public flag + no acl is reachable", map[string]any{}, true},
 		{"acl as list", map[string]any{"enable_public_access": true, "sgw_acl": []any{"::/0"}}, true},
 		{"nil params", nil, false},
@@ -248,6 +319,8 @@ func TestFlexInstanceReachable(t *testing.T) {
 		{"ipv6 default route", []any{"::/0"}, true},
 		{"non-string entries ignored", []any{1, "192.168.0.0/16"}, false},
 		{"non-string entries with default route still open", []any{1, "0.0.0.0/0"}, true},
+		// Synthetic: halves that together cover the internet.
+		{"ipv4 halves", []any{"0.0.0.0/1", "128.0.0.0/1"}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

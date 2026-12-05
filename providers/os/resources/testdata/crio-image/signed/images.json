@@ -1,0 +1,39 @@
+[
+  {
+    "id": "72c521bd2ecb7addc93c414b4f7903c5ffca52615691423ce2abfdf356c4af92",
+    "digest": "sha256:dbd325b96bcd432dd42816d31412bdf1dc0fb973b79ed310344bc23c76c068db",
+    "names": [
+      "registry.access.redhat.com/ubi9/ubi-micro:latest"
+    ],
+    "names-history": [
+      "registry.access.redhat.com/ubi9/ubi-micro:latest"
+    ],
+    "layer": "cdedde4ac19d6fe302daa2f4dce4802753c94d33964517ca4f3c6632d85d6b6b",
+    "metadata": "{\"signature-sizes\":[4173,4185,4165,4173,4173,4189,4169,4177],\"signatures-sizes\":{\"sha256:4d31030f31dbe2c812eef22b8ac14c3ab1ff1bf43303e26e6d36b495aa2c4349\":[4173,4185,4165,4173,4173,4189,4169,4177]}}",
+    "big-data-names": [
+      "sha256:72c521bd2ecb7addc93c414b4f7903c5ffca52615691423ce2abfdf356c4af92",
+      "manifest-sha256:dbd325b96bcd432dd42816d31412bdf1dc0fb973b79ed310344bc23c76c068db",
+      "manifest-sha256:4d31030f31dbe2c812eef22b8ac14c3ab1ff1bf43303e26e6d36b495aa2c4349",
+      "manifest",
+      "signatures",
+      "signature-4d31030f31dbe2c812eef22b8ac14c3ab1ff1bf43303e26e6d36b495aa2c4349"
+    ],
+    "big-data-sizes": {
+      "manifest": 428,
+      "manifest-sha256:4d31030f31dbe2c812eef22b8ac14c3ab1ff1bf43303e26e6d36b495aa2c4349": 428,
+      "manifest-sha256:dbd325b96bcd432dd42816d31412bdf1dc0fb973b79ed310344bc23c76c068db": 970,
+      "sha256:72c521bd2ecb7addc93c414b4f7903c5ffca52615691423ce2abfdf356c4af92": 4894,
+      "signature-4d31030f31dbe2c812eef22b8ac14c3ab1ff1bf43303e26e6d36b495aa2c4349": 33404,
+      "signatures": 33404
+    },
+    "big-data-digests": {
+      "manifest": "sha256:4d31030f31dbe2c812eef22b8ac14c3ab1ff1bf43303e26e6d36b495aa2c4349",
+      "manifest-sha256:4d31030f31dbe2c812eef22b8ac14c3ab1ff1bf43303e26e6d36b495aa2c4349": "sha256:4d31030f31dbe2c812eef22b8ac14c3ab1ff1bf43303e26e6d36b495aa2c4349",
+      "manifest-sha256:dbd325b96bcd432dd42816d31412bdf1dc0fb973b79ed310344bc23c76c068db": "sha256:dbd325b96bcd432dd42816d31412bdf1dc0fb973b79ed310344bc23c76c068db",
+      "sha256:72c521bd2ecb7addc93c414b4f7903c5ffca52615691423ce2abfdf356c4af92": "sha256:72c521bd2ecb7addc93c414b4f7903c5ffca52615691423ce2abfdf356c4af92",
+      "signature-4d31030f31dbe2c812eef22b8ac14c3ab1ff1bf43303e26e6d36b495aa2c4349": "sha256:0ba56bbbaf9848dce71420e47513053a681de28548b6264d42d694d8b9939411",
+      "signatures": "sha256:0ba56bbbaf9848dce71420e47513053a681de28548b6264d42d694d8b9939411"
+    },
+    "created": "2026-11-12T10:17:14.685162029Z"
+  }
+]

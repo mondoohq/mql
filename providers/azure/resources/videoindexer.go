@@ -105,7 +105,7 @@ func createVideoIndexerAccount(runtime *plugin.Runtime, acc *videoIndexerAccount
 		"tags":                llx.MapData(convert.PtrMapStrToInterface(acc.Tags), types.String),
 		"accountId":           llx.StringDataPtr(p.AccountID),
 		"tenantId":            llx.StringDataPtr(p.TenantID),
-		"publicNetworkAccess": llx.StringData(orDefault(p.PublicNetworkAccess, "Enabled")),
+		"publicNetworkAccess": llx.StringDataPtr(p.PublicNetworkAccess),
 		"totalMinutesIndexed": llx.IntDataPtr(p.TotalMinutesIndexed),
 		"provisioningState":   llx.StringDataPtr(p.ProvisioningState),
 	}

@@ -546,7 +546,9 @@ func (c *mqlCassandraConf) serverEncryptionCipherSuites(params any) ([]any, erro
 }
 
 func (c *mqlCassandraConf) legacySslStoragePortEnabled(params any) (bool, error) {
-	return yamlconf.Bool(cassandraParams(params), false, "server_encryption_options", "legacy_ssl_storage_port_enabled"), nil
+	return cassandraRenamedBool(cassandraParams(params),
+		[]string{"server_encryption_options", "legacy_ssl_storage_port_enabled"},
+		[]string{"server_encryption_options", "enable_legacy_ssl_storage_port"}), nil
 }
 
 // encryption at rest
@@ -615,32 +617,48 @@ func (c *mqlCassandraConf) fullQueryLogAllowNodetoolArchiveCommand(params any) (
 
 // feature toggles
 
+// cassandraRenamedBool reads a boolean setting that Cassandra 4.1 renamed.
+// 4.0 knows only the old enable_* name, and 4.1 and later still load it as a
+// deprecated alias of the new one, so a 4.0 configuration carried forward
+// keeps working. The pairs are the @Replaces(oldName = ...) annotations of
+// Config.java and EncryptionOptions.java in Cassandra 4.1. The new name wins
+// when both are set; Cassandra 4.1 refuses to start with both unless
+// cassandra.allow_new_old_config_keys is set. A null value counts as unset.
+func cassandraRenamedBool(p map[string]any, newPath []string, oldPath []string) bool {
+	if v, ok := yamlconf.Lookup(p, newPath...); ok && v != nil {
+		return yamlconf.Bool(p, false, newPath...)
+	}
+	return yamlconf.Bool(p, false, oldPath...)
+}
+
 func (c *mqlCassandraConf) userDefinedFunctionsEnabled(params any) (bool, error) {
-	return yamlconf.Bool(cassandraParams(params), false, "user_defined_functions_enabled"), nil
+	return cassandraRenamedBool(cassandraParams(params),
+		[]string{"user_defined_functions_enabled"}, []string{"enable_user_defined_functions"}), nil
 }
 
 func (c *mqlCassandraConf) scriptedUserDefinedFunctionsEnabled(params any) (bool, error) {
-	p := cassandraParams(params)
-	if v, ok := yamlconf.Lookup(p, "scripted_user_defined_functions_enabled"); ok && v != nil {
-		return yamlconf.Bool(p, false, "scripted_user_defined_functions_enabled"), nil
-	}
-	return yamlconf.Bool(p, false, "enable_scripted_user_defined_functions"), nil
+	return cassandraRenamedBool(cassandraParams(params),
+		[]string{"scripted_user_defined_functions_enabled"}, []string{"enable_scripted_user_defined_functions"}), nil
 }
 
 func (c *mqlCassandraConf) materializedViewsEnabled(params any) (bool, error) {
-	return yamlconf.Bool(cassandraParams(params), false, "materialized_views_enabled"), nil
+	return cassandraRenamedBool(cassandraParams(params),
+		[]string{"materialized_views_enabled"}, []string{"enable_materialized_views"}), nil
 }
 
 func (c *mqlCassandraConf) sasiIndexesEnabled(params any) (bool, error) {
-	return yamlconf.Bool(cassandraParams(params), false, "sasi_indexes_enabled"), nil
+	return cassandraRenamedBool(cassandraParams(params),
+		[]string{"sasi_indexes_enabled"}, []string{"enable_sasi_indexes"}), nil
 }
 
 func (c *mqlCassandraConf) dropCompactStorageEnabled(params any) (bool, error) {
-	return yamlconf.Bool(cassandraParams(params), false, "drop_compact_storage_enabled"), nil
+	return cassandraRenamedBool(cassandraParams(params),
+		[]string{"drop_compact_storage_enabled"}, []string{"enable_drop_compact_storage"}), nil
 }
 
 func (c *mqlCassandraConf) transientReplicationEnabled(params any) (bool, error) {
-	return yamlconf.Bool(cassandraParams(params), false, "transient_replication_enabled"), nil
+	return cassandraRenamedBool(cassandraParams(params),
+		[]string{"transient_replication_enabled"}, []string{"enable_transient_replication"}), nil
 }
 
 // storage and durability

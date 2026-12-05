@@ -307,6 +307,7 @@ func listGoFiles(dir string) []string {
 var awsServiceNameOverrides = map[string]string{
 	"bedrockagent":             "bedrock",
 	"bedrockagentcorecontrol":  "bedrock-agentcore",
+	"agentregistrycontrol":     "agent-registry",
 	"cloudhsmv2":               "cloudhsm",
 	"cloudwatchlogs":           "logs",
 	"configservice":            "config",
@@ -389,6 +390,7 @@ var awsPermissionOverrides = map[string]string{
 	"apigateway:GetApiKeys":           "apigateway:GET",
 	"apigateway:GetApis":              "apigateway:GET",
 	"apigateway:GetAuthorizers":       "apigateway:GET",
+	"apigateway:GetBasePathMappings":  "apigateway:GET",
 	"apigateway:GetDeployments":       "apigateway:GET",
 	"apigateway:GetResources":         "apigateway:GET",
 	"apigateway:GetDomainNames":       "apigateway:GET",
@@ -449,6 +451,13 @@ var awsPermissionOverrides = map[string]string{
 	"ec2:GetClientVpnEndpointAuthorizationPolicy": "",
 	"ec2:GetImageFindings":                        "",
 	"glue:GetDataCatalogExportConfiguration":      "",
+
+	// EC2 secondary network ACLs (ec2 SDK v1.351.0, 2026-11-30): the API ships
+	// before its IAM actions; AWS's Service Reference has no
+	// DescribeSecondaryNetworkAcl* action yet (checked 2026-12-01).
+	"ec2:DescribeSecondaryNetworkAclAssociations": "",
+	"ec2:DescribeSecondaryNetworkAclEntries":      "",
+	"ec2:DescribeSecondaryNetworkAcls":            "",
 }
 
 // awsApplyOverride resolves a generated "service:Action" permission against
@@ -782,12 +791,14 @@ func awsConnectionMethodToService(method string) string {
 		"qbusiness":                "qbusiness",
 		"s3vectors":                "s3vectors",
 		"bedrockagentcorecontrol":  "bedrockagentcorecontrol",
+		"agentregistrycontrol":     "agentregistrycontrol",
 		"personalize":              "personalize",
 		"opensearchserverless":     "opensearchserverless",
 		"redshiftserverless":       "redshiftserverless",
 		"imagebuilder":             "imagebuilder",
 		"mwaa":                     "mwaa",
 		"ram":                      "ram",
+		"transfer":                 "transfer",
 	}
 	if svc, ok := knownMethods[lower]; ok {
 		return svc
@@ -1358,6 +1369,9 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		// "compute.projects.getxpnhost".
 		"Projects.GetXpnHost":      "compute.projects.get",
 		"Projects.GetXpnResources": "compute.projects.get",
+		// The generic derivation lowercases the method name into
+		// "compute.instances.geteffectivefirewalls".
+		"Instances.GetEffectiveFirewalls": "compute.instances.getEffectiveFirewalls",
 	},
 	"recommender": {
 		// recommender.recommendations.list is not a real permission; the Recommender

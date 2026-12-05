@@ -50,10 +50,10 @@ func (r *mqlOpenai) skills() ([]any, error) {
 			return nil
 		})
 	if err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list skills: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list skills: %w", err))
 	}
 	return res, nil
 }
@@ -84,4 +84,51 @@ func initOpenaiSkill(runtime *plugin.Runtime, args map[string]*llx.RawData) (map
 		return nil, nil, fmt.Errorf("failed to get skill %s: %w", skillID, err)
 	}
 	return mapSkill(*s), nil, nil
+}
+
+// openai.skill.versions
+
+// skillVersionArgs builds the resource args for an openai.skill.version.
+func skillVersionArgs(v openai.SkillVersion) map[string]*llx.RawData {
+	return map[string]*llx.RawData{
+		"__id":        llx.StringData(v.SkillID + "/" + v.ID),
+		"id":          llx.StringData(v.ID),
+		"version":     llx.StringData(v.Version),
+		"name":        llx.StringData(v.Name),
+		"description": llx.StringData(v.Description),
+		"createdAt":   llx.TimeDataPtr(unixToNullableTime(v.CreatedAt)),
+	}
+}
+
+func (r *mqlOpenaiSkill) versions() ([]any, error) {
+	conn := openaiConn(r.MqlRuntime)
+	client, err := dataPlaneClient(conn, "openai.skill.versions")
+	if err != nil {
+		return nil, err
+	}
+	if client == nil {
+		return []any{}, nil
+	}
+	ctx := context.Background()
+
+	skillID := r.Id.Data
+	res := []any{}
+	err = walkPages(
+		client.Skills.Versions.ListAutoPaging(ctx, skillID, openai.SkillVersionListParams{Limit: openai.Int(100)}),
+		func(v openai.SkillVersion) string { return v.ID },
+		func(v openai.SkillVersion) error {
+			if v.SkillID == "" {
+				v.SkillID = skillID
+			}
+			mqlVersion, err := CreateResource(r.MqlRuntime, "openai.skill.version", skillVersionArgs(v))
+			if err != nil {
+				return err
+			}
+			res = append(res, mqlVersion)
+			return nil
+		})
+	if err != nil {
+		return nil, classifyReportError(err, "version list of skill "+skillID)
+	}
+	return res, nil
 }

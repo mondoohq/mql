@@ -91,21 +91,14 @@ type mqlGitlabProjectExternalStatusCheckInternal struct {
 }
 
 // externalStatusChecks lists the external services a merge request must pass.
-// Ultimate only; other tiers answer 404 and read as an empty list.
+// Ultimate only; other tiers read as an empty list.
 func (p *mqlGitlabProject) externalStatusChecks() ([]any, error) {
 	conn := p.MqlRuntime.Connection.(*connection.GitLabConnection)
 	projectID := p.Id.Data
 
-	all, err := collectPages(func(page int64) ([]*gitlab.ProjectStatusCheck, *gitlab.Response, error) {
-		return conn.Client().ExternalStatusChecks.ListProjectExternalStatusChecks(projectID, &gitlab.ListProjectExternalStatusChecksOptions{
-			ListOptions: gitlab.ListOptions{Page: page, PerPage: gitlabPerPage},
-		})
-	})
+	all, err := listExternalStatusChecks(conn.Client(), projectID)
 	if err != nil {
-		if err = gatedError(err); err != nil {
-			return nil, err
-		}
-		return []any{}, nil
+		return nil, err
 	}
 
 	res := make([]any, 0, len(all))
@@ -129,6 +122,26 @@ func (p *mqlGitlabProject) externalStatusChecks() ([]any, error) {
 		res = append(res, mqlCheck)
 	}
 	return res, nil
+}
+
+// listExternalStatusChecks reads every external status check of a project.
+// Tiers without the feature answer 404, or 401 as GitLab.com does for a
+// Free-tier project even when its owner asks; both read as no checks.
+// A 401 is told apart from a rejected token by reading the project itself with
+// the same client.
+func listExternalStatusChecks(client *gitlab.Client, projectID int64) ([]*gitlab.ProjectStatusCheck, error) {
+	all, err := collectPages(func(page int64) ([]*gitlab.ProjectStatusCheck, *gitlab.Response, error) {
+		return client.ExternalStatusChecks.ListProjectExternalStatusChecks(projectID, &gitlab.ListProjectExternalStatusChecksOptions{
+			ListOptions: gitlab.ListOptions{Page: page, PerPage: gitlabPerPage},
+		})
+	})
+	if err == nil {
+		return all, nil
+	}
+	return nil, gatedUnauthorizedError(err, func() error {
+		_, _, probeErr := client.Projects.GetProject(projectID, nil)
+		return probeErr
+	})
 }
 
 // statusCheckBranchNames returns the names of the protected branches a status

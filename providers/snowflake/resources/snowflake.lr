@@ -132,8 +132,20 @@ snowflake.account {
   //
   // Comma-separated list of the models Cortex AI functions may call, or `All`
   // to allow every model and `None` to block them. Empty when the parameter is
-  // unset.
+  // unset. Snowflake is deprecating the parameter and model access is now
+  // decided by grants of the Cortex model application roles, so use
+  // cortexModelRoles to check which models users can call.
   cortexModelsAllowlist() string
+  // Cortex model application roles in the SNOWFLAKE application
+  //
+  // The CORTEX-MODEL-ROLE-<model> roles, one per model, and
+  // CORTEX-MODEL-ROLE-ALL, which covers every current and future model. Holding
+  // one of these roles is what lets a role call the model, so their grantees
+  // decide model access. Snowflake grants CORTEX-MODEL-ROLE-ALL to the
+  // SNOWFLAKE.PUBLIC application role on accounts whose allowlist was `All`,
+  // which gives every user every model. Check that with
+  // `snowflake.account.cortexModelRoles.where(name == "CORTEX-MODEL-ROLE-ALL").all(reachableFromPublic == false)`.
+  cortexModelRoles() []snowflake.applicationRole
   // Whether Cortex Analyst is enabled for the account
   //
   // Value of the ENABLE_CORTEX_ANALYST parameter. Null when the parameter is
@@ -2224,6 +2236,23 @@ snowflake.table @defaults("name schemaName rows") {
   // The entries of the account tagReferences whose object is this table: a tag set
   // on the table itself (empty columnName) or on one of its columns.
   tagReferences() []snowflake.tagReference
+  // Columns of the table
+  //
+  // Name, declared type, nullability and comment of each column, as listed for
+  // the table's schema. No column value is read.
+  columns() []snowflake.table.column
+}
+
+// Column of a Snowflake table
+private snowflake.table.column @defaults("name typeName") {
+  // Column name
+  name string
+  // Declared type of the column, for example VARCHAR(16777216) or NUMBER(38,0)
+  typeName string
+  // Whether the column accepts null values
+  nullable bool
+  // Comment on the column, empty when none is set
+  comment string
 }
 
 // Snowflake external table
@@ -2738,6 +2767,21 @@ snowflake.applicationRole @defaults("name applicationName") {
   comment string
   // Time the application role was created
   createdAt time
+  // Privileges and roles granted to the application role (SHOW GRANTS TO APPLICATION ROLE)
+  grants() []snowflake.grant
+  // Roles and application roles the application role is granted to (SHOW GRANTS OF APPLICATION ROLE)
+  //
+  // `grantedTo` tells an account role (ROLE) from an application role
+  // (APPLICATION_ROLE), and `granteeName` names it. An application role
+  // grantee belongs to the same application, so SNOWFLAKE.PUBLIC appears as
+  // APPLICATION_ROLE `PUBLIC`.
+  grantees() []snowflake.grant
+  // Whether every user holds the application role through the PUBLIC role
+  //
+  // True when the application role is granted to PUBLIC, to a role PUBLIC
+  // inherits, or to an application role that is itself reachable from PUBLIC,
+  // such as SNOWFLAKE.PUBLIC, which is granted to PUBLIC.
+  reachableFromPublic() bool
 }
 
 // Snowflake Organization Account

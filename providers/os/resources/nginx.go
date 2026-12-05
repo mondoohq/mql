@@ -737,14 +737,15 @@ func walkNginxConfig(directives []nginx.Directive, sslProtocols string) nginxWal
 
 // nginxInheritedDirectives are the directives a server{} block takes from the
 // http{} or stream{} block around it, and a location{} block from its
-// server{}, when it does not set them itself. add_header is inherited as a
-// whole, see nginxScope.child.
+// server{}, when it does not set them itself. add_header and ssl_conf_command
+// are inherited as a whole, see nginxScope.child.
 var nginxInheritedDirectives = map[string]bool{
 	"ssl_protocols":             true,
 	"ssl_ciphers":               true,
 	"ssl_prefer_server_ciphers": true,
 	"ssl_session_tickets":       true,
 	"ssl_session_timeout":       true,
+	"ssl_ecdh_curve":            true,
 	"ssl_certificate":           true,
 	"ssl_certificate_key":       true,
 	"server_tokens":             true,
@@ -760,6 +761,9 @@ type nginxScope struct {
 	// addHeaders holds the block's add_header directives (name -> values),
 	// nil when it has none.
 	addHeaders map[string][]string
+	// confCommands holds the block's ssl_conf_command directives in order,
+	// nil when it has none.
+	confCommands []opensslConfCmd
 }
 
 // nginxBlockScope collects the inheritable directives a block sets itself.
@@ -780,6 +784,9 @@ func nginxBlockScope(directives []nginx.Directive) nginxScope {
 				sc.addHeaders[d.Args[0]] = append(sc.addHeaders[d.Args[0]], nginxAddHeaderValue(d.Args))
 			}
 		}
+		if d.Name == "ssl_conf_command" && len(d.Args) == 2 {
+			sc.confCommands = append(sc.confCommands, opensslConfCmd{Name: d.Args[0], Value: d.Args[1]})
+		}
 	}
 	return sc
 }
@@ -788,11 +795,17 @@ func nginxBlockScope(directives []nginx.Directive) nginxScope {
 // the directives in own. A directive own sets replaces the parent's. The
 // add_header directives are inherited only when own has none, unless
 // add_header_inherit (nginx 1.29.3) says off (never inherit) or merge
-// (the parent's come first, then own's).
+// (the parent's come first, then own's). The ssl_conf_command directives
+// are inherited only when own has none; nginx never merges the two lists.
 func (parent nginxScope) child(own nginxScope) nginxScope {
 	eff := nginxScope{values: make(map[string]string, len(parent.values)+len(own.values))}
 	maps.Copy(eff.values, parent.values)
 	maps.Copy(eff.values, own.values)
+
+	eff.confCommands = own.confCommands
+	if eff.confCommands == nil {
+		eff.confCommands = parent.confCommands
+	}
 
 	switch eff.values["add_header_inherit"] {
 	case "off":
@@ -834,6 +847,8 @@ func resolveNginxServer(srv *nginxServer, parent nginxScope, defaultSSLProtocols
 	srv.SSLPreferServerCiphers = strings.EqualFold(nginxValueOr(v, "ssl_prefer_server_ciphers", "off"), "on")
 	srv.SSLSessionTickets = nginxValueOr(v, "ssl_session_tickets", "on")
 	srv.SSLSessionTimeout = nginxValueOr(v, "ssl_session_timeout", "5m")
+	srv.SSLEcdhCurve = nginxValueOr(v, "ssl_ecdh_curve", "auto")
+	srv.SSLConfCommands = opensslConfCmdMap(eff.confCommands)
 	if !http {
 		return
 	}
@@ -1028,6 +1043,8 @@ type nginxServer struct {
 	SSLPreferServerCiphers bool
 	SSLSessionTickets      string
 	SSLSessionTimeout      string
+	SSLEcdhCurve           string
+	SSLConfCommands        map[string]any      // ssl_conf_command name -> value
 	AddHeaders             map[string][]string // collected from `add_header NAME VALUE [...flags]`
 	ServerTokens           string
 	Locations              []nginxLocation
@@ -1379,8 +1396,11 @@ func parseNginxUpstreamBlock(name string, directives []nginx.Directive) nginxUps
 
 // parseUpstreamServer decodes the per-server flags on an upstream `server`
 // directive: `server ADDRESS [weight=N] [max_fails=N] [fail_timeout=T] [backup] [down] [slow_start=T] [route=...]`.
+// weight, max_fails and fail_timeout start at nginx's defaults (1, 1 and
+// 10s, the same in the http and stream upstream modules), so an explicit
+// max_fails=0, which turns off failure accounting, differs from unset.
 func parseUpstreamServer(args []string) nginxUpstreamServer {
-	s := nginxUpstreamServer{}
+	s := nginxUpstreamServer{Weight: 1, MaxFails: 1, FailTimeout: "10s"}
 	if len(args) == 0 {
 		return s
 	}
@@ -1437,6 +1457,7 @@ var isNginxMultiParam = map[string]bool{
 	"deny":             true,
 	"fastcgi_param":    true,
 	"proxy_set_header": true,
+	"ssl_conf_command": true,
 	// main context: RHEL and Debian load each dynamic module from its own
 	// include file, and error_log and env may be given once per target
 	"load_module": true,
@@ -1489,6 +1510,8 @@ func nginxServers2Resources(servers []nginxServer, runtime *plugin.Runtime, owne
 			"sslPreferServerCiphers": llx.BoolData(srv.SSLPreferServerCiphers),
 			"sslSessionTickets":      llx.StringData(srv.SSLSessionTickets),
 			"sslSessionTimeout":      llx.StringData(srv.SSLSessionTimeout),
+			"sslEcdhCurve":           llx.StringData(srv.SSLEcdhCurve),
+			"sslConfCommands":        llx.MapData(srv.SSLConfCommands, types.String),
 			"addHeaders":             llx.MapData(addHeaders, types.Array(types.String)),
 			"serverTokens":           llx.StringData(srv.ServerTokens),
 			"locations":              llx.ArrayData(locations, types.Resource("nginx.conf.location")),

@@ -30,3 +30,43 @@ func certificateReadError(err error) error {
 	}
 	return err
 }
+
+// readCertificateFile reads a certificate file through the runtime's file
+// resource. A file that does not exist reads as empty; any other failure is
+// what certificateReadError makes of it.
+func readCertificateFile(runtime *plugin.Runtime, path string) (string, error) {
+	f, err := CreateResource(runtime, "file", map[string]*llx.RawData{
+		"path": llx.StringData(path),
+	})
+	if err != nil {
+		return "", nil
+	}
+	content := f.(*mqlFile).GetContent()
+	if content.Error != nil {
+		return "", certificateReadError(content.Error)
+	}
+	return content.Data, nil
+}
+
+// certificatesFromPEM parses the certificates of a PEM bundle into
+// []network.certificate, in the order the bundle holds them. Only the
+// certificates are parsed; a private key in the bundle is skipped.
+func certificatesFromPEM(runtime *plugin.Runtime, content string) []any {
+	if content == "" {
+		return []any{}
+	}
+	c, err := runtime.CreateSharedResource("certificates", map[string]*llx.RawData{
+		"pem": llx.StringData(content),
+	})
+	if err != nil {
+		return []any{}
+	}
+	list, err := runtime.GetSharedData("certificates", c.MqlID(), "list")
+	if err != nil || list == nil {
+		return []any{}
+	}
+	if v, ok := list.Value.([]any); ok {
+		return v
+	}
+	return []any{}
+}

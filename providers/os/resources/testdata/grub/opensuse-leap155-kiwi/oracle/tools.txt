@@ -1,0 +1,3 @@
+grub2-mkconfig: grub2-2.06-150500.29.37.1.x86_64
+kiwi: v9.24.48 _fix_grub_to_support_dynamic_efi_and_bios_boot
+arch: x86_64

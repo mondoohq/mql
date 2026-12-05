@@ -458,7 +458,19 @@ func (a *mqlParseCertificates) file() (*mqlFile, error) {
 
 func (a *mqlParseCertificates) content(file *mqlFile) (string, error) {
 	res := file.GetContent()
-	return res.Data, res.Error
+	if res.Error != nil {
+		return "", res.Error
+	}
+	// file.content is null only for a file that does not exist. Parsing its
+	// empty string would report a malformed bundle instead.
+	if res.IsNull() {
+		err := fmt.Errorf("parse.certificates: %s does not exist", file.Path.Data)
+		if plugin.StructuredErrors() {
+			err = llx.NotFound(err)
+		}
+		return "", err
+	}
+	return res.Data, nil
 }
 
 func (p *mqlParseCertificates) list(content string, path string) ([]any, error) {

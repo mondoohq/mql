@@ -5,6 +5,8 @@ package resources
 
 import (
 	"bufio"
+	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"testing"
@@ -247,4 +249,53 @@ func TestParseWindowsPorts(t *testing.T) {
 		{"udp6", "[::]", "close", "", 61627, 0},
 		{"udp4", "0.0.0.0", "close", "", 123, 0},
 	}, got)
+}
+
+func TestTlsDialTarget(t *testing.T) {
+	tests := []struct {
+		name      string
+		address   string
+		proto     string
+		wantHost  string
+		wantProto string
+	}{
+		// Measured: debian 12 container on Docker Desktop, openssl s_server -6
+		// on port 8443; /proc/net/tcp6 lists the listener and port.address
+		// reads "[::]", 2026-12-04.
+		{"linux tcp6 wildcard", "[::]", "tcp6", "::1", "tcp6"},
+		// Synthetic: the shapes below come from the parsers in port.go and
+		// ports/; no target showed them in this change.
+		{"bracketed loopback", "[::1]", "tcp6", "::1", "tcp6"},
+		{"bracketed link-local with zone", "[fe80::1%eth0]", "tcp6", "fe80::1%eth0", "tcp6"},
+		{"bare link-local with zone (lsof, sockstat)", "fe80::1%lo0", "tcp6", "fe80::1%lo0", "tcp6"},
+		{"bare wildcard (lsof, sockstat)", "::", "tcp6", "::1", "tcp6"},
+		{"bracketed global address", "[2001:db8::15]", "tcp6", "2001:db8::15", "tcp6"},
+		{"ipv4-mapped", "::ffff:127.0.0.1", "tcp6", "127.0.0.1", "tcp4"},
+		{"bracketed ipv4-mapped (/proc/net/tcp6)", "[::ffff:10.0.0.5]", "tcp6", "10.0.0.5", "tcp4"},
+		{"ipv4-mapped wildcard", "[::ffff:0.0.0.0]", "tcp6", "127.0.0.1", "tcp4"},
+		{"ipv4 wildcard", "0.0.0.0", "tcp4", "127.0.0.1", "tcp4"},
+		{"ipv4 wildcard on a tcp6 socket", "0.0.0.0", "tcp6", "::1", "tcp6"},
+		{"no address", "", "tcp4", "127.0.0.1", "tcp4"},
+		{"no address on a tcp6 socket", "", "tcp6", "::1", "tcp6"},
+		{"ipv4 loopback", "127.0.0.1", "tcp4", "127.0.0.1", "tcp4"},
+		{"ipv4 address", "10.1.2.3", "tcp4", "10.1.2.3", "tcp4"},
+		{"not an address", "localhost", "tcp4", "localhost", "tcp4"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			host, proto := tlsDialTarget(tt.address, tt.proto)
+			assert.Equal(t, tt.wantHost, host)
+			assert.Equal(t, tt.wantProto, proto)
+
+			// the dial address the network provider builds from the socket
+			// must split back into the same host
+			dialHost, _, err := net.SplitHostPort(net.JoinHostPort(host, "8443"))
+			require.NoError(t, err)
+			assert.Equal(t, host, dialHost)
+			if ip, err := netip.ParseAddr(host); err == nil {
+				_, err := net.ResolveTCPAddr(proto, net.JoinHostPort(ip.String(), "8443"))
+				assert.NoError(t, err)
+			}
+		})
+	}
 }

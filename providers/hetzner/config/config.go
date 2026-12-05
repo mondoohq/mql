@@ -16,7 +16,7 @@ var Config = plugin.Provider{
 	// Every kind this provider hands out as its own asset is a root (ADR 031).
 	Root:    "hetzner",
 	ID:      "go.mondoo.com/mql/providers/hetzner",
-	Version: "14.2.14",
+	Version: "14.3.0",
 	// Every root carries `asset`, which core owns (ADR 042).
 	Requires: []plugin.ProviderDep{
 		{ID: "go.mondoo.com/mql/providers/core", Name: "core", MinVersion: "13.0.0"},
@@ -37,7 +37,15 @@ Authenticate with a Hetzner Cloud API token:
   cnspec shell hetzner --token <api-token>
 
 You can also pass the token via the %s environment variable.
-`, connection.HCLOUD_TOKEN_VAR),
+
+If you use the hcloud CLI, you can reuse its contexts instead. Without a
+token, mql reads the active context from ~/.config/hcloud/cli.toml
+(or the file named by %s). To pick a different context:
+
+  cnspec shell hetzner --context <context-name>
+
+or set the %s environment variable.
+`, connection.HCLOUD_TOKEN_VAR, connection.HCLOUD_CONFIG_VAR, connection.HCLOUD_CONTEXT_VAR),
 			MinArgs: 0,
 			MaxArgs: 0,
 			Discovery: []string{
@@ -52,6 +60,12 @@ You can also pass the token via the %s environment variable.
 					Type:    plugin.FlagType_String,
 					Default: "",
 					Desc:    "Hetzner Cloud API token (env: HCLOUD_TOKEN)",
+				},
+				{
+					Long:    connection.OPTION_CONTEXT,
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Name of the hcloud CLI context to read the token from (env: HCLOUD_CONTEXT)",
 				},
 				{
 					Long:    connection.OPTION_ENDPOINT,

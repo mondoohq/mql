@@ -1,0 +1,110 @@
+{
+ "first": {
+  "href": "https://us-east.iaas.cloud.ibm.com/v1/vpn_gateways?version=2025-06-01&generation=2&limit=50&sort=-created_at"
+ },
+ "limit": 50,
+ "total_count": 1,
+ "vpn_gateways": [
+  {
+   "advertised_cidrs": [],
+   "availability_mode": "zonal",
+   "connections": [
+    {
+     "href": "https://us-east.iaas.cloud.ibm.com/v1/vpn_gateways/0757-b0160e15-594a-4b1c-a44d-68c6be1f6d18/connections/0757-9f1d33de-91e6-4541-aa8b-a9fdafdd6a3c",
+     "id": "0757-9f1d33de-91e6-4541-aa8b-a9fdafdd6a3c",
+     "name": "mqlv-conn-auto",
+     "resource_type": "vpn_gateway_connection"
+    },
+    {
+     "href": "https://us-east.iaas.cloud.ibm.com/v1/vpn_gateways/0757-b0160e15-594a-4b1c-a44d-68c6be1f6d18/connections/0757-2fd2c6ea-4714-4718-a47e-8e91bdd5ab3d",
+     "id": "0757-2fd2c6ea-4714-4718-a47e-8e91bdd5ab3d",
+     "name": "mqlv-conn-policies",
+     "resource_type": "vpn_gateway_connection"
+    }
+   ],
+   "created_at": "2026-12-03T15:00:41.308195Z",
+   "crn": "crn:v1:bluemix:public:is:us-east:a/acc::vpn:0757-b0160e15-594a-4b1c-a44d-68c6be1f6d18",
+   "health_reasons": [],
+   "health_state": "ok",
+   "href": "https://us-east.iaas.cloud.ibm.com/v1/vpn_gateways/0757-b0160e15-594a-4b1c-a44d-68c6be1f6d18",
+   "id": "0757-b0160e15-594a-4b1c-a44d-68c6be1f6d18",
+   "lifecycle_reasons": [],
+   "lifecycle_state": "stable",
+   "local_asn": 64520,
+   "members": [
+    {
+     "health_reasons": [],
+     "health_state": "ok",
+     "id": "a2eddba6-6f35-4949-ab2a-7d6ab45fe69e",
+     "lifecycle_reasons": [],
+     "lifecycle_state": "stable",
+     "private_ip": {
+      "address": "10.241.0.4",
+      "href": "https://us-east.iaas.cloud.ibm.com/v1/subnets/0757-1fb0db1f-de15-41cc-a23a-a51d6f6607b8/reserved_ips/0757-907a5417-cb11-4f13-9115-2f0487dea318",
+      "id": "0757-907a5417-cb11-4f13-9115-2f0487dea318",
+      "name": "underfed-darkness-doorframe-cosigner",
+      "resource_type": "subnet_reserved_ip",
+      "subnet": {
+       "crn": "crn:v1:bluemix:public:is:us-east-1:a/acc::subnet:0757-1fb0db1f-de15-41cc-a23a-a51d6f6607b8",
+       "href": "https://us-east.iaas.cloud.ibm.com/v1/subnets/0757-1fb0db1f-de15-41cc-a23a-a51d6f6607b8",
+       "id": "0757-1fb0db1f-de15-41cc-a23a-a51d6f6607b8",
+       "name": "mqlv-vpn-subnet",
+       "resource_type": "subnet"
+      }
+     },
+     "public_ip": {
+      "address": "192.0.2.1"
+     },
+     "role": "active"
+    },
+    {
+     "health_reasons": [],
+     "health_state": "ok",
+     "id": "31530391-2092-47e8-9b9b-ca3686acf1f7",
+     "lifecycle_reasons": [],
+     "lifecycle_state": "stable",
+     "private_ip": {
+      "address": "10.241.0.5",
+      "href": "https://us-east.iaas.cloud.ibm.com/v1/subnets/0757-1fb0db1f-de15-41cc-a23a-a51d6f6607b8/reserved_ips/0757-6f16a880-abdf-4c2d-804a-16d70f30d66c",
+      "id": "0757-6f16a880-abdf-4c2d-804a-16d70f30d66c",
+      "name": "shudder-nerve-fond-mug",
+      "resource_type": "subnet_reserved_ip",
+      "subnet": {
+       "crn": "crn:v1:bluemix:public:is:us-east-1:a/acc::subnet:0757-1fb0db1f-de15-41cc-a23a-a51d6f6607b8",
+       "href": "https://us-east.iaas.cloud.ibm.com/v1/subnets/0757-1fb0db1f-de15-41cc-a23a-a51d6f6607b8",
+       "id": "0757-1fb0db1f-de15-41cc-a23a-a51d6f6607b8",
+       "name": "mqlv-vpn-subnet",
+       "resource_type": "subnet"
+      }
+     },
+     "public_ip": {
+      "address": "192.0.2.2"
+     },
+     "role": "active"
+    }
+   ],
+   "mode": "route",
+   "name": "mqlv-vpn",
+   "resource_group": {
+    "href": "https://resource-controller.cloud.ibm.com/v2/resource_groups/rg-default",
+    "id": "rg-default",
+    "name": "Default"
+   },
+   "resource_type": "vpn_gateway",
+   "subnet": {
+    "crn": "crn:v1:bluemix:public:is:us-east-1:a/acc::subnet:0757-1fb0db1f-de15-41cc-a23a-a51d6f6607b8",
+    "href": "https://us-east.iaas.cloud.ibm.com/v1/subnets/0757-1fb0db1f-de15-41cc-a23a-a51d6f6607b8",
+    "id": "0757-1fb0db1f-de15-41cc-a23a-a51d6f6607b8",
+    "name": "mqlv-vpn-subnet",
+    "resource_type": "subnet"
+   },
+   "vpc": {
+    "crn": "crn:v1:bluemix:public:is:us-east:a/acc::vpc:r014-929ab543-8232-476f-baeb-8be14662b9e3",
+    "href": "https://us-east.iaas.cloud.ibm.com/v1/vpcs/r014-929ab543-8232-476f-baeb-8be14662b9e3",
+    "id": "r014-929ab543-8232-476f-baeb-8be14662b9e3",
+    "name": "mqlv-ibm-crypto-fields",
+    "resource_type": "vpc"
+   }
+  }
+ ]
+}

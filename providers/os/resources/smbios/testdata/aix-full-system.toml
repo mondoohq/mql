@@ -1,0 +1,15 @@
+[commands."uname -s"]
+stdout = "AIX"
+
+[commands."prtconf"]
+stdout = """
+System Model: IBM,9009-22A
+Machine Serial Number: 10ABCDE
+Processor Type: PowerPC_POWER9
+LPAR Info: -1 NULL
+Firmware Version: IBM,FW950.D0 (VL950_175)
+"""
+
+[commands."lsattr -El sys0 -a partition_uuid -F value"]
+exit_status = 255
+stderr = "lsattr: 0514-528 The \"partition_uuid\" attribute does not exist in the predefined\n\tdevice configuration database.\n"

@@ -1,0 +1,135 @@
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
+
+package connection
+
+import (
+	"context"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// Measured: Vault 2.2.2 in dev mode, 2026-12-01.
+func TestAuthRolesAppRole(t *testing.T) {
+	client := newFixtureClient(t)
+	ctx := context.Background()
+
+	names, err := client.AuthRoleNames(ctx, "approle/", "approle")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ci", "open"}, names)
+
+	ci, err := client.AuthRole(ctx, "approle/", "approle", "ci")
+	require.NoError(t, err)
+	assert.Equal(t, Seconds(1200), ci.TokenTTL)
+	assert.Equal(t, Seconds(3600), ci.TokenMaxTTL)
+	assert.Equal(t, []string{"default"}, ci.TokenPolicies)
+	assert.Equal(t, []string{"10.0.0.0/8"}, ci.TokenBoundCIDRs)
+	require.NotNil(t, ci.BindSecretID)
+	assert.True(t, *ci.BindSecretID)
+	require.NotNil(t, ci.SecretIDTTL)
+	assert.Equal(t, Seconds(3600), *ci.SecretIDTTL)
+	require.NotNil(t, ci.SecretIDBoundCIDRs)
+	assert.Equal(t, []string{"10.0.0.0/8"}, *ci.SecretIDBoundCIDRs)
+	assert.Nil(t, ci.RoleType, "an approle role has no jwt settings")
+	assert.Nil(t, ci.BoundServiceAccountNames)
+
+	open, err := client.AuthRole(ctx, "approle/", "approle", "open")
+	require.NoError(t, err)
+	assert.Nil(t, open.SecretIDBoundCIDRs, "the server leaves out an empty secret_id_bound_cidrs")
+	assert.Equal(t, []string{}, open.TokenBoundCIDRs)
+}
+
+// Measured: token roles of Vault 2.2.2 in dev mode, 2026-12-02. Their roles
+// live at auth/token/roles, not auth/token/role.
+func TestAuthRolesToken(t *testing.T) {
+	client := newFixtureClient(t)
+	ctx := context.Background()
+
+	names, err := client.AuthRoleNames(ctx, "token/", "token")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ci", "deploy", "ops"}, names)
+
+	ci, err := client.AuthRole(ctx, "token/", "token", "ci")
+	require.NoError(t, err)
+	require.NotNil(t, ci.Orphan)
+	assert.True(t, *ci.Orphan)
+	require.NotNil(t, ci.AllowedPolicies)
+	assert.Equal(t, []string{"default"}, *ci.AllowedPolicies)
+	assert.Nil(t, ci.AllowedEntityAliases, "sent as null when unset")
+	assert.Equal(t, "default-service", ci.TokenType)
+
+	ops, err := client.AuthRole(ctx, "token/", "token", "ops")
+	require.NoError(t, err)
+	assert.Equal(t, Seconds(86400), ops.TokenPeriod, "token_period, not the legacy period that stays 0")
+
+	deploy, err := client.AuthRole(ctx, "token/", "token", "deploy")
+	require.NoError(t, err)
+	assert.Equal(t, Seconds(28800), deploy.TokenExplicitMaxTTL)
+	assert.Equal(t, []string{"app-*"}, *deploy.AllowedPoliciesGlob)
+	assert.Equal(t, []string{"root"}, *deploy.DisallowedPolicies)
+	assert.Equal(t, []string{"admin-*"}, *deploy.DisallowedPoliciesGlob)
+	assert.Equal(t, []string{"svc-*"}, *deploy.AllowedEntityAliases)
+	require.NotNil(t, deploy.Renewable)
+	assert.False(t, *deploy.Renewable)
+	assert.True(t, deploy.TokenNoDefaultPolicy)
+	assert.Equal(t, []string{"10.0.0.0/8"}, deploy.TokenBoundCIDRs)
+	assert.Nil(t, deploy.BindSecretID, "a token role has no approle settings")
+}
+
+// Measured: Vault 2.2.2 in dev mode, 2026-12-01.
+func TestAuthRolesKubernetesAndJWT(t *testing.T) {
+	client := newFixtureClient(t)
+	ctx := context.Background()
+
+	app, err := client.AuthRole(ctx, "kubernetes/", "kubernetes", "app")
+	require.NoError(t, err)
+	require.NotNil(t, app.BoundServiceAccountNames)
+	assert.Equal(t, []string{"app"}, *app.BoundServiceAccountNames)
+	require.NotNil(t, app.BoundServiceAccountNamespaces)
+	assert.Equal(t, []string{"default"}, *app.BoundServiceAccountNamespaces)
+	assert.Equal(t, Seconds(3600), app.TokenTTL)
+	assert.Nil(t, app.BindSecretID)
+
+	names, err := client.AuthRoleNames(ctx, "jwt/", "jwt")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"gh"}, names)
+
+	gh, err := client.AuthRole(ctx, "jwt/", "jwt", "gh")
+	require.NoError(t, err)
+	require.NotNil(t, gh.RoleType)
+	assert.Equal(t, "jwt", *gh.RoleType)
+	require.NotNil(t, gh.BoundAudiences)
+	assert.Equal(t, []string{"vault"}, *gh.BoundAudiences)
+	assert.Equal(t, map[string]any{"repository": "org/repo"}, gh.BoundClaims)
+	require.NotNil(t, gh.UserClaim)
+	assert.Equal(t, "sub", *gh.UserClaim)
+	assert.Nil(t, gh.AllowedRedirectURIs, "a jwt role sends allowed_redirect_uris as null")
+	assert.Equal(t, Seconds(600), gh.TokenTTL)
+}
+
+// Measured: Vault 2.2.2 in dev mode, 2026-12-01.
+func TestAuthConfig(t *testing.T) {
+	client := newFixtureClient(t)
+	ctx := context.Background()
+
+	k8s, err := client.AuthConfig(ctx, "kubernetes/")
+	require.NoError(t, err)
+	assert.Equal(t, "https://10.0.0.1:443", k8s.KubernetesHost)
+	assert.True(t, k8s.DisableISSValidation)
+	assert.True(t, k8s.DisableLocalCAJWT)
+
+	jwt, err := client.AuthConfig(ctx, "jwt/")
+	require.NoError(t, err)
+	assert.Equal(t, "https://accounts.google.com", jwt.BoundIssuer)
+	assert.Equal(t, "https://www.googleapis.com/oauth2/v3/certs", jwt.JWKSURL)
+	assert.Empty(t, jwt.JWTValidationPubkeys)
+	assert.Empty(t, jwt.JWTSupportedAlgs)
+}
+
+// Synthetic: the path of an auth method with and without its slashes.
+func TestAuthMount(t *testing.T) {
+	assert.Equal(t, "auth/approle", authMount("approle/"))
+	assert.Equal(t, "auth/team/k8s", authMount("/team/k8s/"))
+}

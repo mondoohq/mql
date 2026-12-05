@@ -1079,14 +1079,46 @@ func (s *mqlPort) id() (string, error) {
 		s.RemoteAddress.Data, s.RemotePort.Data, s.State.Data), nil
 }
 
-func (s *mqlPort) tls(address string, port int64, proto string) (plugin.Resource, error) {
-	if address == "" || address == "0.0.0.0" {
-		if proto == "tcp6" {
-			address = "::1"
-		} else {
-			address = "127.0.0.1"
+// tlsDialTarget turns a port's address and protocol into the host and protocol
+// a TLS connection to that port dials.
+//
+// The port parsers write an IPv6 address bracketed ("[::1]" from /proc/net,
+// Windows, AIX and Solaris) or bare ("::1" from lsof and sockstat). The socket
+// takes a bare host, since the dial adds the brackets itself. A listener on the
+// unspecified address, or with no address, is reached over loopback. An
+// IPv4-mapped address ("::ffff:127.0.0.1") is an IPv4 peer, which a tcp6 dial
+// refuses, so it is dialed as IPv4. A zone ("fe80::1%eth0") is kept, as a
+// link-local address cannot be dialed without it.
+func tlsDialTarget(address string, proto string) (string, string) {
+	host := address
+	if len(host) > 1 && host[0] == '[' && host[len(host)-1] == ']' {
+		host = host[1 : len(host)-1]
+	}
+
+	addr, err := netip.ParseAddr(host)
+	if host != "" && err != nil {
+		return host, proto
+	}
+
+	if addr.Is4In6() {
+		addr = addr.Unmap()
+		if v4, ok := strings.CutSuffix(proto, "6"); ok {
+			proto = v4 + "4"
 		}
 	}
+
+	if host == "" || addr.IsUnspecified() {
+		if addr.Is6() || strings.HasSuffix(proto, "6") {
+			return "::1", proto
+		}
+		return "127.0.0.1", proto
+	}
+
+	return addr.String(), proto
+}
+
+func (s *mqlPort) tls(address string, port int64, proto string) (plugin.Resource, error) {
+	address, proto = tlsDialTarget(address, proto)
 
 	socket, err := s.MqlRuntime.CreateSharedResource("socket", map[string]*llx.RawData{
 		"protocol": llx.StringData(proto),

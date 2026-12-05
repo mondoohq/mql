@@ -5,6 +5,7 @@ package resources
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
 
@@ -344,4 +345,61 @@ func TestSudoPythonSupportOnAConnectionWithoutCommands(t *testing.T) {
 	_, err = s.pythonSupport()
 	require.NoError(t, err)
 	assert.True(t, s.PythonSupport.IsNull())
+}
+
+// sudoVConn answers `sudo -V` with a fixed output.
+type sudoVConn struct {
+	sudoTestConn
+	out string
+}
+
+func (c *sudoVConn) RunCommand(command string) (*shared.Command, error) {
+	res := &shared.Command{Command: command, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}
+	if strings.HasSuffix(command, "/usr/bin/sudo -V") {
+		res.Stdout = bytes.NewBufferString(c.out)
+		return res, nil
+	}
+	res.ExitStatus = 127
+	return res, nil
+}
+
+func TestSudoPythonSupport(t *testing.T) {
+	// Measured: sudo 1.9.15p5 on SLES 15 SP6, 2026-12-04, as root and as an
+	// unprivileged user (see sudo/testdata).
+	root, err := os.ReadFile("sudo/testdata/sles15sp6_root.txt")
+	require.NoError(t, err)
+	nonRoot, err := os.ReadFile("sudo/testdata/sles15sp6_nonroot.txt")
+	require.NoError(t, err)
+
+	cases := []struct {
+		name     string
+		out      string
+		wantNull bool
+		want     bool
+	}{
+		{name: "root sees --enable-python", out: string(root), want: true},
+		{name: "non-root output does not say", out: string(nonRoot), wantNull: true},
+		// Synthetic: a root run of a build without --enable-python.
+		{name: "root on a build without python", out: "Sudo version 1.9.15p5\nConfigure options: --prefix=/usr --with-pam\nSudoers policy plugin version 1.9.15p5\n", want: false},
+		// sudo-rs has no plugins at all, so it never supports Python ones.
+		{name: "sudo-rs", out: "sudo-rs 0.2.13-0ubuntu1.2\n", want: false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			fs := afero.NewMemMapFs()
+			require.NoError(t, afero.WriteFile(fs, "/usr/bin/sudo", []byte("binary"), 0o755))
+			runtime := &plugin.Runtime{
+				Connection: &sudoVConn{sudoTestConn: sudoTestConn{fs: fs}, out: c.out},
+				Resources:  &syncx.Map[plugin.Resource]{},
+			}
+			res, err := NewResource(runtime, "sudo", map[string]*llx.RawData{})
+			require.NoError(t, err)
+			got := res.(*mqlSudo).GetPythonSupport()
+			require.NoError(t, got.Error)
+			assert.Equal(t, c.wantNull, got.IsNull())
+			if !c.wantNull {
+				assert.Equal(t, c.want, got.Data)
+			}
+		})
+	}
 }

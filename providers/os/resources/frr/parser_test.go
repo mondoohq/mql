@@ -150,6 +150,96 @@ interface lo
 	assert.Equal(t, "interface", cfg.Blocks[2].Type)
 }
 
+// FRR 7 ends a top-level block with `!` instead of `exit`. The lines after it
+// are top-level and must not land in the block before them.
+func TestParse_BangSeparatedBlocks(t *testing.T) {
+	// Measured: quay.io/frrouting/frr:7.5.1, `write memory` of an integrated
+	// config, 2026-12-04.
+	cfg := parseFixture(t, "frr7-bang-separated.conf")
+
+	types := make([]string, 0, len(cfg.Blocks))
+	for i := range cfg.Blocks {
+		types = append(types, cfg.Blocks[i].Type)
+	}
+	assert.Equal(t, []string{"router bgp", "route-map", "line vty"}, types)
+
+	bgp := findBlock(cfg, "router bgp", "65154")
+	require.NotNil(t, bgp)
+	assert.Equal(t, 9, bgp.StartLine)
+	assert.Equal(t, 15, bgp.EndLine)
+	require.Len(t, bgp.Directives, 1)
+	assert.Equal(t, "neighbor", bgp.Directives[0].Name)
+	require.Len(t, bgp.Blocks, 1)
+	assert.NotContains(t, bgp.Raw, "prefix-list")
+
+	rm := cfg.Blocks[1]
+	require.Len(t, rm.Directives, 1)
+	assert.Equal(t, "match", rm.Directives[0].Name)
+
+	pls := cfg.PrefixLists()
+	require.Len(t, pls, 1)
+	assert.Equal(t, "PL-IN", pls[0].Name)
+
+	var names []string
+	for _, d := range cfg.Directives {
+		names = append(names, d.Name+" "+strings.Join(d.Args, " "))
+	}
+	assert.Contains(t, names, "ip prefix-list PL-IN seq 10 permit any")
+	assert.Contains(t, names, "bgp as-path access-list AS1 permit _65155_")
+}
+
+func TestParse_ColumnZeroLineAfterBlock(t *testing.T) {
+	t.Run("block with no lines in an indented file", func(t *testing.T) {
+		// Synthetic: an empty router block ended by `!`; no target showed this.
+		src := `interface lo
+ ip address 192.0.2.1/32
+!
+router bgp 65154
+!
+ip prefix-list PL-IN seq 10 permit any
+`
+		cfg, err := Parse("inline.conf", strings.NewReader(src))
+		require.NoError(t, err)
+		require.Len(t, cfg.Blocks, 2)
+		assert.Empty(t, cfg.Blocks[1].Directives)
+		assert.Len(t, cfg.PrefixLists(), 1)
+	})
+
+	t.Run("hand-written block without indentation", func(t *testing.T) {
+		// Synthetic: unindented block lines, which FRR itself accepts; no
+		// target showed this.
+		src := `router bgp 65154
+neighbor 192.0.2.2 remote-as 65155
+bgp router-id 192.0.2.1
+route-map RM permit 10
+match ip address prefix-list PL-IN
+`
+		cfg, err := Parse("inline.conf", strings.NewReader(src))
+		require.NoError(t, err)
+		require.Len(t, cfg.Blocks, 2)
+		assert.Len(t, cfg.Blocks[0].Directives, 2)
+		assert.Len(t, cfg.Blocks[1].Directives, 1)
+		assert.Empty(t, cfg.Directives)
+	})
+
+	t.Run("nested block ended by its terminator", func(t *testing.T) {
+		// Synthetic: column-0 line right after exit-address-family, with no
+		// `!` in between; no target showed this.
+		src := `router bgp 65154
+ address-family ipv4 unicast
+  network 192.0.2.0/24
+ exit-address-family
+ip prefix-list PL-IN seq 10 permit any
+`
+		cfg, err := Parse("inline.conf", strings.NewReader(src))
+		require.NoError(t, err)
+		require.Len(t, cfg.Blocks, 1)
+		require.Len(t, cfg.Blocks[0].Blocks, 1)
+		assert.Empty(t, cfg.Blocks[0].Directives)
+		assert.Len(t, cfg.PrefixLists(), 1)
+	})
+}
+
 func TestParse_EndClosesEveryBlock(t *testing.T) {
 	src := `route-map rm_x permit 10
  match source-vrf cluster

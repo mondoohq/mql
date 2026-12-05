@@ -20,10 +20,10 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 )
 
-// ErrResourceNotFound is returned by the resource init helpers when a lookup
+// ErrResourceNotFound is wrapped by the resource init helpers when a lookup
 // by id or name/namespace finds no match in the cluster snapshot. Callers can
-// distinguish this case from transient errors with errors.Is. The literal
-// "not found" message is also matched by cnspec, so don't change the text.
+// distinguish this case from transient errors with errors.Is. The helpers'
+// messages name the resource and what was looked up, and end in "not found".
 var ErrResourceNotFound = errors.New("not found")
 
 func k8sProvider(t plugin.Connection) (shared.Connection, error) {
@@ -40,14 +40,25 @@ func gvkString(gvk schema.GroupVersionKind) string {
 	return gvk.Kind + "." + gvk.Version + "." + gvk.Group
 }
 
+// resourceListFn lists the objects of a kind through the connection.
+type resourceListFn func(kt shared.Connection, kind string) (*shared.ResourceResult, error)
+
+// scopedResources lists a kind in the connection's namespace scope.
+func scopedResources(kt shared.Connection, kind string) (*shared.ResourceResult, error) {
+	return kt.Resources(kind, "", "")
+}
+
 func k8sResourceToMql(r *plugin.Runtime, kind string, fn resourceConvertFn) ([]any, error) {
+	return listedResourcesToMql(r, kind, scopedResources, fn)
+}
+
+func listedResourcesToMql(r *plugin.Runtime, kind string, list resourceListFn, fn resourceConvertFn) ([]any, error) {
 	kt, err := k8sProvider(r.Connection)
 	if err != nil {
 		return nil, err
 	}
 
-	// TODO: check if we are running in a namespace scope and retrieve the ns from the provider
-	result, err := kt.Resources(kind, "", "")
+	result, err := list(kt, kind)
 	if err != nil {
 		return nil, err
 	}
@@ -86,11 +97,16 @@ func k8sResourceToMql(r *plugin.Runtime, kind string, fn resourceConvertFn) ([]a
 
 // k8sOptionalResourceToMql maps a kind the cluster does not have to serve.
 //
-// A cluster that predates the API, a feature gate that is off, or an RBAC rule
-// that hides the kind yields an empty list rather than failing the query. Any
-// other error is returned unchanged.
+// A cluster that predates the API or a feature gate that is off yields an empty
+// list rather than failing the query. So does an RBAC rule that hides the kind,
+// unless structured errors are on, where the refusal is returned as Forbidden.
+// Any other error is returned unchanged.
 func k8sOptionalResourceToMql(r *plugin.Runtime, kind string, fn resourceConvertFn) ([]any, error) {
 	resources, err := k8sResourceToMql(r, kind, fn)
+	return optionalResources(kind, resources, err)
+}
+
+func optionalResources(kind string, resources []any, err error) ([]any, error) {
 	if err != nil {
 		if optionalResourceUnavailable(err) {
 			log.Debug().Err(err).Str("kind", kind).Msg("skipping optional Kubernetes resource")
@@ -101,9 +117,65 @@ func k8sOptionalResourceToMql(r *plugin.Runtime, kind string, fn resourceConvert
 	return resources, nil
 }
 
-func getNameAndNamespace(runtime *plugin.Runtime) (string, string, error) {
+// isListRefusal reports whether err is a list the API server refused under
+// RBAC, as classified by the connection (ADR 046). Only structured errors
+// produce one; on the v13 path a refused list arrives as an empty list.
+func isListRefusal(err error) bool {
+	return errors.Is(err, llx.ErrForbidden)
+}
+
+// assetObject is the Kubernetes object an asset was discovered from, read from
+// the asset's labels. Every field is empty for an asset that is not an object,
+// such as the cluster or the manifest.
+type assetObject struct {
+	kind      string
+	namespace string
+	name      string
+	platform  string
+}
+
+func getAssetObject(runtime *plugin.Runtime) assetObject {
 	asset := runtime.Connection.(shared.Connection).Asset()
-	return asset.Labels["k8s.mondoo.com/name"], asset.Labels["k8s.mondoo.com/namespace"], nil
+	if asset == nil {
+		return assetObject{}
+	}
+	res := assetObject{
+		kind:      asset.Labels["k8s.mondoo.com/kind"],
+		namespace: asset.Labels["k8s.mondoo.com/namespace"],
+		name:      asset.Labels["k8s.mondoo.com/name"],
+	}
+	if asset.Platform != nil {
+		res.platform = asset.Platform.Name
+	}
+	return res
+}
+
+// resolveAssetObject decides whether an init called without an id or name can
+// fall back to the asset's own object. It can when the asset is an object of
+// the resource's kind. Any other asset, such as the cluster, the manifest or a
+// Deployment asked for k8s.pod, gets a NotApplicable error naming what the
+// resource needs. Namespace assets carry no kind label, so the kind falls back
+// to the platform name (k8s-<kind>). An object asset with neither keeps the
+// name lookup.
+func resolveAssetObject(resource string, needs string, obj assetObject) error {
+	kind := resource[strings.LastIndex(resource, ".")+1:]
+	assetKind := obj.kind
+	if assetKind == "" {
+		assetKind = strings.TrimPrefix(obj.platform, "k8s-")
+	}
+	if obj.name != "" && (assetKind == "" || strings.EqualFold(assetKind, kind)) {
+		return nil
+	}
+	this := obj.platform
+	if this == "" && obj.kind != "" {
+		this = "k8s-" + strings.ToLower(obj.kind)
+	}
+	if this == "" {
+		this = "not a Kubernetes object"
+	} else {
+		this = "a " + this
+	}
+	return llx.NotApplicable(fmt.Errorf("%s needs %s, or a %s asset (this asset is %s)", resource, needs, kind, this))
 }
 
 type K8sNamespacedObject interface {
@@ -146,13 +218,37 @@ func initNamespacedResource[T K8sNamespacedObject](
 		return args, nil, nil
 	}
 
-	// get platform identifier infos
-	identifierName, identifierNamespace, err := getNameAndNamespace(runtime)
-	if err != nil {
-		return args, nil, nil
+	var zero T
+	resource := zero.MqlName()
+
+	idRaw := stringArg(args, "id")
+	nameRaw := stringArg(args, "name")
+	namespaceRaw := stringArg(args, "namespace")
+
+	var matchFn func(nsR T) bool
+	var what string
+	switch {
+	case nameRaw != "":
+		what = fmt.Sprintf("in namespace %q with name %q", namespaceRaw, nameRaw)
+	case idRaw != "":
+		what = fmt.Sprintf("with id %q", idRaw)
+		matchFn = func(nsR T) bool {
+			return nsR.GetId().Data == idRaw
+		}
+	default:
+		obj := getAssetObject(runtime)
+		if err := resolveAssetObject(resource, "an id, or a name and namespace", obj); err != nil {
+			return args, nil, err
+		}
+		nameRaw, namespaceRaw = obj.name, obj.namespace
+		what = fmt.Sprintf("in namespace %q with name %q", namespaceRaw, nameRaw)
+	}
+	if matchFn == nil {
+		matchFn = func(nsR T) bool {
+			return nsR.GetName().Data == nameRaw && nsR.GetNamespace().Data == namespaceRaw
+		}
 	}
 
-	// search for existing resources if id or name/namespace is provided
 	obj, err := CreateResource(runtime, "k8s", nil)
 	if err != nil {
 		return args, nil, err
@@ -164,43 +260,6 @@ func initNamespacedResource[T K8sNamespacedObject](
 		return args, nil, nsResources.Error
 	}
 
-	var matchFn func(nsR T) bool
-
-	var idRaw string
-	if _, ok := args["id"]; ok {
-		idRaw = args["id"].Value.(string)
-	}
-
-	if idRaw != "" {
-		matchFn = func(nsR T) bool {
-			return nsR.GetId().Data == idRaw
-		}
-	}
-
-	var nameRaw string
-	var namespaceRaw string
-	if _, ok := args["name"]; ok {
-		nameRaw = args["name"].Value.(string)
-	}
-	if _, ok := args["namespace"]; ok {
-		namespaceRaw = args["namespace"].Value.(string)
-	}
-	if nameRaw == "" {
-		nameRaw = identifierName
-		namespaceRaw = identifierNamespace
-	}
-	if nameRaw != "" {
-		matchFn = func(nsR T) bool {
-			name := nsR.GetName().Data
-			namespace := nsR.GetNamespace().Data
-			return name == nameRaw && namespace == namespaceRaw
-		}
-	}
-
-	if matchFn == nil {
-		return args, nil, fmt.Errorf("cannot use resource without specifying id or name/namespace")
-	}
-
 	for i := range nsResources.Data {
 		nsR := nsResources.Data[i].(T)
 		if matchFn(nsR) {
@@ -208,8 +267,9 @@ func initNamespacedResource[T K8sNamespacedObject](
 		}
 	}
 
-	// the error message must stay "not found" — cnspec matches on this text
-	return args, nil, ErrResourceNotFound
+	// The message ends in "not found" and wraps ErrResourceNotFound, which
+	// callers match with errors.Is.
+	return args, nil, fmt.Errorf("%s %s %w", resource, what, ErrResourceNotFound)
 }
 
 func initResource[T K8sObject](
@@ -220,13 +280,36 @@ func initResource[T K8sObject](
 		return args, nil, nil
 	}
 
-	// get platform identifier infos
-	identifierName, _, err := getNameAndNamespace(runtime)
-	if err != nil {
-		return args, nil, nil
+	var zero T
+	resource := zero.MqlName()
+
+	idRaw := stringArg(args, "id")
+	nameRaw := stringArg(args, "name")
+
+	var matchFn func(entry T) bool
+	var what string
+	switch {
+	case nameRaw != "":
+		what = fmt.Sprintf("with name %q", nameRaw)
+	case idRaw != "":
+		what = fmt.Sprintf("with id %q", idRaw)
+		matchFn = func(entry T) bool {
+			return entry.GetId().Data == idRaw
+		}
+	default:
+		obj := getAssetObject(runtime)
+		if err := resolveAssetObject(resource, "an id or a name", obj); err != nil {
+			return args, nil, err
+		}
+		nameRaw = obj.name
+		what = fmt.Sprintf("with name %q", nameRaw)
+	}
+	if matchFn == nil {
+		matchFn = func(entry T) bool {
+			return entry.GetName().Data == nameRaw
+		}
 	}
 
-	// search for existing resources if id or name is provided
 	obj, err := CreateResource(runtime, "k8s", nil)
 	if err != nil {
 		return args, nil, err
@@ -238,35 +321,6 @@ func initResource[T K8sObject](
 		return nil, nil, k8sResources.Error
 	}
 
-	var matchFn func(entry T) bool
-
-	idRaw := args["id"]
-	if idRaw != nil {
-		matchFn = func(entry T) bool {
-			if entry.GetId().Data == idRaw.Value.(string) {
-				return true
-			}
-			return false
-		}
-	}
-
-	var nameRaw string
-	if _, ok := args["name"]; ok {
-		nameRaw = args["name"].Value.(string)
-	}
-	if nameRaw == "" {
-		nameRaw = identifierName
-	}
-	if nameRaw != "" {
-		matchFn = func(nsR T) bool {
-			return nsR.GetName().Data == nameRaw
-		}
-	}
-
-	if matchFn == nil {
-		return args, *new(T), fmt.Errorf("cannot use resource without specifying id or name")
-	}
-
 	for i := range k8sResources.Data {
 		entry := k8sResources.Data[i].(T)
 		if matchFn(entry) {
@@ -274,8 +328,20 @@ func initResource[T K8sObject](
 		}
 	}
 
-	// the error message must stay "not found" — cnspec matches on this text
-	return nil, nil, ErrResourceNotFound
+	// The message ends in "not found" and wraps ErrResourceNotFound, which
+	// callers match with errors.Is.
+	return nil, nil, fmt.Errorf("%s %s %w", resource, what, ErrResourceNotFound)
+}
+
+// stringArg returns the string value of an init argument, or "" when it is
+// absent or not a string.
+func stringArg(args map[string]*llx.RawData, key string) string {
+	arg, ok := args[key]
+	if !ok || arg == nil {
+		return ""
+	}
+	s, _ := arg.Value.(string)
+	return s
 }
 
 // filterByNamespace returns the items from the k8s root accessor `all` whose
@@ -308,6 +374,15 @@ func filterByNamespace[T K8sNamespacedObject](runtime *plugin.Runtime, namespace
 // namespace whose labels match the supplied LabelSelector. Workloads use this
 // to expose a typed `pods()` accessor.
 func podsMatchingSelector(runtime *plugin.Runtime, selector *metav1.LabelSelector, namespace string) ([]any, error) {
+	o, err := CreateResource(runtime, "k8s", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, err
+	}
+	return rootPodsMatchingSelector(o.(*mqlK8s), selector, namespace)
+}
+
+// rootPodsMatchingSelector is podsMatchingSelector over the pods of root.
+func rootPodsMatchingSelector(root *mqlK8s, selector *metav1.LabelSelector, namespace string) ([]any, error) {
 	if selector == nil {
 		return []any{}, nil
 	}
@@ -315,12 +390,7 @@ func podsMatchingSelector(runtime *plugin.Runtime, selector *metav1.LabelSelecto
 	if err != nil {
 		return nil, err
 	}
-
-	o, err := CreateResource(runtime, "k8s", map[string]*llx.RawData{})
-	if err != nil {
-		return nil, err
-	}
-	pods := o.(*mqlK8s).GetPods()
+	pods := root.GetPods()
 	if pods.Error != nil {
 		return nil, pods.Error
 	}
@@ -360,7 +430,16 @@ func k8sOwnerReferences(runtime *plugin.Runtime, obj any) ([]any, error) {
 		return nil, err
 	}
 
-	parentUID := string(m.GetUID())
+	// Manifests usually carry no UIDs, so fall back to the owning object's
+	// kind, namespace, and name to keep references of different objects apart.
+	parentKey := string(m.GetUID())
+	if parentKey == "" {
+		kind := ""
+		if t, err := meta.TypeAccessor(obj); err == nil {
+			kind = strings.ToLower(t.GetKind())
+		}
+		parentKey = kind + ":" + m.GetNamespace() + "/" + m.GetName()
+	}
 	refs := m.GetOwnerReferences()
 	out := make([]any, 0, len(refs))
 	for i := range refs {
@@ -376,7 +455,7 @@ func k8sOwnerReferences(runtime *plugin.Runtime, obj any) ([]any, error) {
 		}
 
 		r, err := CreateResource(runtime, "k8s.ownerReference", map[string]*llx.RawData{
-			"__id":               llx.StringData(parentUID + "/ownerref/" + refKey),
+			"__id":               llx.StringData(parentKey + "/ownerref/" + refKey),
 			"apiVersion":         llx.StringData(ref.APIVersion),
 			"kind":               llx.StringData(ref.Kind),
 			"name":               llx.StringData(ref.Name),
@@ -387,6 +466,9 @@ func k8sOwnerReferences(runtime *plugin.Runtime, obj any) ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		owned := r.(*mqlK8sOwnerReference)
+		owned.ref = ref
+		owned.ownerNamespace = m.GetNamespace()
 		out = append(out, r)
 	}
 	return out, nil
@@ -446,7 +528,8 @@ func k8sManagedFields(runtime *plugin.Runtime, obj any) ([]any, error) {
 // namespace and name so callers can resolve a reference without a per-item
 // NewResource lookup. NewResource runs the target's init before the runtime
 // cache is consulted, so resolving one parent per child would turn a single
-// list into one lookup per reference.
+// list into one lookup per reference. The index is built once per scan for
+// each kind and shared by every caller.
 func namespacedByName[T K8sNamespacedObject](
 	runtime *plugin.Runtime, all func(k *mqlK8s) *plugin.TValue[[]any],
 ) (map[string]T, error) {
@@ -454,19 +537,23 @@ func namespacedByName[T K8sNamespacedObject](
 	if err != nil {
 		return nil, err
 	}
-	items := all(o.(*mqlK8s))
-	if items.Error != nil {
-		return nil, items.Error
-	}
-	out := make(map[string]T, len(items.Data))
-	for i := range items.Data {
-		item, ok := items.Data[i].(T)
-		if !ok {
-			continue
+	cluster := o.(*mqlK8s)
+	key := fmt.Sprintf("%T by namespace/name", *new(T))
+	return cachedIndex(cluster, key, func() (map[string]T, error) {
+		items := all(cluster)
+		if items.Error != nil {
+			return nil, items.Error
 		}
-		out[item.GetNamespace().Data+"/"+item.GetName().Data] = item
-	}
-	return out, nil
+		out := make(map[string]T, len(items.Data))
+		for i := range items.Data {
+			item, ok := items.Data[i].(T)
+			if !ok {
+				continue
+			}
+			out[item.GetNamespace().Data+"/"+item.GetName().Data] = item
+		}
+		return out, nil
+	})
 }
 
 // resolveNamespaced returns the modeled resources named by refs in the given

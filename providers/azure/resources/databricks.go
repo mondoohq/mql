@@ -96,7 +96,8 @@ func databricksWorkspaceToMql(runtime *plugin.Runtime, workspace *armdatabricks.
 		}
 	}
 
-	var publicNetworkAccess, requiredNsgRules, diskEncryptionSetId, managedResourceGroupId, provisioningState, workspaceId string
+	var publicNetworkAccess *string
+	var requiredNsgRules, diskEncryptionSetId, managedResourceGroupId, provisioningState, workspaceId string
 	var enableNoPublicIp, requireInfraEnc bool
 	var isUnityCatalogEnabled *bool
 	var computeMode, workspaceUrl, accessConnectorId *string
@@ -112,7 +113,7 @@ func databricksWorkspaceToMql(runtime *plugin.Runtime, workspace *armdatabricks.
 	if props := workspace.Properties; props != nil {
 		creationTime = props.CreatedDateTime
 		if props.PublicNetworkAccess != nil {
-			publicNetworkAccess = string(*props.PublicNetworkAccess)
+			publicNetworkAccess = enumStringPtr(props.PublicNetworkAccess)
 		}
 		if props.RequiredNsgRules != nil {
 			requiredNsgRules = string(*props.RequiredNsgRules)
@@ -242,7 +243,7 @@ func databricksWorkspaceToMql(runtime *plugin.Runtime, workspace *armdatabricks.
 		"type":                            llx.StringDataPtr(workspace.Type),
 		"properties":                      propertiesData,
 		"sku":                             skuData,
-		"publicNetworkAccess":             llx.StringData(publicNetworkAccess),
+		"publicNetworkAccess":             llx.StringDataPtr(publicNetworkAccess),
 		"enableNoPublicIp":                llx.BoolData(enableNoPublicIp),
 		"requireInfrastructureEncryption": llx.BoolData(requireInfraEnc),
 		"customVirtualNetworkId":          llx.StringData(customVnetId),

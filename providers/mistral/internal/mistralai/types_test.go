@@ -79,3 +79,14 @@ func TestAgentLibraryIDs(t *testing.T) {
 	}}
 	assert.Equal(t, []string{"l1", "l2"}, a.LibraryIDs())
 }
+
+// Synthetic: metadata shapes the client-python WorkflowMetadata model allows.
+func TestWorkflowSharedNamespace(t *testing.T) {
+	assert.Nil(t, Workflow{}.SharedNamespace())
+	assert.Nil(t, Workflow{Metadata: &WorkflowMetadata{}}.SharedNamespace())
+	assert.Nil(t, Workflow{Metadata: &WorkflowMetadata{SharedNamespace: strPtr("")}}.SharedNamespace())
+	got := Workflow{Metadata: &WorkflowMetadata{SharedNamespace: strPtr("shared:tools")}}.SharedNamespace()
+	if assert.NotNil(t, got) {
+		assert.Equal(t, "shared:tools", *got)
+	}
+}

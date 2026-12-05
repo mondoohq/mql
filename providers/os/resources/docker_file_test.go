@@ -4,13 +4,17 @@
 package resources
 
 import (
+	"errors"
 	"strconv"
 	"testing"
 
 	"github.com/moby/buildkit/frontend/dockerfile/parser"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -902,6 +906,7 @@ func TestParseDockerfile_RunCommands(t *testing.T) {
 FROM alpine
 RUN apt-get update && apt-get install -y --no-install-recommends nginx
 RUN ["/bin/sh", "-c", "echo hi"]
+RUN zypper -n --installroot /target --gpg-auto-import-keys install --no-recommends bash
 CMD ["nginx", "-g", "daemon off;"]
 ENTRYPOINT ["docker-entrypoint.sh"]
 `
@@ -944,6 +949,17 @@ ENTRYPOINT ["docker-entrypoint.sh"]
 		require.Equal(t, []string{"-c"}, flags)
 		require.Equal(t, "echo hi", sub) // first non-flag arg
 		require.Equal(t, []string{"-c", "echo hi"}, args)
+	})
+
+	// Measured: SUSE BCI-style Dockerfile, from the issue report
+	t.Run("option values are not the subcommand", func(t *testing.T) {
+		run := stage.Run.Data[2].(*mqlDockerFileRun)
+		require.Equal(t, 1, len(run.Commands.Data))
+		binary, sub, flags, args := cmdFields(t, run.Commands.Data[0])
+		require.Equal(t, "zypper", binary)
+		require.Equal(t, "install", sub)
+		require.Equal(t, []string{"-n", "--installroot", "--gpg-auto-import-keys", "--no-recommends"}, flags)
+		require.Equal(t, []string{"-n", "--installroot", "/target", "--gpg-auto-import-keys", "install", "--no-recommends", "bash"}, args)
 	})
 
 	t.Run("CMD exposes commands", func(t *testing.T) {
@@ -1475,4 +1491,59 @@ func TestDockerfileExecFormFallback(t *testing.T) {
 	assert.False(t, ok, "a flag that does not match the text falls back")
 	_, ok = execFormText(&parser.Node{Original: `CMD echo hi`})
 	assert.False(t, ok, "text that is not an array falls back")
+}
+
+// dockerfileOnMock parses the Dockerfile at path through the file resource of
+// a mock connection holding files.
+func dockerfileOnMock(t *testing.T, path string, files map[string]*mock.MockFileData) (*mqlDockerFile, error) {
+	t.Helper()
+	conn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}},
+	}, mock.WithData(&mock.TomlData{Files: files}))
+	require.NoError(t, err)
+	r := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+
+	raw, err := CreateResource(r, "file", map[string]*llx.RawData{"path": llx.StringData(path)})
+	require.NoError(t, err)
+	file := raw.(*mqlFile)
+	df := &mqlDockerFile{
+		File:       plugin.TValue[*mqlFile]{Data: file, State: plugin.StateIsSet},
+		MqlRuntime: r,
+	}
+	return df, df.parse(file)
+}
+
+// Synthetic: a path with no file names the path instead of reporting a
+// Dockerfile with no instructions.
+func TestParseDockerfile_MissingFile(t *testing.T) {
+	const path = "/opt/does-not-exist/Dockerfile"
+
+	t.Run("v13 behavior", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		df, err := dockerfileOnMock(t, path, map[string]*mock.MockFileData{})
+		require.Error(t, err)
+		assert.Equal(t, "dockerfile "+path+" does not exist", err.Error())
+		assert.False(t, errors.Is(err, llx.ErrNotFound))
+		assert.Equal(t, err, df.Stages.Error)
+	})
+
+	t.Run("structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		df, err := dockerfileOnMock(t, path, map[string]*mock.MockFileData{})
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "dockerfile "+path+" does not exist")
+		assert.True(t, errors.Is(err, llx.ErrNotFound), "a missing Dockerfile is NotFound")
+		assert.Equal(t, err, df.Instructions.Error)
+	})
+}
+
+// Synthetic: an empty Dockerfile that exists is still the parser's error.
+func TestParseDockerfile_EmptyFile(t *testing.T) {
+	const path = "/opt/app/Dockerfile"
+	_, err := dockerfileOnMock(t, path, map[string]*mock.MockFileData{
+		path: {Path: path, StatData: mock.FileInfo{Mode: 0o644}, Content: ""},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to parse dockerfile "+path)
+	assert.Contains(t, err.Error(), "file with no instructions")
 }

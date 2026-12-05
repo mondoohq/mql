@@ -72,6 +72,7 @@ const (
 	DiscoveryMskClusters                 = "msk-clusters"
 	DiscoveryMqBrokers                   = "mq-brokers"
 	DiscoveryEcsTaskDefinitions          = "ecs-taskdefinitions"
+	DiscoveryEcsClusters                 = "ecs-clusters"
 	DiscoveryRoute53HostedZones          = "route53-hostedzones"
 	DiscoveryEcrRepositories             = "ecr-repositories"
 	DiscoveryMemorydbClusters            = "memorydb-clusters"
@@ -133,6 +134,7 @@ var AllAPIResources = []string{
 	DiscoveryMskClusters,
 	DiscoveryMqBrokers,
 	DiscoveryEcsTaskDefinitions,
+	DiscoveryEcsClusters,
 	DiscoveryRoute53HostedZones,
 	DiscoveryEcrRepositories,
 	DiscoveryMemorydbClusters,
@@ -1469,6 +1471,33 @@ func discover(runtime *plugin.Runtime, awsAccount *mqlAwsAccount, target string,
 				awsObject: awsObject{
 					account: accountId, region: f.Region.Data, arn: f.Arn.Data,
 					id: f.BrokerId.Data, service: "mq", objectType: "broker",
+				},
+			}
+			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))
+		}
+	case DiscoveryEcsClusters:
+		res, err := NewResource(runtime, "aws.ecs", map[string]*llx.RawData{})
+		if err != nil {
+			return nil, err
+		}
+
+		clusters := res.(*mqlAwsEcs).GetClusters()
+		if clusters == nil {
+			return assetList, nil
+		}
+		if clusters.Error != nil {
+			return nil, clusters.Error
+		}
+
+		for i := range clusters.Data {
+			c := clusters.Data[i].(*mqlAwsEcsCluster)
+
+			tags := mapStringInterfaceToStringString(c.Tags.Data)
+			obj := mqlObject{
+				name: c.Name.Data, labels: tags,
+				awsObject: awsObject{
+					account: accountId, region: c.Region.Data, arn: c.Arn.Data,
+					id: c.Arn.Data, service: "ecs", objectType: "cluster",
 				},
 			}
 			assetList = append(assetList, MqlObjectToAsset(accountId, obj, conn))

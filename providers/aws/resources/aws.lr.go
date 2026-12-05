@@ -244,6 +244,9 @@ const (
 	ResourceAwsOpensearchDomain                                                 string = "aws.opensearch.domain"
 	ResourceAwsAcm                                                              string = "aws.acm"
 	ResourceAwsAcmCertificate                                                   string = "aws.acm.certificate"
+	ResourceAwsAcmInventoryConfiguration                                        string = "aws.acm.inventoryConfiguration"
+	ResourceAwsAcmInventoryCertificate                                          string = "aws.acm.inventoryCertificate"
+	ResourceAwsAcmInventoryFinding                                              string = "aws.acm.inventoryFinding"
 	ResourceAwsAutoscaling                                                      string = "aws.autoscaling"
 	ResourceAwsAutoscalingAccountSetting                                        string = "aws.autoscaling.accountSetting"
 	ResourceAwsAutoscalingGroup                                                 string = "aws.autoscaling.group"
@@ -261,6 +264,7 @@ const (
 	ResourceAwsElbListener                                                      string = "aws.elb.listener"
 	ResourceAwsElbListenerCertificate                                           string = "aws.elb.listener.certificate"
 	ResourceAwsElbListenerRule                                                  string = "aws.elb.listener.rule"
+	ResourceAwsElbLoadbalancerSslNegotiationPolicy                              string = "aws.elb.loadbalancer.sslNegotiationPolicy"
 	ResourceAwsElbLoadbalancerAttribute                                         string = "aws.elb.loadbalancer.attribute"
 	ResourceAwsCodebuild                                                        string = "aws.codebuild"
 	ResourceAwsCodebuildProject                                                 string = "aws.codebuild.project"
@@ -373,6 +377,7 @@ const (
 	ResourceAwsEmrClusterInstanceGroup                                          string = "aws.emr.cluster.instanceGroup"
 	ResourceAwsEmrClusterBootstrapAction                                        string = "aws.emr.cluster.bootstrapAction"
 	ResourceAwsEmrStudio                                                        string = "aws.emr.studio"
+	ResourceAwsEmrSystemTablesConfiguration                                     string = "aws.emr.systemTablesConfiguration"
 	ResourceAwsEventbridge                                                      string = "aws.eventbridge"
 	ResourceAwsEventbridgeEventBus                                              string = "aws.eventbridge.eventBus"
 	ResourceAwsEventbridgeRule                                                  string = "aws.eventbridge.rule"
@@ -432,6 +437,7 @@ const (
 	ResourceAwsCloudwatchMetricDatapoint                                        string = "aws.cloudwatch.metric.datapoint"
 	ResourceAwsCloudwatchLoggroup                                               string = "aws.cloudwatch.loggroup"
 	ResourceAwsCloudwatchLoggroupMetricsfilter                                  string = "aws.cloudwatch.loggroup.metricsfilter"
+	ResourceAwsCloudwatchLoggroupMetricsfilterSelector                          string = "aws.cloudwatch.loggroup.metricsfilter.selector"
 	ResourceAwsCloudwatchLoggroupSubscriptionfilter                             string = "aws.cloudwatch.loggroup.subscriptionfilter"
 	ResourceAwsCloudwatchLoggroupLogstream                                      string = "aws.cloudwatch.loggroup.logstream"
 	ResourceAwsCloudwatchResourcepolicy                                         string = "aws.cloudwatch.resourcepolicy"
@@ -500,6 +506,7 @@ const (
 	ResourceAwsBackupGlobalSettings                                             string = "aws.backup.globalSettings"
 	ResourceAwsBackupLegalHold                                                  string = "aws.backup.legalHold"
 	ResourceAwsBackupAccessPoint                                                string = "aws.backup.accessPoint"
+	ResourceAwsBackupProtectedResource                                          string = "aws.backup.protectedResource"
 	ResourceAwsBackupVault                                                      string = "aws.backup.vault"
 	ResourceAwsBackupVaultRecoveryPoint                                         string = "aws.backup.vaultRecoveryPoint"
 	ResourceAwsBackupLifecycle                                                  string = "aws.backup.lifecycle"
@@ -558,6 +565,7 @@ const (
 	ResourceAwsRoute53QueryLoggingConfig                                        string = "aws.route53.queryLoggingConfig"
 	ResourceAwsRoute53KeySigningKey                                             string = "aws.route53.keySigningKey"
 	ResourceAwsRoute53Domain                                                    string = "aws.route53.domain"
+	ResourceAwsRoute53DomainDnssecKey                                           string = "aws.route53.domain.dnssecKey"
 	ResourceAwsRoute53TrafficPolicy                                             string = "aws.route53.trafficPolicy"
 	ResourceAwsRoute53TrafficPolicyInstance                                     string = "aws.route53.trafficPolicyInstance"
 	ResourceAwsRoute53CidrCollection                                            string = "aws.route53.cidrCollection"
@@ -599,6 +607,8 @@ const (
 	ResourceAwsApigatewayApiKey                                                 string = "aws.apigateway.apiKey"
 	ResourceAwsApigatewayUsagePlan                                              string = "aws.apigateway.usagePlan"
 	ResourceAwsApigatewayVpcLink                                                string = "aws.apigateway.vpcLink"
+	ResourceAwsApigatewayDomainName                                             string = "aws.apigateway.domainName"
+	ResourceAwsApigatewayDomainNameBasePathMapping                              string = "aws.apigateway.domainName.basePathMapping"
 	ResourceAwsApigatewayv2                                                     string = "aws.apigatewayv2"
 	ResourceAwsApigatewayv2Api                                                  string = "aws.apigatewayv2.api"
 	ResourceAwsApigatewayv2StageAccessLogConfiguration                          string = "aws.apigatewayv2.stage.accessLogConfiguration"
@@ -640,6 +650,9 @@ const (
 	ResourceAwsEc2NetworkaclAssociation                                         string = "aws.ec2.networkacl.association"
 	ResourceAwsEc2NetworkaclEntry                                               string = "aws.ec2.networkacl.entry"
 	ResourceAwsEc2NetworkaclEntryPortrange                                      string = "aws.ec2.networkacl.entry.portrange"
+	ResourceAwsEc2SecondaryNetworkAcl                                           string = "aws.ec2.secondaryNetworkAcl"
+	ResourceAwsEc2SecondaryNetworkAclEntry                                      string = "aws.ec2.secondaryNetworkAcl.entry"
+	ResourceAwsEc2SecondaryNetworkAclAssociation                                string = "aws.ec2.secondaryNetworkAcl.association"
 	ResourceAwsEc2Vpnconnection                                                 string = "aws.ec2.vpnconnection"
 	ResourceAwsEc2Vgwtelemetry                                                  string = "aws.ec2.vgwtelemetry"
 	ResourceAwsEc2VpnconnectionTunnelOption                                     string = "aws.ec2.vpnconnection.tunnelOption"
@@ -815,6 +828,11 @@ const (
 	ResourceAwsWorkspacesImage                                                  string = "aws.workspaces.image"
 	ResourceAwsWorkspacesBundle                                                 string = "aws.workspaces.bundle"
 	ResourceAwsWorkspacesIpGroup                                                string = "aws.workspaces.ipGroup"
+	ResourceAwsWorkspacesAgenticConnector                                       string = "aws.workspaces.agenticConnector"
+	ResourceAwsWorkspacesAgenticPersonaConfiguration                            string = "aws.workspaces.agenticPersonaConfiguration"
+	ResourceAwsWorkspacesAgentEnforcedPolicy                                    string = "aws.workspaces.agentEnforcedPolicy"
+	ResourceAwsWorkspacesWorkspaceEnforcedPolicy                                string = "aws.workspaces.workspaceEnforcedPolicy"
+	ResourceAwsWorkspacesWorkspaceAgenticConfiguration                          string = "aws.workspaces.workspace.agenticConfiguration"
 	ResourceAwsWorkspaceswebUserAccessLoggingSetting                            string = "aws.workspacesweb.userAccessLoggingSetting"
 	ResourceAwsKinesis                                                          string = "aws.kinesis"
 	ResourceAwsKinesisStreamModeDetails                                         string = "aws.kinesis.streamModeDetails"
@@ -857,6 +875,7 @@ const (
 	ResourceAwsGlueSecurityConfigurationEncryption                              string = "aws.glue.securityConfiguration.encryption"
 	ResourceAwsGlueDatabase                                                     string = "aws.glue.database"
 	ResourceAwsGlueDatabaseTable                                                string = "aws.glue.database.table"
+	ResourceAwsGlueDatabaseTableColumn                                          string = "aws.glue.database.table.column"
 	ResourceAwsElasticbeanstalk                                                 string = "aws.elasticbeanstalk"
 	ResourceAwsElasticbeanstalkApplication                                      string = "aws.elasticbeanstalk.application"
 	ResourceAwsElasticbeanstalkApplicationVersion                               string = "aws.elasticbeanstalk.applicationVersion"
@@ -967,6 +986,8 @@ const (
 	ResourceAwsTransferWebApp                                                   string = "aws.transfer.webApp"
 	ResourceAwsTransferWorkflow                                                 string = "aws.transfer.workflow"
 	ResourceAwsTransferServer                                                   string = "aws.transfer.server"
+	ResourceAwsTransferSecurityPolicy                                           string = "aws.transfer.securityPolicy"
+	ResourceAwsTransferServerHostKey                                            string = "aws.transfer.server.hostKey"
 	ResourceAwsAppmesh                                                          string = "aws.appmesh"
 	ResourceAwsAppmeshMesh                                                      string = "aws.appmesh.mesh"
 	ResourceAwsAppmeshVirtualService                                            string = "aws.appmesh.virtualService"
@@ -1008,6 +1029,9 @@ const (
 	ResourceAwsBedrockAgentCore                                                 string = "aws.bedrock.agentCore"
 	ResourceAwsBedrockAgentCoreRegistry                                         string = "aws.bedrock.agentCore.registry"
 	ResourceAwsBedrockAgentCoreRegistryRecord                                   string = "aws.bedrock.agentCore.registryRecord"
+	ResourceAwsAgentRegistry                                                    string = "aws.agentRegistry"
+	ResourceAwsAgentRegistryRegistry                                            string = "aws.agentRegistry.registry"
+	ResourceAwsAgentRegistryRegistryRecord                                      string = "aws.agentRegistry.registryRecord"
 	ResourceAwsBedrockAgentCorePolicyEngine                                     string = "aws.bedrock.agentCore.policyEngine"
 	ResourceAwsBedrockAgentCorePolicy                                           string = "aws.bedrock.agentCore.policy"
 	ResourceAwsBedrockAgentCoreTokenVault                                       string = "aws.bedrock.agentCore.tokenVault"
@@ -2033,6 +2057,18 @@ func init() {
 			Init:   initAwsAcmCertificate,
 			Create: createAwsAcmCertificate,
 		},
+		"aws.acm.inventoryConfiguration": {
+			// to override args, implement: initAwsAcmInventoryConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsAcmInventoryConfiguration,
+		},
+		"aws.acm.inventoryCertificate": {
+			// to override args, implement: initAwsAcmInventoryCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsAcmInventoryCertificate,
+		},
+		"aws.acm.inventoryFinding": {
+			// to override args, implement: initAwsAcmInventoryFinding(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsAcmInventoryFinding,
+		},
 		"aws.autoscaling": {
 			// to override args, implement: initAwsAutoscaling(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsAutoscaling,
@@ -2100,6 +2136,10 @@ func init() {
 		"aws.elb.listener.rule": {
 			// to override args, implement: initAwsElbListenerRule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsElbListenerRule,
+		},
+		"aws.elb.loadbalancer.sslNegotiationPolicy": {
+			// to override args, implement: initAwsElbLoadbalancerSslNegotiationPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsElbLoadbalancerSslNegotiationPolicy,
 		},
 		"aws.elb.loadbalancer.attribute": {
 			// to override args, implement: initAwsElbLoadbalancerAttribute(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -2549,6 +2589,10 @@ func init() {
 			// to override args, implement: initAwsEmrStudio(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsEmrStudio,
 		},
+		"aws.emr.systemTablesConfiguration": {
+			// to override args, implement: initAwsEmrSystemTablesConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsEmrSystemTablesConfiguration,
+		},
 		"aws.eventbridge": {
 			// to override args, implement: initAwsEventbridge(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsEventbridge,
@@ -2784,6 +2828,10 @@ func init() {
 		"aws.cloudwatch.loggroup.metricsfilter": {
 			// to override args, implement: initAwsCloudwatchLoggroupMetricsfilter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsCloudwatchLoggroupMetricsfilter,
+		},
+		"aws.cloudwatch.loggroup.metricsfilter.selector": {
+			// to override args, implement: initAwsCloudwatchLoggroupMetricsfilterSelector(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsCloudwatchLoggroupMetricsfilterSelector,
 		},
 		"aws.cloudwatch.loggroup.subscriptionfilter": {
 			// to override args, implement: initAwsCloudwatchLoggroupSubscriptionfilter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -3057,6 +3105,10 @@ func init() {
 			// to override args, implement: initAwsBackupAccessPoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsBackupAccessPoint,
 		},
+		"aws.backup.protectedResource": {
+			// to override args, implement: initAwsBackupProtectedResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsBackupProtectedResource,
+		},
 		"aws.backup.vault": {
 			Init:   initAwsBackupVault,
 			Create: createAwsBackupVault,
@@ -3289,6 +3341,10 @@ func init() {
 			// to override args, implement: initAwsRoute53Domain(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsRoute53Domain,
 		},
+		"aws.route53.domain.dnssecKey": {
+			// to override args, implement: initAwsRoute53DomainDnssecKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsRoute53DomainDnssecKey,
+		},
 		"aws.route53.trafficPolicy": {
 			Init:   initAwsRoute53TrafficPolicy,
 			Create: createAwsRoute53TrafficPolicy,
@@ -3453,6 +3509,14 @@ func init() {
 			// to override args, implement: initAwsApigatewayVpcLink(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsApigatewayVpcLink,
 		},
+		"aws.apigateway.domainName": {
+			// to override args, implement: initAwsApigatewayDomainName(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsApigatewayDomainName,
+		},
+		"aws.apigateway.domainName.basePathMapping": {
+			// to override args, implement: initAwsApigatewayDomainNameBasePathMapping(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsApigatewayDomainNameBasePathMapping,
+		},
 		"aws.apigatewayv2": {
 			// to override args, implement: initAwsApigatewayv2(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsApigatewayv2,
@@ -3616,6 +3680,18 @@ func init() {
 		"aws.ec2.networkacl.entry.portrange": {
 			// to override args, implement: initAwsEc2NetworkaclEntryPortrange(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsEc2NetworkaclEntryPortrange,
+		},
+		"aws.ec2.secondaryNetworkAcl": {
+			// to override args, implement: initAwsEc2SecondaryNetworkAcl(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsEc2SecondaryNetworkAcl,
+		},
+		"aws.ec2.secondaryNetworkAcl.entry": {
+			// to override args, implement: initAwsEc2SecondaryNetworkAclEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsEc2SecondaryNetworkAclEntry,
+		},
+		"aws.ec2.secondaryNetworkAcl.association": {
+			// to override args, implement: initAwsEc2SecondaryNetworkAclAssociation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsEc2SecondaryNetworkAclAssociation,
 		},
 		"aws.ec2.vpnconnection": {
 			// to override args, implement: initAwsEc2Vpnconnection(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -4317,6 +4393,26 @@ func init() {
 			// to override args, implement: initAwsWorkspacesIpGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsWorkspacesIpGroup,
 		},
+		"aws.workspaces.agenticConnector": {
+			// to override args, implement: initAwsWorkspacesAgenticConnector(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsWorkspacesAgenticConnector,
+		},
+		"aws.workspaces.agenticPersonaConfiguration": {
+			// to override args, implement: initAwsWorkspacesAgenticPersonaConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsWorkspacesAgenticPersonaConfiguration,
+		},
+		"aws.workspaces.agentEnforcedPolicy": {
+			// to override args, implement: initAwsWorkspacesAgentEnforcedPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsWorkspacesAgentEnforcedPolicy,
+		},
+		"aws.workspaces.workspaceEnforcedPolicy": {
+			// to override args, implement: initAwsWorkspacesWorkspaceEnforcedPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsWorkspacesWorkspaceEnforcedPolicy,
+		},
+		"aws.workspaces.workspace.agenticConfiguration": {
+			// to override args, implement: initAwsWorkspacesWorkspaceAgenticConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsWorkspacesWorkspaceAgenticConfiguration,
+		},
 		"aws.workspacesweb.userAccessLoggingSetting": {
 			Init:   initAwsWorkspaceswebUserAccessLoggingSetting,
 			Create: createAwsWorkspaceswebUserAccessLoggingSetting,
@@ -4484,6 +4580,10 @@ func init() {
 		"aws.glue.database.table": {
 			// to override args, implement: initAwsGlueDatabaseTable(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsGlueDatabaseTable,
+		},
+		"aws.glue.database.table.column": {
+			// to override args, implement: initAwsGlueDatabaseTableColumn(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsGlueDatabaseTableColumn,
 		},
 		"aws.elasticbeanstalk": {
 			// to override args, implement: initAwsElasticbeanstalk(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -4925,6 +5025,14 @@ func init() {
 			Init:   initAwsTransferServer,
 			Create: createAwsTransferServer,
 		},
+		"aws.transfer.securityPolicy": {
+			// to override args, implement: initAwsTransferSecurityPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTransferSecurityPolicy,
+		},
+		"aws.transfer.server.hostKey": {
+			// to override args, implement: initAwsTransferServerHostKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTransferServerHostKey,
+		},
 		"aws.appmesh": {
 			// to override args, implement: initAwsAppmesh(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsAppmesh,
@@ -5088,6 +5196,18 @@ func init() {
 		"aws.bedrock.agentCore.registryRecord": {
 			// to override args, implement: initAwsBedrockAgentCoreRegistryRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsBedrockAgentCoreRegistryRecord,
+		},
+		"aws.agentRegistry": {
+			// to override args, implement: initAwsAgentRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsAgentRegistry,
+		},
+		"aws.agentRegistry.registry": {
+			// to override args, implement: initAwsAgentRegistryRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsAgentRegistryRegistry,
+		},
+		"aws.agentRegistry.registryRecord": {
+			// to override args, implement: initAwsAgentRegistryRegistryRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsAgentRegistryRegistryRecord,
 		},
 		"aws.bedrock.agentCore.policyEngine": {
 			// to override args, implement: initAwsBedrockAgentCorePolicyEngine(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -7379,6 +7499,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.efs.filesystem.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEfsFilesystem).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.efs.filesystem.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEfsFilesystem).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.efs.filesystem.performanceMode": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEfsFilesystem).GetPerformanceMode()).ToDataRes(types.String)
 	},
@@ -7492,6 +7615,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.efs.mountTarget.lifecycleState": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEfsMountTarget).GetLifecycleState()).ToDataRes(types.String)
+	},
+	"aws.efs.mountTarget.statusMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEfsMountTarget).GetStatusMessage()).ToDataRes(types.String)
 	},
 	"aws.efs.mountTarget.networkInterface": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEfsMountTarget).GetNetworkInterface()).ToDataRes(types.Resource("aws.ec2.networkinterface"))
@@ -7786,6 +7912,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.kms.key.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsKmsKey).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.kms.key.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsKmsKey).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.kms.key.externalAccessFindings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsKmsKey).GetExternalAccessFindings()).ToDataRes(types.Array(types.Resource("aws.iam.accessAnalyzer.finding")))
@@ -8509,6 +8638,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.iam.serverCertificate.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamServerCertificate).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.iam.serverCertificate.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamServerCertificate).GetCertificate()).ToDataRes(types.Resource("certificate"))
+	},
+	"aws.iam.serverCertificate.certificateChain": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsIamServerCertificate).GetCertificateChain()).ToDataRes(types.Array(types.Resource("certificate")))
 	},
 	"aws.iam.user.mfaDevice.serialNumber": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsIamUserMfaDevice).GetSerialNumber()).ToDataRes(types.String)
@@ -9328,6 +9463,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.sagemaker.endpoint.crossRegionMaxInvocationsPerSecondPerInstance": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerEndpoint).GetCrossRegionMaxInvocationsPerSecondPerInstance()).ToDataRes(types.Int)
+	},
+	"aws.sagemaker.endpoint.tracingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerEndpoint).GetTracingEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.sagemaker.endpoint.tracingSamplingPercentage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerEndpoint).GetTracingSamplingPercentage()).ToDataRes(types.Int)
 	},
 	"aws.sagemaker.endpoint.productionVariant.variantName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerEndpointProductionVariant).GetVariantName()).ToDataRes(types.String)
@@ -10193,6 +10334,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sagemaker.modelPackageGroup.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerModelPackageGroup).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.sagemaker.modelPackageGroup.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerModelPackageGroup).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.sagemaker.modelCard.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerModelCard).GetArn()).ToDataRes(types.String)
 	},
@@ -10348,6 +10492,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.sagemaker.endpointConfig.crossRegionMaxInvocationsPerSecondPerInstance": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerEndpointConfig).GetCrossRegionMaxInvocationsPerSecondPerInstance()).ToDataRes(types.Int)
+	},
+	"aws.sagemaker.endpointConfig.tracingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerEndpointConfig).GetTracingEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.sagemaker.endpointConfig.tracingSamplingPercentage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSagemakerEndpointConfig).GetTracingSamplingPercentage()).ToDataRes(types.Int)
 	},
 	"aws.sagemaker.endpointConfig.productionVariant.variantName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSagemakerEndpointConfigProductionVariant).GetVariantName()).ToDataRes(types.String)
@@ -12062,6 +12212,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sns.topic.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSnsTopic).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.sns.topic.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSnsTopic).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.sns.topic.externalAccessFindings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSnsTopic).GetExternalAccessFindings()).ToDataRes(types.Array(types.Resource("aws.iam.accessAnalyzer.finding")))
 	},
@@ -12650,6 +12803,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.acm.certificates": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAcm).GetCertificates()).ToDataRes(types.Array(types.Resource("aws.acm.certificate")))
 	},
+	"aws.acm.inventoryConfiguration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcm).GetInventoryConfiguration()).ToDataRes(types.Resource("aws.acm.inventoryConfiguration"))
+	},
+	"aws.acm.inventoryCertificates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcm).GetInventoryCertificates()).ToDataRes(types.Array(types.Resource("aws.acm.inventoryCertificate")))
+	},
 	"aws.acm.certificate.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAcmCertificate).GetArn()).ToDataRes(types.String)
 	},
@@ -12736,6 +12895,132 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.acm.certificate.certificateAuthority": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAcmCertificate).GetCertificateAuthority()).ToDataRes(types.Resource("aws.privateca.certificateAuthority"))
+	},
+	"aws.acm.inventoryConfiguration.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryConfiguration).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryConfiguration.provisioningStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryConfiguration).GetProvisioningStatus()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryConfiguration.homeRegion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryConfiguration).GetHomeRegion()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryConfiguration.dataRetentionDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryConfiguration).GetDataRetentionDays()).ToDataRes(types.Int)
+	},
+	"aws.acm.inventoryConfiguration.accountScopeMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryConfiguration).GetAccountScopeMode()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryConfiguration.accountIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryConfiguration).GetAccountIds()).ToDataRes(types.Array(types.String))
+	},
+	"aws.acm.inventoryConfiguration.organizationalUnitIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryConfiguration).GetOrganizationalUnitIds()).ToDataRes(types.Array(types.String))
+	},
+	"aws.acm.inventoryConfiguration.regionalScopeMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryConfiguration).GetRegionalScopeMode()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryConfiguration.regions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryConfiguration).GetRegions()).ToDataRes(types.Array(types.String))
+	},
+	"aws.acm.inventoryConfiguration.expiryNotificationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryConfiguration).GetExpiryNotificationEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.acm.inventoryConfiguration.expiryNotificationLeadTimeDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryConfiguration).GetExpiryNotificationLeadTimeDays()).ToDataRes(types.Int)
+	},
+	"aws.acm.inventoryConfiguration.expiryNotificationFrequency": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryConfiguration).GetExpiryNotificationFrequency()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryConfiguration.expiryNotificationTopic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryConfiguration).GetExpiryNotificationTopic()).ToDataRes(types.Resource("aws.sns.topic"))
+	},
+	"aws.acm.inventoryConfiguration.lifecycleManagementStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryConfiguration).GetLifecycleManagementStatus()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryConfiguration.tier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryConfiguration).GetTier()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryCertificate.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryCertificate).GetId()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryCertificate.materialType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryCertificate).GetMaterialType()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryCertificate.subject": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryCertificate).GetSubject()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryCertificate.identifiers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryCertificate).GetIdentifiers()).ToDataRes(types.Array(types.String))
+	},
+	"aws.acm.inventoryCertificate.notBefore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryCertificate).GetNotBefore()).ToDataRes(types.Time)
+	},
+	"aws.acm.inventoryCertificate.notAfter": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryCertificate).GetNotAfter()).ToDataRes(types.Time)
+	},
+	"aws.acm.inventoryCertificate.issuanceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryCertificate).GetIssuanceType()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryCertificate.issuer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryCertificate).GetIssuer()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryCertificate.serialNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryCertificate).GetSerialNumber()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryCertificate.keyAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryCertificate).GetKeyAlgorithm()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryCertificate.keySizeBits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryCertificate).GetKeySizeBits()).ToDataRes(types.Int)
+	},
+	"aws.acm.inventoryCertificate.signatureAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryCertificate).GetSignatureAlgorithm()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryCertificate.usageCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryCertificate).GetUsageCount()).ToDataRes(types.Int)
+	},
+	"aws.acm.inventoryCertificate.highestFindingSeverity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryCertificate).GetHighestFindingSeverity()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryCertificate.findings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryCertificate).GetFindings()).ToDataRes(types.Array(types.Resource("aws.acm.inventoryFinding")))
+	},
+	"aws.acm.inventoryFinding.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryFinding).GetId()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryFinding.ruleId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryFinding).GetRuleId()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryFinding.severity": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryFinding).GetSeverity()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryFinding.reason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryFinding).GetReason()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryFinding.actual": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryFinding).GetActual()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryFinding.expected": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryFinding).GetExpected()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryFinding.remediation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryFinding).GetRemediation()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryFinding.evaluatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryFinding).GetEvaluatedAt()).ToDataRes(types.Time)
+	},
+	"aws.acm.inventoryFinding.certificateArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryFinding).GetCertificateArn()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryFinding.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryFinding).GetCertificate()).ToDataRes(types.Resource("aws.acm.certificate"))
+	},
+	"aws.acm.inventoryFinding.accountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryFinding).GetAccountId()).ToDataRes(types.String)
+	},
+	"aws.acm.inventoryFinding.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAcmInventoryFinding).GetRegion()).ToDataRes(types.String)
 	},
 	"aws.autoscaling.groups": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAutoscaling).GetGroups()).ToDataRes(types.Array(types.Resource("aws.autoscaling.group")))
@@ -13193,11 +13478,17 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.elb.loadbalancer.healthCheck": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsElbLoadbalancer).GetHealthCheck()).ToDataRes(types.Dict)
 	},
+	"aws.elb.loadbalancer.sslNegotiationPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbLoadbalancer).GetSslNegotiationPolicies()).ToDataRes(types.Array(types.Resource("aws.elb.loadbalancer.sslNegotiationPolicy")))
+	},
 	"aws.network.exposure.internetReachable": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsNetworkExposure).GetInternetReachable()).ToDataRes(types.Bool)
 	},
 	"aws.network.exposure.publiclyAccessible": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsNetworkExposure).GetPubliclyAccessible()).ToDataRes(types.Bool)
+	},
+	"aws.network.exposure.publicNetworkAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNetworkExposure).GetPublicNetworkAccess()).ToDataRes(types.Bool)
 	},
 	"aws.network.exposure.securityGroupAllowsIngress": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsNetworkExposure).GetSecurityGroupAllowsIngress()).ToDataRes(types.Bool)
@@ -13306,6 +13597,24 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.elb.listener.rule.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsElbListenerRule).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).GetName()).ToDataRes(types.String)
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.referenceSecurityPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).GetReferenceSecurityPolicy()).ToDataRes(types.String)
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.sslProtocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).GetSslProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.ciphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).GetCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.serverDefinedCipherOrder": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).GetServerDefinedCipherOrder()).ToDataRes(types.Bool)
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.listenerPorts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).GetListenerPorts()).ToDataRes(types.Array(types.Int))
 	},
 	"aws.elb.loadbalancer.attribute.loadBalancerArn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsElbLoadbalancerAttribute).GetLoadBalancerArn()).ToDataRes(types.String)
@@ -13525,6 +13834,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.codebuild.project.sourceIdentifier": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCodebuildProject).GetSourceIdentifier()).ToDataRes(types.String)
+	},
+	"aws.codebuild.project.sourceAuthType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCodebuildProject).GetSourceAuthType()).ToDataRes(types.String)
+	},
+	"aws.codebuild.project.sourceAuthResource": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCodebuildProject).GetSourceAuthResource()).ToDataRes(types.String)
+	},
+	"aws.codebuild.project.sourceAuthSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCodebuildProject).GetSourceAuthSecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
 	},
 	"aws.codebuild.project.secondarySources": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCodebuildProject).GetSecondarySources()).ToDataRes(types.Array(types.Dict))
@@ -15284,6 +15602,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.secretsmanager.secret.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSecretsmanagerSecret).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.secretsmanager.secret.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSecretsmanagerSecret).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.secretsmanager.secret.replicaRegions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSecretsmanagerSecret).GetReplicaRegions()).ToDataRes(types.Array(types.Resource("aws.secretsmanager.secret.replicaRegion")))
 	},
@@ -16373,6 +16694,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.emr.studios": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEmr).GetStudios()).ToDataRes(types.Array(types.Resource("aws.emr.studio")))
 	},
+	"aws.emr.systemTablesConfigurations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEmr).GetSystemTablesConfigurations()).ToDataRes(types.Array(types.Resource("aws.emr.systemTablesConfiguration")))
+	},
 	"aws.emr.cluster.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEmrCluster).GetArn()).ToDataRes(types.String)
 	},
@@ -16691,6 +17015,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.emr.studio.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEmrStudio).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.emr.systemTablesConfiguration.platform": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEmrSystemTablesConfiguration).GetPlatform()).ToDataRes(types.String)
+	},
+	"aws.emr.systemTablesConfiguration.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEmrSystemTablesConfiguration).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.emr.systemTablesConfiguration.mode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEmrSystemTablesConfiguration).GetMode()).ToDataRes(types.String)
+	},
+	"aws.emr.systemTablesConfiguration.tableStatuses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEmrSystemTablesConfiguration).GetTableStatuses()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.emr.systemTablesConfiguration.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEmrSystemTablesConfiguration).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
 	"aws.eventbridge.eventBuses": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridge).GetEventBuses()).ToDataRes(types.Array(types.Resource("aws.eventbridge.eventBus")))
 	},
@@ -16744,6 +17083,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.eventbridge.eventBus.managedBy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeEventBus).GetManagedBy()).ToDataRes(types.String)
+	},
+	"aws.eventbridge.eventBus.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridgeEventBus).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
 	},
 	"aws.eventbridge.rule.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeRule).GetArn()).ToDataRes(types.String)
@@ -16850,6 +17192,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.eventbridge.connection.invocationHttpParameters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeConnection).GetInvocationHttpParameters()).ToDataRes(types.Dict)
 	},
+	"aws.eventbridge.connection.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridgeConnection).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
 	"aws.eventbridge.apiDestination.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeApiDestination).GetArn()).ToDataRes(types.String)
 	},
@@ -16924,6 +17269,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.eventbridge.archive.eventPattern": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeArchive).GetEventPattern()).ToDataRes(types.String)
+	},
+	"aws.eventbridge.archive.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEventbridgeArchive).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
 	},
 	"aws.eventbridge.replay.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEventbridgeReplay).GetArn()).ToDataRes(types.String)
@@ -17999,6 +18347,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.cloudwatch.loggroup.metricsfilter.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudwatchLoggroupMetricsfilter).GetCreatedAt()).ToDataRes(types.Time)
 	},
+	"aws.cloudwatch.loggroup.metricsfilter.isJsonPattern": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudwatchLoggroupMetricsfilter).GetIsJsonPattern()).ToDataRes(types.Bool)
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selectors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudwatchLoggroupMetricsfilter).GetSelectors()).ToDataRes(types.Array(types.Resource("aws.cloudwatch.loggroup.metricsfilter.selector")))
+	},
 	"aws.cloudwatch.loggroup.metricsfilter.monitoredEventNames": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudwatchLoggroupMetricsfilter).GetMonitoredEventNames()).ToDataRes(types.Array(types.String))
 	},
@@ -18007,6 +18361,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.cloudwatch.loggroup.metricsfilter.hasActiveAlarm": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudwatchLoggroupMetricsfilter).GetHasActiveAlarm()).ToDataRes(types.Bool)
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selector.field": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudwatchLoggroupMetricsfilterSelector).GetField()).ToDataRes(types.String)
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selector.op": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudwatchLoggroupMetricsfilterSelector).GetOp()).ToDataRes(types.String)
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selector.value": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsCloudwatchLoggroupMetricsfilterSelector).GetValue()).ToDataRes(types.String)
 	},
 	"aws.cloudwatch.loggroup.subscriptionfilter.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsCloudwatchLoggroupSubscriptionfilter).GetId()).ToDataRes(types.String)
@@ -19826,6 +20189,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.backup.legalHolds": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBackup).GetLegalHolds()).ToDataRes(types.Array(types.Resource("aws.backup.legalHold")))
 	},
+	"aws.backup.protectedResources": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackup).GetProtectedResources()).ToDataRes(types.Array(types.Resource("aws.backup.protectedResource")))
+	},
 	"aws.backup.globalSettings.settings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBackupGlobalSettings).GetSettings()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -19907,6 +20273,27 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.backup.accessPoint.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBackupAccessPoint).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.backup.protectedResource.resourceArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupProtectedResource).GetResourceArn()).ToDataRes(types.String)
+	},
+	"aws.backup.protectedResource.resourceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupProtectedResource).GetResourceName()).ToDataRes(types.String)
+	},
+	"aws.backup.protectedResource.resourceType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupProtectedResource).GetResourceType()).ToDataRes(types.String)
+	},
+	"aws.backup.protectedResource.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupProtectedResource).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.backup.protectedResource.lastBackupAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupProtectedResource).GetLastBackupAt()).ToDataRes(types.Time)
+	},
+	"aws.backup.protectedResource.lastBackupVault": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupProtectedResource).GetLastBackupVault()).ToDataRes(types.Resource("aws.backup.vault"))
+	},
+	"aws.backup.protectedResource.lastRecoveryPoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupProtectedResource).GetLastRecoveryPoint()).ToDataRes(types.Resource("aws.backup.vaultRecoveryPoint"))
+	},
 	"aws.backup.vault.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBackupVault).GetArn()).ToDataRes(types.String)
 	},
@@ -19946,6 +20333,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.backup.vault.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBackupVault).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.backup.vault.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupVault).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.backup.vault.vaultType": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBackupVault).GetVaultType()).ToDataRes(types.String)
 	},
@@ -19963,6 +20353,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.backup.vault.mpaSessionArn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBackupVault).GetMpaSessionArn()).ToDataRes(types.String)
+	},
+	"aws.backup.vault.applianceArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupVault).GetApplianceArn()).ToDataRes(types.String)
 	},
 	"aws.backup.vault.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBackupVault).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -20122,6 +20515,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.backup.plan.rule.scanActions": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBackupPlanRule).GetScanActions()).ToDataRes(types.Array(types.Dict))
+	},
+	"aws.backup.plan.rule.localBackupDeleteAfterDays": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupPlanRule).GetLocalBackupDeleteAfterDays()).ToDataRes(types.Int)
+	},
+	"aws.backup.plan.rule.localBackupToLocalVaultOnly": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupPlanRule).GetLocalBackupToLocalVaultOnly()).ToDataRes(types.Bool)
+	},
+	"aws.backup.plan.rule.localBackupDeleteAfterNextBackup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBackupPlanRule).GetLocalBackupDeleteAfterNextBackup()).ToDataRes(types.Bool)
 	},
 	"aws.backup.plan.rule.copyAction.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBackupPlanRuleCopyAction).GetId()).ToDataRes(types.String)
@@ -20525,6 +20927,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.sqs.queue.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSqsQueue).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.sqs.queue.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsSqsQueue).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.sqs.queue.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsSqsQueue).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -20851,6 +21256,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.rds.dbcluster.masterUserSecret": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbcluster).GetMasterUserSecret()).ToDataRes(types.Dict)
+	},
+	"aws.rds.dbcluster.masterCredentialsSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsDbcluster).GetMasterCredentialsSecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
 	},
 	"aws.rds.dbcluster.copyTagsToSnapshot": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbcluster).GetCopyTagsToSnapshot()).ToDataRes(types.Bool)
@@ -21211,6 +21619,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.rds.dbinstance.masterUserSecret": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbinstance).GetMasterUserSecret()).ToDataRes(types.Dict)
+	},
+	"aws.rds.dbinstance.masterCredentialsSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsDbinstance).GetMasterCredentialsSecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
 	},
 	"aws.rds.dbinstance.customerOwnedIpEnabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbinstance).GetCustomerOwnedIpEnabled()).ToDataRes(types.Bool)
@@ -22142,6 +22553,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.redshift.cluster.elasticIp": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRedshiftCluster).GetElasticIp()).ToDataRes(types.String)
 	},
+	"aws.redshift.cluster.identityFederationMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRedshiftCluster).GetIdentityFederationMode()).ToDataRes(types.String)
+	},
+	"aws.redshift.cluster.identityFederationInherited": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRedshiftCluster).GetIdentityFederationInherited()).ToDataRes(types.Bool)
+	},
+	"aws.redshift.cluster.systemRolesFederationRoles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRedshiftCluster).GetSystemRolesFederationRoles()).ToDataRes(types.Array(types.String))
+	},
+	"aws.redshift.cluster.systemRolesFederationInherited": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRedshiftCluster).GetSystemRolesFederationInherited()).ToDataRes(types.Bool)
+	},
 	"aws.redshift.cluster.loggingStatus.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRedshiftClusterLoggingStatus).GetEnabled()).ToDataRes(types.Bool)
 	},
@@ -22700,6 +23123,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.route53.domain.dnssec": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRoute53Domain).GetDnssec()).ToDataRes(types.String)
 	},
+	"aws.route53.domain.dnssecKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRoute53Domain).GetDnssecKeys()).ToDataRes(types.Array(types.Resource("aws.route53.domain.dnssecKey")))
+	},
 	"aws.route53.domain.statusList": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRoute53Domain).GetStatusList()).ToDataRes(types.Array(types.String))
 	},
@@ -22711,6 +23137,21 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.route53.domain.abuseContactEmail": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRoute53Domain).GetAbuseContactEmail()).ToDataRes(types.String)
+	},
+	"aws.route53.domain.dnssecKey.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRoute53DomainDnssecKey).GetId()).ToDataRes(types.String)
+	},
+	"aws.route53.domain.dnssecKey.algorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRoute53DomainDnssecKey).GetAlgorithm()).ToDataRes(types.Int)
+	},
+	"aws.route53.domain.dnssecKey.digestType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRoute53DomainDnssecKey).GetDigestType()).ToDataRes(types.Int)
+	},
+	"aws.route53.domain.dnssecKey.digest": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRoute53DomainDnssecKey).GetDigest()).ToDataRes(types.String)
+	},
+	"aws.route53.domain.dnssecKey.keyTag": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRoute53DomainDnssecKey).GetKeyTag()).ToDataRes(types.Int)
 	},
 	"aws.route53.trafficPolicy.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRoute53TrafficPolicy).GetId()).ToDataRes(types.String)
@@ -23261,6 +23702,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ecr.pullThroughCacheRule.customRole": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcrPullThroughCacheRule).GetCustomRole()).ToDataRes(types.Resource("aws.iam.role"))
 	},
+	"aws.ecr.pullThroughCacheRule.upstreamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcrPullThroughCacheRule).GetUpstreamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
 	"aws.ecr.pullThroughCacheRule.createdAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcrPullThroughCacheRule).GetCreatedAt()).ToDataRes(types.Time)
 	},
@@ -23353,6 +23797,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.ecr.repository.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcrRepository).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.ecr.repository.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEcrRepository).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.ecr.repository.lifecyclePolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEcrRepository).GetLifecyclePolicy()).ToDataRes(types.Resource("aws.ecr.lifecyclePolicy"))
@@ -23743,6 +24190,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.apigateway.vpcLinks": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigateway).GetVpcLinks()).ToDataRes(types.Array(types.Resource("aws.apigateway.vpcLink")))
+	},
+	"aws.apigateway.domainNames": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigateway).GetDomainNames()).ToDataRes(types.Array(types.Resource("aws.apigateway.domainName")))
 	},
 	"aws.apigateway.restapi.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigatewayRestapi).GetArn()).ToDataRes(types.String)
@@ -24139,6 +24589,87 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.apigateway.vpcLink.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigatewayVpcLink).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetArn()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.domainName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetDomainName()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.domainNameId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetDomainNameId()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.securityPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetSecurityPolicy()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.endpointAccessMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetEndpointAccessMode()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.endpointTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetEndpointTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.apigateway.domainName.ipAddressType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetIpAddressType()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.domainNameStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetDomainNameStatus()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.domainNameStatusMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetDomainNameStatusMessage()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.routingMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetRoutingMode()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.certificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetCertificate()).ToDataRes(types.Resource("aws.acm.certificate"))
+	},
+	"aws.apigateway.domainName.certificateName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetCertificateName()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.certificateUploadDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetCertificateUploadDate()).ToDataRes(types.Time)
+	},
+	"aws.apigateway.domainName.regionalCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetRegionalCertificate()).ToDataRes(types.Resource("aws.acm.certificate"))
+	},
+	"aws.apigateway.domainName.regionalCertificateName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetRegionalCertificateName()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.regionalDomainName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetRegionalDomainName()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.distributionDomainName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetDistributionDomainName()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.mutualTlsTruststoreUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetMutualTlsTruststoreUri()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.mutualTlsTruststoreVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetMutualTlsTruststoreVersion()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.mutualTlsTruststoreWarnings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetMutualTlsTruststoreWarnings()).ToDataRes(types.Array(types.String))
+	},
+	"aws.apigateway.domainName.ownershipVerificationCertificate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetOwnershipVerificationCertificate()).ToDataRes(types.Resource("aws.acm.certificate"))
+	},
+	"aws.apigateway.domainName.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.apigateway.domainName.basePathMappings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainName).GetBasePathMappings()).ToDataRes(types.Array(types.Resource("aws.apigateway.domainName.basePathMapping")))
+	},
+	"aws.apigateway.domainName.basePathMapping.basePath": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainNameBasePathMapping).GetBasePath()).ToDataRes(types.String)
+	},
+	"aws.apigateway.domainName.basePathMapping.restApi": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainNameBasePathMapping).GetRestApi()).ToDataRes(types.Resource("aws.apigateway.restapi"))
+	},
+	"aws.apigateway.domainName.basePathMapping.stage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsApigatewayDomainNameBasePathMapping).GetStage()).ToDataRes(types.Resource("aws.apigateway.stage"))
 	},
 	"aws.apigatewayv2.apis": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsApigatewayv2).GetApis()).ToDataRes(types.Array(types.Resource("aws.apigatewayv2.api")))
@@ -25178,6 +25709,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ec2.networkAcls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2).GetNetworkAcls()).ToDataRes(types.Array(types.Resource("aws.ec2.networkacl")))
 	},
+	"aws.ec2.secondaryNetworkAcls": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2).GetSecondaryNetworkAcls()).ToDataRes(types.Array(types.Resource("aws.ec2.secondaryNetworkAcl")))
+	},
 	"aws.ec2.keypairs": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2).GetKeypairs()).ToDataRes(types.Array(types.Resource("aws.ec2.keypair")))
 	},
@@ -25538,6 +26072,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ec2.networkacl.entry.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2NetworkaclEntry).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.ec2.networkacl.entry.openToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2NetworkaclEntry).GetOpenToInternet()).ToDataRes(types.Bool)
+	},
 	"aws.ec2.networkacl.entry.isShadowed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2NetworkaclEntry).GetIsShadowed()).ToDataRes(types.Bool)
 	},
@@ -25552,6 +26089,102 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.ec2.networkacl.entry.portrange.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2NetworkaclEntryPortrange).GetId()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAcl).GetArn()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAcl).GetId()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAcl).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.addressType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAcl).GetAddressType()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.availabilityZone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAcl).GetAvailabilityZone()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.availabilityZoneId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAcl).GetAvailabilityZoneId()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.ownerId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAcl).GetOwnerId()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.secondaryNetworkId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAcl).GetSecondaryNetworkId()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAcl).GetState()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.stateReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAcl).GetStateReason()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAcl).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.ec2.secondaryNetworkAcl.entries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAcl).GetEntries()).ToDataRes(types.Array(types.Resource("aws.ec2.secondaryNetworkAcl.entry")))
+	},
+	"aws.ec2.secondaryNetworkAcl.associations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAcl).GetAssociations()).ToDataRes(types.Array(types.Resource("aws.ec2.secondaryNetworkAcl.association")))
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.direction": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclEntry).GetDirection()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.ruleNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclEntry).GetRuleNumber()).ToDataRes(types.Int)
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.action": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclEntry).GetAction()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.protocol": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclEntry).GetProtocol()).ToDataRes(types.Int)
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.ipv4CidrBlock": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclEntry).GetIpv4CidrBlock()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.ipv6CidrBlock": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclEntry).GetIpv6CidrBlock()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.fromPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclEntry).GetFromPort()).ToDataRes(types.Int)
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.toPort": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclEntry).GetToPort()).ToDataRes(types.Int)
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.icmpType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclEntry).GetIcmpType()).ToDataRes(types.Int)
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.icmpCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclEntry).GetIcmpCode()).ToDataRes(types.Int)
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.isPublic": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclEntry).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.openToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclEntry).GetOpenToInternet()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.secondaryNetworkAcl.association.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclAssociation).GetId()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.association.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclAssociation).GetArn()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.association.secondarySubnetId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclAssociation).GetSecondarySubnetId()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.association.availabilityZone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclAssociation).GetAvailabilityZone()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.association.state": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclAssociation).GetState()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.association.stateReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclAssociation).GetStateReason()).ToDataRes(types.String)
+	},
+	"aws.ec2.secondaryNetworkAcl.association.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecondaryNetworkAclAssociation).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"aws.ec2.vpnconnection.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2Vpnconnection).GetArn()).ToDataRes(types.String)
@@ -27691,6 +28324,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.ec2.securitygroup.ippermission.includesPublicSource": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2SecuritygroupIppermission).GetIncludesPublicSource()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.securitygroup.ippermission.openToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2SecuritygroupIppermission).GetOpenToInternet()).ToDataRes(types.Bool)
 	},
 	"aws.ec2.securitygroup.ippermission.allPorts": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2SecuritygroupIppermission).GetAllPorts()).ToDataRes(types.Bool)
@@ -31307,6 +31943,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.workspaces.bundles": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsWorkspaces).GetBundles()).ToDataRes(types.Array(types.Resource("aws.workspaces.bundle")))
 	},
+	"aws.workspaces.agenticConnectors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspaces).GetAgenticConnectors()).ToDataRes(types.Array(types.Resource("aws.workspaces.agenticConnector")))
+	},
+	"aws.workspaces.agenticPersonaConfigurations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspaces).GetAgenticPersonaConfigurations()).ToDataRes(types.Array(types.Resource("aws.workspaces.agenticPersonaConfiguration")))
+	},
+	"aws.workspaces.agentEnforcedPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspaces).GetAgentEnforcedPolicies()).ToDataRes(types.Array(types.Resource("aws.workspaces.agentEnforcedPolicy")))
+	},
+	"aws.workspaces.workspaceEnforcedPolicies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspaces).GetWorkspaceEnforcedPolicies()).ToDataRes(types.Array(types.Resource("aws.workspaces.workspaceEnforcedPolicy")))
+	},
 	"aws.workspaces.directory.directoryId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsWorkspacesDirectory).GetDirectoryId()).ToDataRes(types.String)
 	},
@@ -31589,6 +32237,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.workspaces.workspace.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsWorkspacesWorkspace).GetRegion()).ToDataRes(types.String)
 	},
+	"aws.workspaces.workspace.workspaceCategory": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspace).GetWorkspaceCategory()).ToDataRes(types.String)
+	},
+	"aws.workspaces.workspace.agenticConfiguration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspace).GetAgenticConfiguration()).ToDataRes(types.Resource("aws.workspaces.workspace.agenticConfiguration"))
+	},
 	"aws.workspaces.image.imageId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsWorkspacesImage).GetImageId()).ToDataRes(types.String)
 	},
@@ -31678,6 +32332,162 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.workspaces.ipGroup.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsWorkspacesIpGroup).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.workspaces.agenticConnector.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetId()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agenticConnector.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetName()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agenticConnector.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agenticConnector.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agenticConnector.activationStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetActivationStatus()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agenticConnector.authType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetAuthType()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agenticConnector.serverType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetServerType()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agenticConnector.endpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetEndpoint()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agenticConnector.commandExecutable": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetCommandExecutable()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agenticConnector.allowedTools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetAllowedTools()).ToDataRes(types.Array(types.String))
+	},
+	"aws.workspaces.agenticConnector.blockedTools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetBlockedTools()).ToDataRes(types.Array(types.String))
+	},
+	"aws.workspaces.agenticConnector.apiKeySecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetApiKeySecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
+	},
+	"aws.workspaces.agenticConnector.oauthAuthorizationUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetOauthAuthorizationUrl()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agenticConnector.oauthTokenUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetOauthTokenUrl()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agenticConnector.oauthScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetOauthScopes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.workspaces.agenticConnector.oauthClientSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetOauthClientSecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
+	},
+	"aws.workspaces.agenticConnector.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.workspaces.agenticConnector.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticConnector).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.workspaces.agenticPersonaConfiguration.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).GetId()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agenticPersonaConfiguration.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).GetName()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agenticPersonaConfiguration.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agenticPersonaConfiguration.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agenticPersonaConfiguration.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.workspaces.agenticPersonaConfiguration.agentRuntimeId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).GetAgentRuntimeId()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agenticPersonaConfiguration.modelIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).GetModelIds()).ToDataRes(types.Array(types.String))
+	},
+	"aws.workspaces.agenticPersonaConfiguration.contextIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).GetContextIds()).ToDataRes(types.Array(types.String))
+	},
+	"aws.workspaces.agenticPersonaConfiguration.connectors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).GetConnectors()).ToDataRes(types.Array(types.Resource("aws.workspaces.agenticConnector")))
+	},
+	"aws.workspaces.agenticPersonaConfiguration.agentEnforcedPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).GetAgentEnforcedPolicy()).ToDataRes(types.Resource("aws.workspaces.agentEnforcedPolicy"))
+	},
+	"aws.workspaces.agenticPersonaConfiguration.workspaceEnforcedPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).GetWorkspaceEnforcedPolicy()).ToDataRes(types.Resource("aws.workspaces.workspaceEnforcedPolicy"))
+	},
+	"aws.workspaces.agentEnforcedPolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgentEnforcedPolicy).GetId()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agentEnforcedPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgentEnforcedPolicy).GetName()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agentEnforcedPolicy.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgentEnforcedPolicy).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agentEnforcedPolicy.owner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgentEnforcedPolicy).GetOwner()).ToDataRes(types.String)
+	},
+	"aws.workspaces.agentEnforcedPolicy.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgentEnforcedPolicy).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.workspaces.agentEnforcedPolicy.policyBody": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesAgentEnforcedPolicy).GetPolicyBody()).ToDataRes(types.String)
+	},
+	"aws.workspaces.workspaceEnforcedPolicy.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceEnforcedPolicy).GetId()).ToDataRes(types.String)
+	},
+	"aws.workspaces.workspaceEnforcedPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceEnforcedPolicy).GetName()).ToDataRes(types.String)
+	},
+	"aws.workspaces.workspaceEnforcedPolicy.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceEnforcedPolicy).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.workspaces.workspaceEnforcedPolicy.owner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceEnforcedPolicy).GetOwner()).ToDataRes(types.String)
+	},
+	"aws.workspaces.workspaceEnforcedPolicy.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceEnforcedPolicy).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.workspaces.workspaceEnforcedPolicy.policyBody": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceEnforcedPolicy).GetPolicyBody()).ToDataRes(types.String)
+	},
+	"aws.workspaces.workspace.agenticConfiguration.agentRuntimeId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).GetAgentRuntimeId()).ToDataRes(types.String)
+	},
+	"aws.workspaces.workspace.agenticConfiguration.agentRuntimeName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).GetAgentRuntimeName()).ToDataRes(types.String)
+	},
+	"aws.workspaces.workspace.agenticConfiguration.modelIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).GetModelIds()).ToDataRes(types.Array(types.String))
+	},
+	"aws.workspaces.workspace.agenticConfiguration.contextIds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).GetContextIds()).ToDataRes(types.Array(types.String))
+	},
+	"aws.workspaces.workspace.agenticConfiguration.runtimeStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).GetRuntimeStatus()).ToDataRes(types.String)
+	},
+	"aws.workspaces.workspace.agenticConfiguration.runtimeErrorMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).GetRuntimeErrorMessage()).ToDataRes(types.String)
+	},
+	"aws.workspaces.workspace.agenticConfiguration.connectors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).GetConnectors()).ToDataRes(types.Array(types.Resource("aws.workspaces.agenticConnector")))
+	},
+	"aws.workspaces.workspace.agenticConfiguration.agentEnforcedPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).GetAgentEnforcedPolicy()).ToDataRes(types.Resource("aws.workspaces.agentEnforcedPolicy"))
+	},
+	"aws.workspaces.workspace.agenticConfiguration.agentEnforcedPolicySyncStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).GetAgentEnforcedPolicySyncStatus()).ToDataRes(types.String)
+	},
+	"aws.workspaces.workspace.agenticConfiguration.workspaceEnforcedPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).GetWorkspaceEnforcedPolicy()).ToDataRes(types.Resource("aws.workspaces.workspaceEnforcedPolicy"))
+	},
+	"aws.workspaces.workspace.agenticConfiguration.workspaceEnforcedPolicySyncStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).GetWorkspaceEnforcedPolicySyncStatus()).ToDataRes(types.String)
 	},
 	"aws.workspacesweb.userAccessLoggingSetting.userAccessLoggingSettingsArn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsWorkspaceswebUserAccessLoggingSetting).GetUserAccessLoggingSettingsArn()).ToDataRes(types.String)
@@ -33071,6 +33881,33 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.glue.database.table.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsGlueDatabaseTable).GetRegion()).ToDataRes(types.String)
 	},
+	"aws.glue.database.table.database": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsGlueDatabaseTable).GetDatabase()).ToDataRes(types.Resource("aws.glue.database"))
+	},
+	"aws.glue.database.table.s3Bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsGlueDatabaseTable).GetS3Bucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.glue.database.table.columns": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsGlueDatabaseTable).GetColumns()).ToDataRes(types.Array(types.Resource("aws.glue.database.table.column")))
+	},
+	"aws.glue.database.table.column.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsGlueDatabaseTableColumn).GetName()).ToDataRes(types.String)
+	},
+	"aws.glue.database.table.column.position": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsGlueDatabaseTableColumn).GetPosition()).ToDataRes(types.Int)
+	},
+	"aws.glue.database.table.column.typeName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsGlueDatabaseTableColumn).GetTypeName()).ToDataRes(types.String)
+	},
+	"aws.glue.database.table.column.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsGlueDatabaseTableColumn).GetComment()).ToDataRes(types.String)
+	},
+	"aws.glue.database.table.column.isPartitionKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsGlueDatabaseTableColumn).GetIsPartitionKey()).ToDataRes(types.Bool)
+	},
+	"aws.glue.database.table.column.parameters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsGlueDatabaseTableColumn).GetParameters()).ToDataRes(types.Map(types.String, types.String))
+	},
 	"aws.elasticbeanstalk.applications": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsElasticbeanstalk).GetApplications()).ToDataRes(types.Array(types.Resource("aws.elasticbeanstalk.application")))
 	},
@@ -33400,6 +34237,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.glue.connection.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsGlueConnection).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.glue.connection.credentialBrokerProvider": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsGlueConnection).GetCredentialBrokerProvider()).ToDataRes(types.Resource("aws.bedrock.agentCore.oauth2CredentialProvider"))
+	},
+	"aws.glue.connection.credentialBrokerGrantType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsGlueConnection).GetCredentialBrokerGrantType()).ToDataRes(types.String)
+	},
+	"aws.glue.connection.credentialBrokerScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsGlueConnection).GetCredentialBrokerScopes()).ToDataRes(types.Array(types.String))
 	},
 	"aws.glue.connection.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsGlueConnection).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -35075,6 +35921,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.lightsail.instance.inboundRule.publicAccess": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsLightsailInstanceInboundRule).GetPublicAccess()).ToDataRes(types.Bool)
 	},
+	"aws.lightsail.instance.inboundRule.openToInternet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsLightsailInstanceInboundRule).GetOpenToInternet()).ToDataRes(types.Bool)
+	},
 	"aws.lightsail.database.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsLightsailDatabase).GetName()).ToDataRes(types.String)
 	},
@@ -36698,6 +37547,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.transfer.connector.securityPolicyName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferConnector).GetSecurityPolicyName()).ToDataRes(types.String)
 	},
+	"aws.transfer.connector.securityPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetSecurityPolicy()).ToDataRes(types.Resource("aws.transfer.securityPolicy"))
+	},
 	"aws.transfer.connector.accessRole": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferConnector).GetAccessRole()).ToDataRes(types.Resource("aws.iam.role"))
 	},
@@ -36709,6 +37561,30 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.transfer.connector.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferConnector).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.transfer.connector.as2EncryptionAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetAs2EncryptionAlgorithm()).ToDataRes(types.String)
+	},
+	"aws.transfer.connector.as2SigningAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetAs2SigningAlgorithm()).ToDataRes(types.String)
+	},
+	"aws.transfer.connector.as2MdnSigningAlgorithm": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetAs2MdnSigningAlgorithm()).ToDataRes(types.String)
+	},
+	"aws.transfer.connector.as2MdnResponse": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetAs2MdnResponse()).ToDataRes(types.String)
+	},
+	"aws.transfer.connector.as2Compression": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetAs2Compression()).ToDataRes(types.String)
+	},
+	"aws.transfer.connector.as2LocalProfileId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetAs2LocalProfileId()).ToDataRes(types.String)
+	},
+	"aws.transfer.connector.as2PartnerProfileId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetAs2PartnerProfileId()).ToDataRes(types.String)
+	},
+	"aws.transfer.connector.sftpTrustedHostKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferConnector).GetSftpTrustedHostKeys()).ToDataRes(types.Array(types.String))
 	},
 	"aws.transfer.webApp.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferWebApp).GetArn()).ToDataRes(types.String)
@@ -36791,6 +37667,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.transfer.server.securityPolicyName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServer).GetSecurityPolicyName()).ToDataRes(types.String)
 	},
+	"aws.transfer.server.securityPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServer).GetSecurityPolicy()).ToDataRes(types.Resource("aws.transfer.securityPolicy"))
+	},
 	"aws.transfer.server.userCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServer).GetUserCount()).ToDataRes(types.Int)
 	},
@@ -36833,6 +37712,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.transfer.server.hostKeyFingerprint": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServer).GetHostKeyFingerprint()).ToDataRes(types.String)
 	},
+	"aws.transfer.server.hostKeys": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServer).GetHostKeys()).ToDataRes(types.Array(types.Resource("aws.transfer.server.hostKey")))
+	},
 	"aws.transfer.server.preAuthenticationLoginBanner": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServer).GetPreAuthenticationLoginBanner()).ToDataRes(types.String)
 	},
@@ -36847,6 +37729,57 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.transfer.server.workflows": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTransferServer).GetWorkflows()).ToDataRes(types.Array(types.Resource("aws.transfer.workflow")))
+	},
+	"aws.transfer.securityPolicy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetName()).ToDataRes(types.String)
+	},
+	"aws.transfer.securityPolicy.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetType()).ToDataRes(types.String)
+	},
+	"aws.transfer.securityPolicy.fips": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetFips()).ToDataRes(types.Bool)
+	},
+	"aws.transfer.securityPolicy.protocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"aws.transfer.securityPolicy.sshKexs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetSshKexs()).ToDataRes(types.Array(types.String))
+	},
+	"aws.transfer.securityPolicy.sshCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetSshCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"aws.transfer.securityPolicy.sshMacs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetSshMacs()).ToDataRes(types.Array(types.String))
+	},
+	"aws.transfer.securityPolicy.sshHostKeyAlgorithms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetSshHostKeyAlgorithms()).ToDataRes(types.Array(types.String))
+	},
+	"aws.transfer.securityPolicy.tlsCiphers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferSecurityPolicy).GetTlsCiphers()).ToDataRes(types.Array(types.String))
+	},
+	"aws.transfer.server.hostKey.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerHostKey).GetArn()).ToDataRes(types.String)
+	},
+	"aws.transfer.server.hostKey.hostKeyId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerHostKey).GetHostKeyId()).ToDataRes(types.String)
+	},
+	"aws.transfer.server.hostKey.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerHostKey).GetType()).ToDataRes(types.String)
+	},
+	"aws.transfer.server.hostKey.fingerprint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerHostKey).GetFingerprint()).ToDataRes(types.String)
+	},
+	"aws.transfer.server.hostKey.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerHostKey).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.transfer.server.hostKey.storageType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerHostKey).GetStorageType()).ToDataRes(types.String)
+	},
+	"aws.transfer.server.hostKey.secret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerHostKey).GetSecret()).ToDataRes(types.Resource("aws.secretsmanager.secret"))
+	},
+	"aws.transfer.server.hostKey.importedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTransferServerHostKey).GetImportedAt()).ToDataRes(types.Time)
 	},
 	"aws.appmesh.meshes": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsAppmesh).GetMeshes()).ToDataRes(types.Array(types.Resource("aws.appmesh.mesh")))
@@ -38153,6 +39086,102 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.agentCore.registryRecord.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreRegistryRecord).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"aws.agentRegistry.registries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistry).GetRegistries()).ToDataRes(types.Array(types.Resource("aws.agentRegistry.registry")))
+	},
+	"aws.agentRegistry.registry.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetArn()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetId()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetName()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.statusReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetStatusReason()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.authorizerType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetAuthorizerType()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.agentRegistry.registry.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.agentRegistry.registry.autoApprovalRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetAutoApprovalRules()).ToDataRes(types.Array(types.String))
+	},
+	"aws.agentRegistry.registry.authorizerDiscoveryUrl": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetAuthorizerDiscoveryUrl()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registry.allowedClients": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetAllowedClients()).ToDataRes(types.Array(types.String))
+	},
+	"aws.agentRegistry.registry.allowedAudiences": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetAllowedAudiences()).ToDataRes(types.Array(types.String))
+	},
+	"aws.agentRegistry.registry.allowedScopes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetAllowedScopes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.agentRegistry.registry.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.agentRegistry.registry.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.agentRegistry.registry.records": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistry).GetRecords()).ToDataRes(types.Array(types.Resource("aws.agentRegistry.registryRecord")))
+	},
+	"aws.agentRegistry.registryRecord.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetArn()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetId()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetName()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetDisplayName()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.recordType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetRecordType()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.recordVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetRecordVersion()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.createdByAccountId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetCreatedByAccountId()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.createdByAutoDetection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetCreatedByAutoDetection()).ToDataRes(types.Bool)
+	},
+	"aws.agentRegistry.registryRecord.quarantineStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetQuarantineStatus()).ToDataRes(types.String)
+	},
+	"aws.agentRegistry.registryRecord.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.agentRegistry.registryRecord.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsAgentRegistryRegistryRecord).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 	"aws.bedrock.agentCore.policyEngine.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCorePolicyEngine).GetArn()).ToDataRes(types.String)
 	},
@@ -38425,6 +39454,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.agentCore.gateway.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreGateway).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.agentCore.gateway.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreGateway).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.bedrock.agentCore.gateway.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreGateway).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -38891,6 +39923,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.agentCore.runtime.platformVersion": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreRuntime).GetPlatformVersion()).ToDataRes(types.String)
 	},
+	"aws.bedrock.agentCore.runtime.cpuArchitectures": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreRuntime).GetCpuArchitectures()).ToDataRes(types.Array(types.String))
+	},
 	"aws.bedrock.agentCore.runtime.resourcePolicy": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreRuntime).GetResourcePolicy()).ToDataRes(types.String)
 	},
@@ -38899,6 +39934,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.agentCore.runtime.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreRuntime).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.agentCore.runtime.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreRuntime).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.bedrock.agentCore.runtime.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreRuntime).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -38947,6 +39985,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.agentCore.runtimeEndpoint.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreRuntimeEndpoint).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.agentCore.runtimeEndpoint.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockAgentCoreRuntimeEndpoint).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.bedrock.agentCore.runtimeEndpoint.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockAgentCoreRuntimeEndpoint).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -39350,6 +40391,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.customModel.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockCustomModel).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.bedrock.customModel.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockCustomModel).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.bedrock.guardrail.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockGuardrail).GetArn()).ToDataRes(types.String)
 	},
@@ -39394,6 +40438,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.guardrail.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockGuardrail).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.bedrock.guardrail.blockedInputMessaging": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrail).GetBlockedInputMessaging()).ToDataRes(types.String)
+	},
+	"aws.bedrock.guardrail.blockedOutputsMessaging": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockGuardrail).GetBlockedOutputsMessaging()).ToDataRes(types.String)
 	},
 	"aws.bedrock.modelInvocationLoggingConfiguration.region": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockModelInvocationLoggingConfiguration).GetRegion()).ToDataRes(types.String)
@@ -39956,6 +41006,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.evaluationJob.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockEvaluationJob).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.bedrock.evaluationJob.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockEvaluationJob).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.bedrock.modelImportJob.jobArn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockModelImportJob).GetJobArn()).ToDataRes(types.String)
 	},
@@ -39991,6 +41044,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.modelImportJob.endTime": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockModelImportJob).GetEndTime()).ToDataRes(types.Time)
+	},
+	"aws.bedrock.modelImportJob.vpc": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockModelImportJob).GetVpc()).ToDataRes(types.Resource("aws.vpc"))
+	},
+	"aws.bedrock.modelImportJob.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockModelImportJob).GetSubnets()).ToDataRes(types.Array(types.Resource("aws.vpc.subnet")))
+	},
+	"aws.bedrock.modelImportJob.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockModelImportJob).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
 	},
 	"aws.bedrock.batchInferenceJob.jobArn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockBatchInferenceJob).GetJobArn()).ToDataRes(types.String)
@@ -40159,6 +41221,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.qBusiness.application.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQBusinessApplication).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.qBusiness.application.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsQBusinessApplication).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.qBusiness.application.dataAccessors": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsQBusinessApplication).GetDataAccessors()).ToDataRes(types.Array(types.Resource("aws.qBusiness.dataAccessor")))
@@ -40403,6 +41468,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.bedrock.inferenceProfile.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockInferenceProfile).GetIsPublic()).ToDataRes(types.Bool)
 	},
+	"aws.bedrock.inferenceProfile.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockInferenceProfile).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
 	"aws.bedrock.inferenceProfile.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockInferenceProfile).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
@@ -40435,6 +41503,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.bedrock.importedModel.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockImportedModel).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.bedrock.importedModel.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsBedrockImportedModel).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.bedrock.importedModel.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsBedrockImportedModel).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -40873,6 +41944,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.s3vectors.vectorBucket.isPublic": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3vectorsVectorBucket).GetIsPublic()).ToDataRes(types.Bool)
+	},
+	"aws.s3vectors.vectorBucket.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsS3vectorsVectorBucket).GetHasWildcardPolicy()).ToDataRes(types.Bool)
 	},
 	"aws.s3vectors.vectorBucket.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsS3vectorsVectorBucket).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -41884,6 +42958,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.redshiftserverless.namespace.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRedshiftserverlessNamespace).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.redshiftserverless.namespace.identityFederationMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRedshiftserverlessNamespace).GetIdentityFederationMode()).ToDataRes(types.String)
+	},
+	"aws.redshiftserverless.namespace.identityFederationInherited": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRedshiftserverlessNamespace).GetIdentityFederationInherited()).ToDataRes(types.Bool)
+	},
+	"aws.redshiftserverless.namespace.systemRolesFederationRoles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRedshiftserverlessNamespace).GetSystemRolesFederationRoles()).ToDataRes(types.Array(types.String))
+	},
+	"aws.redshiftserverless.namespace.systemRolesFederationInherited": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRedshiftserverlessNamespace).GetSystemRolesFederationInherited()).ToDataRes(types.Bool)
 	},
 	"aws.mwaa.environments": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsMwaa).GetEnvironments()).ToDataRes(types.Array(types.Resource("aws.mwaa.environment")))
@@ -44671,6 +45757,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEfsFilesystem).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.efs.filesystem.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEfsFilesystem).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.efs.filesystem.performanceMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEfsFilesystem).PerformanceMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -44853,6 +45943,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.efs.mountTarget.lifecycleState": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEfsMountTarget).LifecycleState, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.efs.mountTarget.statusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEfsMountTarget).StatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.efs.mountTarget.networkInterface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -45277,6 +46371,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.kms.key.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsKmsKey).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.kms.key.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsKmsKey).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.kms.key.externalAccessFindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -46321,6 +47419,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.iam.serverCertificate.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsIamServerCertificate).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.iam.serverCertificate.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamServerCertificate).Certificate, ok = plugin.RawToTValue[plugin.Resource](v.Value, v.Error)
+		return
+	},
+	"aws.iam.serverCertificate.certificateChain": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsIamServerCertificate).CertificateChain, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.iam.user.mfaDevice.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -47509,6 +48615,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.sagemaker.endpoint.crossRegionMaxInvocationsPerSecondPerInstance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerEndpoint).CrossRegionMaxInvocationsPerSecondPerInstance, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.endpoint.tracingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerEndpoint).TracingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.endpoint.tracingSamplingPercentage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerEndpoint).TracingSamplingPercentage, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"aws.sagemaker.endpoint.productionVariant.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -48751,6 +49865,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSagemakerModelPackageGroup).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.sagemaker.modelPackageGroup.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerModelPackageGroup).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.sagemaker.modelCard.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerModelCard).__id, ok = v.Value.(string)
 		return
@@ -48973,6 +50091,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.sagemaker.endpointConfig.crossRegionMaxInvocationsPerSecondPerInstance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSagemakerEndpointConfig).CrossRegionMaxInvocationsPerSecondPerInstance, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.endpointConfig.tracingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerEndpointConfig).TracingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.sagemaker.endpointConfig.tracingSamplingPercentage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSagemakerEndpointConfig).TracingSamplingPercentage, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"aws.sagemaker.endpointConfig.productionVariant.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -51527,6 +52653,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSnsTopic).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.sns.topic.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSnsTopic).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.sns.topic.externalAccessFindings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSnsTopic).ExternalAccessFindings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -52335,6 +53465,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsAcm).Certificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.acm.inventoryConfiguration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcm).InventoryConfiguration, ok = plugin.RawToTValue[*mqlAwsAcmInventoryConfiguration](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryCertificates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcm).InventoryCertificates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.acm.certificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsAcmCertificate).__id, ok = v.Value.(string)
 		return
@@ -52453,6 +53591,186 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.acm.certificate.certificateAuthority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsAcmCertificate).CertificateAuthority, ok = plugin.RawToTValue[*mqlAwsPrivatecaCertificateAuthority](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryConfiguration).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.acm.inventoryConfiguration.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryConfiguration).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryConfiguration.provisioningStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryConfiguration).ProvisioningStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryConfiguration.homeRegion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryConfiguration).HomeRegion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryConfiguration.dataRetentionDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryConfiguration).DataRetentionDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryConfiguration.accountScopeMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryConfiguration).AccountScopeMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryConfiguration.accountIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryConfiguration).AccountIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryConfiguration.organizationalUnitIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryConfiguration).OrganizationalUnitIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryConfiguration.regionalScopeMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryConfiguration).RegionalScopeMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryConfiguration.regions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryConfiguration).Regions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryConfiguration.expiryNotificationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryConfiguration).ExpiryNotificationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryConfiguration.expiryNotificationLeadTimeDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryConfiguration).ExpiryNotificationLeadTimeDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryConfiguration.expiryNotificationFrequency": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryConfiguration).ExpiryNotificationFrequency, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryConfiguration.expiryNotificationTopic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryConfiguration).ExpiryNotificationTopic, ok = plugin.RawToTValue[*mqlAwsSnsTopic](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryConfiguration.lifecycleManagementStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryConfiguration).LifecycleManagementStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryConfiguration.tier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryConfiguration).Tier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryCertificate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryCertificate).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.acm.inventoryCertificate.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryCertificate).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryCertificate.materialType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryCertificate).MaterialType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryCertificate.subject": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryCertificate).Subject, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryCertificate.identifiers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryCertificate).Identifiers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryCertificate.notBefore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryCertificate).NotBefore, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryCertificate.notAfter": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryCertificate).NotAfter, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryCertificate.issuanceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryCertificate).IssuanceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryCertificate.issuer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryCertificate).Issuer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryCertificate.serialNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryCertificate).SerialNumber, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryCertificate.keyAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryCertificate).KeyAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryCertificate.keySizeBits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryCertificate).KeySizeBits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryCertificate.signatureAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryCertificate).SignatureAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryCertificate.usageCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryCertificate).UsageCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryCertificate.highestFindingSeverity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryCertificate).HighestFindingSeverity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryCertificate.findings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryCertificate).Findings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryFinding.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryFinding).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.acm.inventoryFinding.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryFinding).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryFinding.ruleId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryFinding).RuleId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryFinding.severity": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryFinding).Severity, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryFinding.reason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryFinding).Reason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryFinding.actual": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryFinding).Actual, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryFinding.expected": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryFinding).Expected, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryFinding.remediation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryFinding).Remediation, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryFinding.evaluatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryFinding).EvaluatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryFinding.certificateArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryFinding).CertificateArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryFinding.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryFinding).Certificate, ok = plugin.RawToTValue[*mqlAwsAcmCertificate](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryFinding.accountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryFinding).AccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.acm.inventoryFinding.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAcmInventoryFinding).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.autoscaling.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -53111,6 +54429,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsElbLoadbalancer).HealthCheck, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"aws.elb.loadbalancer.sslNegotiationPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbLoadbalancer).SslNegotiationPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.network.exposure.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsNetworkExposure).__id, ok = v.Value.(string)
 		return
@@ -53121,6 +54443,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.network.exposure.publiclyAccessible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsNetworkExposure).PubliclyAccessible, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.network.exposure.publicNetworkAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNetworkExposure).PublicNetworkAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.network.exposure.securityGroupAllowsIngress": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -53281,6 +54607,34 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.elb.listener.rule.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsElbListenerRule).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.referenceSecurityPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).ReferenceSecurityPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.sslProtocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).SslProtocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.ciphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).Ciphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.serverDefinedCipherOrder": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).ServerDefinedCipherOrder, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.elb.loadbalancer.sslNegotiationPolicy.listenerPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElbLoadbalancerSslNegotiationPolicy).ListenerPorts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.elb.loadbalancer.attribute.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -53585,6 +54939,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.codebuild.project.sourceIdentifier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCodebuildProject).SourceIdentifier, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.codebuild.project.sourceAuthType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCodebuildProject).SourceAuthType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.codebuild.project.sourceAuthResource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCodebuildProject).SourceAuthResource, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.codebuild.project.sourceAuthSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCodebuildProject).SourceAuthSecret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
 		return
 	},
 	"aws.codebuild.project.secondarySources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -56191,6 +57557,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSecretsmanagerSecret).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.secretsmanager.secret.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSecretsmanagerSecret).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.secretsmanager.secret.replicaRegions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSecretsmanagerSecret).ReplicaRegions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -57791,6 +59161,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEmr).Studios, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.emr.systemTablesConfigurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEmr).SystemTablesConfigurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.emr.cluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEmrCluster).__id, ok = v.Value.(string)
 		return
@@ -58243,6 +59617,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEmrStudio).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.emr.systemTablesConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEmrSystemTablesConfiguration).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.emr.systemTablesConfiguration.platform": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEmrSystemTablesConfiguration).Platform, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.emr.systemTablesConfiguration.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEmrSystemTablesConfiguration).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.emr.systemTablesConfiguration.mode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEmrSystemTablesConfiguration).Mode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.emr.systemTablesConfiguration.tableStatuses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEmrSystemTablesConfiguration).TableStatuses, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.emr.systemTablesConfiguration.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEmrSystemTablesConfiguration).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
 	"aws.eventbridge.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEventbridge).__id, ok = v.Value.(string)
 		return
@@ -58321,6 +59719,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.eventbridge.eventBus.managedBy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEventbridgeEventBus).ManagedBy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.eventbridge.eventBus.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeEventBus).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
 		return
 	},
 	"aws.eventbridge.rule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -58475,6 +59877,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEventbridgeConnection).InvocationHttpParameters, ok = plugin.RawToTValue[any](v.Value, v.Error)
 		return
 	},
+	"aws.eventbridge.connection.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeConnection).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
 	"aws.eventbridge.apiDestination.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEventbridgeApiDestination).__id, ok = v.Value.(string)
 		return
@@ -58581,6 +59987,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.eventbridge.archive.eventPattern": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEventbridgeArchive).EventPattern, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.eventbridge.archive.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEventbridgeArchive).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
 		return
 	},
 	"aws.eventbridge.replay.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -60223,6 +61633,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsCloudwatchLoggroupMetricsfilter).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"aws.cloudwatch.loggroup.metricsfilter.isJsonPattern": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudwatchLoggroupMetricsfilter).IsJsonPattern, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selectors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudwatchLoggroupMetricsfilter).Selectors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.cloudwatch.loggroup.metricsfilter.monitoredEventNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCloudwatchLoggroupMetricsfilter).MonitoredEventNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -60233,6 +61651,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.cloudwatch.loggroup.metricsfilter.hasActiveAlarm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsCloudwatchLoggroupMetricsfilter).HasActiveAlarm, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selector.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudwatchLoggroupMetricsfilterSelector).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selector.field": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudwatchLoggroupMetricsfilterSelector).Field, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selector.op": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudwatchLoggroupMetricsfilterSelector).Op, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.cloudwatch.loggroup.metricsfilter.selector.value": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsCloudwatchLoggroupMetricsfilterSelector).Value, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.cloudwatch.loggroup.subscriptionfilter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -62919,6 +64353,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBackup).LegalHolds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.backup.protectedResources": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackup).ProtectedResources, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.backup.globalSettings.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBackupGlobalSettings).__id, ok = v.Value.(string)
 		return
@@ -63039,6 +64477,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBackupAccessPoint).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.backup.protectedResource.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupProtectedResource).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.backup.protectedResource.resourceArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupProtectedResource).ResourceArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.backup.protectedResource.resourceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupProtectedResource).ResourceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.backup.protectedResource.resourceType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupProtectedResource).ResourceType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.backup.protectedResource.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupProtectedResource).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.backup.protectedResource.lastBackupAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupProtectedResource).LastBackupAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.backup.protectedResource.lastBackupVault": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupProtectedResource).LastBackupVault, ok = plugin.RawToTValue[*mqlAwsBackupVault](v.Value, v.Error)
+		return
+	},
+	"aws.backup.protectedResource.lastRecoveryPoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupProtectedResource).LastRecoveryPoint, ok = plugin.RawToTValue[*mqlAwsBackupVaultRecoveryPoint](v.Value, v.Error)
+		return
+	},
 	"aws.backup.vault.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBackupVault).__id, ok = v.Value.(string)
 		return
@@ -63095,6 +64565,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBackupVault).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.backup.vault.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupVault).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.backup.vault.vaultType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBackupVault).VaultType, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -63117,6 +64591,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.backup.vault.mpaSessionArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBackupVault).MpaSessionArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.backup.vault.applianceArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupVault).ApplianceArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.backup.vault.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -63353,6 +64831,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.backup.plan.rule.scanActions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBackupPlanRule).ScanActions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.backup.plan.rule.localBackupDeleteAfterDays": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupPlanRule).LocalBackupDeleteAfterDays, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.backup.plan.rule.localBackupToLocalVaultOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupPlanRule).LocalBackupToLocalVaultOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.backup.plan.rule.localBackupDeleteAfterNextBackup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBackupPlanRule).LocalBackupDeleteAfterNextBackup, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.backup.plan.rule.copyAction.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -63931,6 +65421,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsSqsQueue).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.sqs.queue.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsSqsQueue).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.sqs.queue.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsSqsQueue).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -64385,6 +65879,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.rds.dbcluster.masterUserSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRdsDbcluster).MasterUserSecret, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"aws.rds.dbcluster.masterCredentialsSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsDbcluster).MasterCredentialsSecret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
 		return
 	},
 	"aws.rds.dbcluster.copyTagsToSnapshot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -64873,6 +66371,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.rds.dbinstance.masterUserSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRdsDbinstance).MasterUserSecret, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"aws.rds.dbinstance.masterCredentialsSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsDbinstance).MasterCredentialsSecret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
 		return
 	},
 	"aws.rds.dbinstance.customerOwnedIpEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -66191,6 +67693,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsRedshiftCluster).ElasticIp, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.redshift.cluster.identityFederationMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRedshiftCluster).IdentityFederationMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.redshift.cluster.identityFederationInherited": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRedshiftCluster).IdentityFederationInherited, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.redshift.cluster.systemRolesFederationRoles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRedshiftCluster).SystemRolesFederationRoles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.redshift.cluster.systemRolesFederationInherited": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRedshiftCluster).SystemRolesFederationInherited, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.redshift.cluster.loggingStatus.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRedshiftClusterLoggingStatus).__id, ok = v.Value.(string)
 		return
@@ -66995,6 +68513,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsRoute53Domain).Dnssec, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.route53.domain.dnssecKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53Domain).DnssecKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.route53.domain.statusList": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRoute53Domain).StatusList, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -67009,6 +68531,30 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.route53.domain.abuseContactEmail": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRoute53Domain).AbuseContactEmail, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.route53.domain.dnssecKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53DomainDnssecKey).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.route53.domain.dnssecKey.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53DomainDnssecKey).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.route53.domain.dnssecKey.algorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53DomainDnssecKey).Algorithm, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.route53.domain.dnssecKey.digestType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53DomainDnssecKey).DigestType, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.route53.domain.dnssecKey.digest": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53DomainDnssecKey).Digest, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.route53.domain.dnssecKey.keyTag": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRoute53DomainDnssecKey).KeyTag, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"aws.route53.trafficPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -67807,6 +69353,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEcrPullThroughCacheRule).CustomRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
 		return
 	},
+	"aws.ecr.pullThroughCacheRule.upstreamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcrPullThroughCacheRule).UpstreamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
 	"aws.ecr.pullThroughCacheRule.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEcrPullThroughCacheRule).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
@@ -67937,6 +69487,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ecr.repository.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEcrRepository).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ecr.repository.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEcrRepository).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.ecr.repository.lifecyclePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -68505,6 +70059,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.apigateway.vpcLinks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsApigateway).VpcLinks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainNames": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigateway).DomainNames, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.apigateway.restapi.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -69077,6 +70635,122 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.apigateway.vpcLink.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsApigatewayVpcLink).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.apigateway.domainName.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.domainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).DomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.domainNameId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).DomainNameId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.securityPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).SecurityPolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.endpointAccessMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).EndpointAccessMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.endpointTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).EndpointTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.ipAddressType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).IpAddressType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.domainNameStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).DomainNameStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.domainNameStatusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).DomainNameStatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.routingMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).RoutingMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.certificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).Certificate, ok = plugin.RawToTValue[*mqlAwsAcmCertificate](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.certificateName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).CertificateName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.certificateUploadDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).CertificateUploadDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.regionalCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).RegionalCertificate, ok = plugin.RawToTValue[*mqlAwsAcmCertificate](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.regionalCertificateName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).RegionalCertificateName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.regionalDomainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).RegionalDomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.distributionDomainName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).DistributionDomainName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.mutualTlsTruststoreUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).MutualTlsTruststoreUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.mutualTlsTruststoreVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).MutualTlsTruststoreVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.mutualTlsTruststoreWarnings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).MutualTlsTruststoreWarnings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.ownershipVerificationCertificate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).OwnershipVerificationCertificate, ok = plugin.RawToTValue[*mqlAwsAcmCertificate](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.basePathMappings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainName).BasePathMappings, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.basePathMapping.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainNameBasePathMapping).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.apigateway.domainName.basePathMapping.basePath": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainNameBasePathMapping).BasePath, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.basePathMapping.restApi": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainNameBasePathMapping).RestApi, ok = plugin.RawToTValue[*mqlAwsApigatewayRestapi](v.Value, v.Error)
+		return
+	},
+	"aws.apigateway.domainName.basePathMapping.stage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsApigatewayDomainNameBasePathMapping).Stage, ok = plugin.RawToTValue[*mqlAwsApigatewayStage](v.Value, v.Error)
 		return
 	},
 	"aws.apigatewayv2.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -70579,6 +72253,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEc2).NetworkAcls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.ec2.secondaryNetworkAcls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2).SecondaryNetworkAcls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.ec2.keypairs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2).Keypairs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -71103,6 +72781,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEc2NetworkaclEntry).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.ec2.networkacl.entry.openToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2NetworkaclEntry).OpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.ec2.networkacl.entry.isShadowed": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2NetworkaclEntry).IsShadowed, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -71125,6 +72807,146 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ec2.networkacl.entry.portrange.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2NetworkaclEntryPortrange).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAcl).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAcl).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAcl).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAcl).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.addressType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAcl).AddressType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.availabilityZone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAcl).AvailabilityZone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.availabilityZoneId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAcl).AvailabilityZoneId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.ownerId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAcl).OwnerId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.secondaryNetworkId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAcl).SecondaryNetworkId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAcl).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.stateReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAcl).StateReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAcl).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.entries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAcl).Entries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.associations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAcl).Associations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclEntry).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.direction": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclEntry).Direction, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.ruleNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclEntry).RuleNumber, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.action": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclEntry).Action, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.protocol": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclEntry).Protocol, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.ipv4CidrBlock": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclEntry).Ipv4CidrBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.ipv6CidrBlock": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclEntry).Ipv6CidrBlock, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.fromPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclEntry).FromPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.toPort": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclEntry).ToPort, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.icmpType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclEntry).IcmpType, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.icmpCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclEntry).IcmpCode, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclEntry).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.entry.openToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclEntry).OpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.association.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclAssociation).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.association.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclAssociation).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.association.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclAssociation).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.association.secondarySubnetId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclAssociation).SecondarySubnetId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.association.availabilityZone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclAssociation).AvailabilityZone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.association.state": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclAssociation).State, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.association.stateReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclAssociation).StateReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.secondaryNetworkAcl.association.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecondaryNetworkAclAssociation).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"aws.ec2.vpnconnection.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -74229,6 +76051,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ec2.securitygroup.ippermission.includesPublicSource": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2SecuritygroupIppermission).IncludesPublicSource, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.securitygroup.ippermission.openToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2SecuritygroupIppermission).OpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.ec2.securitygroup.ippermission.allPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -79459,6 +81285,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsWorkspaces).Bundles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.workspaces.agenticConnectors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspaces).AgenticConnectors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticPersonaConfigurations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspaces).AgenticPersonaConfigurations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agentEnforcedPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspaces).AgentEnforcedPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspaceEnforcedPolicies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspaces).WorkspaceEnforcedPolicies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.workspaces.directory.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsWorkspacesDirectory).__id, ok = v.Value.(string)
 		return
@@ -79863,6 +81705,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsWorkspacesWorkspace).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.workspaces.workspace.workspaceCategory": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspace).WorkspaceCategory, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspace.agenticConfiguration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspace).AgenticConfiguration, ok = plugin.RawToTValue[*mqlAwsWorkspacesWorkspaceAgenticConfiguration](v.Value, v.Error)
+		return
+	},
 	"aws.workspaces.image.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsWorkspacesImage).__id, ok = v.Value.(string)
 		return
@@ -79993,6 +81843,234 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.workspaces.ipGroup.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsWorkspacesIpGroup).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.workspaces.agenticConnector.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.activationStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).ActivationStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.authType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).AuthType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.serverType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).ServerType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.endpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).Endpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.commandExecutable": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).CommandExecutable, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.allowedTools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).AllowedTools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.blockedTools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).BlockedTools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.apiKeySecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).ApiKeySecret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.oauthAuthorizationUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).OauthAuthorizationUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.oauthTokenUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).OauthTokenUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.oauthScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).OauthScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.oauthClientSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).OauthClientSecret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticConnector.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticConnector).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticPersonaConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.workspaces.agenticPersonaConfiguration.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticPersonaConfiguration.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticPersonaConfiguration.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticPersonaConfiguration.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticPersonaConfiguration.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticPersonaConfiguration.agentRuntimeId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).AgentRuntimeId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticPersonaConfiguration.modelIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).ModelIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticPersonaConfiguration.contextIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).ContextIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticPersonaConfiguration.connectors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).Connectors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticPersonaConfiguration.agentEnforcedPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).AgentEnforcedPolicy, ok = plugin.RawToTValue[*mqlAwsWorkspacesAgentEnforcedPolicy](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agenticPersonaConfiguration.workspaceEnforcedPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgenticPersonaConfiguration).WorkspaceEnforcedPolicy, ok = plugin.RawToTValue[*mqlAwsWorkspacesWorkspaceEnforcedPolicy](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agentEnforcedPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgentEnforcedPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.workspaces.agentEnforcedPolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgentEnforcedPolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agentEnforcedPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgentEnforcedPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agentEnforcedPolicy.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgentEnforcedPolicy).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agentEnforcedPolicy.owner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgentEnforcedPolicy).Owner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agentEnforcedPolicy.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgentEnforcedPolicy).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.agentEnforcedPolicy.policyBody": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesAgentEnforcedPolicy).PolicyBody, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspaceEnforcedPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceEnforcedPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.workspaces.workspaceEnforcedPolicy.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceEnforcedPolicy).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspaceEnforcedPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceEnforcedPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspaceEnforcedPolicy.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceEnforcedPolicy).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspaceEnforcedPolicy.owner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceEnforcedPolicy).Owner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspaceEnforcedPolicy.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceEnforcedPolicy).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspaceEnforcedPolicy.policyBody": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceEnforcedPolicy).PolicyBody, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspace.agenticConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.workspaces.workspace.agenticConfiguration.agentRuntimeId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).AgentRuntimeId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspace.agenticConfiguration.agentRuntimeName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).AgentRuntimeName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspace.agenticConfiguration.modelIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).ModelIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspace.agenticConfiguration.contextIds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).ContextIds, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspace.agenticConfiguration.runtimeStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).RuntimeStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspace.agenticConfiguration.runtimeErrorMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).RuntimeErrorMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspace.agenticConfiguration.connectors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).Connectors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspace.agenticConfiguration.agentEnforcedPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).AgentEnforcedPolicy, ok = plugin.RawToTValue[*mqlAwsWorkspacesAgentEnforcedPolicy](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspace.agenticConfiguration.agentEnforcedPolicySyncStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).AgentEnforcedPolicySyncStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspace.agenticConfiguration.workspaceEnforcedPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).WorkspaceEnforcedPolicy, ok = plugin.RawToTValue[*mqlAwsWorkspacesWorkspaceEnforcedPolicy](v.Value, v.Error)
+		return
+	},
+	"aws.workspaces.workspace.agenticConfiguration.workspaceEnforcedPolicySyncStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration).WorkspaceEnforcedPolicySyncStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.workspacesweb.userAccessLoggingSetting.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -82019,6 +84097,46 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsGlueDatabaseTable).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.glue.database.table.database": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsGlueDatabaseTable).Database, ok = plugin.RawToTValue[*mqlAwsGlueDatabase](v.Value, v.Error)
+		return
+	},
+	"aws.glue.database.table.s3Bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsGlueDatabaseTable).S3Bucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.glue.database.table.columns": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsGlueDatabaseTable).Columns, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.glue.database.table.column.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsGlueDatabaseTableColumn).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.glue.database.table.column.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsGlueDatabaseTableColumn).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.glue.database.table.column.position": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsGlueDatabaseTableColumn).Position, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.glue.database.table.column.typeName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsGlueDatabaseTableColumn).TypeName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.glue.database.table.column.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsGlueDatabaseTableColumn).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.glue.database.table.column.isPartitionKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsGlueDatabaseTableColumn).IsPartitionKey, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.glue.database.table.column.parameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsGlueDatabaseTableColumn).Parameters, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
 	"aws.elasticbeanstalk.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsElasticbeanstalk).__id, ok = v.Value.(string)
 		return
@@ -82489,6 +84607,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.glue.connection.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsGlueConnection).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.glue.connection.credentialBrokerProvider": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsGlueConnection).CredentialBrokerProvider, ok = plugin.RawToTValue[*mqlAwsBedrockAgentCoreOauth2CredentialProvider](v.Value, v.Error)
+		return
+	},
+	"aws.glue.connection.credentialBrokerGrantType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsGlueConnection).CredentialBrokerGrantType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.glue.connection.credentialBrokerScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsGlueConnection).CredentialBrokerScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.glue.connection.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -84939,6 +87069,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsLightsailInstanceInboundRule).PublicAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.lightsail.instance.inboundRule.openToInternet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsLightsailInstanceInboundRule).OpenToInternet, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.lightsail.database.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsLightsailDatabase).__id, ok = v.Value.(string)
 		return
@@ -87283,6 +89417,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsTransferConnector).SecurityPolicyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.transfer.connector.securityPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).SecurityPolicy, ok = plugin.RawToTValue[*mqlAwsTransferSecurityPolicy](v.Value, v.Error)
+		return
+	},
 	"aws.transfer.connector.accessRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsTransferConnector).AccessRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
 		return
@@ -87297,6 +89435,38 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.transfer.connector.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsTransferConnector).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.connector.as2EncryptionAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).As2EncryptionAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.connector.as2SigningAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).As2SigningAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.connector.as2MdnSigningAlgorithm": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).As2MdnSigningAlgorithm, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.connector.as2MdnResponse": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).As2MdnResponse, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.connector.as2Compression": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).As2Compression, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.connector.as2LocalProfileId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).As2LocalProfileId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.connector.as2PartnerProfileId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).As2PartnerProfileId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.connector.sftpTrustedHostKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferConnector).SftpTrustedHostKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.transfer.webApp.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -87419,6 +89589,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsTransferServer).SecurityPolicyName, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.transfer.server.securityPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServer).SecurityPolicy, ok = plugin.RawToTValue[*mqlAwsTransferSecurityPolicy](v.Value, v.Error)
+		return
+	},
 	"aws.transfer.server.userCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsTransferServer).UserCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
@@ -87475,6 +89649,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsTransferServer).HostKeyFingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.transfer.server.hostKeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServer).HostKeys, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.transfer.server.preAuthenticationLoginBanner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsTransferServer).PreAuthenticationLoginBanner, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -87493,6 +89671,82 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.transfer.server.workflows": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsTransferServer).Workflows, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.transfer.securityPolicy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.fips": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).Fips, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.protocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).Protocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.sshKexs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).SshKexs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.sshCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).SshCiphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.sshMacs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).SshMacs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.sshHostKeyAlgorithms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).SshHostKeyAlgorithms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.securityPolicy.tlsCiphers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferSecurityPolicy).TlsCiphers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.hostKey.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.transfer.server.hostKey.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.hostKey.hostKeyId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).HostKeyId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.hostKey.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.hostKey.fingerprint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).Fingerprint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.hostKey.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.hostKey.storageType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).StorageType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.hostKey.secret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).Secret, ok = plugin.RawToTValue[*mqlAwsSecretsmanagerSecret](v.Value, v.Error)
+		return
+	},
+	"aws.transfer.server.hostKey.importedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTransferServerHostKey).ImportedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"aws.appmesh.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -89399,6 +91653,146 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockAgentCoreRegistryRecord).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"aws.agentRegistry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistry).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.agentRegistry.registries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistry).Registries, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.agentRegistry.registry.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.statusReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).StatusReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.authorizerType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).AuthorizerType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.autoApprovalRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).AutoApprovalRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.authorizerDiscoveryUrl": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).AuthorizerDiscoveryUrl, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.allowedClients": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).AllowedClients, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.allowedAudiences": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).AllowedAudiences, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.allowedScopes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).AllowedScopes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registry.records": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistry).Records, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.agentRegistry.registryRecord.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.recordType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).RecordType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.recordVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).RecordVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.createdByAccountId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).CreatedByAccountId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.createdByAutoDetection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).CreatedByAutoDetection, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.quarantineStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).QuarantineStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.agentRegistry.registryRecord.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsAgentRegistryRegistryRecord).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.agentCore.policyEngine.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCorePolicyEngine).__id, ok = v.Value.(string)
 		return
@@ -89789,6 +92183,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.agentCore.gateway.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCoreGateway).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.gateway.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreGateway).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.agentCore.gateway.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -90443,6 +92841,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockAgentCoreRuntime).PlatformVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.agentCore.runtime.cpuArchitectures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreRuntime).CpuArchitectures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.agentCore.runtime.resourcePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCoreRuntime).ResourcePolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
@@ -90453,6 +92855,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.agentCore.runtime.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCoreRuntime).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.runtime.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreRuntime).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.agentCore.runtime.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -90521,6 +92927,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.agentCore.runtimeEndpoint.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockAgentCoreRuntimeEndpoint).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.agentCore.runtimeEndpoint.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockAgentCoreRuntimeEndpoint).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.agentCore.runtimeEndpoint.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -91119,6 +93529,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockCustomModel).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.customModel.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockCustomModel).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.guardrail.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockGuardrail).__id, ok = v.Value.(string)
 		return
@@ -91181,6 +93595,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.guardrail.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockGuardrail).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.guardrail.blockedInputMessaging": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrail).BlockedInputMessaging, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.guardrail.blockedOutputsMessaging": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockGuardrail).BlockedOutputsMessaging, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.modelInvocationLoggingConfiguration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -91979,6 +94401,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockEvaluationJob).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.evaluationJob.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockEvaluationJob).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.modelImportJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockModelImportJob).__id, ok = v.Value.(string)
 		return
@@ -92029,6 +94455,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.modelImportJob.endTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockModelImportJob).EndTime, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.modelImportJob.vpc": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockModelImportJob).Vpc, ok = plugin.RawToTValue[*mqlAwsVpc](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.modelImportJob.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockModelImportJob).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.modelImportJob.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockModelImportJob).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.batchInferenceJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -92265,6 +94703,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.qBusiness.application.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsQBusinessApplication).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.qBusiness.application.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsQBusinessApplication).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.qBusiness.application.dataAccessors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -92619,6 +95061,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsBedrockInferenceProfile).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"aws.bedrock.inferenceProfile.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockInferenceProfile).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
 	"aws.bedrock.inferenceProfile.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockInferenceProfile).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
@@ -92665,6 +95111,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.bedrock.importedModel.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsBedrockImportedModel).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.bedrock.importedModel.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsBedrockImportedModel).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.bedrock.importedModel.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -93329,6 +95779,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.s3vectors.vectorBucket.isPublic": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsS3vectorsVectorBucket).IsPublic, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.s3vectors.vectorBucket.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsS3vectorsVectorBucket).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.s3vectors.vectorBucket.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -94789,6 +97243,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.redshiftserverless.namespace.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRedshiftserverlessNamespace).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.redshiftserverless.namespace.identityFederationMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRedshiftserverlessNamespace).IdentityFederationMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.redshiftserverless.namespace.identityFederationInherited": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRedshiftserverlessNamespace).IdentityFederationInherited, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.redshiftserverless.namespace.systemRolesFederationRoles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRedshiftserverlessNamespace).SystemRolesFederationRoles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.redshiftserverless.namespace.systemRolesFederationInherited": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRedshiftserverlessNamespace).SystemRolesFederationInherited, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"aws.mwaa.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -102068,6 +104538,7 @@ type mqlAwsEfsFilesystem struct {
 	FileSystemPolicy             plugin.TValue[string]
 	PolicyStatements             plugin.TValue[[]any]
 	IsPublic                     plugin.TValue[bool]
+	HasWildcardPolicy            plugin.TValue[bool]
 	PerformanceMode              plugin.TValue[string]
 	ThroughputMode               plugin.TValue[string]
 	SizeInBytes                  plugin.TValue[int64]
@@ -102281,6 +104752,12 @@ func (c *mqlAwsEfsFilesystem) GetPolicyStatements() *plugin.TValue[[]any] {
 func (c *mqlAwsEfsFilesystem) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsEfsFilesystem) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -102816,6 +105293,7 @@ type mqlAwsEfsMountTarget struct {
 	IpAddress        plugin.TValue[string]
 	SecurityGroups   plugin.TValue[[]any]
 	LifecycleState   plugin.TValue[string]
+	StatusMessage    plugin.TValue[string]
 	NetworkInterface plugin.TValue[*mqlAwsEc2Networkinterface]
 	Region           plugin.TValue[string]
 }
@@ -102914,6 +105392,10 @@ func (c *mqlAwsEfsMountTarget) GetSecurityGroups() *plugin.TValue[[]any] {
 
 func (c *mqlAwsEfsMountTarget) GetLifecycleState() *plugin.TValue[string] {
 	return &c.LifecycleState
+}
+
+func (c *mqlAwsEfsMountTarget) GetStatusMessage() *plugin.TValue[string] {
+	return &c.StatusMessage
 }
 
 func (c *mqlAwsEfsMountTarget) GetNetworkInterface() *plugin.TValue[*mqlAwsEc2Networkinterface] {
@@ -103844,6 +106326,7 @@ type mqlAwsKmsKey struct {
 	Policy                    plugin.TValue[string]
 	PolicyStatements          plugin.TValue[[]any]
 	IsPublic                  plugin.TValue[bool]
+	HasWildcardPolicy         plugin.TValue[bool]
 	ExternalAccessFindings    plugin.TValue[[]any]
 	KeySpec                   plugin.TValue[string]
 	KeyUsage                  plugin.TValue[string]
@@ -104041,6 +106524,12 @@ func (c *mqlAwsKmsKey) GetPolicyStatements() *plugin.TValue[[]any] {
 func (c *mqlAwsKmsKey) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsKmsKey) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -106787,13 +109276,15 @@ type mqlAwsIamServerCertificate struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsIamServerCertificateInternal
-	Arn        plugin.TValue[string]
-	Name       plugin.TValue[string]
-	Id         plugin.TValue[string]
-	Path       plugin.TValue[string]
-	Expiration plugin.TValue[*time.Time]
-	UploadedAt plugin.TValue[*time.Time]
-	Tags       plugin.TValue[map[string]any]
+	Arn              plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Id               plugin.TValue[string]
+	Path             plugin.TValue[string]
+	Expiration       plugin.TValue[*time.Time]
+	UploadedAt       plugin.TValue[*time.Time]
+	Tags             plugin.TValue[map[string]any]
+	Certificate      plugin.TValue[plugin.Resource]
+	CertificateChain plugin.TValue[[]any]
 }
 
 // createAwsIamServerCertificate creates a new instance of this resource
@@ -106855,6 +109346,38 @@ func (c *mqlAwsIamServerCertificate) GetUploadedAt() *plugin.TValue[*time.Time] 
 func (c *mqlAwsIamServerCertificate) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsIamServerCertificate) GetCertificate() *plugin.TValue[plugin.Resource] {
+	return plugin.GetOrCompute[plugin.Resource](&c.Certificate, func() (plugin.Resource, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iam.serverCertificate", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(plugin.Resource), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlAwsIamServerCertificate) GetCertificateChain() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CertificateChain, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.iam.serverCertificate", c.__id, "certificateChain")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.certificateChain()
 	})
 }
 
@@ -110243,6 +112766,8 @@ type mqlAwsSagemakerEndpoint struct {
 	DataCaptureConfig                             plugin.TValue[*mqlAwsSagemakerEndpointDataCaptureConfig]
 	CrossRegionMaxPercent                         plugin.TValue[int64]
 	CrossRegionMaxInvocationsPerSecondPerInstance plugin.TValue[int64]
+	TracingEnabled                                plugin.TValue[bool]
+	TracingSamplingPercentage                     plugin.TValue[int64]
 }
 
 // createAwsSagemakerEndpoint creates a new instance of this resource
@@ -110391,6 +112916,18 @@ func (c *mqlAwsSagemakerEndpoint) GetCrossRegionMaxPercent() *plugin.TValue[int6
 func (c *mqlAwsSagemakerEndpoint) GetCrossRegionMaxInvocationsPerSecondPerInstance() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.CrossRegionMaxInvocationsPerSecondPerInstance, func() (int64, error) {
 		return c.crossRegionMaxInvocationsPerSecondPerInstance()
+	})
+}
+
+func (c *mqlAwsSagemakerEndpoint) GetTracingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.TracingEnabled, func() (bool, error) {
+		return c.tracingEnabled()
+	})
+}
+
+func (c *mqlAwsSagemakerEndpoint) GetTracingSamplingPercentage() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.TracingSamplingPercentage, func() (int64, error) {
+		return c.tracingSamplingPercentage()
 	})
 }
 
@@ -113476,6 +116013,7 @@ type mqlAwsSagemakerModelPackageGroup struct {
 	ResourcePolicy     plugin.TValue[string]
 	PolicyStatements   plugin.TValue[[]any]
 	IsPublic           plugin.TValue[bool]
+	HasWildcardPolicy  plugin.TValue[bool]
 }
 
 // createAwsSagemakerModelPackageGroup creates a new instance of this resource
@@ -113576,6 +116114,12 @@ func (c *mqlAwsSagemakerModelPackageGroup) GetPolicyStatements() *plugin.TValue[
 func (c *mqlAwsSagemakerModelPackageGroup) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsSagemakerModelPackageGroup) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -113976,6 +116520,8 @@ type mqlAwsSagemakerEndpointConfig struct {
 	AsyncOutputKmsKey                             plugin.TValue[*mqlAwsKmsKey]
 	CrossRegionMaxPercent                         plugin.TValue[int64]
 	CrossRegionMaxInvocationsPerSecondPerInstance plugin.TValue[int64]
+	TracingEnabled                                plugin.TValue[bool]
+	TracingSamplingPercentage                     plugin.TValue[int64]
 }
 
 // createAwsSagemakerEndpointConfig creates a new instance of this resource
@@ -114170,6 +116716,18 @@ func (c *mqlAwsSagemakerEndpointConfig) GetCrossRegionMaxPercent() *plugin.TValu
 func (c *mqlAwsSagemakerEndpointConfig) GetCrossRegionMaxInvocationsPerSecondPerInstance() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.CrossRegionMaxInvocationsPerSecondPerInstance, func() (int64, error) {
 		return c.crossRegionMaxInvocationsPerSecondPerInstance()
+	})
+}
+
+func (c *mqlAwsSagemakerEndpointConfig) GetTracingEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.TracingEnabled, func() (bool, error) {
+		return c.tracingEnabled()
+	})
+}
+
+func (c *mqlAwsSagemakerEndpointConfig) GetTracingSamplingPercentage() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.TracingSamplingPercentage, func() (int64, error) {
+		return c.tracingSamplingPercentage()
 	})
 }
 
@@ -121259,6 +123817,7 @@ type mqlAwsSnsTopic struct {
 	Policy                    plugin.TValue[any]
 	PolicyStatements          plugin.TValue[[]any]
 	IsPublic                  plugin.TValue[bool]
+	HasWildcardPolicy         plugin.TValue[bool]
 	ExternalAccessFindings    plugin.TValue[[]any]
 	FifoTopic                 plugin.TValue[bool]
 	ContentBasedDeduplication plugin.TValue[bool]
@@ -121394,6 +123953,12 @@ func (c *mqlAwsSnsTopic) GetPolicyStatements() *plugin.TValue[[]any] {
 func (c *mqlAwsSnsTopic) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsSnsTopic) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -123035,8 +125600,10 @@ func (c *mqlAwsOpensearchDomain) GetCatalogKmsKey() *plugin.TValue[*mqlAwsKmsKey
 type mqlAwsAcm struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAwsAcmInternal it will be used here
-	Certificates plugin.TValue[[]any]
+	mqlAwsAcmInternal
+	Certificates           plugin.TValue[[]any]
+	InventoryConfiguration plugin.TValue[*mqlAwsAcmInventoryConfiguration]
+	InventoryCertificates  plugin.TValue[[]any]
 }
 
 // createAwsAcm creates a new instance of this resource
@@ -123089,6 +125656,38 @@ func (c *mqlAwsAcm) GetCertificates() *plugin.TValue[[]any] {
 		}
 
 		return c.certificates()
+	})
+}
+
+func (c *mqlAwsAcm) GetInventoryConfiguration() *plugin.TValue[*mqlAwsAcmInventoryConfiguration] {
+	return plugin.GetOrCompute[*mqlAwsAcmInventoryConfiguration](&c.InventoryConfiguration, func() (*mqlAwsAcmInventoryConfiguration, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.acm", c.__id, "inventoryConfiguration")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsAcmInventoryConfiguration), nil
+			}
+		}
+
+		return c.inventoryConfiguration()
+	})
+}
+
+func (c *mqlAwsAcm) GetInventoryCertificates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.InventoryCertificates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.acm", c.__id, "inventoryCertificates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.inventoryCertificates()
 	})
 }
 
@@ -123303,6 +125902,369 @@ func (c *mqlAwsAcmCertificate) GetCertificateAuthority() *plugin.TValue[*mqlAwsP
 
 		return c.certificateAuthority()
 	})
+}
+
+// mqlAwsAcmInventoryConfiguration for the aws.acm.inventoryConfiguration resource
+type mqlAwsAcmInventoryConfiguration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsAcmInventoryConfigurationInternal
+	Status                         plugin.TValue[string]
+	ProvisioningStatus             plugin.TValue[string]
+	HomeRegion                     plugin.TValue[string]
+	DataRetentionDays              plugin.TValue[int64]
+	AccountScopeMode               plugin.TValue[string]
+	AccountIds                     plugin.TValue[[]any]
+	OrganizationalUnitIds          plugin.TValue[[]any]
+	RegionalScopeMode              plugin.TValue[string]
+	Regions                        plugin.TValue[[]any]
+	ExpiryNotificationEnabled      plugin.TValue[bool]
+	ExpiryNotificationLeadTimeDays plugin.TValue[int64]
+	ExpiryNotificationFrequency    plugin.TValue[string]
+	ExpiryNotificationTopic        plugin.TValue[*mqlAwsSnsTopic]
+	LifecycleManagementStatus      plugin.TValue[string]
+	Tier                           plugin.TValue[string]
+}
+
+// createAwsAcmInventoryConfiguration creates a new instance of this resource
+func createAwsAcmInventoryConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsAcmInventoryConfiguration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.acm.inventoryConfiguration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) MqlName() string {
+	return "aws.acm.inventoryConfiguration"
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) GetProvisioningStatus() *plugin.TValue[string] {
+	return &c.ProvisioningStatus
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) GetHomeRegion() *plugin.TValue[string] {
+	return &c.HomeRegion
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) GetDataRetentionDays() *plugin.TValue[int64] {
+	return &c.DataRetentionDays
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) GetAccountScopeMode() *plugin.TValue[string] {
+	return &c.AccountScopeMode
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) GetAccountIds() *plugin.TValue[[]any] {
+	return &c.AccountIds
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) GetOrganizationalUnitIds() *plugin.TValue[[]any] {
+	return &c.OrganizationalUnitIds
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) GetRegionalScopeMode() *plugin.TValue[string] {
+	return &c.RegionalScopeMode
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) GetRegions() *plugin.TValue[[]any] {
+	return &c.Regions
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) GetExpiryNotificationEnabled() *plugin.TValue[bool] {
+	return &c.ExpiryNotificationEnabled
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) GetExpiryNotificationLeadTimeDays() *plugin.TValue[int64] {
+	return &c.ExpiryNotificationLeadTimeDays
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) GetExpiryNotificationFrequency() *plugin.TValue[string] {
+	return &c.ExpiryNotificationFrequency
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) GetExpiryNotificationTopic() *plugin.TValue[*mqlAwsSnsTopic] {
+	return plugin.GetOrCompute[*mqlAwsSnsTopic](&c.ExpiryNotificationTopic, func() (*mqlAwsSnsTopic, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.acm.inventoryConfiguration", c.__id, "expiryNotificationTopic")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSnsTopic), nil
+			}
+		}
+
+		return c.expiryNotificationTopic()
+	})
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) GetLifecycleManagementStatus() *plugin.TValue[string] {
+	return &c.LifecycleManagementStatus
+}
+
+func (c *mqlAwsAcmInventoryConfiguration) GetTier() *plugin.TValue[string] {
+	return &c.Tier
+}
+
+// mqlAwsAcmInventoryCertificate for the aws.acm.inventoryCertificate resource
+type mqlAwsAcmInventoryCertificate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsAcmInventoryCertificateInternal
+	Id                     plugin.TValue[string]
+	MaterialType           plugin.TValue[string]
+	Subject                plugin.TValue[string]
+	Identifiers            plugin.TValue[[]any]
+	NotBefore              plugin.TValue[*time.Time]
+	NotAfter               plugin.TValue[*time.Time]
+	IssuanceType           plugin.TValue[string]
+	Issuer                 plugin.TValue[string]
+	SerialNumber           plugin.TValue[string]
+	KeyAlgorithm           plugin.TValue[string]
+	KeySizeBits            plugin.TValue[int64]
+	SignatureAlgorithm     plugin.TValue[string]
+	UsageCount             plugin.TValue[int64]
+	HighestFindingSeverity plugin.TValue[string]
+	Findings               plugin.TValue[[]any]
+}
+
+// createAwsAcmInventoryCertificate creates a new instance of this resource
+func createAwsAcmInventoryCertificate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsAcmInventoryCertificate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.acm.inventoryCertificate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsAcmInventoryCertificate) MqlName() string {
+	return "aws.acm.inventoryCertificate"
+}
+
+func (c *mqlAwsAcmInventoryCertificate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsAcmInventoryCertificate) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsAcmInventoryCertificate) GetMaterialType() *plugin.TValue[string] {
+	return &c.MaterialType
+}
+
+func (c *mqlAwsAcmInventoryCertificate) GetSubject() *plugin.TValue[string] {
+	return &c.Subject
+}
+
+func (c *mqlAwsAcmInventoryCertificate) GetIdentifiers() *plugin.TValue[[]any] {
+	return &c.Identifiers
+}
+
+func (c *mqlAwsAcmInventoryCertificate) GetNotBefore() *plugin.TValue[*time.Time] {
+	return &c.NotBefore
+}
+
+func (c *mqlAwsAcmInventoryCertificate) GetNotAfter() *plugin.TValue[*time.Time] {
+	return &c.NotAfter
+}
+
+func (c *mqlAwsAcmInventoryCertificate) GetIssuanceType() *plugin.TValue[string] {
+	return &c.IssuanceType
+}
+
+func (c *mqlAwsAcmInventoryCertificate) GetIssuer() *plugin.TValue[string] {
+	return &c.Issuer
+}
+
+func (c *mqlAwsAcmInventoryCertificate) GetSerialNumber() *plugin.TValue[string] {
+	return &c.SerialNumber
+}
+
+func (c *mqlAwsAcmInventoryCertificate) GetKeyAlgorithm() *plugin.TValue[string] {
+	return &c.KeyAlgorithm
+}
+
+func (c *mqlAwsAcmInventoryCertificate) GetKeySizeBits() *plugin.TValue[int64] {
+	return &c.KeySizeBits
+}
+
+func (c *mqlAwsAcmInventoryCertificate) GetSignatureAlgorithm() *plugin.TValue[string] {
+	return &c.SignatureAlgorithm
+}
+
+func (c *mqlAwsAcmInventoryCertificate) GetUsageCount() *plugin.TValue[int64] {
+	return &c.UsageCount
+}
+
+func (c *mqlAwsAcmInventoryCertificate) GetHighestFindingSeverity() *plugin.TValue[string] {
+	return &c.HighestFindingSeverity
+}
+
+func (c *mqlAwsAcmInventoryCertificate) GetFindings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Findings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.acm.inventoryCertificate", c.__id, "findings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.findings()
+	})
+}
+
+// mqlAwsAcmInventoryFinding for the aws.acm.inventoryFinding resource
+type mqlAwsAcmInventoryFinding struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsAcmInventoryFindingInternal it will be used here
+	Id             plugin.TValue[string]
+	RuleId         plugin.TValue[string]
+	Severity       plugin.TValue[string]
+	Reason         plugin.TValue[string]
+	Actual         plugin.TValue[string]
+	Expected       plugin.TValue[string]
+	Remediation    plugin.TValue[string]
+	EvaluatedAt    plugin.TValue[*time.Time]
+	CertificateArn plugin.TValue[string]
+	Certificate    plugin.TValue[*mqlAwsAcmCertificate]
+	AccountId      plugin.TValue[string]
+	Region         plugin.TValue[string]
+}
+
+// createAwsAcmInventoryFinding creates a new instance of this resource
+func createAwsAcmInventoryFinding(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsAcmInventoryFinding{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.acm.inventoryFinding", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsAcmInventoryFinding) MqlName() string {
+	return "aws.acm.inventoryFinding"
+}
+
+func (c *mqlAwsAcmInventoryFinding) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsAcmInventoryFinding) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsAcmInventoryFinding) GetRuleId() *plugin.TValue[string] {
+	return &c.RuleId
+}
+
+func (c *mqlAwsAcmInventoryFinding) GetSeverity() *plugin.TValue[string] {
+	return &c.Severity
+}
+
+func (c *mqlAwsAcmInventoryFinding) GetReason() *plugin.TValue[string] {
+	return &c.Reason
+}
+
+func (c *mqlAwsAcmInventoryFinding) GetActual() *plugin.TValue[string] {
+	return &c.Actual
+}
+
+func (c *mqlAwsAcmInventoryFinding) GetExpected() *plugin.TValue[string] {
+	return &c.Expected
+}
+
+func (c *mqlAwsAcmInventoryFinding) GetRemediation() *plugin.TValue[string] {
+	return &c.Remediation
+}
+
+func (c *mqlAwsAcmInventoryFinding) GetEvaluatedAt() *plugin.TValue[*time.Time] {
+	return &c.EvaluatedAt
+}
+
+func (c *mqlAwsAcmInventoryFinding) GetCertificateArn() *plugin.TValue[string] {
+	return &c.CertificateArn
+}
+
+func (c *mqlAwsAcmInventoryFinding) GetCertificate() *plugin.TValue[*mqlAwsAcmCertificate] {
+	return plugin.GetOrCompute[*mqlAwsAcmCertificate](&c.Certificate, func() (*mqlAwsAcmCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.acm.inventoryFinding", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsAcmCertificate), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlAwsAcmInventoryFinding) GetAccountId() *plugin.TValue[string] {
+	return &c.AccountId
+}
+
+func (c *mqlAwsAcmInventoryFinding) GetRegion() *plugin.TValue[string] {
+	return &c.Region
 }
 
 // mqlAwsAutoscaling for the aws.autoscaling resource
@@ -124628,6 +127590,7 @@ type mqlAwsElbLoadbalancer struct {
 	Attribute                                            plugin.TValue[*mqlAwsElbLoadbalancerAttribute]
 	CrossZoneLoadBalancing                               plugin.TValue[bool]
 	HealthCheck                                          plugin.TValue[any]
+	SslNegotiationPolicies                               plugin.TValue[[]any]
 }
 
 // createAwsElbLoadbalancer creates a new instance of this resource
@@ -124891,6 +127854,22 @@ func (c *mqlAwsElbLoadbalancer) GetHealthCheck() *plugin.TValue[any] {
 	return &c.HealthCheck
 }
 
+func (c *mqlAwsElbLoadbalancer) GetSslNegotiationPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SslNegotiationPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.elb.loadbalancer", c.__id, "sslNegotiationPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.sslNegotiationPolicies()
+	})
+}
+
 // mqlAwsNetworkExposure for the aws.network.exposure resource
 type mqlAwsNetworkExposure struct {
 	MqlRuntime *plugin.Runtime
@@ -124898,6 +127877,7 @@ type mqlAwsNetworkExposure struct {
 	// optional: if you define mqlAwsNetworkExposureInternal it will be used here
 	InternetReachable          plugin.TValue[bool]
 	PubliclyAccessible         plugin.TValue[bool]
+	PublicNetworkAccess        plugin.TValue[bool]
 	SecurityGroupAllowsIngress plugin.TValue[bool]
 	OpenIngressRules           plugin.TValue[[]any]
 }
@@ -124940,6 +127920,10 @@ func (c *mqlAwsNetworkExposure) GetInternetReachable() *plugin.TValue[bool] {
 
 func (c *mqlAwsNetworkExposure) GetPubliclyAccessible() *plugin.TValue[bool] {
 	return &c.PubliclyAccessible
+}
+
+func (c *mqlAwsNetworkExposure) GetPublicNetworkAccess() *plugin.TValue[bool] {
+	return &c.PublicNetworkAccess
 }
 
 func (c *mqlAwsNetworkExposure) GetSecurityGroupAllowsIngress() *plugin.TValue[bool] {
@@ -125379,6 +128363,75 @@ func (c *mqlAwsElbListenerRule) GetTags() *plugin.TValue[map[string]any] {
 	})
 }
 
+// mqlAwsElbLoadbalancerSslNegotiationPolicy for the aws.elb.loadbalancer.sslNegotiationPolicy resource
+type mqlAwsElbLoadbalancerSslNegotiationPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsElbLoadbalancerSslNegotiationPolicyInternal it will be used here
+	Name                     plugin.TValue[string]
+	ReferenceSecurityPolicy  plugin.TValue[string]
+	SslProtocols             plugin.TValue[[]any]
+	Ciphers                  plugin.TValue[[]any]
+	ServerDefinedCipherOrder plugin.TValue[bool]
+	ListenerPorts            plugin.TValue[[]any]
+}
+
+// createAwsElbLoadbalancerSslNegotiationPolicy creates a new instance of this resource
+func createAwsElbLoadbalancerSslNegotiationPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsElbLoadbalancerSslNegotiationPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.elb.loadbalancer.sslNegotiationPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsElbLoadbalancerSslNegotiationPolicy) MqlName() string {
+	return "aws.elb.loadbalancer.sslNegotiationPolicy"
+}
+
+func (c *mqlAwsElbLoadbalancerSslNegotiationPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsElbLoadbalancerSslNegotiationPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsElbLoadbalancerSslNegotiationPolicy) GetReferenceSecurityPolicy() *plugin.TValue[string] {
+	return &c.ReferenceSecurityPolicy
+}
+
+func (c *mqlAwsElbLoadbalancerSslNegotiationPolicy) GetSslProtocols() *plugin.TValue[[]any] {
+	return &c.SslProtocols
+}
+
+func (c *mqlAwsElbLoadbalancerSslNegotiationPolicy) GetCiphers() *plugin.TValue[[]any] {
+	return &c.Ciphers
+}
+
+func (c *mqlAwsElbLoadbalancerSslNegotiationPolicy) GetServerDefinedCipherOrder() *plugin.TValue[bool] {
+	return &c.ServerDefinedCipherOrder
+}
+
+func (c *mqlAwsElbLoadbalancerSslNegotiationPolicy) GetListenerPorts() *plugin.TValue[[]any] {
+	return &c.ListenerPorts
+}
+
 // mqlAwsElbLoadbalancerAttribute for the aws.elb.loadbalancer.attribute resource
 type mqlAwsElbLoadbalancerAttribute struct {
 	MqlRuntime *plugin.Runtime
@@ -125637,6 +128690,9 @@ type mqlAwsCodebuildProject struct {
 	SourceInsecureSsl                   plugin.TValue[bool]
 	SourceReportBuildStatus             plugin.TValue[bool]
 	SourceIdentifier                    plugin.TValue[string]
+	SourceAuthType                      plugin.TValue[string]
+	SourceAuthResource                  plugin.TValue[string]
+	SourceAuthSecret                    plugin.TValue[*mqlAwsSecretsmanagerSecret]
 	SecondarySources                    plugin.TValue[[]any]
 	Webhook                             plugin.TValue[any]
 	BuildBatchConfig                    plugin.TValue[any]
@@ -125990,6 +129046,30 @@ func (c *mqlAwsCodebuildProject) GetSourceReportBuildStatus() *plugin.TValue[boo
 
 func (c *mqlAwsCodebuildProject) GetSourceIdentifier() *plugin.TValue[string] {
 	return &c.SourceIdentifier
+}
+
+func (c *mqlAwsCodebuildProject) GetSourceAuthType() *plugin.TValue[string] {
+	return &c.SourceAuthType
+}
+
+func (c *mqlAwsCodebuildProject) GetSourceAuthResource() *plugin.TValue[string] {
+	return &c.SourceAuthResource
+}
+
+func (c *mqlAwsCodebuildProject) GetSourceAuthSecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.SourceAuthSecret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.codebuild.project", c.__id, "sourceAuthSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.sourceAuthSecret()
+	})
 }
 
 func (c *mqlAwsCodebuildProject) GetSecondarySources() *plugin.TValue[[]any] {
@@ -132722,6 +135802,7 @@ type mqlAwsSecretsmanagerSecret struct {
 	ResourcePolicy                   plugin.TValue[string]
 	PolicyStatements                 plugin.TValue[[]any]
 	IsPublic                         plugin.TValue[bool]
+	HasWildcardPolicy                plugin.TValue[bool]
 	ReplicaRegions                   plugin.TValue[[]any]
 	Type                             plugin.TValue[string]
 	Versions                         plugin.TValue[[]any]
@@ -132908,6 +135989,12 @@ func (c *mqlAwsSecretsmanagerSecret) GetPolicyStatements() *plugin.TValue[[]any]
 func (c *mqlAwsSecretsmanagerSecret) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsSecretsmanagerSecret) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -137147,6 +140234,7 @@ type mqlAwsEmr struct {
 	BlockPublicAccessConfiguration plugin.TValue[any]
 	SecurityConfigurations         plugin.TValue[[]any]
 	Studios                        plugin.TValue[[]any]
+	SystemTablesConfigurations     plugin.TValue[[]any]
 }
 
 // createAwsEmr creates a new instance of this resource
@@ -137237,6 +140325,22 @@ func (c *mqlAwsEmr) GetStudios() *plugin.TValue[[]any] {
 		}
 
 		return c.studios()
+	})
+}
+
+func (c *mqlAwsEmr) GetSystemTablesConfigurations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SystemTablesConfigurations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.emr", c.__id, "systemTablesConfigurations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.systemTablesConfigurations()
 	})
 }
 
@@ -138375,6 +141479,82 @@ func (c *mqlAwsEmrStudio) GetTags() *plugin.TValue[map[string]any] {
 	return &c.Tags
 }
 
+// mqlAwsEmrSystemTablesConfiguration for the aws.emr.systemTablesConfiguration resource
+type mqlAwsEmrSystemTablesConfiguration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsEmrSystemTablesConfigurationInternal
+	Platform      plugin.TValue[string]
+	Region        plugin.TValue[string]
+	Mode          plugin.TValue[string]
+	TableStatuses plugin.TValue[map[string]any]
+	KmsKey        plugin.TValue[*mqlAwsKmsKey]
+}
+
+// createAwsEmrSystemTablesConfiguration creates a new instance of this resource
+func createAwsEmrSystemTablesConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsEmrSystemTablesConfiguration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.emr.systemTablesConfiguration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsEmrSystemTablesConfiguration) MqlName() string {
+	return "aws.emr.systemTablesConfiguration"
+}
+
+func (c *mqlAwsEmrSystemTablesConfiguration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsEmrSystemTablesConfiguration) GetPlatform() *plugin.TValue[string] {
+	return &c.Platform
+}
+
+func (c *mqlAwsEmrSystemTablesConfiguration) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsEmrSystemTablesConfiguration) GetMode() *plugin.TValue[string] {
+	return &c.Mode
+}
+
+func (c *mqlAwsEmrSystemTablesConfiguration) GetTableStatuses() *plugin.TValue[map[string]any] {
+	return &c.TableStatuses
+}
+
+func (c *mqlAwsEmrSystemTablesConfiguration) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.emr.systemTablesConfiguration", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
 // mqlAwsEventbridge for the aws.eventbridge resource
 type mqlAwsEventbridge struct {
 	MqlRuntime *plugin.Runtime
@@ -138593,7 +141773,7 @@ func (c *mqlAwsEventbridge) GetEndpoints() *plugin.TValue[[]any] {
 type mqlAwsEventbridgeEventBus struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAwsEventbridgeEventBusInternal it will be used here
+	mqlAwsEventbridgeEventBusInternal
 	Arn       plugin.TValue[string]
 	Name      plugin.TValue[string]
 	CreatedAt plugin.TValue[*time.Time]
@@ -138602,6 +141782,7 @@ type mqlAwsEventbridgeEventBus struct {
 	Rules     plugin.TValue[[]any]
 	Policy    plugin.TValue[string]
 	ManagedBy plugin.TValue[string]
+	KmsKey    plugin.TValue[*mqlAwsKmsKey]
 }
 
 // createAwsEventbridgeEventBus creates a new instance of this resource
@@ -138682,6 +141863,22 @@ func (c *mqlAwsEventbridgeEventBus) GetPolicy() *plugin.TValue[string] {
 
 func (c *mqlAwsEventbridgeEventBus) GetManagedBy() *plugin.TValue[string] {
 	return &c.ManagedBy
+}
+
+func (c *mqlAwsEventbridgeEventBus) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.eventbridge.eventBus", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
 }
 
 // mqlAwsEventbridgeRule for the aws.eventbridge.rule resource
@@ -138936,6 +142133,7 @@ type mqlAwsEventbridgeConnection struct {
 	Secret                   plugin.TValue[*mqlAwsSecretsmanagerSecret]
 	AuthParameters           plugin.TValue[any]
 	InvocationHttpParameters plugin.TValue[any]
+	KmsKey                   plugin.TValue[*mqlAwsKmsKey]
 }
 
 // createAwsEventbridgeConnection creates a new instance of this resource
@@ -139043,6 +142241,22 @@ func (c *mqlAwsEventbridgeConnection) GetAuthParameters() *plugin.TValue[any] {
 func (c *mqlAwsEventbridgeConnection) GetInvocationHttpParameters() *plugin.TValue[any] {
 	return plugin.GetOrCompute[any](&c.InvocationHttpParameters, func() (any, error) {
 		return c.invocationHttpParameters()
+	})
+}
+
+func (c *mqlAwsEventbridgeConnection) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.eventbridge.connection", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
 	})
 }
 
@@ -139177,6 +142391,7 @@ type mqlAwsEventbridgeArchive struct {
 	CreationTime   plugin.TValue[*time.Time]
 	Description    plugin.TValue[string]
 	EventPattern   plugin.TValue[string]
+	KmsKey         plugin.TValue[*mqlAwsKmsKey]
 }
 
 // createAwsEventbridgeArchive creates a new instance of this resource
@@ -139276,6 +142491,22 @@ func (c *mqlAwsEventbridgeArchive) GetDescription() *plugin.TValue[string] {
 func (c *mqlAwsEventbridgeArchive) GetEventPattern() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.EventPattern, func() (string, error) {
 		return c.eventPattern()
+	})
+}
+
+func (c *mqlAwsEventbridgeArchive) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.eventbridge.archive", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
 	})
 }
 
@@ -144222,6 +147453,8 @@ type mqlAwsCloudwatchLoggroupMetricsfilter struct {
 	MetricTransformations  plugin.TValue[[]any]
 	ApplyOnTransformedLogs plugin.TValue[bool]
 	CreatedAt              plugin.TValue[*time.Time]
+	IsJsonPattern          plugin.TValue[bool]
+	Selectors              plugin.TValue[[]any]
 	MonitoredEventNames    plugin.TValue[[]any]
 	MonitoredEventSources  plugin.TValue[[]any]
 	HasActiveAlarm         plugin.TValue[bool]
@@ -144296,6 +147529,28 @@ func (c *mqlAwsCloudwatchLoggroupMetricsfilter) GetCreatedAt() *plugin.TValue[*t
 	return &c.CreatedAt
 }
 
+func (c *mqlAwsCloudwatchLoggroupMetricsfilter) GetIsJsonPattern() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsJsonPattern, func() (bool, error) {
+		return c.isJsonPattern()
+	})
+}
+
+func (c *mqlAwsCloudwatchLoggroupMetricsfilter) GetSelectors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Selectors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.cloudwatch.loggroup.metricsfilter", c.__id, "selectors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.selectors()
+	})
+}
+
 func (c *mqlAwsCloudwatchLoggroupMetricsfilter) GetMonitoredEventNames() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.MonitoredEventNames, func() ([]any, error) {
 		return c.monitoredEventNames()
@@ -144312,6 +147567,60 @@ func (c *mqlAwsCloudwatchLoggroupMetricsfilter) GetHasActiveAlarm() *plugin.TVal
 	return plugin.GetOrCompute[bool](&c.HasActiveAlarm, func() (bool, error) {
 		return c.hasActiveAlarm()
 	})
+}
+
+// mqlAwsCloudwatchLoggroupMetricsfilterSelector for the aws.cloudwatch.loggroup.metricsfilter.selector resource
+type mqlAwsCloudwatchLoggroupMetricsfilterSelector struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsCloudwatchLoggroupMetricsfilterSelectorInternal it will be used here
+	Field plugin.TValue[string]
+	Op    plugin.TValue[string]
+	Value plugin.TValue[string]
+}
+
+// createAwsCloudwatchLoggroupMetricsfilterSelector creates a new instance of this resource
+func createAwsCloudwatchLoggroupMetricsfilterSelector(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsCloudwatchLoggroupMetricsfilterSelector{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.cloudwatch.loggroup.metricsfilter.selector", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsCloudwatchLoggroupMetricsfilterSelector) MqlName() string {
+	return "aws.cloudwatch.loggroup.metricsfilter.selector"
+}
+
+func (c *mqlAwsCloudwatchLoggroupMetricsfilterSelector) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsCloudwatchLoggroupMetricsfilterSelector) GetField() *plugin.TValue[string] {
+	return &c.Field
+}
+
+func (c *mqlAwsCloudwatchLoggroupMetricsfilterSelector) GetOp() *plugin.TValue[string] {
+	return &c.Op
+}
+
+func (c *mqlAwsCloudwatchLoggroupMetricsfilterSelector) GetValue() *plugin.TValue[string] {
+	return &c.Value
 }
 
 // mqlAwsCloudwatchLoggroupSubscriptionfilter for the aws.cloudwatch.loggroup.subscriptionfilter resource
@@ -151369,12 +154678,13 @@ type mqlAwsBackup struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsBackupInternal it will be used here
-	Vaults         plugin.TValue[[]any]
-	Plans          plugin.TValue[[]any]
-	ScanJobs       plugin.TValue[[]any]
-	AccessPoints   plugin.TValue[[]any]
-	GlobalSettings plugin.TValue[*mqlAwsBackupGlobalSettings]
-	LegalHolds     plugin.TValue[[]any]
+	Vaults             plugin.TValue[[]any]
+	Plans              plugin.TValue[[]any]
+	ScanJobs           plugin.TValue[[]any]
+	AccessPoints       plugin.TValue[[]any]
+	GlobalSettings     plugin.TValue[*mqlAwsBackupGlobalSettings]
+	LegalHolds         plugin.TValue[[]any]
+	ProtectedResources plugin.TValue[[]any]
 }
 
 // createAwsBackup creates a new instance of this resource
@@ -151507,6 +154817,22 @@ func (c *mqlAwsBackup) GetLegalHolds() *plugin.TValue[[]any] {
 		}
 
 		return c.legalHolds()
+	})
+}
+
+func (c *mqlAwsBackup) GetProtectedResources() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ProtectedResources, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.backup", c.__id, "protectedResources")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.protectedResources()
 	})
 }
 
@@ -151805,6 +155131,104 @@ func (c *mqlAwsBackupAccessPoint) GetTags() *plugin.TValue[map[string]any] {
 	})
 }
 
+// mqlAwsBackupProtectedResource for the aws.backup.protectedResource resource
+type mqlAwsBackupProtectedResource struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsBackupProtectedResourceInternal
+	ResourceArn       plugin.TValue[string]
+	ResourceName      plugin.TValue[string]
+	ResourceType      plugin.TValue[string]
+	Region            plugin.TValue[string]
+	LastBackupAt      plugin.TValue[*time.Time]
+	LastBackupVault   plugin.TValue[*mqlAwsBackupVault]
+	LastRecoveryPoint plugin.TValue[*mqlAwsBackupVaultRecoveryPoint]
+}
+
+// createAwsBackupProtectedResource creates a new instance of this resource
+func createAwsBackupProtectedResource(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsBackupProtectedResource{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.backup.protectedResource", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsBackupProtectedResource) MqlName() string {
+	return "aws.backup.protectedResource"
+}
+
+func (c *mqlAwsBackupProtectedResource) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsBackupProtectedResource) GetResourceArn() *plugin.TValue[string] {
+	return &c.ResourceArn
+}
+
+func (c *mqlAwsBackupProtectedResource) GetResourceName() *plugin.TValue[string] {
+	return &c.ResourceName
+}
+
+func (c *mqlAwsBackupProtectedResource) GetResourceType() *plugin.TValue[string] {
+	return &c.ResourceType
+}
+
+func (c *mqlAwsBackupProtectedResource) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsBackupProtectedResource) GetLastBackupAt() *plugin.TValue[*time.Time] {
+	return &c.LastBackupAt
+}
+
+func (c *mqlAwsBackupProtectedResource) GetLastBackupVault() *plugin.TValue[*mqlAwsBackupVault] {
+	return plugin.GetOrCompute[*mqlAwsBackupVault](&c.LastBackupVault, func() (*mqlAwsBackupVault, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.backup.protectedResource", c.__id, "lastBackupVault")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsBackupVault), nil
+			}
+		}
+
+		return c.lastBackupVault()
+	})
+}
+
+func (c *mqlAwsBackupProtectedResource) GetLastRecoveryPoint() *plugin.TValue[*mqlAwsBackupVaultRecoveryPoint] {
+	return plugin.GetOrCompute[*mqlAwsBackupVaultRecoveryPoint](&c.LastRecoveryPoint, func() (*mqlAwsBackupVaultRecoveryPoint, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.backup.protectedResource", c.__id, "lastRecoveryPoint")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsBackupVaultRecoveryPoint), nil
+			}
+		}
+
+		return c.lastRecoveryPoint()
+	})
+}
+
 // mqlAwsBackupVault for the aws.backup.vault resource
 type mqlAwsBackupVault struct {
 	MqlRuntime *plugin.Runtime
@@ -151823,12 +155247,14 @@ type mqlAwsBackupVault struct {
 	AccessPolicy       plugin.TValue[string]
 	PolicyStatements   plugin.TValue[[]any]
 	IsPublic           plugin.TValue[bool]
+	HasWildcardPolicy  plugin.TValue[bool]
 	VaultType          plugin.TValue[string]
 	VaultState         plugin.TValue[string]
 	EncryptionKeyType  plugin.TValue[string]
 	SourceBackupVault  plugin.TValue[*mqlAwsBackupVault]
 	MpaApprovalTeamArn plugin.TValue[string]
 	MpaSessionArn      plugin.TValue[string]
+	ApplianceArn       plugin.TValue[string]
 	Tags               plugin.TValue[map[string]any]
 }
 
@@ -151961,6 +155387,12 @@ func (c *mqlAwsBackupVault) GetIsPublic() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlAwsBackupVault) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
+	})
+}
+
 func (c *mqlAwsBackupVault) GetVaultType() *plugin.TValue[string] {
 	return &c.VaultType
 }
@@ -151998,6 +155430,12 @@ func (c *mqlAwsBackupVault) GetMpaApprovalTeamArn() *plugin.TValue[string] {
 func (c *mqlAwsBackupVault) GetMpaSessionArn() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.MpaSessionArn, func() (string, error) {
 		return c.mpaSessionArn()
+	})
+}
+
+func (c *mqlAwsBackupVault) GetApplianceArn() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ApplianceArn, func() (string, error) {
+		return c.applianceArn()
 	})
 }
 
@@ -152503,18 +155941,21 @@ type mqlAwsBackupPlanRule struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsBackupPlanRuleInternal it will be used here
-	Id                         plugin.TValue[string]
-	RuleName                   plugin.TValue[string]
-	TargetBackupVaultName      plugin.TValue[string]
-	ScheduleExpression         plugin.TValue[string]
-	ScheduleExpressionTimezone plugin.TValue[string]
-	StartWindowMinutes         plugin.TValue[int64]
-	CompletionWindowMinutes    plugin.TValue[int64]
-	EnableContinuousBackup     plugin.TValue[bool]
-	Lifecycle                  plugin.TValue[*mqlAwsBackupLifecycle]
-	CopyActions                plugin.TValue[[]any]
-	RecoveryPointTags          plugin.TValue[map[string]any]
-	ScanActions                plugin.TValue[[]any]
+	Id                               plugin.TValue[string]
+	RuleName                         plugin.TValue[string]
+	TargetBackupVaultName            plugin.TValue[string]
+	ScheduleExpression               plugin.TValue[string]
+	ScheduleExpressionTimezone       plugin.TValue[string]
+	StartWindowMinutes               plugin.TValue[int64]
+	CompletionWindowMinutes          plugin.TValue[int64]
+	EnableContinuousBackup           plugin.TValue[bool]
+	Lifecycle                        plugin.TValue[*mqlAwsBackupLifecycle]
+	CopyActions                      plugin.TValue[[]any]
+	RecoveryPointTags                plugin.TValue[map[string]any]
+	ScanActions                      plugin.TValue[[]any]
+	LocalBackupDeleteAfterDays       plugin.TValue[int64]
+	LocalBackupToLocalVaultOnly      plugin.TValue[bool]
+	LocalBackupDeleteAfterNextBackup plugin.TValue[bool]
 }
 
 // createAwsBackupPlanRule creates a new instance of this resource
@@ -152600,6 +156041,18 @@ func (c *mqlAwsBackupPlanRule) GetRecoveryPointTags() *plugin.TValue[map[string]
 
 func (c *mqlAwsBackupPlanRule) GetScanActions() *plugin.TValue[[]any] {
 	return &c.ScanActions
+}
+
+func (c *mqlAwsBackupPlanRule) GetLocalBackupDeleteAfterDays() *plugin.TValue[int64] {
+	return &c.LocalBackupDeleteAfterDays
+}
+
+func (c *mqlAwsBackupPlanRule) GetLocalBackupToLocalVaultOnly() *plugin.TValue[bool] {
+	return &c.LocalBackupToLocalVaultOnly
+}
+
+func (c *mqlAwsBackupPlanRule) GetLocalBackupDeleteAfterNextBackup() *plugin.TValue[bool] {
+	return &c.LocalBackupDeleteAfterNextBackup
 }
 
 // mqlAwsBackupPlanRuleCopyAction for the aws.backup.plan.rule.copyAction resource
@@ -153935,6 +157388,7 @@ type mqlAwsSqsQueue struct {
 	Policy                        plugin.TValue[any]
 	PolicyStatements              plugin.TValue[[]any]
 	IsPublic                      plugin.TValue[bool]
+	HasWildcardPolicy             plugin.TValue[bool]
 	Tags                          plugin.TValue[map[string]any]
 	ContentBasedDeduplication     plugin.TValue[bool]
 	RedriveAllowPolicy            plugin.TValue[any]
@@ -154120,6 +157574,12 @@ func (c *mqlAwsSqsQueue) GetPolicyStatements() *plugin.TValue[[]any] {
 func (c *mqlAwsSqsQueue) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsSqsQueue) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -154762,6 +158222,7 @@ type mqlAwsRdsDbcluster struct {
 	EarliestRestorableTime             plugin.TValue[*time.Time]
 	ActivityStreamKmsKey               plugin.TValue[*mqlAwsKmsKey]
 	MasterUserSecret                   plugin.TValue[any]
+	MasterCredentialsSecret            plugin.TValue[*mqlAwsSecretsmanagerSecret]
 	CopyTagsToSnapshot                 plugin.TValue[bool]
 	DatabaseName                       plugin.TValue[string]
 	DbClusterParameterGroup            plugin.TValue[*mqlAwsRdsClusterParameterGroup]
@@ -155164,6 +158625,22 @@ func (c *mqlAwsRdsDbcluster) GetActivityStreamKmsKey() *plugin.TValue[*mqlAwsKms
 
 func (c *mqlAwsRdsDbcluster) GetMasterUserSecret() *plugin.TValue[any] {
 	return &c.MasterUserSecret
+}
+
+func (c *mqlAwsRdsDbcluster) GetMasterCredentialsSecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.MasterCredentialsSecret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rds.dbcluster", c.__id, "masterCredentialsSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.masterCredentialsSecret()
+	})
 }
 
 func (c *mqlAwsRdsDbcluster) GetCopyTagsToSnapshot() *plugin.TValue[bool] {
@@ -155584,6 +159061,7 @@ type mqlAwsRdsDbinstance struct {
 	StorageThroughput                  plugin.TValue[int64]
 	ActivityStreamKmsKey               plugin.TValue[*mqlAwsKmsKey]
 	MasterUserSecret                   plugin.TValue[any]
+	MasterCredentialsSecret            plugin.TValue[*mqlAwsSecretsmanagerSecret]
 	CustomerOwnedIpEnabled             plugin.TValue[bool]
 	AssociatedRoles                    plugin.TValue[[]any]
 	DbSubnetGroup                      plugin.TValue[any]
@@ -156169,6 +159647,22 @@ func (c *mqlAwsRdsDbinstance) GetActivityStreamKmsKey() *plugin.TValue[*mqlAwsKm
 
 func (c *mqlAwsRdsDbinstance) GetMasterUserSecret() *plugin.TValue[any] {
 	return &c.MasterUserSecret
+}
+
+func (c *mqlAwsRdsDbinstance) GetMasterCredentialsSecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.MasterCredentialsSecret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rds.dbinstance", c.__id, "masterCredentialsSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.masterCredentialsSecret()
+	})
 }
 
 func (c *mqlAwsRdsDbinstance) GetCustomerOwnedIpEnabled() *plugin.TValue[bool] {
@@ -158620,6 +162114,10 @@ type mqlAwsRedshiftCluster struct {
 	CustomDomainCertificateExpiresAt        plugin.TValue[*time.Time]
 	AvailabilityZoneRelocationStatus        plugin.TValue[string]
 	ElasticIp                               plugin.TValue[string]
+	IdentityFederationMode                  plugin.TValue[string]
+	IdentityFederationInherited             plugin.TValue[bool]
+	SystemRolesFederationRoles              plugin.TValue[[]any]
+	SystemRolesFederationInherited          plugin.TValue[bool]
 }
 
 // createAwsRedshiftCluster creates a new instance of this resource
@@ -159087,6 +162585,22 @@ func (c *mqlAwsRedshiftCluster) GetAvailabilityZoneRelocationStatus() *plugin.TV
 
 func (c *mqlAwsRedshiftCluster) GetElasticIp() *plugin.TValue[string] {
 	return &c.ElasticIp
+}
+
+func (c *mqlAwsRedshiftCluster) GetIdentityFederationMode() *plugin.TValue[string] {
+	return &c.IdentityFederationMode
+}
+
+func (c *mqlAwsRedshiftCluster) GetIdentityFederationInherited() *plugin.TValue[bool] {
+	return &c.IdentityFederationInherited
+}
+
+func (c *mqlAwsRedshiftCluster) GetSystemRolesFederationRoles() *plugin.TValue[[]any] {
+	return &c.SystemRolesFederationRoles
+}
+
+func (c *mqlAwsRedshiftCluster) GetSystemRolesFederationInherited() *plugin.TValue[bool] {
+	return &c.SystemRolesFederationInherited
 }
 
 // mqlAwsRedshiftClusterLoggingStatus for the aws.redshift.cluster.loggingStatus resource
@@ -161050,6 +164564,7 @@ type mqlAwsRoute53Domain struct {
 	RegistrantPrivacy plugin.TValue[bool]
 	TechPrivacy       plugin.TValue[bool]
 	Dnssec            plugin.TValue[string]
+	DnssecKeys        plugin.TValue[[]any]
 	StatusList        plugin.TValue[[]any]
 	Nameservers       plugin.TValue[[]any]
 	RegistrarName     plugin.TValue[string]
@@ -161145,6 +164660,22 @@ func (c *mqlAwsRoute53Domain) GetDnssec() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlAwsRoute53Domain) GetDnssecKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DnssecKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.route53.domain", c.__id, "dnssecKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dnssecKeys()
+	})
+}
+
 func (c *mqlAwsRoute53Domain) GetStatusList() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.StatusList, func() ([]any, error) {
 		return c.statusList()
@@ -161167,6 +164698,70 @@ func (c *mqlAwsRoute53Domain) GetAbuseContactEmail() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.AbuseContactEmail, func() (string, error) {
 		return c.abuseContactEmail()
 	})
+}
+
+// mqlAwsRoute53DomainDnssecKey for the aws.route53.domain.dnssecKey resource
+type mqlAwsRoute53DomainDnssecKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsRoute53DomainDnssecKeyInternal it will be used here
+	Id         plugin.TValue[string]
+	Algorithm  plugin.TValue[int64]
+	DigestType plugin.TValue[int64]
+	Digest     plugin.TValue[string]
+	KeyTag     plugin.TValue[int64]
+}
+
+// createAwsRoute53DomainDnssecKey creates a new instance of this resource
+func createAwsRoute53DomainDnssecKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsRoute53DomainDnssecKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.route53.domain.dnssecKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsRoute53DomainDnssecKey) MqlName() string {
+	return "aws.route53.domain.dnssecKey"
+}
+
+func (c *mqlAwsRoute53DomainDnssecKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsRoute53DomainDnssecKey) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsRoute53DomainDnssecKey) GetAlgorithm() *plugin.TValue[int64] {
+	return &c.Algorithm
+}
+
+func (c *mqlAwsRoute53DomainDnssecKey) GetDigestType() *plugin.TValue[int64] {
+	return &c.DigestType
+}
+
+func (c *mqlAwsRoute53DomainDnssecKey) GetDigest() *plugin.TValue[string] {
+	return &c.Digest
+}
+
+func (c *mqlAwsRoute53DomainDnssecKey) GetKeyTag() *plugin.TValue[int64] {
+	return &c.KeyTag
 }
 
 // mqlAwsRoute53TrafficPolicy for the aws.route53.trafficPolicy resource
@@ -163060,6 +166655,7 @@ type mqlAwsEcrPullThroughCacheRule struct {
 	Region                   plugin.TValue[string]
 	Credential               plugin.TValue[*mqlAwsSecretsmanagerSecret]
 	CustomRole               plugin.TValue[*mqlAwsIamRole]
+	UpstreamRole             plugin.TValue[*mqlAwsIamRole]
 	CreatedAt                plugin.TValue[*time.Time]
 	UpdatedAt                plugin.TValue[*time.Time]
 }
@@ -163154,6 +166750,22 @@ func (c *mqlAwsEcrPullThroughCacheRule) GetCustomRole() *plugin.TValue[*mqlAwsIa
 		}
 
 		return c.customRole()
+	})
+}
+
+func (c *mqlAwsEcrPullThroughCacheRule) GetUpstreamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.UpstreamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ecr.pullThroughCacheRule", c.__id, "upstreamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.upstreamRole()
 	})
 }
 
@@ -163319,6 +166931,7 @@ type mqlAwsEcrRepository struct {
 	Policy              plugin.TValue[any]
 	PolicyStatements    plugin.TValue[[]any]
 	IsPublic            plugin.TValue[bool]
+	HasWildcardPolicy   plugin.TValue[bool]
 	LifecyclePolicy     plugin.TValue[*mqlAwsEcrLifecyclePolicy]
 	AboutText           plugin.TValue[string]
 	UsageText           plugin.TValue[string]
@@ -163470,6 +167083,12 @@ func (c *mqlAwsEcrRepository) GetPolicyStatements() *plugin.TValue[[]any] {
 func (c *mqlAwsEcrRepository) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsEcrRepository) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -164847,10 +168466,11 @@ type mqlAwsApigateway struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsApigatewayInternal it will be used here
-	RestApis   plugin.TValue[[]any]
-	ApiKeys    plugin.TValue[[]any]
-	UsagePlans plugin.TValue[[]any]
-	VpcLinks   plugin.TValue[[]any]
+	RestApis    plugin.TValue[[]any]
+	ApiKeys     plugin.TValue[[]any]
+	UsagePlans  plugin.TValue[[]any]
+	VpcLinks    plugin.TValue[[]any]
+	DomainNames plugin.TValue[[]any]
 }
 
 // createAwsApigateway creates a new instance of this resource
@@ -164951,6 +168571,22 @@ func (c *mqlAwsApigateway) GetVpcLinks() *plugin.TValue[[]any] {
 		}
 
 		return c.vpcLinks()
+	})
+}
+
+func (c *mqlAwsApigateway) GetDomainNames() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DomainNames, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigateway", c.__id, "domainNames")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.domainNames()
 	})
 }
 
@@ -166294,6 +169930,296 @@ func (c *mqlAwsApigatewayVpcLink) GetTags() *plugin.TValue[map[string]any] {
 
 func (c *mqlAwsApigatewayVpcLink) GetRegion() *plugin.TValue[string] {
 	return &c.Region
+}
+
+// mqlAwsApigatewayDomainName for the aws.apigateway.domainName resource
+type mqlAwsApigatewayDomainName struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsApigatewayDomainNameInternal
+	Arn                              plugin.TValue[string]
+	DomainName                       plugin.TValue[string]
+	DomainNameId                     plugin.TValue[string]
+	Region                           plugin.TValue[string]
+	SecurityPolicy                   plugin.TValue[string]
+	EndpointAccessMode               plugin.TValue[string]
+	EndpointTypes                    plugin.TValue[[]any]
+	IpAddressType                    plugin.TValue[string]
+	DomainNameStatus                 plugin.TValue[string]
+	DomainNameStatusMessage          plugin.TValue[string]
+	RoutingMode                      plugin.TValue[string]
+	Certificate                      plugin.TValue[*mqlAwsAcmCertificate]
+	CertificateName                  plugin.TValue[string]
+	CertificateUploadDate            plugin.TValue[*time.Time]
+	RegionalCertificate              plugin.TValue[*mqlAwsAcmCertificate]
+	RegionalCertificateName          plugin.TValue[string]
+	RegionalDomainName               plugin.TValue[string]
+	DistributionDomainName           plugin.TValue[string]
+	MutualTlsTruststoreUri           plugin.TValue[string]
+	MutualTlsTruststoreVersion       plugin.TValue[string]
+	MutualTlsTruststoreWarnings      plugin.TValue[[]any]
+	OwnershipVerificationCertificate plugin.TValue[*mqlAwsAcmCertificate]
+	Tags                             plugin.TValue[map[string]any]
+	BasePathMappings                 plugin.TValue[[]any]
+}
+
+// createAwsApigatewayDomainName creates a new instance of this resource
+func createAwsApigatewayDomainName(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsApigatewayDomainName{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.apigateway.domainName", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsApigatewayDomainName) MqlName() string {
+	return "aws.apigateway.domainName"
+}
+
+func (c *mqlAwsApigatewayDomainName) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsApigatewayDomainName) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsApigatewayDomainName) GetDomainName() *plugin.TValue[string] {
+	return &c.DomainName
+}
+
+func (c *mqlAwsApigatewayDomainName) GetDomainNameId() *plugin.TValue[string] {
+	return &c.DomainNameId
+}
+
+func (c *mqlAwsApigatewayDomainName) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsApigatewayDomainName) GetSecurityPolicy() *plugin.TValue[string] {
+	return &c.SecurityPolicy
+}
+
+func (c *mqlAwsApigatewayDomainName) GetEndpointAccessMode() *plugin.TValue[string] {
+	return &c.EndpointAccessMode
+}
+
+func (c *mqlAwsApigatewayDomainName) GetEndpointTypes() *plugin.TValue[[]any] {
+	return &c.EndpointTypes
+}
+
+func (c *mqlAwsApigatewayDomainName) GetIpAddressType() *plugin.TValue[string] {
+	return &c.IpAddressType
+}
+
+func (c *mqlAwsApigatewayDomainName) GetDomainNameStatus() *plugin.TValue[string] {
+	return &c.DomainNameStatus
+}
+
+func (c *mqlAwsApigatewayDomainName) GetDomainNameStatusMessage() *plugin.TValue[string] {
+	return &c.DomainNameStatusMessage
+}
+
+func (c *mqlAwsApigatewayDomainName) GetRoutingMode() *plugin.TValue[string] {
+	return &c.RoutingMode
+}
+
+func (c *mqlAwsApigatewayDomainName) GetCertificate() *plugin.TValue[*mqlAwsAcmCertificate] {
+	return plugin.GetOrCompute[*mqlAwsAcmCertificate](&c.Certificate, func() (*mqlAwsAcmCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigateway.domainName", c.__id, "certificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsAcmCertificate), nil
+			}
+		}
+
+		return c.certificate()
+	})
+}
+
+func (c *mqlAwsApigatewayDomainName) GetCertificateName() *plugin.TValue[string] {
+	return &c.CertificateName
+}
+
+func (c *mqlAwsApigatewayDomainName) GetCertificateUploadDate() *plugin.TValue[*time.Time] {
+	return &c.CertificateUploadDate
+}
+
+func (c *mqlAwsApigatewayDomainName) GetRegionalCertificate() *plugin.TValue[*mqlAwsAcmCertificate] {
+	return plugin.GetOrCompute[*mqlAwsAcmCertificate](&c.RegionalCertificate, func() (*mqlAwsAcmCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigateway.domainName", c.__id, "regionalCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsAcmCertificate), nil
+			}
+		}
+
+		return c.regionalCertificate()
+	})
+}
+
+func (c *mqlAwsApigatewayDomainName) GetRegionalCertificateName() *plugin.TValue[string] {
+	return &c.RegionalCertificateName
+}
+
+func (c *mqlAwsApigatewayDomainName) GetRegionalDomainName() *plugin.TValue[string] {
+	return &c.RegionalDomainName
+}
+
+func (c *mqlAwsApigatewayDomainName) GetDistributionDomainName() *plugin.TValue[string] {
+	return &c.DistributionDomainName
+}
+
+func (c *mqlAwsApigatewayDomainName) GetMutualTlsTruststoreUri() *plugin.TValue[string] {
+	return &c.MutualTlsTruststoreUri
+}
+
+func (c *mqlAwsApigatewayDomainName) GetMutualTlsTruststoreVersion() *plugin.TValue[string] {
+	return &c.MutualTlsTruststoreVersion
+}
+
+func (c *mqlAwsApigatewayDomainName) GetMutualTlsTruststoreWarnings() *plugin.TValue[[]any] {
+	return &c.MutualTlsTruststoreWarnings
+}
+
+func (c *mqlAwsApigatewayDomainName) GetOwnershipVerificationCertificate() *plugin.TValue[*mqlAwsAcmCertificate] {
+	return plugin.GetOrCompute[*mqlAwsAcmCertificate](&c.OwnershipVerificationCertificate, func() (*mqlAwsAcmCertificate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigateway.domainName", c.__id, "ownershipVerificationCertificate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsAcmCertificate), nil
+			}
+		}
+
+		return c.ownershipVerificationCertificate()
+	})
+}
+
+func (c *mqlAwsApigatewayDomainName) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAwsApigatewayDomainName) GetBasePathMappings() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.BasePathMappings, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigateway.domainName", c.__id, "basePathMappings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.basePathMappings()
+	})
+}
+
+// mqlAwsApigatewayDomainNameBasePathMapping for the aws.apigateway.domainName.basePathMapping resource
+type mqlAwsApigatewayDomainNameBasePathMapping struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsApigatewayDomainNameBasePathMappingInternal
+	BasePath plugin.TValue[string]
+	RestApi  plugin.TValue[*mqlAwsApigatewayRestapi]
+	Stage    plugin.TValue[*mqlAwsApigatewayStage]
+}
+
+// createAwsApigatewayDomainNameBasePathMapping creates a new instance of this resource
+func createAwsApigatewayDomainNameBasePathMapping(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsApigatewayDomainNameBasePathMapping{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.apigateway.domainName.basePathMapping", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsApigatewayDomainNameBasePathMapping) MqlName() string {
+	return "aws.apigateway.domainName.basePathMapping"
+}
+
+func (c *mqlAwsApigatewayDomainNameBasePathMapping) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsApigatewayDomainNameBasePathMapping) GetBasePath() *plugin.TValue[string] {
+	return &c.BasePath
+}
+
+func (c *mqlAwsApigatewayDomainNameBasePathMapping) GetRestApi() *plugin.TValue[*mqlAwsApigatewayRestapi] {
+	return plugin.GetOrCompute[*mqlAwsApigatewayRestapi](&c.RestApi, func() (*mqlAwsApigatewayRestapi, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigateway.domainName.basePathMapping", c.__id, "restApi")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsApigatewayRestapi), nil
+			}
+		}
+
+		return c.restApi()
+	})
+}
+
+func (c *mqlAwsApigatewayDomainNameBasePathMapping) GetStage() *plugin.TValue[*mqlAwsApigatewayStage] {
+	return plugin.GetOrCompute[*mqlAwsApigatewayStage](&c.Stage, func() (*mqlAwsApigatewayStage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.apigateway.domainName.basePathMapping", c.__id, "stage")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsApigatewayStage), nil
+			}
+		}
+
+		return c.stage()
+	})
 }
 
 // mqlAwsApigatewayv2 for the aws.apigatewayv2 resource
@@ -169879,6 +173805,7 @@ type mqlAwsEc2 struct {
 	InternetGateways                 plugin.TValue[[]any]
 	VpnConnections                   plugin.TValue[[]any]
 	NetworkAcls                      plugin.TValue[[]any]
+	SecondaryNetworkAcls             plugin.TValue[[]any]
 	Keypairs                         plugin.TValue[[]any]
 	Eips                             plugin.TValue[[]any]
 	Images                           plugin.TValue[[]any]
@@ -170105,6 +174032,22 @@ func (c *mqlAwsEc2) GetNetworkAcls() *plugin.TValue[[]any] {
 		}
 
 		return c.networkAcls()
+	})
+}
+
+func (c *mqlAwsEc2) GetSecondaryNetworkAcls() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecondaryNetworkAcls, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ec2", c.__id, "secondaryNetworkAcls")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.secondaryNetworkAcls()
 	})
 }
 
@@ -171451,16 +175394,17 @@ type mqlAwsEc2NetworkaclEntry struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsEc2NetworkaclEntryInternal
-	Egress        plugin.TValue[bool]
-	RuleAction    plugin.TValue[string]
-	RuleNumber    plugin.TValue[int64]
-	Protocol      plugin.TValue[string]
-	PortRange     plugin.TValue[*mqlAwsEc2NetworkaclEntryPortrange]
-	CidrBlock     plugin.TValue[string]
-	Ipv6CidrBlock plugin.TValue[string]
-	IsPublic      plugin.TValue[bool]
-	IsShadowed    plugin.TValue[bool]
-	Id            plugin.TValue[string]
+	Egress         plugin.TValue[bool]
+	RuleAction     plugin.TValue[string]
+	RuleNumber     plugin.TValue[int64]
+	Protocol       plugin.TValue[string]
+	PortRange      plugin.TValue[*mqlAwsEc2NetworkaclEntryPortrange]
+	CidrBlock      plugin.TValue[string]
+	Ipv6CidrBlock  plugin.TValue[string]
+	IsPublic       plugin.TValue[bool]
+	OpenToInternet plugin.TValue[bool]
+	IsShadowed     plugin.TValue[bool]
+	Id             plugin.TValue[string]
 }
 
 // createAwsEc2NetworkaclEntry creates a new instance of this resource
@@ -171546,6 +175490,12 @@ func (c *mqlAwsEc2NetworkaclEntry) GetIsPublic() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlAwsEc2NetworkaclEntry) GetOpenToInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OpenToInternet, func() (bool, error) {
+		return c.openToInternet()
+	})
+}
+
 func (c *mqlAwsEc2NetworkaclEntry) GetIsShadowed() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsShadowed, func() (bool, error) {
 		return c.isShadowed()
@@ -171613,6 +175563,311 @@ func (c *mqlAwsEc2NetworkaclEntryPortrange) GetTo() *plugin.TValue[int64] {
 
 func (c *mqlAwsEc2NetworkaclEntryPortrange) GetId() *plugin.TValue[string] {
 	return &c.Id
+}
+
+// mqlAwsEc2SecondaryNetworkAcl for the aws.ec2.secondaryNetworkAcl resource
+type mqlAwsEc2SecondaryNetworkAcl struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsEc2SecondaryNetworkAclInternal it will be used here
+	Arn                plugin.TValue[string]
+	Id                 plugin.TValue[string]
+	Region             plugin.TValue[string]
+	AddressType        plugin.TValue[string]
+	AvailabilityZone   plugin.TValue[string]
+	AvailabilityZoneId plugin.TValue[string]
+	OwnerId            plugin.TValue[string]
+	SecondaryNetworkId plugin.TValue[string]
+	State              plugin.TValue[string]
+	StateReason        plugin.TValue[string]
+	Tags               plugin.TValue[map[string]any]
+	Entries            plugin.TValue[[]any]
+	Associations       plugin.TValue[[]any]
+}
+
+// createAwsEc2SecondaryNetworkAcl creates a new instance of this resource
+func createAwsEc2SecondaryNetworkAcl(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsEc2SecondaryNetworkAcl{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.ec2.secondaryNetworkAcl", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAcl) MqlName() string {
+	return "aws.ec2.secondaryNetworkAcl"
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAcl) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAcl) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAcl) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAcl) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAcl) GetAddressType() *plugin.TValue[string] {
+	return &c.AddressType
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAcl) GetAvailabilityZone() *plugin.TValue[string] {
+	return &c.AvailabilityZone
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAcl) GetAvailabilityZoneId() *plugin.TValue[string] {
+	return &c.AvailabilityZoneId
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAcl) GetOwnerId() *plugin.TValue[string] {
+	return &c.OwnerId
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAcl) GetSecondaryNetworkId() *plugin.TValue[string] {
+	return &c.SecondaryNetworkId
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAcl) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAcl) GetStateReason() *plugin.TValue[string] {
+	return &c.StateReason
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAcl) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAcl) GetEntries() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Entries, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ec2.secondaryNetworkAcl", c.__id, "entries")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.entries()
+	})
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAcl) GetAssociations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Associations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ec2.secondaryNetworkAcl", c.__id, "associations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.associations()
+	})
+}
+
+// mqlAwsEc2SecondaryNetworkAclEntry for the aws.ec2.secondaryNetworkAcl.entry resource
+type mqlAwsEc2SecondaryNetworkAclEntry struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsEc2SecondaryNetworkAclEntryInternal it will be used here
+	Direction      plugin.TValue[string]
+	RuleNumber     plugin.TValue[int64]
+	Action         plugin.TValue[string]
+	Protocol       plugin.TValue[int64]
+	Ipv4CidrBlock  plugin.TValue[string]
+	Ipv6CidrBlock  plugin.TValue[string]
+	FromPort       plugin.TValue[int64]
+	ToPort         plugin.TValue[int64]
+	IcmpType       plugin.TValue[int64]
+	IcmpCode       plugin.TValue[int64]
+	IsPublic       plugin.TValue[bool]
+	OpenToInternet plugin.TValue[bool]
+}
+
+// createAwsEc2SecondaryNetworkAclEntry creates a new instance of this resource
+func createAwsEc2SecondaryNetworkAclEntry(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsEc2SecondaryNetworkAclEntry{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.ec2.secondaryNetworkAcl.entry", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclEntry) MqlName() string {
+	return "aws.ec2.secondaryNetworkAcl.entry"
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclEntry) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclEntry) GetDirection() *plugin.TValue[string] {
+	return &c.Direction
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclEntry) GetRuleNumber() *plugin.TValue[int64] {
+	return &c.RuleNumber
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclEntry) GetAction() *plugin.TValue[string] {
+	return &c.Action
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclEntry) GetProtocol() *plugin.TValue[int64] {
+	return &c.Protocol
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclEntry) GetIpv4CidrBlock() *plugin.TValue[string] {
+	return &c.Ipv4CidrBlock
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclEntry) GetIpv6CidrBlock() *plugin.TValue[string] {
+	return &c.Ipv6CidrBlock
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclEntry) GetFromPort() *plugin.TValue[int64] {
+	return &c.FromPort
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclEntry) GetToPort() *plugin.TValue[int64] {
+	return &c.ToPort
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclEntry) GetIcmpType() *plugin.TValue[int64] {
+	return &c.IcmpType
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclEntry) GetIcmpCode() *plugin.TValue[int64] {
+	return &c.IcmpCode
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclEntry) GetIsPublic() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
+		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclEntry) GetOpenToInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OpenToInternet, func() (bool, error) {
+		return c.openToInternet()
+	})
+}
+
+// mqlAwsEc2SecondaryNetworkAclAssociation for the aws.ec2.secondaryNetworkAcl.association resource
+type mqlAwsEc2SecondaryNetworkAclAssociation struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsEc2SecondaryNetworkAclAssociationInternal it will be used here
+	Id                plugin.TValue[string]
+	Arn               plugin.TValue[string]
+	SecondarySubnetId plugin.TValue[string]
+	AvailabilityZone  plugin.TValue[string]
+	State             plugin.TValue[string]
+	StateReason       plugin.TValue[string]
+	Tags              plugin.TValue[map[string]any]
+}
+
+// createAwsEc2SecondaryNetworkAclAssociation creates a new instance of this resource
+func createAwsEc2SecondaryNetworkAclAssociation(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsEc2SecondaryNetworkAclAssociation{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.ec2.secondaryNetworkAcl.association", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclAssociation) MqlName() string {
+	return "aws.ec2.secondaryNetworkAcl.association"
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclAssociation) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclAssociation) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclAssociation) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclAssociation) GetSecondarySubnetId() *plugin.TValue[string] {
+	return &c.SecondarySubnetId
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclAssociation) GetAvailabilityZone() *plugin.TValue[string] {
+	return &c.AvailabilityZone
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclAssociation) GetState() *plugin.TValue[string] {
+	return &c.State
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclAssociation) GetStateReason() *plugin.TValue[string] {
+	return &c.StateReason
+}
+
+func (c *mqlAwsEc2SecondaryNetworkAclAssociation) GetTags() *plugin.TValue[map[string]any] {
+	return &c.Tags
 }
 
 // mqlAwsEc2Vpnconnection for the aws.ec2.vpnconnection resource
@@ -178878,6 +183133,7 @@ type mqlAwsEc2SecuritygroupIppermission struct {
 	UserIdGroupPairs     plugin.TValue[[]any]
 	Peers                plugin.TValue[[]any]
 	IncludesPublicSource plugin.TValue[bool]
+	OpenToInternet       plugin.TValue[bool]
 	AllPorts             plugin.TValue[bool]
 	PortRangeStart       plugin.TValue[int64]
 	PortRangeEnd         plugin.TValue[int64]
@@ -178983,6 +183239,12 @@ func (c *mqlAwsEc2SecuritygroupIppermission) GetPeers() *plugin.TValue[[]any] {
 func (c *mqlAwsEc2SecuritygroupIppermission) GetIncludesPublicSource() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IncludesPublicSource, func() (bool, error) {
 		return c.includesPublicSource()
+	})
+}
+
+func (c *mqlAwsEc2SecuritygroupIppermission) GetOpenToInternet() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.OpenToInternet, func() (bool, error) {
+		return c.openToInternet()
 	})
 }
 
@@ -192239,11 +196501,15 @@ type mqlAwsWorkspaces struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsWorkspacesInternal it will be used here
-	Directories plugin.TValue[[]any]
-	Instances   plugin.TValue[[]any]
-	IpGroups    plugin.TValue[[]any]
-	Images      plugin.TValue[[]any]
-	Bundles     plugin.TValue[[]any]
+	Directories                  plugin.TValue[[]any]
+	Instances                    plugin.TValue[[]any]
+	IpGroups                     plugin.TValue[[]any]
+	Images                       plugin.TValue[[]any]
+	Bundles                      plugin.TValue[[]any]
+	AgenticConnectors            plugin.TValue[[]any]
+	AgenticPersonaConfigurations plugin.TValue[[]any]
+	AgentEnforcedPolicies        plugin.TValue[[]any]
+	WorkspaceEnforcedPolicies    plugin.TValue[[]any]
 }
 
 // createAwsWorkspaces creates a new instance of this resource
@@ -192360,6 +196626,70 @@ func (c *mqlAwsWorkspaces) GetBundles() *plugin.TValue[[]any] {
 		}
 
 		return c.bundles()
+	})
+}
+
+func (c *mqlAwsWorkspaces) GetAgenticConnectors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AgenticConnectors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.workspaces", c.__id, "agenticConnectors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.agenticConnectors()
+	})
+}
+
+func (c *mqlAwsWorkspaces) GetAgenticPersonaConfigurations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AgenticPersonaConfigurations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.workspaces", c.__id, "agenticPersonaConfigurations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.agenticPersonaConfigurations()
+	})
+}
+
+func (c *mqlAwsWorkspaces) GetAgentEnforcedPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AgentEnforcedPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.workspaces", c.__id, "agentEnforcedPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.agentEnforcedPolicies()
+	})
+}
+
+func (c *mqlAwsWorkspaces) GetWorkspaceEnforcedPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.WorkspaceEnforcedPolicies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.workspaces", c.__id, "workspaceEnforcedPolicies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.workspaceEnforcedPolicies()
 	})
 }
 
@@ -193226,6 +197556,8 @@ type mqlAwsWorkspacesWorkspace struct {
 	LastKnownUserConnectionTimestamp plugin.TValue[*time.Time]
 	SecurityGroups                   plugin.TValue[[]any]
 	Region                           plugin.TValue[string]
+	WorkspaceCategory                plugin.TValue[string]
+	AgenticConfiguration             plugin.TValue[*mqlAwsWorkspacesWorkspaceAgenticConfiguration]
 }
 
 // createAwsWorkspacesWorkspace creates a new instance of this resource
@@ -193397,6 +197729,26 @@ func (c *mqlAwsWorkspacesWorkspace) GetSecurityGroups() *plugin.TValue[[]any] {
 
 func (c *mqlAwsWorkspacesWorkspace) GetRegion() *plugin.TValue[string] {
 	return &c.Region
+}
+
+func (c *mqlAwsWorkspacesWorkspace) GetWorkspaceCategory() *plugin.TValue[string] {
+	return &c.WorkspaceCategory
+}
+
+func (c *mqlAwsWorkspacesWorkspace) GetAgenticConfiguration() *plugin.TValue[*mqlAwsWorkspacesWorkspaceAgenticConfiguration] {
+	return plugin.GetOrCompute[*mqlAwsWorkspacesWorkspaceAgenticConfiguration](&c.AgenticConfiguration, func() (*mqlAwsWorkspacesWorkspaceAgenticConfiguration, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.workspaces.workspace", c.__id, "agenticConfiguration")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsWorkspacesWorkspaceAgenticConfiguration), nil
+			}
+		}
+
+		return c.agenticConfiguration()
+	})
 }
 
 // mqlAwsWorkspacesImage for the aws.workspaces.image resource
@@ -193687,6 +198039,557 @@ func (c *mqlAwsWorkspacesIpGroup) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
 	})
+}
+
+// mqlAwsWorkspacesAgenticConnector for the aws.workspaces.agenticConnector resource
+type mqlAwsWorkspacesAgenticConnector struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsWorkspacesAgenticConnectorInternal
+	Id                    plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Region                plugin.TValue[string]
+	Description           plugin.TValue[string]
+	ActivationStatus      plugin.TValue[string]
+	AuthType              plugin.TValue[string]
+	ServerType            plugin.TValue[string]
+	Endpoint              plugin.TValue[string]
+	CommandExecutable     plugin.TValue[string]
+	AllowedTools          plugin.TValue[[]any]
+	BlockedTools          plugin.TValue[[]any]
+	ApiKeySecret          plugin.TValue[*mqlAwsSecretsmanagerSecret]
+	OauthAuthorizationUrl plugin.TValue[string]
+	OauthTokenUrl         plugin.TValue[string]
+	OauthScopes           plugin.TValue[[]any]
+	OauthClientSecret     plugin.TValue[*mqlAwsSecretsmanagerSecret]
+	CreatedAt             plugin.TValue[*time.Time]
+	UpdatedAt             plugin.TValue[*time.Time]
+}
+
+// createAwsWorkspacesAgenticConnector creates a new instance of this resource
+func createAwsWorkspacesAgenticConnector(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsWorkspacesAgenticConnector{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.workspaces.agenticConnector", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) MqlName() string {
+	return "aws.workspaces.agenticConnector"
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetActivationStatus() *plugin.TValue[string] {
+	return &c.ActivationStatus
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetAuthType() *plugin.TValue[string] {
+	return &c.AuthType
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetServerType() *plugin.TValue[string] {
+	return &c.ServerType
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetEndpoint() *plugin.TValue[string] {
+	return &c.Endpoint
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetCommandExecutable() *plugin.TValue[string] {
+	return &c.CommandExecutable
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetAllowedTools() *plugin.TValue[[]any] {
+	return &c.AllowedTools
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetBlockedTools() *plugin.TValue[[]any] {
+	return &c.BlockedTools
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetApiKeySecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.ApiKeySecret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.workspaces.agenticConnector", c.__id, "apiKeySecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.apiKeySecret()
+	})
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetOauthAuthorizationUrl() *plugin.TValue[string] {
+	return &c.OauthAuthorizationUrl
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetOauthTokenUrl() *plugin.TValue[string] {
+	return &c.OauthTokenUrl
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetOauthScopes() *plugin.TValue[[]any] {
+	return &c.OauthScopes
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetOauthClientSecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.OauthClientSecret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.workspaces.agenticConnector", c.__id, "oauthClientSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.oauthClientSecret()
+	})
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsWorkspacesAgenticConnector) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlAwsWorkspacesAgenticPersonaConfiguration for the aws.workspaces.agenticPersonaConfiguration resource
+type mqlAwsWorkspacesAgenticPersonaConfiguration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsWorkspacesAgenticPersonaConfigurationInternal
+	Id                      plugin.TValue[string]
+	Name                    plugin.TValue[string]
+	Region                  plugin.TValue[string]
+	Description             plugin.TValue[string]
+	CreatedAt               plugin.TValue[*time.Time]
+	AgentRuntimeId          plugin.TValue[string]
+	ModelIds                plugin.TValue[[]any]
+	ContextIds              plugin.TValue[[]any]
+	Connectors              plugin.TValue[[]any]
+	AgentEnforcedPolicy     plugin.TValue[*mqlAwsWorkspacesAgentEnforcedPolicy]
+	WorkspaceEnforcedPolicy plugin.TValue[*mqlAwsWorkspacesWorkspaceEnforcedPolicy]
+}
+
+// createAwsWorkspacesAgenticPersonaConfiguration creates a new instance of this resource
+func createAwsWorkspacesAgenticPersonaConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsWorkspacesAgenticPersonaConfiguration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.workspaces.agenticPersonaConfiguration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsWorkspacesAgenticPersonaConfiguration) MqlName() string {
+	return "aws.workspaces.agenticPersonaConfiguration"
+}
+
+func (c *mqlAwsWorkspacesAgenticPersonaConfiguration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsWorkspacesAgenticPersonaConfiguration) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsWorkspacesAgenticPersonaConfiguration) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsWorkspacesAgenticPersonaConfiguration) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsWorkspacesAgenticPersonaConfiguration) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsWorkspacesAgenticPersonaConfiguration) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsWorkspacesAgenticPersonaConfiguration) GetAgentRuntimeId() *plugin.TValue[string] {
+	return &c.AgentRuntimeId
+}
+
+func (c *mqlAwsWorkspacesAgenticPersonaConfiguration) GetModelIds() *plugin.TValue[[]any] {
+	return &c.ModelIds
+}
+
+func (c *mqlAwsWorkspacesAgenticPersonaConfiguration) GetContextIds() *plugin.TValue[[]any] {
+	return &c.ContextIds
+}
+
+func (c *mqlAwsWorkspacesAgenticPersonaConfiguration) GetConnectors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Connectors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.workspaces.agenticPersonaConfiguration", c.__id, "connectors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.connectors()
+	})
+}
+
+func (c *mqlAwsWorkspacesAgenticPersonaConfiguration) GetAgentEnforcedPolicy() *plugin.TValue[*mqlAwsWorkspacesAgentEnforcedPolicy] {
+	return plugin.GetOrCompute[*mqlAwsWorkspacesAgentEnforcedPolicy](&c.AgentEnforcedPolicy, func() (*mqlAwsWorkspacesAgentEnforcedPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.workspaces.agenticPersonaConfiguration", c.__id, "agentEnforcedPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsWorkspacesAgentEnforcedPolicy), nil
+			}
+		}
+
+		return c.agentEnforcedPolicy()
+	})
+}
+
+func (c *mqlAwsWorkspacesAgenticPersonaConfiguration) GetWorkspaceEnforcedPolicy() *plugin.TValue[*mqlAwsWorkspacesWorkspaceEnforcedPolicy] {
+	return plugin.GetOrCompute[*mqlAwsWorkspacesWorkspaceEnforcedPolicy](&c.WorkspaceEnforcedPolicy, func() (*mqlAwsWorkspacesWorkspaceEnforcedPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.workspaces.agenticPersonaConfiguration", c.__id, "workspaceEnforcedPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsWorkspacesWorkspaceEnforcedPolicy), nil
+			}
+		}
+
+		return c.workspaceEnforcedPolicy()
+	})
+}
+
+// mqlAwsWorkspacesAgentEnforcedPolicy for the aws.workspaces.agentEnforcedPolicy resource
+type mqlAwsWorkspacesAgentEnforcedPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsWorkspacesAgentEnforcedPolicyInternal it will be used here
+	Id         plugin.TValue[string]
+	Name       plugin.TValue[string]
+	Region     plugin.TValue[string]
+	Owner      plugin.TValue[string]
+	CreatedAt  plugin.TValue[*time.Time]
+	PolicyBody plugin.TValue[string]
+}
+
+// createAwsWorkspacesAgentEnforcedPolicy creates a new instance of this resource
+func createAwsWorkspacesAgentEnforcedPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsWorkspacesAgentEnforcedPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.workspaces.agentEnforcedPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsWorkspacesAgentEnforcedPolicy) MqlName() string {
+	return "aws.workspaces.agentEnforcedPolicy"
+}
+
+func (c *mqlAwsWorkspacesAgentEnforcedPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsWorkspacesAgentEnforcedPolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsWorkspacesAgentEnforcedPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsWorkspacesAgentEnforcedPolicy) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsWorkspacesAgentEnforcedPolicy) GetOwner() *plugin.TValue[string] {
+	return &c.Owner
+}
+
+func (c *mqlAwsWorkspacesAgentEnforcedPolicy) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsWorkspacesAgentEnforcedPolicy) GetPolicyBody() *plugin.TValue[string] {
+	return &c.PolicyBody
+}
+
+// mqlAwsWorkspacesWorkspaceEnforcedPolicy for the aws.workspaces.workspaceEnforcedPolicy resource
+type mqlAwsWorkspacesWorkspaceEnforcedPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsWorkspacesWorkspaceEnforcedPolicyInternal it will be used here
+	Id         plugin.TValue[string]
+	Name       plugin.TValue[string]
+	Region     plugin.TValue[string]
+	Owner      plugin.TValue[string]
+	CreatedAt  plugin.TValue[*time.Time]
+	PolicyBody plugin.TValue[string]
+}
+
+// createAwsWorkspacesWorkspaceEnforcedPolicy creates a new instance of this resource
+func createAwsWorkspacesWorkspaceEnforcedPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsWorkspacesWorkspaceEnforcedPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.workspaces.workspaceEnforcedPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsWorkspacesWorkspaceEnforcedPolicy) MqlName() string {
+	return "aws.workspaces.workspaceEnforcedPolicy"
+}
+
+func (c *mqlAwsWorkspacesWorkspaceEnforcedPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsWorkspacesWorkspaceEnforcedPolicy) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsWorkspacesWorkspaceEnforcedPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsWorkspacesWorkspaceEnforcedPolicy) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsWorkspacesWorkspaceEnforcedPolicy) GetOwner() *plugin.TValue[string] {
+	return &c.Owner
+}
+
+func (c *mqlAwsWorkspacesWorkspaceEnforcedPolicy) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsWorkspacesWorkspaceEnforcedPolicy) GetPolicyBody() *plugin.TValue[string] {
+	return &c.PolicyBody
+}
+
+// mqlAwsWorkspacesWorkspaceAgenticConfiguration for the aws.workspaces.workspace.agenticConfiguration resource
+type mqlAwsWorkspacesWorkspaceAgenticConfiguration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsWorkspacesWorkspaceAgenticConfigurationInternal
+	AgentRuntimeId                    plugin.TValue[string]
+	AgentRuntimeName                  plugin.TValue[string]
+	ModelIds                          plugin.TValue[[]any]
+	ContextIds                        plugin.TValue[[]any]
+	RuntimeStatus                     plugin.TValue[string]
+	RuntimeErrorMessage               plugin.TValue[string]
+	Connectors                        plugin.TValue[[]any]
+	AgentEnforcedPolicy               plugin.TValue[*mqlAwsWorkspacesAgentEnforcedPolicy]
+	AgentEnforcedPolicySyncStatus     plugin.TValue[string]
+	WorkspaceEnforcedPolicy           plugin.TValue[*mqlAwsWorkspacesWorkspaceEnforcedPolicy]
+	WorkspaceEnforcedPolicySyncStatus plugin.TValue[string]
+}
+
+// createAwsWorkspacesWorkspaceAgenticConfiguration creates a new instance of this resource
+func createAwsWorkspacesWorkspaceAgenticConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsWorkspacesWorkspaceAgenticConfiguration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.workspaces.workspace.agenticConfiguration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsWorkspacesWorkspaceAgenticConfiguration) MqlName() string {
+	return "aws.workspaces.workspace.agenticConfiguration"
+}
+
+func (c *mqlAwsWorkspacesWorkspaceAgenticConfiguration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsWorkspacesWorkspaceAgenticConfiguration) GetAgentRuntimeId() *plugin.TValue[string] {
+	return &c.AgentRuntimeId
+}
+
+func (c *mqlAwsWorkspacesWorkspaceAgenticConfiguration) GetAgentRuntimeName() *plugin.TValue[string] {
+	return &c.AgentRuntimeName
+}
+
+func (c *mqlAwsWorkspacesWorkspaceAgenticConfiguration) GetModelIds() *plugin.TValue[[]any] {
+	return &c.ModelIds
+}
+
+func (c *mqlAwsWorkspacesWorkspaceAgenticConfiguration) GetContextIds() *plugin.TValue[[]any] {
+	return &c.ContextIds
+}
+
+func (c *mqlAwsWorkspacesWorkspaceAgenticConfiguration) GetRuntimeStatus() *plugin.TValue[string] {
+	return &c.RuntimeStatus
+}
+
+func (c *mqlAwsWorkspacesWorkspaceAgenticConfiguration) GetRuntimeErrorMessage() *plugin.TValue[string] {
+	return &c.RuntimeErrorMessage
+}
+
+func (c *mqlAwsWorkspacesWorkspaceAgenticConfiguration) GetConnectors() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Connectors, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.workspaces.workspace.agenticConfiguration", c.__id, "connectors")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.connectors()
+	})
+}
+
+func (c *mqlAwsWorkspacesWorkspaceAgenticConfiguration) GetAgentEnforcedPolicy() *plugin.TValue[*mqlAwsWorkspacesAgentEnforcedPolicy] {
+	return plugin.GetOrCompute[*mqlAwsWorkspacesAgentEnforcedPolicy](&c.AgentEnforcedPolicy, func() (*mqlAwsWorkspacesAgentEnforcedPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.workspaces.workspace.agenticConfiguration", c.__id, "agentEnforcedPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsWorkspacesAgentEnforcedPolicy), nil
+			}
+		}
+
+		return c.agentEnforcedPolicy()
+	})
+}
+
+func (c *mqlAwsWorkspacesWorkspaceAgenticConfiguration) GetAgentEnforcedPolicySyncStatus() *plugin.TValue[string] {
+	return &c.AgentEnforcedPolicySyncStatus
+}
+
+func (c *mqlAwsWorkspacesWorkspaceAgenticConfiguration) GetWorkspaceEnforcedPolicy() *plugin.TValue[*mqlAwsWorkspacesWorkspaceEnforcedPolicy] {
+	return plugin.GetOrCompute[*mqlAwsWorkspacesWorkspaceEnforcedPolicy](&c.WorkspaceEnforcedPolicy, func() (*mqlAwsWorkspacesWorkspaceEnforcedPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.workspaces.workspace.agenticConfiguration", c.__id, "workspaceEnforcedPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsWorkspacesWorkspaceEnforcedPolicy), nil
+			}
+		}
+
+		return c.workspaceEnforcedPolicy()
+	})
+}
+
+func (c *mqlAwsWorkspacesWorkspaceAgenticConfiguration) GetWorkspaceEnforcedPolicySyncStatus() *plugin.TValue[string] {
+	return &c.WorkspaceEnforcedPolicySyncStatus
 }
 
 // mqlAwsWorkspaceswebUserAccessLoggingSetting for the aws.workspacesweb.userAccessLoggingSetting resource
@@ -198706,7 +203609,7 @@ func (c *mqlAwsGlueDatabase) GetTags() *plugin.TValue[map[string]any] {
 type mqlAwsGlueDatabaseTable struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAwsGlueDatabaseTableInternal it will be used here
+	mqlAwsGlueDatabaseTableInternal
 	Name                          plugin.TValue[string]
 	DatabaseName                  plugin.TValue[string]
 	CatalogId                     plugin.TValue[string]
@@ -198726,6 +203629,9 @@ type mqlAwsGlueDatabaseTable struct {
 	Parameters                    plugin.TValue[map[string]any]
 	CreatedBy                     plugin.TValue[string]
 	Region                        plugin.TValue[string]
+	Database                      plugin.TValue[*mqlAwsGlueDatabase]
+	S3Bucket                      plugin.TValue[*mqlAwsS3Bucket]
+	Columns                       plugin.TValue[[]any]
 }
 
 // createAwsGlueDatabaseTable creates a new instance of this resource
@@ -198834,6 +203740,123 @@ func (c *mqlAwsGlueDatabaseTable) GetCreatedBy() *plugin.TValue[string] {
 
 func (c *mqlAwsGlueDatabaseTable) GetRegion() *plugin.TValue[string] {
 	return &c.Region
+}
+
+func (c *mqlAwsGlueDatabaseTable) GetDatabase() *plugin.TValue[*mqlAwsGlueDatabase] {
+	return plugin.GetOrCompute[*mqlAwsGlueDatabase](&c.Database, func() (*mqlAwsGlueDatabase, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.glue.database.table", c.__id, "database")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsGlueDatabase), nil
+			}
+		}
+
+		return c.database()
+	})
+}
+
+func (c *mqlAwsGlueDatabaseTable) GetS3Bucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.S3Bucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.glue.database.table", c.__id, "s3Bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.s3Bucket()
+	})
+}
+
+func (c *mqlAwsGlueDatabaseTable) GetColumns() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Columns, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.glue.database.table", c.__id, "columns")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.columns()
+	})
+}
+
+// mqlAwsGlueDatabaseTableColumn for the aws.glue.database.table.column resource
+type mqlAwsGlueDatabaseTableColumn struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsGlueDatabaseTableColumnInternal it will be used here
+	Name           plugin.TValue[string]
+	Position       plugin.TValue[int64]
+	TypeName       plugin.TValue[string]
+	Comment        plugin.TValue[string]
+	IsPartitionKey plugin.TValue[bool]
+	Parameters     plugin.TValue[map[string]any]
+}
+
+// createAwsGlueDatabaseTableColumn creates a new instance of this resource
+func createAwsGlueDatabaseTableColumn(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsGlueDatabaseTableColumn{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.glue.database.table.column", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsGlueDatabaseTableColumn) MqlName() string {
+	return "aws.glue.database.table.column"
+}
+
+func (c *mqlAwsGlueDatabaseTableColumn) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsGlueDatabaseTableColumn) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsGlueDatabaseTableColumn) GetPosition() *plugin.TValue[int64] {
+	return &c.Position
+}
+
+func (c *mqlAwsGlueDatabaseTableColumn) GetTypeName() *plugin.TValue[string] {
+	return &c.TypeName
+}
+
+func (c *mqlAwsGlueDatabaseTableColumn) GetComment() *plugin.TValue[string] {
+	return &c.Comment
+}
+
+func (c *mqlAwsGlueDatabaseTableColumn) GetIsPartitionKey() *plugin.TValue[bool] {
+	return &c.IsPartitionKey
+}
+
+func (c *mqlAwsGlueDatabaseTableColumn) GetParameters() *plugin.TValue[map[string]any] {
+	return &c.Parameters
 }
 
 // mqlAwsElasticbeanstalk for the aws.elasticbeanstalk resource
@@ -199794,6 +204817,9 @@ type mqlAwsGlueConnection struct {
 	PhysicalConnectionRequirements plugin.TValue[any]
 	CreatedAt                      plugin.TValue[*time.Time]
 	UpdatedAt                      plugin.TValue[*time.Time]
+	CredentialBrokerProvider       plugin.TValue[*mqlAwsBedrockAgentCoreOauth2CredentialProvider]
+	CredentialBrokerGrantType      plugin.TValue[string]
+	CredentialBrokerScopes         plugin.TValue[[]any]
 	Tags                           plugin.TValue[map[string]any]
 }
 
@@ -199869,6 +204895,30 @@ func (c *mqlAwsGlueConnection) GetCreatedAt() *plugin.TValue[*time.Time] {
 
 func (c *mqlAwsGlueConnection) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
+}
+
+func (c *mqlAwsGlueConnection) GetCredentialBrokerProvider() *plugin.TValue[*mqlAwsBedrockAgentCoreOauth2CredentialProvider] {
+	return plugin.GetOrCompute[*mqlAwsBedrockAgentCoreOauth2CredentialProvider](&c.CredentialBrokerProvider, func() (*mqlAwsBedrockAgentCoreOauth2CredentialProvider, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.glue.connection", c.__id, "credentialBrokerProvider")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsBedrockAgentCoreOauth2CredentialProvider), nil
+			}
+		}
+
+		return c.credentialBrokerProvider()
+	})
+}
+
+func (c *mqlAwsGlueConnection) GetCredentialBrokerGrantType() *plugin.TValue[string] {
+	return &c.CredentialBrokerGrantType
+}
+
+func (c *mqlAwsGlueConnection) GetCredentialBrokerScopes() *plugin.TValue[[]any] {
+	return &c.CredentialBrokerScopes
 }
 
 func (c *mqlAwsGlueConnection) GetTags() *plugin.TValue[map[string]any] {
@@ -206272,12 +211322,13 @@ type mqlAwsLightsailInstanceInboundRule struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsLightsailInstanceInboundRuleInternal it will be used here
-	FromPort     plugin.TValue[int64]
-	ToPort       plugin.TValue[int64]
-	Protocol     plugin.TValue[string]
-	Cidrs        plugin.TValue[[]any]
-	Ipv6Cidrs    plugin.TValue[[]any]
-	PublicAccess plugin.TValue[bool]
+	FromPort       plugin.TValue[int64]
+	ToPort         plugin.TValue[int64]
+	Protocol       plugin.TValue[string]
+	Cidrs          plugin.TValue[[]any]
+	Ipv6Cidrs      plugin.TValue[[]any]
+	PublicAccess   plugin.TValue[bool]
+	OpenToInternet plugin.TValue[bool]
 }
 
 // createAwsLightsailInstanceInboundRule creates a new instance of this resource
@@ -206334,6 +211385,10 @@ func (c *mqlAwsLightsailInstanceInboundRule) GetIpv6Cidrs() *plugin.TValue[[]any
 
 func (c *mqlAwsLightsailInstanceInboundRule) GetPublicAccess() *plugin.TValue[bool] {
 	return &c.PublicAccess
+}
+
+func (c *mqlAwsLightsailInstanceInboundRule) GetOpenToInternet() *plugin.TValue[bool] {
+	return &c.OpenToInternet
 }
 
 // mqlAwsLightsailDatabase for the aws.lightsail.database resource
@@ -211710,10 +216765,19 @@ type mqlAwsTransferConnector struct {
 	IpAddressType                   plugin.TValue[string]
 	ErrorMessage                    plugin.TValue[string]
 	SecurityPolicyName              plugin.TValue[string]
+	SecurityPolicy                  plugin.TValue[*mqlAwsTransferSecurityPolicy]
 	AccessRole                      plugin.TValue[*mqlAwsIamRole]
 	LoggingRole                     plugin.TValue[*mqlAwsIamRole]
 	ServiceManagedEgressIpAddresses plugin.TValue[[]any]
 	Tags                            plugin.TValue[map[string]any]
+	As2EncryptionAlgorithm          plugin.TValue[string]
+	As2SigningAlgorithm             plugin.TValue[string]
+	As2MdnSigningAlgorithm          plugin.TValue[string]
+	As2MdnResponse                  plugin.TValue[string]
+	As2Compression                  plugin.TValue[string]
+	As2LocalProfileId               plugin.TValue[string]
+	As2PartnerProfileId             plugin.TValue[string]
+	SftpTrustedHostKeys             plugin.TValue[[]any]
 }
 
 // createAwsTransferConnector creates a new instance of this resource
@@ -211799,6 +216863,22 @@ func (c *mqlAwsTransferConnector) GetSecurityPolicyName() *plugin.TValue[string]
 	})
 }
 
+func (c *mqlAwsTransferConnector) GetSecurityPolicy() *plugin.TValue[*mqlAwsTransferSecurityPolicy] {
+	return plugin.GetOrCompute[*mqlAwsTransferSecurityPolicy](&c.SecurityPolicy, func() (*mqlAwsTransferSecurityPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transfer.connector", c.__id, "securityPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsTransferSecurityPolicy), nil
+			}
+		}
+
+		return c.securityPolicy()
+	})
+}
+
 func (c *mqlAwsTransferConnector) GetAccessRole() *plugin.TValue[*mqlAwsIamRole] {
 	return plugin.GetOrCompute[*mqlAwsIamRole](&c.AccessRole, func() (*mqlAwsIamRole, error) {
 		if c.MqlRuntime.HasRecording {
@@ -211840,6 +216920,54 @@ func (c *mqlAwsTransferConnector) GetServiceManagedEgressIpAddresses() *plugin.T
 func (c *mqlAwsTransferConnector) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetAs2EncryptionAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.As2EncryptionAlgorithm, func() (string, error) {
+		return c.as2EncryptionAlgorithm()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetAs2SigningAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.As2SigningAlgorithm, func() (string, error) {
+		return c.as2SigningAlgorithm()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetAs2MdnSigningAlgorithm() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.As2MdnSigningAlgorithm, func() (string, error) {
+		return c.as2MdnSigningAlgorithm()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetAs2MdnResponse() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.As2MdnResponse, func() (string, error) {
+		return c.as2MdnResponse()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetAs2Compression() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.As2Compression, func() (string, error) {
+		return c.as2Compression()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetAs2LocalProfileId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.As2LocalProfileId, func() (string, error) {
+		return c.as2LocalProfileId()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetAs2PartnerProfileId() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.As2PartnerProfileId, func() (string, error) {
+		return c.as2PartnerProfileId()
+	})
+}
+
+func (c *mqlAwsTransferConnector) GetSftpTrustedHostKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SftpTrustedHostKeys, func() ([]any, error) {
+		return c.sftpTrustedHostKeys()
 	})
 }
 
@@ -212043,6 +217171,7 @@ type mqlAwsTransferServer struct {
 	State                         plugin.TValue[string]
 	IpAddressType                 plugin.TValue[string]
 	SecurityPolicyName            plugin.TValue[string]
+	SecurityPolicy                plugin.TValue[*mqlAwsTransferSecurityPolicy]
 	UserCount                     plugin.TValue[int64]
 	Certificate                   plugin.TValue[*mqlAwsAcmCertificate]
 	StructuredLogDestinations     plugin.TValue[[]any]
@@ -212057,6 +217186,7 @@ type mqlAwsTransferServer struct {
 	IdentityProviderUrl           plugin.TValue[string]
 	SftpAuthenticationMethods     plugin.TValue[string]
 	HostKeyFingerprint            plugin.TValue[string]
+	HostKeys                      plugin.TValue[[]any]
 	PreAuthenticationLoginBanner  plugin.TValue[string]
 	PostAuthenticationLoginBanner plugin.TValue[string]
 	PassiveIp                     plugin.TValue[string]
@@ -212170,6 +217300,22 @@ func (c *mqlAwsTransferServer) GetIpAddressType() *plugin.TValue[string] {
 func (c *mqlAwsTransferServer) GetSecurityPolicyName() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.SecurityPolicyName, func() (string, error) {
 		return c.securityPolicyName()
+	})
+}
+
+func (c *mqlAwsTransferServer) GetSecurityPolicy() *plugin.TValue[*mqlAwsTransferSecurityPolicy] {
+	return plugin.GetOrCompute[*mqlAwsTransferSecurityPolicy](&c.SecurityPolicy, func() (*mqlAwsTransferSecurityPolicy, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transfer.server", c.__id, "securityPolicy")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsTransferSecurityPolicy), nil
+			}
+		}
+
+		return c.securityPolicy()
 	})
 }
 
@@ -212335,6 +217481,22 @@ func (c *mqlAwsTransferServer) GetHostKeyFingerprint() *plugin.TValue[string] {
 	})
 }
 
+func (c *mqlAwsTransferServer) GetHostKeys() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.HostKeys, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transfer.server", c.__id, "hostKeys")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.hostKeys()
+	})
+}
+
 func (c *mqlAwsTransferServer) GetPreAuthenticationLoginBanner() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.PreAuthenticationLoginBanner, func() (string, error) {
 		return c.preAuthenticationLoginBanner()
@@ -212373,6 +217535,191 @@ func (c *mqlAwsTransferServer) GetWorkflows() *plugin.TValue[[]any] {
 
 		return c.workflows()
 	})
+}
+
+// mqlAwsTransferSecurityPolicy for the aws.transfer.securityPolicy resource
+type mqlAwsTransferSecurityPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsTransferSecurityPolicyInternal it will be used here
+	Name                 plugin.TValue[string]
+	Type                 plugin.TValue[string]
+	Fips                 plugin.TValue[bool]
+	Protocols            plugin.TValue[[]any]
+	SshKexs              plugin.TValue[[]any]
+	SshCiphers           plugin.TValue[[]any]
+	SshMacs              plugin.TValue[[]any]
+	SshHostKeyAlgorithms plugin.TValue[[]any]
+	TlsCiphers           plugin.TValue[[]any]
+}
+
+// createAwsTransferSecurityPolicy creates a new instance of this resource
+func createAwsTransferSecurityPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTransferSecurityPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.transfer.securityPolicy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTransferSecurityPolicy) MqlName() string {
+	return "aws.transfer.securityPolicy"
+}
+
+func (c *mqlAwsTransferSecurityPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetFips() *plugin.TValue[bool] {
+	return &c.Fips
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetProtocols() *plugin.TValue[[]any] {
+	return &c.Protocols
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetSshKexs() *plugin.TValue[[]any] {
+	return &c.SshKexs
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetSshCiphers() *plugin.TValue[[]any] {
+	return &c.SshCiphers
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetSshMacs() *plugin.TValue[[]any] {
+	return &c.SshMacs
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetSshHostKeyAlgorithms() *plugin.TValue[[]any] {
+	return &c.SshHostKeyAlgorithms
+}
+
+func (c *mqlAwsTransferSecurityPolicy) GetTlsCiphers() *plugin.TValue[[]any] {
+	return &c.TlsCiphers
+}
+
+// mqlAwsTransferServerHostKey for the aws.transfer.server.hostKey resource
+type mqlAwsTransferServerHostKey struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsTransferServerHostKeyInternal
+	Arn         plugin.TValue[string]
+	HostKeyId   plugin.TValue[string]
+	Type        plugin.TValue[string]
+	Fingerprint plugin.TValue[string]
+	Description plugin.TValue[string]
+	StorageType plugin.TValue[string]
+	Secret      plugin.TValue[*mqlAwsSecretsmanagerSecret]
+	ImportedAt  plugin.TValue[*time.Time]
+}
+
+// createAwsTransferServerHostKey creates a new instance of this resource
+func createAwsTransferServerHostKey(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTransferServerHostKey{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.transfer.server.hostKey", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTransferServerHostKey) MqlName() string {
+	return "aws.transfer.server.hostKey"
+}
+
+func (c *mqlAwsTransferServerHostKey) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTransferServerHostKey) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsTransferServerHostKey) GetHostKeyId() *plugin.TValue[string] {
+	return &c.HostKeyId
+}
+
+func (c *mqlAwsTransferServerHostKey) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsTransferServerHostKey) GetFingerprint() *plugin.TValue[string] {
+	return &c.Fingerprint
+}
+
+func (c *mqlAwsTransferServerHostKey) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsTransferServerHostKey) GetStorageType() *plugin.TValue[string] {
+	return &c.StorageType
+}
+
+func (c *mqlAwsTransferServerHostKey) GetSecret() *plugin.TValue[*mqlAwsSecretsmanagerSecret] {
+	return plugin.GetOrCompute[*mqlAwsSecretsmanagerSecret](&c.Secret, func() (*mqlAwsSecretsmanagerSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.transfer.server.hostKey", c.__id, "secret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsSecretsmanagerSecret), nil
+			}
+		}
+
+		return c.secret()
+	})
+}
+
+func (c *mqlAwsTransferServerHostKey) GetImportedAt() *plugin.TValue[*time.Time] {
+	return &c.ImportedAt
 }
 
 // mqlAwsAppmesh for the aws.appmesh resource
@@ -217646,6 +222993,336 @@ func (c *mqlAwsBedrockAgentCoreRegistryRecord) GetUpdatedAt() *plugin.TValue[*ti
 	return &c.UpdatedAt
 }
 
+// mqlAwsAgentRegistry for the aws.agentRegistry resource
+type mqlAwsAgentRegistry struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsAgentRegistryInternal it will be used here
+	Registries plugin.TValue[[]any]
+}
+
+// createAwsAgentRegistry creates a new instance of this resource
+func createAwsAgentRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsAgentRegistry{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.agentRegistry", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsAgentRegistry) MqlName() string {
+	return "aws.agentRegistry"
+}
+
+func (c *mqlAwsAgentRegistry) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsAgentRegistry) GetRegistries() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Registries, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.agentRegistry", c.__id, "registries")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.registries()
+	})
+}
+
+// mqlAwsAgentRegistryRegistry for the aws.agentRegistry.registry resource
+type mqlAwsAgentRegistryRegistry struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsAgentRegistryRegistryInternal
+	Arn                    plugin.TValue[string]
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	Region                 plugin.TValue[string]
+	Status                 plugin.TValue[string]
+	StatusReason           plugin.TValue[string]
+	Description            plugin.TValue[string]
+	AuthorizerType         plugin.TValue[string]
+	CreatedAt              plugin.TValue[*time.Time]
+	UpdatedAt              plugin.TValue[*time.Time]
+	AutoApprovalRules      plugin.TValue[[]any]
+	AuthorizerDiscoveryUrl plugin.TValue[string]
+	AllowedClients         plugin.TValue[[]any]
+	AllowedAudiences       plugin.TValue[[]any]
+	AllowedScopes          plugin.TValue[[]any]
+	KmsKey                 plugin.TValue[*mqlAwsKmsKey]
+	Tags                   plugin.TValue[map[string]any]
+	Records                plugin.TValue[[]any]
+}
+
+// createAwsAgentRegistryRegistry creates a new instance of this resource
+func createAwsAgentRegistryRegistry(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsAgentRegistryRegistry{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.agentRegistry.registry", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsAgentRegistryRegistry) MqlName() string {
+	return "aws.agentRegistry.registry"
+}
+
+func (c *mqlAwsAgentRegistryRegistry) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetStatusReason() *plugin.TValue[string] {
+	return &c.StatusReason
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetAuthorizerType() *plugin.TValue[string] {
+	return &c.AuthorizerType
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetAutoApprovalRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AutoApprovalRules, func() ([]any, error) {
+		return c.autoApprovalRules()
+	})
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetAuthorizerDiscoveryUrl() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AuthorizerDiscoveryUrl, func() (string, error) {
+		return c.authorizerDiscoveryUrl()
+	})
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetAllowedClients() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AllowedClients, func() ([]any, error) {
+		return c.allowedClients()
+	})
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetAllowedAudiences() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AllowedAudiences, func() ([]any, error) {
+		return c.allowedAudiences()
+	})
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetAllowedScopes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AllowedScopes, func() ([]any, error) {
+		return c.allowedScopes()
+	})
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.agentRegistry.registry", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+func (c *mqlAwsAgentRegistryRegistry) GetRecords() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Records, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.agentRegistry.registry", c.__id, "records")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.records()
+	})
+}
+
+// mqlAwsAgentRegistryRegistryRecord for the aws.agentRegistry.registryRecord resource
+type mqlAwsAgentRegistryRegistryRecord struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsAgentRegistryRegistryRecordInternal it will be used here
+	Arn                    plugin.TValue[string]
+	Id                     plugin.TValue[string]
+	Name                   plugin.TValue[string]
+	DisplayName            plugin.TValue[string]
+	RecordType             plugin.TValue[string]
+	Status                 plugin.TValue[string]
+	RecordVersion          plugin.TValue[string]
+	Description            plugin.TValue[string]
+	CreatedByAccountId     plugin.TValue[string]
+	CreatedByAutoDetection plugin.TValue[bool]
+	QuarantineStatus       plugin.TValue[string]
+	CreatedAt              plugin.TValue[*time.Time]
+	UpdatedAt              plugin.TValue[*time.Time]
+}
+
+// createAwsAgentRegistryRegistryRecord creates a new instance of this resource
+func createAwsAgentRegistryRegistryRecord(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsAgentRegistryRegistryRecord{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.agentRegistry.registryRecord", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) MqlName() string {
+	return "aws.agentRegistry.registryRecord"
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetRecordType() *plugin.TValue[string] {
+	return &c.RecordType
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetRecordVersion() *plugin.TValue[string] {
+	return &c.RecordVersion
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetCreatedByAccountId() *plugin.TValue[string] {
+	return &c.CreatedByAccountId
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetCreatedByAutoDetection() *plugin.TValue[bool] {
+	return &c.CreatedByAutoDetection
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetQuarantineStatus() *plugin.TValue[string] {
+	return &c.QuarantineStatus
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsAgentRegistryRegistryRecord) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
 // mqlAwsBedrockAgentCorePolicyEngine for the aws.bedrock.agentCore.policyEngine resource
 type mqlAwsBedrockAgentCorePolicyEngine struct {
 	MqlRuntime *plugin.Runtime
@@ -218322,6 +223999,7 @@ type mqlAwsBedrockAgentCoreGateway struct {
 	ResourcePolicy         plugin.TValue[string]
 	PolicyStatements       plugin.TValue[[]any]
 	IsPublic               plugin.TValue[bool]
+	HasWildcardPolicy      plugin.TValue[bool]
 	Tags                   plugin.TValue[map[string]any]
 }
 
@@ -218619,6 +224297,12 @@ func (c *mqlAwsBedrockAgentCoreGateway) GetPolicyStatements() *plugin.TValue[[]a
 func (c *mqlAwsBedrockAgentCoreGateway) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreGateway) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -219903,9 +225587,11 @@ type mqlAwsBedrockAgentCoreRuntime struct {
 	Endpoints                plugin.TValue[[]any]
 	CapacityProvider         plugin.TValue[*mqlAwsBedrockAgentCoreCapacityProvider]
 	PlatformVersion          plugin.TValue[string]
+	CpuArchitectures         plugin.TValue[[]any]
 	ResourcePolicy           plugin.TValue[string]
 	PolicyStatements         plugin.TValue[[]any]
 	IsPublic                 plugin.TValue[bool]
+	HasWildcardPolicy        plugin.TValue[bool]
 	Tags                     plugin.TValue[map[string]any]
 }
 
@@ -220260,6 +225946,12 @@ func (c *mqlAwsBedrockAgentCoreRuntime) GetPlatformVersion() *plugin.TValue[stri
 	})
 }
 
+func (c *mqlAwsBedrockAgentCoreRuntime) GetCpuArchitectures() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CpuArchitectures, func() ([]any, error) {
+		return c.cpuArchitectures()
+	})
+}
+
 func (c *mqlAwsBedrockAgentCoreRuntime) GetResourcePolicy() *plugin.TValue[string] {
 	return plugin.GetOrCompute[string](&c.ResourcePolicy, func() (string, error) {
 		return c.resourcePolicy()
@@ -220288,6 +225980,12 @@ func (c *mqlAwsBedrockAgentCoreRuntime) GetIsPublic() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlAwsBedrockAgentCoreRuntime) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
+	})
+}
+
 func (c *mqlAwsBedrockAgentCoreRuntime) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
@@ -220299,22 +225997,23 @@ type mqlAwsBedrockAgentCoreRuntimeEndpoint struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsBedrockAgentCoreRuntimeEndpointInternal
-	Id               plugin.TValue[string]
-	Arn              plugin.TValue[string]
-	AgentRuntimeArn  plugin.TValue[string]
-	AgentRuntime     plugin.TValue[*mqlAwsBedrockAgentCoreRuntime]
-	Name             plugin.TValue[string]
-	Region           plugin.TValue[string]
-	Status           plugin.TValue[string]
-	Description      plugin.TValue[string]
-	LiveVersion      plugin.TValue[string]
-	TargetVersion    plugin.TValue[string]
-	CreatedAt        plugin.TValue[*time.Time]
-	UpdatedAt        plugin.TValue[*time.Time]
-	ResourcePolicy   plugin.TValue[string]
-	PolicyStatements plugin.TValue[[]any]
-	IsPublic         plugin.TValue[bool]
-	Tags             plugin.TValue[map[string]any]
+	Id                plugin.TValue[string]
+	Arn               plugin.TValue[string]
+	AgentRuntimeArn   plugin.TValue[string]
+	AgentRuntime      plugin.TValue[*mqlAwsBedrockAgentCoreRuntime]
+	Name              plugin.TValue[string]
+	Region            plugin.TValue[string]
+	Status            plugin.TValue[string]
+	Description       plugin.TValue[string]
+	LiveVersion       plugin.TValue[string]
+	TargetVersion     plugin.TValue[string]
+	CreatedAt         plugin.TValue[*time.Time]
+	UpdatedAt         plugin.TValue[*time.Time]
+	ResourcePolicy    plugin.TValue[string]
+	PolicyStatements  plugin.TValue[[]any]
+	IsPublic          plugin.TValue[bool]
+	HasWildcardPolicy plugin.TValue[bool]
+	Tags              plugin.TValue[map[string]any]
 }
 
 // createAwsBedrockAgentCoreRuntimeEndpoint creates a new instance of this resource
@@ -220439,6 +226138,12 @@ func (c *mqlAwsBedrockAgentCoreRuntimeEndpoint) GetPolicyStatements() *plugin.TV
 func (c *mqlAwsBedrockAgentCoreRuntimeEndpoint) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsBedrockAgentCoreRuntimeEndpoint) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -221942,6 +227647,7 @@ type mqlAwsBedrockCustomModel struct {
 	ResourcePolicy     plugin.TValue[string]
 	PolicyStatements   plugin.TValue[[]any]
 	IsPublic           plugin.TValue[bool]
+	HasWildcardPolicy  plugin.TValue[bool]
 }
 
 // createAwsBedrockCustomModel creates a new instance of this resource
@@ -222101,6 +227807,12 @@ func (c *mqlAwsBedrockCustomModel) GetIsPublic() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlAwsBedrockCustomModel) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
+	})
+}
+
 // mqlAwsBedrockGuardrail for the aws.bedrock.guardrail resource
 type mqlAwsBedrockGuardrail struct {
 	MqlRuntime *plugin.Runtime
@@ -222121,6 +227833,8 @@ type mqlAwsBedrockGuardrail struct {
 	AutomatedReasoningPolicy   plugin.TValue[any]
 	CrossRegionProfileArn      plugin.TValue[string]
 	Tags                       plugin.TValue[map[string]any]
+	BlockedInputMessaging      plugin.TValue[string]
+	BlockedOutputsMessaging    plugin.TValue[string]
 }
 
 // createAwsBedrockGuardrail creates a new instance of this resource
@@ -222245,6 +227959,18 @@ func (c *mqlAwsBedrockGuardrail) GetCrossRegionProfileArn() *plugin.TValue[strin
 func (c *mqlAwsBedrockGuardrail) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+func (c *mqlAwsBedrockGuardrail) GetBlockedInputMessaging() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BlockedInputMessaging, func() (string, error) {
+		return c.blockedInputMessaging()
+	})
+}
+
+func (c *mqlAwsBedrockGuardrail) GetBlockedOutputsMessaging() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.BlockedOutputsMessaging, func() (string, error) {
+		return c.blockedOutputsMessaging()
 	})
 }
 
@@ -224114,6 +229840,7 @@ type mqlAwsBedrockEvaluationJob struct {
 	ResourcePolicy        plugin.TValue[string]
 	PolicyStatements      plugin.TValue[[]any]
 	IsPublic              plugin.TValue[bool]
+	HasWildcardPolicy     plugin.TValue[bool]
 }
 
 // createAwsBedrockEvaluationJob creates a new instance of this resource
@@ -224257,6 +229984,12 @@ func (c *mqlAwsBedrockEvaluationJob) GetIsPublic() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlAwsBedrockEvaluationJob) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
+	})
+}
+
 // mqlAwsBedrockModelImportJob for the aws.bedrock.modelImportJob resource
 type mqlAwsBedrockModelImportJob struct {
 	MqlRuntime *plugin.Runtime
@@ -224274,6 +230007,9 @@ type mqlAwsBedrockModelImportJob struct {
 	CreatedAt             plugin.TValue[*time.Time]
 	LastModifiedTime      plugin.TValue[*time.Time]
 	EndTime               plugin.TValue[*time.Time]
+	Vpc                   plugin.TValue[*mqlAwsVpc]
+	Subnets               plugin.TValue[[]any]
+	SecurityGroups        plugin.TValue[[]any]
 }
 
 // createAwsBedrockModelImportJob creates a new instance of this resource
@@ -224387,6 +230123,54 @@ func (c *mqlAwsBedrockModelImportJob) GetLastModifiedTime() *plugin.TValue[*time
 
 func (c *mqlAwsBedrockModelImportJob) GetEndTime() *plugin.TValue[*time.Time] {
 	return &c.EndTime
+}
+
+func (c *mqlAwsBedrockModelImportJob) GetVpc() *plugin.TValue[*mqlAwsVpc] {
+	return plugin.GetOrCompute[*mqlAwsVpc](&c.Vpc, func() (*mqlAwsVpc, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.modelImportJob", c.__id, "vpc")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsVpc), nil
+			}
+		}
+
+		return c.vpc()
+	})
+}
+
+func (c *mqlAwsBedrockModelImportJob) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.modelImportJob", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlAwsBedrockModelImportJob) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.bedrock.modelImportJob", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
 }
 
 // mqlAwsBedrockBatchInferenceJob for the aws.bedrock.batchInferenceJob resource
@@ -224716,6 +230500,7 @@ type mqlAwsQBusinessApplication struct {
 	Policy                            plugin.TValue[string]
 	PolicyStatements                  plugin.TValue[[]any]
 	IsPublic                          plugin.TValue[bool]
+	HasWildcardPolicy                 plugin.TValue[bool]
 	DataAccessors                     plugin.TValue[[]any]
 }
 
@@ -225065,6 +230850,12 @@ func (c *mqlAwsQBusinessApplication) GetPolicyStatements() *plugin.TValue[[]any]
 func (c *mqlAwsQBusinessApplication) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsQBusinessApplication) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -225742,21 +231533,22 @@ type mqlAwsBedrockInferenceProfile struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsBedrockInferenceProfileInternal
-	Arn              plugin.TValue[string]
-	Id               plugin.TValue[string]
-	Name             plugin.TValue[string]
-	Region           plugin.TValue[string]
-	Status           plugin.TValue[string]
-	Type             plugin.TValue[string]
-	Description      plugin.TValue[string]
-	ModelArns        plugin.TValue[[]any]
-	Models           plugin.TValue[[]any]
-	CreatedAt        plugin.TValue[*time.Time]
-	UpdatedAt        plugin.TValue[*time.Time]
-	ResourcePolicy   plugin.TValue[string]
-	PolicyStatements plugin.TValue[[]any]
-	IsPublic         plugin.TValue[bool]
-	Tags             plugin.TValue[map[string]any]
+	Arn               plugin.TValue[string]
+	Id                plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Region            plugin.TValue[string]
+	Status            plugin.TValue[string]
+	Type              plugin.TValue[string]
+	Description       plugin.TValue[string]
+	ModelArns         plugin.TValue[[]any]
+	Models            plugin.TValue[[]any]
+	CreatedAt         plugin.TValue[*time.Time]
+	UpdatedAt         plugin.TValue[*time.Time]
+	ResourcePolicy    plugin.TValue[string]
+	PolicyStatements  plugin.TValue[[]any]
+	IsPublic          plugin.TValue[bool]
+	HasWildcardPolicy plugin.TValue[bool]
+	Tags              plugin.TValue[map[string]any]
 }
 
 // createAwsBedrockInferenceProfile creates a new instance of this resource
@@ -225880,6 +231672,12 @@ func (c *mqlAwsBedrockInferenceProfile) GetIsPublic() *plugin.TValue[bool] {
 	})
 }
 
+func (c *mqlAwsBedrockInferenceProfile) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
+	})
+}
+
 func (c *mqlAwsBedrockInferenceProfile) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
@@ -225901,6 +231699,7 @@ type mqlAwsBedrockImportedModel struct {
 	ResourcePolicy    plugin.TValue[string]
 	PolicyStatements  plugin.TValue[[]any]
 	IsPublic          plugin.TValue[bool]
+	HasWildcardPolicy plugin.TValue[bool]
 	Tags              plugin.TValue[map[string]any]
 }
 
@@ -226006,6 +231805,12 @@ func (c *mqlAwsBedrockImportedModel) GetPolicyStatements() *plugin.TValue[[]any]
 func (c *mqlAwsBedrockImportedModel) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsBedrockImportedModel) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -227876,17 +233681,18 @@ type mqlAwsS3vectorsVectorBucket struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsS3vectorsVectorBucketInternal
-	Arn              plugin.TValue[string]
-	Name             plugin.TValue[string]
-	Region           plugin.TValue[string]
-	CreatedAt        plugin.TValue[*time.Time]
-	SseType          plugin.TValue[string]
-	KmsKey           plugin.TValue[*mqlAwsKmsKey]
-	Policy           plugin.TValue[string]
-	PolicyStatements plugin.TValue[[]any]
-	IsPublic         plugin.TValue[bool]
-	Tags             plugin.TValue[map[string]any]
-	Indexes          plugin.TValue[[]any]
+	Arn               plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Region            plugin.TValue[string]
+	CreatedAt         plugin.TValue[*time.Time]
+	SseType           plugin.TValue[string]
+	KmsKey            plugin.TValue[*mqlAwsKmsKey]
+	Policy            plugin.TValue[string]
+	PolicyStatements  plugin.TValue[[]any]
+	IsPublic          plugin.TValue[bool]
+	HasWildcardPolicy plugin.TValue[bool]
+	Tags              plugin.TValue[map[string]any]
+	Indexes           plugin.TValue[[]any]
 }
 
 // createAwsS3vectorsVectorBucket creates a new instance of this resource
@@ -227984,6 +233790,12 @@ func (c *mqlAwsS3vectorsVectorBucket) GetPolicyStatements() *plugin.TValue[[]any
 func (c *mqlAwsS3vectorsVectorBucket) GetIsPublic() *plugin.TValue[bool] {
 	return plugin.GetOrCompute[bool](&c.IsPublic, func() (bool, error) {
 		return c.isPublic()
+	})
+}
+
+func (c *mqlAwsS3vectorsVectorBucket) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
 	})
 }
 
@@ -231461,21 +237273,25 @@ type mqlAwsRedshiftserverlessNamespace struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlAwsRedshiftserverlessNamespaceInternal
-	Arn                       plugin.TValue[string]
-	Id                        plugin.TValue[string]
-	Name                      plugin.TValue[string]
-	Region                    plugin.TValue[string]
-	Status                    plugin.TValue[string]
-	DbName                    plugin.TValue[string]
-	AdminUsername             plugin.TValue[string]
-	KmsKey                    plugin.TValue[*mqlAwsKmsKey]
-	AdminPasswordSecret       plugin.TValue[*mqlAwsSecretsmanagerSecret]
-	AdminPasswordSecretKmsKey plugin.TValue[*mqlAwsKmsKey]
-	IamRoles                  plugin.TValue[[]any]
-	DefaultIamRole            plugin.TValue[*mqlAwsIamRole]
-	LogExports                plugin.TValue[[]any]
-	CreatedAt                 plugin.TValue[*time.Time]
-	Tags                      plugin.TValue[map[string]any]
+	Arn                            plugin.TValue[string]
+	Id                             plugin.TValue[string]
+	Name                           plugin.TValue[string]
+	Region                         plugin.TValue[string]
+	Status                         plugin.TValue[string]
+	DbName                         plugin.TValue[string]
+	AdminUsername                  plugin.TValue[string]
+	KmsKey                         plugin.TValue[*mqlAwsKmsKey]
+	AdminPasswordSecret            plugin.TValue[*mqlAwsSecretsmanagerSecret]
+	AdminPasswordSecretKmsKey      plugin.TValue[*mqlAwsKmsKey]
+	IamRoles                       plugin.TValue[[]any]
+	DefaultIamRole                 plugin.TValue[*mqlAwsIamRole]
+	LogExports                     plugin.TValue[[]any]
+	CreatedAt                      plugin.TValue[*time.Time]
+	Tags                           plugin.TValue[map[string]any]
+	IdentityFederationMode         plugin.TValue[string]
+	IdentityFederationInherited    plugin.TValue[bool]
+	SystemRolesFederationRoles     plugin.TValue[[]any]
+	SystemRolesFederationInherited plugin.TValue[bool]
 }
 
 // createAwsRedshiftserverlessNamespace creates a new instance of this resource
@@ -231635,6 +237451,22 @@ func (c *mqlAwsRedshiftserverlessNamespace) GetTags() *plugin.TValue[map[string]
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
 	})
+}
+
+func (c *mqlAwsRedshiftserverlessNamespace) GetIdentityFederationMode() *plugin.TValue[string] {
+	return &c.IdentityFederationMode
+}
+
+func (c *mqlAwsRedshiftserverlessNamespace) GetIdentityFederationInherited() *plugin.TValue[bool] {
+	return &c.IdentityFederationInherited
+}
+
+func (c *mqlAwsRedshiftserverlessNamespace) GetSystemRolesFederationRoles() *plugin.TValue[[]any] {
+	return &c.SystemRolesFederationRoles
+}
+
+func (c *mqlAwsRedshiftserverlessNamespace) GetSystemRolesFederationInherited() *plugin.TValue[bool] {
+	return &c.SystemRolesFederationInherited
 }
 
 // mqlAwsMwaa for the aws.mwaa resource

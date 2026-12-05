@@ -48,6 +48,14 @@ const (
 	kmodReleaseUsrLocalLib = 29
 	// kmod 32 added DISTCONFDIR/modprobe.d, /usr/lib/modprobe.d by default.
 	kmodReleaseUsrLib = 32
+	// SUSE's usr-lib-modprobe.patch adds /usr/lib/modprobe.d to older
+	// releases. The first SUSE enterprise kmod carrying it is 28 (SLE 15 SP3).
+	// SLE 12 SP5 and SLE 15 SP2 ship kmod 25 without it.
+	kmodReleaseSuseUsrLib = 28
+	// kmodReleaseSuseUnpatched stands in for the unpatched kmod of a SUSE
+	// release whose kmod version can't be read: SLE 12 ships kmod 17 or 25,
+	// SLE 15 before SP3 kmod 25. Both read the same directories.
+	kmodReleaseSuseUnpatched = 25
 )
 
 // modprobeSearchPathsFor returns the modprobe.d directories the installed
@@ -56,7 +64,7 @@ const (
 // /usr/local/lib/modprobe.d, so a file placed there on RHEL 7, 8 or 9 (kmod
 // 20, 25, 28) is never applied. Before kmod 32 it skips /usr/lib/modprobe.d,
 // except where that directory is /lib/modprobe.d (usrMerged: /lib links to
-// /usr/lib) and on SUSE, whose kmod is patched to read it on every release.
+// /usr/lib) and on SUSE from kmod 28, whose kmod is patched to read it.
 func modprobeSearchPathsFor(kmodRelease int, usrMerged bool, suse bool) []string {
 	if kmodRelease <= 0 {
 		return modprobeSearchPaths
@@ -69,7 +77,8 @@ func modprobeSearchPathsFor(kmodRelease int, usrMerged bool, suse bool) []string
 				continue
 			}
 		case modprobeUsrLibDir:
-			if kmodRelease < kmodReleaseUsrLib && !usrMerged && !suse {
+			suseReadsUsrLib := suse && kmodRelease >= kmodReleaseSuseUsrLib
+			if kmodRelease < kmodReleaseUsrLib && !usrMerged && !suseReadsUsrLib {
 				continue
 			}
 		}
@@ -122,16 +131,59 @@ func activeModprobeSearchPaths(runtime *plugin.Runtime, fs afero.Fs) []string {
 		return modprobeSearchPaths
 	}
 	release := obj.(*mqlKernel).kmodVersion()
-	if release <= 0 || release >= kmodReleaseUsrLib {
+	if release >= kmodReleaseUsrLib {
 		return modprobeSearchPathsFor(release, false, false)
 	}
 
 	conn := runtime.Connection.(shared.Connection)
-	suse := false
-	if pf := conn.Asset().Platform; pf != nil {
-		suse = pf.IsFamily("suse")
+	pf := conn.Asset().Platform
+	suse := pf != nil && pf.IsFamily("suse")
+	if release <= 0 {
+		// kmod can't be run (no kmod binary, or a connection without
+		// commands such as an image or snapshot scan). On SUSE the
+		// platform version still says whether its kmod reads /usr/lib.
+		if suse {
+			release = suseKmodReleaseFromPlatform(pf.Name, pf.Version)
+		}
+		if release <= 0 {
+			return modprobeSearchPaths
+		}
 	}
 	return modprobeSearchPathsFor(release, isUsrMerged(fs), suse)
+}
+
+// suseKmodReleaseFromPlatform returns kmodReleaseSuseUnpatched for SUSE
+// releases whose kmod predates usr-lib-modprobe.patch: SLES 12 and older,
+// SLES and openSUSE Leap 15 before 15.3, openSUSE Leap 42, openSUSE 13 and
+// older, and SLE Micro 5.0 (built from SLE 15 SP2). Every other release
+// (SLES 15 SP3 and later, SLES 16, Leap 16, Tumbleweed, SL Micro 6) reads
+// /usr/lib/modprobe.d and yields 0, the unknown release.
+func suseKmodReleaseFromPlatform(name string, version string) int {
+	majorStr, rest, _ := strings.Cut(version, ".")
+	major, err := strconv.Atoi(majorStr)
+	if err != nil {
+		return 0
+	}
+	minor, err := strconv.Atoi(strings.SplitN(rest, ".", 2)[0])
+	if err != nil {
+		minor = 0
+	}
+
+	unpatched := false
+	switch name {
+	case "sles":
+		unpatched = major < 15 || (major == 15 && minor < 3)
+	case "opensuse", "opensuse-leap":
+		// Leap 42 is built from SLE 12. Tumbleweed versions are snapshot
+		// dates and stay patched.
+		unpatched = major == 42 || major < 15 || (major == 15 && minor < 3)
+	case "suse-microos":
+		unpatched = major == 5 && minor == 0
+	}
+	if unpatched {
+		return kmodReleaseSuseUnpatched
+	}
+	return 0
 }
 
 // isUsrMerged reports whether /lib is a symlink, the merged-/usr layout where

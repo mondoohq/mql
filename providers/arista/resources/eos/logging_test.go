@@ -4,6 +4,7 @@
 package eos
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -47,11 +48,24 @@ logging synchronous
 	assert.True(t, c.Synchronous)
 
 	require.Len(t, c.Hosts, 4)
-	// Port and protocol fall back to what EOS uses when the line omits them.
-	assert.Equal(t, LoggingHost{Host: "192.168.100.201", Port: 514, Protocol: "udp"}, c.Hosts[0])
-	assert.Equal(t, LoggingHost{Host: "192.168.100.202", Port: 514, Protocol: "udp"}, c.Hosts[1])
-	assert.Equal(t, LoggingHost{Host: "192.168.100.203", Port: 601, Protocol: "tcp"}, c.Hosts[2])
+	// Port and protocol fall back to what EOS uses when the line omits them,
+	// and a line naming no routing instance uses the default one.
+	assert.Equal(t, LoggingHost{Host: "192.168.100.201", Port: 514, Protocol: "udp", VRF: "default"}, c.Hosts[0])
+	assert.Equal(t, LoggingHost{Host: "192.168.100.202", Port: 514, Protocol: "udp", VRF: "default"}, c.Hosts[1])
+	assert.Equal(t, LoggingHost{Host: "192.168.100.203", Port: 601, Protocol: "tcp", VRF: "default"}, c.Hosts[2])
 	assert.Equal(t, LoggingHost{Host: "10.9.9.9", Port: 514, Protocol: "udp", VRF: "MGMT"}, c.Hosts[3])
+}
+
+// Synthetic: EOS accepts `logging vrf default host X` and `logging host X` for
+// the same collector, so a `no` line written one way removes a host
+// configured the other way; no target showed this.
+func TestParseLoggingConfig_DefaultVrfSpelledOut(t *testing.T) {
+	c := ParseLoggingConfig(`logging vrf default host 10.0.0.1
+logging host 10.0.0.2
+no logging vrf default host 10.0.0.2
+`)
+	require.Len(t, c.Hosts, 1)
+	assert.Equal(t, LoggingHost{Host: "10.0.0.1", Port: 514, Protocol: "udp", VRF: "default"}, c.Hosts[0])
 }
 
 func TestParseLoggingConfig_NoConfig(t *testing.T) {
@@ -63,7 +77,10 @@ func TestParseLoggingConfig_NoConfig(t *testing.T) {
 	// Severities stay empty rather than being filled with a guessed default.
 	assert.Empty(t, c.TrapSeverity)
 	assert.Empty(t, c.ConsoleSeverity)
+	assert.Empty(t, c.MonitorSeverity)
 	assert.False(t, c.PersistentEnabled)
+	// With no `logging format hostname`, messages carry the bare hostname.
+	assert.Equal(t, "hostname", c.HostnameFormat)
 }
 
 func TestParseLoggingConfig_Disabled(t *testing.T) {
@@ -146,4 +163,108 @@ logging host 10.0.0.1
 	c := ParseLoggingConfig(cfg)
 	require.Len(t, c.Hosts, 1)
 	assert.Equal(t, "10.0.0.1", c.Hosts[0].Host)
+}
+
+// Measured: cEOS 4.33.8M, from the issue report. `show running-config all`
+// renders no `logging monitor` line and renders the default hostname format
+// as `no logging format hostname`.
+func TestParseLoggingConfig_RunningConfigAllDefaults(t *testing.T) {
+	c := ParseLoggingConfig(`logging trap warnings
+logging console informational
+no logging format hostname
+`)
+	assert.Empty(t, c.MonitorSeverity)
+	assert.Equal(t, "hostname", c.HostnameFormat)
+	assert.Equal(t, "warnings", c.TrapSeverity)
+	assert.Equal(t, "informational", c.ConsoleSeverity)
+}
+
+// Synthetic: the two configurable hostname formats, and a later negation
+// returning to the default; no target showed this.
+func TestParseLoggingConfig_HostnameFormat(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		cfg  string
+		want string
+	}{
+		{"fqdn", "logging format hostname fqdn\n", "fqdn"},
+		{"ipv4", "logging format hostname ipv4\n", "ipv4"},
+		{"negated after fqdn", "logging format hostname fqdn\nno logging format hostname\n", "hostname"},
+		{"truncated line keeps the default", "logging format hostname\n", "hostname"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			assert.Equal(t, tc.want, ParseLoggingConfig(tc.cfg).HostnameFormat)
+		})
+	}
+}
+
+// Measured: cEOS 4.33.8M, from the issue report (the `show logging` summary
+// lines quoted there).
+const showLoggingCEOS4338M = `Console logging: level informational
+Monitor logging: level informational
+Trap logging: level warnings
+Hostname format: Hostname only
+`
+
+func TestParseMonitorSeverity_Measured(t *testing.T) {
+	sev, ok := ParseMonitorSeverity(showLoggingCEOS4338M)
+	require.True(t, ok)
+	assert.Equal(t, "informational", sev)
+}
+
+// Synthetic: other levels, a disabled destination, indentation, and malformed
+// output; no target showed these.
+func TestParseMonitorSeverity_Synthetic(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		output string
+		want   string
+		ok     bool
+	}{
+		{"debugging", "Monitor logging: level debugging\n", "debugging", true},
+		{"errors, indented", "Syslog logging: enabled\n    Monitor logging: level errors\n", "errors", true},
+		{"disabled", "Monitor logging: disabled\n", "disabled", true},
+		{"first line wins over the log buffer", "Monitor logging: level critical\nLog Buffer:\nMonitor logging: level debugging\n", "critical", true},
+		{"buffered message is not a setting", "Dec  4 10:00:00 sw1 Cli: Monitor logging: level debugging\n", "", false},
+		{"no monitor line", "Console logging: level informational\n", "", false},
+		{"empty output", "", "", false},
+		{"level without a token", "Monitor logging: level\n", "", false},
+		{"unknown shape", "Monitor logging: something else entirely\n", "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sev, ok := ParseMonitorSeverity(tc.output)
+			assert.Equal(t, tc.ok, ok)
+			assert.Equal(t, tc.want, sev)
+		})
+	}
+}
+
+func TestEffectiveMonitorSeverity(t *testing.T) {
+	t.Run("configured line answers without asking the device", func(t *testing.T) {
+		sev, err := EffectiveMonitorSeverity("errors", func() (string, error) {
+			t.Fatal("show logging must not run when the running-config sets the level")
+			return "", nil
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "errors", sev)
+	})
+
+	// Measured: cEOS 4.33.8M, from the issue report.
+	t.Run("default read from show logging", func(t *testing.T) {
+		sev, err := EffectiveMonitorSeverity("", func() (string, error) { return showLoggingCEOS4338M, nil })
+		require.NoError(t, err)
+		assert.Equal(t, "informational", sev)
+	})
+
+	// Synthetic: a refused command and output without the line are errors,
+	// never an empty severity; no target showed this.
+	t.Run("command failure is returned", func(t *testing.T) {
+		refused := errors.New("refused")
+		_, err := EffectiveMonitorSeverity("", func() (string, error) { return "", refused })
+		assert.ErrorIs(t, err, refused)
+	})
+	t.Run("output without a monitor line is an error", func(t *testing.T) {
+		_, err := EffectiveMonitorSeverity("", func() (string, error) { return "Console logging: level errors\n", nil })
+		assert.Error(t, err)
+	})
 }

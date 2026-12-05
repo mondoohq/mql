@@ -1172,6 +1172,29 @@ func (a *mqlAwsBedrockAgentCoreRuntime) platformVersion() (string, error) {
 	return *v, nil
 }
 
+func (a *mqlAwsBedrockAgentCoreRuntime) cpuArchitectures() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	return agentRuntimeCpuArchitectures(detail), nil
+}
+
+// agentRuntimeCpuArchitectures lists the CPU architectures GetAgentRuntime
+// reports, empty when the response or its CPU configurations are absent.
+func agentRuntimeCpuArchitectures(detail *bedrockagentcorecontrol.GetAgentRuntimeOutput) []any {
+	res := []any{}
+	if detail == nil {
+		return res
+	}
+	for _, c := range detail.CpuConfigurations {
+		if c.Architecture != "" {
+			res = append(res, string(c.Architecture))
+		}
+	}
+	return res
+}
+
 // agentRuntimePlatformVersion returns the runtime platform version reported by
 // GetAgentRuntime, or nil when the response or the value is absent.
 func agentRuntimePlatformVersion(detail *bedrockagentcorecontrol.GetAgentRuntimeOutput) *string {

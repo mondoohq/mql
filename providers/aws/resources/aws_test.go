@@ -375,3 +375,24 @@ func TestFilterByTags(t *testing.T) {
 		assert.Equal(t, reversed, filterByTags(context.Background(), filters, reversed, lookup))
 	})
 }
+
+func TestArnService(t *testing.T) {
+	tests := []struct {
+		arn  string
+		want string
+	}{
+		{"arn:aws:sns:us-east-1:123456789012:alerts", "sns"},
+		{"arn:aws-us-gov:sns:us-gov-west-1:123456789012:alerts", "sns"},
+		{"arn:aws-cn:sns:cn-north-1:123456789012:alerts", "sns"},
+		{"arn:aws:s3:::bucket", "s3"},
+		{"arn:aws:automate:us-east-1:ec2:stop", "automate"},
+		{"", ""},
+		{"PendingConfirmation", ""},
+		{"arn:aws:sns", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.arn, func(t *testing.T) {
+			assert.Equal(t, tc.want, arnService(tc.arn))
+		})
+	}
+}

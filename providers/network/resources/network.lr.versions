@@ -24,6 +24,7 @@ certificate.pem 9.0.0
 certificate.policyIdentifier 9.0.0
 certificate.publicKeyAlgorithm 13.0.1
 certificate.publicKeyBits 13.0.1
+certificate.publicKeyCurve 14.1.1
 certificate.revocationChecked 13.4.0
 certificate.revokedAt 9.0.0
 certificate.sanExtension 9.1.2
@@ -159,6 +160,7 @@ http.get 9.0.5
 http.get.body 9.0.5
 http.get.followRedirects 9.0.5
 http.get.header 9.0.5
+http.get.requestHeaders 14.0.11
 http.get.statusCode 9.0.5
 http.get.url 9.0.5
 http.get.version 9.0.5
@@ -278,6 +280,7 @@ tls.negotiatedVersion 13.0.1
 tls.nonSniCertificates 9.0.0
 tls.params 9.0.0
 tls.socket 9.0.0
+tls.supportedGroups 14.0.12
 tls.versions 9.0.0
 url 9.0.5
 url.host 9.0.5

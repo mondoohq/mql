@@ -32,24 +32,24 @@ UUID=b411dc99-f0a0-4c87-9e05-184977be8539 /home ext4   defaults  0      2`
 			Mountpoint: "/",
 			Fstype:     "ext4",
 			Options:    []string{"defaults"},
-			Dump:       new(0),
-			Fsck:       new(1),
+			Dump:       0,
+			Fsck:       1,
 		}, entries[0])
 		require.Equal(t, Entry{
 			Device:     "UUID=f9fe0b69-a280-415d-a03a-a32752370dee",
 			Mountpoint: "none",
 			Fstype:     "swap",
 			Options:    []string{"defaults"},
-			Dump:       new(0),
-			Fsck:       new(0),
+			Dump:       0,
+			Fsck:       0,
 		}, entries[1])
 		require.Equal(t, Entry{
 			Device:     "UUID=b411dc99-f0a0-4c87-9e05-184977be8539",
 			Mountpoint: "/home",
 			Fstype:     "ext4",
 			Options:    []string{"defaults"},
-			Dump:       new(0),
-			Fsck:       new(2),
+			Dump:       0,
+			Fsck:       2,
 		}, entries[2])
 	})
 
@@ -102,24 +102,24 @@ LABEL=UEFI	/boot/efi	vfat	umask=0077	0 1`
 			Mountpoint: "/",
 			Fstype:     "ext4",
 			Options:    []string{"discard", "commit=30", "errors=remount-ro"},
-			Dump:       new(0),
-			Fsck:       new(1),
+			Dump:       0,
+			Fsck:       1,
 		}, entries[0])
 		require.Equal(t, Entry{
 			Device:     "LABEL=BOOT",
 			Mountpoint: "/boot",
 			Fstype:     "ext4",
 			Options:    []string{"defaults"},
-			Dump:       new(0),
-			Fsck:       new(2),
+			Dump:       0,
+			Fsck:       2,
 		}, entries[1])
 		require.Equal(t, Entry{
 			Device:     "LABEL=UEFI",
 			Mountpoint: "/boot/efi",
 			Fstype:     "vfat",
 			Options:    []string{"umask=0077"},
-			Dump:       new(0),
-			Fsck:       new(1),
+			Dump:       0,
+			Fsck:       1,
 		}, entries[2])
 	})
 
@@ -197,8 +197,8 @@ UUID=b411dc99-f0a0-4c87-9e05-184977be8539 /home ext4   defaults  0      A` // no
 			Mountpoint: "/",
 			Fstype:     "ext4",
 			Options:    []string{"defaults"},
-			Dump:       new(0),
-			Fsck:       new(1),
+			Dump:       0,
+			Fsck:       1,
 		}, entries[0])
 	})
 }
@@ -236,8 +236,12 @@ func TestFstabSkipsMalformedLines(t *testing.T) {
 	}
 	require.Equal(t, []string{"/m3", "/m4", "/m7"}, mountpoints)
 	require.Empty(t, entries[0].Options)
-	require.Equal(t, new(1), entries[2].Dump)
-	require.Nil(t, entries[2].Fsck)
+	// Measured: findmnt --fstab -o FREQ,PASSNO reports 0 for an omitted dump
+	// or fsck field (Debian 12 and Ubuntu 26.04, 2026-12-04), as fstab(5) says.
+	require.Equal(t, 0, entries[1].Dump)
+	require.Equal(t, 0, entries[1].Fsck)
+	require.Equal(t, 1, entries[2].Dump)
+	require.Equal(t, 0, entries[2].Fsck)
 }
 
 func TestUnescapeOctal(t *testing.T) {

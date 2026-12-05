@@ -5,56 +5,15 @@ package resources
 
 import (
 	"net/netip"
+	"slices"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/oci/connection"
 	"go.mondoo.com/mql/types"
+	"go.mondoo.com/mql/utils/netx"
 )
-
-// ociCidrIsAny reports whether a CIDR string admits any address — the IPv4
-// default route 0.0.0.0/0 or the IPv6 default route ::/0. Surrounding
-// whitespace is tolerated. The prefix is parsed rather than string-compared so
-// a non-canonical spelling of the default route is still recognised.
-func ociCidrIsAny(cidr string) bool {
-	p, err := netip.ParsePrefix(strings.TrimSpace(cidr))
-	if err != nil {
-		return false
-	}
-	return p.Bits() == 0
-}
-
-// ociCidrIsInternetWide reports whether a CIDR covers so much public address
-// space that it is an internet-wide opening rather than a deliberate allow-list
-// entry. A pair of /1 rules (0.0.0.0/1 plus 128.0.0.0/1), or a single one, spans
-// the whole or half the internet while matching neither default route, so an
-// exact comparison against 0.0.0.0/0 read them as closed.
-//
-// Private, loopback, link-local, multicast and unique-local ranges are excluded:
-// they are wide but not reachable from the internet.
-func ociCidrIsInternetWide(cidr string) bool {
-	p, err := netip.ParsePrefix(strings.TrimSpace(cidr))
-	if err != nil {
-		return false
-	}
-	addr := p.Addr()
-	if addr.IsPrivate() || addr.IsLoopback() || addr.IsLinkLocalUnicast() ||
-		addr.IsLinkLocalMulticast() || addr.IsMulticast() {
-		return false
-	}
-	if addr.Is4() {
-		return p.Bits() <= 8
-	}
-	return p.Bits() <= 32
-}
-
-// ociCidrOpensInternet reports whether a CIDR admits traffic from the public
-// internet, either because it admits any address at all or because it is wide
-// enough to amount to the same thing.
-func ociCidrOpensInternet(cidr string) bool {
-	return ociCidrIsAny(cidr) || ociCidrIsInternetWide(cidr)
-}
 
 // ociUniqueLocalV6 is the fc00::/7 unique-local range, the IPv6 equivalent of
 // RFC1918 space. netip's IsGlobalUnicast reports true for it, so it has to be
@@ -81,7 +40,7 @@ func ociAnyPublicIpv6(addresses []any) bool {
 }
 
 // ociNsgRuleOpensIngress reports whether an OCI network-security-group rule dict
-// is an INGRESS rule admitting traffic to a service port from any address. The
+// is an INGRESS rule admitting traffic to a service port from the internet. The
 // dict is the deprecated shape of the same rule the security rule resource
 // carries, so it is decided by the same predicate to keep the two descriptions
 // of an opening from drifting apart.
@@ -96,41 +55,6 @@ func ociNsgRuleOpensIngress(rule map[string]any) bool {
 		source:     source,
 		protocol:   protocol,
 	})
-}
-
-// ociSecurityRuleOpensIngress reports whether a security rule resource is an
-// INGRESS rule whose source admits traffic from any address.
-//
-// This is the one predicate for both rule sources. A network security group
-// rule and a security list rule reach MQL as the same resource, so the two do
-// not have to be told apart here - which is exactly what the dicts they were
-// read from forced, because those spell the same fields differently.
-//
-// NSG and SERVICE_CIDR_BLOCK sources reference internal networks rather than an
-// internet-wide opening, so only a CIDR_BLOCK (or unset) source can be public.
-func ociSecurityRuleOpensIngress(rule *mqlOciNetworkSecurityRule) (bool, error) {
-	direction := rule.GetDirection()
-	if direction.Error != nil {
-		return false, direction.Error
-	}
-	sourceType := rule.GetSourceType()
-	if sourceType.Error != nil {
-		return false, sourceType.Error
-	}
-	source := rule.GetSource()
-	if source.Error != nil {
-		return false, source.Error
-	}
-	protocol := rule.GetProtocol()
-	if protocol.Error != nil {
-		return false, protocol.Error
-	}
-	return ociRuleValuesOpenIngress(ociIngressRuleValues{
-		direction:  direction.Data,
-		sourceType: sourceType.Data,
-		source:     source.Data,
-		protocol:   protocol.Data,
-	}), nil
 }
 
 // ociIngressRuleValues is the set of rule values the open-ingress predicate
@@ -186,8 +110,8 @@ func ociProtocolOpensServicePort(protocol string) bool {
 }
 
 // ociRuleValuesOpenIngress is the predicate itself. A rule is an internet-wide
-// opening when it is inbound, its source is a CIDR block admitting any address,
-// and its protocol reaches a service port. NSG and SERVICE_CIDR_BLOCK sources
+// opening when it is inbound, its source is a CIDR block that admits the
+// internet as netx judges it, and its protocol reaches a service port. NSG and SERVICE_CIDR_BLOCK sources
 // reference internal networks rather than an internet-wide opening, so only a
 // CIDR_BLOCK (or unset) source can be public.
 //
@@ -202,35 +126,143 @@ func ociRuleValuesOpenIngress(rule ociIngressRuleValues) bool {
 	if rule.sourceType != "" && !strings.EqualFold(rule.sourceType, "CIDR_BLOCK") {
 		return false
 	}
-	if !ociCidrOpensInternet(rule.source) {
+	if !netx.CoversInternet(rule.source) {
 		return false
 	}
 	return ociProtocolOpensServicePort(rule.protocol)
 }
 
-// ociOpenIngressRules filters a list of security rule resources down to the
-// ones admitting traffic from any address.
+// ociOpenIngressRules returns the security rule resources of one layer (every
+// attached network security group, or every security list of a subnet) that
+// open some port to the internet. The rules are judged together per protocol
+// and port (ociOpenRulesByPort), so two rules for the halves of a range on the
+// same port open it although neither does alone. Only inbound rules with a
+// CIDR_BLOCK (or unset) source and a protocol that reaches a service port take
+// part, as in ociRuleValuesOpenIngress.
 func ociOpenIngressRules(rules []any) ([]any, error) {
-	open := []any{}
+	var candidates []*mqlOciNetworkSecurityRule
+	var portRules []ociPortRule
 	for _, r := range rules {
 		rule, ok := r.(*mqlOciNetworkSecurityRule)
 		if !ok {
 			continue
 		}
-		opens, err := ociSecurityRuleOpensIngress(rule)
-		if err != nil {
-			return nil, err
+		direction := rule.GetDirection()
+		if direction.Error != nil {
+			return nil, direction.Error
 		}
-		if opens {
-			open = append(open, rule)
+		sourceType := rule.GetSourceType()
+		if sourceType.Error != nil {
+			return nil, sourceType.Error
 		}
+		protocol := rule.GetProtocol()
+		if protocol.Error != nil {
+			return nil, protocol.Error
+		}
+		if !strings.EqualFold(direction.Data, securityRuleIngress) ||
+			(sourceType.Data != "" && !strings.EqualFold(sourceType.Data, "CIDR_BLOCK")) ||
+			!ociProtocolOpensServicePort(protocol.Data) {
+			continue
+		}
+		source := rule.GetSource()
+		if source.Error != nil {
+			return nil, source.Error
+		}
+		dstMin := rule.GetDestinationPortMin()
+		if dstMin.Error != nil {
+			return nil, dstMin.Error
+		}
+		dstMax := rule.GetDestinationPortMax()
+		if dstMax.Error != nil {
+			return nil, dstMax.Error
+		}
+		pr := ociPortRule{protocol: strings.ToLower(strings.TrimSpace(protocol.Data)), source: source.Data, allPorts: true}
+		if pr.protocol == "all" {
+			pr.anyProtocol = true
+		}
+		if !dstMin.IsNull() && !dstMax.IsNull() && dstMin.IsSet() && dstMax.IsSet() {
+			pr.allPorts = false
+			pr.from, pr.to = dstMin.Data, max(dstMin.Data, dstMax.Data)
+		}
+		candidates = append(candidates, rule)
+		portRules = append(portRules, pr)
+	}
+	open := []any{}
+	for _, i := range ociOpenRulesByPort(portRules) {
+		open = append(open, candidates[i])
 	}
 	return open, nil
 }
 
+// ociPortRule is one inbound rule as ociOpenRulesByPort reads it.
+type ociPortRule struct {
+	// anyProtocol is true for a rule matching every protocol ("all").
+	anyProtocol bool
+	protocol    string
+	// allPorts is true for a rule stating no destination port range.
+	allPorts bool
+	from, to int64
+	source   string
+}
+
+// ociOpenRulesByPort returns the indexes of the rules that open some port to
+// the internet. For each protocol, the candidate ports are the first port of
+// every rule's range; the rules covering any port are the same as or a subset
+// of those covering the nearest candidate at or below it. A port is open when
+// the sources of every rule covering it, taken together, admit the internet as
+// netx judges them, and each of those rules is reported.
+func ociOpenRulesByPort(rules []ociPortRule) []int {
+	protocols := []string{""}
+	for _, r := range rules {
+		if !r.anyProtocol && !slices.Contains(protocols, r.protocol) {
+			protocols = append(protocols, r.protocol)
+		}
+	}
+	open := map[int]bool{}
+	for _, proto := range protocols {
+		var candidates []int
+		for i, r := range rules {
+			if r.anyProtocol || (proto != "" && r.protocol == proto) {
+				candidates = append(candidates, i)
+			}
+		}
+		// -1 stands for a port only all-ports rules cover.
+		ports := []int64{-1}
+		for _, i := range candidates {
+			if !rules[i].allPorts {
+				ports = append(ports, rules[i].from)
+			}
+		}
+		for _, port := range ports {
+			var members []int
+			var sources []string
+			for _, i := range candidates {
+				r := rules[i]
+				if r.allPorts || (port >= r.from && port <= r.to) {
+					members = append(members, i)
+					sources = append(sources, r.source)
+				}
+			}
+			if len(members) == 0 || !netx.CoversInternet(sources...) {
+				continue
+			}
+			for _, i := range members {
+				open[i] = true
+			}
+		}
+	}
+	res := make([]int, 0, len(open))
+	for i := range open {
+		res = append(res, i)
+	}
+	slices.Sort(res)
+	return res
+}
+
 // ociCollectOpenNsgRules inspects the INGRESS rules of the given network
-// security group resources and returns the ones that admit traffic from any
-// address, along with whether the NSG set admits ingress at all. With no NSG
+// security group resources and returns the ones that open a port to the
+// internet, judged together across the groups (ociOpenIngressRules), along with
+// whether the NSG set admits ingress at all. With no NSG
 // attached the resource falls back to its subnet's default security posture,
 // which OCI leaves open, so an empty NSG set counts as admitting ingress (the
 // "no firewall == open" convention shared with the other providers).
@@ -239,8 +271,8 @@ func ociOpenIngressRules(rules []any) ([]any, error) {
 // returned alongside them only to keep the deprecated openIngressRules field
 // populated, and are read from the same fetch, so no extra call is made.
 func ociCollectOpenNsgRules(nsgs []any) (typedOpen []any, dictOpen []any, allowsIngress bool, err error) {
-	typedOpen = []any{}
 	ruleSets := make([][]map[string]any, 0, len(nsgs))
+	allTyped := []any{}
 	nsgCount := 0
 	for _, g := range nsgs {
 		nsg, ok := g.(*mqlOciNetworkNetworkSecurityGroup)
@@ -253,11 +285,7 @@ func ociCollectOpenNsgRules(nsgs []any) (typedOpen []any, dictOpen []any, allows
 		if typedRules.Error != nil {
 			return nil, nil, false, typedRules.Error
 		}
-		open, err := ociOpenIngressRules(typedRules.Data)
-		if err != nil {
-			return nil, nil, false, err
-		}
-		typedOpen = append(typedOpen, open...)
+		allTyped = append(allTyped, typedRules.Data...)
 
 		rules := nsg.GetIngressSecurityRules()
 		if rules.Error != nil {
@@ -270,6 +298,12 @@ func ociCollectOpenNsgRules(nsgs []any) (typedOpen []any, dictOpen []any, allows
 			}
 		}
 		ruleSets = append(ruleSets, set)
+	}
+	// The attached groups apply together, so their rules are judged as one
+	// layer.
+	typedOpen, err = ociOpenIngressRules(allTyped)
+	if err != nil {
+		return nil, nil, false, err
 	}
 	dictOpen, _ = ociNsgIngressVerdict(ruleSets)
 	// No NSG attached falls back to the subnet's default posture, which OCI
@@ -316,8 +350,9 @@ func ociSecurityListRuleOpensIngress(rule map[string]any) bool {
 }
 
 // ociCollectOpenSecurityListRules inspects the ingress rules of the security
-// lists associated with a subnet and returns the ones admitting traffic from any
-// address, plus whether the security-list layer admits ingress. With no security
+// lists associated with a subnet and returns the ones that open a port to the
+// internet, judged together across the lists (ociOpenIngressRules), plus
+// whether the security-list layer admits ingress. With no security
 // list resolvable the subnet falls back to OCI's default open posture, so an
 // empty set counts as admitting ingress (matching the "no firewall == open"
 // network security group convention).
@@ -325,8 +360,8 @@ func ociCollectOpenSecurityListRules(securityLists []any) (typedOpen []any, dict
 	if len(securityLists) == 0 {
 		return nil, nil, true, nil
 	}
-	typedOpen = []any{}
 	dictOpen = []any{}
+	allTyped := []any{}
 	for _, s := range securityLists {
 		sl, ok := s.(*mqlOciNetworkSecurityList)
 		if !ok {
@@ -337,11 +372,7 @@ func ociCollectOpenSecurityListRules(securityLists []any) (typedOpen []any, dict
 		if typedRules.Error != nil {
 			return nil, nil, false, typedRules.Error
 		}
-		open, err := ociOpenIngressRules(typedRules.Data)
-		if err != nil {
-			return nil, nil, false, err
-		}
-		typedOpen = append(typedOpen, open...)
+		allTyped = append(allTyped, typedRules.Data...)
 
 		rules := sl.GetIngressSecurityRules()
 		if rules.Error != nil {
@@ -353,11 +384,18 @@ func ociCollectOpenSecurityListRules(securityLists []any) (typedOpen []any, dict
 			}
 		}
 	}
+	// A subnet's security lists apply together, so their rules are judged as
+	// one layer.
+	typedOpen, err = ociOpenIngressRules(allTyped)
+	if err != nil {
+		return nil, nil, false, err
+	}
 	return typedOpen, dictOpen, len(typedOpen) > 0, nil
 }
 
 // ociRouteTableReachesInternet reports whether a route table forwards a default
-// route (0.0.0.0/0 or ::/0) to an enabled internet gateway. A default route to a
+// route to an enabled internet gateway: a route whose destination admits the
+// internet as netx judges it, such as 0.0.0.0/0 or ::/0. A default route to a
 // NAT gateway, DRG, or service gateway is outbound-only or internal and does not
 // make the subnet internet-reachable. When the target internet gateway cannot be
 // resolved (for example it lives in another compartment), the default route is
@@ -379,7 +417,7 @@ func ociRouteTableReachesInternet(rt *mqlOciNetworkRouteTable) (bool, error) {
 		if dest.Error != nil {
 			return false, dest.Error
 		}
-		if !ociCidrOpensInternet(dest.Data) {
+		if !netx.CoversInternet(dest.Data) {
 			continue
 		}
 		targetType := route.GetTargetType()
@@ -568,23 +606,21 @@ func ociLoadBalancerHasPublicIp(addresses []any, isPrivate bool) bool {
 	return read == 0
 }
 
-// ociWhitelistOpensInternet reports whether an Autonomous Database access-control
-// allow-list admits any address. Unlike a security-group rule set, an *empty*
-// ADB allow-list with access control enabled denies everyone, so only an entry
-// that is an any-address route (0.0.0.0/0, ::/0) or the bare wildcard 0.0.0.0
-// counts as internet-open.
+// ociWhitelistOpensInternet reports whether an access-control allow-list admits
+// the internet: its entries, taken together, as netx judges them, with the bare
+// wildcard 0.0.0.0 read as every address. Unlike a security-group rule set, an
+// *empty* allow-list with access control enabled denies everyone, so it reads
+// closed. Entries that are not addresses (a VCN OCID, a service name) are left
+// out.
 func ociWhitelistOpensInternet(ranges []any) bool {
+	entries := make([]string, 0, len(ranges))
 	for _, r := range ranges {
-		s, ok := r.(string)
-		if !ok {
-			continue
-		}
-		c := strings.TrimSpace(s)
-		if c == "0.0.0.0" || ociCidrOpensInternet(c) {
-			return true
+		if s, ok := r.(string); ok {
+			entries = append(entries, s)
 		}
 	}
-	return false
+	set, _ := netx.ParseAddressSet(entries, netx.ParseOptions{UnspecifiedIsAny: true})
+	return set.AdmitsInternet()
 }
 
 // exposure breaks down whether the compute instance is reachable from the

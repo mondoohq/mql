@@ -10,6 +10,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/pem"
 	"math/big"
+	"slices"
 	"testing"
 	"time"
 
@@ -58,6 +59,17 @@ func TestServicePods(t *testing.T) {
 	hp := headless.(*mqlK8sService).GetPods()
 	require.NoError(t, hp.Error)
 	assert.Empty(t, hp.Data)
+
+	// Synthetic: an ExternalName service's selector is ignored, so it has no
+	// pods even though app=web matches web-1 and web-2.
+	external, err := NewResource(runtime, "k8s.service", map[string]*llx.RawData{
+		"name":      llx.StringData("external-db"),
+		"namespace": llx.StringData("prod"),
+	})
+	require.NoError(t, err)
+	ep := external.(*mqlK8sService).GetPods()
+	require.NoError(t, ep.Error)
+	assert.Empty(t, ep.Data)
 }
 
 func TestPodServices(t *testing.T) {
@@ -70,6 +82,7 @@ func TestPodServices(t *testing.T) {
 	require.NoError(t, err)
 	svcs := pod.(*mqlK8sPod).GetServices()
 	require.NoError(t, svcs.Error)
+	// external-db selects app=web too, but is an ExternalName service.
 	assert.Equal(t, []string{"web-svc"}, mqlResourceNames(t, svcs.Data))
 
 	// A pod no service selects resolves to no services.
@@ -110,6 +123,51 @@ func TestGatewayPods(t *testing.T) {
 	assert.Equal(t, []string{"web-1", "web-2"}, mqlResourceNames(t, pods.Data))
 }
 
+// Synthetic: no live Gateway API controller was available; the fixture covers
+// a route from a namespace the listener does not admit, a route the controller
+// rejected, and cross-namespace backends with and without a ReferenceGrant.
+func TestGatewayPodsFollowsRouteAttachment(t *testing.T) {
+	conn, err := manifest.NewConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{}},
+	}, manifest.WithManifestFile("./testdata/gateway_attachment.yaml"))
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}, Connection: conn}
+
+	gw, err := NewResource(runtime, "k8s.gateway", map[string]*llx.RawData{
+		"name":      llx.StringData("edge"),
+		"namespace": llx.StringData("infra"),
+	})
+	require.NoError(t, err)
+	pods := gw.(*mqlK8sGateway).GetPods()
+	require.NoError(t, pods.Error)
+	// a-web-1 (route from team-a), infra-other-1 (route not accepted) and
+	// b-denied-1 (backend without a ReferenceGrant) are not reachable.
+	assert.ElementsMatch(t, []string{"a-granted-1", "infra-web-1"}, mqlResourceNames(t, pods.Data))
+}
+
+// Synthetic: no live Gateway API controller was available; see the fixture
+// header for the routes and why each is or is not attached.
+func TestGatewayPodsThroughListenerSet(t *testing.T) {
+	conn, err := manifest.NewConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{}},
+	}, manifest.WithManifestFile("./testdata/gateway_listenerset_attachment.yaml"))
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}, Connection: conn}
+
+	pods := func(name string) []string {
+		gw, err := NewResource(runtime, "k8s.gateway", map[string]*llx.RawData{
+			"name":      llx.StringData(name),
+			"namespace": llx.StringData("infra"),
+		})
+		require.NoError(t, err)
+		list := gw.(*mqlK8sGateway).GetPods()
+		require.NoError(t, list.Error)
+		return mqlResourceNames(t, list.Data)
+	}
+	assert.Equal(t, []string{"a-open-1"}, pods("open"))
+	assert.Empty(t, pods("closed"))
+}
+
 func TestNetworkExposurePods(t *testing.T) {
 	k8sObj, err := NewResource(exposureRuntime(t), "k8s", nil)
 	require.NoError(t, err)
@@ -131,6 +189,209 @@ func TestNetworkExposurePods(t *testing.T) {
 	pods := serviceExposure.GetPods()
 	require.NoError(t, pods.Error)
 	assert.Equal(t, []string{"web-1", "web-2"}, mqlResourceNames(t, pods.Data))
+}
+
+// nsName renders a resolved source as namespace/name for comparison.
+type nsName interface {
+	plugin.Resource
+	*mqlK8sService | *mqlK8sIngress | *mqlK8sGateway | *mqlK8sPod |
+		*mqlK8sHttproute | *mqlK8sGrpcroute | *mqlK8sTlsroute | *mqlK8sTcproute | *mqlK8sUdproute
+}
+
+// recordSource adds accessor -> namespace/name to out when the accessor
+// resolved, and asserts it is a proper null otherwise.
+func recordSource[T nsName](t *testing.T, out map[string]string, accessor string, v *plugin.TValue[T], key func(T) string) {
+	t.Helper()
+	require.NoError(t, v.Error, accessor)
+	if any(v.Data) == any(T(nil)) {
+		assert.True(t, v.IsNull(), "%s must be null, not unset", accessor)
+		return
+	}
+	assert.False(t, v.IsNull(), accessor)
+	out[accessor] = key(v.Data)
+}
+
+// exposureSources returns the source accessors of an exposure that resolved,
+// keyed by accessor name, with the resolved object as namespace/name.
+func exposureSources(t *testing.T, e *mqlK8sNetworkExposure) map[string]string {
+	t.Helper()
+	out := map[string]string{}
+	recordSource(t, out, "service", e.GetService(), func(r *mqlK8sService) string { return r.Namespace.Data + "/" + r.Name.Data })
+	recordSource(t, out, "ingress", e.GetIngress(), func(r *mqlK8sIngress) string { return r.Namespace.Data + "/" + r.Name.Data })
+	recordSource(t, out, "gateway", e.GetGateway(), func(r *mqlK8sGateway) string { return r.Namespace.Data + "/" + r.Name.Data })
+	recordSource(t, out, "pod", e.GetPod(), func(r *mqlK8sPod) string { return r.Namespace.Data + "/" + r.Name.Data })
+	recordSource(t, out, "httpRoute", e.GetHttpRoute(), func(r *mqlK8sHttproute) string { return r.Namespace.Data + "/" + r.Name.Data })
+	recordSource(t, out, "grpcRoute", e.GetGrpcRoute(), func(r *mqlK8sGrpcroute) string { return r.Namespace.Data + "/" + r.Name.Data })
+	recordSource(t, out, "tlsRoute", e.GetTlsRoute(), func(r *mqlK8sTlsroute) string { return r.Namespace.Data + "/" + r.Name.Data })
+	recordSource(t, out, "tcpRoute", e.GetTcpRoute(), func(r *mqlK8sTcproute) string { return r.Namespace.Data + "/" + r.Name.Data })
+	recordSource(t, out, "udpRoute", e.GetUdpRoute(), func(r *mqlK8sUdproute) string { return r.Namespace.Data + "/" + r.Name.Data })
+	return out
+}
+
+func networkExposuresOf(t *testing.T, runtime *plugin.Runtime) []any {
+	t.Helper()
+	k8sObj, err := NewResource(runtime, "k8s", nil)
+	require.NoError(t, err)
+	exps := k8sObj.(*mqlK8s).GetNetworkExposures()
+	require.NoError(t, exps.Error)
+	return exps.Data
+}
+
+// Synthetic: no live cluster; the fixtures hold a LoadBalancer Service, an
+// Ingress, a Gateway with an HTTPRoute and a GRPCRoute, a hostPort pod, and
+// one route of each L4 Gateway API kind. Each exposure must resolve only the
+// accessor matching its sourceKind, to its own object; every other accessor
+// is null.
+func TestNetworkExposureSources(t *testing.T) {
+	got := map[string]map[string]string{}
+	for _, item := range networkExposuresOf(t, exposureRuntime(t)) {
+		e := item.(*mqlK8sNetworkExposure)
+		got[e.SourceKind.Data+"/"+e.Name.Data] = exposureSources(t, e)
+	}
+
+	conn, err := manifest.NewConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{}},
+	}, manifest.WithManifestFile("./testdata/gateway_route_backends.yaml"))
+	require.NoError(t, err)
+	routeRuntime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}, Connection: conn}
+	for _, item := range networkExposuresOf(t, routeRuntime) {
+		e := item.(*mqlK8sNetworkExposure)
+		got["l4:"+e.SourceKind.Data+"/"+e.Name.Data] = exposureSources(t, e)
+	}
+
+	want := map[string]map[string]string{
+		"Service/web-svc":       {"service": "prod/web-svc"},
+		"Ingress/web-ing":       {"ingress": "prod/web-ing"},
+		"Gateway/gw":            {"gateway": "prod/gw"},
+		"HTTPRoute/web-route":   {"httpRoute": "prod/web-route"},
+		"GRPCRoute/grpc-route":  {"grpcRoute": "prod/grpc-route"},
+		"Pod/node-agent-1":      {"pod": "prod/node-agent-1"},
+		"l4:TLSRoute/tls-route": {"tlsRoute": "prod/tls-route"},
+		"l4:TCPRoute/tcp-route": {"tcpRoute": "prod/tcp-route"},
+		"l4:UDPRoute/udp-route": {"udpRoute": "prod/udp-route"},
+	}
+	for key, sources := range want {
+		require.Contains(t, got, key)
+		assert.Equal(t, sources, got[key], key)
+	}
+}
+
+// Synthetic: an exposure whose source object is no longer listed, and one
+// from a kind with no modeled resource, leave every accessor null.
+func TestNetworkExposureSourcesUnresolved(t *testing.T) {
+	runtime := exposureRuntime(t)
+	for _, tc := range []struct{ kind, namespace, name string }{
+		{"Service", "prod", "deleted-svc"},
+		// Same name as the web-svc Service, in another namespace.
+		{"Service", "staging", "web-svc"},
+		{"Inbound", "prod", "web-svc"},
+	} {
+		exp, err := CreateResource(runtime, "k8s.networkExposure", networkExposureArgs(networkExposureInput{
+			id:         "test:" + tc.kind + ":" + tc.namespace + ":" + tc.name,
+			sourceKind: tc.kind,
+			sourceRef:  networkSourceRef(tc.kind, tc.namespace, tc.name),
+			namespace:  tc.namespace,
+			name:       tc.name,
+		}))
+		require.NoError(t, err)
+		assert.Empty(t, exposureSources(t, exp.(*mqlK8sNetworkExposure)), tc.kind+"/"+tc.namespace+"/"+tc.name)
+	}
+}
+
+// Synthetic: hostname annotation values covering the external-dns list
+// syntax; no live cluster.
+func TestExternalDNSHostnames(t *testing.T) {
+	tests := []struct {
+		name        string
+		annotations map[string]any
+		want        []string
+	}{
+		{"no annotations", nil, []string{}},
+		{"unrelated annotations", map[string]any{"mondoo.com/owner": "team-a"}, []string{}},
+		{
+			"several names, whitespace, blanks, case, trailing dot, duplicates",
+			map[string]any{externalDNSHostnameAnnotation: " b.example.com ,A.example.com,, a.example.com., b.exa mple.com"},
+			[]string{"a.example.com", "b.example.com"},
+		},
+		{
+			"internal-hostname is not public",
+			map[string]any{"external-dns.kubernetes.io/internal-hostname": "svc.example.com"},
+			[]string{},
+		},
+		{
+			"legacy alpha prefix",
+			map[string]any{legacyExternalDNSHostnameAnnotation: "old.example.com"},
+			[]string{"old.example.com"},
+		},
+		{
+			"current prefix wins over legacy",
+			map[string]any{externalDNSHostnameAnnotation: "new.example.com", legacyExternalDNSHostnameAnnotation: "old.example.com"},
+			[]string{"new.example.com"},
+		},
+		{"only separators", map[string]any{externalDNSHostnameAnnotation: " , ,"}, []string{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, externalDNSHostnames(tt.annotations))
+		})
+	}
+}
+
+// Synthetic: the exposure fixtures annotate each source kind; no live
+// cluster. The Gateway carries a hostname annotation that external-dns does
+// not read from Gateways, and grpc-route sets both prefixes.
+func TestNetworkExposureDNSNames(t *testing.T) {
+	got := map[string][]any{}
+	collect := func(prefix string, runtime *plugin.Runtime) {
+		for _, item := range networkExposuresOf(t, runtime) {
+			e := item.(*mqlK8sNetworkExposure)
+			names := e.GetDnsNames()
+			require.NoError(t, names.Error)
+			require.NotNil(t, names.Data, e.SourceRef.Data)
+			got[prefix+e.SourceKind.Data+"/"+e.Name.Data] = names.Data
+		}
+	}
+	collect("", exposureRuntime(t))
+	conn, err := manifest.NewConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{}},
+	}, manifest.WithManifestFile("./testdata/gateway_route_backends.yaml"))
+	require.NoError(t, err)
+	collect("l4:", &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}, Connection: conn})
+
+	want := map[string][]any{
+		"Service/web-svc":       {"shop.example.com", "www.example.com"},
+		"Ingress/web-ing":       {"app.example.com"},
+		"Gateway/gw":            {},
+		"HTTPRoute/web-route":   {"route.example.com"},
+		"GRPCRoute/grpc-route":  {"grpc.example.com"},
+		"Pod/node-agent-1":      {"agent.example.com"},
+		"l4:TLSRoute/tls-route": {"tls.example.com"},
+		"l4:TCPRoute/tcp-route": {},
+		"l4:UDPRoute/udp-route": {"dns.example.com", "ns.example.com"},
+	}
+	for key, names := range want {
+		require.Contains(t, got, key)
+		assert.Equal(t, names, got[key], key)
+	}
+}
+
+// Synthetic: an exposure whose source object is gone, and an HBN inbound
+// exposure, publish no names.
+func TestNetworkExposureDNSNamesUnresolved(t *testing.T) {
+	runtime := exposureRuntime(t)
+	for _, kind := range []string{"Service", "Inbound"} {
+		exp, err := CreateResource(runtime, "k8s.networkExposure", networkExposureArgs(networkExposureInput{
+			id:         "test:dns:" + kind,
+			sourceKind: kind,
+			sourceRef:  networkSourceRef(kind, "prod", "deleted"),
+			namespace:  "prod",
+			name:       "deleted",
+		}))
+		require.NoError(t, err)
+		names := exp.(*mqlK8sNetworkExposure).GetDnsNames()
+		require.NoError(t, names.Error)
+		assert.Equal(t, []any{}, names.Data, kind)
+	}
 }
 
 func secretByName(t *testing.T, runtime *plugin.Runtime, name string) *mqlK8sSecret {
@@ -248,6 +509,15 @@ func TestWorkloadExposures(t *testing.T) {
 	depExps := dep.(*mqlK8sDeployment).GetExposures()
 	require.NoError(t, depExps.Error)
 	requireServiceExposure(t, depExps.Data)
+	// Its pods and its pod template reach the same exposures; each is listed
+	// once.
+	ids := map[string]struct{}{}
+	for _, e := range depExps.Data {
+		id := e.(*mqlK8sNetworkExposure).MqlID()
+		_, dup := ids[id]
+		assert.False(t, dup, "exposure %s listed twice", id)
+		ids[id] = struct{}{}
+	}
 
 	// A bare ReplicaSet with the same selector resolves the same exposure.
 	rs, err := NewResource(runtime, "k8s.replicaset", map[string]*llx.RawData{
@@ -279,6 +549,89 @@ func TestWorkloadExposures(t *testing.T) {
 	stsExps := sts.(*mqlK8sStatefulset).GetExposures()
 	require.NoError(t, stsExps.Error)
 	assert.Empty(t, stsExps.Data)
+}
+
+// exposureSourceRefs returns "sourceKind/name" for each exposure, deduplicated
+// in order, since one source can produce an exposure per port or address.
+func exposureSourceRefs(t *testing.T, exps []any) []string {
+	t.Helper()
+	out := []string{}
+	for i := range exps {
+		e, ok := exps[i].(*mqlK8sNetworkExposure)
+		require.True(t, ok)
+		ref := e.SourceKind.Data + "/" + e.Name.Data
+		if !slices.Contains(out, ref) {
+			out = append(out, ref)
+		}
+	}
+	return out
+}
+
+// Synthetic: a manifest without Pod objects, as in a manifest scan, an
+// admission review, or a workload scaled to zero. Workload exposures come from
+// the Services selecting the pod template.
+func TestWorkloadExposuresWithoutPods(t *testing.T) {
+	conn, err := manifest.NewConnection(0, &inventory.Asset{
+		Connections: []*inventory.Config{{}},
+	}, manifest.WithManifestFile("./testdata/workload_exposures_no_pods.yaml"))
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Resources: &syncx.Map[plugin.Resource]{}}
+	runtime.Connection = conn
+
+	args := func(namespace, name string) map[string]*llx.RawData {
+		return map[string]*llx.RawData{
+			"name":      llx.StringData(name),
+			"namespace": llx.StringData(namespace),
+		}
+	}
+
+	// LoadBalancer Service selecting a subset of the template labels.
+	dep, err := NewResource(runtime, "k8s.deployment", args("prod", "web"))
+	require.NoError(t, err)
+	pods := dep.(*mqlK8sDeployment).GetPods()
+	require.NoError(t, pods.Error)
+	require.Empty(t, pods.Data)
+	depExps := dep.(*mqlK8sDeployment).GetExposures()
+	require.NoError(t, depExps.Error)
+	require.Equal(t, []string{"Service/web-lb"}, exposureSourceRefs(t, depExps.Data))
+	internet := depExps.Data[0].(*mqlK8sNetworkExposure).GetInternetExposed()
+	require.NoError(t, internet.Error)
+	assert.True(t, internet.Data)
+
+	rc, err := NewResource(runtime, "k8s.replicationcontroller", args("prod", "web-rc"))
+	require.NoError(t, err)
+	rcExps := rc.(*mqlK8sReplicationcontroller).GetExposures()
+	require.NoError(t, rcExps.Error)
+	assert.Equal(t, []string{"Service/web-lb"}, exposureSourceRefs(t, rcExps.Data))
+
+	// Ingress routing to a ClusterIP Service.
+	ds, err := NewResource(runtime, "k8s.daemonset", args("prod", "api-ds"))
+	require.NoError(t, err)
+	dsExps := ds.(*mqlK8sDaemonset).GetExposures()
+	require.NoError(t, dsExps.Error)
+	assert.Equal(t, []string{"Ingress/api-ing"}, exposureSourceRefs(t, dsExps.Data))
+
+	// HTTPRoute on a Gateway routing to a ClusterIP Service: both the
+	// Gateway's and the route's exposures reach the workload.
+	sts, err := NewResource(runtime, "k8s.statefulset", args("prod", "shop-sts"))
+	require.NoError(t, err)
+	stsExps := sts.(*mqlK8sStatefulset).GetExposures()
+	require.NoError(t, stsExps.Error)
+	assert.ElementsMatch(t, []string{"Gateway/gw", "HTTPRoute/shop-route"}, exposureSourceRefs(t, stsExps.Data))
+
+	// An ExternalName Service's selector is ignored.
+	rs, err := NewResource(runtime, "k8s.replicaset", args("prod", "ext-rs"))
+	require.NoError(t, err)
+	rsExps := rs.(*mqlK8sReplicaset).GetExposures()
+	require.NoError(t, rsExps.Error)
+	assert.Empty(t, rsExps.Data)
+
+	// Service selection is namespace scoped.
+	staging, err := NewResource(runtime, "k8s.deployment", args("staging", "web"))
+	require.NoError(t, err)
+	stagingExps := staging.(*mqlK8sDeployment).GetExposures()
+	require.NoError(t, stagingExps.Error)
+	assert.Empty(t, stagingExps.Data)
 }
 
 // testCertPEM generates a self-signed certificate that expires at notAfter.

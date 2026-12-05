@@ -180,6 +180,10 @@ type AdminInvite struct {
 	Status    string `json:"status"`
 	InvitedAt string `json:"invited_at"`
 	ExpiresAt string `json:"expires_at"`
+	// AcceptedAt is empty while the invite has not been accepted; the API
+	// sends it as null.
+	AcceptedAt   string   `json:"accepted_at"`
+	RBACGroupIDs []string `json:"rbac_group_ids"`
 }
 
 func (c *AdminClient) ListInvites(ctx context.Context) ([]AdminInvite, error) {
@@ -313,15 +317,38 @@ type AdminUsageResult struct {
 	// AccountID names the user account behind an OAuth request and is null
 	// for every other request.
 	AccountID string `json:"account_id"`
-	// ServiceAccountID names the service account behind a workload identity
-	// federation request and is null for every other request.
+	// ServiceAccountID names the service account behind the request and is
+	// null for every other request. Besides the organization's own service
+	// accounts it can name an Anthropic-managed one, such as the account
+	// that runs Claude Managed Agents sessions.
 	ServiceAccountID string `json:"service_account_id"`
+	// ContextWindow is the long-context class of the request, 0-200k or
+	// 200k-1M.
+	ContextWindow string `json:"context_window"`
+	// InferenceGeo is one of global, us or not_available.
+	InferenceGeo string `json:"inference_geo"`
+	// Speed is one of standard or fast.
+	Speed         string                  `json:"speed"`
+	CacheCreation AdminUsageCacheCreation `json:"cache_creation"`
+	ServerToolUse AdminUsageServerToolUse `json:"server_tool_use"`
+}
+
+// AdminUsageCacheCreation splits the input tokens written to the prompt cache
+// by the lifetime of the cache entry.
+type AdminUsageCacheCreation struct {
+	Ephemeral5mInputTokens int64 `json:"ephemeral_5m_input_tokens"`
+	Ephemeral1hInputTokens int64 `json:"ephemeral_1h_input_tokens"`
+}
+
+type AdminUsageServerToolUse struct {
+	WebSearchRequests int64 `json:"web_search_requests"`
 }
 
 // usageReportGroupBy lists the dimensions the usage report is split by. The
 // API leaves a dimension null in every row unless the request groups by it.
 var usageReportGroupBy = []string{
 	"workspace_id", "model", "service_tier", "api_key_id", "account_id", "service_account_id",
+	"context_window", "inference_geo", "speed",
 }
 
 // ListUsageReport returns the daily Messages API usage from midnight UTC
@@ -350,6 +377,13 @@ type AdminCostResult struct {
 	Model       string `json:"model"`
 	WorkspaceID string `json:"workspace_id"`
 	Description string `json:"description"`
+	// TokenType, ServiceTier, ContextWindow and Speed are null for costs
+	// that are not token costs. The report returns them when it is grouped
+	// by description.
+	TokenType     string `json:"token_type"`
+	ServiceTier   string `json:"service_tier"`
+	ContextWindow string `json:"context_window"`
+	Speed         string `json:"speed"`
 }
 
 func (c *AdminClient) ListCostReport(ctx context.Context) ([]AdminCostBucket, error) {

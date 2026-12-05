@@ -23,6 +23,7 @@ func mapFile(f openai.FileObject) map[string]*llx.RawData {
 		"createdAt": llx.TimeDataPtr(unixToNullableTime(f.CreatedAt)),
 		"purpose":   llx.StringData(string(f.Purpose)),
 		"status":    llx.StringData(string(f.Status)),
+		"expiresAt": llx.TimeDataPtr(unixToNullableTime(f.ExpiresAt)),
 	}
 }
 
@@ -48,10 +49,10 @@ func (r *mqlOpenai) files() ([]any, error) {
 		res = append(res, mqlFile)
 	}
 	if err := iter.Err(); err != nil {
-		if isAccessDenied(err) {
+		if !plugin.StructuredErrors() && isAccessDenied(err) {
 			return []any{}, nil
 		}
-		return nil, fmt.Errorf("failed to list files: %w", err)
+		return nil, classifyError(fmt.Errorf("failed to list files: %w", err))
 	}
 	return res, nil
 }

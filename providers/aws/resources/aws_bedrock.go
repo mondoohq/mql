@@ -685,6 +685,22 @@ func (a *mqlAwsBedrockGuardrail) crossRegionProfileArn() (string, error) {
 	return convert.ToValue(resp.CrossRegionDetails.GuardrailProfileArn), nil
 }
 
+func (a *mqlAwsBedrockGuardrail) blockedInputMessaging() (string, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	return convert.ToValue(resp.BlockedInputMessaging), nil
+}
+
+func (a *mqlAwsBedrockGuardrail) blockedOutputsMessaging() (string, error) {
+	resp, err := a.fetchDetail()
+	if err != nil {
+		return "", err
+	}
+	return convert.ToValue(resp.BlockedOutputsMessaging), nil
+}
+
 // --- Model Invocation Logging Configurations ---
 
 func (a *mqlAwsBedrock) modelInvocationLoggingConfigurations() ([]any, error) {
@@ -2264,6 +2280,50 @@ func (a *mqlAwsBedrockModelImportJob) customerEncryptionKey() (*mqlAwsKmsKey, er
 	return res.(*mqlAwsKmsKey), nil
 }
 
+// modelImportJobVpcIds returns the subnet and security group IDs of a
+// model-import job, or nil slices when the job does not run in a VPC.
+func modelImportJobVpcIds(detail *bedrock.GetModelImportJobOutput) ([]string, []string) {
+	if detail == nil || detail.VpcConfig == nil {
+		return nil, nil
+	}
+	return detail.VpcConfig.SubnetIds, detail.VpcConfig.SecurityGroupIds
+}
+
+func (a *mqlAwsBedrockModelImportJob) vpc() (*mqlAwsVpc, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	subnetIds, _ := modelImportJobVpcIds(detail)
+	return awsResolveVpcFromSubnets(a.MqlRuntime, a.cacheRegion, subnetIds, &a.Vpc)
+}
+
+func (a *mqlAwsBedrockModelImportJob) subnets() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	subnetIds, _ := modelImportJobVpcIds(detail)
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	return resolveSubnetRefs(a.MqlRuntime, a.cacheRegion, conn.AccountId(), subnetIds), nil
+}
+
+func (a *mqlAwsBedrockModelImportJob) securityGroups() ([]any, error) {
+	detail, err := a.fetchDetail()
+	if err != nil {
+		return nil, err
+	}
+	_, sgIds := modelImportJobVpcIds(detail)
+	sgs, err := awsSecurityGroupRefs(a.MqlRuntime, a.cacheRegion, sgIds)
+	if err != nil {
+		return nil, err
+	}
+	if sgs == nil {
+		return []any{}, nil
+	}
+	return sgs, nil
+}
+
 // --- Bedrock Batch Inference Jobs ---
 
 func (a *mqlAwsBedrock) batchInferenceJobs() ([]any, error) {
@@ -2407,6 +2467,12 @@ func (a *mqlAwsBedrockCustomModel) isPublic() (bool, error) {
 	return resourceIsPublic(a.GetPolicyStatements())
 }
 
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsBedrockCustomModel) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublic(a.GetPolicyStatements())
+}
+
 func (a *mqlAwsBedrockImportedModel) resourcePolicy() (string, error) {
 	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.Arn.Data)
 }
@@ -2420,6 +2486,12 @@ func (a *mqlAwsBedrockImportedModel) policyStatements() ([]any, error) {
 }
 
 func (a *mqlAwsBedrockImportedModel) isPublic() (bool, error) {
+	return resourceIsPublic(a.GetPolicyStatements())
+}
+
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsBedrockImportedModel) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublic(a.GetPolicyStatements())
 }
 
@@ -2439,6 +2511,12 @@ func (a *mqlAwsBedrockEvaluationJob) isPublic() (bool, error) {
 	return resourceIsPublic(a.GetPolicyStatements())
 }
 
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsBedrockEvaluationJob) hasWildcardPolicy() (bool, error) {
+	return resourceIsPublic(a.GetPolicyStatements())
+}
+
 func (a *mqlAwsBedrockInferenceProfile) resourcePolicy() (string, error) {
 	return bedrockResourcePolicyJSON(a.MqlRuntime, a.Region.Data, a.Arn.Data)
 }
@@ -2452,6 +2530,12 @@ func (a *mqlAwsBedrockInferenceProfile) policyStatements() ([]any, error) {
 }
 
 func (a *mqlAwsBedrockInferenceProfile) isPublic() (bool, error) {
+	return resourceIsPublic(a.GetPolicyStatements())
+}
+
+// hasWildcardPolicy reports whether the policy grants a wildcard principal
+// access without a source-scoping condition. isPublic is its deprecated name.
+func (a *mqlAwsBedrockInferenceProfile) hasWildcardPolicy() (bool, error) {
 	return resourceIsPublic(a.GetPolicyStatements())
 }
 

@@ -17,16 +17,19 @@ import (
 func TestRouteArgs(t *testing.T) {
 	// Synthetic: routes shaped after the SDK's Route model; no live account was checked.
 	cases := []struct {
-		name, payload           string
-		destination, typ, value string
-		internet                bool
+		name, payload                       string
+		destination, destType, prefixListID string
+		typ, value                          string
+		internet                            bool
 	}{
 		{"internet next hop", `{"id":"11111111-1111-4111-8111-111111111111","destination":{"type":"cidrv4","value":"0.0.0.0/0"},"nexthop":{"type":"internet"}}`,
-			"0.0.0.0/0", "internet", "", true},
+			"0.0.0.0/0", "cidrv4", "", "internet", "", true},
 		{"ipv4 next hop", `{"id":"22222222-2222-4222-8222-222222222222","destination":{"type":"cidrv4","value":"10.1.0.0/16"},"nexthop":{"type":"ipv4","value":"10.0.0.1"}}`,
-			"10.1.0.0/16", "ipv4", "10.0.0.1", false},
+			"10.1.0.0/16", "cidrv4", "", "ipv4", "10.0.0.1", false},
 		{"blackhole next hop", `{"id":"33333333-3333-4333-8333-333333333333","destination":{"type":"cidrv6","value":"2001:db8::/32"},"nexthop":{"type":"blackhole"}}`,
-			"2001:db8::/32", "blackhole", "", false},
+			"2001:db8::/32", "cidrv6", "", "blackhole", "", false},
+		{"prefix-list destination leaves the CIDR empty", `{"id":"44444444-4444-4444-8444-444444444444","destination":{"type":"prefixlist","value":"55555555-5555-4555-8555-555555555555"},"nexthop":{"type":"ipv4","value":"10.0.0.1"}}`,
+			"", "prefixlist", "55555555-5555-4555-8555-555555555555", "ipv4", "10.0.0.1", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -34,11 +37,22 @@ func TestRouteArgs(t *testing.T) {
 			require.NoError(t, json.Unmarshal([]byte(tc.payload), &r))
 			args := routeArgs("rt-1", &r)
 			assert.Equal(t, tc.destination, args["destination"].Value)
+			assert.Equal(t, tc.destType, args["destinationType"].Value)
+			assert.Equal(t, tc.prefixListID, args["destinationPrefixListId"].Value)
 			assert.Equal(t, tc.typ, args["nexthopType"].Value)
 			assert.Equal(t, tc.value, args["nexthopValue"].Value)
 			assert.Equal(t, tc.internet, args["nexthopInternet"].Value)
 		})
 	}
+}
+
+func TestRouteArgsIdFallsBackToPrefixList(t *testing.T) {
+	// Synthetic: a route without an id; no live account was checked. Two
+	// id-less prefix-list routes in one table must not share an __id.
+	var a, b iaas.Route
+	require.NoError(t, json.Unmarshal([]byte(`{"destination":{"type":"prefixlist","value":"55555555-5555-4555-8555-555555555555"},"nexthop":{"type":"internet"}}`), &a))
+	require.NoError(t, json.Unmarshal([]byte(`{"destination":{"type":"prefixlist","value":"66666666-6666-4666-8666-666666666666"},"nexthop":{"type":"internet"}}`), &b))
+	assert.NotEqual(t, routeArgs("rt-1", &a)["__id"].Value, routeArgs("rt-1", &b)["__id"].Value)
 }
 
 func TestQuotaEntries(t *testing.T) {

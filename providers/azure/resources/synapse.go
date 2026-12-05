@@ -104,7 +104,7 @@ func (a *mqlAzureSubscriptionSynapseService) workspaces() ([]any, error) {
 			}
 
 			var managedVirtualNetwork string
-			var publicNetworkAccess string
+			var publicNetworkAccess *string
 			var encryption any
 			var managedResourceGroupName string
 			var sqlAdministratorLogin string
@@ -125,7 +125,7 @@ func (a *mqlAzureSubscriptionSynapseService) workspaces() ([]any, error) {
 					managedVirtualNetwork = *ws.Properties.ManagedVirtualNetwork
 				}
 				if ws.Properties.PublicNetworkAccess != nil {
-					publicNetworkAccess = string(*ws.Properties.PublicNetworkAccess)
+					publicNetworkAccess = enumStringPtr(ws.Properties.PublicNetworkAccess)
 				}
 				if ws.Properties.Encryption != nil {
 					encryption, err = convert.JsonToDict(ws.Properties.Encryption)
@@ -201,7 +201,7 @@ func (a *mqlAzureSubscriptionSynapseService) workspaces() ([]any, error) {
 					"identity":                    llx.DictData(identity),
 					"resourceIdentity":            resourceIdentity,
 					"managedVirtualNetwork":       llx.StringData(managedVirtualNetwork),
-					"publicNetworkAccess":         llx.StringData(publicNetworkAccess),
+					"publicNetworkAccess":         llx.StringDataPtr(publicNetworkAccess),
 					"encryption":                  llx.DictData(encryption),
 					"managedResourceGroupName":    llx.StringData(managedResourceGroupName),
 					"sqlAdministratorLogin":       llx.StringData(sqlAdministratorLogin),

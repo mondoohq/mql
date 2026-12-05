@@ -229,6 +229,54 @@ func pgrepPids(runtime *plugin.Runtime, conn shared.Connection, names []string) 
 	return nil, false
 }
 
+// pgrepNames returns which of names a running process has, from one pgrep
+// that prints each match's name. It returns nil when pgrep could not answer;
+// exit status 1 means nothing matched, which is an answer.
+func pgrepNames(runtime *plugin.Runtime, conn shared.Connection, names []string) map[string]bool {
+	if len(names) == 0 || !conn.Capabilities().Has(shared.Capability_RunCommand) {
+		return nil
+	}
+	o, err := CreateResource(runtime, "command", map[string]*llx.RawData{
+		"command": llx.StringData("pgrep -lx '" + strings.Join(names, "|") + "'"),
+	})
+	if err != nil {
+		return nil
+	}
+	cmd := o.(*mqlCommand)
+	exit := cmd.GetExitcode()
+	if exit.Error != nil {
+		return nil
+	}
+	switch exit.Data {
+	case 0:
+		stdout := cmd.GetStdout()
+		if stdout.Error != nil {
+			return nil
+		}
+		return parsePgrepNames(stdout.Data)
+	case 1:
+		return map[string]bool{}
+	}
+	return nil
+}
+
+// parsePgrepNames reads the output of `pgrep -l`, one `<pid> <name>` per
+// line, into the set of names.
+func parsePgrepNames(out string) map[string]bool {
+	names := map[string]bool{}
+	for line := range strings.Lines(out) {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		if _, err := strconv.Atoi(fields[0]); err != nil {
+			continue
+		}
+		names[fields[1]] = true
+	}
+	return names
+}
+
 // imageServerLaunch returns the server process a scanned container image
 // starts, nil when the connection is not an image or the image starts
 // something else.
