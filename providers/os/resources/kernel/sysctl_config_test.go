@@ -532,3 +532,130 @@ func TestSuseKernelSysctlReleases(t *testing.T) {
 	// Synthetic: an image without a kernel.
 	assert.Empty(t, SuseKernelSysctlReleases(memFS(t, map[string]string{"/etc/os-release": ""})))
 }
+
+// alpineSysctlFS is the sysctl configuration of the Alpine 3.21 and 3.24
+// audit hosts.
+func alpineSysctlFS(t *testing.T) afero.Fs {
+	t.Helper()
+	fs := afero.NewMemMapFs()
+	// Measured: Alpine 3.21 (BusyBox sysctl) and 3.24 (procps-ng sysctl), 2026-12-05
+	for p, content := range map[string]string{
+		"/usr/lib/sysctl.d/00-alpine.conf":    "net.ipv4.conf.default.rp_filter = 1\nnet.ipv4.conf.all.rp_filter = 1\nkernel.panic = 120\n",
+		"/usr/lib/sysctl.d/99-g01.conf":       "vm.dirty_ratio = 30\n",
+		"/usr/local/lib/sysctl.d/50-g01.conf": "vm.swappiness = 13\n",
+		"/etc/sysctl.d/10-g01.conf":           "vm.dirty_ratio = 25\nkernel.kptr_restrict = 1\n",
+		"/etc/sysctl.d/30-g01glob.conf":       "-net.ipv4.g01_does_not_exist = 1\nnet.ipv4.conf.*.rp_filter = 2\nvm.dirty_background_ratio = 7\n",
+		"/etc/sysctl.d/README":                "Files in this directory ending in .conf are applied\n",
+		"/etc/sysctl.conf":                    "kernel.dmesg_restrict = 0\n",
+		"/run/sysctl.d/50-g01.conf":           "kernel.dmesg_restrict = 1\n",
+	} {
+		require.NoError(t, afero.WriteFile(fs, p, []byte(content), 0o644))
+	}
+	require.NoError(t, fs.MkdirAll("/lib/sysctl.d", 0o755))
+	return fs
+}
+
+func parseFilesFrom(t *testing.T, fs afero.Fs, features SysctlFeatures, files []string) *SysctlConfig {
+	t.Helper()
+	cfg := NewSysctlConfig()
+	cfg.Features = features
+	for _, p := range files {
+		data, err := afero.ReadFile(fs, p)
+		require.NoError(t, err)
+		require.NoError(t, cfg.Parse(strings.NewReader(string(data)), p))
+	}
+	return cfg
+}
+
+func TestOpenRCSysctlFiles(t *testing.T) {
+	fs := alpineSysctlFS(t)
+	files, err := OpenRCSysctlFiles(fs)
+	require.NoError(t, err)
+	// /usr/local/lib/sysctl.d and README are not read; /run/sysctl.d is last
+	assert.Equal(t, []string{
+		"/usr/lib/sysctl.d/00-alpine.conf",
+		"/usr/lib/sysctl.d/99-g01.conf",
+		"/etc/sysctl.d/10-g01.conf",
+		"/etc/sysctl.d/30-g01glob.conf",
+		"/etc/sysctl.conf",
+		"/run/sysctl.d/50-g01.conf",
+	}, files)
+
+	// Measured: the values `rc-service sysctl restart` left in /proc/sys on
+	// both hosts.
+	cfg := parseFilesFrom(t, fs, ModernSysctlFeatures, files)
+	v, ok := effectiveValue(cfg, "vm.dirty_ratio")
+	assert.True(t, ok)
+	assert.Equal(t, "25", v)
+	v, ok = effectiveValue(cfg, "kernel.dmesg_restrict")
+	assert.True(t, ok)
+	assert.Equal(t, "1", v)
+	_, ok = effectiveValue(cfg, "vm.swappiness")
+	assert.False(t, ok, "/usr/local/lib/sysctl.d is not applied")
+}
+
+func TestOpenRCSysctlFilesShadowing(t *testing.T) {
+	// Synthetic: same names across directories, and /lib/sysctl.d on a
+	// split-/usr host; no target showed this.
+	fs := afero.NewMemMapFs()
+	for _, p := range []string{
+		"/lib/sysctl.d/10-a.conf",
+		"/usr/lib/sysctl.d/10-a.conf",
+		"/usr/lib/sysctl.d/20-etc.conf",
+		"/usr/lib/sysctl.d/30-run.conf",
+		"/usr/lib/sysctl.d/.hidden.conf",
+		"/etc/sysctl.d/20-etc.conf",
+		"/etc/sysctl.d/40-run.conf",
+		"/run/sysctl.d/30-run.conf",
+		"/run/sysctl.d/40-run.conf",
+	} {
+		require.NoError(t, afero.WriteFile(fs, p, []byte("vm.swappiness = 1\n"), 0o644))
+	}
+	require.NoError(t, fs.MkdirAll("/etc/sysctl.d/50-dir.conf", 0o755))
+	files, err := OpenRCSysctlFiles(fs)
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"/lib/sysctl.d/10-a.conf",
+		"/usr/lib/sysctl.d/10-a.conf",
+		"/etc/sysctl.d/20-etc.conf",
+		"/run/sysctl.d/30-run.conf",
+		"/run/sysctl.d/40-run.conf",
+	}, files)
+}
+
+func TestOpenRCSysctlScriptAppliesFiles(t *testing.T) {
+	// Measured: /etc/init.d/sysctl, identical on Alpine 3.20 to 3.25 (OpenRC
+	// 0.54 to 0.64.3), 2026-12-05
+	script, err := afero.ReadFile(afero.NewOsFs(), "testdata/alpine_openrc_sysctl.initd")
+	require.NoError(t, err)
+	assert.True(t, OpenRCSysctlScriptAppliesFiles(string(script)))
+
+	// Synthetic: upstream OpenRC's Linux_sysctl from init.d/sysctl.in; no
+	// target showed this.
+	upstream := "BSD_sysctl()\n{\n\tfor conf in /etc/sysctl.conf /etc/sysctl.d/*.conf; do\n\tdone\n}\n" +
+		"Linux_sysctl()\n{\n\tsysctl ${quiet} --system\n}\n"
+	assert.False(t, OpenRCSysctlScriptAppliesFiles(upstream))
+	assert.False(t, OpenRCSysctlScriptAppliesFiles(""))
+}
+
+// BusyBox `sysctl -p` reads neither globs nor the "-" prefix; procps-ng
+// expands the glob.
+func TestSysctlBusyboxFeatures(t *testing.T) {
+	fs := alpineSysctlFS(t)
+	files := []string{"/usr/lib/sysctl.d/00-alpine.conf", "/etc/sysctl.d/30-g01glob.conf"}
+
+	// Measured: Alpine 3.21, BusyBox sysctl rejected the glob ("unknown key")
+	// and rp_filter stayed 1.
+	cfg := parseFilesFrom(t, fs, BusyboxSysctlFeatures, files)
+	_, ok := effectiveValue(cfg, "net.ipv4.conf.eth0.rp_filter")
+	assert.False(t, ok)
+	v, _ := effectiveValue(cfg, "net.ipv4.conf.all.rp_filter")
+	assert.Equal(t, "1", v)
+	_, ok = effectiveValue(cfg, "net.ipv4.g01_does_not_exist")
+	assert.False(t, ok, "the dash is part of the key")
+
+	// Measured: Alpine 3.24, procps-ng sysctl set eth0 and lo rp_filter to 2.
+	cfg = parseFilesFrom(t, fs, ModernSysctlFeatures, files)
+	v, _ = effectiveValue(cfg, "net.ipv4.conf.eth0.rp_filter")
+	assert.Equal(t, "2", v)
+}
