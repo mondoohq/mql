@@ -269,7 +269,7 @@ func (st *mycnfState) locate(runtime *plugin.Runtime, afs *afero.Afero, wantFlav
 
 	// Without option file arguments the server reads every default option
 	// file it names, in its order, and the groups it names.
-	if done, err := st.readServerDefaults(runtime, afs, wantFlavor, reader, dirLister, probe); done {
+	if done, err := st.readServerDefaults(runtime, afs, wantFlavor, reader, dirLister); done {
 		return err
 	}
 
@@ -330,7 +330,7 @@ func (st *mycnfState) locate(runtime *plugin.Runtime, afs *afero.Afero, wantFlav
 // without structured errors, one of the global files was refused, which v13
 // handled through the probe. A refused ~/.my.cnf is skipped then, as v13 never
 // read it.
-func (st *mycnfState) readServerDefaults(runtime *plugin.Runtime, afs *afero.Afero, wantFlavor string, reader mycnf.FileReader, dirLister mycnf.DirLister, probe mycnf.FileProbe) (bool, error) {
+func (st *mycnfState) readServerDefaults(runtime *plugin.Runtime, afs *afero.Afero, wantFlavor string, reader mycnf.FileReader, dirLister mycnf.DirLister) (bool, error) {
 	raw, err := CreateResource(runtime, "mysql", nil)
 	if err != nil {
 		return false, nil
@@ -391,10 +391,10 @@ func (st *mycnfState) readServerDefaults(runtime *plugin.Runtime, afs *afero.Afe
 		// defaults, and this resource reports no file.
 		return true, nil
 	}
-	banner := func() string { return installedServerFlavor(runtime) }
-	if mycnf.DetectFlavor(conf, probe, banner) != wantFlavor {
-		return true, nil
-	}
+	// The binary that listed these files named wantFlavor in its banner
+	// (checked above), which settles the product. Probing the known install
+	// paths again would drop the configuration of a server installed
+	// anywhere else on PATH.
 	st.rootPath = root
 	st.conf = conf
 	st.groups = defaults.Groups
