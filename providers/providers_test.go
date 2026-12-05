@@ -926,3 +926,38 @@ func TestInstallDependenciesInstallsUnknownDependencyFromRegistry(t *testing.T) 
 	assert.Equal(t, version, dep.Version)
 	assert.Equal(t, 1, reg.downloads)
 }
+
+// The schema reloads from disk only when an install has happened since its
+// last reload. Two installs within one second must both be seen: installing
+// provider A, resolving one of its resources, then installing B and resolving
+// one of B's is the order `cnspec policy lint` follows across bundles.
+func TestSchemaSeesEachInstall(t *testing.T) {
+	c, ok := Coordinator.(*coordinator)
+	require.True(t, ok)
+
+	dst := t.TempDir()
+	prevPath := CustomProviderPath
+	CustomProviderPath = dst
+	CachedProviders = nil
+	t.Cleanup(func() {
+		CustomProviderPath = prevPath
+		CachedProviders = nil
+		LastProviderInstall++
+	})
+
+	install := func(name string) {
+		archive, err := buildTarXz(map[string][]byte{
+			name + ".json":           []byte(`{"Name":"` + name + `","ID":"` + name + `","Version":"1.0.0"}`),
+			name + ".resources.json": []byte(`{"resources":{"` + name + `":{"id":"` + name + `","name":"` + name + `","fields":{}}}}`),
+		})
+		require.NoError(t, err)
+		_, err = InstallIO(io.NopCloser(bytes.NewReader(archive)), InstallConf{Dst: dst})
+		require.NoError(t, err)
+	}
+
+	install("schemaseesfirst")
+	require.NotNil(t, c.schema.Lookup("schemaseesfirst"))
+
+	install("schemaseessecond")
+	require.NotNil(t, c.schema.Lookup("schemaseessecond"), "schema did not reload after the second install")
+}
