@@ -237,26 +237,63 @@ func parseSoftwareUpdateSchedule(stdout string) (bool, bool) {
 	return false, false
 }
 
-// A key no source sets reads false in the accessors below.
+// macOS turns automatic download, Security Responses and system data files on
+// when no source sets them. softwareupdated logs the values it acts on with each
+// background check, for example
+//
+//	BackgroundActions: Automatic check parameters: autoDownload=YES, autoConfigData=YES, autoCriticalInstall=YES
+//
+// and on macOS 26 and 27 it logs YES for every one of the three keys that
+// AutomaticDownload, ConfigDataInstall and CriticalUpdateInstall leave unset, NO
+// only once a key is written false. An unset AutomaticallyInstallMacOSUpdates
+// still reads false: the daemon does not log that value.
+
+func (v softwareupdateSettings) autoDownload() bool {
+	return boolOr(v.autoDownloadEnabled, true)
+}
+
+func (v softwareupdateSettings) macOSUpdates() bool {
+	return boolOr(v.autoInstallMacOSUpdates, false)
+}
+
+func (v softwareupdateSettings) systemDataFiles() bool {
+	return boolOr(v.installSystemDataFiles, true)
+}
+
+func (v softwareupdateSettings) securityResponses() bool {
+	return boolOr(v.installSecurityResponses, true)
+}
 
 func (s *mqlMacosSoftwareupdate) autoDownloadEnabled() (bool, error) {
 	v, err := s.fetchSettings()
-	return v.autoDownloadEnabled != nil && *v.autoDownloadEnabled, err
+	if err != nil {
+		return false, err
+	}
+	return v.autoDownload(), nil
 }
 
 func (s *mqlMacosSoftwareupdate) autoInstallMacOSUpdates() (bool, error) {
 	v, err := s.fetchSettings()
-	return v.autoInstallMacOSUpdates != nil && *v.autoInstallMacOSUpdates, err
+	if err != nil {
+		return false, err
+	}
+	return v.macOSUpdates(), nil
 }
 
 func (s *mqlMacosSoftwareupdate) installSystemDataFiles() (bool, error) {
 	v, err := s.fetchSettings()
-	return v.installSystemDataFiles != nil && *v.installSystemDataFiles, err
+	if err != nil {
+		return false, err
+	}
+	return v.systemDataFiles(), nil
 }
 
 func (s *mqlMacosSoftwareupdate) installSecurityResponses() (bool, error) {
 	v, err := s.fetchSettings()
-	return v.installSecurityResponses != nil && *v.installSecurityResponses, err
+	if err != nil {
+		return false, err
+	}
+	return v.securityResponses(), nil
 }
 
 func (s *mqlMacosSoftwareupdate) lastSuccessfulCheck() (*time.Time, error) {
@@ -466,14 +503,18 @@ func stripPrefix(s, prefix string) (string, bool) {
 }
 
 // parseSoftwareUpdateSize parses a size token from `softwareupdate -l`
-// output. The tool reports sizes as a base-10 integer followed by a `K`
-// suffix (e.g. `132456K`), historically meaning kibibytes. Unknown or
+// output, a base-10 count of kibibytes. Up to macOS 15 the tool prints a `K`
+// suffix (`132456K`); macOS 26 and 27 print `KiB` (`3256502KiB`). Unknown or
 // missing values return 0 so callers can filter with `size > 0` without
 // having to handle a sentinel.
 func parseSoftwareUpdateSize(raw string) int64 {
 	s := strings.TrimSpace(raw)
-	s = strings.TrimSuffix(s, "K")
-	s = strings.TrimSuffix(s, "k")
+	for _, suffix := range []string{"KiB", "K"} {
+		if n := len(s) - len(suffix); n >= 0 && strings.EqualFold(s[n:], suffix) {
+			s = s[:n]
+			break
+		}
+	}
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return 0

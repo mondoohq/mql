@@ -17421,12 +17421,18 @@ macos.softwareupdate @defaults("autoCheckEnabled autoInstallMacOSUpdates") {
   // Whether `Software Update` is configured to automatically check for updates
   autoCheckEnabled() bool
   // Whether updates are downloaded automatically in the background
+  //
+  // True when no source sets it, which is the macOS default.
   autoDownloadEnabled() bool
   // Whether macOS updates (point releases and security updates) install automatically
   autoInstallMacOSUpdates() bool
   // Whether system data files (XProtect, MRT definitions) install automatically
+  //
+  // True when no source sets it, which is the macOS default.
   installSystemDataFiles() bool
   // Whether Rapid Security Responses install automatically
+  //
+  // True when no source sets it, which is the macOS default.
   installSecurityResponses() bool
   // Last successful check timestamp as reported by Software Update
   //
