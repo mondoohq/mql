@@ -571,3 +571,60 @@ func TestDockerDaemonSelinuxEnabled(t *testing.T) {
 		})
 	}
 }
+
+func dockerDesktopMacRuntime(t *testing.T, files map[string]string) *plugin.Runtime {
+	t.Helper()
+	rt := dockerDaemonTestRuntime(t, []string{"macos", "darwin", "bsd", "unix"}, files)
+	seedUsersCache(t, rt,
+		&mqlUser{Name: plugin.TValue[string]{Data: "alice", State: plugin.StateIsSet}, Home: plugin.TValue[string]{Data: "/Users/alice", State: plugin.StateIsSet}},
+		&mqlUser{Name: plugin.TValue[string]{Data: "bob", State: plugin.StateIsSet}, Home: plugin.TValue[string]{Data: "/Users/bob", State: plugin.StateIsSet}},
+	)
+	return rt
+}
+
+func TestDockerDaemonDockerDesktopMac(t *testing.T) {
+	// Measured: the daemon.json planted for Docker Desktop on a macOS 27.2
+	// VM, 2026-12-05; Synthetic: it belongs to the second user.
+	rt := dockerDesktopMacRuntime(t, map[string]string{
+		"/Users/bob/.docker/daemon.json": `{"insecure-registries":["10.0.0.5:5000"],"experimental":true,"icc":true,"userland-proxy":true}`,
+	})
+	d := newTestDockerDaemon(t, rt)
+	assert.Equal(t, "/Users/bob/.docker/daemon.json", d.GetConfigFile().Data.Path.Data)
+	regs := d.GetInsecureRegistries()
+	require.NoError(t, regs.Error)
+	assert.Equal(t, []any{"10.0.0.5:5000"}, regs.Data)
+	// dockerd runs in Docker Desktop's Linux VM and keeps its Linux defaults
+	assert.Equal(t, []any{"unix:///var/run/docker.sock"}, d.GetHosts().Data)
+	assert.Equal(t, "/var/lib/docker", d.GetDataRoot().Data)
+}
+
+func TestDockerDaemonDockerDesktopMacWithoutConfig(t *testing.T) {
+	// Synthetic: Docker Desktop installed, Docker Engine settings never edited.
+	rt := dockerDesktopMacRuntime(t, map[string]string{
+		dockerDesktopMacBackend:   "Mach-O",
+		"/etc/docker/daemon.json": `{"insecure-registries":["192.0.2.1:5000"]}`,
+	})
+	d := newTestDockerDaemon(t, rt)
+	assert.Equal(t, "/Users/alice/.docker/daemon.json", d.GetConfigFile().Data.Path.Data)
+	regs := d.GetInsecureRegistries()
+	require.NoError(t, regs.Error)
+	assert.Empty(t, regs.Data, "/etc/docker/daemon.json is not Docker Desktop's")
+	icc := d.GetIcc()
+	require.NoError(t, icc.Error)
+	assert.False(t, icc.IsNull())
+	assert.True(t, icc.Data)
+}
+
+func TestDockerDaemonMacWithoutDockerDesktop(t *testing.T) {
+	d := newTestDockerDaemon(t, dockerDesktopMacRuntime(t, nil))
+	assert.True(t, d.GetIcc().IsNull())
+	assert.True(t, d.GetHosts().IsNull())
+}
+
+func TestPickDockerDesktopConfig(t *testing.T) {
+	has := map[string]bool{"/Users/bob/.docker/daemon.json": true}
+	exists := func(p string) bool { return has[p] }
+	assert.Equal(t, "/Users/bob/.docker/daemon.json", pickDockerDesktopConfig([]string{"/Users/alice", "/Users/bob"}, exists))
+	assert.Equal(t, "/Users/carol/.docker/daemon.json", pickDockerDesktopConfig([]string{"/Users/carol"}, exists))
+	assert.Equal(t, "", pickDockerDesktopConfig(nil, exists))
+}

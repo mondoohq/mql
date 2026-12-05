@@ -67,11 +67,70 @@ var (
 	}
 )
 
+// Docker Desktop for Mac runs dockerd inside its Linux VM, so dockerd keeps
+// its Linux defaults for the listener and the data root. Its configuration
+// is the per-user file Settings > Docker Engine edits,
+// ~/.docker/daemon.json, which Docker Desktop hands to the VM's dockerd
+// (docs.docker.com/engine/daemon: "Docker Desktop: $HOME/.docker/daemon.json").
+// /etc/docker/daemon.json on the Mac is not read by anything.
+const (
+	dockerDesktopConfigFile = ".docker/daemon.json"
+	dockerDesktopMacBackend = "/Applications/Docker.app/Contents/MacOS/com.docker.backend"
+)
+
 func dockerdPlatformFor(osFamily string) dockerdPlatform {
 	if osFamily == "windows" {
 		return dockerdWindows
 	}
 	return dockerdLinux
+}
+
+// dockerdDarwin is Docker Desktop for Mac's layout for a user whose
+// configuration file is configFile.
+func dockerdDarwin(configFile string) dockerdPlatform {
+	p := dockerdLinux
+	p.configFile = configFile
+	p.binaries = []string{dockerDesktopMacBackend}
+	return p
+}
+
+// pickDockerDesktopConfig returns the Docker Desktop configuration file of
+// the first home that has one, homes ordered by preference, or else the file
+// the first home would have. It returns "" without homes.
+func pickDockerDesktopConfig(homes []string, exists func(string) bool) string {
+	for _, home := range homes {
+		if p := path.Join(home, dockerDesktopConfigFile); exists(p) {
+			return p
+		}
+	}
+	if len(homes) == 0 {
+		return ""
+	}
+	return path.Join(homes[0], dockerDesktopConfigFile)
+}
+
+// dockerDesktopConfigPath finds the Docker Desktop configuration file on a
+// Mac. Docker Desktop runs for the user logged in to the desktop, so that
+// user's home comes first, then the other users'.
+func (d *mqlDockerDaemon) dockerDesktopConfigPath() string {
+	users, err := targetUserHomes(d.MqlRuntime)
+	if err != nil {
+		log.Debug().Err(err).Msg("docker.daemon> cannot list user homes")
+	}
+	var homes []string
+	if preferred, err := targetHomeDir(d.MqlRuntime); err == nil && preferred != "" {
+		homes = append(homes, preferred)
+	}
+	for _, u := range users {
+		if len(homes) == 0 || u.home != homes[0] {
+			homes = append(homes, u.home)
+		}
+	}
+	afs := connectionAfs(d.MqlRuntime)
+	return pickDockerDesktopConfig(homes, func(p string) bool {
+		ok, _ := afs.Exists(p)
+		return ok
+	})
 }
 
 type mqlDockerDaemonInternal struct {
@@ -112,7 +171,13 @@ func (d *mqlDockerDaemon) load() {
 	}
 	d.loaded = true
 	d.cmdline = dockerdCommandLine{settings: map[string]any{}}
-	d.platform = dockerdPlatformFor(runtimeOSFamily(d.MqlRuntime))
+	osFamily := runtimeOSFamily(d.MqlRuntime)
+	d.platform = dockerdPlatformFor(osFamily)
+	if osFamily == "darwin" {
+		if p := d.dockerDesktopConfigPath(); p != "" {
+			d.platform = dockerdDarwin(p)
+		}
+	}
 
 	if proc := findDockerdProcess(d.MqlRuntime); proc != nil {
 		d.installed = true
