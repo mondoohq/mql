@@ -337,6 +337,7 @@ const (
 	ResourceUfwApplication                                 string = "ufw.application"
 	ResourceFirewalld                                      string = "firewalld"
 	ResourceFirewalldZone                                  string = "firewalld.zone"
+	ResourceFirewalldPolicy                                string = "firewalld.policy"
 	ResourceFirewalldRichrule                              string = "firewalld.richrule"
 	ResourcePf                                             string = "pf"
 	ResourcePfRule                                         string = "pf.rule"
@@ -2160,6 +2161,10 @@ func init() {
 		"firewalld.zone": {
 			Init:   initFirewalldZone,
 			Create: createFirewalldZone,
+		},
+		"firewalld.policy": {
+			Init:   initFirewalldPolicy,
+			Create: createFirewalldPolicy,
 		},
 		"firewalld.richrule": {
 			// to override args, implement: initFirewalldRichrule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -13017,6 +13022,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"firewalld.zones": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFirewalld).GetZones()).ToDataRes(types.Array(types.Resource("firewalld.zone")))
 	},
+	"firewalld.policies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirewalld).GetPolicies()).ToDataRes(types.Array(types.Resource("firewalld.policy")))
+	},
 	"firewalld.zone.name": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFirewalldZone).GetName()).ToDataRes(types.String)
 	},
@@ -13058,6 +13066,51 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"firewalld.zone.protocols": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFirewalldZone).GetProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"firewalld.policy.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirewalldPolicy).GetName()).ToDataRes(types.String)
+	},
+	"firewalld.policy.active": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirewalldPolicy).GetActive()).ToDataRes(types.Bool)
+	},
+	"firewalld.policy.disabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirewalldPolicy).GetDisabled()).ToDataRes(types.Bool)
+	},
+	"firewalld.policy.priority": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirewalldPolicy).GetPriority()).ToDataRes(types.Int)
+	},
+	"firewalld.policy.target": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirewalldPolicy).GetTarget()).ToDataRes(types.String)
+	},
+	"firewalld.policy.ingressZones": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirewalldPolicy).GetIngressZones()).ToDataRes(types.Array(types.String))
+	},
+	"firewalld.policy.egressZones": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirewalldPolicy).GetEgressZones()).ToDataRes(types.Array(types.String))
+	},
+	"firewalld.policy.services": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirewalldPolicy).GetServices()).ToDataRes(types.Array(types.String))
+	},
+	"firewalld.policy.ports": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirewalldPolicy).GetPorts()).ToDataRes(types.Array(types.String))
+	},
+	"firewalld.policy.protocols": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirewalldPolicy).GetProtocols()).ToDataRes(types.Array(types.String))
+	},
+	"firewalld.policy.masquerade": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirewalldPolicy).GetMasquerade()).ToDataRes(types.Bool)
+	},
+	"firewalld.policy.forwardPorts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirewalldPolicy).GetForwardPorts()).ToDataRes(types.Array(types.String))
+	},
+	"firewalld.policy.sourcePorts": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirewalldPolicy).GetSourcePorts()).ToDataRes(types.Array(types.String))
+	},
+	"firewalld.policy.icmpBlocks": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirewalldPolicy).GetIcmpBlocks()).ToDataRes(types.Array(types.String))
+	},
+	"firewalld.policy.richRules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFirewalldPolicy).GetRichRules()).ToDataRes(types.Array(types.Resource("firewalld.richrule")))
 	},
 	"firewalld.richrule.family": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlFirewalldRichrule).GetFamily()).ToDataRes(types.String)
@@ -38276,6 +38329,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlFirewalld).Zones, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"firewalld.policies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalld).Policies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"firewalld.zone.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlFirewalldZone).__id, ok = v.Value.(string)
 		return
@@ -38334,6 +38391,70 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"firewalld.zone.protocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlFirewalldZone).Protocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"firewalld.policy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalldPolicy).__id, ok = v.Value.(string)
+		return
+	},
+	"firewalld.policy.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalldPolicy).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"firewalld.policy.active": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalldPolicy).Active, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"firewalld.policy.disabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalldPolicy).Disabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"firewalld.policy.priority": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalldPolicy).Priority, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"firewalld.policy.target": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalldPolicy).Target, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"firewalld.policy.ingressZones": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalldPolicy).IngressZones, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"firewalld.policy.egressZones": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalldPolicy).EgressZones, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"firewalld.policy.services": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalldPolicy).Services, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"firewalld.policy.ports": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalldPolicy).Ports, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"firewalld.policy.protocols": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalldPolicy).Protocols, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"firewalld.policy.masquerade": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalldPolicy).Masquerade, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"firewalld.policy.forwardPorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalldPolicy).ForwardPorts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"firewalld.policy.sourcePorts": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalldPolicy).SourcePorts, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"firewalld.policy.icmpBlocks": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalldPolicy).IcmpBlocks, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"firewalld.policy.richRules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFirewalldPolicy).RichRules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"firewalld.richrule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -92509,6 +92630,7 @@ type mqlFirewalld struct {
 	Status      plugin.TValue[string]
 	DefaultZone plugin.TValue[string]
 	Zones       plugin.TValue[[]any]
+	Policies    plugin.TValue[[]any]
 }
 
 // createFirewalld creates a new instance of this resource
@@ -92573,6 +92695,22 @@ func (c *mqlFirewalld) GetZones() *plugin.TValue[[]any] {
 		}
 
 		return c.zones()
+	})
+}
+
+func (c *mqlFirewalld) GetPolicies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Policies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("firewalld", c.__id, "policies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policies()
 	})
 }
 
@@ -92688,6 +92826,125 @@ func (c *mqlFirewalldZone) GetRichRules() *plugin.TValue[[]any] {
 
 func (c *mqlFirewalldZone) GetProtocols() *plugin.TValue[[]any] {
 	return &c.Protocols
+}
+
+// mqlFirewalldPolicy for the firewalld.policy resource
+type mqlFirewalldPolicy struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlFirewalldPolicyInternal it will be used here
+	Name         plugin.TValue[string]
+	Active       plugin.TValue[bool]
+	Disabled     plugin.TValue[bool]
+	Priority     plugin.TValue[int64]
+	Target       plugin.TValue[string]
+	IngressZones plugin.TValue[[]any]
+	EgressZones  plugin.TValue[[]any]
+	Services     plugin.TValue[[]any]
+	Ports        plugin.TValue[[]any]
+	Protocols    plugin.TValue[[]any]
+	Masquerade   plugin.TValue[bool]
+	ForwardPorts plugin.TValue[[]any]
+	SourcePorts  plugin.TValue[[]any]
+	IcmpBlocks   plugin.TValue[[]any]
+	RichRules    plugin.TValue[[]any]
+}
+
+// createFirewalldPolicy creates a new instance of this resource
+func createFirewalldPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlFirewalldPolicy{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("firewalld.policy", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlFirewalldPolicy) MqlName() string {
+	return "firewalld.policy"
+}
+
+func (c *mqlFirewalldPolicy) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlFirewalldPolicy) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlFirewalldPolicy) GetActive() *plugin.TValue[bool] {
+	return &c.Active
+}
+
+func (c *mqlFirewalldPolicy) GetDisabled() *plugin.TValue[bool] {
+	return &c.Disabled
+}
+
+func (c *mqlFirewalldPolicy) GetPriority() *plugin.TValue[int64] {
+	return &c.Priority
+}
+
+func (c *mqlFirewalldPolicy) GetTarget() *plugin.TValue[string] {
+	return &c.Target
+}
+
+func (c *mqlFirewalldPolicy) GetIngressZones() *plugin.TValue[[]any] {
+	return &c.IngressZones
+}
+
+func (c *mqlFirewalldPolicy) GetEgressZones() *plugin.TValue[[]any] {
+	return &c.EgressZones
+}
+
+func (c *mqlFirewalldPolicy) GetServices() *plugin.TValue[[]any] {
+	return &c.Services
+}
+
+func (c *mqlFirewalldPolicy) GetPorts() *plugin.TValue[[]any] {
+	return &c.Ports
+}
+
+func (c *mqlFirewalldPolicy) GetProtocols() *plugin.TValue[[]any] {
+	return &c.Protocols
+}
+
+func (c *mqlFirewalldPolicy) GetMasquerade() *plugin.TValue[bool] {
+	return &c.Masquerade
+}
+
+func (c *mqlFirewalldPolicy) GetForwardPorts() *plugin.TValue[[]any] {
+	return &c.ForwardPorts
+}
+
+func (c *mqlFirewalldPolicy) GetSourcePorts() *plugin.TValue[[]any] {
+	return &c.SourcePorts
+}
+
+func (c *mqlFirewalldPolicy) GetIcmpBlocks() *plugin.TValue[[]any] {
+	return &c.IcmpBlocks
+}
+
+func (c *mqlFirewalldPolicy) GetRichRules() *plugin.TValue[[]any] {
+	return &c.RichRules
 }
 
 // mqlFirewalldRichrule for the firewalld.richrule resource

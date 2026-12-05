@@ -5,6 +5,7 @@ package resources
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -54,6 +55,37 @@ func initFirewalldZone(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 	return nil, nil, fmt.Errorf("firewalld zone %q not found", name)
 }
 
+// initFirewalldPolicy resolves `firewalld.policy("name")` lookups by name
+// against the policies exposed by the firewalld resource.
+func initFirewalldPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	if len(args) != 1 {
+		return args, nil, nil
+	}
+	nameArg, ok := args["name"]
+	if !ok {
+		return args, nil, nil
+	}
+	name, ok := nameArg.Value.(string)
+	if !ok || name == "" {
+		return args, nil, nil
+	}
+
+	o, err := CreateResource(runtime, "firewalld", map[string]*llx.RawData{})
+	if err != nil {
+		return nil, nil, err
+	}
+	policies := o.(*mqlFirewalld).GetPolicies()
+	if policies.Error != nil {
+		return nil, nil, policies.Error
+	}
+	for _, p := range policies.Data {
+		if policy, ok := p.(*mqlFirewalldPolicy); ok && policy.Name.Data == name {
+			return nil, policy, nil
+		}
+	}
+	return nil, nil, fmt.Errorf("firewalld policy %q not found", name)
+}
+
 type mqlFirewalldInternal struct {
 	fetched bool
 	// cacheStatus is "running" whenever the daemon answers queries, which
@@ -70,6 +102,10 @@ func (f *mqlFirewalld) id() (string, error) {
 
 func (z *mqlFirewalldZone) id() (string, error) {
 	return "firewalld/zone/" + z.Name.Data, nil
+}
+
+func (p *mqlFirewalldPolicy) id() (string, error) {
+	return "firewalld/policy/" + p.Name.Data, nil
 }
 
 func (r *mqlFirewalldRichrule) id() (string, error) {
@@ -275,22 +311,9 @@ func (f *mqlFirewalld) zones() ([]any, error) {
 
 	var res []any
 	for _, z := range zones {
-		var richRules []any
-		for _, rr := range z.richRules {
-			parsed := parseFirewalldRichRule(rr)
-			r, err := CreateResource(f.MqlRuntime, "firewalld.richrule", map[string]*llx.RawData{
-				"family":              llx.StringData(parsed.family),
-				"rule":                llx.StringData(rr),
-				"source":              llx.StringData(parsed.source),
-				"sourceInverted":      llx.BoolData(parsed.sourceInverted),
-				"destination":         llx.StringData(parsed.destination),
-				"destinationInverted": llx.BoolData(parsed.destinationInverted),
-				"action":              llx.StringData(parsed.action),
-			})
-			if err != nil {
-				return nil, err
-			}
-			richRules = append(richRules, r)
+		richRules, err := f.newRichRules(z.richRules)
+		if err != nil {
+			return nil, err
 		}
 
 		zone, err := CreateResource(f.MqlRuntime, "firewalld.zone", map[string]*llx.RawData{
@@ -315,6 +338,110 @@ func (f *mqlFirewalld) zones() ([]any, error) {
 		res = append(res, zone)
 	}
 	return res, nil
+}
+
+// newRichRules creates a firewalld.richrule resource for each rich rule.
+func (f *mqlFirewalld) newRichRules(rules []string) ([]any, error) {
+	var res []any
+	for _, rr := range rules {
+		parsed := parseFirewalldRichRule(rr)
+		r, err := CreateResource(f.MqlRuntime, "firewalld.richrule", map[string]*llx.RawData{
+			"family":              llx.StringData(parsed.family),
+			"rule":                llx.StringData(rr),
+			"source":              llx.StringData(parsed.source),
+			"sourceInverted":      llx.BoolData(parsed.sourceInverted),
+			"destination":         llx.StringData(parsed.destination),
+			"destinationInverted": llx.BoolData(parsed.destinationInverted),
+			"action":              llx.StringData(parsed.action),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, r)
+	}
+	return res, nil
+}
+
+func (f *mqlFirewalld) policies() ([]any, error) {
+	if err := f.fetchStatus(); err != nil {
+		return nil, err
+	}
+	if f.cacheStatus != "running" {
+		return nil, nil
+	}
+
+	o, err := CreateResource(f.MqlRuntime, "command", map[string]*llx.RawData{
+		"command": llx.StringData("firewall-cmd --list-all-policies"),
+	})
+	if err != nil {
+		return nil, err
+	}
+	cmd := o.(*mqlCommand)
+	exit := cmd.GetExitcode()
+	if exit.Error != nil {
+		return nil, exit.Error
+	}
+	if exit.Data != 0 {
+		stderr := cmd.GetStderr().Data
+		if err := firewalldPoliciesError(exit.Data, stderr); err != nil {
+			return nil, err
+		}
+		return nil, nil
+	}
+
+	var res []any
+	for _, p := range parseFirewalldPolicies(cmd.GetStdout().Data) {
+		richRules, err := f.newRichRules(p.richRules)
+		if err != nil {
+			return nil, err
+		}
+		policy, err := CreateResource(f.MqlRuntime, "firewalld.policy", map[string]*llx.RawData{
+			"name":         llx.StringData(p.name),
+			"active":       llx.BoolData(p.active),
+			"disabled":     llx.BoolData(p.disabled),
+			"priority":     llx.IntData(p.priority),
+			"target":       llx.StringData(p.target),
+			"ingressZones": llx.ArrayData(stringsToAny(p.ingressZones), types.String),
+			"egressZones":  llx.ArrayData(stringsToAny(p.egressZones), types.String),
+			"services":     llx.ArrayData(stringsToAny(p.services), types.String),
+			"ports":        llx.ArrayData(stringsToAny(p.ports), types.String),
+			"protocols":    llx.ArrayData(stringsToAny(p.protocols), types.String),
+			"masquerade":   llx.BoolData(p.masquerade),
+			"forwardPorts": llx.ArrayData(stringsToAny(p.forwardPorts), types.String),
+			"sourcePorts":  llx.ArrayData(stringsToAny(p.sourcePorts), types.String),
+			"icmpBlocks":   llx.ArrayData(stringsToAny(p.icmpBlocks), types.String),
+			"richRules":    llx.ArrayData(richRules, types.Resource("firewalld.richrule")),
+		})
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, policy)
+	}
+	return res, nil
+}
+
+// firewalldPoliciesError classifies a failed `firewall-cmd --list-all-policies`.
+// It returns nil when the firewalld release has no policies (before 0.9), whose
+// argument parser rejects the option with exit code 2.
+func firewalldPoliciesError(exitcode int64, stderr string) error {
+	msg := strings.TrimSpace(stderr)
+	if strings.Contains(msg, "unrecognized arguments: --list-all-policies") {
+		return nil
+	}
+	err := fmt.Errorf("firewall-cmd --list-all-policies failed (exit %d): %s", exitcode, msg)
+	if isFirewalldAuthzError(msg) {
+		return llx.Forbidden(err)
+	}
+	return err
+}
+
+// parseFirewalldPolicies parses the output of `firewall-cmd --list-all-policies`.
+// A policy block has the layout of a zone block with the keys disable (2.x),
+// priority, ingress-zones and egress-zones instead of the zone's interfaces and
+// sources. A disabled policy is headed "name (disabled)", an enabled policy
+// that is in effect "name (active)".
+func parseFirewalldPolicies(output string) []parsedZone {
+	return parseFirewalldZones(output)
 }
 
 // stringsToAny converts a string slice to []any for llx.ArrayData.
@@ -342,6 +469,11 @@ type parsedZone struct {
 	icmpBlocks         []string
 	richRules          []string
 	protocols          []string
+	// Policy keys; zone blocks do not carry them.
+	disabled     bool
+	priority     int64
+	ingressZones []string
+	egressZones  []string
 }
 
 // parseFirewalldZones parses the output of `firewall-cmd --list-all-zones`.
@@ -460,6 +592,16 @@ func parseFirewalldZones(output string) []parsedZone {
 			current.sourcePorts = splitNonEmpty(value)
 		case "icmp-blocks":
 			current.icmpBlocks = splitNonEmpty(value)
+		case "disable":
+			current.disabled = value == "yes"
+		case "priority":
+			if n, err := strconv.ParseInt(value, 10, 64); err == nil {
+				current.priority = n
+			}
+		case "ingress-zones":
+			current.ingressZones = splitNonEmpty(value)
+		case "egress-zones":
+			current.egressZones = splitNonEmpty(value)
 		case "rich rules":
 			inRichRules = true
 			// Value on the same line as "rich rules:" is unusual but handle it

@@ -11738,10 +11738,12 @@ private ufw.application @defaults("name ports") {
 // firewalld dynamic firewall manager (RHEL/CentOS/Fedora)
 //
 // firewalld daemon state, the default zone, and the full set of configured
-// zones on RHEL, CentOS, and Fedora systems. Check `status` to confirm the
-// daemon is running and `defaultZone` for the zone applied to unclassified
-// interfaces and sources. Enumerate `zones` to audit the per-zone services,
-// ports, and rich rules that make up the effective policy.
+// zones and policies on RHEL, CentOS, and Fedora systems. Check `status` to
+// confirm the daemon is running and `defaultZone` for the zone applied to
+// unclassified interfaces and sources. Enumerate `zones` to audit the
+// per-zone services, ports, and rich rules, and `policies` for the services,
+// ports, and rich rules allowed between zones, which together make up the
+// effective firewall configuration.
 firewalld @defaults("status defaultZone") {
   // Whether firewalld is running ("running", "failed", "not running", "not installed")
   //
@@ -11752,6 +11754,14 @@ firewalld @defaults("status defaultZone") {
   defaultZone() string
   // All configured zones
   zones() []firewalld.zone
+  // All configured policies
+  //
+  // Policies (firewalld 0.9 and later) filter traffic flowing from ingress
+  // zones to egress zones. A policy with egress zone HOST admits traffic to
+  // this host that no zone lists, so an audit of the services a host accepts
+  // must check both `zones` and `policies`. Empty on firewalld releases
+  // without policies and when firewalld is not running.
+  policies() []firewalld.policy
 }
 
 // firewalld zone configuration
@@ -11794,6 +11804,56 @@ private firewalld.zone @defaults("name target") {
   richRules []firewalld.richrule
   // Allowed protocols (e.g., "icmp", "ipv6-icmp")
   protocols []string
+}
+
+// firewalld policy configuration
+//
+// Single firewalld policy: the services, ports, protocols, and rich rules
+// allowed for traffic flowing from its `ingressZones` to its `egressZones`,
+// applied in `priority` order. Besides zone names, both lists can hold the
+// symbolic zones HOST (traffic to or from this host) and ANY (every zone),
+// so `ingressZones.contains("public") && egressZones.contains("HOST")`
+// selects policies that admit traffic from the public zone to this host.
+// `target` is the action for traffic the policy matches but does not
+// otherwise handle (CONTINUE, ACCEPT, REJECT, or DROP). Select a policy by
+// name with `firewalld.policy(name: "allow-host-ipv6")`.
+private firewalld.policy @defaults("name target") {
+  init(name? string)
+  // Policy name (e.g., "allow-host-ipv6")
+  name string
+  // Whether the policy is in effect
+  //
+  // True when the policy is enabled and both its ingress and egress sides
+  // are active zones or the symbolic zones HOST or ANY.
+  active bool
+  // Whether the policy is disabled
+  //
+  // False on firewalld releases without the setting, such as 0.9 and 1.3.
+  disabled bool
+  // Priority; policies with a lower value apply first, negative values before zone rules
+  priority int
+  // Default target (CONTINUE, ACCEPT, REJECT, DROP)
+  target string
+  // Zones the traffic comes from, including the symbolic zones HOST and ANY
+  ingressZones []string
+  // Zones the traffic goes to, including the symbolic zones HOST and ANY
+  egressZones []string
+  // Allowed service names (e.g., "ssh", "http", "https")
+  services []string
+  // Allowed ports (e.g., "80/tcp", "443/tcp", "8080-8090/udp")
+  ports []string
+  // Allowed protocols (e.g., "gre", "ipv6-icmp")
+  protocols []string
+  // Whether masquerading is enabled
+  masquerade bool
+  // Port forwarding rules (e.g., "port=80:proto=tcp:toport=8080")
+  forwardPorts []string
+  // Source ports
+  sourcePorts []string
+  // ICMP types that are blocked
+  icmpBlocks []string
+  // Rich rules (expressive firewall rules)
+  richRules []firewalld.richrule
 }
 
 // firewalld rich rule
