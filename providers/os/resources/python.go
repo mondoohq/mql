@@ -29,8 +29,9 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
-// defaultPythonPaths lists the directories that *contain* a site-packages or
-// dist-packages directory; collectPythonPackagesInPaths appends those names.
+// defaultPythonPaths lists the directories that *contain* a site-packages,
+// dist-packages or vendor-packages directory; collectPythonPackagesInPaths
+// appends those names (see pythonPackageDirs).
 //
 // These are glob patterns evaluated by afero.Glob, which supports "*" but not
 // "**", so every directory level has to be spelled out. Note that, unlike shell
@@ -220,6 +221,13 @@ func pythonPackageDetailsWithDependenciesToResource(
 	return r, nil
 }
 
+// pythonPackageDirs are the package directories of an interpreter's lib
+// directory: site-packages, Debian's dist-packages, and vendor-packages, where
+// Oracle Solaris IPS installs the python packages it ships
+// (/usr/lib/python3.11/vendor-packages, added to sys.path by a .pth file in
+// site-packages).
+var pythonPackageDirs = []string{"site-packages", "dist-packages", "vendor-packages"}
+
 func collectPythonPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []string) ([]python.PackageDetails, error) {
 	allResults := []python.PackageDetails{}
 
@@ -232,8 +240,7 @@ func collectPythonPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []
 
 	err := fsutil.WalkGlob(fs, paths, func(fs afero.Fs, walkPath string) error {
 		log.Debug().Str("filepath", walkPath).Msg("found matching python path")
-		packageDirs := []string{"site-packages", "dist-packages"}
-		for _, packageDir := range packageDirs {
+		for _, packageDir := range pythonPackageDirs {
 			pythonPackageDir := filepath.Join(walkPath, packageDir)
 			if _, ok := seen[pythonPackageDir]; ok {
 				continue

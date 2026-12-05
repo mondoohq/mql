@@ -51,6 +51,30 @@ func TestCollectPythonPackagesInPaths_DeduplicatesOverlappingGlobMatches(t *test
 	assert.Equal(t, "2.32.3", results[0].Version)
 }
 
+// Measured: Oracle Solaris 11.4.86, 2026-12-05. IPS installs the python
+// packages it ships into vendor-packages; site-packages holds only README.txt
+// and vendor-packages.pth.
+func TestCollectPythonPackagesInPaths_SolarisVendorPackages(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	const lib = "/usr/lib/python3.11"
+	require.NoError(t, fs.MkdirAll(lib+"/site-packages", 0o755))
+	require.NoError(t, afero.WriteFile(fs, lib+"/site-packages/vendor-packages.pth",
+		[]byte("import site; site.addsitedir('/usr/lib/python3.11/vendor-packages')\n"), 0o644))
+	for _, d := range []string{"attrs-24.2.0.dist-info", "Automat-24.8.1.dist-info", "cffi-1.17.1.dist-info"} {
+		require.NoError(t, fs.MkdirAll(lib+"/vendor-packages/"+d, 0o755))
+	}
+
+	results, err := collectPythonPackagesInPaths(nil, fs, defaultPythonPaths)
+	require.NoError(t, err)
+
+	got := map[string]string{}
+	for _, r := range results {
+		got[r.Name] = r.Version
+		assert.Equal(t, lib+"/vendor-packages", pythonPackageSiteDir(r.File))
+	}
+	assert.Equal(t, map[string]string{"attrs": "24.2.0", "Automat": "24.8.1", "cffi": "1.17.1"}, got)
+}
+
 // An install whose metadata cannot be read still has its identity in the
 // directory name. Dropping it loses a package that is genuinely present -- a
 // silent gap in the inventory rather than a visible error.
