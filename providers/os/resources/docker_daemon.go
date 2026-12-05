@@ -99,23 +99,45 @@ func dockerdDarwin(configFile string) dockerdPlatform {
 const dockerDesktopUserCommand = "ps -axo uid=,comm= && echo --- && stat -f %u /dev/console"
 
 // parseDockerDesktopUser returns the user Docker Desktop's configuration
-// belongs to, from the output of dockerDesktopUserCommand: the owner of the
-// running Docker Desktop backend, or else the user logged in to the desktop,
-// who is the one that starts it. It reports false when neither is known: no
-// backend runs and nobody (uid 0, the login window) owns the console.
-func parseDockerDesktopUser(out string) (int64, bool) {
-	ps, console, _ := strings.Cut(out, "---")
+// belongs to, from the output of dockerDesktopUserCommand and the users'
+// homes by uid. That is the user logged in to the desktop, who starts Docker
+// Desktop. A running Docker Desktop backend only confirms it: only the
+// backend at its installed path counts (/Applications/Docker.app, or
+// ~/Applications/Docker.app in its own user's home), since anyone can run a
+// program of that name. Without a console user, the backend's owner is
+// used. It reports false rather than guess when backends run for more than
+// one user, when the backend's owner is not the console user, or when
+// neither is known.
+func parseDockerDesktopUser(out string, homes map[int64]string) (int64, bool) {
+	ps, consoleOut, _ := strings.Cut(out, "---")
+	backends := map[int64]struct{}{}
 	for line := range strings.SplitSeq(ps, "\n") {
-		uid, comm, ok := strings.Cut(strings.TrimSpace(line), " ")
-		if !ok || path.Base(strings.TrimSpace(comm)) != "com.docker.backend" {
+		uidStr, comm, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok {
 			continue
 		}
-		if n, err := strconv.ParseInt(uid, 10, 64); err == nil {
-			return n, true
+		uid, err := strconv.ParseInt(uidStr, 10, 64)
+		if err != nil {
+			continue
+		}
+		comm = strings.TrimSpace(comm)
+		home, hasHome := homes[uid]
+		if comm == dockerDesktopMacBackend || (hasHome && comm == path.Join(home, dockerDesktopMacBackend)) {
+			backends[uid] = struct{}{}
 		}
 	}
-	if n, err := strconv.ParseInt(strings.TrimSpace(console), 10, 64); err == nil && n > 0 {
-		return n, true
+	if len(backends) > 1 {
+		return -1, false
+	}
+	console, err := strconv.ParseInt(strings.TrimSpace(consoleOut), 10, 64)
+	if err == nil && console > 0 {
+		if _, ok := backends[console]; len(backends) == 1 && !ok {
+			return -1, false
+		}
+		return console, true
+	}
+	for uid := range backends {
+		return uid, true
 	}
 	return -1, false
 }
@@ -130,19 +152,21 @@ func (d *mqlDockerDaemon) dockerDesktopConfigPath() string {
 	if !ok {
 		return ""
 	}
-	uid, ok := parseDockerDesktopUser(out)
-	if !ok {
-		return ""
-	}
 	users, err := targetUserHomes(d.MqlRuntime)
 	if err != nil {
 		log.Debug().Err(err).Msg("docker.daemon> cannot list user homes")
 		return ""
 	}
+	homes := make(map[int64]string, len(users))
 	for _, u := range users {
-		if u.uid == uid {
-			return path.Join(u.home, dockerDesktopConfigFile)
-		}
+		homes[u.uid] = u.home
+	}
+	uid, ok := parseDockerDesktopUser(out, homes)
+	if !ok {
+		return ""
+	}
+	if home, ok := homes[uid]; ok {
+		return path.Join(home, dockerDesktopConfigFile)
 	}
 	return ""
 }
@@ -291,7 +315,7 @@ func (d *mqlDockerDaemon) configuration() (map[string]any, error) {
 		}
 		// Reading some user's file instead would let any user decide what
 		// this reports.
-		return nil, errors.New("cannot determine which user's Docker Desktop configuration applies: Docker Desktop is not running and nobody is logged in to the desktop")
+		return nil, errors.New("cannot determine which user's Docker Desktop configuration applies: nobody is logged in to the desktop and no single user runs Docker Desktop, or the user running it is not the one logged in")
 	}
 	f := d.GetConfigFile()
 	if f.Error != nil {

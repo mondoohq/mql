@@ -640,15 +640,17 @@ func TestDockerDaemonDockerDesktopMac(t *testing.T) {
 	assert.Equal(t, "/var/lib/docker", d.GetDataRoot().Data)
 }
 
-func TestDockerDaemonDockerDesktopMacBackendOwnerWins(t *testing.T) {
+// Synthetic: a backend runs for bob while alice is logged in; which file
+// applies is unknown, so neither is read.
+func TestDockerDaemonDockerDesktopMacBackendDisagrees(t *testing.T) {
 	rt := dockerDesktopMacRuntime(t, dockerDesktopRunByBob, map[string]string{
 		dockerDesktopMacBackend:            "Mach-O",
 		"/Users/alice/.docker/daemon.json": `{}`,
 		"/Users/bob/.docker/daemon.json":   `{"insecure-registries":["192.0.2.1:5000"]}`,
 	})
 	d := newTestDockerDaemon(t, rt)
-	assert.Equal(t, "/Users/bob/.docker/daemon.json", d.GetConfigFile().Data.Path.Data)
-	assert.Equal(t, []any{"192.0.2.1:5000"}, d.GetInsecureRegistries().Data)
+	assert.True(t, d.GetConfigFile().IsNull())
+	assert.Error(t, d.GetInsecureRegistries().Error)
 }
 
 func TestDockerDaemonDockerDesktopMacWithoutConfig(t *testing.T) {
@@ -691,14 +693,34 @@ func TestDockerDaemonMacWithoutDockerDesktop(t *testing.T) {
 }
 
 func TestParseDockerDesktopUser(t *testing.T) {
-	uid, ok := parseDockerDesktopUser(dockerDesktopRunByBob)
-	assert.True(t, ok)
-	assert.Equal(t, int64(502), uid, "the backend's owner outranks the console user")
-	uid, ok = parseDockerDesktopUser(dockerDesktopNotRunning + "501\n")
-	assert.True(t, ok)
-	assert.Equal(t, int64(501), uid)
-	_, ok = parseDockerDesktopUser(dockerDesktopNotRunning + "0\n")
-	assert.False(t, ok, "root owns the console at the login window")
-	_, ok = parseDockerDesktopUser("")
-	assert.False(t, ok)
+	homes := map[int64]string{501: "/Users/alice", 502: "/Users/bob"}
+	const (
+		launchd   = "    0 /sbin/launchd\n"
+		bobSystem = "  502 /Applications/Docker.app/Contents/MacOS/com.docker.backend\n"
+		bobHome   = "  502 /Users/bob/Applications/Docker.app/Contents/MacOS/com.docker.backend\n"
+		alice     = "  501 /Applications/Docker.app/Contents/MacOS/com.docker.backend\n"
+	)
+	for _, tc := range []struct {
+		name string
+		out  string
+		uid  int64
+		ok   bool
+	}{
+		{"console user", dockerDesktopNotRunning + "501\n", 501, true},
+		{"console user confirmed by backend", launchd + alice + "---\n501\n", 501, true},
+		{"backend owner without console user", dockerDesktopRunByBob[:strings.Index(dockerDesktopRunByBob, "---")] + "---\n0\n", 502, true},
+		{"backend in own home", launchd + bobHome + "---\n0\n", 502, true},
+		{"login window, no backend", dockerDesktopNotRunning + "0\n", -1, false},
+		{"backend disagrees with console user", dockerDesktopRunByBob, -1, false},
+		{"backends of two users", launchd + alice + bobSystem + "---\n501\n", -1, false},
+		{"decoy name elsewhere", launchd + "  502 /tmp/com.docker.backend\n---\n501\n", 501, true},
+		{"decoy in another user's home", launchd + "  502 /Users/alice/Applications/Docker.app/Contents/MacOS/com.docker.backend\n---\n0\n", -1, false},
+		{"no output", "", -1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			uid, ok := parseDockerDesktopUser(tc.out, homes)
+			assert.Equal(t, tc.ok, ok)
+			assert.Equal(t, tc.uid, uid)
+		})
+	}
 }

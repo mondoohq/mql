@@ -9785,9 +9785,10 @@ docker.daemon @defaults("configFile.path hosts") {
   // The file the running dockerd's `--config-file` flag names, otherwise
   // /etc/docker/daemon.json, C:\ProgramData\docker\config\daemon.json on
   // Windows, or on macOS Docker Desktop's ~/.docker/daemon.json of the user
-  // running Docker Desktop, or else of the user logged in to the desktop.
+  // logged in to the desktop, or else of the user running Docker Desktop.
   // Reported even when it does not exist, since dockerd runs without one.
-  // Null on a Mac where neither user is known; settings are then an error.
+  // Null on a Mac where that user is not known or the two disagree; settings
+  // are then an error.
   configFile() file
   // Running dockerd process; null when dockerd is not running or the process list cannot be read
   process() process
