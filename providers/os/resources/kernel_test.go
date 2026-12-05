@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
@@ -1835,4 +1836,36 @@ func TestKernelInstalledRunningVersionWithoutCommands(t *testing.T) {
 	kv, ok := debianKernelVersion(kernelPackage{Name: "linux-image-6.1.0-41-arm64", Version: "6.1.158-1", Status: "install ok installed"}, "")
 	require.True(t, ok)
 	assert.False(t, kv.Running)
+}
+
+// Measured: SLES 16.1, `sysctl -a` as a non-root user, 2026-12-05: the
+// readable keys on stdout, kernel.cad_pid and vm.mmap_rnd_bits among those
+// stderr reported "permission denied on key".
+func TestKernelParametersResult(t *testing.T) {
+	params := map[string]string{"kernel.randomize_va_space": "2"}
+	denied := []string{"vm.mmap_rnd_bits", "kernel.cad_pid"}
+
+	t.Run("v13 behavior", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		res, err := kernelParametersResult(params, denied)
+		require.NoError(t, err)
+		assert.Equal(t, map[string]any{"kernel.randomize_va_space": "2"}, res)
+	})
+
+	t.Run("structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		res, err := kernelParametersResult(params, denied)
+		assert.Equal(t, map[string]any{"kernel.randomize_va_space": "2"}, res)
+		gaps, ok := llx.CoverageGapsOf(err)
+		require.True(t, ok, "a partial result, got %v", err)
+		require.Len(t, gaps, 1)
+		assert.True(t, errors.Is(gaps[0], llx.ErrForbidden))
+		assert.Contains(t, gaps[0].Error(), "kernel.cad_pid, vm.mmap_rnd_bits")
+	})
+
+	t.Run("structured errors, nothing denied", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		_, err := kernelParametersResult(params, nil)
+		assert.NoError(t, err)
+	})
 }
