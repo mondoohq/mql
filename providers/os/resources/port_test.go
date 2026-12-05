@@ -300,6 +300,53 @@ func TestTlsDialTarget(t *testing.T) {
 	}
 }
 
+// Over SSH or WinRM the TLS connection is made from the scanner, so a
+// listener on the target is dialed at the address the target was reached at,
+// never at the scanner's own loopback.
+func TestRemoteTLSDialTarget(t *testing.T) {
+	tests := []struct {
+		name      string
+		address   string
+		proto     string
+		host      string
+		wantHost  string
+		wantProto string
+		wantErr   bool
+	}{
+		// Measured: SLES 16.1 and SLES 12 SP5 (EC2), openssl s_server on
+		// [::]:8443, scanned over SSH from macOS; port.address reads "[::]"
+		// and port.tls dialed the scanner's ::1, 2026-12-05. The host is an
+		// RFC 5737 stand-in for the public address used.
+		{"tcp6 wildcard at an ipv4 host", "[::]", "tcp6", "192.0.2.10", "192.0.2.10", "tcp4", false},
+		// Synthetic: the shapes below come from the parsers in port.go; no
+		// target showed them in this change.
+		{"ipv4 wildcard", "0.0.0.0", "tcp4", "192.0.2.10", "192.0.2.10", "tcp4", false},
+		{"no address", "", "tcp4", "192.0.2.10", "192.0.2.10", "tcp4", false},
+		{"ipv4 wildcard at an ipv6 host", "0.0.0.0", "tcp4", "2001:db8::10", "2001:db8::10", "tcp6", false},
+		{"wildcard at a hostname", "[::]", "tcp6", "web.example.com", "web.example.com", "tcp", false},
+		{"specific address of the target", "10.0.0.5", "tcp4", "192.0.2.10", "192.0.2.10", "tcp4", false},
+		{"ipv4-mapped host", "[::]", "tcp6", "::ffff:192.0.2.10", "192.0.2.10", "tcp4", false},
+		{"ipv4 loopback listener", "127.0.0.1", "tcp4", "192.0.2.10", "", "", true},
+		{"ipv6 loopback listener", "[::1]", "tcp6", "192.0.2.10", "", "", true},
+		{"ipv4-mapped loopback listener", "[::ffff:127.0.0.1]", "tcp6", "192.0.2.10", "", "", true},
+		// scanning the scanning machine itself over SSH: its loopback is the target's
+		{"loopback host", "[::]", "tcp6", "127.0.0.1", "::1", "tcp6", false},
+		{"localhost", "127.0.0.1", "tcp4", "localhost", "127.0.0.1", "tcp4", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			host, proto, err := remoteTLSDialTarget(tt.address, tt.proto, tt.host)
+			if tt.wantErr {
+				assert.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantHost, host)
+			assert.Equal(t, tt.wantProto, proto)
+		})
+	}
+}
+
 func TestIsListeningPort(t *testing.T) {
 	// Measured: Debian 13 container, /proc/net/udp and /proc/net/udp6 with
 	// rpcbind on 0.0.0.0:111, snmpd on 127.0.0.1:161 and chronyd on

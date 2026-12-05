@@ -1141,8 +1141,69 @@ func tlsDialTarget(address string, proto string) (string, string) {
 	return addr.String(), proto
 }
 
+// networkHoster is a connection to a target the scanner reaches over the
+// network (SSH, WinRM), where NetworkHost is the address it reached it at.
+type networkHoster interface {
+	NetworkHost() (string, bool)
+}
+
+// remoteTLSDialTarget turns a port's address and protocol into what a TLS
+// connection from the scanner dials when the port belongs to a target the
+// scanner reached at host. The scanner's own loopback is a different machine,
+// so a listener on the unspecified address, or on a specific address of the
+// target, is dialed at host. A listener on the target's loopback accepts no
+// connection from the scanner and is an error. When host itself is a
+// loopback address (a scan of the scanning machine over SSH), the port is
+// dialed as on a local connection.
+func remoteTLSDialTarget(address string, proto string, host string) (string, string, error) {
+	hostAddr, hostErr := netip.ParseAddr(host)
+	if host == "localhost" || (hostErr == nil && hostAddr.Unmap().IsLoopback()) {
+		address, proto = tlsDialTarget(address, proto)
+		return address, proto, nil
+	}
+
+	bind := strings.TrimSuffix(strings.TrimPrefix(address, "["), "]")
+	if addr, err := netip.ParseAddr(bind); (err == nil && addr.Unmap().IsLoopback()) || bind == "localhost" {
+		return "", "", fmt.Errorf("cannot test TLS from the scanner: the listener on %s accepts only connections from the target itself", bind)
+	}
+
+	// dial host in its own address family; a hostname may resolve to either
+	base := strings.TrimRight(proto, "46")
+	switch {
+	case hostErr != nil:
+		proto = base
+	case hostAddr.Unmap().Is4():
+		hostAddr = hostAddr.Unmap()
+		proto = base + "4"
+	default:
+		proto = base + "6"
+	}
+	if hostErr == nil {
+		host = hostAddr.String()
+	}
+	return host, proto, nil
+}
+
 func (s *mqlPort) tls(address string, port int64, proto string) (plugin.Resource, error) {
-	address, proto = tlsDialTarget(address, proto)
+	conn := s.MqlRuntime.Connection.(shared.Connection)
+	if conn.Type() == shared.Type_Local {
+		address, proto = tlsDialTarget(address, proto)
+	} else {
+		// The TLS connection is made from the scanner, not through the
+		// connection, so it has to dial the target's network address.
+		nh, ok := conn.(networkHoster)
+		if !ok {
+			return nil, fmt.Errorf("cannot test TLS on a port over a %s connection: the scanner has no network path to the target", conn.Type())
+		}
+		host, ok := nh.NetworkHost()
+		if !ok {
+			return nil, errors.New("cannot test TLS on a port: the scanner does not reach the target over the network")
+		}
+		var err error
+		if address, proto, err = remoteTLSDialTarget(address, proto, host); err != nil {
+			return nil, err
+		}
+	}
 
 	socket, err := s.MqlRuntime.CreateSharedResource("socket", map[string]*llx.RawData{
 		"protocol": llx.StringData(proto),
