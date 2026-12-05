@@ -57,6 +57,10 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 		conf.Options["app-key"] = string(x.Value)
 	}
 
+	if x, ok := flags["access-token"]; ok && len(x.Value) != 0 {
+		conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential("access-token", string(x.Value)))
+	}
+
 	if x, ok := flags["site"]; ok && len(x.Value) != 0 {
 		conf.Options["site"] = string(x.Value)
 	}
