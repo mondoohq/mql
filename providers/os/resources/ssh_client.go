@@ -94,7 +94,35 @@ func (s *mqlSshConfig) id() (string, error) {
 }
 
 func (s *mqlSshConfig) file() (*mqlFile, error) {
+	conn, ok := s.MqlRuntime.Connection.(shared.Connection)
+	if ok && (conn.Asset() == nil || conn.Asset().Platform == nil || !conn.Asset().Platform.IsFamily(inventory.FAMILY_WINDOWS)) {
+		// SUSE Linux Enterprise 16 and openSUSE Leap 16 ship the file only
+		// at /usr/etc/ssh/ssh_config; ssh reads it when /etc has none.
+		path := resolveVendorConfigPath(conn.FileSystem(), defaultSshClientConfig)
+		f, err := CreateResource(s.MqlRuntime, "file", map[string]*llx.RawData{
+			"path": llx.StringData(path),
+		})
+		if err != nil {
+			return nil, err
+		}
+		return f.(*mqlFile), nil
+	}
 	return sshDefaultFile(s.MqlRuntime, defaultSshClientConfig, windowsDefaultSshClientConfig)
+}
+
+// isSystemSshClientConfig reports whether p is a location of the system-wide
+// client configuration, which ssh treats as optional: without it, ssh runs on
+// its defaults.
+func isSystemSshClientConfig(p string) bool {
+	if p == windowsDefaultSshClientConfig {
+		return true
+	}
+	for _, c := range vendorConfigCandidates(defaultSshClientConfig) {
+		if p == c {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *mqlSshConfig) parse(file *mqlFile) error {
@@ -111,6 +139,20 @@ func (s *mqlSshConfig) parse(file *mqlFile) error {
 func (s *mqlSshConfig) parseLocked(file *mqlFile) error {
 	if file == nil {
 		return errors.New("no ssh client config file to read")
+	}
+
+	if isSystemSshClientConfig(file.Path.Data) {
+		exists := file.GetExists()
+		if exists.Error != nil {
+			return exists.Error
+		}
+		if !exists.Data {
+			s.Files = plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}
+			s.Params = plugin.TValue[map[string]any]{Data: map[string]any{}, State: plugin.StateIsSet}
+			s.Blocks = plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}
+			s.Hosts = plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}
+			return nil
+		}
 	}
 
 	files := map[string]*mqlFile{file.Path.Data: file}
