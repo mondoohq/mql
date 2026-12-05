@@ -106,6 +106,11 @@ func (f *mqlFirewalld) fetchStatus() error {
 	cmd := o.(*mqlCommand)
 	exitcode := cmd.GetExitcode().Data
 	state := strings.TrimSpace(cmd.GetStdout().Data)
+	if exitcode != 0 && isCommandNotFound(exitcode, cmd.GetStderr().Data) {
+		f.cacheStatus = "not installed"
+		f.fetched = true
+		return nil
+	}
 	if exitcode != 0 {
 		// A refused question is not an answer. firewall-cmd exits non-zero both
 		// when the firewall is genuinely stopped and when polkit declines to

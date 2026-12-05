@@ -9,6 +9,10 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 const sampleFirewalldOutput = `block
@@ -365,4 +369,48 @@ func TestFirewalldDefaultZoneAnswered(t *testing.T) {
 	assert.False(t, firewalldDefaultZoneAnswered(firewalldNotRunningExit, "\x1b[91mFirewallD is not running\x1b[00m\n"))
 	assert.False(t, firewalldDefaultZoneAnswered(firewalldNotRunningExit, "FirewallD is not running\n"))
 	assert.False(t, firewalldDefaultZoneAnswered(0, "\n"))
+}
+
+// firewalldStatus runs fetchStatus over commands that answer with the given
+// exit status, stdout and stderr.
+func firewalldStatus(t *testing.T, commands map[string]*mock.Command) (string, error) {
+	t.Helper()
+	m, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{Name: "alpine", Family: []string{"linux", "unix", "os"}}},
+		mock.WithData(&mock.TomlData{Commands: commands}))
+	require.NoError(t, err)
+	f := &mqlFirewalld{MqlRuntime: &plugin.Runtime{Connection: m, Resources: &syncx.Map[plugin.Resource]{}}}
+	err = f.fetchStatus()
+	return f.cacheStatus, err
+}
+
+// A host without firewall-cmd has no firewalld. It read "not running", the
+// value for an installed but stopped daemon.
+func TestFirewalldStatusNotInstalled(t *testing.T) {
+	t.Run("shell cannot find firewall-cmd", func(t *testing.T) {
+		// Measured: alpine:3.25 and CentOS Stream 9 containers, 2026-12-05.
+		status, err := firewalldStatus(t, map[string]*mock.Command{
+			"firewall-cmd --state": {ExitStatus: 127, Stderr: "sh: line 1: firewall-cmd: command not found\n"},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "not installed", status)
+	})
+
+	t.Run("sudo cannot find firewall-cmd", func(t *testing.T) {
+		// Synthetic: the message sudo prints for a missing command, exit 1.
+		status, err := firewalldStatus(t, map[string]*mock.Command{
+			"firewall-cmd --state": {ExitStatus: 1, Stderr: "sudo: firewall-cmd: command not found\n"},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "not installed", status)
+	})
+
+	t.Run("installed and stopped", func(t *testing.T) {
+		// Synthetic: firewalld's exit status and message for a stopped daemon.
+		status, err := firewalldStatus(t, map[string]*mock.Command{
+			"firewall-cmd --state":            {ExitStatus: firewalldNotRunningExit, Stdout: "not running\n"},
+			"firewall-cmd --get-default-zone": {ExitStatus: firewalldNotRunningExit, Stderr: "FirewallD is not running\n"},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, "not running", status)
+	})
 }
