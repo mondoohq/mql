@@ -312,19 +312,25 @@ func runningPostmasters(runtime *plugin.Runtime) []postgresql.Instance {
 		out = append(out, inst)
 	}
 	if len(out) == 0 && listed && len(pids) > 0 && !hasProcfsCmdlines(afs) {
-		return psPostmasters(psProcesses(runtime, conn))
+		// A command line from ps is the process owner's to choose: -D must
+		// not point the scan at another account's files.
+		return psPostmasters(listedPsProcesses(psProcesses(runtime, conn), pids), func(p serverlaunch.Process) bool {
+			uid, ok := processUID(runtime, afs, p.Pid)
+			return ok && trustedServerProcess(runtime, conn, uid, p.Argv[0])
+		})
 	}
 	return out
 }
 
-// psPostmasters returns the postmasters among procs, as ps lists them. The
-// environment is not readable this way, so a postmaster started without -D
-// is tied to its data directory by postmaster.pid (see instanceFor).
-func psPostmasters(procs []serverlaunch.Process) []postgresql.Instance {
+// psPostmasters returns the postmasters among procs, as ps lists them, that
+// trusted admits. The environment is not readable this way, so a postmaster
+// started without -D is tied to its data directory by postmaster.pid (see
+// instanceFor).
+func psPostmasters(procs []serverlaunch.Process, trusted func(serverlaunch.Process) bool) []postgresql.Instance {
 	var out []postgresql.Instance
 	for _, p := range procs {
 		inst, ok := postgresql.ParsePostmasterArgs(p.Argv)
-		if !ok {
+		if !ok || !trusted(p) {
 			continue
 		}
 		inst.Pid = p.Pid

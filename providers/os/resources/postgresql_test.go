@@ -790,7 +790,7 @@ func TestPostgresqlRunningPostmasterMacos(t *testing.T) {
 		"/opt/homebrew/var/postgresql@17/pg_hba.conf":     "local   all             all                                     trust\nhost    all             all             127.0.0.1/32            trust\n",
 		"/opt/homebrew/var/postgresql@17/pg_ident.conf":   "",
 	}
-	rt, _ := mockRuntime(t, macosPlatform, files, map[string]string{
+	rt, _ := macosRuntime(t, files, nil, map[string]string{
 		postgresqlPidsCmd:      "3329\n",
 		serverlaunch.PsCommand: macosPs,
 	})
@@ -804,11 +804,31 @@ func TestPostgresqlRunningPostmasterMacos(t *testing.T) {
 	assert.Equal(t, "/opt/homebrew/var/postgresql@17/postgresql.conf", file.Data.Path.Data)
 }
 
-// Synthetic: the backends rewrite argv[0] and are not postmasters.
+// Synthetic: the backends rewrite argv[0] and are not postmasters; a
+// postmaster trusted refuses is left out.
 func TestPsPostmasters(t *testing.T) {
-	got := psPostmasters(serverlaunch.ParsePs(macosPs))
+	all := func(serverlaunch.Process) bool { return true }
+	got := psPostmasters(serverlaunch.ParsePs(macosPs), all)
 	require.Len(t, got, 1)
 	assert.Equal(t, 3329, got[0].Pid)
 	assert.Equal(t, "/opt/homebrew/var/postgresql@17", got[0].DataDir)
-	assert.Empty(t, psPostmasters(nil))
+	assert.Empty(t, psPostmasters(nil, all))
+	assert.Empty(t, psPostmasters(serverlaunch.ParsePs(macosPs), func(serverlaunch.Process) bool { return false }))
+}
+
+// Synthetic: another user (uid 502) runs a postmaster pointing at its own
+// data directory. Fails if the ps fallback reads -D without trusting the
+// process.
+func TestPostgresqlDecoyPostmasterMacos(t *testing.T) {
+	files := map[string]string{"/tmp/x/data/postgresql.conf": "ssl = on\n", "/tmp/x/postgres": ""}
+	rt, _ := macosRuntime(t, files, map[string]mock.FileInfo{"/tmp/x/postgres": {Uid: 502, Mode: 0o755}}, map[string]string{
+		postgresqlPidsCmd:      "4000\n",
+		serverlaunch.PsCommand: " 4000     1 /tmp/x/postgres -D /tmp/x/data\n",
+		"ps -o uid= -p 4000":   "  502\n",
+	})
+	raw, err := CreateResource(rt, "postgresql.conf", nil)
+	require.NoError(t, err)
+	file := raw.(*mqlPostgresqlConf).GetFile()
+	require.NoError(t, file.Error)
+	assert.Nil(t, file.Data)
 }

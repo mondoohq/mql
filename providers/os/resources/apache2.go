@@ -60,7 +60,7 @@ var apacheVersionTag = []byte("Apache/")
 
 func (s *mqlApache2) version() (string, error) {
 	conn := s.MqlRuntime.Connection.(shared.Connection)
-	running := apacheRunningBinary(findServerLaunches(s.MqlRuntime, apacheLaunchSpec))
+	running := apacheRunningBinary(apacheTrustedLaunches(s.MqlRuntime))
 	if v := apacheInstalledVersion(conn, running); v != "" {
 		return v, nil
 	}

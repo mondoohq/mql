@@ -120,7 +120,7 @@ func runningServerLaunches(runtime *plugin.Runtime, conn shared.Connection, afs 
 	case listed:
 		procs = procfsProcesses(afs, pids)
 		if len(procs) == 0 && len(pids) > 0 && !hasProcfsCmdlines(afs) {
-			procs, fromPs = psProcesses(runtime, conn), true
+			procs, fromPs = listedPsProcesses(psProcesses(runtime, conn), pids), true
 		}
 	case hasProcfsCmdlines(afs):
 		entries, err := afs.ReadDir("/proc")
@@ -139,6 +139,12 @@ func runningServerLaunches(runtime *plugin.Runtime, conn shared.Connection, afs 
 	out := make([]serverLaunch, 0, len(masters))
 	for _, m := range masters {
 		l := serverLaunch{Source: serverLaunchProcess, Pid: m.Pid, Argv: m.Argv}
+		// ps prints a command line any user can set, and on macOS pgrep
+		// matches it too, so a process found this way must be trusted
+		// before anything acts on it.
+		if fromPs && listed && !trustedLaunch(runtime, conn, l) {
+			continue
+		}
 		if fromPs {
 			// ps answered because /proc has no files per process to read
 			// the environment or working directory from.
@@ -164,6 +170,24 @@ func runningServerLaunches(runtime *plugin.Runtime, conn shared.Connection, afs 
 			}
 		}
 		out = append(out, l)
+	}
+	return out
+}
+
+// listedPsProcesses keeps the processes ps lists whose pid pgrep reported:
+// ps lists every process, and only the ones pgrep matched are candidates.
+func listedPsProcesses(procs []serverlaunch.Process, pids []string) []serverlaunch.Process {
+	want := make(map[int]bool, len(pids))
+	for _, p := range pids {
+		if n, err := strconv.Atoi(p); err == nil {
+			want[n] = true
+		}
+	}
+	out := procs[:0:0]
+	for _, p := range procs {
+		if want[p.Pid] {
+			out = append(out, p)
+		}
 	}
 	return out
 }
@@ -336,4 +360,123 @@ func (l serverLaunch) resolve(p string) string {
 		dir = "/"
 	}
 	return path.Join(dir, p)
+}
+
+// scanUID returns the user id the scan's commands run as: 0 for a root scan
+// or an SSH scan with --sudo.
+func scanUID(runtime *plugin.Runtime) (int64, bool) {
+	out, ok := runCommandQuiet(runtime, "id -u")
+	if !ok {
+		return 0, false
+	}
+	uid, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	return uid, err == nil
+}
+
+// processUID returns the real user id a process runs as: from Linux's
+// /proc/<pid>/status where it has one, otherwise from ps (macOS has no /proc,
+// and Solaris and AIX keep a binary status file there).
+func processUID(runtime *plugin.Runtime, afs *afero.Afero, pid int) (int64, bool) {
+	if pid <= 0 {
+		return 0, false
+	}
+	if status, err := afs.ReadFile(path.Join("/proc", strconv.Itoa(pid), "status")); err == nil {
+		if uid, ok := parseProcStatusRealUID(string(status)); ok {
+			return uid, true
+		}
+	}
+	out, ok := runCommandQuiet(runtime, "ps -o uid= -p "+strconv.Itoa(pid))
+	if !ok {
+		return 0, false
+	}
+	uid, err := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
+	return uid, err == nil
+}
+
+// packagePrefixes are the directories a package manager installs into as a
+// regular user: Homebrew on Apple Silicon and on Intel Macs. A server run
+// from a binary under one, by the account that owns the prefix, is that
+// account's install.
+var packagePrefixes = []string{"/opt/homebrew", "/usr/local"}
+
+// trustedServerProcess reports whether the scan may act on what the command
+// line of a running server names: run its binary, read the binary's
+// compiled-in paths, or read the configuration it names. Any user can start a
+// process with any command line, so a process is trusted only when it runs
+// as root or as the scanning user, or as the owner of the binary it names
+// where that binary sits in a package prefix the same account owns
+// (Homebrew's services run as the admin who installed them). The binary,
+// when argv names one, must exist, be writable by its owner alone, and belong
+// to root, the scanning user, or that prefix owner. A relative argv[0] names
+// no binary to check, and the process alone decides.
+func trustedServerProcess(runtime *plugin.Runtime, conn shared.Connection, procUID int64, bin string) bool {
+	scan, ok := scanUID(runtime)
+	if !ok {
+		return false
+	}
+	if bin == "" || !path.IsAbs(bin) {
+		return procUID == 0 || procUID == scan
+	}
+	if path.Clean(bin) != bin {
+		return false
+	}
+	info, err := conn.FileInfo(bin)
+	if err != nil || info.Mode.IsDir() || info.Mode.Perm()&0o022 != 0 {
+		return false
+	}
+	owner := info.Uid
+	switch {
+	case owner == 0 || owner == scan:
+		return procUID == 0 || procUID == scan || procUID == owner
+	case owner == procUID:
+		return ownsPackagePrefix(conn, bin, owner)
+	}
+	return false
+}
+
+// runnableServerBinary reports whether the scan may run the binary a
+// running server's command line names (bin -V): it must belong to root or to
+// the scanning user and be writable by its owner alone. A binary that a less
+// privileged account owns, such as a Homebrew install run by a root scan, is
+// read but never run, since that account could replace it.
+func runnableServerBinary(runtime *plugin.Runtime, conn shared.Connection, bin string) bool {
+	if !path.IsAbs(bin) || path.Clean(bin) != bin {
+		return false
+	}
+	scan, ok := scanUID(runtime)
+	if !ok {
+		return false
+	}
+	info, err := conn.FileInfo(bin)
+	if err != nil || info.Mode.IsDir() || info.Mode.Perm()&0o022 != 0 {
+		return false
+	}
+	return info.Uid == 0 || info.Uid == scan
+}
+
+// ownsPackagePrefix reports whether bin sits in a package prefix that uid
+// owns and no one else may write.
+func ownsPackagePrefix(conn shared.Connection, bin string, uid int64) bool {
+	for _, prefix := range packagePrefixes {
+		if !strings.HasPrefix(bin, prefix+"/") {
+			continue
+		}
+		info, err := conn.FileInfo(prefix)
+		return err == nil && info.Uid == uid && info.Mode.Perm()&0o022 == 0
+	}
+	return false
+}
+
+// trustedLaunch reports whether a running server's launch may be acted on
+// (see trustedServerProcess). Launches from a container image's
+// configuration are the image's own and always are.
+func trustedLaunch(runtime *plugin.Runtime, conn shared.Connection, l serverLaunch) bool {
+	if l.Source != serverLaunchProcess {
+		return true
+	}
+	uid, ok := processUID(runtime, &afero.Afero{Fs: conn.FileSystem()}, l.Pid)
+	if !ok || len(l.Argv) == 0 {
+		return false
+	}
+	return trustedServerProcess(runtime, conn, uid, l.Argv[0])
 }

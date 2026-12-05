@@ -57,8 +57,26 @@ func TestApacheConfFollowsLaunch(t *testing.T) {
 	})
 
 	t.Run("no pid file: the master in /proc", func(t *testing.T) {
-		files := mergeFiles(httpdImageProc, httpdLaunchFiles)
-		assertHttpdAltLaunch(t, apacheConfOf(t, newLaunchRuntime(t, files, map[string]*mock.Command{"pgrep -x 'httpd|apache2|httpd-prefork|httpd-worker|httpd-event'": {Stdout: "1\n8\n"}}, nil)))
+		files := mergeFiles(httpdImageProc, httpdLaunchFiles, map[string]string{"/proc/1/status": "Name:\thttpd\nUid:\t0\t0\t0\t0\n"})
+		assertHttpdAltLaunch(t, apacheConfOf(t, newLaunchRuntime(t, files, map[string]*mock.Command{
+			"pgrep -x 'httpd|apache2|httpd-prefork|httpd-worker|httpd-event'": {Stdout: "1\n8\n"},
+			"id -u": {Stdout: "0\n"},
+		}, nil)))
+	})
+
+	// Synthetic: another user (uid 1000) runs httpd with its own -f, and a
+	// root scan must not read that file as the server's configuration.
+	// Fails if effectiveLaunch takes a running master's command line
+	// without trusting the process.
+	t.Run("no pid file: another user's httpd in /proc is not followed", func(t *testing.T) {
+		files := mergeFiles(httpdImageProc, httpdLaunchFiles, map[string]string{"/proc/1/status": "Name:\thttpd\nUid:\t1000\t1000\t1000\t1000\n"})
+		conf := apacheConfOf(t, newLaunchRuntime(t, files, map[string]*mock.Command{
+			"pgrep -x 'httpd|apache2|httpd-prefork|httpd-worker|httpd-event'": {Stdout: "1\n8\n"},
+			"id -u": {Stdout: "0\n"},
+		}, nil))
+		file := conf.GetFile()
+		require.NoError(t, file.Error)
+		assert.Equal(t, "/etc/apache2/apache2.conf", file.Data.Path.Data)
 	})
 
 	t.Run("the image's Cmd through httpd-foreground", func(t *testing.T) {
@@ -97,7 +115,7 @@ func TestApacheConfFollowsRunningBinaryMacos(t *testing.T) {
 		"/opt/homebrew/etc/httpd/httpd.conf": "ServerRoot \"/opt/homebrew/opt/httpd\"\nListen 8080\n",
 		"/etc/apache2/httpd.conf":            "ServerRoot \"/usr\"\nListen 80\n",
 	}
-	rt, _ := mockRuntime(t, macosPlatform, files, map[string]string{
+	rt, _ := macosRuntime(t, files, nil, map[string]string{
 		"pgrep -x 'httpd|apache2|httpd-prefork|httpd-worker|httpd-event'": "3247\n3313\n3314\n",
 		serverlaunch.PsCommand: macosPs,
 	})
@@ -125,7 +143,7 @@ func TestApacheConfMacosNothingRunning(t *testing.T) {
 		"/usr/sbin/httpd":         appleHttpdBinary,
 		"/etc/apache2/httpd.conf": "ServerRoot \"/usr\"\nListen 80\n",
 	}
-	rt, _ := mockRuntime(t, macosPlatform, files, map[string]string{serverlaunch.PsCommand: "    1     0 /sbin/launchd\n"})
+	rt, _ := macosRuntime(t, files, nil, map[string]string{serverlaunch.PsCommand: "    1     0 /sbin/launchd\n"})
 	file := apacheConfOf(t, rt).GetFile()
 	require.NoError(t, file.Error)
 	require.NotNil(t, file.Data)

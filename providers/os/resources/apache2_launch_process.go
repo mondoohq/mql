@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/spf13/afero"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/apache2"
 )
@@ -40,7 +41,7 @@ func (s *mqlApache2Conf) effectiveLaunch() (*apache2.Launch, error) {
 			s.processLaunch = l
 			return
 		}
-		launches := findServerLaunches(s.MqlRuntime, apacheLaunchSpec)
+		launches := apacheTrustedLaunches(s.MqlRuntime)
 		s.processLaunch = apacheFoundLaunch(launches)
 		s.processBinary = apacheRunningBinary(launches)
 	})
@@ -48,6 +49,22 @@ func (s *mqlApache2Conf) effectiveLaunch() (*apache2.Launch, error) {
 		return s.processLaunch, nil
 	}
 	return s.launchArgs()
+}
+
+// apacheTrustedLaunches finds the running httpd masters, or the httpd a
+// scanned image starts, and keeps the first only when its command line may be
+// acted on: its -f names the configuration read, and its binary the layout
+// and version (see trustedServerProcess).
+func apacheTrustedLaunches(runtime *plugin.Runtime) []serverLaunch {
+	launches := findServerLaunches(runtime, apacheLaunchSpec)
+	if len(launches) == 0 {
+		return nil
+	}
+	conn, ok := runtime.Connection.(shared.Connection)
+	if !ok || !trustedLaunch(runtime, conn, launches[0]) {
+		return nil
+	}
+	return launches
 }
 
 // apacheRunningBinary returns the absolute path of the binary the first

@@ -313,6 +313,12 @@ func (n *mqlNginx) launchInfo() nginxLaunch {
 				return nil
 			}
 			return psProcesses(n.MqlRuntime, conn)
+		}, func(pid int, bin string) (bool, bool) {
+			uid, ok := processUID(n.MqlRuntime, afs, pid)
+			if !ok || !trustedServerProcess(n.MqlRuntime, conn, uid, bin) {
+				return false, false
+			}
+			return true, runnableServerBinary(n.MqlRuntime, conn, bin)
 		})
 	})
 	return n.launch
@@ -337,8 +343,12 @@ func nginxBuildOutput(conn shared.Connection, bin string) string {
 // running master it is the conf path of the nginx binary on the PATH, and
 // without that the platform default. buildOutput returns `<bin> -V` output.
 // processes lists the running processes where a pid file cannot be followed
-// to a command line (macOS has no /proc); it may be nil.
-func resolveNginxLaunch(afs *afero.Afero, buildOutput func(bin string) string, platformDefault string, processes func() []serverlaunch.Process) nginxLaunch {
+// to a command line (macOS has no /proc); it may be nil. trusted reports
+// whether the master's command line may be acted on, its -c and -g deciding
+// the configuration (see trustedServerProcess), and whether its binary may be
+// run for -V (see runnableServerBinary). A master it refuses is treated as
+// not running.
+func resolveNginxLaunch(afs *afero.Afero, buildOutput func(bin string) string, platformDefault string, processes func() []serverlaunch.Process, trusted func(pid int, bin string) (act, run bool)) nginxLaunch {
 	build, built := nginx.ParseBuildInfo(buildOutput("nginx"))
 
 	conf := platformDefault
@@ -357,19 +367,31 @@ func resolveNginxLaunch(afs *afero.Afero, buildOutput func(bin string) string, p
 	}
 	pidFiles = append(pidFiles, nginxPidFiles...)
 
-	la, running := nginxMasterArgs(afs, pidFiles)
+	pid, la, running := nginxMasterArgs(afs, pidFiles)
 	if !running && processes != nil {
-		la, running = nginxMasterFromProcesses(processes())
+		pid, la, running = nginxMasterFromProcesses(processes())
+	}
+	runnable := false
+	if running {
+		if trusted == nil {
+			running = false
+		} else {
+			running, runnable = trusted(pid, la.Binary)
+		}
 	}
 	if !running {
 		return nginxLaunch{conf: conf}
 	}
 
 	// The master may run another binary than the one on the PATH, built
-	// with other paths.
+	// with other paths. It is asked only when the scan may run it; otherwise
+	// the PATH's build may describe another binary and is not used either.
 	if path.IsAbs(la.Binary) {
-		if b, ok := nginx.ParseBuildInfo(buildOutput(la.Binary)); ok {
-			build, built = b, true
+		built = false
+		if runnable {
+			if b, ok := nginx.ParseBuildInfo(buildOutput(la.Binary)); ok {
+				build, built = b, true
+			}
 		}
 	}
 	switch {
@@ -405,7 +427,7 @@ func nginxPidDirective(afs *afero.Afero, confPath string) string {
 // nginxMasterArgs reads the command line of the nginx master whose pid is in
 // the first of pidFiles that names a running nginx. running is false when
 // none does.
-func nginxMasterArgs(afs *afero.Afero, pidFiles []string) (nginx.LaunchArgs, bool) {
+func nginxMasterArgs(afs *afero.Afero, pidFiles []string) (int, nginx.LaunchArgs, bool) {
 	seen := map[string]bool{}
 	for _, pidFile := range pidFiles {
 		if seen[pidFile] {
@@ -417,7 +439,8 @@ func nginxMasterArgs(afs *afero.Afero, pidFiles []string) (nginx.LaunchArgs, boo
 			continue
 		}
 		pid := strings.TrimSpace(string(data))
-		if _, err := strconv.Atoi(pid); err != nil {
+		n, err := strconv.Atoi(pid)
+		if err != nil {
 			continue
 		}
 		raw, err := afs.ReadFile(path.Join("/proc", pid, "cmdline"))
@@ -425,10 +448,10 @@ func nginxMasterArgs(afs *afero.Afero, pidFiles []string) (nginx.LaunchArgs, boo
 			continue
 		}
 		if la, ok := nginx.ParseProcCmdline(raw); ok {
-			return la, true
+			return n, la, true
 		}
 	}
-	return nginx.LaunchArgs{}, false
+	return 0, nginx.LaunchArgs{}, false
 }
 
 // nginxMasterFromProcesses returns the command line of the nginx master with
@@ -436,7 +459,7 @@ func nginxMasterArgs(afs *afero.Afero, pidFiles []string) (nginx.LaunchArgs, boo
 // "nginx: master process <argv>", split on spaces, which is how
 // nginx.ParseProcCmdline reads it back. Workers carry no arguments and are
 // skipped.
-func nginxMasterFromProcesses(procs []serverlaunch.Process) (nginx.LaunchArgs, bool) {
+func nginxMasterFromProcesses(procs []serverlaunch.Process) (int, nginx.LaunchArgs, bool) {
 	best := -1
 	var out nginx.LaunchArgs
 	for _, p := range procs {
@@ -449,7 +472,7 @@ func nginxMasterFromProcesses(procs []serverlaunch.Process) (nginx.LaunchArgs, b
 		}
 		best, out = p.Pid, la
 	}
-	return out, best >= 0
+	return best, out, best >= 0
 }
 
 // nginxGlobalDirectives returns the -g directives nginx reads as part of the

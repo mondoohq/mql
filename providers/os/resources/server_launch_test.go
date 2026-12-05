@@ -296,11 +296,63 @@ const macosPs = `    1     0 /sbin/launchd
  3366  3329 postgres: background writer   
 `
 
+// macosOwners are the owners and modes on a macOS 27.2 VM where the admin
+// (uid 501) installed Homebrew, as `stat -L -f "%u %Lp"` printed them.
+// Measured: macOS 27.2 (tart VM, Apple Silicon), 2026-12-05.
+var macosOwners = map[string]mock.FileInfo{
+	"/opt/homebrew":                                {Uid: 501, Mode: os.ModeDir | 0o755, IsDir: true},
+	"/opt/homebrew/opt/httpd/bin/httpd":            {Uid: 501, Mode: 0o555},
+	"/opt/homebrew/opt/nginx/bin/nginx":            {Uid: 501, Mode: 0o555},
+	"/opt/homebrew/opt/postgresql@17/bin/postgres": {Uid: 501, Mode: 0o555},
+	"/usr/sbin/httpd":                              {Uid: 0, Mode: 0o755},
+}
+
+// macosRuntime is a macOS runtime over files and command outputs, scanning
+// as root (id -u answers 0) unless commands say otherwise. The servers in
+// macosPs run as the admin, uid 501. Files listed in macosOwners or owners
+// get that owner and mode; the rest belong to root.
+func macosRuntime(t *testing.T, files map[string]string, owners map[string]mock.FileInfo, commands map[string]string) (*plugin.Runtime, *commandCountingConn) {
+	t.Helper()
+	data := &mock.TomlData{Files: map[string]*mock.MockFileData{}, Commands: map[string]*mock.Command{}}
+	set := func(p string, fi mock.FileInfo, content string) {
+		data.Files[p] = &mock.MockFileData{Path: p, Content: content, StatData: fi}
+	}
+	for p, content := range files {
+		set(p, mock.FileInfo{Mode: 0o644, Size: int64(len(content))}, content)
+		for dir := path.Dir(p); dir != "/" && data.Files[dir] == nil; dir = path.Dir(dir) {
+			set(dir, mock.FileInfo{Mode: os.ModeDir | 0o755, IsDir: true}, "")
+		}
+	}
+	for _, m := range []map[string]mock.FileInfo{macosOwners, owners} {
+		for p, fi := range m {
+			content := ""
+			if f, ok := data.Files[p]; ok {
+				content = f.Content
+			}
+			set(p, fi, content)
+		}
+	}
+	all := map[string]string{
+		"id -u":              "0\n",
+		"ps -o uid= -p 3170": "  501\n",
+		"ps -o uid= -p 3247": "  501\n",
+		"ps -o uid= -p 3329": "  501\n",
+	}
+	maps0.Copy(all, commands)
+	for cmd, stdout := range all {
+		data.Commands[cmd] = &mock.Command{Command: cmd, Stdout: stdout}
+	}
+	m, err := mock.New(0, &inventory.Asset{Platform: macosPlatform}, mock.WithData(data))
+	require.NoError(t, err)
+	conn := &commandCountingConn{Connection: m}
+	return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}, conn
+}
+
 // macOS has no /proc. pgrep answers there, but reading /proc for the pids it
 // lists found nothing, so no server was ever found running; ps lists them.
 // Fails if nothing replaces the /proc reads when /proc has no command lines.
 func TestFindServerLaunchesMacos(t *testing.T) {
-	rt, conn := mockRuntime(t, macosPlatform, map[string]string{"/etc/hosts": "x"}, map[string]string{
+	rt, conn := macosRuntime(t, nil, nil, map[string]string{
 		// Measured: pgrep -x on the same VM.
 		"pgrep -x 'httpd|apache2|httpd-prefork|httpd-worker|httpd-event'": "3247\n3313\n3314\n",
 		"pgrep -x 'postgres'":  "3329\n",
@@ -324,4 +376,84 @@ func TestFindServerLaunchesMacos(t *testing.T) {
 	conn.commands = nil
 	assert.Empty(t, findServerLaunches(rt, serverLaunchSpec{Names: []string{"squid"}}))
 	assert.Equal(t, []string{"pgrep -x 'squid'"}, conn.commands)
+}
+
+// Synthetic: decoys another local user (uid 502) could start. Fails if a ps
+// row stands in for a pid pgrep did not report, or if a process found through
+// ps is acted on without being trusted.
+func TestFindServerLaunchesMacosDecoys(t *testing.T) {
+	const decoyPs = macosPs + " 4000     1 /tmp/x/httpd -f /tmp/x/httpd.conf\n 4001     1 /usr/sbin/httpd -f /Users/eve/httpd.conf\n 4002     1 /opt/homebrew/opt/httpd/bin/httpd -f /Users/eve/httpd.conf\n"
+	decoyUIDs := map[string]string{
+		"ps -o uid= -p 4000": "  502\n",
+		"ps -o uid= -p 4001": "  502\n",
+		"ps -o uid= -p 4002": "  502\n",
+	}
+	owners := map[string]mock.FileInfo{"/tmp/x/httpd": {Uid: 502, Mode: 0o755}}
+
+	t.Run("a pid pgrep did not report is not a candidate", func(t *testing.T) {
+		cmds := map[string]string{"pgrep -x 'httpd|apache2|httpd-prefork|httpd-worker|httpd-event'": "3247\n", serverlaunch.PsCommand: " 4000     1 /tmp/x/httpd -f /tmp/x/httpd.conf\n 3247     1 /opt/homebrew/opt/httpd/bin/httpd -D FOREGROUND\n"}
+		maps0.Copy(cmds, decoyUIDs)
+		rt, _ := macosRuntime(t, nil, owners, cmds)
+		got := findServerLaunches(rt, apacheLaunchSpec)
+		require.Len(t, got, 1)
+		assert.Equal(t, 3247, got[0].Pid)
+	})
+
+	for _, decoy := range []string{"4000", "4001", "4002"} {
+		t.Run("untrusted decoy "+decoy, func(t *testing.T) {
+			cmds := map[string]string{"pgrep -x 'httpd|apache2|httpd-prefork|httpd-worker|httpd-event'": decoy + "\n", serverlaunch.PsCommand: decoyPs}
+			maps0.Copy(cmds, decoyUIDs)
+			rt, _ := macosRuntime(t, nil, owners, cmds)
+			assert.Empty(t, findServerLaunches(rt, apacheLaunchSpec))
+		})
+	}
+}
+
+func TestTrustedServerProcess(t *testing.T) {
+	owners := map[string]mock.FileInfo{
+		"/tmp/x/nginx":            {Uid: 502, Mode: 0o755},
+		"/usr/sbin/writable":      {Uid: 0, Mode: 0o775},
+		"/usr/local/bin/nginx":    {Uid: 501, Mode: 0o755},
+		"/opt/homebrew/bin/other": {Uid: 502, Mode: 0o755},
+	}
+	trusted := func(scan string, procUID int64, bin string) bool {
+		rt, conn := macosRuntime(t, nil, owners, map[string]string{"id -u": scan})
+		return trustedServerProcess(rt, conn, procUID, bin)
+	}
+	// Measured owners (macosOwners), root scan.
+	assert.True(t, trusted("0\n", 501, "/opt/homebrew/opt/nginx/bin/nginx"), "Homebrew service run by the prefix owner")
+	assert.True(t, trusted("0\n", 0, "/usr/sbin/httpd"))
+	// Synthetic decoys and edge cases.
+	assert.False(t, trusted("0\n", 502, "/opt/homebrew/opt/nginx/bin/nginx"), "another user running the Homebrew binary")
+	assert.False(t, trusted("0\n", 502, "/usr/sbin/httpd"), "another user running a root binary with its own options")
+	assert.False(t, trusted("0\n", 502, "/tmp/x/nginx"), "a user's binary outside a package prefix")
+	assert.False(t, trusted("0\n", 502, "/opt/homebrew/bin/other"), "a binary in a prefix its runner does not own")
+	assert.False(t, trusted("0\n", 501, "/usr/local/bin/nginx"), "/usr/local is root's here")
+	assert.False(t, trusted("0\n", 0, "/usr/sbin/writable"), "group-writable binary")
+	assert.False(t, trusted("0\n", 0, "/usr/sbin/missing"))
+	assert.False(t, trusted("0\n", 0, "/opt/homebrew/../../tmp/x/nginx"), "unclean path")
+	assert.True(t, trusted("0\n", 0, "nginx"), "relative argv[0]: root process")
+	assert.False(t, trusted("0\n", 502, "nginx"), "relative argv[0]: another user's process")
+	assert.True(t, trusted("502\n", 502, "/tmp/x/nginx"), "a non-root scan trusts its own user")
+	assert.False(t, trusted("", 0, "/usr/sbin/httpd"), "unknown scan user")
+}
+
+func TestRunnableServerBinary(t *testing.T) {
+	owners := map[string]mock.FileInfo{
+		"/tmp/x/nginx":       {Uid: 502, Mode: 0o755},
+		"/usr/sbin/writable": {Uid: 0, Mode: 0o757},
+	}
+	runnable := func(scan, bin string) bool {
+		rt, conn := macosRuntime(t, nil, owners, map[string]string{"id -u": scan})
+		return runnableServerBinary(rt, conn, bin)
+	}
+	// Measured owners (macosOwners).
+	assert.True(t, runnable("0\n", "/usr/sbin/httpd"))
+	assert.False(t, runnable("0\n", "/opt/homebrew/opt/nginx/bin/nginx"), "root does not run what the admin can replace")
+	assert.True(t, runnable("501\n", "/opt/homebrew/opt/nginx/bin/nginx"), "the admin's own scan may")
+	// Synthetic.
+	assert.False(t, runnable("0\n", "/tmp/x/nginx"))
+	assert.False(t, runnable("0\n", "/usr/sbin/writable"))
+	assert.False(t, runnable("0\n", "nginx"))
+	assert.False(t, runnable("", "/usr/sbin/httpd"))
 }
