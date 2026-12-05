@@ -515,8 +515,15 @@ func (rpm *RpmPkgManager) queryFormat() string {
 	return format
 }
 
+// rpmUTF8Locale runs rpm in a UTF-8 locale. Under C or POSIX, the locale of a
+// container exec or a non-interactive SSH session, rpm 4.18 prints every
+// non-ASCII character of a header as "?" (liblzma5's summary reads
+// "Lempel?Ziv?Markov"). rpm on a system without the C.UTF-8 locale (CentOS 7)
+// ignores the variable and prints the same output as without it.
+const rpmUTF8Locale = "LC_ALL=C.UTF-8 "
+
 func (rpm *RpmPkgManager) runtimeList() ([]Package, error) {
-	command := fmt.Sprintf("rpm -qa --queryformat '%s'", rpm.queryFormat())
+	command := fmt.Sprintf(rpmUTF8Locale+"rpm -qa --queryformat '%s'", rpm.queryFormat())
 	cmd, err := rpm.conn.RunCommand(command)
 	if err != nil {
 		return nil, errors.Wrap(err, "could not read rpm package list")
