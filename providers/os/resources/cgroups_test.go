@@ -56,12 +56,23 @@ func TestParseCgroupMax(t *testing.T) {
 	assert.Equal(t, int64(1073741824), parseCgroupMax(" 1073741824 "))
 }
 
-func TestParseCgroupInt(t *testing.T) {
-	assert.Equal(t, int64(0), parseCgroupInt("", 0))
-	assert.Equal(t, int64(100), parseCgroupInt("", 100))
-	assert.Equal(t, int64(100), parseCgroupInt("garbage", 100))
-	assert.Equal(t, int64(42), parseCgroupInt("42", 0))
-	assert.Equal(t, int64(42), parseCgroupInt("  42  ", 0))
+func TestCgroupIntAttr(t *testing.T) {
+	attrs := map[string]string{"pids.current": "42", "cpu.weight": "  100  ", "memory.current": "0", "garbage": "x"}
+	require.NotNil(t, cgroupIntAttr(attrs, "pids.current"))
+	assert.Equal(t, int64(42), *cgroupIntAttr(attrs, "pids.current"))
+	assert.Equal(t, int64(100), *cgroupIntAttr(attrs, "cpu.weight"))
+	// a real 0 stays 0
+	require.NotNil(t, cgroupIntAttr(attrs, "memory.current"))
+	assert.Equal(t, int64(0), *cgroupIntAttr(attrs, "memory.current"))
+	assert.Nil(t, cgroupIntAttr(attrs, "pids.max"), "an absent file is null")
+	assert.Nil(t, cgroupIntAttr(attrs, "garbage"))
+}
+
+func TestCgroupLimitAttr(t *testing.T) {
+	attrs := map[string]string{"memory.max": "max", "pids.max": "4282"}
+	assert.Equal(t, int64(-1), *cgroupLimitAttr(attrs, "memory.max"))
+	assert.Equal(t, int64(4282), *cgroupLimitAttr(attrs, "pids.max"))
+	assert.Nil(t, cgroupLimitAttr(attrs, "memory.high"), "an absent file is null, not unlimited")
 }
 
 func TestParseCpuMax(t *testing.T) {
@@ -130,6 +141,97 @@ func TestDetectCgroupVersion(t *testing.T) {
 
 	// Image/tar scans have no /sys at all.
 	assert.Equal(t, int64(0), detectCgroupVersion(afero.NewMemMapFs()))
+
+	// OpenRC hybrid on a kernel without the v1 memory controller: no memory
+	// hierarchy, but v1 hierarchies are mounted.
+	assert.Equal(t, int64(1), detectCgroupVersion(alpineHybridFs(t)))
+
+	// Alpine with the cgroups service not started: nothing is mounted.
+	none := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(none, "/proc/self/mountinfo", []byte("22 1 0:20 / /sys rw,nosuid,nodev,noexec,relatime - sysfs sysfs rw\n"), 0o444))
+	require.NoError(t, none.MkdirAll("/sys/fs/cgroup", 0o755))
+	assert.Equal(t, int64(0), detectCgroupVersion(none))
+}
+
+// Measured: /proc/self/mountinfo cgroup lines, 2026-12-05.
+const (
+	// CentOS 7 (kernel 3.10.0-1160), systemd with cgroup v1.
+	centos7CgroupMountinfo = `25 18 0:21 / /sys/fs/cgroup ro,nosuid,nodev,noexec shared:9 - tmpfs tmpfs ro,seclabel,mode=755
+26 25 0:22 / /sys/fs/cgroup/systemd rw,nosuid,nodev,noexec,relatime shared:10 - cgroup cgroup rw,seclabel,xattr,release_agent=/usr/lib/systemd/systemd-cgroups-agent,name=systemd
+28 25 0:24 / /sys/fs/cgroup/devices rw,nosuid,nodev,noexec,relatime shared:11 - cgroup cgroup rw,seclabel,devices
+31 25 0:27 / /sys/fs/cgroup/memory rw,nosuid,nodev,noexec,relatime shared:14 - cgroup cgroup rw,seclabel,memory
+`
+	// RHEL 9.6 (kernel 5.14.0-570), unified.
+	rhel96CgroupMountinfo = "28 22 0:25 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime shared:4 - cgroup2 cgroup2 rw,seclabel,nsdelegate,memory_recursiveprot\n"
+	// Alpine 3.23 (kernel 6.18.60), OpenRC unified mode.
+	alpine323CgroupMountinfo = "35 22 0:28 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime - cgroup2 cgroup2 rw,nsdelegate\n"
+
+	// Synthetic: Alpine 3.22 (kernel 6.12.115) with rc_cgroup_mode="hybrid",
+	// built from the mount points the audit recorded on that host (v1
+	// hierarchies at /sys/fs/cgroup/<controller>, cgroup2 at
+	// /sys/fs/cgroup/unified); the mount ids and options are made up.
+	alpineHybridCgroupMountinfo = `29 22 0:26 / /sys/fs/cgroup rw,nosuid,nodev,noexec,relatime - tmpfs cgroup_root rw,size=10240k,mode=755
+30 29 0:27 / /sys/fs/cgroup/unified rw,nosuid,nodev,noexec,relatime - cgroup2 none rw,nsdelegate
+31 29 0:28 / /sys/fs/cgroup/cpu rw,nosuid,nodev,noexec,relatime - cgroup cpu rw,cpu
+32 29 0:29 / /sys/fs/cgroup/pids rw,nosuid,nodev,noexec,relatime - cgroup pids rw,pids
+`
+)
+
+func TestHasCgroupV1Mount(t *testing.T) {
+	assert.True(t, hasCgroupV1Mount(centos7CgroupMountinfo))
+	assert.True(t, hasCgroupV1Mount(alpineHybridCgroupMountinfo))
+	assert.False(t, hasCgroupV1Mount(rhel96CgroupMountinfo))
+	assert.False(t, hasCgroupV1Mount(alpine323CgroupMountinfo))
+	assert.False(t, hasCgroupV1Mount(""))
+	// Synthetic: a mount whose source is named cgroup is not a cgroup filesystem.
+	assert.False(t, hasCgroupV1Mount("40 22 0:30 / /mnt rw - tmpfs cgroup rw\n"))
+}
+
+// alpineHybridFs lays out an OpenRC hybrid host.
+// Synthetic: built from the audit's record of Alpine 3.22 in hybrid mode
+// (kernel 6.12.115, no CONFIG_MEMCG_V1): ten v1 controllers enabled in
+// /proc/cgroups, cgroup2 at /sys/fs/cgroup/unified with cgroup.controllers
+// "cpuset memory", and no /sys/fs/cgroup/memory.
+func alpineHybridFs(t *testing.T) afero.Fs {
+	t.Helper()
+	fs := afero.NewMemMapFs()
+	for _, c := range []string{"cpu", "cpuacct", "blkio", "devices", "freezer", "net_cls", "perf_event", "net_prio", "hugetlb", "pids"} {
+		require.NoError(t, fs.MkdirAll("/sys/fs/cgroup/"+c, 0o755))
+	}
+	writeCgroupDir(t, fs, "/sys/fs/cgroup/unified", map[string]string{"cgroup.controllers": "cpuset memory\n"})
+	require.NoError(t, afero.WriteFile(fs, "/proc/self/mountinfo", []byte(alpineHybridCgroupMountinfo), 0o444))
+	require.NoError(t, afero.WriteFile(fs, "/proc/cgroups", []byte(`#subsys_name	hierarchy	num_cgroups	enabled
+cpu	2	29	1
+cpuacct	3	29	1
+blkio	4	29	1
+devices	5	29	1
+freezer	6	29	1
+net_cls	7	29	1
+perf_event	8	29	1
+net_prio	9	29	1
+hugetlb	10	29	1
+pids	11	29	1
+`), 0o444))
+	return fs
+}
+
+// On an OpenRC hybrid host version read 0 and controllers [], as if the host
+// ran no cgroups.
+func TestCgroupsHybrid(t *testing.T) {
+	cg := newCgroupsForTest(t, alpineHybridFs(t))
+
+	version := cg.GetVersion()
+	require.NoError(t, version.Error)
+	assert.Equal(t, int64(1), version.Data)
+
+	controllers := cg.GetControllers()
+	require.NoError(t, controllers.Error)
+	assert.Equal(t, []any{
+		"cpu", "cpuacct", "blkio", "devices", "freezer", "net_cls", "perf_event", "net_prio", "hugetlb", "pids",
+		"cpuset", "memory",
+	}, controllers.Data, "v1 controllers, then the ones only the unified hierarchy has")
+
+	assert.True(t, cg.GetList().IsNull())
 }
 
 func TestReadCgroupDir(t *testing.T) {
@@ -278,6 +380,60 @@ func TestCgroupsV2Tree(t *testing.T) {
 	require.NoError(t, leaf.Error)
 	assert.Empty(t, leaf.Data)
 	assert.NotNil(t, leaf.Data, "a cgroup without children has an empty list, not null")
+}
+
+// Measured: RHEL 9.6 (kernel 5.14.0-570), 2026-12-05. The root cgroup has
+// none of the attribute files, and user-1000.slice has no cpu controller, so
+// no cpu.max or cpu.weight. They read -1, 100, 100000 and 0 instead of null.
+func TestCgroupsV2AbsentAttributesAreNull(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	writeCgroupDir(t, fs, "/sys/fs/cgroup", map[string]string{
+		"cgroup.controllers": "cpuset cpu io memory hugetlb pids rdma misc\n",
+		"cgroup.procs":       "1\n",
+	})
+	writeCgroupDir(t, fs, "/sys/fs/cgroup/user.slice", map[string]string{"cgroup.controllers": "cpu memory pids\n"})
+	writeCgroupDir(t, fs, "/sys/fs/cgroup/user.slice/user-1000.slice", map[string]string{
+		"cgroup.controllers": "memory pids\n",
+		"cgroup.type":        "domain\n",
+		"memory.max":         "max\n",
+		"memory.current":     "7757824\n",
+		"memory.high":        "max\n",
+		"memory.swap.max":    "max\n",
+		"pids.max":           "4282\n",
+		"pids.current":       "6\n",
+	})
+
+	cg := newCgroupsForTest(t, fs)
+	root := cg.GetRoot()
+	require.NoError(t, root.Error)
+	r := root.Data
+	for name, v := range map[string]*plugin.TValue[int64]{
+		"memoryMax":        &r.MemoryMax,
+		"memoryHigh":       &r.MemoryHigh,
+		"memoryCurrent":    &r.MemoryCurrent,
+		"memorySwapMax":    &r.MemorySwapMax,
+		"cpuMaxQuotaUSec":  &r.CpuMaxQuotaUSec,
+		"cpuMaxPeriodUSec": &r.CpuMaxPeriodUSec,
+		"cpuWeight":        &r.CpuWeight,
+		"pidsMax":          &r.PidsMax,
+		"pidsCurrent":      &r.PidsCurrent,
+	} {
+		assert.True(t, v.IsNull(), "root %s must be null", name)
+	}
+
+	list := cg.GetList()
+	require.NoError(t, list.Error)
+	require.Len(t, list.Data, 3)
+	user := list.Data[2].(*mqlCgroup)
+	assert.Equal(t, "/user.slice/user-1000.slice", user.Path.Data)
+	assert.True(t, user.CpuWeight.IsNull())
+	assert.True(t, user.CpuMaxQuotaUSec.IsNull())
+	assert.True(t, user.CpuMaxPeriodUSec.IsNull())
+	assert.Equal(t, int64(-1), user.MemoryMax.Data)
+	assert.False(t, user.MemoryMax.IsNull())
+	assert.Equal(t, int64(7757824), user.MemoryCurrent.Data)
+	assert.Equal(t, int64(4282), user.PidsMax.Data)
+	assert.Equal(t, int64(6), user.PidsCurrent.Data)
 }
 
 // children read on demand from the root, without list.

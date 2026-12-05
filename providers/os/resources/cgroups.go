@@ -6,6 +6,7 @@ package resources
 import (
 	"fmt"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -32,12 +33,20 @@ const (
 	// procCgroupsPath lists the controllers the kernel knows and the v1
 	// hierarchy each one is attached to.
 	procCgroupsPath = "/proc/cgroups"
+
+	// procMountinfoPath lists the filesystems mounted in the scanning
+	// process's mount namespace, including every cgroup hierarchy.
+	procMountinfoPath = "/proc/self/mountinfo"
+
+	// cgroupHybridUnifiedDir is where systemd and OpenRC mount the cgroup v2
+	// hierarchy next to the v1 hierarchies in hybrid mode.
+	cgroupHybridUnifiedDir = cgroupRoot + "/unified"
 )
 
 // cgroupAttrFiles are the v2 attribute files read for every cgroup, in
-// addition to cgroupControllersFile. Files that are absent (the
-// controller is not enabled on that cgroup) are skipped, and the
-// builder falls back to the documented default for the field.
+// addition to cgroupControllersFile. Files that are absent (the root
+// cgroup, or a cgroup without that controller enabled) are skipped, and
+// the builder reports their fields as null.
 var cgroupAttrFiles = []string{
 	"cgroup.type",
 	"memory.max",
@@ -119,6 +128,13 @@ func (c *mqlCgroups) doProbe() (*cgroupDetection, error) {
 			return det, nil
 		}
 		det.controllers = parseProcCgroups(string(content))
+		// On a hybrid host the unified hierarchy holds the controllers no v1
+		// hierarchy has (memory and cpuset on an OpenRC host whose kernel
+		// lacks the v1 memory controller). systemd's hybrid mode binds every
+		// controller to v1, so this file is empty there.
+		if unified, err := afero.ReadFile(fs, path.Join(cgroupHybridUnifiedDir, cgroupControllersFile)); err == nil {
+			det.controllers = appendMissing(det.controllers, strings.Fields(string(unified)))
+		}
 		return det, nil
 	}
 	if det.version != 2 {
@@ -187,9 +203,21 @@ func parseProcCgroups(content string) []string {
 	return controllers
 }
 
-// detectCgroupVersion reports what cgroup mode the target is running in
-// by looking for the v2 unified-hierarchy marker file and falling back
-// to v1's per-controller directories. It returns 2, 1, or 0.
+// appendMissing appends the entries of add that list does not hold yet.
+func appendMissing(list []string, add []string) []string {
+	for _, s := range add {
+		if !slices.Contains(list, s) {
+			list = append(list, s)
+		}
+	}
+	return list
+}
+
+// detectCgroupVersion reports what cgroup mode the target is running in.
+// It returns 2 when the unified hierarchy is mounted at /sys/fs/cgroup,
+// 1 when v1 hierarchies are in use (alone, or next to a unified hierarchy
+// at /sys/fs/cgroup/unified in hybrid mode), and 0 when no cgroup
+// filesystem is mounted.
 func detectCgroupVersion(fs afero.Fs) int64 {
 	// Open rather than Stat: an unreadable marker file is not a usable
 	// unified hierarchy, and the v1 fallback may still apply.
@@ -200,7 +228,31 @@ func detectCgroupVersion(fs afero.Fs) int64 {
 	if fi, err := fs.Stat(path.Join(cgroupRoot, cgroupV1MemoryDir)); err == nil && fi.IsDir() {
 		return 1
 	}
+	// A kernel built without the v1 memory controller has no memory
+	// hierarchy even when every other controller is on v1, so the mounts
+	// decide.
+	if content, err := afero.ReadFile(fs, procMountinfoPath); err == nil && hasCgroupV1Mount(string(content)) {
+		return 1
+	}
 	return 0
+}
+
+// hasCgroupV1Mount reports whether a /proc/<pid>/mountinfo lists a cgroup
+// v1 hierarchy. The filesystem type follows the " - " separator:
+//
+//	26 25 0:22 / /sys/fs/cgroup/systemd rw,nosuid shared:10 - cgroup cgroup rw,name=systemd
+func hasCgroupV1Mount(mountinfo string) bool {
+	for line := range strings.SplitSeq(mountinfo, "\n") {
+		_, after, ok := strings.Cut(line, " - ")
+		if !ok {
+			continue
+		}
+		fields := strings.Fields(after)
+		if len(fields) > 0 && fields[0] == "cgroup" {
+			return true
+		}
+	}
+	return false
 }
 
 // readCgroupChildren reads the cgroups directly below dir, in directory
@@ -379,22 +431,26 @@ func buildCgroupResource(runtime *plugin.Runtime, fs afero.Fs, relPath string, p
 	controllers := stringsAsAny(strings.Fields(p.attrs["cgroup.controllers"]))
 	pids := pidsAsAny(strings.Fields(p.attrs["cgroup.procs"]))
 
-	cpuQuota, cpuPeriod := parseCpuMax(p.attrs["cpu.max"])
+	var cpuQuota, cpuPeriod *int64
+	if cpuMax, ok := p.attrs["cpu.max"]; ok {
+		quota, period := parseCpuMax(cpuMax)
+		cpuQuota, cpuPeriod = &quota, &period
+	}
 
 	resource, err := CreateResource(runtime, "cgroup", map[string]*llx.RawData{
 		"path":             llx.StringData(relPath),
 		"type":             llx.StringData(strings.TrimSpace(p.attrs["cgroup.type"])),
 		"unitType":         llx.StringData(cgroupUnitTypeFromPath(relPath)),
 		"controllers":      llx.ArrayData(controllers, types.String),
-		"memoryMax":        llx.IntData(parseCgroupMax(p.attrs["memory.max"])),
-		"memoryHigh":       llx.IntData(parseCgroupMax(p.attrs["memory.high"])),
-		"memoryCurrent":    llx.IntData(parseCgroupInt(p.attrs["memory.current"], 0)),
-		"memorySwapMax":    llx.IntData(parseCgroupMax(p.attrs["memory.swap.max"])),
-		"cpuMaxQuotaUSec":  llx.IntData(cpuQuota),
-		"cpuMaxPeriodUSec": llx.IntData(cpuPeriod),
-		"cpuWeight":        llx.IntData(parseCgroupInt(p.attrs["cpu.weight"], 100)),
-		"pidsMax":          llx.IntData(parseCgroupMax(p.attrs["pids.max"])),
-		"pidsCurrent":      llx.IntData(parseCgroupInt(p.attrs["pids.current"], 0)),
+		"memoryMax":        llx.IntDataPtr(cgroupLimitAttr(p.attrs, "memory.max")),
+		"memoryHigh":       llx.IntDataPtr(cgroupLimitAttr(p.attrs, "memory.high")),
+		"memoryCurrent":    llx.IntDataPtr(cgroupIntAttr(p.attrs, "memory.current")),
+		"memorySwapMax":    llx.IntDataPtr(cgroupLimitAttr(p.attrs, "memory.swap.max")),
+		"cpuMaxQuotaUSec":  llx.IntDataPtr(cpuQuota),
+		"cpuMaxPeriodUSec": llx.IntDataPtr(cpuPeriod),
+		"cpuWeight":        llx.IntDataPtr(cgroupIntAttr(p.attrs, "cpu.weight")),
+		"pidsMax":          llx.IntDataPtr(cgroupLimitAttr(p.attrs, "pids.max")),
+		"pidsCurrent":      llx.IntDataPtr(cgroupIntAttr(p.attrs, "pids.current")),
 		"pids":             llx.ArrayData(pids, types.Int),
 	})
 	if err != nil {
@@ -449,11 +505,31 @@ func cgroupUnitTypeFromPath(path string) string {
 	}
 }
 
-// parseCgroupMax parses a cgroup limit file. `max` (the kernel's
-// literal for "no limit") becomes -1; anything else parses as an
-// int64. Empty / missing / unparseable input becomes -1 too, so a
-// cgroup that doesn't have the relevant controller enabled reads as
-// "no limit" — semantically the same outcome as "max".
+// cgroupLimitAttr parses the limit file name of a cgroup, nil when the
+// cgroup has no such file.
+func cgroupLimitAttr(attrs map[string]string, name string) *int64 {
+	s, ok := attrs[name]
+	if !ok {
+		return nil
+	}
+	v := parseCgroupMax(s)
+	return &v
+}
+
+// cgroupIntAttr parses the counter or setting file name of a cgroup
+// (memory.current, pids.current, cpu.weight), nil when the cgroup has no
+// such file or its content is not a number.
+func cgroupIntAttr(attrs map[string]string, name string) *int64 {
+	v, err := strconv.ParseInt(strings.TrimSpace(attrs[name]), 10, 64)
+	if err != nil {
+		return nil
+	}
+	return &v
+}
+
+// parseCgroupMax parses the content of a cgroup limit file. `max` (the
+// kernel's literal for "no limit") becomes -1; anything else parses as an
+// int64. Empty or unparseable content becomes -1 too.
 func parseCgroupMax(s string) int64 {
 	s = strings.TrimSpace(s)
 	if s == "" || s == "max" {
@@ -462,21 +538,6 @@ func parseCgroupMax(s string) int64 {
 	v, err := strconv.ParseInt(s, 10, 64)
 	if err != nil {
 		return -1
-	}
-	return v
-}
-
-// parseCgroupInt parses a cgroup counter file (memory.current,
-// pids.current, cpu.weight, etc.). On missing/invalid input it returns
-// fallback so callers can distinguish "no value" from a real 0.
-func parseCgroupInt(s string, fallback int64) int64 {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return fallback
-	}
-	v, err := strconv.ParseInt(s, 10, 64)
-	if err != nil {
-		return fallback
 	}
 	return v
 }
