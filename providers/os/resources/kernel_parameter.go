@@ -341,7 +341,7 @@ func (k *mqlKernel) sysctls() ([]any, error) {
 // refusal; leaving them out would let a check over the list pass on a
 // parameter nobody read.
 func sysctlNames(state *kernelSysctls, includeDenied bool) []string {
-	kernelNames := make(map[string]struct{}, len(state.live)+len(state.denied))
+	kernelNames := make(map[string]struct{}, len(state.live))
 	for name := range state.live {
 		kernelNames[name] = struct{}{}
 	}
