@@ -474,6 +474,44 @@ func TestDict_Ordering(t *testing.T) {
 	}
 }
 
+// A null that comes out of + - * / has the type of the operation, so that
+// what follows it is found: a comparison of a null string is false, it is not
+// an error about a time.
+func TestNullResultsHaveTheTypeOfTheOperation(t *testing.T) {
+	doc := `parse.json(content: '{"n": 1}').params`
+	x := testutils.InitTester(testutils.LinuxMock())
+	for _, query := range []string{
+		// a string that is not there: the shell of root in this recording
+		`user(uid: 0).shell + "x" == "x"`,
+		`"x" + user(uid: 0).shell == "x"`,
+		`(user(uid: 0).shell + "x").length == 1`,
+		doc + `["missing"] + "x" == "x"`,
+		// numbers out of a dict that are not there
+		doc + `["missing"] + 1 == 1`,
+		doc + `["missing"] - 1 < 1`,
+		doc + `["missing"] * 2 == 2`,
+		doc + `["missing"] / 2 == 2`,
+		doc + `["missing"] + 1.5 == 1.5`,
+		`1 + ` + doc + `["missing"] == 1`,
+		`1 - ` + doc + `["missing"] > 1`,
+		`2 * ` + doc + `["missing"] == 2`,
+		`1.5 + ` + doc + `["missing"] == 1.5`,
+		`1.5 / ` + doc + `["missing"] == 1.5`,
+	} {
+		t.Run(query, func(t *testing.T) {
+			answered := false
+			for _, res := range x.TestQuery(t, query) {
+				require.NoError(t, res.Data.Error)
+				if res.Data.Type == types.Bool {
+					assert.Equal(t, false, res.Data.Value)
+					answered = true
+				}
+			}
+			assert.True(t, answered, "no answer")
+		})
+	}
+}
+
 func TestDict_Methods_InRange(t *testing.T) {
 	p := "parse.json('/dummy.json')."
 
