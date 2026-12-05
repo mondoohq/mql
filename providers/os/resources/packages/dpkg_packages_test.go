@@ -895,3 +895,54 @@ func TestDebPythonMetadataOwners_StrippedFileLists(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, OwnershipComplete, idx.Completeness())
 }
+
+// countCmd says how often command was run.
+func countCmd(ran []string, command string) int {
+	n := 0
+	for _, c := range ran {
+		if c == command {
+			n++
+		}
+	}
+	return n
+}
+
+// Measured: on Ubuntu 26.10 with an empty /var/lib/apt/lists, osProvided read
+// null when queried before available and true after it, because only the
+// update check ran `apt-get update`.
+func TestDpkgIndexRefreshPrecedesSources(t *testing.T) {
+	base, err := mock.New(0, &inventory.Asset{})
+	require.NoError(t, err)
+	pf := &inventory.Platform{Name: "ubuntu"}
+
+	t.Run("sources first", func(t *testing.T) {
+		conn := &apkCmdConn{Connection: base}
+		dpm := &DebPkgManager{conn: conn, platform: pf}
+		_, err := dpm.Sources(nil)
+		require.NoError(t, err)
+		require.NotEmpty(t, conn.ran)
+		assert.Equal(t, aptUpdateCmd, conn.ran[0], "sources refresh the indexes before reading them")
+		_, _ = dpm.Available()
+		assert.Equal(t, 1, countCmd(conn.ran, aptUpdateCmd), "the indexes are refreshed once per scan")
+	})
+
+	t.Run("updates first", func(t *testing.T) {
+		conn := &apkCmdConn{Connection: base}
+		dpm := &DebPkgManager{conn: conn, platform: pf}
+		_, _ = dpm.Available()
+		require.NotEmpty(t, conn.ran)
+		assert.Equal(t, aptUpdateCmd, conn.ran[0])
+		_, err := dpm.Sources(nil)
+		require.NoError(t, err)
+		assert.Equal(t, 1, countCmd(conn.ran, aptUpdateCmd), "the indexes are refreshed once per scan")
+	})
+
+	t.Run("no commands", func(t *testing.T) {
+		// Synthetic: an image or snapshot scan reads the indexes as they are.
+		conn := &apkCmdConn{Connection: base, noCommands: true}
+		dpm := &DebPkgManager{conn: conn, platform: pf}
+		_, err := dpm.Sources(nil)
+		require.NoError(t, err)
+		assert.Zero(t, countCmd(conn.ran, aptUpdateCmd))
+	})
+}
