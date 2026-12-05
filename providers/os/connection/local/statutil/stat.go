@@ -170,7 +170,7 @@ func parseLinuxStat(name string, data string) (fi os.FileInfo, linkOnly bool, er
 	// Take only the first line in case stderr leaked into the output.
 	output := strings.TrimSpace(data)
 	if output == "" {
-		return nil, false, os.ErrNotExist
+		return nil, false, &fs.PathError{Op: "stat", Path: name, Err: syscall.ENOENT}
 	}
 	if idx := strings.IndexByte(output, '\n'); idx >= 0 {
 		output = output[:idx]
@@ -303,7 +303,7 @@ func (s *statHelper) unix(name string) (os.FileInfo, bool, error) {
 	// Output format: SL:size:mode:uid:gid:atime:mtime
 	statsData := strings.Split(strings.TrimSpace(string(data)), ":")
 	if len(statsData) != 7 {
-		return nil, false, os.ErrNotExist
+		return nil, false, &fs.PathError{Op: "stat", Path: name, Err: syscall.ENOENT}
 	}
 
 	isSymlink := statsData[0] == "1"
@@ -389,7 +389,7 @@ func (s *statHelper) aix(name string) (os.FileInfo, bool, error) {
 
 	statsData := strings.Split(string(data), ":")
 	if len(statsData) != 8 {
-		return nil, false, os.ErrNotExist
+		return nil, false, &fs.PathError{Op: "stat", Path: name, Err: syscall.ENOENT}
 	}
 
 	isSymlink := statsData[0] == "1"
