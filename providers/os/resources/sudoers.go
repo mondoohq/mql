@@ -103,14 +103,21 @@ func (s *mqlSudoers) id() (string, error) {
 	return checksum.String(), nil
 }
 
+// id is a fallback: parseSudoersUserSpecs always passes __id, which carries
+// the entry's index in its line.
 func (se *mqlSudoersUserSpec) id() (string, error) {
-	file := se.File.Data
-	lineNum := strconv.FormatInt(se.LineNumber.Data, 10)
+	return sudoersUserSpecID(se.File.Data, int(se.LineNumber.Data), 0), nil
+}
 
-	// Create unique ID from file path and line number
-	id := file + ":" + lineNum + ":user_spec"
-
-	return id, nil
+// sudoersUserSpecID identifies one host spec of a user specification line by
+// its file, line and position in the line. The first keeps the id a whole
+// line had before lines were split on ':'.
+func sudoersUserSpecID(file string, lineNumber int, index int) string {
+	id := file + ":" + strconv.Itoa(lineNumber) + ":user_spec"
+	if index > 0 {
+		id += ":" + strconv.Itoa(index)
+	}
+	return id
 }
 
 func (sd *mqlSudoersDefault) id() (string, error) {
@@ -128,15 +135,21 @@ func sudoersDefaultID(file string, lineNumber int, index int) string {
 	return id
 }
 
+// id is a fallback: parseSudoersAliases always passes __id, which carries
+// the alias's index in its line.
 func (sa *mqlSudoersAlias) id() (string, error) {
-	file := sa.File.Data
-	lineNum := strconv.FormatInt(sa.LineNumber.Data, 10)
-	aliasType := sa.Type.Data
+	return sudoersAliasID(sa.File.Data, int(sa.LineNumber.Data), sa.Type.Data, 0), nil
+}
 
-	// Create unique ID from file path, line number, and alias type
-	id := file + ":" + lineNum + ":" + aliasType + "_alias"
-
-	return id, nil
+// sudoersAliasID identifies one alias of a line by its file, line, type and
+// position in the line. The first keeps the id a whole line had before lines
+// were split on ':'.
+func sudoersAliasID(file string, lineNumber int, aliasType string, index int) string {
+	id := file + ":" + strconv.Itoa(lineNumber) + ":" + aliasType + "_alias"
+	if index > 0 {
+		id += ":" + strconv.Itoa(index)
+	}
+	return id
 }
 
 // sudoersPathsForPlatform returns the sudoers file paths to check for a given platform.
@@ -376,6 +389,8 @@ func parseSudoersUserSpecs(runtime *plugin.Runtime, filePath string, content str
 
 	for _, spec := range parsed {
 		entry, err := CreateResource(runtime, "sudoers.userSpec", map[string]*llx.RawData{
+			// one entry per host spec: a line can give several
+			"__id":        llx.StringData(sudoersUserSpecID(spec.File, spec.LineNumber, spec.Index)),
 			"file":        llx.StringData(spec.File),
 			"lineNumber":  llx.IntData(int64(spec.LineNumber)),
 			"users":       llx.ArrayData(toAnySlice(spec.Users), types.String),
@@ -491,6 +506,8 @@ func parseSudoersAliases(runtime *plugin.Runtime, filePath string, content strin
 
 	for _, alias := range parsed {
 		entry, err := CreateResource(runtime, "sudoers.alias", map[string]*llx.RawData{
+			// one entry per alias: a line can define several
+			"__id":       llx.StringData(sudoersAliasID(alias.File, alias.LineNumber, alias.Type, alias.Index)),
 			"file":       llx.StringData(alias.File),
 			"lineNumber": llx.IntData(int64(alias.LineNumber)),
 			"type":       llx.StringData(alias.Type),

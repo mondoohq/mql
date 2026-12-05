@@ -14018,7 +14018,10 @@ sudoers @defaults("files") {
 //
 // Single sudoers permission rule: which users, on which hosts, may run
 // which commands, as which run-as users/groups, under which tags
-// (e.g. NOPASSWD). The building block for auditing privilege grants.
+// (e.g. NOPASSWD). The building block for auditing privilege grants. A line
+// that gives several host specs separated by `:` (`alice ALL = /bin/ls :
+// web1 = /bin/df`) yields one entry per host spec, with the same users and
+// line number.
 private sudoers.userSpec @defaults("users hosts commands") {
   // File where this entry is defined
   file string
@@ -14079,7 +14082,8 @@ private sudoers.default @defaults("parameter") {
 //
 // One alias declaration (User_Alias, Host_Alias, Cmnd_Alias, or
 // Runas_Alias) and the members assigned to it, used to expand aliases
-// referenced in user specifications.
+// referenced in user specifications. A line that defines several aliases
+// separated by `:` (`User_Alias A = alice : B = bob`) yields one entry each.
 private sudoers.alias @defaults("type name") {
   // File where this entry is defined
   file string
