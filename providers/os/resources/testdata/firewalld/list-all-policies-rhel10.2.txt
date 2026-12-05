@@ -1,0 +1,132 @@
+allow-host-ipv6 (active)
+  disable: no
+  priority: -15000
+  target: CONTINUE
+  ingress-zones: ANY
+  egress-zones: HOST
+  services: 
+  ports: 
+  protocols: 
+  masquerade: no
+  forward-ports: 
+  source-ports: 
+  icmp-blocks: 
+  rich rules: 
+	rule family="ipv6" icmp-type name="mld-listener-done" accept
+	rule family="ipv6" icmp-type name="mld-listener-query" accept
+	rule family="ipv6" icmp-type name="mld-listener-report" accept
+	rule family="ipv6" icmp-type name="mld2-listener-report" accept
+	rule family="ipv6" icmp-type name="neighbour-advertisement" accept
+	rule family="ipv6" icmp-type name="neighbour-solicitation" accept
+	rule family="ipv6" icmp-type name="redirect" accept
+	rule family="ipv6" icmp-type name="router-advertisement" accept
+
+fwpoltest
+  disable: no
+  priority: 250
+  target: ACCEPT
+  ingress-zones: internal dmz
+  egress-zones: external
+  services: dns https
+  ports: 8443/tcp 6000-6010/udp
+  protocols: gre
+  masquerade: yes
+  forward-ports: 
+	port=2222:proto=tcp:toport=22:toaddr=192.0.2.10
+  source-ports: 53/udp
+  icmp-blocks: echo-request
+  rich rules: 
+	rule family="ipv4" source NOT address="198.51.100.0/24" service name="ssh" reject type="icmp-admin-prohibited"
+	rule family="ipv4" source address="203.0.113.5" port port="9000" protocol="tcp" log prefix="pol " level="info" accept
+
+gateway-dmz-to-HOST (disabled)
+  disable: yes
+  priority: 1000
+  target: CONTINUE
+  ingress-zones: dmz
+  egress-zones: HOST
+  services: dhcp dns
+  ports: 
+  protocols: 
+  masquerade: no
+  forward-ports: 
+  source-ports: 
+  icmp-blocks: 
+  rich rules: 
+
+gateway-lan-to-HOST (disabled)
+  disable: yes
+  priority: 1000
+  target: CONTINUE
+  ingress-zones: internal home trusted
+  egress-zones: HOST
+  services: dhcp dns ssh
+  ports: 
+  protocols: 
+  masquerade: no
+  forward-ports: 
+  source-ports: 
+  icmp-blocks: 
+  rich rules: 
+
+gateway-lan-to-work (disabled)
+  disable: yes
+  priority: 1000
+  target: ACCEPT
+  ingress-zones: internal home trusted
+  egress-zones: work
+  services: ftp tftp
+  ports: 
+  protocols: 
+  masquerade: no
+  forward-ports: 
+  source-ports: 
+  icmp-blocks: 
+  rich rules: 
+
+gateway-lan-to-world (disabled)
+  disable: yes
+  priority: 1000
+  target: ACCEPT
+  ingress-zones: internal home trusted
+  egress-zones: external public
+  services: ftp tftp
+  ports: 
+  protocols: 
+  masquerade: no
+  forward-ports: 
+  source-ports: 
+  icmp-blocks: 
+  rich rules: 
+
+gateway-world-to-HOST (disabled)
+  disable: yes
+  priority: 1000
+  target: CONTINUE
+  ingress-zones: external public
+  egress-zones: HOST
+  services: dhcpv6-client
+  ports: 
+  protocols: 
+  masquerade: no
+  forward-ports: 
+  source-ports: 
+  icmp-blocks: 
+  rich rules: 
+
+sweeppol (active)
+  disable: no
+  priority: -1
+  target: CONTINUE
+  ingress-zones: public
+  egress-zones: HOST
+  services: http
+  ports: 
+  protocols: 
+  masquerade: no
+  forward-ports: 
+  source-ports: 
+  icmp-blocks: 
+  rich rules: 
+	rule family="ipv4" source address="192.0.2.99" port port="5555" protocol="tcp" drop
+
