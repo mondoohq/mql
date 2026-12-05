@@ -5,11 +5,14 @@ package resources
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -18,6 +21,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/plist"
+	"go.mondoo.com/mql/types"
 )
 
 // Safari extension types to enumerate
@@ -47,40 +51,13 @@ func (s *mqlSafari) extensions() ([]any, error) {
 		return []any{}, nil
 	}
 
-	// Get users list for uid and per-user Extensions.plist
-	usersResource, err := CreateResource(s.MqlRuntime, "users", map[string]*llx.RawData{})
-	if err != nil {
-		log.Debug().Err(err).Msg("could not get users list")
-	}
-
-	// pluginkit returns extensions for the current user only, so we scope
-	// both uid and enabled state to the current user's home directory.
-	enabledStates := make(map[string]bool)
-	uid := int64(-1)
-	if usersResource != nil {
-		users := usersResource.(*mqlUsers)
-		userList := users.GetList()
-		if userList.Error == nil {
-			// Find the current user (uid matching the process owner)
-			// Since pluginkit is per-user, we pick the first valid macOS user
-			// and read only their Extensions.plist for consistent uid/enabled pairing.
-			for _, u := range userList.Data {
-				user := u.(*mqlUser)
-				home := user.GetHome()
-				if home.Error != nil || home.Data == "" {
-					continue
-				}
-				if !strings.HasPrefix(home.Data, "/Users/") || home.Data == "/Users/Shared" {
-					continue
-				}
-
-				if uidVal := user.GetUid(); uidVal.Error == nil {
-					uid = uidVal.Data
-				}
-				enabledStates = readSafariExtensionStates(&afero.Afero{Fs: afs}, home.Data)
-				break
-			}
-		}
+	// pluginkit lists the extensions of the user it runs as, so the enabled
+	// state is read from that user's Safari.
+	uid, home := s.scanningUser(conn)
+	var enabledStates map[string]bool
+	var statesErr error
+	if home != "" {
+		enabledStates, statesErr = readSafariExtensionStates(&afero.Afero{Fs: afs}, home)
 	}
 
 	seen := make(map[string]bool)
@@ -117,7 +94,7 @@ func (s *mqlSafari) extensions() ([]any, error) {
 				continue
 			}
 
-			ext, err := newSafariExtension(s.MqlRuntime, conn, path, extType, enabledStates, uid)
+			ext, err := newSafariExtension(s.MqlRuntime, conn, path, extType, enabledStates, statesErr, uid)
 			if err != nil {
 				// Skip extensions we can't parse
 				continue
@@ -129,40 +106,115 @@ func (s *mqlSafari) extensions() ([]any, error) {
 	return extensions, nil
 }
 
-// readSafariExtensionStates reads Safari's Extensions.plist and returns a map of
-// bundle identifier to enabled state
-func readSafariExtensionStates(afs *afero.Afero, homeDir string) map[string]bool {
-	states := make(map[string]bool)
-
-	plistPath := filepath.Join(homeDir, "Library", "Safari", "Extensions", "Extensions.plist")
-	f, err := afs.Open(plistPath)
-	if err != nil {
-		return states
+// scanningUser returns the uid and home directory of the user the scan runs
+// as, or -1 and "" if they cannot be determined.
+func (s *mqlSafari) scanningUser(conn shared.Connection) (int64, string) {
+	cmd, err := conn.RunCommand("id -u")
+	if err != nil || cmd.ExitStatus != 0 {
+		log.Debug().Err(err).Msg("could not determine the scanning user for Safari extensions")
+		return -1, ""
 	}
-	defer f.Close()
-
-	data, err := plist.Decode(f)
+	out, err := io.ReadAll(cmd.Stdout)
 	if err != nil {
-		log.Debug().Err(err).Str("path", plistPath).Msg("could not decode Safari Extensions.plist")
-		return states
+		return -1, ""
+	}
+	uid, err := strconv.ParseInt(strings.TrimSpace(string(out)), 10, 64)
+	if err != nil {
+		return -1, ""
 	}
 
-	// Extensions.plist contains a dict where keys are bundle identifiers
-	// and values are dicts with an "Enabled" boolean
-	for key, val := range data {
-		if extData, ok := val.(map[string]any); ok {
-			if enabled, ok := extData["Enabled"]; ok {
-				if b, ok := enabled.(bool); ok {
-					states[key] = b
-				}
-			}
+	usersResource, err := CreateResource(s.MqlRuntime, "users", map[string]*llx.RawData{})
+	if err != nil {
+		log.Debug().Err(err).Msg("could not get users list")
+		return uid, ""
+	}
+	userList := usersResource.(*mqlUsers).GetList()
+	if userList.Error != nil {
+		return uid, ""
+	}
+	for _, u := range userList.Data {
+		user := u.(*mqlUser)
+		if user.GetUid().Data != uid {
+			continue
 		}
+		return uid, user.GetHome().Data
 	}
-
-	return states
+	return uid, ""
 }
 
-func newSafariExtension(runtime *plugin.Runtime, conn shared.Connection, path string, extType string, enabledStates map[string]bool, uid int64) (*mqlSafariExtension, error) {
+// safariExtensionStateFiles are where Safari keeps the per-user state of each
+// extension, relative to the home directory: web extensions and app
+// extensions in separate files, inside Safari's sandbox container.
+var safariExtensionStateFiles = []string{
+	"Library/Containers/com.apple.Safari/Data/Library/Safari/WebExtensions/Extensions.plist",
+	"Library/Containers/com.apple.Safari/Data/Library/Safari/AppExtensions/Extensions.plist",
+}
+
+// safariExtensionKeyRegex splits a state file key, "<bundle id> (<team id>)",
+// into the bundle id.
+var safariExtensionKeyRegex = regexp.MustCompile(`^(.+?) \([A-Za-z0-9]+\)$`)
+
+// readSafariExtensionStates returns whether each extension the user's Safari
+// knows of is enabled, keyed by bundle identifier. Safari records an
+// extension when it first sees it and sets Enabled when the user turns it on,
+// so an entry without Enabled is an extension that is off. A missing file
+// means Safari knows of no extension of that kind. Safari's container is
+// privacy-protected: a refused read is returned as an error.
+func readSafariExtensionStates(afs *afero.Afero, homeDir string) (map[string]bool, error) {
+	states := make(map[string]bool)
+	for _, rel := range safariExtensionStateFiles {
+		plistPath := filepath.Join(homeDir, rel)
+		f, err := afs.Open(plistPath)
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				continue
+			}
+			return nil, err
+		}
+		data, err := plist.Decode(f)
+		f.Close()
+		if err != nil {
+			return nil, fmt.Errorf("could not decode %s: %w", plistPath, err)
+		}
+
+		for key, val := range data {
+			extData, ok := val.(map[string]any)
+			if !ok {
+				continue
+			}
+			id := key
+			if m := safariExtensionKeyRegex.FindStringSubmatch(key); m != nil {
+				id = m[1]
+			}
+			if _, ok := states[id]; ok {
+				continue
+			}
+			enabled, _ := extData["Enabled"].(bool)
+			states[id] = enabled
+		}
+	}
+	return states, nil
+}
+
+// safariExtensionEnabled is the enabled field of one extension. An extension
+// Safari has no state for is null, never a guessed true.
+func safariExtensionEnabled(states map[string]bool, statesErr error, identifier string) *llx.RawData {
+	if statesErr != nil {
+		if errors.Is(statesErr, os.ErrPermission) {
+			if !plugin.StructuredErrors() {
+				return &llx.RawData{Type: types.Bool}
+			}
+			return &llx.RawData{Type: types.Bool, Error: llx.Forbidden(statesErr)}
+		}
+		return &llx.RawData{Type: types.Bool, Error: statesErr}
+	}
+	if v, ok := states[identifier]; ok {
+		return llx.BoolData(v)
+	}
+	return &llx.RawData{Type: types.Bool}
+}
+
+func newSafariExtension(runtime *plugin.Runtime, conn shared.Connection, path string, extType string, enabledStates map[string]bool, statesErr error, uid int64) (*mqlSafariExtension, error) {
 	afs := conn.FileSystem()
 
 	// Parse Info.plist from the extension bundle
@@ -202,12 +254,6 @@ func newSafariExtension(runtime *plugin.Runtime, conn shared.Connection, path st
 	// Derive extension type name from the pluginkit type
 	extensionTypeName := strings.TrimPrefix(extType, "com.apple.Safari.")
 
-	// Determine enabled state from Extensions.plist
-	enabled := true // default to true if not found in plist
-	if val, ok := enabledStates[identifier]; ok {
-		enabled = val
-	}
-
 	// Create the resource with a unique ID
 	ext, err := CreateResource(runtime, "safari.extension", map[string]*llx.RawData{
 		"__id":             llx.StringData(identifier + "|" + path),
@@ -219,7 +265,7 @@ func newSafariExtension(runtime *plugin.Runtime, conn shared.Connection, path st
 		"path":             llx.StringData(path),
 		"containerAppPath": llx.StringData(containerAppPath),
 		"containerAppName": llx.StringData(containerAppName),
-		"enabled":          llx.BoolData(enabled),
+		"enabled":          safariExtensionEnabled(enabledStates, statesErr, identifier),
 		"uid":              llx.IntData(uid),
 	})
 	if err != nil {
