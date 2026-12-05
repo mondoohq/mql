@@ -149,6 +149,16 @@ type FileInfo struct {
 	FMode    os.FileMode
 	Uid      int64
 	Gid      int64
+	// Dev is the ID of the device holding the file, as stat reports it.
+	// HasDev is false when the target did not report one.
+	Dev    uint64
+	HasDev bool
+}
+
+// DeviceID returns the ID of the device holding the file, which a file
+// search compares to stay on one filesystem.
+func (f *FileInfo) DeviceID() (uint64, bool) {
+	return f.Dev, f.HasDev
 }
 
 func (f *FileInfo) Name() string {

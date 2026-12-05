@@ -169,7 +169,8 @@ func (r statRunner) RunCommand(command string) (*shared.Command, error) {
 func TestCatFsStatDanglingSymlink(t *testing.T) {
 	// Measured: SLES 16.1 (EC2), 2026-12-05, stat script for
 	// /usr/lib/sysctl.d/99-sysctl.conf -> ../../../etc/sysctl.conf (missing).
-	catfs := cat.New(statRunner{stat: "1.24.a1ff.0.0.1796488080.1787130163.system_u:object_r:lib_t:s0\n"})
+	// The device field (2049) is synthetic: the capture predates %d.
+	catfs := cat.New(statRunner{stat: "1.24.a1ff.0.0.1796488080.1787130163.2049.system_u:object_r:lib_t:s0\n"})
 	const p = "/usr/lib/sysctl.d/99-sysctl.conf"
 
 	_, err := catfs.Stat(p)

@@ -30,10 +30,10 @@ type CommandRunner interface {
 const linuxStatScript = `sh -c '` +
 	`SL=0; test -L "$1" && SL=1; ` +
 	`test -e "$1" -o $SL -eq 1 || exit 1; ` +
-	`r=$(stat -L "$1" -c "$SL.%s.%f.%u.%g.%X.%Y.%C" 2>/dev/null) ` +
+	`r=$(stat -L "$1" -c "$SL.%s.%f.%u.%g.%X.%Y.%d.%C" 2>/dev/null) ` +
 	`&& printf "%s\n" "$r" ` +
 	`|| { [ -n "$r" ] && printf "%s\n" "$r" ` +
-	`|| stat "$1" -c "$SL.%s.%f.%u.%g.%X.%Y.%C" 2>/dev/null; }` +
+	`|| stat "$1" -c "$SL.%s.%f.%u.%g.%X.%Y.%d.%C" 2>/dev/null; }` +
 	`' _ `
 
 // bsdStatScript detects symlinks and stats in one round-trip. Falls back
@@ -165,8 +165,9 @@ func (s *statHelper) linux(name string) (os.FileInfo, bool, error) {
 // only case in which the printed file type is a symlink.
 func parseLinuxStat(name string, data string) (fi os.FileInfo, linkOnly bool, err error) {
 	path := shared.ShellEscape(name)
-	// Output format: SL.size.mode.uid.gid.atime.mtime.selinux
-	// where SL is 1 (symlink) or 0 (not a symlink).
+	// Output format: SL.size.mode.uid.gid.atime.mtime.device.selinux
+	// where SL is 1 (symlink) or 0 (not a symlink). The SELinux context comes
+	// last because an MLS range (s0:c0.c1023) can hold a dot.
 	// Take only the first line in case stderr leaked into the output.
 	output := strings.TrimSpace(data)
 	if output == "" {
@@ -175,8 +176,8 @@ func parseLinuxStat(name string, data string) (fi os.FileInfo, linkOnly bool, er
 	if idx := strings.IndexByte(output, '\n'); idx >= 0 {
 		output = output[:idx]
 	}
-	statsData := strings.Split(output, ".")
-	if len(statsData) != 8 {
+	statsData := strings.SplitN(output, ".", 9)
+	if len(statsData) != 9 {
 		log.Debug().Str("path", path).Msg("could not parse file stat information")
 		return nil, false, errors.New("could not parse file stat: " + path)
 	}
@@ -184,7 +185,7 @@ func parseLinuxStat(name string, data string) (fi os.FileInfo, linkOnly bool, er
 	isSymlink := statsData[0] == "1"
 
 	// Note: The SElinux context may not be supported by stats on all OSs.
-	// For example: Alpine does not support it, resulting in statsData[7] == "C"
+	// For example: Alpine does not support it, resulting in statsData[8] == "C"
 
 	size, err := strconv.Atoi(statsData[1])
 	if err != nil {
@@ -212,6 +213,12 @@ func parseLinuxStat(name string, data string) (fi os.FileInfo, linkOnly bool, er
 		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}
 
+	// statsData[7] is the device (%d), which find -xdev compares
+	device, err := strconv.ParseUint(statsData[7], 10, 64)
+	if err != nil {
+		return nil, false, errors.Wrap(err, "could not stat "+name)
+	}
+
 	mapMode := toFileMode(mask)
 	if isSymlink {
 		mapMode |= fs.ModeSymlink
@@ -225,6 +232,8 @@ func parseLinuxStat(name string, data string) (fi os.FileInfo, linkOnly bool, er
 		FModTime: time.Unix(mtime, 0),
 		Uid:      uid,
 		Gid:      gid,
+		Dev:      device,
+		HasDev:   true,
 	}, mask&S_IFMT == syscall.S_IFLNK, nil
 }
 
@@ -237,8 +246,8 @@ const linuxStatDirScript = `sh -c '` +
 	`for f do ` +
 	`SL=0; test -L "./$f" && SL=1; ` +
 	`test -e "./$f" -o $SL -eq 1 || continue; ` +
-	`r=$(stat -L "./$f" -c "$SL.%s.%f.%u.%g.%X.%Y.%C" 2>/dev/null); ` +
-	`[ -n "$r" ] || r=$(stat "./$f" -c "$SL.%s.%f.%u.%g.%X.%Y.%C" 2>/dev/null); ` +
+	`r=$(stat -L "./$f" -c "$SL.%s.%f.%u.%g.%X.%Y.%d.%C" 2>/dev/null); ` +
+	`[ -n "$r" ] || r=$(stat "./$f" -c "$SL.%s.%f.%u.%g.%X.%Y.%d.%C" 2>/dev/null); ` +
 	`[ -n "$r" ] && printf "%s/%s\n" "$r" "$f"; ` +
 	`done' _ `
 

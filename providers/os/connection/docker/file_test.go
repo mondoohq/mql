@@ -40,7 +40,7 @@ func (c *fakeContainer) RunCommand(command string) (*shared.Command, error) {
 	case command == "command -v base64":
 		res.ExitStatus = 1
 	case strings.Contains(command, "test -L") && strings.HasSuffix(command, "/run/nginx.pid"):
-		res.Stdout.(*bytes.Buffer).WriteString("0.3.81a4.0.0.1700000000.1700000000.?\n")
+		res.Stdout.(*bytes.Buffer).WriteString("0.3.81a4.0.0.1700000000.1700000000.2049.?\n")
 	case command == "cat /run/nginx.pid":
 		res.Stdout.(*bytes.Buffer).WriteString("71\n")
 	case command == "readlink /proc/71/fd/6":

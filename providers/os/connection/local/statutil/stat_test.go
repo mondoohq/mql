@@ -158,7 +158,7 @@ func TestStatNameIsNotShellQuoted(t *testing.T) {
 		stat  string
 	}{
 		// Ubuntu 24.04, `stat -L -c` on a directory named " lead skill"
-		{"Linux", "0.4096.41ed.1000.1000.1790912768.1790911470.?\n"},
+		{"Linux", "0.4096.41ed.1000.1000.1790912768.1790911470.2049.?\n"},
 		{"FreeBSD", "0:512:40755:1000:1000:1790912768:1790911470\n"},
 	}
 	for _, tc := range tests {
@@ -186,11 +186,11 @@ func (r *dirStatRunner) RunCommand(command string) (*shared.Command, error) {
 	case command == "uname -s":
 		out = r.uname + "\n"
 	case strings.HasPrefix(command, linuxStatDirScript):
-		out = "0.0.81a4.0.0.1792025285.1792025285.C/a b\n" +
-			"0.0.81a4.0.0.1792025285.1792025285.C/-dash\n" +
-			"1.0.81a4.0.0.1792025285.1792025285.C/lnk\n" +
-			"1.7.a1ff.0.0.1792025285.1792025285.C/dangling\n" +
-			"0.4096.41ed.1000.1000.1792025285.1792025285.C/sub\n"
+		out = "0.0.81a4.0.0.1792025285.1792025285.2049.C/a b\n" +
+			"0.0.81a4.0.0.1792025285.1792025285.2049.C/-dash\n" +
+			"1.0.81a4.0.0.1792025285.1792025285.2049.C/lnk\n" +
+			"1.7.a1ff.0.0.1792025285.1792025285.2049.C/dangling\n" +
+			"0.4096.41ed.1000.1000.1792025285.1792025285.2049.C/sub\n"
 	}
 	return &shared.Command{Command: command, Stdout: bytes.NewBufferString(out), Stderr: &bytes.Buffer{}}, nil
 }
@@ -245,10 +245,11 @@ func TestStatDanglingSymlink(t *testing.T) {
 			// Measured: SLES 16.1 (EC2), 2026-12-05, linuxStatScript under sudo.
 			// /usr/lib/sysctl.d/99-sysctl.conf -> ../../../etc/sysctl.conf, which
 			// 16.x does not ship.
+			// The device field (2049) is synthetic: the capture predates %d.
 			name:  "linux",
 			uname: "Linux",
 			path:  "/usr/lib/sysctl.d/99-sysctl.conf",
-			out:   "1.24.a1ff.0.0.1796488080.1787130163.system_u:object_r:lib_t:s0\n",
+			out:   "1.24.a1ff.0.0.1796488080.1787130163.2049.system_u:object_r:lib_t:s0\n",
 			size:  24,
 		},
 		{
@@ -289,7 +290,8 @@ func TestStatDanglingSymlink(t *testing.T) {
 func TestStatResolvedSymlink(t *testing.T) {
 	// Measured: SLES 16.1 (EC2), 2026-12-05, linuxStatScript under sudo.
 	// /etc/os-release -> ../usr/lib/os-release, 733 bytes.
-	h := New(fixedStatRunner{uname: "Linux", stat: "1.733.81a4.0.0.1796488084.1792501099.system_u:object_r:lib_t:s0\n"})
+	// The device field (2049) is synthetic: the capture predates %d.
+	h := New(fixedStatRunner{uname: "Linux", stat: "1.733.81a4.0.0.1796488084.1792501099.2049.system_u:object_r:lib_t:s0\n"})
 	for _, stat := range []func(string) (os.FileInfo, error){h.Stat, h.Lstat} {
 		fi, err := stat("/etc/os-release")
 		require.NoError(t, err)
@@ -310,5 +312,48 @@ func TestStatMissingFileNamesPath(t *testing.T) {
 		require.True(t, errors.As(err, &pathErr), uname)
 		assert.Equal(t, "stat", pathErr.Op, uname)
 		assert.Equal(t, "/boot/grub2/grub.cfg", pathErr.Path, uname)
+	}
+}
+
+// The device ID lets a file search stay on one filesystem (files.find with
+// xdev: false) where the target is only reachable through commands.
+func TestStatReportsDevice(t *testing.T) {
+	tests := []struct {
+		name   string
+		path   string
+		out    string
+		device uint64
+	}{
+		{
+			// Measured: registry.suse.com/bci/bci-micro:16.0 container, 2026-12-05,
+			// linuxStatScript through docker exec. The overlay root.
+			name:   "overlay root",
+			path:   "/etc",
+			out:    "0.4096.41ed.0.0.1796497777.1796497776.178.?\n",
+			device: 178,
+		},
+		{
+			// Measured: same container. Docker bind-mounts /etc/hosts.
+			name:   "bind mount",
+			path:   "/etc/hosts",
+			out:    "0.172.81a4.0.0.1796497777.1796497777.65025.?\n",
+			device: 65025,
+		},
+		{
+			// Synthetic: an MLS context holds a dot; no target showed this.
+			name:   "mls context",
+			path:   "/home/user/.bashrc",
+			out:    "0.18.81a4.1000.1000.1796497777.1796497777.64768.unconfined_u:object_r:user_home_t:s0:c0.c1023\n",
+			device: 64768,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fi, err := New(fixedStatRunner{uname: "Linux", stat: tc.out}).Stat(tc.path)
+			require.NoError(t, err)
+			device, ok := fi.Sys().(*shared.FileInfo).DeviceID()
+			require.True(t, ok)
+			assert.Equal(t, tc.device, device)
+		})
 	}
 }
