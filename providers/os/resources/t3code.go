@@ -96,6 +96,9 @@ type mqlT3codeInternal struct {
 	settingsOnce sync.Once
 	settings     t3CodeSettings
 	settingsErr  error
+	// homeAbsent is set when configPath does not exist: T3 Code never ran
+	// for this user, so no setting applies, not even a default.
+	homeAbsent bool
 
 	stateOnce sync.Once
 	state     t3CodeState
@@ -109,6 +112,14 @@ func (r *mqlT3code) loadSettings() (t3CodeSettings, error) {
 		if err != nil {
 			if !os.IsNotExist(err) {
 				r.settingsErr = err
+				return
+			}
+			if _, err := afs.Stat(r.ConfigPath.Data); err != nil {
+				if isAbsentPath(err) {
+					r.homeAbsent = true
+				} else {
+					r.settingsErr = classifyFsError(err)
+				}
 			}
 			return
 		}
@@ -130,6 +141,10 @@ func (r *mqlT3code) defaultRuntimeMode() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if r.homeAbsent {
+		r.DefaultRuntimeMode.State = plugin.StateIsSet | plugin.StateIsNull
+		return "", nil
+	}
 	if s.DefaultRuntimeMode == "" {
 		return t3CodeDefaultRuntimeMode, nil
 	}
@@ -145,16 +160,28 @@ func boolOr(b *bool, def bool) bool {
 
 func (r *mqlT3code) agentBrowserAccess() (bool, error) {
 	s, err := r.loadSettings()
+	if err == nil && r.homeAbsent {
+		r.AgentBrowserAccess.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	return boolOr(s.EnableAgentBrowserAccess, true), err
 }
 
 func (r *mqlT3code) previewTunnel() (bool, error) {
 	s, err := r.loadSettings()
+	if err == nil && r.homeAbsent {
+		r.PreviewTunnel.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	return boolOr(s.EnablePreviewTunnel, true), err
 }
 
 func (r *mqlT3code) guestSharing() (bool, error) {
 	s, err := r.loadSettings()
+	if err == nil && r.homeAbsent {
+		r.GuestSharing.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	return boolOr(s.GuestSharingEnabled, false), err
 }
 
