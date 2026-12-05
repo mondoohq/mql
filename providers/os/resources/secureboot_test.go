@@ -4,11 +4,16 @@
 package resources
 
 import (
+	"os"
 	"testing"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 const secureBootVar = "SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
@@ -94,4 +99,188 @@ func TestParseEfiVarOdRejectsGarbage(t *testing.T) {
 
 	_, err = parseEfiVarOd("   6   0   0   0")
 	assert.Error(t, err, "a short variable must not read as off")
+}
+
+// Measured: MacBook Pro Mac16,8 (Apple M4 Pro), macOS 27.2.1, 2026-12-05,
+// `system_profiler -json SPiBridgeDataType SPHardwareDataType`, trimmed to the
+// keys read.
+const macosBootSecurityFullSecurity = `{
+  "SPHardwareDataType" : [ { "chip_type" : "Apple M4 Pro", "machine_model" : "Mac16,8" } ],
+  "SPiBridgeDataType" : [ {
+      "ibridge_model_identifier_top" : "Mac16,8",
+      "ibridge_sb_sip" : "Enabled",
+      "ibridge_sb_ssv" : "Enabled",
+      "ibridge_secure_boot" : "Full Security"
+  } ]
+}`
+
+// Measured: macOS 27.2 and 26.6.2 virtual machines (VirtualMac2,1) with SIP
+// disabled, 2026-12-05; bputil -d as root agrees (macOS overridden, CSEC 1).
+const macosBootSecurityPermissiveVM = `{
+  "SPHardwareDataType" : [ { "chip_type" : "Apple M4 Pro (Virtual)", "machine_model" : "VirtualMac2,1" } ],
+  "SPiBridgeDataType" : [ {
+      "ibridge_model_identifier_top" : "VirtualMac2,1",
+      "ibridge_sb_sip" : "Disabled",
+      "ibridge_sb_ssv" : "Enabled",
+      "ibridge_secure_boot" : "Permissive Security"
+  } ]
+}`
+
+func TestParseMacosBootSecurity(t *testing.T) {
+	t.Run("apple silicon, full security", func(t *testing.T) {
+		efi, enabled, err := parseMacosBootSecurity([]byte(macosBootSecurityFullSecurity))
+		require.NoError(t, err)
+		require.NotNil(t, efi)
+		assert.False(t, *efi, "Apple silicon boots through iBoot, not UEFI")
+		require.NotNil(t, enabled)
+		assert.True(t, *enabled)
+	})
+
+	t.Run("apple silicon VM, permissive security", func(t *testing.T) {
+		efi, enabled, err := parseMacosBootSecurity([]byte(macosBootSecurityPermissiveVM))
+		require.NoError(t, err)
+		require.NotNil(t, efi)
+		assert.False(t, *efi)
+		require.NotNil(t, enabled)
+		assert.False(t, *enabled)
+	})
+
+	// Synthetic: the other Apple silicon policy and the T2 policies; no target
+	// showed these.
+	for policy, want := range map[string]bool{
+		"Reduced Security": true,
+		"Medium Security":  true,
+		"No Security":      false,
+	} {
+		t.Run(policy, func(t *testing.T) {
+			_, enabled, err := parseMacosBootSecurity([]byte(`{"SPiBridgeDataType":[{"ibridge_secure_boot":"` + policy + `"}]}`))
+			require.NoError(t, err)
+			require.NotNil(t, enabled)
+			assert.Equal(t, want, *enabled)
+		})
+	}
+
+	t.Run("intel mac without a T2 chip", func(t *testing.T) {
+		// Synthetic: an Intel Mac with no security chip reports no
+		// iBridge record; no target showed this.
+		efi, enabled, err := parseMacosBootSecurity([]byte(`{"SPHardwareDataType":[{"cpu_type":"Quad-Core Intel Core i7"}],"SPiBridgeDataType":[]}`))
+		require.NoError(t, err)
+		require.NotNil(t, efi)
+		assert.True(t, *efi)
+		assert.Nil(t, enabled, "no policy to read must be null, not false")
+	})
+
+	t.Run("unknown policy is an error", func(t *testing.T) {
+		// Synthetic: a policy name this code does not know; no target showed this.
+		_, _, err := parseMacosBootSecurity([]byte(`{"SPiBridgeDataType":[{"ibridge_secure_boot":"Sicherheit"}]}`))
+		assert.Error(t, err)
+	})
+
+	t.Run("garbage is an error", func(t *testing.T) {
+		// Synthetic: output that is not JSON; no target showed this.
+		_, _, err := parseMacosBootSecurity([]byte("system_profiler: command not found"))
+		assert.Error(t, err)
+	})
+}
+
+// Measured: Oracle Solaris 11.4.86 on OCI (x86, UEFI boot), 2026-12-05,
+// `prtconf -pv`, trimmed to the EFI properties and their neighbours.
+const prtconfUefiBoot = `System Configuration:  Oracle Corporation  i86pc
+Memory size: 16384 Megabytes
+System Peripherals (PROM Nodes):
+
+Node 0x000001
+    efi-systab:  7f7ec018.00000000
+    efi-systype:  '64'
+    name:  'i86pc'
+`
+
+func TestPrtconfHasEfiSystab(t *testing.T) {
+	assert.True(t, prtconfHasEfiSystab(prtconfUefiBoot))
+	// Synthetic: a BIOS boot publishes no EFI system table; no target showed this.
+	assert.False(t, prtconfHasEfiSystab("System Configuration:  Oracle Corporation  i86pc\nNode 0x000001\n    name:  'i86pc'\n"))
+}
+
+func newSecurebootRuntime(t *testing.T, pf *inventory.Platform, data *mock.TomlData) *plugin.Runtime {
+	t.Helper()
+	conn, err := mock.New(0, &inventory.Asset{Platform: pf}, mock.WithData(data))
+	require.NoError(t, err)
+	return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+}
+
+// securebootFields returns each field's value, or nil when it reads as null.
+func securebootFields(t *testing.T, s *mqlMachineSecureboot) (efi, enabled, setupMode *bool) {
+	t.Helper()
+	read := func(v *plugin.TValue[bool]) *bool {
+		require.NoError(t, v.Error)
+		if v.State&plugin.StateIsNull != 0 {
+			return nil
+		}
+		return &v.Data
+	}
+	return read(s.GetEfi()), read(s.GetEnabled()), read(s.GetSetupMode())
+}
+
+func TestMachineSecurebootByPlatform(t *testing.T) {
+	t.Run("macos", func(t *testing.T) {
+		rt := newSecurebootRuntime(t,
+			&inventory.Platform{Name: "macos", Family: []string{"darwin", "bsd", "unix", "os"}},
+			&mock.TomlData{Commands: map[string]*mock.Command{
+				macosBootSecurityCmd: {Stdout: macosBootSecurityFullSecurity},
+			}})
+		efi, enabled, setupMode := securebootFields(t, &mqlMachineSecureboot{MqlRuntime: rt})
+		assert.Equal(t, new(false), efi)
+		assert.Equal(t, new(true), enabled)
+		assert.Nil(t, setupMode, "macOS has no UEFI setup mode")
+	})
+
+	t.Run("solaris", func(t *testing.T) {
+		rt := newSecurebootRuntime(t,
+			&inventory.Platform{Name: "solaris", Family: []string{"unix", "os"}},
+			&mock.TomlData{Commands: map[string]*mock.Command{
+				"/usr/sbin/prtconf -pv": {Stdout: prtconfUefiBoot},
+			}})
+		efi, enabled, setupMode := securebootFields(t, &mqlMachineSecureboot{MqlRuntime: rt})
+		assert.Equal(t, new(true), efi)
+		assert.Nil(t, enabled, "Solaris reports no Secure Boot state")
+		assert.Nil(t, setupMode)
+	})
+
+	t.Run("aix reports nothing", func(t *testing.T) {
+		// Synthetic: a platform with no Secure Boot source.
+		rt := newSecurebootRuntime(t,
+			&inventory.Platform{Name: "aix", Family: []string{"unix", "os"}},
+			&mock.TomlData{})
+		efi, enabled, setupMode := securebootFields(t, &mqlMachineSecureboot{MqlRuntime: rt})
+		assert.Nil(t, efi)
+		assert.Nil(t, enabled)
+		assert.Nil(t, setupMode)
+	})
+
+	t.Run("linux legacy boot", func(t *testing.T) {
+		// Synthetic: no /sys/firmware/efi means a BIOS boot.
+		rt := newSecurebootRuntime(t,
+			&inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}},
+			&mock.TomlData{})
+		efi, enabled, setupMode := securebootFields(t, &mqlMachineSecureboot{MqlRuntime: rt})
+		assert.Equal(t, new(false), efi)
+		assert.Equal(t, new(false), enabled)
+		assert.Equal(t, new(false), setupMode)
+	})
+
+	t.Run("linux uefi with secure boot", func(t *testing.T) {
+		// Synthetic: the EFI variables of a host with Secure Boot on.
+		rt := newSecurebootRuntime(t,
+			&inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}},
+			&mock.TomlData{Files: map[string]*mock.MockFileData{
+				"/sys/firmware/efi": {Path: "/sys/firmware/efi", StatData: mock.FileInfo{IsDir: true, Mode: os.ModeDir | 0o755}},
+				efiVarsDir + "/" + secureBootVar: {
+					Path: efiVarsDir + "/" + secureBootVar, Content: string([]byte{6, 0, 0, 0, 1}),
+				},
+			}})
+		efi, enabled, setupMode := securebootFields(t, &mqlMachineSecureboot{MqlRuntime: rt})
+		assert.Equal(t, new(true), efi)
+		assert.Equal(t, new(true), enabled)
+		assert.Equal(t, new(false), setupMode, "an absent SetupMode variable reads as off")
+	})
 }
