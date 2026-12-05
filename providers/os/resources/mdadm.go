@@ -182,7 +182,7 @@ type parsedMdadmDevice struct {
 	state string
 }
 
-var mdadmDeviceLineRe = regexp.MustCompile(`^\s*\d+\s+\d+\s+\d+\s+(-?\d+)\s+(.+\S)\s+(/\S+)\s*$`)
+var mdadmDeviceLineRe = regexp.MustCompile(`^\s*\d+\s+\d+\s+\d+\s+(-|-?\d+)\s+(.+\S)\s+(/\S+)\s*$`)
 
 // parseMdadmDetail parses the output of `mdadm --detail /dev/mdX`.
 //
@@ -219,7 +219,11 @@ func parseMdadmDetail(output string) parsedMdadmArray {
 			if matches == nil {
 				continue
 			}
-			role, _ := strconv.ParseInt(matches[1], 10, 64)
+			// a spare or faulty member has no slot: mdadm prints "-"
+			role := int64(-1)
+			if matches[1] != "-" {
+				role, _ = strconv.ParseInt(matches[1], 10, 64)
+			}
 			arr.devices = append(arr.devices, parsedMdadmDevice{
 				name:  matches[3],
 				role:  role,
@@ -265,8 +269,10 @@ func parseMdadmDetail(output string) parsedMdadmArray {
 			}
 		case "UUID":
 			arr.uuid = val
-		case "Rebuild Status":
-			// Format: "45% complete"
+		case "Rebuild Status", "Resync Status", "Check Status", "Reshape Status":
+			// Format: "45% complete". mdadm names the line after the
+			// running operation: a rebuild onto a spare, the initial or
+			// post-crash resync (and a repair), a check, or a reshape.
 			arr.resyncProgress = parseRebuildPercent(val)
 		}
 	}
