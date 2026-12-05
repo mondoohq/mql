@@ -4,6 +4,8 @@
 package packages
 
 import (
+	"errors"
+	iofs "io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // The fixtures under testdata/source/rpm are taken from real systems:
@@ -162,7 +165,7 @@ func TestRpmSourceGpgPubkey(t *testing.T) {
 		h := readHeader(t, f)
 		require.Equal(t, "gpg-pubkey", h.name)
 		pkg := Package{Name: h.name, Version: h.version + "-" + h.release, Arch: h.arch, Format: RpmPkgFormat}
-		got := rpmSource(&pkg, &h, keys, known, nil, nil)
+		got := rpmSource(&pkg, &h, keys, known, nil, nil, nil)
 		require.NotNil(t, got.OSProvided, f)
 		assert.True(t, *got.OSProvided, "%s: version %s", f, h.version)
 	}
@@ -192,7 +195,7 @@ func TestRpmSourceDecisions(t *testing.T) {
 		p := pkg(h)
 		parts := strings.Split(h.key(), "\x00")
 		p.Version = parts[1]
-		return rpmSource(&p, &h, keys, known, hist, urls)
+		return rpmSource(&p, &h, keys, known, hist, nil, urls)
 	}
 
 	assert.Equal(t, Source{OSProvided: osProvided(true), Channel: ChannelOS, Name: "baseos"}, run("alma9/tree.hdr", history))
@@ -207,9 +210,37 @@ func TestRpmSourceDecisions(t *testing.T) {
 	// still reported
 	h := readHeader(t, "alma9/docker-ce-cli.hdr")
 	p := Package{Name: h.name, Version: "1:29.8.2-1.el9", Arch: h.arch, Format: RpmPkgFormat}
-	got := rpmSource(&p, &h, openPGPKeys{}, false, history, urls)
+	got := rpmSource(&p, &h, openPGPKeys{}, false, history, nil, urls)
 	assert.Nil(t, got.OSProvided)
 	assert.Equal(t, "docker-ce-stable", got.Name)
+}
+
+// A history that could not be read is not a history without the package: a
+// package from a repository would read as installed from a file. Every
+// source that depends on the history is the error; the signature still
+// decides osProvided.
+func TestRpmSourceUnreadableHistory(t *testing.T) {
+	kp := readHeader(t, "alma9/almalinux-gpg-keys.hdr")
+	fs := keyFS(t, kp, "alma9")
+	keys, known := rpmOSKeys(newLocalSourceFiles(fs), []rpmHeader{kp}, []string{"almalinux-gpg-keys"})
+	require.True(t, known)
+	denied := llx.Forbidden(errors.New("cannot read zypper's install history"))
+
+	run := func(file string, keys openPGPKeys, known bool) Source {
+		h := readHeader(t, file)
+		parts := strings.Split(h.key(), "\x00")
+		p := Package{Name: h.name, Version: parts[1], Arch: h.arch, Format: RpmPkgFormat}
+		return rpmSource(&p, &h, keys, known, nil, denied, nil)
+	}
+
+	assert.Equal(t, Source{OSProvided: osProvided(false), Err: denied}, run("alma9/docker-ce-cli.hdr", keys, known))
+	assert.Equal(t, Source{OSProvided: osProvided(true), Err: denied}, run("alma9/tree.hdr", keys, known))
+	assert.Equal(t, Source{Err: denied}, run("alma9/docker-ce-cli.hdr", openPGPKeys{}, false))
+
+	// imported keys do not come from a repository
+	h := readHeader(t, "photon5/gpg-pubkey.hdr")
+	pkg := Package{Name: h.name, Version: h.version + "-" + h.release, Arch: h.arch, Format: RpmPkgFormat}
+	assert.NoError(t, rpmSource(&pkg, &h, keys, known, nil, denied, nil).Err)
 }
 
 func TestReportedRepoID(t *testing.T) {
@@ -250,6 +281,37 @@ func TestParseZyppHistory(t *testing.T) {
 	for k, v := range got {
 		assert.NotEmpty(t, v, k)
 	}
+}
+
+// Measured: SLES 16.1 (x86_64), 2026-12-05. /var/log/zypp is
+// drwxr-x--- root root, so a non-root scan cannot open the log; root reads
+// these lines, the OpenZFS packages from the OBS filesystems repository.
+const zyppHistorySles161 = `2026-12-05 16:47:37|install|libzfs_core3|2.4.4-lp161.3.3|x86_64||g05-filesystems|22900a5559716c9c5a80560361f7b91848b75e895e7fb158344b4ac3fef4a11f3f4921d525e5635df5d79e6cf341ebc876e1bae0566f5559ba07216a4177cb62|
+2026-12-05 16:47:44|install|zfs|2.4.4-lp161.3.3|x86_64|root@ip-172-17-2-165|g05-filesystems|72a431e1e92351d6163eb2f82989ccbc8e841ed571881842679ac8a78a8d6315d73d10e583ecd03901ec1657aae255098d9d7d74cac60d1173fc80ea31e9ca85|
+`
+
+func TestReadZyppHistory(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(mem, zyppHistoryLog, []byte(zyppHistorySles161), 0o644))
+
+	got, err := readZyppHistory(mem)
+	require.NoError(t, err)
+	assert.Equal(t, "g05-filesystems", got[rpmKey("zfs", "2.4.4-lp161.3.3", "x86_64")])
+
+	_, err = readZyppHistory(permissionFs{Fs: mem, denied: zyppHistoryLog})
+	require.Error(t, err)
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	assert.ErrorIs(t, err, iofs.ErrPermission)
+
+	// the history is read through readRpmInstallHistory
+	_, err = readRpmInstallHistory(permissionFs{Fs: mem, denied: zyppHistoryLog})
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+
+	// Synthetic: a system that never ran zypper has no log; no target showed
+	// an error for it.
+	got, err = readZyppHistory(afero.NewMemMapFs())
+	require.NoError(t, err)
+	assert.Empty(t, got)
 }
 
 func TestReadYumDB(t *testing.T) {

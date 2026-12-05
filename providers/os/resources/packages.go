@@ -362,6 +362,9 @@ func (p *mqlPackage) source() (*mqlPackageSource, error) {
 		p.Source.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, nil
 	}
+	if src.Err != nil {
+		return nil, src.Err
+	}
 	res, err := CreateResource(p.MqlRuntime, ResourcePackageSource, map[string]*llx.RawData{
 		"__id":    llx.StringData(p.__id + "/source"),
 		"channel": llx.StringData(src.Channel),
