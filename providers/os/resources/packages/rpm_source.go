@@ -7,7 +7,9 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
+	iofs "io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -19,6 +21,7 @@ import (
 	rpmdbsqlite "github.com/knqyf263/go-rpmdb/pkg/sqlite3"
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
@@ -91,11 +94,12 @@ func (rpm *RpmPkgManager) Sources(pkgs []Package) ([]Source, error) {
 	}
 	osKeys, keysKnown := rpmOSKeys(files, headers, keyPackages)
 	var history map[string]string
+	var historyErr error
 	if files.remote {
 		history = readRpmInstallHistoryRemote(rpm.conn)
 	}
 	if history == nil {
-		history = readRpmInstallHistory(fs)
+		history, historyErr = readRpmInstallHistory(fs)
 	}
 	repoURLs := readRepoURLs(fs)
 
@@ -112,12 +116,15 @@ func (rpm *RpmPkgManager) Sources(pkgs []Package) ([]Source, error) {
 			continue
 		}
 		h := byNEVRA[rpmKey(pkg.Name, pkg.Version, pkg.Arch)]
-		out[i] = rpmSource(pkg, h, osKeys, keysKnown, history, repoURLs)
+		out[i] = rpmSource(pkg, h, osKeys, keysKnown, history, historyErr, repoURLs)
 	}
 	return out, nil
 }
 
-func rpmSource(pkg *Package, h *rpmHeader, osKeys openPGPKeys, keysKnown bool, history map[string]string, repoURLs map[string]string) Source {
+// historyErr is why the install history could not be read. Without it, a
+// package with no history entry looks installed from a file, so every source
+// that depends on the history is that error instead.
+func rpmSource(pkg *Package, h *rpmHeader, osKeys openPGPKeys, keysKnown bool, history map[string]string, historyErr error, repoURLs map[string]string) Source {
 	repo := reportedRepoID(history[rpmKey(pkg.Name, pkg.Version, pkg.Arch)])
 	url := repoURLs[repo]
 
@@ -132,6 +139,15 @@ func rpmSource(pkg *Package, h *rpmHeader, osKeys openPGPKeys, keysKnown bool, h
 			return Source{OSProvided: osProvided(true), Channel: ChannelOS}
 		}
 		return Source{OSProvided: osProvided(false), Channel: ChannelDirect}
+	}
+
+	if historyErr != nil {
+		// the signature still decides whether it is the operating system's
+		var provided *bool
+		if h != nil && keysKnown {
+			provided = osProvided(osKeys.signedBy(h.issuers))
+		}
+		return Source{OSProvided: provided, Err: historyErr}
 	}
 
 	if h == nil || !keysKnown {
@@ -565,14 +581,19 @@ func parseRpmFileLists(out string) map[string][]string {
 // current version was installed from, as the package manager's history
 // recorded it: dnf's transaction history, zypper's history log, or yum's
 // per-package database. tdnf (Photon, Azure Linux) records no repository.
-func readRpmInstallHistory(fs afero.Fs) map[string]string {
+// The error is why a history that exists could not be read.
+func readRpmInstallHistory(fs afero.Fs) (map[string]string, error) {
 	if h := readDnfHistory(fs); len(h) > 0 {
-		return h
+		return h, nil
 	}
-	if h := readZyppHistory(fs); len(h) > 0 {
-		return h
+	h, err := readZyppHistory(fs)
+	if err != nil {
+		return nil, err
 	}
-	return readYumDB(fs)
+	if len(h) > 0 {
+		return h, nil
+	}
+	return readYumDB(fs), nil
 }
 
 // rpmHistoryRemoteCmd reads the install history on the scanned system and
@@ -671,12 +692,24 @@ const zyppLocalRepo = "_tmpRPMcache_"
 //
 // The seventh field is the repository alias. Later lines win, so the line of
 // the version installed now is the one kept.
-func readZyppHistory(fs afero.Fs) map[string]string {
+//
+// SLE 15 SP5 and later, SLE 16 and Leap make /var/log/zypp 0750, so a
+// non-root scan cannot read the log. That is an error: no history would
+// report every package from a repository as installed from a file. A log
+// that does not exist is no history.
+func readZyppHistory(fs afero.Fs) (map[string]string, error) {
 	data, err := afero.ReadFile(fs, zyppHistoryLog)
 	if err != nil {
-		return nil
+		if errors.Is(err, iofs.ErrNotExist) {
+			return nil, nil
+		}
+		err = fmt.Errorf("cannot read zypper's install history %s: %w", zyppHistoryLog, err)
+		if errors.Is(err, iofs.ErrPermission) {
+			return nil, llx.Forbidden(err)
+		}
+		return nil, err
 	}
-	return parseZyppHistory(data)
+	return parseZyppHistory(data), nil
 }
 
 func parseZyppHistory(data []byte) map[string]string {
