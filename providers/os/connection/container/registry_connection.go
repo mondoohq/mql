@@ -4,6 +4,7 @@
 package container
 
 import (
+	"context"
 	"errors"
 
 	"github.com/spf13/afero"
@@ -74,13 +75,26 @@ func (r *RegistryConnection) Asset() *inventory.Asset {
 }
 
 func (r *RegistryConnection) DiscoverImages() (*inventory.Inventory, error) {
-	opts, err := container_registry.RemoteOptionsFromConfigOptions(r.asset.Connections[0])
+	conf := r.asset.Connections[0]
+
+	// --platform all on one image: list that image's platforms
+	if conf.Options[shared.ImageTargetOption] == "true" {
+		resolver := container_registry.Resolver{NoStrictValidation: true}
+		assets, err := resolver.Resolve(context.Background(), r.asset, conf, nil)
+		if err != nil {
+			return nil, err
+		}
+		return inventory.New(inventory.WithAssets(assets...)), nil
+	}
+
+	opts, err := container_registry.RemoteOptionsFromConfigOptions(conf)
 	if err != nil {
 		return nil, err
 	}
 
 	resolver := container_registry.NewImageLister(opts...)
-	host := r.asset.Connections[0].Host
+	resolver.Platform = conf.Options[shared.ImagePlatformOption]
+	host := conf.Host
 	assets, err := resolver.ListImages(host)
 	if err != nil {
 		return nil, err

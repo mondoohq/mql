@@ -16,6 +16,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/id/ids"
 	"go.mondoo.com/mql/providers/os/resources"
 )
@@ -343,4 +344,68 @@ func TestMockConnectKeepsAssetName(t *testing.T) {
 
 	_, err = srv.Shutdown(&plugin.ShutdownReq{})
 	require.NoError(t, err)
+}
+
+func parseContainerCLI(t *testing.T, platform string, args ...string) (*plugin.ParseCLIRes, error) {
+	t.Helper()
+	s := &Service{Service: plugin.NewService()}
+	return s.ParseCLI(&plugin.ParseCLIReq{
+		Connector: "container",
+		Args:      args,
+		Flags: map[string]*llx.Primitive{
+			shared.ImagePlatformOption: llx.StringPrimitive(platform),
+		},
+	})
+}
+
+// Synthetic: --platform on the container connector's subcommands.
+func TestParseCLIPlatform(t *testing.T) {
+	t.Run("no platform keeps the image connection and sets no option", func(t *testing.T) {
+		res, err := parseContainerCLI(t, "", "image", "alpine:3")
+		require.NoError(t, err)
+		conf := res.Asset.Connections[0]
+		assert.Equal(t, shared.Type_DockerImage.String(), conf.Type)
+		assert.NotContains(t, conf.Options, shared.ImagePlatformOption)
+	})
+
+	t.Run("a platform is stored on the image connection", func(t *testing.T) {
+		res, err := parseContainerCLI(t, "linux/arm64", "image", "alpine:3")
+		require.NoError(t, err)
+		conf := res.Asset.Connections[0]
+		assert.Equal(t, shared.Type_DockerImage.String(), conf.Type)
+		assert.Equal(t, "linux/arm64", conf.Options[shared.ImagePlatformOption])
+		assert.NotContains(t, conf.Options, shared.ImageTargetOption)
+	})
+
+	t.Run("all turns an image into a discovery of its platforms", func(t *testing.T) {
+		res, err := parseContainerCLI(t, "all", "alpine:3")
+		require.NoError(t, err)
+		conf := res.Asset.Connections[0]
+		assert.Equal(t, shared.Type_DockerRegistry.String(), conf.Type)
+		assert.Equal(t, "alpine:3", conf.Host)
+		assert.True(t, conf.DelayDiscovery)
+		assert.Equal(t, "all", conf.Options[shared.ImagePlatformOption])
+		assert.Equal(t, "true", conf.Options[shared.ImageTargetOption])
+	})
+
+	t.Run("all on a registry keeps the registry connection", func(t *testing.T) {
+		res, err := parseContainerCLI(t, "all", "registry", "harbor.example.com/library")
+		require.NoError(t, err)
+		conf := res.Asset.Connections[0]
+		assert.Equal(t, shared.Type_DockerRegistry.String(), conf.Type)
+		assert.Equal(t, "all", conf.Options[shared.ImagePlatformOption])
+		assert.NotContains(t, conf.Options, shared.ImageTargetOption)
+	})
+
+	t.Run("a platform does not apply to a tar or a running container", func(t *testing.T) {
+		_, err := parseContainerCLI(t, "linux/arm64", "tar", "image.tar")
+		require.ErrorContains(t, err, "--platform applies to container images and registries")
+		_, err = parseContainerCLI(t, "linux/arm64", "container", "abc123")
+		require.ErrorContains(t, err, "--platform applies to container images and registries")
+	})
+
+	t.Run("an invalid platform is rejected", func(t *testing.T) {
+		_, err := parseContainerCLI(t, "arm64", "image", "alpine:3")
+		require.ErrorContains(t, err, "invalid platform")
+	})
 }
