@@ -1572,6 +1572,22 @@ var DefaultProviders Providers = map[string]*Provider{
 		},
 	},
 
+	"supabase": {
+		Provider: &plugin.Provider{
+			Name:            "supabase",
+			ID:              "go.mondoo.com/mql/providers/supabase",
+			ConnectionTypes: []string{"supabase"},
+			Connectors: []plugin.Connector{
+
+				{
+					Name:  "supabase",
+					Use:   "supabase",
+					Short: "a Supabase organization or project",
+				},
+			},
+		},
+	},
+
 	"tailscale": {
 		Provider: &plugin.Provider{
 			Name:            "tailscale",
