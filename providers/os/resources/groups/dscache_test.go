@@ -95,3 +95,32 @@ func TestParseDscacheutilResultReturnsReadError(t *testing.T) {
 	_, err := groups.ParseDscacheutilResult(io.MultiReader(strings.NewReader("name: staff\ngid: 20\n"), iotest.ErrReader(errors.New("boom"))))
 	assert.Error(t, err)
 }
+
+// Measured: macOS 27.2 (26B123) VM, 2026-12-05, `dscacheutil -q group`.
+// The output lists each group twice: the Directory Services record, then
+// the /etc/group record. Excerpt in the original order; the user "admin" is
+// an administrator, so only the Directory Services record is right.
+// `dscl . -read /Groups/admin GroupMembership` on the same host printed
+// "root _mbsetupuser admin".
+func TestParseDscacheutilResultPrefersDirectoryServicesRecord(t *testing.T) {
+	out := "name: com.apple.access_disabled\npassword: *\ngid: 396\nusers: auditoff \n\n" +
+		"name: admin\npassword: *\ngid: 80\nusers: root _mbsetupuser admin \n\n" +
+		"name: staff\npassword: *\ngid: 20\nusers: root \n\n" +
+		"name: staff\npassword: *\ngid: 20\nusers: root \n\n" +
+		"name: admin\npassword: *\ngid: 80\nusers: root \n\n" +
+		"name: com.apple.access_disabled\npassword: *\ngid: 396\n\n"
+
+	list, err := groups.ParseDscacheutilResult(strings.NewReader(out))
+	require.NoError(t, err)
+	require.Len(t, list, 3)
+
+	admin := findGroup(list, "80")
+	require.NotNil(t, admin)
+	assert.Equal(t, []string{"root", "_mbsetupuser", "admin"}, admin.Members)
+
+	disabled := findGroup(list, "396")
+	require.NotNil(t, disabled)
+	assert.Equal(t, []string{"auditoff"}, disabled.Members)
+
+	assert.Equal(t, []string{"root"}, findGroup(list, "20").Members)
+}
