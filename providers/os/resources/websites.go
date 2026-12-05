@@ -324,8 +324,7 @@ func wildcardCovers(names []string, name string) bool {
 
 // readSiteCertificate reads a certificate file into a siteCertificate: its
 // leaf certificate, presented for names, or for the certificate's own names
-// when names is empty. It reports false when the file does not exist or
-// holds no certificate.
+// when names is empty. It reports false when the file does not exist.
 func readSiteCertificate(runtime *plugin.Runtime, path string, names, excluded []string) (siteCertificate, bool, error) {
 	content, err := readCertificateFile(runtime, path)
 	if err != nil || content == "" {
@@ -337,7 +336,11 @@ func readSiteCertificate(runtime *plugin.Runtime, path string, names, excluded [
 // newSiteCertificate is the siteCertificate of a PEM bundle, which holds the
 // leaf certificate first.
 func newSiteCertificate(runtime *plugin.Runtime, content string, names, excluded []string) (siteCertificate, bool, error) {
-	leaf := leafCertificates(certificatesFromPEM(runtime, content))
+	certs, err := certificatesFromPEM(runtime, content)
+	if err != nil {
+		return siteCertificate{}, false, err
+	}
+	leaf := leafCertificates(certs)
 	if len(leaf) == 0 {
 		return siteCertificate{}, false, nil
 	}
