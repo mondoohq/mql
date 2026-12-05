@@ -82,6 +82,12 @@ func (fs *FS) Stat(name string) (os.FileInfo, error) {
 	return fs.catFS.Stat(name)
 }
 
+// LstatIfPossible reports a dangling symlink as the link itself, where Stat
+// reports it as missing.
+func (fs *FS) LstatIfPossible(name string) (os.FileInfo, bool, error) {
+	return fs.catFS.LstatIfPossible(name)
+}
+
 func (fs *FS) Chmod(name string, mode os.FileMode) error {
 	return errors.New("chmod not implemented")
 }

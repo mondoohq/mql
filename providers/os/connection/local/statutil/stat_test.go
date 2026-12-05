@@ -5,6 +5,7 @@ package statutil
 
 import (
 	"bytes"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -226,4 +227,73 @@ func TestToFileModeFileTypes(t *testing.T) {
 	assert.Equal(t, fs.ModeSocket, toFileMode(0xc180).Type())
 	assert.Equal(t, fs.ModeSymlink, toFileMode(0xa180).Type())
 	assert.True(t, toFileMode(0x8180).IsRegular())
+}
+
+// Stat follows a symlink the way os.Stat does, so a dangling one does not
+// exist; Lstat still reports it as the link. The script falls back to stat
+// without -L only for a link it cannot follow, and that is the one case it
+// prints the symlink file type.
+func TestStatDanglingSymlink(t *testing.T) {
+	tests := []struct {
+		name  string
+		uname string
+		path  string
+		out   string
+		size  int64
+	}{
+		{
+			// Measured: SLES 16.1 (EC2), 2026-12-05, linuxStatScript under sudo.
+			// /usr/lib/sysctl.d/99-sysctl.conf -> ../../../etc/sysctl.conf, which
+			// 16.x does not ship.
+			name:  "linux",
+			uname: "Linux",
+			path:  "/usr/lib/sysctl.d/99-sysctl.conf",
+			out:   "1.24.a1ff.0.0.1796488080.1787130163.system_u:object_r:lib_t:s0\n",
+			size:  24,
+		},
+		{
+			// Synthetic: bsdStatScript's fallback for a dangling link; no target showed this.
+			name:  "freebsd",
+			uname: "FreeBSD",
+			path:  "/etc/dangling",
+			out:   "1:7:120755:0:0:1796488080:1787130163\n",
+			size:  7,
+		},
+		{
+			// Synthetic: the AIX perl lstat fallback for a dangling link; no target showed this.
+			name:  "aix",
+			uname: "AIX",
+			path:  "/etc/dangling",
+			out:   "1:0120777:root:0:system:0:7:1700329321",
+			size:  7,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			h := New(fixedStatRunner{uname: tc.uname, stat: tc.out})
+
+			_, err := h.Stat(tc.path)
+			require.Error(t, err)
+			assert.True(t, errors.Is(err, fs.ErrNotExist))
+			assert.True(t, os.IsNotExist(err))
+
+			fi, err := h.Lstat(tc.path)
+			require.NoError(t, err)
+			assert.NotZero(t, fi.Mode()&fs.ModeSymlink)
+			assert.Equal(t, tc.size, fi.Size())
+		})
+	}
+}
+
+// A symlink whose target exists is stat'ed through, keeping the symlink bit.
+func TestStatResolvedSymlink(t *testing.T) {
+	// Measured: SLES 16.1 (EC2), 2026-12-05, linuxStatScript under sudo.
+	// /etc/os-release -> ../usr/lib/os-release, 733 bytes.
+	h := New(fixedStatRunner{uname: "Linux", stat: "1.733.81a4.0.0.1796488084.1792501099.system_u:object_r:lib_t:s0\n"})
+	for _, stat := range []func(string) (os.FileInfo, error){h.Stat, h.Lstat} {
+		fi, err := stat("/etc/os-release")
+		require.NoError(t, err)
+		assert.Equal(t, int64(733), fi.Size())
+		assert.Equal(t, os.FileMode(0o644)|fs.ModeSymlink, fi.Mode())
+	}
 }
