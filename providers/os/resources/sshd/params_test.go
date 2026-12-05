@@ -4,12 +4,14 @@
 package sshd
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/resources"
 )
 
 func TestSSHParser(t *testing.T) {
@@ -300,4 +302,61 @@ func TestSSHParseKeywordCaseFirstMatchWins(t *testing.T) {
 	require.NoError(t, err)
 	params = blocks.Flatten()
 	assert.Equal(t, map[string]any{"FutureKeyword": "first"}, params)
+}
+
+// Measured: what the scp file transport returned on Oracle Solaris 11.4.86
+// for /etc/ssh/sshd_config.d, over plain SSH, before it could list
+// directories. The Include was left out with a log warning, the drop-in that
+// sets Ciphers aes128-cbc went missing, and sshd.config.ciphers.none(/cbc/)
+// passed.
+var errScpTransfer = errors.New("failed to read scp message header: failed to write scp replyOK reply: EOF")
+
+func TestParseBlocksWithGlob_IncludeErrors(t *testing.T) {
+	t.Run("include directory cannot be listed", func(t *testing.T) {
+		fileContent, _ := debianIncludeFixture(nil)
+		globExpand := func(glob string) ([]string, error) {
+			if glob == "/etc/ssh/sshd_config.d/*.conf" {
+				return nil, errScpTransfer
+			}
+			return []string{glob}, nil
+		}
+		_, err := ParseBlocksWithGlob("/etc/ssh/sshd_config", fileContent, globExpand)
+		assert.ErrorIs(t, err, errScpTransfer)
+	})
+
+	t.Run("included file cannot be read", func(t *testing.T) {
+		fileContent, globExpand := debianIncludeFixture(errScpTransfer)
+		_, err := ParseBlocksWithGlob("/etc/ssh/sshd_config", fileContent, globExpand)
+		assert.ErrorIs(t, err, errScpTransfer)
+	})
+
+	// Synthetic: a literal Include of a file that does not exist, which sshd
+	// skips; the file resource reports it as not found.
+	t.Run("included file is missing", func(t *testing.T) {
+		fileContent := func(path string) (string, error) {
+			if path == "/etc/ssh/sshd_config" {
+				return "Include /etc/ssh/extra.conf\nMaxSessions 64\n", nil
+			}
+			return "", resources.NotFoundError{Resource: "file", ID: path}
+		}
+		globExpand := func(glob string) ([]string, error) { return []string{glob}, nil }
+		blocks, err := ParseBlocksWithGlob("/etc/ssh/sshd_config", fileContent, globExpand)
+		require.NoError(t, err)
+		assert.Equal(t, "64", blocks.Flatten()["MaxSessions"])
+	})
+
+	// Synthetic: an included file with a line the parser rejects (an
+	// unterminated quote) is still left out, as before.
+	t.Run("included file has a bad line", func(t *testing.T) {
+		fileContent := func(path string) (string, error) {
+			if path == "/etc/ssh/sshd_config" {
+				return "Include /etc/ssh/extra.conf\nMaxSessions 64\n", nil
+			}
+			return "Banner \"/etc/issue\n", nil
+		}
+		globExpand := func(glob string) ([]string, error) { return []string{glob}, nil }
+		blocks, err := ParseBlocksWithGlob("/etc/ssh/sshd_config", fileContent, globExpand)
+		require.NoError(t, err)
+		assert.Equal(t, "64", blocks.Flatten()["MaxSessions"])
+	})
 }
