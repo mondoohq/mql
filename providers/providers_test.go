@@ -934,7 +934,18 @@ func TestInstallDependenciesInstallsUnknownDependencyFromRegistry(t *testing.T) 
 func TestSchemaSeesEachInstall(t *testing.T) {
 	c, ok := Coordinator.(*coordinator)
 	require.True(t, ok)
+	dst := useTempProviderPath(t)
 
+	installTestProvider(t, dst, "schemaseesfirst", "1.0.0", `{"schemaseesfirst":{"id":"schemaseesfirst","name":"schemaseesfirst","fields":{}}}`)
+	require.NotNil(t, c.schema.Lookup("schemaseesfirst"))
+
+	installTestProvider(t, dst, "schemaseessecond", "1.0.0", `{"schemaseessecond":{"id":"schemaseessecond","name":"schemaseessecond","fields":{}}}`)
+	require.NotNil(t, c.schema.Lookup("schemaseessecond"), "schema did not reload after the second install")
+}
+
+// useTempProviderPath points the provider path at a fresh directory for the
+// duration of the test and returns it.
+func useTempProviderPath(t *testing.T) string {
 	dst := t.TempDir()
 	prevPath := CustomProviderPath
 	CustomProviderPath = dst
@@ -944,20 +955,17 @@ func TestSchemaSeesEachInstall(t *testing.T) {
 		CachedProviders = nil
 		LastProviderInstall++
 	})
+	return dst
+}
 
-	install := func(name string) {
-		archive, err := buildTarXz(map[string][]byte{
-			name + ".json":           []byte(`{"Name":"` + name + `","ID":"` + name + `","Version":"1.0.0"}`),
-			name + ".resources.json": []byte(`{"resources":{"` + name + `":{"id":"` + name + `","name":"` + name + `","fields":{}}}}`),
-		})
-		require.NoError(t, err)
-		_, err = InstallIO(io.NopCloser(bytes.NewReader(archive)), InstallConf{Dst: dst})
-		require.NoError(t, err)
-	}
-
-	install("schemaseesfirst")
-	require.NotNil(t, c.schema.Lookup("schemaseesfirst"))
-
-	install("schemaseessecond")
-	require.NotNil(t, c.schema.Lookup("schemaseessecond"), "schema did not reload after the second install")
+// installTestProvider installs a provider without a binary through InstallIO.
+// resources is the JSON object of its resources by name.
+func installTestProvider(t *testing.T, dst string, name string, version string, resources string) {
+	archive, err := buildTarXz(map[string][]byte{
+		name + ".json":           []byte(`{"Name":"` + name + `","ID":"` + name + `","Version":"` + version + `"}`),
+		name + ".resources.json": []byte(`{"resources":` + resources + `}`),
+	})
+	require.NoError(t, err)
+	_, err = InstallIO(io.NopCloser(bytes.NewReader(archive)), InstallConf{Dst: dst})
+	require.NoError(t, err)
 }
