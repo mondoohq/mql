@@ -31,7 +31,9 @@ type Pool struct {
 	Readonly      bool
 	Autoexpand    bool
 	Autoreplace   bool
-	Autotrim      bool
+	// Autotrim is nil when the pool has no such property: Oracle Solaris
+	// and OpenZFS before 0.8 do not report it.
+	Autotrim *bool
 }
 
 // Vdev represents a virtual device in a ZFS pool's topology.
@@ -157,7 +159,10 @@ func poolsFromProperties(byName map[string]map[string]string) ([]Pool, error) {
 		pool.Readonly = parseBool(props["readonly"])
 		pool.Autoexpand = parseBool(props["autoexpand"])
 		pool.Autoreplace = parseBool(props["autoreplace"])
-		pool.Autotrim = parseBool(props["autotrim"])
+		if v, ok := props["autotrim"]; ok && v != "-" && v != "" {
+			b := parseBool(v)
+			pool.Autotrim = &b
+		}
 
 		pools = append(pools, pool)
 	}

@@ -32,8 +32,9 @@ func TestSolarisPoolsText(t *testing.T) {
 	assert.Equal(t, int64(256377856), p.Free)
 	// "300" in hundredths: three copies of one file
 	assert.Equal(t, 3.0, p.Dedupratio)
-	// Solaris has no fragmentation property
+	// Solaris has no fragmentation or autotrim property
 	assert.Nil(t, p.Fragmentation)
+	assert.Nil(t, p.Autotrim)
 
 	assert.Equal(t, "rpool", pools[1].Name)
 	assert.Equal(t, 1.0, pools[1].Dedupratio)

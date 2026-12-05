@@ -120,7 +120,8 @@ func TestParsePoolsText_FreeBSD14(t *testing.T) {
 	assert.Equal(t, int64(27), p.PercentUsed)
 	assert.InDelta(t, 1.0, p.Dedupratio, 0.001)
 	assert.False(t, p.Readonly)
-	assert.False(t, p.Autotrim)
+	require.NotNil(t, p.Autotrim)
+	assert.False(t, *p.Autotrim)
 }
 
 func TestParseDatasetsText_FreeBSD14(t *testing.T) {
