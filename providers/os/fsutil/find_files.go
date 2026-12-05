@@ -101,6 +101,21 @@ func knownVirtualFindFS(target fs.FS) bool {
 	return false
 }
 
+// deviceIDer is file metadata that carries the device ID itself, such as
+// what a stat command run on the target reports.
+type deviceIDer interface {
+	DeviceID() (uint64, bool)
+}
+
+// fileDeviceID returns the ID of the device holding a file, false when the
+// metadata does not say.
+func fileDeviceID(info fs.FileInfo) (uint64, bool) {
+	if d, ok := info.Sys().(deviceIDer); ok {
+		return d.DeviceID()
+	}
+	return sysDeviceID(info)
+}
+
 func FindFiles(iofs fs.FS, from string, r *regexp.Regexp, typ string, perm *uint32, depth *int) ([]string, error) {
 	// Existing callers without mount options keep their historical scope.
 	return FindFilesWithOptions(iofs, from, r, typ, perm, depth, FindOptions{CrossFileSystems: true})
@@ -260,7 +275,9 @@ func (m findFilesMatcher) matchesType(path string, entryType fs.FileMode) bool {
 	resolvedType := entryType
 	if entryType&fs.ModeSymlink != 0 && m.wantsNonSymlinkType() {
 		if info, err := fs.Stat(m.iofs, path); err == nil {
-			resolvedType = info.Mode()
+			// A filesystem read through stat commands (a running container,
+			// SSH without sftp) keeps the symlink bit on the resolved mode.
+			resolvedType = info.Mode() &^ fs.ModeSymlink
 		}
 	}
 

@@ -28,7 +28,7 @@ func handleFsError(err error) (bool, error) {
 	return false, nil
 }
 
-func fileDeviceID(info fs.FileInfo) (uint64, bool) {
+func sysDeviceID(info fs.FileInfo) (uint64, bool) {
 	stat, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
 		return 0, false

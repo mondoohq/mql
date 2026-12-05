@@ -43,8 +43,9 @@ func (r statRunner) RunCommand(command string) (*shared.Command, error) {
 func TestFsLstat(t *testing.T) {
 	fs := Fs{commandRunner: statRunner{uname: "Linux", stats: map[string]string{
 		// Measured: SLES 16.1 (EC2), 2026-12-05, stat script output.
-		"/usr/lib/sysctl.d/50-default.conf": "0.2363.81a4.0.0.1796488080.1781086805.system_u:object_r:lib_t:s0\n",
-		"/usr/lib/sysctl.d/99-sysctl.conf":  "1.24.a1ff.0.0.1796488080.1787130163.system_u:object_r:lib_t:s0\n",
+		// The device field (2049) is synthetic: the capture predates %d.
+		"/usr/lib/sysctl.d/50-default.conf": "0.2363.81a4.0.0.1796488080.1781086805.2049.system_u:object_r:lib_t:s0\n",
+		"/usr/lib/sysctl.d/99-sysctl.conf":  "1.24.a1ff.0.0.1796488080.1787130163.2049.system_u:object_r:lib_t:s0\n",
 	}}}
 
 	fi, err := fs.Lstat("/usr/lib/sysctl.d/50-default.conf")
