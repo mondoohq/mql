@@ -719,7 +719,7 @@ func (c *mqlPodmanContainer) seccompProfile() (string, error) {
 	// both paths come from the container's or the engine's settings, so they
 	// are read only as small regular files
 	readProfile := func(p string) string {
-		content, _ := readSmallRegularFile(c.MqlRuntime, p, maxSmallFileSize)
+		content, _, _ := readSmallRegularFile(c.MqlRuntime, p, maxSmallFileSize)
 		return content
 	}
 	var spec *ociSpec

@@ -311,3 +311,30 @@ func TestCrioConfigurationUnreadable(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, cfg)
 }
+
+// Synthetic: an image's configuration that a non-root scan may not read is an
+// error, a configuration that is not stored is null.
+func TestCrioImageLoadRefused(t *testing.T) {
+	const p = "/var/lib/containers/storage/overlay-images/" + crioPauseID + "/config.json"
+	mem := afero.NewMemMapFs()
+	writeMemFSFile(t, mem, p, []byte(readCrioImageFixture(t, filepath.Join("overlay-images", crioPauseID, crioBigDataFileName("sha256:"+crioPauseID)))))
+
+	image := func(fsys afero.Fs) *mqlCrioImage {
+		img := &mqlCrioImage{MqlRuntime: memFSRuntime(t, fsys)}
+		img.configPath = p
+		return img
+	}
+
+	c, err := image(mem).load()
+	require.NoError(t, err)
+	require.NotNil(t, c)
+	assert.Equal(t, "65535:65535", c.config.Config.User)
+
+	c, err = image(&denyFs{Fs: mem, deny: "/var/lib/containers/storage"}).load()
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	assert.Nil(t, c)
+
+	c, err = image(afero.NewMemMapFs()).load()
+	require.NoError(t, err)
+	assert.Nil(t, c)
+}

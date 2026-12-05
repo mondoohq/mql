@@ -215,30 +215,45 @@ func TestReadSmallRegularFile(t *testing.T) {
 	}
 	rt := memFSRuntime(t, afero.NewBasePathFs(afero.NewOsFs(), dir))
 
-	content, ok := readSmallRegularFile(rt, "/profile.json", 1024)
+	content, ok, err := readSmallRegularFile(rt, "/profile.json", 1024)
+	require.NoError(t, err)
 	assert.True(t, ok)
 	assert.Equal(t, `{"defaultAction":"SCMP_ACT_ALLOW"}`, content)
-	content, ok = readSmallRegularFile(rt, "/link.json", 1024)
+	content, ok, _ = readSmallRegularFile(rt, "/link.json", 1024)
 	assert.True(t, ok, "a link to a regular file is followed")
 	assert.Equal(t, `{"defaultAction":"SCMP_ACT_ALLOW"}`, content)
 
-	_, ok = readSmallRegularFile(rt, "/big.json", 1024)
+	_, ok, _ = readSmallRegularFile(rt, "/big.json", 1024)
 	assert.False(t, ok, "over the size cap")
-	_, ok = readSmallRegularFile(rt, "/big.json", 2048)
+	_, ok, _ = readSmallRegularFile(rt, "/big.json", 2048)
 	assert.True(t, ok, "at the size cap")
-	_, ok = readSmallRegularFile(rt, "/dir", 1024)
+	_, ok, _ = readSmallRegularFile(rt, "/dir", 1024)
 	assert.False(t, ok, "a directory")
-	_, ok = readSmallRegularFile(rt, "profile.json", 1024)
+	_, ok, _ = readSmallRegularFile(rt, "profile.json", 1024)
 	assert.False(t, ok, "a relative path")
-	_, ok = readSmallRegularFile(rt, "/missing.json", 1024)
+	_, ok, err = readSmallRegularFile(rt, "/missing.json", 1024)
 	assert.False(t, ok)
+	assert.NoError(t, err, "a missing file is no refusal")
 	if fifo {
 		// reading a FIFO without a writer blocks forever
-		_, ok = readSmallRegularFile(rt, "/fifo", 1024)
+		_, ok, _ = readSmallRegularFile(rt, "/fifo", 1024)
 		assert.False(t, ok, "a FIFO")
-		_, ok = readSmallRegularFile(rt, "/fifolink", 1024)
+		_, ok, _ = readSmallRegularFile(rt, "/fifolink", 1024)
 		assert.False(t, ok, "a link to a FIFO")
 	}
+
+	// a file only root may read, for a non-root scan
+	denied := memFSRuntime(t, &denyFs{Fs: afero.NewBasePathFs(afero.NewOsFs(), dir), deny: "/profile.json"})
+	_, ok, err = readSmallRegularFile(denied, "/profile.json", 1024)
+	assert.False(t, ok)
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	_, ok, err = readSmallRegularFile(denied, "/missing.json", 1024)
+	assert.False(t, ok)
+	assert.NoError(t, err)
+	opened := memFSRuntime(t, &openDeniedFs{Fs: afero.NewBasePathFs(afero.NewOsFs(), dir), path: "/profile.json"})
+	_, ok, err = readSmallRegularFile(opened, "/profile.json", 1024)
+	assert.False(t, ok)
+	assert.ErrorIs(t, err, llx.ErrForbidden, "a refused open")
 }
 
 func TestIsAbsentPath(t *testing.T) {
