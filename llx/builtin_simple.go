@@ -4,6 +4,7 @@
 package llx
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
@@ -959,6 +960,18 @@ func floatGTEFloatV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) 
 
 // time </>/<=/>= time
 
+// compareTime orders two times by their Unix seconds, then nanoseconds.
+// time.Before and time.After can't order NeverFutureTime: its seconds
+// overflow time.Time's internal representation, so it compares as earlier
+// than any real time. Unix() reverses that overflow and returns the exact
+// seconds, which also orders NeverPastTime below every real time.
+func compareTime(l, r *time.Time) int {
+	if c := cmp.Compare(l.Unix(), r.Unix()); c != 0 {
+		return c
+	}
+	return cmp.Compare(l.Nanosecond(), r.Nanosecond())
+}
+
 func timeLTTimeV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*RawData, uint64, error) {
 	return nonNilDataOpV2(e, bind, chunk, ref, types.Bool, func(left any, right any) *RawData {
 		l := left.(*time.Time)
@@ -970,7 +983,7 @@ func timeLTTimeV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*R
 			return BoolData(false)
 		}
 
-		return BoolData((*l).Before(*r))
+		return BoolData(compareTime(l, r) < 0)
 	})
 }
 
@@ -985,7 +998,7 @@ func timeLTETimeV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 			return BoolData(false)
 		}
 
-		return BoolData((*l).Before(*r) || (*l).Equal(*r))
+		return BoolData(compareTime(l, r) <= 0)
 	})
 }
 
@@ -1000,7 +1013,7 @@ func timeGTTimeV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*R
 			return BoolData(false)
 		}
 
-		return BoolData((*l).After(*r))
+		return BoolData(compareTime(l, r) > 0)
 	})
 }
 
@@ -1015,7 +1028,7 @@ func timeGTETimeV2(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*
 			return BoolData(false)
 		}
 
-		return BoolData((*l).After(*r) || (*l).Equal(*r))
+		return BoolData(compareTime(l, r) >= 0)
 	})
 }
 
@@ -2784,7 +2797,7 @@ func timeInRange(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*Ra
 
 	switch minval := min.Value.(type) {
 	case *time.Time:
-		if val.Before(*minval) {
+		if minval != nil && compareTime(val, minval) < 0 {
 			return BoolFalse, 0, nil
 		}
 	}
@@ -2797,7 +2810,7 @@ func timeInRange(e *blockExecutor, bind *RawData, chunk *Chunk, ref uint64) (*Ra
 
 	switch maxval := max.Value.(type) {
 	case *time.Time:
-		if val.After(*maxval) {
+		if maxval != nil && compareTime(val, maxval) > 0 {
 			return BoolFalse, 0, nil
 		}
 	}
