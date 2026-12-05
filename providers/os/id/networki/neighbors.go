@@ -151,13 +151,53 @@ func (n *neti) detectUnixNeighbors() ([]Neighbor, error) {
 		return nil, err
 	}
 	neighbors := parseArpAn(out)
+	arpEmpty := len(neighbors) == 0
 
 	// `arp` only exposes the IPv4 ARP table; IPv6 neighbors live in the NDP
 	// cache, which `ndp -an` prints. Best-effort — skip on error.
 	if ndpOut, ndpErr := n.RunCommand("ndp -an"); ndpErr == nil {
 		neighbors = append(neighbors, parseNdpAn(ndpOut)...)
 	}
+
+	// macOS 27 hides the tables from an unprivileged scan, and both tools
+	// still exit 0: arp prints nothing and ndp prints the placeholder for
+	// every address. A host on a network always has an ARP entry for its
+	// gateway, so an empty ARP table is checked against ifconfig, which shows
+	// the placeholder for the same reason.
+	if hasRedactedNeighbor(neighbors) || (arpEmpty && n.ifconfigRedacted()) {
+		return nil, ErrLinkLayerRedacted
+	}
 	return neighbors, nil
+}
+
+func hasRedactedNeighbor(neighbors []Neighbor) bool {
+	for i := range neighbors {
+		if neighbors[i].MAC == redactedMAC {
+			return true
+		}
+	}
+	return false
+}
+
+// ifconfigEtherRegex matches the hardware address line of an ifconfig block.
+var ifconfigEtherRegex = regexp.MustCompile(`(?m)^\s+ether\s+(\S+)`)
+
+// ifconfigRedacted reports whether ifconfig shows the placeholder address.
+func (n *neti) ifconfigRedacted() bool {
+	out, err := n.RunCommand("ifconfig")
+	if err != nil {
+		return false
+	}
+	return ifconfigHasRedactedMAC(out)
+}
+
+func ifconfigHasRedactedMAC(out string) bool {
+	for _, m := range ifconfigEtherRegex.FindAllStringSubmatch(out, -1) {
+		if isRedactedMAC(m[1]) {
+			return true
+		}
+	}
+	return false
 }
 
 // arpUnixRegex matches `arp -an` output, e.g.
