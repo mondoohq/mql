@@ -177,13 +177,13 @@ func (p *mqlContainerdImage) load() (*ociImageContent, error) {
 	p.lock.Lock()
 	defer p.lock.Unlock()
 	if !p.loaded {
-		read := func(digest string) ([]byte, bool) {
+		read := func(digest string) ([]byte, bool, error) {
 			blob, ok := containerdBlobPath(p.contentRoot, digest)
 			if !ok {
-				return nil, false
+				return nil, false, nil
 			}
-			s, ok := readSmallRegularFile(p.MqlRuntime, blob, maxSmallFileSize)
-			return []byte(s), ok
+			s, ok, err := readSmallRegularFile(p.MqlRuntime, blob, maxSmallFileSize)
+			return []byte(s), ok, err
 		}
 		p.content, p.err = resolveOCIImage(read, p.Digest.Data, p.MediaType.Data, p.hostOS, p.hostArch, p.hostVariant)
 		p.loaded = true
@@ -212,23 +212,29 @@ func ociMediaTypeIsIndex(mediaType string) bool {
 
 // resolveOCIImage follows an image's manifest, or its index to the manifest
 // for the host's platform, to the image configuration. Nil without an error
-// when the content is not stored or there is no manifest for the host.
-func resolveOCIImage(read func(digest string) ([]byte, bool), digest, mediaType, hostOS, hostArch, hostVariant string) (*ociImageContent, error) {
+// when the content is not stored or there is no manifest for the host. A read
+// that is refused is an error, never a missing image: the configuration is
+// stored, it only cannot be read.
+func resolveOCIImage(read func(digest string) ([]byte, bool, error), digest, mediaType, hostOS, hostArch, hostVariant string) (*ociImageContent, error) {
 	for depth := 0; depth < 3 && ociMediaTypeIsIndex(mediaType); depth++ {
-		raw, ok := read(digest)
+		raw, ok, err := read(digest)
 		if !ok {
-			return nil, nil
+			return nil, err
 		}
 		var index ocispec.Index
 		if err := json.Unmarshal(raw, &index); err != nil {
 			return nil, llx.MalformedData(fmt.Errorf("cannot parse image index %s: %w", digest, err))
 		}
+		var refused error
 		desc, ok := selectPlatformManifest(index.Manifests, hostOS, hostArch, hostVariant, func(d string) bool {
-			_, ok := read(d)
+			_, ok, err := read(d)
+			if refused == nil {
+				refused = err
+			}
 			return ok
 		})
 		if !ok {
-			return nil, nil
+			return nil, refused
 		}
 		digest, mediaType = desc.Digest.String(), desc.MediaType
 	}
@@ -236,18 +242,18 @@ func resolveOCIImage(read func(digest string) ([]byte, bool), digest, mediaType,
 		return nil, nil
 	}
 
-	raw, ok := read(digest)
+	raw, ok, err := read(digest)
 	if !ok {
-		return nil, nil
+		return nil, err
 	}
 	var manifest ocispec.Manifest
 	if err := json.Unmarshal(raw, &manifest); err != nil {
 		return nil, llx.MalformedData(fmt.Errorf("cannot parse image manifest %s: %w", digest, err))
 	}
 	configDigest := manifest.Config.Digest.String()
-	raw, ok = read(configDigest)
+	raw, ok, err = read(configDigest)
 	if !ok {
-		return nil, nil
+		return nil, err
 	}
 	res := &ociImageContent{configDigest: configDigest, size: manifest.Config.Size}
 	if err := json.Unmarshal(raw, &res.config); err != nil {
