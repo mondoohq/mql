@@ -208,6 +208,46 @@ func TestProbePamUmask(t *testing.T) {
 	})
 }
 
+func TestPamVendorDir(t *testing.T) {
+	// Measured: the */pam.d/%s formats in .rodata of libpam.so.0
+	// (`strings libpam.so.0 | grep pam.d`), 2026-12-05
+	libpam := func(rodata ...string) []byte {
+		return elftest.BuildFile(t, elftest.File{Needed: []string{"libc.so.6"}, Rodata: rodata})
+	}
+	probe := func(fs afero.Fs) [2]any {
+		dir, found := PamVendorDir(fs)
+		return [2]any{dir, found}
+	}
+	system := func(t *testing.T, p string, lib []byte) afero.Fs {
+		t.Helper()
+		fs := afero.NewMemMapFs()
+		require.NoError(t, afero.WriteFile(fs, p, lib, 0o755))
+		return fs
+	}
+
+	t.Run("Alpine 3.25, Linux-PAM 1.7.3 with vendor directory /usr/share/pam", func(t *testing.T) {
+		fs := system(t, "/usr/lib/libpam.so.0", libpam("/etc/pam.d/%s", "/usr/lib/pam.d/%s", "/usr/share/pam/pam.d/%s"))
+		assert.Equal(t, [2]any{"/usr/share/pam", true}, probe(fs))
+		assert.Equal(t, [2]any{"/usr/share/pam", true}, probe(&streamOnlyFs{fs}), "over SSH --sudo")
+	})
+
+	t.Run("SLES 16.1 with vendor directory /usr/etc", func(t *testing.T) {
+		fs := system(t, "/usr/lib64/libpam.so.0", libpam("/etc/pam.d/%s", "/usr/lib/pam.d/%s", "/usr/etc/pam.d/%s"))
+		assert.Equal(t, [2]any{"/usr/etc", true}, probe(fs))
+	})
+
+	t.Run("Ubuntu 26.10 without a vendor directory", func(t *testing.T) {
+		fs := system(t, "/usr/lib/x86_64-linux-gnu/libpam.so.0", libpam("/etc/pam.d/%s", "/usr/lib/pam.d/%s"))
+		assert.Equal(t, [2]any{"", true}, probe(fs))
+	})
+
+	t.Run("no libpam", func(t *testing.T) {
+		// Synthetic: a system without Linux-PAM
+		assert.Equal(t, [2]any{"", false}, probe(afero.NewMemMapFs()))
+		assert.Equal(t, [2]any{"", false}, probe(nil))
+	})
+}
+
 // streamOnlyFs serves files whose ReadAt fails, like the cat file system.
 type streamOnlyFs struct{ afero.Fs }
 

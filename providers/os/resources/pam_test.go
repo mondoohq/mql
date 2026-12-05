@@ -18,6 +18,7 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/fs"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/resources/filesfind"
+	"go.mondoo.com/mql/providers/os/resources/internal/elftest"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -561,6 +562,44 @@ func TestPamConfFallsBackToVendorDirs(t *testing.T) {
 	assert.False(t, hasRootok, "the shadowed /usr/etc/pam.d/su is not read")
 }
 
+func TestPamConfReadsLibpamVendorDir(t *testing.T) {
+	// Measured: Alpine 3.25, linux-pam 1.7.3-r0. libpam.so.0 holds
+	// /etc/pam.d/%s, /usr/lib/pam.d/%s and /usr/share/pam/pam.d/%s, and
+	// pam_start("mqlsharevendor") authenticates with the file that exists only
+	// in /usr/share/pam/pam.d, 2026-12-05
+	libpam := elftest.BuildFile(t, elftest.File{
+		Needed: []string{"libc.so.6"},
+		Rodata: []string{"/etc/pam.d/%s", "/usr/lib/pam.d/%s", "/usr/share/pam/pam.d/%s"},
+	})
+	rt := newPamVendorRuntime(t, map[string]string{
+		"/usr/lib/libpam.so.0":                string(libpam),
+		"/etc/pam.d/mqltest":                  "auth required pam_unix.so\n",
+		"/usr/lib/pam.d/login":                "auth include base-auth\n",
+		"/usr/share/pam/pam.d/mqlsharevendor": "auth required pam_permit.so\n",
+		// Synthetic: shadowed by /usr/lib/pam.d/login
+		"/usr/share/pam/pam.d/login": "auth required pam_deny.so\n",
+		// Synthetic: a vendor directory this libpam was not built with
+		"/usr/etc/pam.d/notthislibpam": "auth required pam_deny.so\n",
+	})
+
+	res, err := NewResource(rt, "pam.conf", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"/etc/pam.d/mqltest",
+		"/usr/lib/pam.d/login",
+		"/usr/share/pam/pam.d/mqlsharevendor",
+	}, pamPaths(t, res))
+
+	svc, err := NewResource(rt, "pam.conf.service", map[string]*llx.RawData{
+		"name": llx.StringData("mqlsharevendor"),
+	})
+	require.NoError(t, err)
+	vendor := svc.(*mqlPamConfService)
+	assert.Equal(t, "/usr/share/pam/pam.d/mqlsharevendor", vendor.Path.Data)
+	require.Len(t, vendor.Entries.Data, 1)
+	assert.Equal(t, "pam_permit.so", vendor.Entries.Data[0].(*mqlPamConfServiceEntry).Module.Data)
+}
+
 func TestPamConfVendorDirWithoutEtcPamD(t *testing.T) {
 	// With no /etc/pam.d at all, PAM still runs in directory mode when a
 	// vendor directory exists, and /etc/pam.conf stays ignored.
@@ -601,6 +640,7 @@ func TestIsPamServiceDir(t *testing.T) {
 	assert.True(t, isPamServiceDir("/etc/pam.d/su"))
 	assert.True(t, isPamServiceDir("/usr/lib/pam.d/su"))
 	assert.True(t, isPamServiceDir("/usr/etc/pam.d/su"))
+	assert.True(t, isPamServiceDir("/usr/share/pam/pam.d/su"))
 	assert.False(t, isPamServiceDir("/etc/pam.conf"))
 	assert.False(t, isPamServiceDir("/etc/pam.d/sub/su"))
 }
