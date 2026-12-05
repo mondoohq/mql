@@ -339,3 +339,78 @@ func TestParseReposReturnsReadError(t *testing.T) {
 	_, err := ParseRepos(io.MultiReader(strings.NewReader("Repo-id            : baseos\n"), iotest.ErrReader(errors.New("boom"))))
 	assert.Error(t, err)
 }
+
+func TestRepoFileEnabled(t *testing.T) {
+	// Measured: CentOS Stream 9 (dnf 4.14), 2026-12-05, /etc/yum.repos.d/g03.repo
+	// and g03skip.repo. dnf skipped g03skip ("Ignoring repositories: g03skip")
+	// and `repolist -v all` printed `Repo-status : disabled` for it.
+	g03 := `[g03repo]
+name=G03 local test repo ($basearch)
+baseurl=file:///srv/$g03name/
+enabled=1
+gpgcheck=0
+metadata_expire=1h
+
+[g03-disabled]
+name=G03 disabled repo
+baseurl=file:///srv/g03-disabled/
+enabled=0
+gpgcheck=1
+`
+	g03skip := `[g03skip]
+name=G03 skip
+baseurl=file:///srv/g03-nonexistent-skip/
+enabled=1
+gpgcheck=0
+skip_if_unavailable=1
+`
+
+	tests := []struct {
+		name    string
+		content string
+		id      string
+		enabled bool
+		ok      bool
+	}{
+		{"measured: skipped repo configured enabled", g03skip, "g03skip", true, true},
+		{"measured: enabled repo", g03, "g03repo", true, true},
+		{"measured: disabled repo", g03, "g03-disabled", false, true},
+		{"measured: repo not in file", g03, "g03skip", false, false},
+		// Synthetic: dnf defaults enabled to true; no target showed a repo without the key.
+		{"synthetic: key absent", "[a]\nbaseurl=http://192.0.2.1/\n\n[b]\nenabled=0\n", "a", true, true},
+		// Synthetic: boolean spellings libdnf and yum accept.
+		{"synthetic: yes", "[a]\nenabled = Yes\n", "a", true, true},
+		{"synthetic: off", "[a]\nenabled=off\n", "a", false, true},
+		{"synthetic: colon separator", "[a]\nenabled: 0\n", "a", false, true},
+		// Synthetic: a later assignment overrides an earlier one.
+		{"synthetic: last wins", "[a]\nenabled=1\nenabled=0\n", "a", false, true},
+		// Synthetic: commented keys and similarly named keys are not the setting.
+		{"synthetic: comments and prefixes", "[a]\n#enabled=0\n; enabled=0\nenabled_metadata=0\n", "a", true, true},
+		// Synthetic: a value that is not a boolean answers nothing.
+		{"synthetic: invalid value", "[a]\nenabled=maybe\n", "a", false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			enabled, ok := RepoFileEnabled(tt.content, tt.id)
+			assert.Equal(t, tt.ok, ok)
+			assert.Equal(t, tt.enabled, enabled)
+		})
+	}
+}
+
+func TestRepoListError(t *testing.T) {
+	// Measured: CentOS Stream 9 (dnf 4.14), 2026-12-05, stderr of
+	// `LC_ALL=C yum -v repolist all` (rc=1) with an unreachable enabled repo
+	// and skip_if_unavailable=0.
+	stderr := "G03 skip                                        0.0  B/s |   0  B     00:00    \n" +
+		"Errors during downloading metadata for repository 'g03skip':\n" +
+		"  - Curl error (37): Couldn't read a file:// file for file:///srv/g03-nonexistent-skip/repodata/repomd.xml [Couldn't open file /srv/g03-nonexistent-skip/repodata/repomd.xml]\n" +
+		"Error: Failed to download metadata for repo 'g03skip': Cannot download repomd.xml: Cannot download repodata/repomd.xml: All mirrors were tried\n"
+	assert.EqualError(t, RepoListError(stderr),
+		"could not retrieve yum repo list: Error: Failed to download metadata for repo 'g03skip': Cannot download repomd.xml: Cannot download repodata/repomd.xml: All mirrors were tried")
+
+	// Synthetic: output without an Error: line is carried whole.
+	assert.EqualError(t, RepoListError("  Unknown argument \"-v\"\n"), "could not retrieve yum repo list: Unknown argument \"-v\"")
+	// Synthetic: no stderr at all.
+	assert.EqualError(t, RepoListError(""), "could not retrieve yum repo list")
+}

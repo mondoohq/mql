@@ -332,3 +332,74 @@ func ParseDnf5Repos(r io.Reader) ([]*YumRepo, error) {
 
 	return res, scanner.Err()
 }
+
+// RepoFileEnabled reports the `enabled` setting of repository id in the
+// content of a .repo file, the way dnf and yum read it: a section [id] whose
+// `enabled` key is a boolean (1/0, yes/no, true/false, on/off), true when the
+// key is absent, the last assignment winning. ok is false when the file has no
+// section for id or its value is not a boolean.
+//
+// `repolist -v all` reports a repository dnf skipped because its metadata
+// could not be fetched (skip_if_unavailable=1) as `Repo-status: disabled`,
+// so only the file tells whether it is configured to be used.
+func RepoFileEnabled(content string, id string) (enabled bool, ok bool) {
+	inSection := false
+	found := false
+	value := ""
+	for line := range strings.SplitSeq(content, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" || line[0] == '#' || line[0] == ';' {
+			continue
+		}
+		if line[0] == '[' {
+			name, _, closed := strings.Cut(line[1:], "]")
+			inSection = closed && strings.TrimSpace(name) == id
+			if inSection && !found {
+				found = true
+				value = "1"
+			}
+			continue
+		}
+		if !inSection {
+			continue
+		}
+		i := strings.IndexAny(line, "=:")
+		if i < 0 {
+			continue
+		}
+		if strings.EqualFold(strings.TrimSpace(line[:i]), "enabled") {
+			value = strings.TrimSpace(line[i+1:])
+		}
+	}
+	if !found {
+		return false, false
+	}
+	switch strings.ToLower(value) {
+	case "1", "yes", "true", "on":
+		return true, true
+	case "0", "no", "false", "off":
+		return false, true
+	}
+	return false, false
+}
+
+// RepoListError is the error for a failed repository listing. dnf 4 exits 1
+// when an enabled repository without skip_if_unavailable cannot be fetched and
+// names it on the `Error:` lines of its stderr, which the error carries; other
+// output is carried whole.
+func RepoListError(stderr string) error {
+	var errLines []string
+	for line := range strings.SplitSeq(stderr, "\n") {
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, "Error:") {
+			errLines = append(errLines, line)
+		}
+	}
+	reason := strings.Join(errLines, "; ")
+	if reason == "" {
+		reason = strings.TrimSpace(stderr)
+	}
+	if reason == "" {
+		return errors.New("could not retrieve yum repo list")
+	}
+	return errors.New("could not retrieve yum repo list: " + reason)
+}
