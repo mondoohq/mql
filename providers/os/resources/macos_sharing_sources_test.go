@@ -78,6 +78,7 @@ func TestSharingSourcesAllOff(t *testing.T) {
 <plist version="1.0"><dict><key>Activated</key><false/></dict></plist>
 `},
 			// Media Sharing written and off; Bluetooth and AirPlay never changed.
+			"/Users/alice/Library/Preferences":                                   prefsDir,
 			"/Users/alice/Library/Preferences/com.apple.amp.mediasharingd.plist": {Content: prefsPlist("home-sharing-enabled", "public-sharing-enabled")},
 		},
 	}))
@@ -203,6 +204,9 @@ var ioregOutput = `+-o J316sAP  <class IOPlatformExpertDevice, id 0x100000200, r
     }
 `
 
+// prefsDir marks a ~/Library/Preferences directory: the account has logged in.
+var prefsDir = &mock.MockFileData{StatData: mock.FileInfo{IsDir: true, Mode: os.ModeDir | 0o700}}
+
 func oneUser() ([]targetUser, error) {
 	return []targetUser{{name: "alice", home: "/Users/alice", uid: 501}}, nil
 }
@@ -229,6 +233,8 @@ func TestSharingSourcesPerUserAnyUser(t *testing.T) {
 	conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
 		Commands: map[string]*mock.Command{hardwareUUIDCmd: {Stdout: ioregOutput}},
 		Files: map[string]*mock.MockFileData{
+			"/Users/alice/Library/Preferences": prefsDir,
+			"/Users/bob/Library/Preferences":   prefsDir,
 			// alice: everything off, AirPlay turned off.
 			"/Users/alice/Library/Preferences/ByHost/com.apple.Bluetooth." + testUUID + ".plist":     {Content: prefsPlist("PrefKeyServicesEnabled")},
 			"/Users/alice/Library/Preferences/ByHost/com.apple.controlcenter." + testUUID + ".plist": {Content: prefsPlist("AirplayRecieverEnabled")},
@@ -334,4 +340,45 @@ func TestSharingSourcesRemoteManagementPermissionDenied(t *testing.T) {
 	s := &sharingSources{conn: conn, fs: &denyFs{Fs: conn.FileSystem(), deny: "/Library/Application Support/Apple/Remote Desktop/"}}
 	_, err = s.flag("Remote Management")
 	assert.ErrorIs(t, err, os.ErrPermission)
+}
+
+// Measured: macOS 27.2 and 26.6.2 VMs, 2026-12-05. admin, the only account
+// that ever logged in, turned AirPlay Receiver off. auditok and auditoff are
+// local accounts whose home directory (/Users/audit*) does not exist. A
+// missing preferences file for them read as the macOS default (on), so
+// AirPlay Receiver read true whatever admin set.
+func TestSharingSourcesPerUserSkipsAccountsThatNeverLoggedIn(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{hardwareUUIDCmd: {Stdout: ioregOutput}},
+		Files: map[string]*mock.MockFileData{
+			"/Users/admin/Library/Preferences": prefsDir,
+			"/Users/admin/Library/Preferences/ByHost/com.apple.controlcenter." + testUUID + ".plist": {Content: prefsPlist("AirplayRecieverEnabled")},
+		},
+	}))
+	require.NoError(t, err)
+	users := []targetUser{
+		{name: "admin", home: "/Users/admin", uid: 501},
+		{name: "auditok", home: "/Users/auditok", uid: 502},
+		{name: "auditoff", home: "/Users/auditoff", uid: 503},
+	}
+	s := &sharingSources{conn: conn, listUsers: func() ([]targetUser, error) { return users, nil }}
+	got, err := s.flag("AirPlay Receiver")
+	require.NoError(t, err)
+	assert.False(t, got)
+
+	// Synthetic: once auditok logs in (a preferences directory, no ByHost
+	// file yet), its AirPlay Receiver is the macOS default, on.
+	conn, err = mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{hardwareUUIDCmd: {Stdout: ioregOutput}},
+		Files: map[string]*mock.MockFileData{
+			"/Users/admin/Library/Preferences":   prefsDir,
+			"/Users/auditok/Library/Preferences": prefsDir,
+			"/Users/admin/Library/Preferences/ByHost/com.apple.controlcenter." + testUUID + ".plist": {Content: prefsPlist("AirplayRecieverEnabled")},
+		},
+	}))
+	require.NoError(t, err)
+	s = &sharingSources{conn: conn, listUsers: func() ([]targetUser, error) { return users, nil }}
+	got, err = s.flag("AirPlay Receiver")
+	require.NoError(t, err)
+	assert.True(t, got)
 }
