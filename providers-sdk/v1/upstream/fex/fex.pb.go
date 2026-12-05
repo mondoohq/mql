@@ -213,8 +213,9 @@ func (ScoringMethod) EnumDescriptor() ([]byte, []int) {
 
 // ScanErrorKind mirrors llx.ErrorKind (ADR 046) so a failure is named the same
 // at the query layer and at the finding layer. A producer decides the kind;
-// nothing maps a status onto a kind automatically, and SCAN_ERROR_KIND_UNSPECIFIED
-// is the honest default when a producer cannot classify.
+// nothing maps a status onto a kind automatically, and
+// SCAN_ERROR_KIND_UNSPECIFIED is the honest default when a producer cannot
+// classify.
 type ScanErrorKind int32
 
 const (
@@ -1957,13 +1958,13 @@ type FindingExchange struct {
 	// sub-findings are its matches. Only a depth of 1 is supported for now: a
 	// sub-finding does not carry sub-findings of its own.
 	SubFindings []*FindingExchange `protobuf:"bytes,22,rep,name=sub_findings,json=subFindings,proto3" json:"sub_findings,omitempty"`
-	// Optional. Set when the scanner could not assess this component — for example
-	// a host behind a WAF that answers 403 to a non-allowed client. It is a
-	// statement about the assessment, not a disposition about the asset, so a
-	// consumer renders it as an actionable scan issue and does not count it in the
-	// asset's posture. When present, `status` is STATUS_UNDER_INVESTIGATION so a
-	// reader that ignores this field still does not treat the finding as affected
-	// or not affected.
+	// Optional. Set when the scanner could not assess this component, for
+	// example a host behind a WAF that answers 403 to a non-allowed client. It
+	// is a statement about the assessment, not a disposition about the asset, so
+	// a consumer renders it as an actionable scan issue and does not count it in
+	// the asset's posture. When present, `status` is STATUS_UNDER_INVESTIGATION
+	// so a reader that ignores this field still does not treat the finding as
+	// affected or not affected.
 	ScanError     *ScanError `protobuf:"bytes,23,opt,name=scan_error,json=scanError,proto3" json:"scan_error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2112,10 +2113,10 @@ func (x *FindingExchange) GetScanError() *ScanError {
 }
 
 // ScanError is a structured, machine-readable reason a component could not be
-// assessed. It is the finding-contract counterpart of llx.ErrorDetail (ADR 046):
-// a kind rides beside the target's verbatim message, so a consumer can group
-// identical failures, decide whether action is needed, and localise the
-// explanation. It describes the assessment, never the asset.
+// assessed. It is the finding-contract counterpart of llx.ErrorDetail
+// (ADR 046): a kind rides beside the target's verbatim message, so a consumer
+// can group identical failures, decide whether action is needed, and localise
+// the explanation. It describes the assessment, never the asset.
 type ScanError struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Machine-readable class of the failure.
@@ -2123,17 +2124,17 @@ type ScanError struct {
 	// The underlying error verbatim: the target's own words or status line. Kept
 	// because the kind alone is not always enough for a human.
 	Message string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
-	// The result needs the operator to act before it can be produced — allow the
+	// The result needs the operator to act before it can be produced: allow the
 	// scanner through a filter, grant a credential, open a port. A consumer
 	// surfaces these first.
 	ActionRequired bool `protobuf:"varint,3,opt,name=action_required,json=actionRequired,proto3" json:"action_required,omitempty"`
 	// Server-stated wait for SCAN_ERROR_KIND_TOO_MANY_REQUESTS and
-	// SCAN_ERROR_KIND_UNAVAILABLE. Zero means "no hint", not "retry now". Carried,
-	// not acted on (as in llx.ErrorDetail.retry_after_ms).
+	// SCAN_ERROR_KIND_UNAVAILABLE. Zero means "no hint", not "retry now".
+	// Carried, not acted on (as in llx.ErrorDetail.retry_after_ms).
 	RetryAfterMs int64 `protobuf:"varint,4,opt,name=retry_after_ms,json=retryAfterMs,proto3" json:"retry_after_ms,omitempty"`
 	// Optional machine-readable context, e.g. "http_status", "url", or a token
-	// naming the filter that blocked the request. Values are bounded and sanitised
-	// by the producer.
+	// naming the filter that blocked the request. Values are bounded and
+	// sanitised by the producer.
 	Metadata      map[string]string `protobuf:"bytes,5,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
