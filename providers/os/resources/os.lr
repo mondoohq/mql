@@ -8103,7 +8103,8 @@ systemd.units {
 // resolv.conf mode, and whether caching is enabled. Backed by
 // `resolvectl status` (`systemd-resolve --status` before systemd 239) for the
 // Global scope, with what that report leaves out read from resolved.conf and
-// its drop-ins. Useful for asserting that DNSSEC or DNS-over-TLS is enforced.
+// its drop-ins. On a host without systemd-resolved installed, every field but
+// `active` is null. Useful for asserting that DNSSEC or DNS-over-TLS is enforced.
 systemd.resolved @defaults("active dns") {
   // Whether the systemd-resolved daemon is currently active
   active() bool
