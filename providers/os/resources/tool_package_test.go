@@ -101,6 +101,23 @@ func TestFindVSCodeExtensionChecksPackageJSON(t *testing.T) {
 	assert.False(t, ok)
 }
 
+// Synthetic: a downgrade from 4.1.20 to 4.1.19; VS Code lists the newer
+// directory in .obsolete (the format measured on VS Code for macOS 26.6.2)
+// and deletes it on its next start.
+func TestFindVSCodeExtensionSkipsObsolete(t *testing.T) {
+	home := t.TempDir()
+	writeVSCodeExtension(t, home, ".vscode/extensions", "saoudrizwan.claude-dev-4.1.19",
+		`{"name":"claude-dev","publisher":"saoudrizwan","version":"4.1.19"}`)
+	writeVSCodeExtension(t, home, ".vscode/extensions", "saoudrizwan.claude-dev-4.1.20",
+		`{"name":"claude-dev","publisher":"saoudrizwan","version":"4.1.20"}`)
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".vscode/extensions/.obsolete"), []byte(`{"saoudrizwan.claude-dev-4.1.20":true}`), 0o644))
+
+	v, ok, err := findVSCodeExtension(testAfero(), []string{home}, []string{"saoudrizwan.claude-dev"})
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.Equal(t, "4.1.19", v)
+}
+
 func TestSemverLess(t *testing.T) {
 	assert.True(t, semverLess("3.9.0", "3.10.0"), "numeric, not lexical")
 	assert.False(t, semverLess("3.10.0", "3.9.0"))

@@ -377,3 +377,43 @@ func TestVscodeExtensionsRemoteServer(t *testing.T) {
 		"/home/alice/.windsurf-server/extensions",
 	}, paths.Data)
 }
+
+func TestVscodeExtensionsSkipsUninstalledVersions(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	home := "/Users/alice"
+	dir := filepath.Join(home, ".vscode", "extensions")
+	// Measured: VS Code on macOS 26.6.2, 2026-12-05, after installing
+	// redhat.vscode-yaml 1.14.0 and upgrading it with --force. VS Code lists
+	// the old directory in .obsolete and deletes it on its next start.
+	writeMemFSFile(t, mem, filepath.Join(dir, ".obsolete"), []byte(`{"redhat.vscode-yaml-1.14.0":true}`))
+	writeMemFSFile(t, mem, filepath.Join(dir, "redhat.vscode-yaml-1.14.0", "package.json"), []byte(`{"publisher":"redhat","name":"vscode-yaml","version":"1.14.0"}`))
+	writeMemFSFile(t, mem, filepath.Join(dir, "redhat.vscode-yaml-2.0.0", "package.json"), []byte(`{"publisher":"redhat","name":"vscode-yaml","version":"2.0.0"}`))
+	writeMemFSFile(t, mem, filepath.Join(dir, "esbenp.prettier-vscode-12.4.0", "package.json"), []byte(`{"publisher":"esbenp","name":"prettier-vscode","version":"12.4.0"}`))
+	// Synthetic: an interrupted download, extracted into a hidden directory
+	// named after a UUID before VS Code moves it into place.
+	writeMemFSFile(t, mem, filepath.Join(dir, ".2b4b7c3e-0d4f-4f5e-9d8a-7f6e5d4c3b2a", "package.json"), []byte(`{"publisher":"redhat","name":"vscode-yaml","version":"1.13.0"}`))
+
+	runtime := memFSRuntime(t, mem)
+	seedUsersCache(t, runtime, &mqlUser{Name: plugin.TValue[string]{Data: "alice", State: plugin.StateIsSet}, Home: plugin.TValue[string]{Data: home, State: plugin.StateIsSet}})
+	raw, err := CreateResource(runtime, "vscode", nil)
+	require.NoError(t, err)
+	result := raw.(*mqlVscode).GetExtensions()
+	require.NoError(t, result.Error)
+
+	got := map[string]bool{}
+	for _, x := range result.Data {
+		ext := x.(*mqlVscodeExtension)
+		got[ext.Identifier.Data+"@"+ext.Version.Data] = true
+	}
+	assert.Equal(t, map[string]bool{
+		"redhat.vscode-yaml@2.0.0":      true,
+		"esbenp.prettier-vscode@12.4.0": true,
+	}, got)
+}
+
+func TestParseVSCodeObsolete(t *testing.T) {
+	// Measured: VS Code on macOS 26.6.2, 2026-12-05.
+	assert.Equal(t, map[string]bool{"redhat.vscode-yaml-1.14.0": true}, parseVSCodeObsolete([]byte(`{"redhat.vscode-yaml-1.14.0":true}`)))
+	// Synthetic: a truncated file lists nothing rather than failing the list.
+	assert.Nil(t, parseVSCodeObsolete([]byte(`{"redhat.vscode-yaml-1.`)))
+}
