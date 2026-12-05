@@ -126,22 +126,30 @@ func (d DeviceIdentity) IntunePlatformID() string {
 }
 
 // IdentityDetectable reports whether the Microsoft device identity is read on
-// this Windows edition: workstations (product-type "1") and Windows 11
-// Enterprise Multi-Session, which reports product-type "3".
+// this Windows system: every edition whose product type is known, that is
+// workstations (product-type "1"), domain controllers ("2") and servers
+// ("3", which also covers Windows 11 Enterprise Multi-Session). A server can
+// be joined to Microsoft Entra ID and enrolled in Intune just like a
+// workstation.
 //
-// Callers need this to tell "not a member" from "never looked". A server is not
-// asked for its certificates, so absent identity labels there say nothing about
-// whether the device is Entra-joined, and a consumer must report null rather
-// than a measured false.
+// Domain controllers are included although they cannot be Entra-joined: the
+// read is cheap, and a measured "not joined" is more honest there than null.
+// Keeping the rule to the product type avoids matching on edition titles.
+//
+// Callers need this to tell "not a member" from "never looked". Where it is
+// true the identity was asked for, so absent identity labels mean the device is
+// not joined or enrolled. Where it is false (an unknown product type, or no
+// platform) we never looked, and a consumer must report null rather than a
+// measured false.
 func IdentityDetectable(pf *inventory.Platform) bool {
 	if pf == nil {
 		return false
 	}
-	isWorkstation := pf.Labels["windows.mondoo.com/product-type"] == "1"
-	isWindows11MultiSession := pf.Labels["windows.mondoo.com/product-type"] == "3" &&
-		strings.Contains(pf.Title, "Windows 11") &&
-		strings.Contains(pf.Title, "Multi-Session")
-	return isWorkstation || isWindows11MultiSession
+	switch pf.Labels["windows.mondoo.com/product-type"] {
+	case "1", "2", "3":
+		return true
+	}
+	return false
 }
 
 // DeviceIdentityFromLabels reads a previously detected identity from the

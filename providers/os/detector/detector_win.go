@@ -221,9 +221,9 @@ func staticControlSet(rh win.HiveValueReader) string {
 	return win.StaticControlSet(rh)
 }
 
-// detectIntuneDeviceID detects the Intune device ID for Windows client systems.
-// This includes workstations (product-type "1") and Windows 11 Enterprise Multi-Session
-// systems which report as product-type "3" but are manageable via Intune.
+// detectIntuneDeviceID detects the Intune device ID and the Microsoft device
+// identity for Windows systems whose product type is known: workstations,
+// domain controllers and servers; see win.IdentityDetectable.
 func detectIntuneDeviceID(pf *inventory.Platform, conn shared.Connection) {
 	if !win.IdentityDetectable(pf) {
 		return
