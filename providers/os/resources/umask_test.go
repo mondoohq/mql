@@ -467,6 +467,12 @@ func TestShellSourcesFile(t *testing.T) {
 	// Synthetic: no line names the file, or the content is empty
 	assert.False(t, shellSourcesFile(". /etc/profile.d/sh.local\n", "/etc/profile.local"))
 	assert.False(t, shellSourcesFile("", "/etc/profile.local"))
+	// Synthetic: a line that names the file without sourcing it
+	assert.False(t, shellSourcesFile("PROFILE_LOCAL=/etc/profile.local\n", "/etc/profile.local"))
+	assert.False(t, shellSourcesFile("test -s /etc/profile.local\n", "/etc/profile.local"))
+	// Synthetic: other ways a shell sources it
+	assert.True(t, shellSourcesFile("if [ -r /etc/profile.local ]; then source \"/etc/profile.local\"; fi\n", "/etc/profile.local"))
+	assert.True(t, shellSourcesFile("[ -s /etc/profile.local ]&&. /etc/profile.local\n", "/etc/profile.local"))
 }
 
 func TestUmaskPamOptions(t *testing.T) {

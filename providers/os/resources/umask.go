@@ -610,7 +610,7 @@ func umaskFileExists(fs afero.Fs, p string) (bool, error) {
 }
 
 // shellSourcesFile reports whether a line of a shell script that is not a
-// comment names p, the way SUSE's /etc/profile runs
+// comment runs `. p` or `source p`, the way SUSE's /etc/profile runs
 // `test -s /etc/profile.local && . /etc/profile.local`.
 func shellSourcesFile(content string, p string) bool {
 	for line := range strings.Lines(content) {
@@ -618,8 +618,13 @@ func shellSourcesFile(content string, p string) bool {
 		if strings.HasPrefix(line, "#") {
 			continue
 		}
-		if strings.Contains(line, p) {
-			return true
+		words := strings.FieldsFunc(line, func(r rune) bool {
+			return r == ' ' || r == '\t' || r == ';' || r == '&' || r == '|' || r == '(' || r == ')'
+		})
+		for i := 1; i < len(words); i++ {
+			if strings.Trim(words[i], `"'`) == p && (words[i-1] == "." || words[i-1] == "source") {
+				return true
+			}
 		}
 	}
 	return false
