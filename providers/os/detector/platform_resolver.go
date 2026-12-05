@@ -63,6 +63,22 @@ func isUnidentifiedPlatform(pf *inventory.Platform, leaf *PlatformResolver) bool
 	return !namedByOsRelease
 }
 
+// imageArch spells the architecture from an image or container config, a Go
+// architecture name such as amd64 or arm64, the way `uname -m` does. A local or
+// SSH scan of the same Linux system reports the uname spelling, so the asset's
+// arch and platform purl no longer depend on the transport. Windows keeps the
+// config's value, and so does a name uname spells differently per ISA
+// revision (arm).
+func imageArch(pf *inventory.Platform, configArch string) string {
+	if pf.IsFamily(inventory.FAMILY_WINDOWS) {
+		return configArch
+	}
+	if v := unameMachine(configArch); v != "" {
+		return v
+	}
+	return configArch
+}
+
 func (r *PlatformResolver) Resolve(conn shared.Connection) (*inventory.Platform, bool) {
 	// prepare detect info object
 	platform := &inventory.Platform{}
@@ -75,14 +91,14 @@ func (r *PlatformResolver) Resolve(conn shared.Connection) (*inventory.Platform,
 	// using the container image properties
 	tarConn, ok := conn.(*tar.Connection)
 	if resolved && ok {
-		pi.Arch = tarConn.PlatformArchitecture
+		pi.Arch = imageArch(pi, tarConn.PlatformArchitecture)
 		platform.Runtime = "docker-image"
 		platform.Kind = "container-image"
 
 		// if we could not identify the system, we should fallback to the scratch operating system
 		if isUnidentifiedPlatform(pi, leaf) {
 			platform.Name = "scratch"
-			platform.Arch = tarConn.PlatformArchitecture
+			platform.Arch = pi.Arch
 			return platform, true
 		}
 	}
@@ -93,13 +109,13 @@ func (r *PlatformResolver) Resolve(conn shared.Connection) (*inventory.Platform,
 		pi.Kind = "container"
 		pi.Runtime = string(shared.Type_DockerContainer)
 		if snapConn.PlatformArchitecture != "" {
-			pi.Arch = snapConn.PlatformArchitecture
+			pi.Arch = imageArch(pi, snapConn.PlatformArchitecture)
 		}
 	}
 
 	containerConn, ok := conn.(*docker.ContainerConnection)
 	if resolved && ok {
-		pi.Arch = containerConn.PlatformArchitecture
+		pi.Arch = imageArch(pi, containerConn.PlatformArchitecture)
 		platform.Runtime = string(containerConn.Type())
 		platform.Kind = "container"
 
