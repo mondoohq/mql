@@ -51,14 +51,21 @@ type vsCodeEditor struct {
 	id   string // Editor identifier used in the PURL editor qualifier
 }
 
-// VS Code extension directories relative to user home (same across platforms)
+// VS Code extension directories relative to user home (same across platforms).
+// The *-server directories hold the extensions a remote session (Remote-SSH,
+// WSL, dev tunnels) installs on the host it connects to. They come from the
+// client's marketplace, so they share its PURL editor qualifier.
 var vsCodeEditors = []vsCodeEditor{
 	{".vscode/extensions", "Visual Studio Code", "vscode"},
+	{".vscode-server/extensions", "Visual Studio Code Server", "vscode"},
 	{".vscode-insiders/extensions", "Visual Studio Code Insiders", "vscode-insiders"},
+	{".vscode-server-insiders/extensions", "Visual Studio Code Insiders Server", "vscode-insiders"},
 	{".vscode-oss/extensions", "VSCodium", "vscodium"},
 	{".cursor/extensions", "Cursor", "cursor"},
+	{".cursor-server/extensions", "Cursor Server", "cursor"},
 	{".antigravity/extensions", "Antigravity", "antigravity"},
 	{".windsurf/extensions", "Windsurf", "windsurf"},
+	{".windsurf-server/extensions", "Windsurf Server", "windsurf"},
 	{".breezell-editor/extensions", "Breezell", "breezell"},
 	{".positron/extensions", "Positron", "positron"},
 	{".kiro/extensions", "Kiro", "kiro"},
