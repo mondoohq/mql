@@ -4,11 +4,11 @@
 package resources
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/resources/plist"
 )
 
@@ -156,115 +156,158 @@ func TestAlfConfigSlice(t *testing.T) {
 	}
 }
 
-// TestAlfFirewallGlobalStateMapping verifies the globalState → enabled/blockAllIncoming logic.
-// Since these methods require the full runtime, we test the mapping logic directly.
-func TestAlfFirewallGlobalStateMapping(t *testing.T) {
-	tests := []struct {
-		globalState    float64
-		expectEnabled  bool
-		expectBlockAll bool
-	}{
-		{0, false, false}, // firewall off
-		{1, true, false},  // firewall on, normal mode
-		{2, true, true},   // firewall on, block all incoming
-	}
+// stalePreferencesFile is /Library/Preferences/com.apple.alf.plist as macOS 14
+// and earlier left it, with the firewall, stealth mode and logging on and one
+// per-app rule. macOS 15 and later never update it.
+const stalePreferencesFile = `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+	<key>allowdownloadsignedenabled</key><integer>0</integer>
+	<key>allowsignedenabled</key><integer>0</integer>
+	<key>globalstate</key><integer>1</integer>
+	<key>loggingenabled</key><integer>1</integer>
+	<key>loggingoption</key><integer>2</integer>
+	<key>stealthenabled</key><integer>1</integer>
+	<key>applications</key><array>
+		<dict><key>bundleid</key><string>com.example.app</string><key>path</key><string>/Applications/Example.app</string><key>state</key><integer>0</integer></dict>
+	</array>
+</dict></plist>
+`
 
-	for _, tt := range tests {
-		state := int64(tt.globalState)
-		assert.Equal(t, tt.expectEnabled, state >= 1, "enabled for globalState=%d", state)
-		assert.Equal(t, tt.expectBlockAll, state == 2, "blockAllIncoming for globalState=%d", state)
-	}
+// Measured: macOS 27.2 and 26.6.2 VMs, 2026-12-05. With the firewall off and
+// a preferences file reading globalstate 1 / stealthenabled 1, socketfilterfw
+// printed these replies; the running firewall is what counts.
+func TestFirewallLiveStateWinsOverStalePreferencesFile(t *testing.T) {
+	fw := newFirewallTestRuntime(t, &mock.TomlData{
+		Commands: map[string]*mock.Command{
+			socketfilterfwPath + " --getglobalstate": {Stdout: "Firewall is disabled. (State = 0) \n"},
+			socketfilterfwPath + " --getstealthmode": {Stdout: "Firewall stealth mode is off \n"},
+			socketfilterfwPath + " --getallowsigned": {Stdout: "Automatically allow built-in signed software ENABLED. \nAutomatically allow downloaded signed software ENABLED. \n"},
+			socketfilterfwPath + " --listapps":       {Stdout: "Total number of apps = 0 \n"},
+		},
+		Files: map[string]*mock.MockFileData{
+			"/Library/Preferences/com.apple.alf.plist": {Content: stalePreferencesFile},
+		},
+	})
+
+	enabled, err := fw.enabled()
+	require.NoError(t, err)
+	assert.False(t, enabled)
+
+	blockAll, err := fw.blockAllIncoming()
+	require.NoError(t, err)
+	assert.False(t, blockAll)
+
+	stealth, err := fw.stealthEnabled()
+	require.NoError(t, err)
+	assert.False(t, stealth)
+
+	signed, err := fw.allowSignedApps()
+	require.NoError(t, err)
+	assert.True(t, signed)
+
+	downloaded, err := fw.allowDownloadSignedApps()
+	require.NoError(t, err)
+	assert.True(t, downloaded)
+
+	apps, err := fw.applications()
+	require.NoError(t, err)
+	assert.Empty(t, apps)
 }
 
-// TestAlfFirewallLoggingDetailMapping verifies the loggingOption → string mapping.
-func TestAlfFirewallLoggingDetailMapping(t *testing.T) {
-	mapping := map[int64]string{
-		0: "disabled",
-		1: "detail",
-		2: "brief",
-		3: "throttled",
-		9: "unknown",
-	}
+// Synthetic: a configuration profile setting LoggingOption beats the
+// preferences file, which socketfilterfw has no getter to overrule.
+func TestFirewallProfileWinsOverStalePreferencesFile(t *testing.T) {
+	fw := newFirewallTestRuntime(t, &mock.TomlData{
+		Files: map[string]*mock.MockFileData{
+			"/Library/Preferences/com.apple.alf.plist": {Content: stalePreferencesFile},
+			managedFirewallPlist: {Content: `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+	<key>EnableFirewall</key><false/>
+	<key>EnableStealthMode</key><false/>
+	<key>LoggingOption</key><string>throttled</string>
+</dict></plist>
+`},
+		},
+	})
 
-	toDetail := func(option int64) string {
-		switch option {
-		case 0:
-			return "disabled"
-		case 1:
-			return "detail"
-		case 2:
-			return "brief"
-		case 3:
-			return "throttled"
-		default:
-			return "unknown"
-		}
-	}
+	enabled, err := fw.enabled()
+	require.NoError(t, err)
+	assert.False(t, enabled)
 
-	for option, expected := range mapping {
-		assert.Equal(t, expected, toDetail(option), "loggingDetail for option=%d", option)
-	}
+	stealth, err := fw.stealthEnabled()
+	require.NoError(t, err)
+	assert.False(t, stealth)
+
+	detail, err := fw.loggingDetail()
+	require.NoError(t, err)
+	assert.Equal(t, "throttled", detail)
 }
 
-// TestAlfFirewallAppNameFallback verifies the name/id fallback logic for app entries.
-func TestAlfFirewallAppNameFallback(t *testing.T) {
-	tests := []struct {
-		name       string
-		entry      map[string]any
-		index      int
-		expectName string
-		expectID   string
-	}{
-		{
-			name:       "path takes precedence over bundleid",
-			entry:      map[string]any{"bundleid": "com.example.app", "path": "/Applications/Example.app"},
-			index:      0,
-			expectName: "/Applications/Example.app",
-			expectID:   "com.example.app",
+// Synthetic: socketfilterfw answers nothing and no profile is installed, as on
+// a macOS 14 or earlier host where socketfilterfw fails. The preferences file
+// is then the only source, and its numbers map onto the fields.
+func TestFirewallPreferencesFileFallback(t *testing.T) {
+	fw := newFirewallTestRuntime(t, &mock.TomlData{
+		Files: map[string]*mock.MockFileData{
+			"/Library/Preferences/com.apple.alf.plist": {Content: `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+	<key>allowsignedenabled</key><integer>1</integer>
+	<key>allowdownloadsignedenabled</key><integer>0</integer>
+	<key>globalstate</key><integer>2</integer>
+	<key>loggingenabled</key><integer>1</integer>
+	<key>loggingoption</key><integer>2</integer>
+	<key>stealthenabled</key><integer>1</integer>
+	<key>applications</key><array>
+		<dict><key>bundleid</key><string>com.example.app</string><key>path</key><string>/Applications/Example.app</string><key>state</key><integer>0</integer></dict>
+		<dict><key>bundleid</key><string>com.example.nopath</string><key>state</key><integer>1</integer></dict>
+		<dict><key>state</key><integer>1</integer></dict>
+	</array>
+</dict></plist>
+`},
 		},
-		{
-			name:       "bundleid used when path is missing",
-			entry:      map[string]any{"bundleid": "com.example.app"},
-			index:      0,
-			expectName: "com.example.app",
-			expectID:   "com.example.app",
-		},
-		{
-			name:       "bundleid used when path is empty",
-			entry:      map[string]any{"bundleid": "com.example.app", "path": ""},
-			index:      0,
-			expectName: "com.example.app",
-			expectID:   "com.example.app",
-		},
-		{
-			name:       "falls back to index when both empty",
-			entry:      map[string]any{},
-			index:      3,
-			expectName: "unknown-3",
-			expectID:   "",
-		},
-		{
-			name:       "falls back to index when both missing keys",
-			entry:      map[string]any{"state": float64(1)},
-			index:      7,
-			expectName: "unknown-7",
-			expectID:   "",
-		},
-	}
+	})
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			bundleId, _ := tt.entry["bundleid"].(string)
-			name := bundleId
-			if path, ok := tt.entry["path"].(string); ok && path != "" {
-				name = path
-			}
-			if name == "" {
-				name = fmt.Sprintf("unknown-%d", tt.index)
-			}
+	enabled, err := fw.enabled()
+	require.NoError(t, err)
+	assert.True(t, enabled)
 
-			assert.Equal(t, tt.expectName, name)
-			assert.Equal(t, tt.expectID, bundleId)
-		})
+	blockAll, err := fw.blockAllIncoming()
+	require.NoError(t, err)
+	assert.True(t, blockAll)
+
+	stealth, err := fw.stealthEnabled()
+	require.NoError(t, err)
+	assert.True(t, stealth)
+
+	logging, err := fw.loggingEnabled()
+	require.NoError(t, err)
+	assert.True(t, logging)
+
+	detail, err := fw.loggingDetail()
+	require.NoError(t, err)
+	assert.Equal(t, "brief", detail)
+
+	signed, err := fw.allowSignedApps()
+	require.NoError(t, err)
+	assert.True(t, signed)
+
+	downloaded, err := fw.allowDownloadSignedApps()
+	require.NoError(t, err)
+	assert.False(t, downloaded)
+
+	apps, err := fw.applications()
+	require.NoError(t, err)
+	require.Len(t, apps, 3)
+	var names []string
+	var ids []string
+	var states []int64
+	for _, a := range apps {
+		app := a.(*mqlMacosFirewallApp)
+		names = append(names, app.Name.Data)
+		ids = append(ids, app.BundleId.Data)
+		states = append(states, app.State.Data)
 	}
+	assert.Equal(t, []string{"/Applications/Example.app", "com.example.nopath", "unknown-2"}, names)
+	assert.Equal(t, []string{"com.example.app", "com.example.nopath", ""}, ids)
+	assert.Equal(t, []int64{0, 1, 1}, states)
 }

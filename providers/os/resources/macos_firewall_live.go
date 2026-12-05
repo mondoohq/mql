@@ -87,9 +87,10 @@ func (m *mqlMacosFirewall) fetchManaged() (plist.Data, error) {
 	return data, nil
 }
 
-// liveOrManagedToggle answers an on/off firewall setting from socketfilterfw,
-// and from the configuration profile when socketfilterfw declines.
-func (m *mqlMacosFirewall) liveOrManagedToggle(flag string, managedKey string) (bool, error) {
+// firewallToggle answers an on/off firewall setting from socketfilterfw, then
+// from the configuration profile when socketfilterfw declines, and from the
+// preferences file only when neither answers.
+func (m *mqlMacosFirewall) firewallToggle(flag string, managedKey string, plistKey string) (bool, error) {
 	stdout, liveErr := m.runSocketfilterfw(flag)
 	if liveErr == nil {
 		if v, ok := parseOnOff(stdout); ok {
@@ -103,6 +104,14 @@ func (m *mqlMacosFirewall) liveOrManagedToggle(flag string, managedKey string) (
 	}
 	if v, ok := managed[managedKey].(bool); ok {
 		return v, nil
+	}
+
+	config, err := m.fetchConfig()
+	if err != nil {
+		return false, err
+	}
+	if v, err := alfConfigFloat(config, plistKey); err == nil {
+		return int64(v) != 0, nil
 	}
 	return false, firewallUnavailable(liveErr)
 }
