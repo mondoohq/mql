@@ -8714,7 +8714,7 @@ private kernel.aslr @defaults("level enabled") {
 // are not modeled. Iterate `list` to query every cgroup on the host,
 // or walk down from `root` to traverse the hierarchy.
 cgroups @defaults("version controllers") {
-  // cgroup version in use: 2 (unified), 1 (legacy v1 only), or 0 if cgroups are not available
+  // cgroup version in use: 2 (unified), 1 (v1 hierarchies, alone or in a hybrid setup), or 0 if cgroups are not available
   version() int
   // Controllers available on the host (e.g., memory, cpu, io, pids)
   controllers() []string
@@ -8732,7 +8732,9 @@ cgroups @defaults("version controllers") {
 // controllers enabled on it, memory/CPU/PIDs limits and current
 // usage, and the process IDs assigned to the cgroup. Iterated from
 // `cgroups.list` or traversed via `children`. Limit fields use `-1`
-// to mean unlimited (the kernel's `max` literal).
+// to mean unlimited (the kernel's `max` literal). A limit or usage field
+// is null when the cgroup has no such file: the root cgroup, or a cgroup
+// whose parent does not enable that controller.
 private cgroup @defaults("path unitType memoryMax") {
   // Path relative to the cgroup root (e.g., /system.slice/docker-<id>.scope)
   path string
