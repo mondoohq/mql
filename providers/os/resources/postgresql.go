@@ -678,19 +678,14 @@ func (s *mqlPostgresqlConf) parse(file *mqlFile) error {
 
 // applyAutoConf overlays postgresql.auto.conf, which ALTER SYSTEM writes in
 // the data directory and the server reads after postgresql.conf, so each of
-// its settings wins. The data directory is data_directory from the config,
-// else the -D of the cluster that loads it, else the config's own directory,
+// its settings wins. The data directory is data_directory from the config
+// or the cluster's command line, else the -D of the cluster that loads it, else the config's own directory,
 // which is where RHEL and the PGDG packages keep postgresql.conf. A missing
 // file means ALTER SYSTEM never ran. A refused one is a Forbidden error with
 // structured errors; without them it is skipped, as v13 never read it, and
 // Debian's data directory is 0700 postgres.
 func (s *mqlPostgresqlConf) applyAutoConf(cfg *postgresql.Conf, confPath string, fileReader postgresql.FileReader, dirLister postgresql.DirLister) error {
-	instDataDir := ""
-	if s.inst != nil {
-		instDataDir = s.inst.DataDir
-	}
-	dataDir := postgresql.DataDirectory(confPath, cfg.Params, instDataDir)
-	autoPath := path.Join(dataDir, "postgresql.auto.conf")
+	autoPath := postgresql.AutoConfPath(confPath, cfg.Params, s.inst)
 	auto, err := postgresql.ParseConf(autoPath, fileReader, dirLister)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -974,8 +969,8 @@ func postgresqlAuxFile(runtime *plugin.Runtime, param, name string) (string, err
 				values[k] = str
 			}
 		}
-		// A server started with -c config_file outside its data directory
-		// still reads these files from the -D it was given.
+		// The server reads these files from the -D it was given, also when
+		// -c config_file or data_directory point elsewhere.
 		instDataDir := ""
 		if inst := conf.instance(); inst != nil {
 			instDataDir = inst.DataDir
