@@ -9,6 +9,7 @@ import (
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 )
 
@@ -638,18 +639,74 @@ func TestDetectDeviceType_ExistingMetadataPreserved(t *testing.T) {
 // Filesystem-based detection: systemd default.target
 // ---------------------------------------------------------------------------
 
-func TestDetectFromSystemdTarget_Graphical(t *testing.T) {
+// Synthetic: a desktop install, where enabling the display manager creates the
+// display-manager.service alias; no audited host had a display manager.
+func TestDetectFromSystemdTarget_GraphicalWithDisplayManager(t *testing.T) {
 	tmpDir := t.TempDir()
 	osFs := afero.NewBasePathFs(afero.NewOsFs(), tmpDir)
-	_ = osFs.MkdirAll("/etc/systemd/system", 0o755)
-	_ = afero.WriteFile(osFs, "/usr/lib/systemd/system/graphical.target", []byte("[Unit]\n"), 0o644)
+	require.NoError(t, osFs.MkdirAll("/etc/systemd/system", 0o755))
+	require.NoError(t, osFs.MkdirAll("/usr/lib/systemd/system", 0o755))
+	require.NoError(t, afero.WriteFile(osFs, "/usr/lib/systemd/system/graphical.target", []byte("[Unit]\n"), 0o644))
+	require.NoError(t, afero.WriteFile(osFs, "/usr/lib/systemd/system/gdm.service", []byte("[Unit]\n"), 0o644))
 	err := os.Symlink("/usr/lib/systemd/system/graphical.target", tmpDir+"/etc/systemd/system/default.target")
 	if err != nil {
 		t.Skip("cannot create symlinks on this filesystem")
 	}
+	require.NoError(t, os.Symlink(tmpDir+"/usr/lib/systemd/system/gdm.service", tmpDir+"/etc/systemd/system/display-manager.service"))
 
 	result := detectFromSystemdTarget(osFs)
 	assert.Equal(t, DeviceTypeWorkstation, result)
+}
+
+// Synthetic: openSUSE ships display-manager.service as a vendor unit with its
+// display manager packages.
+func TestDetectFromSystemdTarget_GraphicalWithVendorDisplayManager(t *testing.T) {
+	tmpDir := t.TempDir()
+	osFs := afero.NewBasePathFs(afero.NewOsFs(), tmpDir)
+	require.NoError(t, osFs.MkdirAll("/usr/lib/systemd/system", 0o755))
+	require.NoError(t, afero.WriteFile(osFs, "/usr/lib/systemd/system/display-manager.service", []byte("[Unit]\n"), 0o644))
+	err := os.Symlink("graphical.target", tmpDir+"/usr/lib/systemd/system/default.target")
+	if err != nil {
+		t.Skip("cannot create symlinks on this filesystem")
+	}
+
+	assert.Equal(t, DeviceTypeWorkstation, detectFromSystemdTarget(osFs))
+}
+
+// Measured: openSUSE Leap 15.6 and 16.1 and Ubuntu 26.10 EC2 images,
+// 2026-12-05. No /etc/systemd/system/default.target,
+// /usr/lib/systemd/system/default.target -> graphical.target,
+// display-manager.service not-found, /usr/share/xsessions empty or absent, no
+// /usr/share/wayland-sessions. All three are headless servers.
+func TestDetectFromSystemdTarget_VendorGraphicalHeadless(t *testing.T) {
+	tmpDir := t.TempDir()
+	osFs := afero.NewBasePathFs(afero.NewOsFs(), tmpDir)
+	_ = osFs.MkdirAll("/usr/lib/systemd/system", 0o755)
+	_ = osFs.MkdirAll("/usr/share/xsessions", 0o555)
+	_ = afero.WriteFile(osFs, "/usr/lib/systemd/system/graphical.target", []byte("[Unit]\n"), 0o644)
+	err := os.Symlink("graphical.target", tmpDir+"/usr/lib/systemd/system/default.target")
+	if err != nil {
+		t.Skip("cannot create symlinks on this filesystem")
+	}
+
+	assert.Equal(t, "", detectFromSystemdTarget(osFs))
+	assert.False(t, hasDesktopSessions(osFs))
+}
+
+// Synthetic: an admin set graphical.target in /etc on a host without a display
+// manager; /etc still takes precedence over the vendor multi-user link.
+func TestDetectFromSystemdTarget_EtcGraphicalNoDisplayManager(t *testing.T) {
+	tmpDir := t.TempDir()
+	osFs := afero.NewBasePathFs(afero.NewOsFs(), tmpDir)
+	_ = osFs.MkdirAll("/etc/systemd/system", 0o755)
+	_ = osFs.MkdirAll("/usr/lib/systemd/system", 0o755)
+	err := os.Symlink("/usr/lib/systemd/system/graphical.target", tmpDir+"/etc/systemd/system/default.target")
+	if err != nil {
+		t.Skip("cannot create symlinks on this filesystem")
+	}
+	require.NoError(t, os.Symlink("multi-user.target", tmpDir+"/usr/lib/systemd/system/default.target"))
+
+	assert.Equal(t, "", detectFromSystemdTarget(osFs))
 }
 
 func TestDetectFromSystemdTarget_MultiUser(t *testing.T) {
