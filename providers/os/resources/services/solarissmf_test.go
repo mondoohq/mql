@@ -331,6 +331,142 @@ func TestSolarisSmfManagerCommandFailure(t *testing.T) {
 	assert.Empty(t, svcs)
 }
 
+// Measured: Oracle Solaris 11.4.81 (OCI), 2026-12-05, after
+// `svcadm enable -s net-snmp; svcadm disable -t net-snmp` and
+// `svcadm enable -t dns/multicast` (svcs -l: "enabled false (temporary)" and
+// "enabled true (temporary)"). Lines copied from `svcs -a` and
+// `svcprop -p general/enabled '*'`; gdm is incomplete and has no
+// general/enabled, the lrc: entry is a legacy rc script.
+const smfMeasuredSvcs = `STATE          STIME               FMRI
+legacy_run     2026-12-05T21:46:24 lrc:/etc/rc2_d/S89PRESERVE
+disabled       2026-12-05T21:45:57 svc:/system/console-login:terma
+disabled       2026-12-05T21:45:57 svc:/system/console-login:termb
+disabled       2026-12-05T22:23:23 svc:/application/management/net-snmp:default
+online         2026-12-05T21:46:20 svc:/network/ssh:default
+online         2026-12-05T21:46:22 svc:/system/console-login:default
+online         2026-12-05T22:23:23 svc:/network/dns/multicast:default
+incomplete     2026-12-05T21:45:54 svc:/application/graphical-login/gdm:default
+`
+
+const smfMeasuredEnabledProps = `svc:/application/management/net-snmp:default/:properties/general/enabled boolean true
+svc:/network/dns/multicast:default/:properties/general/enabled boolean false
+svc:/network/ssh:default/:properties/general/enabled boolean true
+svc:/system/console-login:default/:properties/general/enabled boolean true
+svc:/system/console-login:terma/:properties/general/enabled boolean false
+svc:/system/console-login:termb/:properties/general/enabled boolean false
+`
+
+const smfMeasuredEnabledStderr = "svcprop: Couldn't find property group `general/enabled' for instance `svc:/application/graphical-login/gdm:default'.\n" +
+	"svcprop: Couldn't find property group `general/enabled' for service `svc:/network/bridge'.\n"
+
+func smfMeasuredManager(t *testing.T) *SolarisSmfServiceManager {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			"svcs -a": {Stdout: smfMeasuredSvcs},
+			// svcprop exits 1 when any instance lacks the property
+			smfEnabledCommand: {Stdout: smfMeasuredEnabledProps, Stderr: smfMeasuredEnabledStderr, ExitStatus: 1},
+		},
+	}))
+	require.NoError(t, err)
+	return &SolarisSmfServiceManager{conn: conn}
+}
+
+func TestParseSmfEnabledProps(t *testing.T) {
+	props := ParseSmfEnabledProps(strings.NewReader(smfMeasuredEnabledProps))
+	assert.Equal(t, map[string]bool{
+		"svc:/application/management/net-snmp:default": true,
+		"svc:/network/dns/multicast:default":           false,
+		"svc:/network/ssh:default":                     true,
+		"svc:/system/console-login:default":            true,
+		"svc:/system/console-login:terma":              false,
+		"svc:/system/console-login:termb":              false,
+	}, props)
+}
+
+// Enabled is what SMF starts at boot (general/enabled), not the current
+// state: a temporary disable or enable changes only Running.
+func TestSolarisSmfManagerTemporaryOverrides(t *testing.T) {
+	svcs, err := smfMeasuredManager(t).List()
+	require.NoError(t, err)
+	require.Len(t, svcs, 8)
+
+	snmp := findServiceByName(svcs, "svc:/application/management/net-snmp:default")
+	require.NotNil(t, snmp)
+	assert.False(t, snmp.Running, "disabled until the next boot")
+	assert.True(t, snmp.Enabled, "starts at the next boot")
+
+	mdns := findServiceByName(svcs, "svc:/network/dns/multicast:default")
+	require.NotNil(t, mdns)
+	assert.True(t, mdns.Running, "enabled until the next boot")
+	assert.False(t, mdns.Enabled, "does not start at the next boot")
+
+	// no general/enabled: the state decides
+	gdm := findServiceByName(svcs, "svc:/application/graphical-login/gdm:default")
+	require.NotNil(t, gdm)
+	assert.False(t, gdm.Enabled)
+	legacy := findServiceByName(svcs, "lrc:/etc/rc2_d/S89PRESERVE")
+	require.NotNil(t, legacy)
+	assert.True(t, legacy.Enabled)
+}
+
+// Synthetic: svcprop missing or failing outright; no target showed this.
+func TestSolarisSmfManagerSvcpropFailure(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			"svcs -a":         {Stdout: smfMeasuredSvcs},
+			smfEnabledCommand: {Stderr: "bash: svcprop: command not found", ExitStatus: 127},
+		},
+	}))
+	require.NoError(t, err)
+
+	svcs, err := (&SolarisSmfServiceManager{conn: conn}).List()
+	require.Error(t, err)
+	assert.Empty(t, svcs)
+}
+
+// The names svcs(1) accepts for the measured services.
+func TestSolarisSmfManagerGetAbbreviations(t *testing.T) {
+	m := smfMeasuredManager(t)
+
+	for _, name := range []string{
+		"svc:/network/ssh:default",
+		"svc:/network/ssh",
+		"network/ssh",
+		"ssh",
+		"ssh:default",
+	} {
+		svc, err := m.Get(name)
+		require.NoError(t, err, name)
+		assert.Equal(t, "svc:/network/ssh:default", svc.Name, name)
+		assert.True(t, svc.Running, name)
+	}
+
+	svc, err := m.Get("console-login:terma")
+	require.NoError(t, err)
+	assert.Equal(t, "svc:/system/console-login:terma", svc.Name)
+
+	svc, err = m.Get("lrc:/etc/rc2_d/S89PRESERVE")
+	require.NoError(t, err)
+	assert.Equal(t, "lrc:/etc/rc2_d/S89PRESERVE", svc.Name)
+}
+
+func TestSolarisSmfManagerGetMisses(t *testing.T) {
+	m := smfMeasuredManager(t)
+
+	// three instances: ambiguous, not missing
+	_, err := m.Get("console-login")
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrServiceNotFound)
+	assert.Contains(t, err.Error(), "svc:/system/console-login:termb")
+
+	// Synthetic: names that are not whole trailing components, a full FMRI
+	// that is only a suffix, an unknown instance, and a bare lrc script name.
+	for _, name := range []string{"sh", "work/ssh", "svc:/ssh", "ssh:other", "S89PRESERVE", "telnet"} {
+		_, err := m.Get(name)
+		assert.ErrorIs(t, err, ErrServiceNotFound, name)
+	}
+}
+
 func findServiceByName(services []*Service, name string) *Service {
 	for _, svc := range services {
 		if svc.Name == name {
