@@ -350,9 +350,11 @@ func (f *mqlVercelFirewall) bypassRules() ([]any, error) {
 			f.BypassRules.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
-		// A 404 means the collection is not provisioned for this scope,
-		// which genuinely is none.
-		if connection.IsNotFound(err) {
+		// A 404 means the collection is not provisioned for this scope, and a
+		// 402 that the team's plan does not include system bypass (Hobby:
+		// "IP Bypass is unavailable ... Pro and Enterprise plans include
+		// it"); in both cases there genuinely is none.
+		if connection.IsNotFound(err) || connection.IsPaymentRequired(err) {
 			return []any{}, nil
 		}
 		return nil, err
