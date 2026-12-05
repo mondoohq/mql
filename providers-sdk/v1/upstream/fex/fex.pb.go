@@ -211,6 +211,97 @@ func (ScoringMethod) EnumDescriptor() ([]byte, []int) {
 	return file_fex_proto_rawDescGZIP(), []int{2}
 }
 
+// ScanErrorKind mirrors llx.ErrorKind (ADR 046) so a failure is named the same
+// at the query layer and at the finding layer. A producer decides the kind;
+// nothing maps a status onto a kind automatically, and
+// SCAN_ERROR_KIND_UNSPECIFIED is the honest default when a producer cannot
+// classify.
+type ScanErrorKind int32
+
+const (
+	ScanErrorKind_SCAN_ERROR_KIND_UNSPECIFIED ScanErrorKind = 0
+	// The connection reached the target and its content was not the expected one.
+	ScanErrorKind_SCAN_ERROR_KIND_NO_MATCH ScanErrorKind = 1
+	// 401. Missing, wrong, expired or revoked credentials.
+	ScanErrorKind_SCAN_ERROR_KIND_UNAUTHENTICATED ScanErrorKind = 2
+	// 403. Authenticated and not permitted, or actively blocked by a WAF or
+	// bot filter.
+	ScanErrorKind_SCAN_ERROR_KIND_FORBIDDEN ScanErrorKind = 3
+	// 404. What the scanner had to read is not there.
+	ScanErrorKind_SCAN_ERROR_KIND_NOT_FOUND ScanErrorKind = 4
+	// The assessment does not apply to this target: feature not enabled, not in
+	// this plan or region, not supported on this platform.
+	ScanErrorKind_SCAN_ERROR_KIND_NOT_APPLICABLE ScanErrorKind = 5
+	// 410. The endpoint existed and does not any more.
+	ScanErrorKind_SCAN_ERROR_KIND_GONE ScanErrorKind = 6
+	// 429. Throttled. Carries retry_after_ms when the target said so.
+	ScanErrorKind_SCAN_ERROR_KIND_TOO_MANY_REQUESTS ScanErrorKind = 7
+	// 503, a 5xx, a connection refused, a timeout or a DNS failure: the target is
+	// temporarily not answering.
+	ScanErrorKind_SCAN_ERROR_KIND_UNAVAILABLE ScanErrorKind = 8
+	// The target answered and its answer cannot be read.
+	ScanErrorKind_SCAN_ERROR_KIND_MALFORMED_DATA ScanErrorKind = 9
+	// The asset went away while it was being scanned.
+	ScanErrorKind_SCAN_ERROR_KIND_ASSET_VANISHED ScanErrorKind = 10
+)
+
+// Enum value maps for ScanErrorKind.
+var (
+	ScanErrorKind_name = map[int32]string{
+		0:  "SCAN_ERROR_KIND_UNSPECIFIED",
+		1:  "SCAN_ERROR_KIND_NO_MATCH",
+		2:  "SCAN_ERROR_KIND_UNAUTHENTICATED",
+		3:  "SCAN_ERROR_KIND_FORBIDDEN",
+		4:  "SCAN_ERROR_KIND_NOT_FOUND",
+		5:  "SCAN_ERROR_KIND_NOT_APPLICABLE",
+		6:  "SCAN_ERROR_KIND_GONE",
+		7:  "SCAN_ERROR_KIND_TOO_MANY_REQUESTS",
+		8:  "SCAN_ERROR_KIND_UNAVAILABLE",
+		9:  "SCAN_ERROR_KIND_MALFORMED_DATA",
+		10: "SCAN_ERROR_KIND_ASSET_VANISHED",
+	}
+	ScanErrorKind_value = map[string]int32{
+		"SCAN_ERROR_KIND_UNSPECIFIED":       0,
+		"SCAN_ERROR_KIND_NO_MATCH":          1,
+		"SCAN_ERROR_KIND_UNAUTHENTICATED":   2,
+		"SCAN_ERROR_KIND_FORBIDDEN":         3,
+		"SCAN_ERROR_KIND_NOT_FOUND":         4,
+		"SCAN_ERROR_KIND_NOT_APPLICABLE":    5,
+		"SCAN_ERROR_KIND_GONE":              6,
+		"SCAN_ERROR_KIND_TOO_MANY_REQUESTS": 7,
+		"SCAN_ERROR_KIND_UNAVAILABLE":       8,
+		"SCAN_ERROR_KIND_MALFORMED_DATA":    9,
+		"SCAN_ERROR_KIND_ASSET_VANISHED":    10,
+	}
+)
+
+func (x ScanErrorKind) Enum() *ScanErrorKind {
+	p := new(ScanErrorKind)
+	*p = x
+	return p
+}
+
+func (x ScanErrorKind) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (ScanErrorKind) Descriptor() protoreflect.EnumDescriptor {
+	return file_fex_proto_enumTypes[3].Descriptor()
+}
+
+func (ScanErrorKind) Type() protoreflect.EnumType {
+	return &file_fex_proto_enumTypes[3]
+}
+
+func (x ScanErrorKind) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use ScanErrorKind.Descriptor instead.
+func (ScanErrorKind) EnumDescriptor() ([]byte, []int) {
+	return file_fex_proto_rawDescGZIP(), []int{3}
+}
+
 // Confidence levels in finding
 type Confidence int32
 
@@ -248,11 +339,11 @@ func (x Confidence) String() string {
 }
 
 func (Confidence) Descriptor() protoreflect.EnumDescriptor {
-	return file_fex_proto_enumTypes[3].Descriptor()
+	return file_fex_proto_enumTypes[4].Descriptor()
 }
 
 func (Confidence) Type() protoreflect.EnumType {
-	return &file_fex_proto_enumTypes[3]
+	return &file_fex_proto_enumTypes[4]
 }
 
 func (x Confidence) Number() protoreflect.EnumNumber {
@@ -261,7 +352,7 @@ func (x Confidence) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Confidence.Descriptor instead.
 func (Confidence) EnumDescriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{3}
+	return file_fex_proto_rawDescGZIP(), []int{4}
 }
 
 // SeverityRating is used to identify the severity of a finding.
@@ -312,11 +403,11 @@ func (x SeverityRating) String() string {
 }
 
 func (SeverityRating) Descriptor() protoreflect.EnumDescriptor {
-	return file_fex_proto_enumTypes[4].Descriptor()
+	return file_fex_proto_enumTypes[5].Descriptor()
 }
 
 func (SeverityRating) Type() protoreflect.EnumType {
-	return &file_fex_proto_enumTypes[4]
+	return &file_fex_proto_enumTypes[5]
 }
 
 func (x SeverityRating) Number() protoreflect.EnumNumber {
@@ -325,7 +416,7 @@ func (x SeverityRating) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use SeverityRating.Descriptor instead.
 func (SeverityRating) EnumDescriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{4}
+	return file_fex_proto_rawDescGZIP(), []int{5}
 }
 
 // The category type of the remediation
@@ -368,11 +459,11 @@ func (x Remediation_Category) String() string {
 }
 
 func (Remediation_Category) Descriptor() protoreflect.EnumDescriptor {
-	return file_fex_proto_enumTypes[5].Descriptor()
+	return file_fex_proto_enumTypes[6].Descriptor()
 }
 
 func (Remediation_Category) Type() protoreflect.EnumType {
-	return &file_fex_proto_enumTypes[5]
+	return &file_fex_proto_enumTypes[6]
 }
 
 func (x Remediation_Category) Number() protoreflect.EnumNumber {
@@ -432,11 +523,11 @@ func (x FindingDetail_Category) String() string {
 }
 
 func (FindingDetail_Category) Descriptor() protoreflect.EnumDescriptor {
-	return file_fex_proto_enumTypes[6].Descriptor()
+	return file_fex_proto_enumTypes[7].Descriptor()
 }
 
 func (FindingDetail_Category) Type() protoreflect.EnumType {
-	return &file_fex_proto_enumTypes[6]
+	return &file_fex_proto_enumTypes[7]
 }
 
 func (x FindingDetail_Category) Number() protoreflect.EnumNumber {
@@ -445,7 +536,7 @@ func (x FindingDetail_Category) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use FindingDetail_Category.Descriptor instead.
 func (FindingDetail_Category) EnumDescriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{14, 0}
+	return file_fex_proto_rawDescGZIP(), []int{15, 0}
 }
 
 // Protocol defines the protocol used in the connection. Decimals are
@@ -491,11 +582,11 @@ func (x Connection_ConnectionProtocol) String() string {
 }
 
 func (Connection_ConnectionProtocol) Descriptor() protoreflect.EnumDescriptor {
-	return file_fex_proto_enumTypes[7].Descriptor()
+	return file_fex_proto_enumTypes[8].Descriptor()
 }
 
 func (Connection_ConnectionProtocol) Type() protoreflect.EnumType {
-	return &file_fex_proto_enumTypes[7]
+	return &file_fex_proto_enumTypes[8]
 }
 
 func (x Connection_ConnectionProtocol) Number() protoreflect.EnumNumber {
@@ -504,7 +595,7 @@ func (x Connection_ConnectionProtocol) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use Connection_ConnectionProtocol.Descriptor instead.
 func (Connection_ConnectionProtocol) EnumDescriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{23, 0}
+	return file_fex_proto_rawDescGZIP(), []int{24, 0}
 }
 
 // FindingDocument is a wrapper message that can hold either a
@@ -1866,7 +1957,15 @@ type FindingExchange struct {
 	// status and severity. A code scanner reports one finding per rule whose
 	// sub-findings are its matches. Only a depth of 1 is supported for now: a
 	// sub-finding does not carry sub-findings of its own.
-	SubFindings   []*FindingExchange `protobuf:"bytes,22,rep,name=sub_findings,json=subFindings,proto3" json:"sub_findings,omitempty"`
+	SubFindings []*FindingExchange `protobuf:"bytes,22,rep,name=sub_findings,json=subFindings,proto3" json:"sub_findings,omitempty"`
+	// Optional. Set when the scanner could not assess this component, for
+	// example a host behind a WAF that answers 403 to a non-allowed client. It
+	// is a statement about the assessment, not a disposition about the asset, so
+	// a consumer renders it as an actionable scan issue and does not count it in
+	// the asset's posture. When present, `status` is STATUS_UNDER_INVESTIGATION
+	// so a reader that ignores this field still does not treat the finding as
+	// affected or not affected.
+	ScanError     *ScanError `protobuf:"bytes,23,opt,name=scan_error,json=scanError,proto3" json:"scan_error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2006,6 +2105,106 @@ func (x *FindingExchange) GetSubFindings() []*FindingExchange {
 	return nil
 }
 
+func (x *FindingExchange) GetScanError() *ScanError {
+	if x != nil {
+		return x.ScanError
+	}
+	return nil
+}
+
+// ScanError is a structured, machine-readable reason a component could not be
+// assessed. It is the finding-contract counterpart of llx.ErrorDetail
+// (ADR 046): a kind rides beside the target's verbatim message, so a consumer
+// can group identical failures, decide whether action is needed, and localise
+// the explanation. It describes the assessment, never the asset.
+type ScanError struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Machine-readable class of the failure.
+	Kind ScanErrorKind `protobuf:"varint,1,opt,name=kind,proto3,enum=mql.fex.v1.ScanErrorKind" json:"kind,omitempty"`
+	// The underlying error verbatim: the target's own words or status line. Kept
+	// because the kind alone is not always enough for a human.
+	Message string `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	// The result needs the operator to act before it can be produced: allow the
+	// scanner through a filter, grant a credential, open a port. A consumer
+	// surfaces these first.
+	ActionRequired bool `protobuf:"varint,3,opt,name=action_required,json=actionRequired,proto3" json:"action_required,omitempty"`
+	// Server-stated wait for SCAN_ERROR_KIND_TOO_MANY_REQUESTS and
+	// SCAN_ERROR_KIND_UNAVAILABLE. Zero means "no hint", not "retry now".
+	// Carried, not acted on (as in llx.ErrorDetail.retry_after_ms).
+	RetryAfterMs int64 `protobuf:"varint,4,opt,name=retry_after_ms,json=retryAfterMs,proto3" json:"retry_after_ms,omitempty"`
+	// Optional machine-readable context, e.g. "http_status", "url", or a token
+	// naming the filter that blocked the request. Values are bounded and
+	// sanitised by the producer.
+	Metadata      map[string]string `protobuf:"bytes,5,rep,name=metadata,proto3" json:"metadata,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ScanError) Reset() {
+	*x = ScanError{}
+	mi := &file_fex_proto_msgTypes[14]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ScanError) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ScanError) ProtoMessage() {}
+
+func (x *ScanError) ProtoReflect() protoreflect.Message {
+	mi := &file_fex_proto_msgTypes[14]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ScanError.ProtoReflect.Descriptor instead.
+func (*ScanError) Descriptor() ([]byte, []int) {
+	return file_fex_proto_rawDescGZIP(), []int{14}
+}
+
+func (x *ScanError) GetKind() ScanErrorKind {
+	if x != nil {
+		return x.Kind
+	}
+	return ScanErrorKind_SCAN_ERROR_KIND_UNSPECIFIED
+}
+
+func (x *ScanError) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *ScanError) GetActionRequired() bool {
+	if x != nil {
+		return x.ActionRequired
+	}
+	return false
+}
+
+func (x *ScanError) GetRetryAfterMs() int64 {
+	if x != nil {
+		return x.RetryAfterMs
+	}
+	return 0
+}
+
+func (x *ScanError) GetMetadata() map[string]string {
+	if x != nil {
+		return x.Metadata
+	}
+	return nil
+}
+
 // Core information about the finding
 type FindingDetail struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -2027,7 +2226,7 @@ type FindingDetail struct {
 
 func (x *FindingDetail) Reset() {
 	*x = FindingDetail{}
-	mi := &file_fex_proto_msgTypes[14]
+	mi := &file_fex_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2039,7 +2238,7 @@ func (x *FindingDetail) String() string {
 func (*FindingDetail) ProtoMessage() {}
 
 func (x *FindingDetail) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[14]
+	mi := &file_fex_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2052,7 +2251,7 @@ func (x *FindingDetail) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FindingDetail.ProtoReflect.Descriptor instead.
 func (*FindingDetail) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{14}
+	return file_fex_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *FindingDetail) GetCategory() FindingDetail_Category {
@@ -2140,7 +2339,7 @@ type Evidence struct {
 
 func (x *Evidence) Reset() {
 	*x = Evidence{}
-	mi := &file_fex_proto_msgTypes[15]
+	mi := &file_fex_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2152,7 +2351,7 @@ func (x *Evidence) String() string {
 func (*Evidence) ProtoMessage() {}
 
 func (x *Evidence) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[15]
+	mi := &file_fex_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2165,7 +2364,7 @@ func (x *Evidence) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Evidence.ProtoReflect.Descriptor instead.
 func (*Evidence) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{15}
+	return file_fex_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *Evidence) GetTactic() *AttackTactic {
@@ -2477,7 +2676,7 @@ type SourceVersion struct {
 
 func (x *SourceVersion) Reset() {
 	*x = SourceVersion{}
-	mi := &file_fex_proto_msgTypes[16]
+	mi := &file_fex_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2489,7 +2688,7 @@ func (x *SourceVersion) String() string {
 func (*SourceVersion) ProtoMessage() {}
 
 func (x *SourceVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[16]
+	mi := &file_fex_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2502,7 +2701,7 @@ func (x *SourceVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceVersion.ProtoReflect.Descriptor instead.
 func (*SourceVersion) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{16}
+	return file_fex_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *SourceVersion) GetCommit() string {
@@ -2566,7 +2765,7 @@ type File struct {
 
 func (x *File) Reset() {
 	*x = File{}
-	mi := &file_fex_proto_msgTypes[17]
+	mi := &file_fex_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2578,7 +2777,7 @@ func (x *File) String() string {
 func (*File) ProtoMessage() {}
 
 func (x *File) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[17]
+	mi := &file_fex_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2591,7 +2790,7 @@ func (x *File) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use File.ProtoReflect.Descriptor instead.
 func (*File) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{17}
+	return file_fex_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *File) GetPath() string {
@@ -2658,7 +2857,7 @@ type User struct {
 
 func (x *User) Reset() {
 	*x = User{}
-	mi := &file_fex_proto_msgTypes[18]
+	mi := &file_fex_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2670,7 +2869,7 @@ func (x *User) String() string {
 func (*User) ProtoMessage() {}
 
 func (x *User) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[18]
+	mi := &file_fex_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2683,7 +2882,7 @@ func (x *User) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use User.ProtoReflect.Descriptor instead.
 func (*User) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{18}
+	return file_fex_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *User) GetId() string {
@@ -2728,7 +2927,7 @@ type Process struct {
 
 func (x *Process) Reset() {
 	*x = Process{}
-	mi := &file_fex_proto_msgTypes[19]
+	mi := &file_fex_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2740,7 +2939,7 @@ func (x *Process) String() string {
 func (*Process) ProtoMessage() {}
 
 func (x *Process) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[19]
+	mi := &file_fex_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2753,7 +2952,7 @@ func (x *Process) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Process.ProtoReflect.Descriptor instead.
 func (*Process) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{19}
+	return file_fex_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *Process) GetCmdline() string {
@@ -2814,7 +3013,7 @@ type Container struct {
 
 func (x *Container) Reset() {
 	*x = Container{}
-	mi := &file_fex_proto_msgTypes[20]
+	mi := &file_fex_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2826,7 +3025,7 @@ func (x *Container) String() string {
 func (*Container) ProtoMessage() {}
 
 func (x *Container) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[20]
+	mi := &file_fex_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2839,7 +3038,7 @@ func (x *Container) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Container.ProtoReflect.Descriptor instead.
 func (*Container) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{20}
+	return file_fex_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *Container) GetName() string {
@@ -2877,7 +3076,7 @@ type Kubernetes struct {
 
 func (x *Kubernetes) Reset() {
 	*x = Kubernetes{}
-	mi := &file_fex_proto_msgTypes[21]
+	mi := &file_fex_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2889,7 +3088,7 @@ func (x *Kubernetes) String() string {
 func (*Kubernetes) ProtoMessage() {}
 
 func (x *Kubernetes) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[21]
+	mi := &file_fex_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2902,7 +3101,7 @@ func (x *Kubernetes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Kubernetes.ProtoReflect.Descriptor instead.
 func (*Kubernetes) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{21}
+	return file_fex_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Kubernetes) GetPods() []*Kubernetes_Pod {
@@ -2934,7 +3133,7 @@ type RegistryKey struct {
 
 func (x *RegistryKey) Reset() {
 	*x = RegistryKey{}
-	mi := &file_fex_proto_msgTypes[22]
+	mi := &file_fex_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2946,7 +3145,7 @@ func (x *RegistryKey) String() string {
 func (*RegistryKey) ProtoMessage() {}
 
 func (x *RegistryKey) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[22]
+	mi := &file_fex_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2959,7 +3158,7 @@ func (x *RegistryKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegistryKey.ProtoReflect.Descriptor instead.
 func (*RegistryKey) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{22}
+	return file_fex_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *RegistryKey) GetPath() string {
@@ -3006,7 +3205,7 @@ type Connection struct {
 
 func (x *Connection) Reset() {
 	*x = Connection{}
-	mi := &file_fex_proto_msgTypes[23]
+	mi := &file_fex_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3018,7 +3217,7 @@ func (x *Connection) String() string {
 func (*Connection) ProtoMessage() {}
 
 func (x *Connection) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[23]
+	mi := &file_fex_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3031,7 +3230,7 @@ func (x *Connection) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Connection.ProtoReflect.Descriptor instead.
 func (*Connection) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{23}
+	return file_fex_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Connection) GetDestinationAddress() string {
@@ -3101,7 +3300,7 @@ type HttpRequest struct {
 
 func (x *HttpRequest) Reset() {
 	*x = HttpRequest{}
-	mi := &file_fex_proto_msgTypes[24]
+	mi := &file_fex_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3113,7 +3312,7 @@ func (x *HttpRequest) String() string {
 func (*HttpRequest) ProtoMessage() {}
 
 func (x *HttpRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[24]
+	mi := &file_fex_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3126,7 +3325,7 @@ func (x *HttpRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HttpRequest.ProtoReflect.Descriptor instead.
 func (*HttpRequest) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{24}
+	return file_fex_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *HttpRequest) GetMethod() string {
@@ -3202,7 +3401,7 @@ type DnsRecord struct {
 
 func (x *DnsRecord) Reset() {
 	*x = DnsRecord{}
-	mi := &file_fex_proto_msgTypes[25]
+	mi := &file_fex_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3214,7 +3413,7 @@ func (x *DnsRecord) String() string {
 func (*DnsRecord) ProtoMessage() {}
 
 func (x *DnsRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[25]
+	mi := &file_fex_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3227,7 +3426,7 @@ func (x *DnsRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DnsRecord.ProtoReflect.Descriptor instead.
 func (*DnsRecord) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{25}
+	return file_fex_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *DnsRecord) GetName() string {
@@ -3287,7 +3486,7 @@ type Certificate struct {
 
 func (x *Certificate) Reset() {
 	*x = Certificate{}
-	mi := &file_fex_proto_msgTypes[26]
+	mi := &file_fex_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3299,7 +3498,7 @@ func (x *Certificate) String() string {
 func (*Certificate) ProtoMessage() {}
 
 func (x *Certificate) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[26]
+	mi := &file_fex_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3312,7 +3511,7 @@ func (x *Certificate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Certificate.ProtoReflect.Descriptor instead.
 func (*Certificate) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{26}
+	return file_fex_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *Certificate) GetSubject() string {
@@ -3403,7 +3602,7 @@ type DomainRegistration struct {
 
 func (x *DomainRegistration) Reset() {
 	*x = DomainRegistration{}
-	mi := &file_fex_proto_msgTypes[27]
+	mi := &file_fex_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3415,7 +3614,7 @@ func (x *DomainRegistration) String() string {
 func (*DomainRegistration) ProtoMessage() {}
 
 func (x *DomainRegistration) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[27]
+	mi := &file_fex_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3428,7 +3627,7 @@ func (x *DomainRegistration) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DomainRegistration.ProtoReflect.Descriptor instead.
 func (*DomainRegistration) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{27}
+	return file_fex_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *DomainRegistration) GetDomain() string {
@@ -3505,7 +3704,7 @@ type NetworkRange struct {
 
 func (x *NetworkRange) Reset() {
 	*x = NetworkRange{}
-	mi := &file_fex_proto_msgTypes[28]
+	mi := &file_fex_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3517,7 +3716,7 @@ func (x *NetworkRange) String() string {
 func (*NetworkRange) ProtoMessage() {}
 
 func (x *NetworkRange) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[28]
+	mi := &file_fex_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3530,7 +3729,7 @@ func (x *NetworkRange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NetworkRange.ProtoReflect.Descriptor instead.
 func (*NetworkRange) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{28}
+	return file_fex_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *NetworkRange) GetCidr() string {
@@ -3608,7 +3807,7 @@ type ThreatIntelIndicator struct {
 
 func (x *ThreatIntelIndicator) Reset() {
 	*x = ThreatIntelIndicator{}
-	mi := &file_fex_proto_msgTypes[29]
+	mi := &file_fex_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3620,7 +3819,7 @@ func (x *ThreatIntelIndicator) String() string {
 func (*ThreatIntelIndicator) ProtoMessage() {}
 
 func (x *ThreatIntelIndicator) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[29]
+	mi := &file_fex_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3633,7 +3832,7 @@ func (x *ThreatIntelIndicator) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ThreatIntelIndicator.ProtoReflect.Descriptor instead.
 func (*ThreatIntelIndicator) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{29}
+	return file_fex_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ThreatIntelIndicator) GetType() string {
@@ -3697,7 +3896,7 @@ type Malware struct {
 
 func (x *Malware) Reset() {
 	*x = Malware{}
-	mi := &file_fex_proto_msgTypes[30]
+	mi := &file_fex_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3709,7 +3908,7 @@ func (x *Malware) String() string {
 func (*Malware) ProtoMessage() {}
 
 func (x *Malware) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[30]
+	mi := &file_fex_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3722,7 +3921,7 @@ func (x *Malware) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Malware.ProtoReflect.Descriptor instead.
 func (*Malware) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{30}
+	return file_fex_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *Malware) GetName() string {
@@ -3774,7 +3973,7 @@ type AiModel struct {
 
 func (x *AiModel) Reset() {
 	*x = AiModel{}
-	mi := &file_fex_proto_msgTypes[31]
+	mi := &file_fex_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3786,7 +3985,7 @@ func (x *AiModel) String() string {
 func (*AiModel) ProtoMessage() {}
 
 func (x *AiModel) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[31]
+	mi := &file_fex_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3799,7 +3998,7 @@ func (x *AiModel) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiModel.ProtoReflect.Descriptor instead.
 func (*AiModel) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{31}
+	return file_fex_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *AiModel) GetName() string {
@@ -3856,7 +4055,7 @@ type AiAgent struct {
 
 func (x *AiAgent) Reset() {
 	*x = AiAgent{}
-	mi := &file_fex_proto_msgTypes[32]
+	mi := &file_fex_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3868,7 +4067,7 @@ func (x *AiAgent) String() string {
 func (*AiAgent) ProtoMessage() {}
 
 func (x *AiAgent) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[32]
+	mi := &file_fex_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3881,7 +4080,7 @@ func (x *AiAgent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AiAgent.ProtoReflect.Descriptor instead.
 func (*AiAgent) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{32}
+	return file_fex_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *AiAgent) GetId() string {
@@ -3928,7 +4127,7 @@ type AttackTactic struct {
 
 func (x *AttackTactic) Reset() {
 	*x = AttackTactic{}
-	mi := &file_fex_proto_msgTypes[33]
+	mi := &file_fex_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3940,7 +4139,7 @@ func (x *AttackTactic) String() string {
 func (*AttackTactic) ProtoMessage() {}
 
 func (x *AttackTactic) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[33]
+	mi := &file_fex_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3953,7 +4152,7 @@ func (x *AttackTactic) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttackTactic.ProtoReflect.Descriptor instead.
 func (*AttackTactic) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{33}
+	return file_fex_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *AttackTactic) GetId() string {
@@ -3993,7 +4192,7 @@ type AttackTechnique struct {
 
 func (x *AttackTechnique) Reset() {
 	*x = AttackTechnique{}
-	mi := &file_fex_proto_msgTypes[34]
+	mi := &file_fex_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4005,7 +4204,7 @@ func (x *AttackTechnique) String() string {
 func (*AttackTechnique) ProtoMessage() {}
 
 func (x *AttackTechnique) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[34]
+	mi := &file_fex_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4018,7 +4217,7 @@ func (x *AttackTechnique) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AttackTechnique.ProtoReflect.Descriptor instead.
 func (*AttackTechnique) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{34}
+	return file_fex_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *AttackTechnique) GetId() string {
@@ -4057,7 +4256,7 @@ type Kubernetes_Pod struct {
 
 func (x *Kubernetes_Pod) Reset() {
 	*x = Kubernetes_Pod{}
-	mi := &file_fex_proto_msgTypes[42]
+	mi := &file_fex_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4069,7 +4268,7 @@ func (x *Kubernetes_Pod) String() string {
 func (*Kubernetes_Pod) ProtoMessage() {}
 
 func (x *Kubernetes_Pod) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[42]
+	mi := &file_fex_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4082,7 +4281,7 @@ func (x *Kubernetes_Pod) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Kubernetes_Pod.ProtoReflect.Descriptor instead.
 func (*Kubernetes_Pod) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{21, 0}
+	return file_fex_proto_rawDescGZIP(), []int{22, 0}
 }
 
 func (x *Kubernetes_Pod) GetName() string {
@@ -4119,7 +4318,7 @@ type Kubernetes_Node struct {
 
 func (x *Kubernetes_Node) Reset() {
 	*x = Kubernetes_Node{}
-	mi := &file_fex_proto_msgTypes[43]
+	mi := &file_fex_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4131,7 +4330,7 @@ func (x *Kubernetes_Node) String() string {
 func (*Kubernetes_Node) ProtoMessage() {}
 
 func (x *Kubernetes_Node) ProtoReflect() protoreflect.Message {
-	mi := &file_fex_proto_msgTypes[43]
+	mi := &file_fex_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4144,7 +4343,7 @@ func (x *Kubernetes_Node) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Kubernetes_Node.ProtoReflect.Descriptor instead.
 func (*Kubernetes_Node) Descriptor() ([]byte, []int) {
-	return file_fex_proto_rawDescGZIP(), []int{21, 1}
+	return file_fex_proto_rawDescGZIP(), []int{22, 1}
 }
 
 func (x *Kubernetes_Node) GetName() string {
@@ -4295,7 +4494,7 @@ const file_fex_proto_rawDesc = "" +
 	"\rNoneAvailable\x10\x02\x12\a\n" +
 	"\x03Fix\x10\x03\x12\x0e\n" +
 	"\n" +
-	"Workaround\x10\x04\"\xa6\x05\n" +
+	"Workaround\x10\x04\"\xdc\x05\n" +
 	"\x0fFindingExchange\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x10\n" +
 	"\x03ref\x18\x02 \x01(\tR\x03ref\x12\x10\n" +
@@ -4313,7 +4512,18 @@ const file_fex_proto_rawDesc = "" +
 	"\aaffects\x18\f \x03(\v2\x13.mql.fex.v1.AffectsR\aaffects\x122\n" +
 	"\tevidences\x18\x14 \x03(\v2\x14.mql.fex.v1.EvidenceR\tevidences\x12;\n" +
 	"\fremediations\x18\x15 \x03(\v2\x17.mql.fex.v1.RemediationR\fremediations\x12>\n" +
-	"\fsub_findings\x18\x16 \x03(\v2\x1b.mql.fex.v1.FindingExchangeR\vsubFindings\"\xe9\x04\n" +
+	"\fsub_findings\x18\x16 \x03(\v2\x1b.mql.fex.v1.FindingExchangeR\vsubFindings\x124\n" +
+	"\n" +
+	"scan_error\x18\x17 \x01(\v2\x15.mql.fex.v1.ScanErrorR\tscanError\"\xa1\x02\n" +
+	"\tScanError\x12-\n" +
+	"\x04kind\x18\x01 \x01(\x0e2\x19.mql.fex.v1.ScanErrorKindR\x04kind\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12'\n" +
+	"\x0faction_required\x18\x03 \x01(\bR\x0eactionRequired\x12$\n" +
+	"\x0eretry_after_ms\x18\x04 \x01(\x03R\fretryAfterMs\x12?\n" +
+	"\bmetadata\x18\x05 \x03(\v2#.mql.fex.v1.ScanError.MetadataEntryR\bmetadata\x1a;\n" +
+	"\rMetadataEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xe9\x04\n" +
 	"\rFindingDetail\x12>\n" +
 	"\bcategory\x18\x01 \x01(\x0e2\".mql.fex.v1.FindingDetail.CategoryR\bcategory\x120\n" +
 	"\bseverity\x18\x02 \x01(\v2\x14.mql.fex.v1.SeverityR\bseverity\x126\n" +
@@ -4537,7 +4747,20 @@ const file_fex_proto_rawDesc = "" +
 	"\x12SCOREMETHOD_CVSSv4\x10\x03\x12\x14\n" +
 	"\x10SCOREMETHOD_EPSS\x10\x04\x12\x14\n" +
 	"\x10SCOREMETHOD_SSVC\x10\x05\x12\x16\n" +
-	"\x12SCOREMETHOD_UBUNTU\x10\x06*h\n" +
+	"\x12SCOREMETHOD_UBUNTU\x10\x06*\xff\x02\n" +
+	"\rScanErrorKind\x12\x1f\n" +
+	"\x1bSCAN_ERROR_KIND_UNSPECIFIED\x10\x00\x12\x1c\n" +
+	"\x18SCAN_ERROR_KIND_NO_MATCH\x10\x01\x12#\n" +
+	"\x1fSCAN_ERROR_KIND_UNAUTHENTICATED\x10\x02\x12\x1d\n" +
+	"\x19SCAN_ERROR_KIND_FORBIDDEN\x10\x03\x12\x1d\n" +
+	"\x19SCAN_ERROR_KIND_NOT_FOUND\x10\x04\x12\"\n" +
+	"\x1eSCAN_ERROR_KIND_NOT_APPLICABLE\x10\x05\x12\x18\n" +
+	"\x14SCAN_ERROR_KIND_GONE\x10\x06\x12%\n" +
+	"!SCAN_ERROR_KIND_TOO_MANY_REQUESTS\x10\a\x12\x1f\n" +
+	"\x1bSCAN_ERROR_KIND_UNAVAILABLE\x10\b\x12\"\n" +
+	"\x1eSCAN_ERROR_KIND_MALFORMED_DATA\x10\t\x12\"\n" +
+	"\x1eSCAN_ERROR_KIND_ASSET_VANISHED\x10\n" +
+	"*h\n" +
 	"\n" +
 	"Confidence\x12\x1a\n" +
 	"\x16CONFIDENCE_UNSPECIFIED\x10\x00\x12\x12\n" +
@@ -4564,157 +4787,163 @@ func file_fex_proto_rawDescGZIP() []byte {
 	return file_fex_proto_rawDescData
 }
 
-var file_fex_proto_enumTypes = make([]protoimpl.EnumInfo, 8)
-var file_fex_proto_msgTypes = make([]protoimpl.MessageInfo, 44)
+var file_fex_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
+var file_fex_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
 var file_fex_proto_goTypes = []any{
 	(FindingKind)(0),                   // 0: mql.fex.v1.FindingKind
 	(Status)(0),                        // 1: mql.fex.v1.Status
 	(ScoringMethod)(0),                 // 2: mql.fex.v1.ScoringMethod
-	(Confidence)(0),                    // 3: mql.fex.v1.Confidence
-	(SeverityRating)(0),                // 4: mql.fex.v1.SeverityRating
-	(Remediation_Category)(0),          // 5: mql.fex.v1.Remediation.Category
-	(FindingDetail_Category)(0),        // 6: mql.fex.v1.FindingDetail.Category
-	(Connection_ConnectionProtocol)(0), // 7: mql.fex.v1.Connection.ConnectionProtocol
-	(*FindingDocument)(nil),            // 8: mql.fex.v1.FindingDocument
-	(*FindingsUploadRequest)(nil),      // 9: mql.fex.v1.FindingsUploadRequest
-	(*VulnerabilityExchange)(nil),      // 10: mql.fex.v1.VulnerabilityExchange
-	(*Reference)(nil),                  // 11: mql.fex.v1.Reference
-	(*Source)(nil),                     // 12: mql.fex.v1.Source
-	(*VulnerabilityDetails)(nil),       // 13: mql.fex.v1.VulnerabilityDetails
-	(*Affects)(nil),                    // 14: mql.fex.v1.Affects
-	(*Component)(nil),                  // 15: mql.fex.v1.Component
-	(*CloudResource)(nil),              // 16: mql.fex.v1.CloudResource
-	(*FileComponent)(nil),              // 17: mql.fex.v1.FileComponent
-	(*Rating)(nil),                     // 18: mql.fex.v1.Rating
-	(*Severity)(nil),                   // 19: mql.fex.v1.Severity
-	(*Remediation)(nil),                // 20: mql.fex.v1.Remediation
-	(*FindingExchange)(nil),            // 21: mql.fex.v1.FindingExchange
-	(*FindingDetail)(nil),              // 22: mql.fex.v1.FindingDetail
-	(*Evidence)(nil),                   // 23: mql.fex.v1.Evidence
-	(*SourceVersion)(nil),              // 24: mql.fex.v1.SourceVersion
-	(*File)(nil),                       // 25: mql.fex.v1.File
-	(*User)(nil),                       // 26: mql.fex.v1.User
-	(*Process)(nil),                    // 27: mql.fex.v1.Process
-	(*Container)(nil),                  // 28: mql.fex.v1.Container
-	(*Kubernetes)(nil),                 // 29: mql.fex.v1.Kubernetes
-	(*RegistryKey)(nil),                // 30: mql.fex.v1.RegistryKey
-	(*Connection)(nil),                 // 31: mql.fex.v1.Connection
-	(*HttpRequest)(nil),                // 32: mql.fex.v1.HttpRequest
-	(*DnsRecord)(nil),                  // 33: mql.fex.v1.DnsRecord
-	(*Certificate)(nil),                // 34: mql.fex.v1.Certificate
-	(*DomainRegistration)(nil),         // 35: mql.fex.v1.DomainRegistration
-	(*NetworkRange)(nil),               // 36: mql.fex.v1.NetworkRange
-	(*ThreatIntelIndicator)(nil),       // 37: mql.fex.v1.ThreatIntelIndicator
-	(*Malware)(nil),                    // 38: mql.fex.v1.Malware
-	(*AiModel)(nil),                    // 39: mql.fex.v1.AiModel
-	(*AiAgent)(nil),                    // 40: mql.fex.v1.AiAgent
-	(*AttackTactic)(nil),               // 41: mql.fex.v1.AttackTactic
-	(*AttackTechnique)(nil),            // 42: mql.fex.v1.AttackTechnique
-	nil,                                // 43: mql.fex.v1.Reference.MetadataEntry
-	nil,                                // 44: mql.fex.v1.Component.IdentifiersEntry
-	nil,                                // 45: mql.fex.v1.Component.PropertiesEntry
-	nil,                                // 46: mql.fex.v1.CloudResource.TagsEntry
-	nil,                                // 47: mql.fex.v1.FindingDetail.PropertiesEntry
-	nil,                                // 48: mql.fex.v1.Evidence.PropertiesEntry
-	nil,                                // 49: mql.fex.v1.User.PropertiesEntry
-	(*Kubernetes_Pod)(nil),             // 50: mql.fex.v1.Kubernetes.Pod
-	(*Kubernetes_Node)(nil),            // 51: mql.fex.v1.Kubernetes.Node
-	(*timestamppb.Timestamp)(nil),      // 52: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),            // 53: google.protobuf.Struct
+	(ScanErrorKind)(0),                 // 3: mql.fex.v1.ScanErrorKind
+	(Confidence)(0),                    // 4: mql.fex.v1.Confidence
+	(SeverityRating)(0),                // 5: mql.fex.v1.SeverityRating
+	(Remediation_Category)(0),          // 6: mql.fex.v1.Remediation.Category
+	(FindingDetail_Category)(0),        // 7: mql.fex.v1.FindingDetail.Category
+	(Connection_ConnectionProtocol)(0), // 8: mql.fex.v1.Connection.ConnectionProtocol
+	(*FindingDocument)(nil),            // 9: mql.fex.v1.FindingDocument
+	(*FindingsUploadRequest)(nil),      // 10: mql.fex.v1.FindingsUploadRequest
+	(*VulnerabilityExchange)(nil),      // 11: mql.fex.v1.VulnerabilityExchange
+	(*Reference)(nil),                  // 12: mql.fex.v1.Reference
+	(*Source)(nil),                     // 13: mql.fex.v1.Source
+	(*VulnerabilityDetails)(nil),       // 14: mql.fex.v1.VulnerabilityDetails
+	(*Affects)(nil),                    // 15: mql.fex.v1.Affects
+	(*Component)(nil),                  // 16: mql.fex.v1.Component
+	(*CloudResource)(nil),              // 17: mql.fex.v1.CloudResource
+	(*FileComponent)(nil),              // 18: mql.fex.v1.FileComponent
+	(*Rating)(nil),                     // 19: mql.fex.v1.Rating
+	(*Severity)(nil),                   // 20: mql.fex.v1.Severity
+	(*Remediation)(nil),                // 21: mql.fex.v1.Remediation
+	(*FindingExchange)(nil),            // 22: mql.fex.v1.FindingExchange
+	(*ScanError)(nil),                  // 23: mql.fex.v1.ScanError
+	(*FindingDetail)(nil),              // 24: mql.fex.v1.FindingDetail
+	(*Evidence)(nil),                   // 25: mql.fex.v1.Evidence
+	(*SourceVersion)(nil),              // 26: mql.fex.v1.SourceVersion
+	(*File)(nil),                       // 27: mql.fex.v1.File
+	(*User)(nil),                       // 28: mql.fex.v1.User
+	(*Process)(nil),                    // 29: mql.fex.v1.Process
+	(*Container)(nil),                  // 30: mql.fex.v1.Container
+	(*Kubernetes)(nil),                 // 31: mql.fex.v1.Kubernetes
+	(*RegistryKey)(nil),                // 32: mql.fex.v1.RegistryKey
+	(*Connection)(nil),                 // 33: mql.fex.v1.Connection
+	(*HttpRequest)(nil),                // 34: mql.fex.v1.HttpRequest
+	(*DnsRecord)(nil),                  // 35: mql.fex.v1.DnsRecord
+	(*Certificate)(nil),                // 36: mql.fex.v1.Certificate
+	(*DomainRegistration)(nil),         // 37: mql.fex.v1.DomainRegistration
+	(*NetworkRange)(nil),               // 38: mql.fex.v1.NetworkRange
+	(*ThreatIntelIndicator)(nil),       // 39: mql.fex.v1.ThreatIntelIndicator
+	(*Malware)(nil),                    // 40: mql.fex.v1.Malware
+	(*AiModel)(nil),                    // 41: mql.fex.v1.AiModel
+	(*AiAgent)(nil),                    // 42: mql.fex.v1.AiAgent
+	(*AttackTactic)(nil),               // 43: mql.fex.v1.AttackTactic
+	(*AttackTechnique)(nil),            // 44: mql.fex.v1.AttackTechnique
+	nil,                                // 45: mql.fex.v1.Reference.MetadataEntry
+	nil,                                // 46: mql.fex.v1.Component.IdentifiersEntry
+	nil,                                // 47: mql.fex.v1.Component.PropertiesEntry
+	nil,                                // 48: mql.fex.v1.CloudResource.TagsEntry
+	nil,                                // 49: mql.fex.v1.ScanError.MetadataEntry
+	nil,                                // 50: mql.fex.v1.FindingDetail.PropertiesEntry
+	nil,                                // 51: mql.fex.v1.Evidence.PropertiesEntry
+	nil,                                // 52: mql.fex.v1.User.PropertiesEntry
+	(*Kubernetes_Pod)(nil),             // 53: mql.fex.v1.Kubernetes.Pod
+	(*Kubernetes_Node)(nil),            // 54: mql.fex.v1.Kubernetes.Node
+	(*timestamppb.Timestamp)(nil),      // 55: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),            // 56: google.protobuf.Struct
 }
 var file_fex_proto_depIdxs = []int32{
-	10, // 0: mql.fex.v1.FindingDocument.vex:type_name -> mql.fex.v1.VulnerabilityExchange
-	21, // 1: mql.fex.v1.FindingDocument.fex:type_name -> mql.fex.v1.FindingExchange
-	8,  // 2: mql.fex.v1.FindingsUploadRequest.findings:type_name -> mql.fex.v1.FindingDocument
-	52, // 3: mql.fex.v1.FindingsUploadRequest.import_started_at:type_name -> google.protobuf.Timestamp
+	11, // 0: mql.fex.v1.FindingDocument.vex:type_name -> mql.fex.v1.VulnerabilityExchange
+	22, // 1: mql.fex.v1.FindingDocument.fex:type_name -> mql.fex.v1.FindingExchange
+	9,  // 2: mql.fex.v1.FindingsUploadRequest.findings:type_name -> mql.fex.v1.FindingDocument
+	55, // 3: mql.fex.v1.FindingsUploadRequest.import_started_at:type_name -> google.protobuf.Timestamp
 	0,  // 4: mql.fex.v1.FindingsUploadRequest.complete_kinds:type_name -> mql.fex.v1.FindingKind
-	15, // 5: mql.fex.v1.FindingsUploadRequest.scanned_components:type_name -> mql.fex.v1.Component
-	13, // 6: mql.fex.v1.VulnerabilityExchange.details:type_name -> mql.fex.v1.VulnerabilityDetails
-	12, // 7: mql.fex.v1.VulnerabilityExchange.source:type_name -> mql.fex.v1.Source
-	18, // 8: mql.fex.v1.VulnerabilityExchange.ratings:type_name -> mql.fex.v1.Rating
-	52, // 9: mql.fex.v1.VulnerabilityExchange.first_seen:type_name -> google.protobuf.Timestamp
-	52, // 10: mql.fex.v1.VulnerabilityExchange.last_seen:type_name -> google.protobuf.Timestamp
-	52, // 11: mql.fex.v1.VulnerabilityExchange.remediated:type_name -> google.protobuf.Timestamp
-	14, // 12: mql.fex.v1.VulnerabilityExchange.affects:type_name -> mql.fex.v1.Affects
+	16, // 5: mql.fex.v1.FindingsUploadRequest.scanned_components:type_name -> mql.fex.v1.Component
+	14, // 6: mql.fex.v1.VulnerabilityExchange.details:type_name -> mql.fex.v1.VulnerabilityDetails
+	13, // 7: mql.fex.v1.VulnerabilityExchange.source:type_name -> mql.fex.v1.Source
+	19, // 8: mql.fex.v1.VulnerabilityExchange.ratings:type_name -> mql.fex.v1.Rating
+	55, // 9: mql.fex.v1.VulnerabilityExchange.first_seen:type_name -> google.protobuf.Timestamp
+	55, // 10: mql.fex.v1.VulnerabilityExchange.last_seen:type_name -> google.protobuf.Timestamp
+	55, // 11: mql.fex.v1.VulnerabilityExchange.remediated:type_name -> google.protobuf.Timestamp
+	15, // 12: mql.fex.v1.VulnerabilityExchange.affects:type_name -> mql.fex.v1.Affects
 	1,  // 13: mql.fex.v1.VulnerabilityExchange.status:type_name -> mql.fex.v1.Status
-	11, // 14: mql.fex.v1.VulnerabilityExchange.references:type_name -> mql.fex.v1.Reference
-	20, // 15: mql.fex.v1.VulnerabilityExchange.remediations:type_name -> mql.fex.v1.Remediation
-	53, // 16: mql.fex.v1.VulnerabilityExchange.database_specific:type_name -> google.protobuf.Struct
-	23, // 17: mql.fex.v1.VulnerabilityExchange.evidences:type_name -> mql.fex.v1.Evidence
-	43, // 18: mql.fex.v1.Reference.metadata:type_name -> mql.fex.v1.Reference.MetadataEntry
-	52, // 19: mql.fex.v1.VulnerabilityDetails.created:type_name -> google.protobuf.Timestamp
-	52, // 20: mql.fex.v1.VulnerabilityDetails.published:type_name -> google.protobuf.Timestamp
-	52, // 21: mql.fex.v1.VulnerabilityDetails.updated:type_name -> google.protobuf.Timestamp
-	15, // 22: mql.fex.v1.Affects.component:type_name -> mql.fex.v1.Component
-	15, // 23: mql.fex.v1.Affects.sub_components:type_name -> mql.fex.v1.Component
-	44, // 24: mql.fex.v1.Component.identifiers:type_name -> mql.fex.v1.Component.IdentifiersEntry
-	45, // 25: mql.fex.v1.Component.properties:type_name -> mql.fex.v1.Component.PropertiesEntry
-	17, // 26: mql.fex.v1.Component.file:type_name -> mql.fex.v1.FileComponent
-	16, // 27: mql.fex.v1.Component.cloud_resource:type_name -> mql.fex.v1.CloudResource
-	46, // 28: mql.fex.v1.CloudResource.tags:type_name -> mql.fex.v1.CloudResource.TagsEntry
-	12, // 29: mql.fex.v1.Rating.source:type_name -> mql.fex.v1.Source
+	12, // 14: mql.fex.v1.VulnerabilityExchange.references:type_name -> mql.fex.v1.Reference
+	21, // 15: mql.fex.v1.VulnerabilityExchange.remediations:type_name -> mql.fex.v1.Remediation
+	56, // 16: mql.fex.v1.VulnerabilityExchange.database_specific:type_name -> google.protobuf.Struct
+	25, // 17: mql.fex.v1.VulnerabilityExchange.evidences:type_name -> mql.fex.v1.Evidence
+	45, // 18: mql.fex.v1.Reference.metadata:type_name -> mql.fex.v1.Reference.MetadataEntry
+	55, // 19: mql.fex.v1.VulnerabilityDetails.created:type_name -> google.protobuf.Timestamp
+	55, // 20: mql.fex.v1.VulnerabilityDetails.published:type_name -> google.protobuf.Timestamp
+	55, // 21: mql.fex.v1.VulnerabilityDetails.updated:type_name -> google.protobuf.Timestamp
+	16, // 22: mql.fex.v1.Affects.component:type_name -> mql.fex.v1.Component
+	16, // 23: mql.fex.v1.Affects.sub_components:type_name -> mql.fex.v1.Component
+	46, // 24: mql.fex.v1.Component.identifiers:type_name -> mql.fex.v1.Component.IdentifiersEntry
+	47, // 25: mql.fex.v1.Component.properties:type_name -> mql.fex.v1.Component.PropertiesEntry
+	18, // 26: mql.fex.v1.Component.file:type_name -> mql.fex.v1.FileComponent
+	17, // 27: mql.fex.v1.Component.cloud_resource:type_name -> mql.fex.v1.CloudResource
+	48, // 28: mql.fex.v1.CloudResource.tags:type_name -> mql.fex.v1.CloudResource.TagsEntry
+	13, // 29: mql.fex.v1.Rating.source:type_name -> mql.fex.v1.Source
 	2,  // 30: mql.fex.v1.Rating.method:type_name -> mql.fex.v1.ScoringMethod
-	12, // 31: mql.fex.v1.Severity.source:type_name -> mql.fex.v1.Source
+	13, // 31: mql.fex.v1.Severity.source:type_name -> mql.fex.v1.Source
 	2,  // 32: mql.fex.v1.Severity.method:type_name -> mql.fex.v1.ScoringMethod
-	4,  // 33: mql.fex.v1.Severity.rating:type_name -> mql.fex.v1.SeverityRating
-	5,  // 34: mql.fex.v1.Remediation.category:type_name -> mql.fex.v1.Remediation.Category
-	22, // 35: mql.fex.v1.FindingExchange.details:type_name -> mql.fex.v1.FindingDetail
-	52, // 36: mql.fex.v1.FindingExchange.first_seen_at:type_name -> google.protobuf.Timestamp
-	52, // 37: mql.fex.v1.FindingExchange.last_seen_at:type_name -> google.protobuf.Timestamp
-	52, // 38: mql.fex.v1.FindingExchange.remediated_at:type_name -> google.protobuf.Timestamp
+	5,  // 33: mql.fex.v1.Severity.rating:type_name -> mql.fex.v1.SeverityRating
+	6,  // 34: mql.fex.v1.Remediation.category:type_name -> mql.fex.v1.Remediation.Category
+	24, // 35: mql.fex.v1.FindingExchange.details:type_name -> mql.fex.v1.FindingDetail
+	55, // 36: mql.fex.v1.FindingExchange.first_seen_at:type_name -> google.protobuf.Timestamp
+	55, // 37: mql.fex.v1.FindingExchange.last_seen_at:type_name -> google.protobuf.Timestamp
+	55, // 38: mql.fex.v1.FindingExchange.remediated_at:type_name -> google.protobuf.Timestamp
 	1,  // 39: mql.fex.v1.FindingExchange.status:type_name -> mql.fex.v1.Status
-	12, // 40: mql.fex.v1.FindingExchange.source:type_name -> mql.fex.v1.Source
-	14, // 41: mql.fex.v1.FindingExchange.affects:type_name -> mql.fex.v1.Affects
-	23, // 42: mql.fex.v1.FindingExchange.evidences:type_name -> mql.fex.v1.Evidence
-	20, // 43: mql.fex.v1.FindingExchange.remediations:type_name -> mql.fex.v1.Remediation
-	21, // 44: mql.fex.v1.FindingExchange.sub_findings:type_name -> mql.fex.v1.FindingExchange
-	6,  // 45: mql.fex.v1.FindingDetail.category:type_name -> mql.fex.v1.FindingDetail.Category
-	19, // 46: mql.fex.v1.FindingDetail.severity:type_name -> mql.fex.v1.Severity
-	3,  // 47: mql.fex.v1.FindingDetail.confidence:type_name -> mql.fex.v1.Confidence
-	11, // 48: mql.fex.v1.FindingDetail.references:type_name -> mql.fex.v1.Reference
-	47, // 49: mql.fex.v1.FindingDetail.properties:type_name -> mql.fex.v1.FindingDetail.PropertiesEntry
-	41, // 50: mql.fex.v1.Evidence.tactic:type_name -> mql.fex.v1.AttackTactic
-	42, // 51: mql.fex.v1.Evidence.technique:type_name -> mql.fex.v1.AttackTechnique
-	3,  // 52: mql.fex.v1.Evidence.confidence:type_name -> mql.fex.v1.Confidence
-	26, // 53: mql.fex.v1.Evidence.user:type_name -> mql.fex.v1.User
-	25, // 54: mql.fex.v1.Evidence.file:type_name -> mql.fex.v1.File
-	27, // 55: mql.fex.v1.Evidence.process:type_name -> mql.fex.v1.Process
-	28, // 56: mql.fex.v1.Evidence.container:type_name -> mql.fex.v1.Container
-	29, // 57: mql.fex.v1.Evidence.kubernetes:type_name -> mql.fex.v1.Kubernetes
-	30, // 58: mql.fex.v1.Evidence.registry_key:type_name -> mql.fex.v1.RegistryKey
-	31, // 59: mql.fex.v1.Evidence.connection:type_name -> mql.fex.v1.Connection
-	32, // 60: mql.fex.v1.Evidence.http_request:type_name -> mql.fex.v1.HttpRequest
-	33, // 61: mql.fex.v1.Evidence.dns_record:type_name -> mql.fex.v1.DnsRecord
-	34, // 62: mql.fex.v1.Evidence.certificate:type_name -> mql.fex.v1.Certificate
-	35, // 63: mql.fex.v1.Evidence.domain_registration:type_name -> mql.fex.v1.DomainRegistration
-	36, // 64: mql.fex.v1.Evidence.network_range:type_name -> mql.fex.v1.NetworkRange
-	37, // 65: mql.fex.v1.Evidence.threat_intel_indicator:type_name -> mql.fex.v1.ThreatIntelIndicator
-	38, // 66: mql.fex.v1.Evidence.malware:type_name -> mql.fex.v1.Malware
-	39, // 67: mql.fex.v1.Evidence.ai_model:type_name -> mql.fex.v1.AiModel
-	40, // 68: mql.fex.v1.Evidence.ai_agent:type_name -> mql.fex.v1.AiAgent
-	48, // 69: mql.fex.v1.Evidence.properties:type_name -> mql.fex.v1.Evidence.PropertiesEntry
-	24, // 70: mql.fex.v1.Evidence.source_version:type_name -> mql.fex.v1.SourceVersion
-	52, // 71: mql.fex.v1.SourceVersion.date:type_name -> google.protobuf.Timestamp
-	49, // 72: mql.fex.v1.User.properties:type_name -> mql.fex.v1.User.PropertiesEntry
-	25, // 73: mql.fex.v1.Process.binary:type_name -> mql.fex.v1.File
-	25, // 74: mql.fex.v1.Process.script:type_name -> mql.fex.v1.File
-	26, // 75: mql.fex.v1.Process.user:type_name -> mql.fex.v1.User
-	27, // 76: mql.fex.v1.Process.parent:type_name -> mql.fex.v1.Process
-	50, // 77: mql.fex.v1.Kubernetes.pods:type_name -> mql.fex.v1.Kubernetes.Pod
-	51, // 78: mql.fex.v1.Kubernetes.nodes:type_name -> mql.fex.v1.Kubernetes.Node
-	7,  // 79: mql.fex.v1.Connection.protocol:type_name -> mql.fex.v1.Connection.ConnectionProtocol
-	52, // 80: mql.fex.v1.Certificate.not_before:type_name -> google.protobuf.Timestamp
-	52, // 81: mql.fex.v1.Certificate.not_after:type_name -> google.protobuf.Timestamp
-	52, // 82: mql.fex.v1.DomainRegistration.created_at:type_name -> google.protobuf.Timestamp
-	52, // 83: mql.fex.v1.DomainRegistration.updated_at:type_name -> google.protobuf.Timestamp
-	52, // 84: mql.fex.v1.DomainRegistration.expires_at:type_name -> google.protobuf.Timestamp
-	52, // 85: mql.fex.v1.ThreatIntelIndicator.last_observed_at:type_name -> google.protobuf.Timestamp
-	28, // 86: mql.fex.v1.Kubernetes.Pod.containers:type_name -> mql.fex.v1.Container
-	87, // [87:87] is the sub-list for method output_type
-	87, // [87:87] is the sub-list for method input_type
-	87, // [87:87] is the sub-list for extension type_name
-	87, // [87:87] is the sub-list for extension extendee
-	0,  // [0:87] is the sub-list for field type_name
+	13, // 40: mql.fex.v1.FindingExchange.source:type_name -> mql.fex.v1.Source
+	15, // 41: mql.fex.v1.FindingExchange.affects:type_name -> mql.fex.v1.Affects
+	25, // 42: mql.fex.v1.FindingExchange.evidences:type_name -> mql.fex.v1.Evidence
+	21, // 43: mql.fex.v1.FindingExchange.remediations:type_name -> mql.fex.v1.Remediation
+	22, // 44: mql.fex.v1.FindingExchange.sub_findings:type_name -> mql.fex.v1.FindingExchange
+	23, // 45: mql.fex.v1.FindingExchange.scan_error:type_name -> mql.fex.v1.ScanError
+	3,  // 46: mql.fex.v1.ScanError.kind:type_name -> mql.fex.v1.ScanErrorKind
+	49, // 47: mql.fex.v1.ScanError.metadata:type_name -> mql.fex.v1.ScanError.MetadataEntry
+	7,  // 48: mql.fex.v1.FindingDetail.category:type_name -> mql.fex.v1.FindingDetail.Category
+	20, // 49: mql.fex.v1.FindingDetail.severity:type_name -> mql.fex.v1.Severity
+	4,  // 50: mql.fex.v1.FindingDetail.confidence:type_name -> mql.fex.v1.Confidence
+	12, // 51: mql.fex.v1.FindingDetail.references:type_name -> mql.fex.v1.Reference
+	50, // 52: mql.fex.v1.FindingDetail.properties:type_name -> mql.fex.v1.FindingDetail.PropertiesEntry
+	43, // 53: mql.fex.v1.Evidence.tactic:type_name -> mql.fex.v1.AttackTactic
+	44, // 54: mql.fex.v1.Evidence.technique:type_name -> mql.fex.v1.AttackTechnique
+	4,  // 55: mql.fex.v1.Evidence.confidence:type_name -> mql.fex.v1.Confidence
+	28, // 56: mql.fex.v1.Evidence.user:type_name -> mql.fex.v1.User
+	27, // 57: mql.fex.v1.Evidence.file:type_name -> mql.fex.v1.File
+	29, // 58: mql.fex.v1.Evidence.process:type_name -> mql.fex.v1.Process
+	30, // 59: mql.fex.v1.Evidence.container:type_name -> mql.fex.v1.Container
+	31, // 60: mql.fex.v1.Evidence.kubernetes:type_name -> mql.fex.v1.Kubernetes
+	32, // 61: mql.fex.v1.Evidence.registry_key:type_name -> mql.fex.v1.RegistryKey
+	33, // 62: mql.fex.v1.Evidence.connection:type_name -> mql.fex.v1.Connection
+	34, // 63: mql.fex.v1.Evidence.http_request:type_name -> mql.fex.v1.HttpRequest
+	35, // 64: mql.fex.v1.Evidence.dns_record:type_name -> mql.fex.v1.DnsRecord
+	36, // 65: mql.fex.v1.Evidence.certificate:type_name -> mql.fex.v1.Certificate
+	37, // 66: mql.fex.v1.Evidence.domain_registration:type_name -> mql.fex.v1.DomainRegistration
+	38, // 67: mql.fex.v1.Evidence.network_range:type_name -> mql.fex.v1.NetworkRange
+	39, // 68: mql.fex.v1.Evidence.threat_intel_indicator:type_name -> mql.fex.v1.ThreatIntelIndicator
+	40, // 69: mql.fex.v1.Evidence.malware:type_name -> mql.fex.v1.Malware
+	41, // 70: mql.fex.v1.Evidence.ai_model:type_name -> mql.fex.v1.AiModel
+	42, // 71: mql.fex.v1.Evidence.ai_agent:type_name -> mql.fex.v1.AiAgent
+	51, // 72: mql.fex.v1.Evidence.properties:type_name -> mql.fex.v1.Evidence.PropertiesEntry
+	26, // 73: mql.fex.v1.Evidence.source_version:type_name -> mql.fex.v1.SourceVersion
+	55, // 74: mql.fex.v1.SourceVersion.date:type_name -> google.protobuf.Timestamp
+	52, // 75: mql.fex.v1.User.properties:type_name -> mql.fex.v1.User.PropertiesEntry
+	27, // 76: mql.fex.v1.Process.binary:type_name -> mql.fex.v1.File
+	27, // 77: mql.fex.v1.Process.script:type_name -> mql.fex.v1.File
+	28, // 78: mql.fex.v1.Process.user:type_name -> mql.fex.v1.User
+	29, // 79: mql.fex.v1.Process.parent:type_name -> mql.fex.v1.Process
+	53, // 80: mql.fex.v1.Kubernetes.pods:type_name -> mql.fex.v1.Kubernetes.Pod
+	54, // 81: mql.fex.v1.Kubernetes.nodes:type_name -> mql.fex.v1.Kubernetes.Node
+	8,  // 82: mql.fex.v1.Connection.protocol:type_name -> mql.fex.v1.Connection.ConnectionProtocol
+	55, // 83: mql.fex.v1.Certificate.not_before:type_name -> google.protobuf.Timestamp
+	55, // 84: mql.fex.v1.Certificate.not_after:type_name -> google.protobuf.Timestamp
+	55, // 85: mql.fex.v1.DomainRegistration.created_at:type_name -> google.protobuf.Timestamp
+	55, // 86: mql.fex.v1.DomainRegistration.updated_at:type_name -> google.protobuf.Timestamp
+	55, // 87: mql.fex.v1.DomainRegistration.expires_at:type_name -> google.protobuf.Timestamp
+	55, // 88: mql.fex.v1.ThreatIntelIndicator.last_observed_at:type_name -> google.protobuf.Timestamp
+	30, // 89: mql.fex.v1.Kubernetes.Pod.containers:type_name -> mql.fex.v1.Container
+	90, // [90:90] is the sub-list for method output_type
+	90, // [90:90] is the sub-list for method input_type
+	90, // [90:90] is the sub-list for extension type_name
+	90, // [90:90] is the sub-list for extension extendee
+	0,  // [0:90] is the sub-list for field type_name
 }
 
 func init() { file_fex_proto_init() }
@@ -4730,7 +4959,7 @@ func file_fex_proto_init() {
 		(*Component_File)(nil),
 		(*Component_CloudResource)(nil),
 	}
-	file_fex_proto_msgTypes[15].OneofWrappers = []any{
+	file_fex_proto_msgTypes[16].OneofWrappers = []any{
 		(*Evidence_User)(nil),
 		(*Evidence_File)(nil),
 		(*Evidence_Process)(nil),
@@ -4753,8 +4982,8 @@ func file_fex_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_fex_proto_rawDesc), len(file_fex_proto_rawDesc)),
-			NumEnums:      8,
-			NumMessages:   44,
+			NumEnums:      9,
+			NumMessages:   46,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
