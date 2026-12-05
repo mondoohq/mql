@@ -5,18 +5,22 @@ package resources
 
 import (
 	"bufio"
+	"errors"
 	"net"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/resources/lsof"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -363,34 +367,318 @@ func TestIsListeningPort(t *testing.T) {
 		port, err := parseProcNetLine(m.line)
 		require.NoError(t, err)
 		require.NotNil(t, port)
-		assert.True(t, isListeningPort(m.protocol, port.State, port.RemoteAddress, port.RemotePort), m.line)
+		assert.True(t, isListeningPort(m.protocol, port.State, port.Port, port.RemoteAddress, port.RemotePort), m.line)
 	}
 
 	tests := []struct {
 		name          string
 		protocol      string
 		state         string
+		port          int64
 		remoteAddress string
 		remotePort    int64
 		want          bool
 	}{
 		// Synthetic: the shapes below come from the parsers in port.go and
 		// ports/; no target showed them in this change.
-		{"tcp listener", "tcp4", "listen", "0.0.0.0", 0, true},
-		{"tcp6 listener", "tcp6", "listen", "[::]", 0, true},
-		{"tcp bound, not listening", "tcp4", "close", "0.0.0.0", 0, false},
-		{"tcp established", "tcp4", "established", "10.0.0.5", 443, false},
-		{"connected udp (Linux)", "udp4", "established", "10.0.0.53", 53, false},
-		{"connected udp6 (Linux)", "udp6", "established", "[2001:db8::53]", 53, false},
-		{"unconnected udp (Windows, FreeBSD)", "udp4", "close", "", 0, true},
-		{"unconnected udp (macOS lsof)", "udp4", "unknown", "", 0, true},
-		{"unconnected udp (AIX)", "udp6", "", "[::]", 0, true},
-		{"unconnected udp, bare ::", "udp6", "close", "::", 0, true},
-		{"udp with a remote port only", "udp4", "close", "0.0.0.0", 53, false},
+		{"tcp listener", "tcp4", "listen", 22, "0.0.0.0", 0, true},
+		{"tcp6 listener", "tcp6", "listen", 22, "[::]", 0, true},
+		{"tcp bound, not listening", "tcp4", "close", 22, "0.0.0.0", 0, false},
+		{"tcp established", "tcp4", "established", 50000, "10.0.0.5", 443, false},
+		{"connected udp (Linux)", "udp4", "established", 50000, "10.0.0.53", 53, false},
+		{"connected udp6 (Linux)", "udp6", "established", 50000, "[2001:db8::53]", 53, false},
+		{"unconnected udp (Windows, FreeBSD)", "udp4", "close", 5353, "", 0, true},
+		{"unconnected udp (AIX)", "udp6", "", 5353, "[::]", 0, true},
+		{"unconnected udp, bare ::", "udp6", "close", 5353, "::", 0, true},
+		{"udp with a remote port only", "udp4", "close", 5353, "0.0.0.0", 53, false},
+		// Measured: macOS 27.2, lsof prints an unbound udp socket as "*:*".
+		{"udp bound to no port (macOS lsof)", "udp4", "close", 0, "*", 0, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			assert.Equal(t, tc.want, isListeningPort(tc.protocol, tc.state, tc.remoteAddress, tc.remotePort))
+			assert.Equal(t, tc.want, isListeningPort(tc.protocol, tc.state, tc.port, tc.remoteAddress, tc.remotePort))
 		})
 	}
+}
+
+// Measured: macOS 27.2 VM, `sudo lsof -nP -i -F`, 2026-12-05; two processes
+// with connections to public addresses were cut. `netstat -anv` on the same
+// host listed 14 tcp sockets in LISTEN and 8 udp sockets bound to a port.
+// launchd held *:22, *:5900, *:137 and *:138 in two descriptors each, nginx
+// and httpd workers held their parent's listener, and lsof printed five udp
+// sockets bound to no port as "*:*".
+func TestMacosSockets(t *testing.T) {
+	f, err := os.Open("ports/testdata/macos27_lsof_i.txt")
+	require.NoError(t, err)
+	defer f.Close()
+	procs, err := lsof.Parse(f)
+	require.NoError(t, err)
+
+	sockets, err := macosSockets(procs)
+	require.NoError(t, err)
+
+	var listening []macosSocket
+	for _, s := range sockets {
+		if isListeningPort(s.protocol, s.state, s.port, s.remoteAddress, s.remotePort) {
+			listening = append(listening, s)
+		}
+	}
+	var tcp, udp int
+	ssh := 0
+	for _, s := range listening {
+		assert.NotZero(t, s.port, "%+v", s)
+		if strings.HasPrefix(s.protocol, "tcp") {
+			tcp++
+		} else {
+			udp++
+		}
+		if s.port == 22 {
+			ssh++
+		}
+	}
+	assert.Equal(t, 14, tcp)
+	assert.Equal(t, 8, udp)
+	assert.Equal(t, 2, ssh)
+
+	var httpd []macosSocket
+	for _, s := range sockets {
+		if s.protocol == "tcp6" && s.port == 8080 {
+			httpd = append(httpd, s)
+		}
+		if s.protocol == "udp4" && s.port == 137 {
+			assert.Equal(t, "close", s.state)
+			assert.Equal(t, int64(1), s.pid)
+			assert.Equal(t, "0.0.0.0", s.address)
+		}
+	}
+	require.Len(t, httpd, 1)
+	assert.Equal(t, int64(3247), httpd[0].pid, "first process holding the socket")
+	assert.Equal(t, int64(501), httpd[0].uid)
+	assert.Equal(t, "listen", httpd[0].state)
+}
+
+func TestMacosPortState(t *testing.T) {
+	tests := []struct {
+		name          string
+		fd            lsof.FileDescriptor
+		protocol      string
+		remoteAddress string
+		remotePort    int64
+		want          string
+	}{
+		// Measured: macOS 27.2 lsof shapes.
+		{"tcp listen", lsof.FileDescriptor{TcpConnectionState: "LISTEN"}, "tcp4", "", 0, "listen"},
+		{"udp bound", lsof.FileDescriptor{}, "udp4", "", 0, "close"},
+		{"udp unbound", lsof.FileDescriptor{}, "udp6", "*", 0, "close"},
+		// Synthetic: a connected udp socket ("local->remote"); no target showed this.
+		{"udp connected", lsof.FileDescriptor{}, "udp4", "10.0.0.53", 53, "established"},
+		// Synthetic: a tcp file without a state field.
+		{"tcp without state", lsof.FileDescriptor{}, "tcp4", "", 0, "unknown"},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, macosPortState(tt.fd, tt.protocol, tt.remoteAddress, tt.remotePort), tt.name)
+	}
+}
+
+func TestCurrentUID(t *testing.T) {
+	newConn := func(cmds map[string]*mock.Command) *mock.Connection {
+		conn, err := mock.New(0, &inventory.Asset{
+			Platform: &inventory.Platform{Name: "macos", Family: []string{"darwin", "bsd", "unix", "os"}},
+		}, mock.WithData(&mock.TomlData{Commands: cmds}))
+		require.NoError(t, err)
+		return conn
+	}
+
+	uid, ok := currentUID(newConn(map[string]*mock.Command{"id -u": {Stdout: "501\n"}}))
+	assert.True(t, ok)
+	assert.Equal(t, int64(501), uid)
+
+	uid, ok = currentUID(newConn(map[string]*mock.Command{"id -u": {Stdout: "0\n"}}))
+	assert.True(t, ok)
+	assert.Equal(t, int64(0), uid)
+
+	// Synthetic: id fails or prints something else; the uid is unknown.
+	_, ok = currentUID(newConn(map[string]*mock.Command{"id -u": {ExitStatus: 1, Stderr: "id: not found"}}))
+	assert.False(t, ok)
+	_, ok = currentUID(newConn(map[string]*mock.Command{"id -u": {Stdout: "uid=501"}}))
+	assert.False(t, ok)
+}
+
+// Measured: macOS 27.2 VM, `netstat -anv` run as a non-root admin user on the
+// same host and day as macos27_lsof_i.txt (internet section; connections to
+// public addresses cut, one TIME_WAIT peer replaced with 203.0.113.34). It
+// lists the same 14 tcp listeners and 8 bound udp sockets as root lsof,
+// including launchd's *:22, which non-root lsof leaves out.
+func TestParseMacosNetstat(t *testing.T) {
+	f, err := os.Open("ports/testdata/macos27_netstat_anv.txt")
+	require.NoError(t, err)
+	defer f.Close()
+
+	sockets, err := parseMacosNetstat(f)
+	require.NoError(t, err)
+	require.Len(t, sockets, 31)
+
+	var tcp, udp int
+	for _, s := range sockets {
+		if !isListeningPort(s.protocol, s.state, s.port, s.remoteAddress, s.remotePort) {
+			continue
+		}
+		if strings.HasPrefix(s.protocol, "tcp") {
+			tcp++
+		} else {
+			udp++
+		}
+	}
+	assert.Equal(t, 14, tcp)
+	assert.Equal(t, 8, udp)
+
+	assert.Equal(t, macosSocket{pid: 1, protocol: "tcp4", address: "0.0.0.0", port: 22, state: "listen"}, sockets[14])
+	assert.Equal(t, macosSocket{pid: 1, protocol: "tcp6", address: "::", port: 22, state: "listen"}, sockets[15])
+	assert.Equal(t, macosSocket{pid: 3317, protocol: "tcp6", address: "::", port: 8080, state: "listen"}, sockets[8])
+	assert.Equal(t, macosSocket{pid: 3329, protocol: "tcp6", address: "::1", port: 5432, state: "listen"}, sockets[6])
+	assert.Equal(t, macosSocket{
+		pid: 3876, protocol: "tcp4", address: "192.168.64.150", port: 22,
+		remoteAddress: "192.168.64.1", remotePort: 55934, state: "established",
+	}, sockets[0])
+	// a socket in TIME_WAIT outlived its process: the name is empty
+	assert.Equal(t, macosSocket{
+		pid: 4264, protocol: "tcp4", address: "192.168.64.150", port: 49306,
+		remoteAddress: "203.0.113.34", remotePort: 443, state: "time wait",
+	}, sockets[16])
+	assert.Equal(t, macosSocket{pid: 397, protocol: "udp4", address: "0.0.0.0", state: "close"}, sockets[21])
+	assert.Equal(t, macosSocket{pid: 399, protocol: "udp6", address: "::", port: 61654, state: "close"}, sockets[24])
+}
+
+func TestParseMacosNetstatShapes(t *testing.T) {
+	header := "Active Internet connections (including servers)\n" +
+		"Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)          rxbytes      txbytes  rhiwat  shiwat          process:pid    state  options           gencnt    flags   flags1 usecnt rtncnt fltrs\n"
+
+	// Synthetic: a process name with a space; no target showed one on a socket.
+	sockets, err := parseMacosNetstat(strings.NewReader(header +
+		"tcp4       0      0  *.7000                 *.*                    LISTEN                 0            0  131072  131072     Control Centre:612   00100 00000006 0000000000001a74 00000000 00000800      1      0 000000\n"))
+	require.NoError(t, err)
+	require.Len(t, sockets, 1)
+	assert.Equal(t, int64(612), sockets[0].pid)
+	assert.Equal(t, int64(7000), sockets[0].port)
+
+	// Synthetic: a netstat without the process:pid column cannot name the
+	// owners; no target showed this.
+	_, err = parseMacosNetstat(strings.NewReader("Active Internet connections (including servers)\n" +
+		"Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)\n" +
+		"tcp4       0      0  *.22                   *.*                    LISTEN\n"))
+	assert.ErrorIs(t, err, errNetstatNoProcess)
+
+	// Measured: macOS 27.2.1 laptop, `netstat -anv -p tcp` as a non-root
+	// admin printed nothing and exited 0 while the host had 226 sockets.
+	_, err = parseMacosNetstat(strings.NewReader(""))
+	assert.ErrorIs(t, err, errNetstatNoProcess)
+
+	// Synthetic: a cut line is an error, not a dropped socket.
+	_, err = parseMacosNetstat(strings.NewReader(header +
+		"tcp4       0      0  *.22                   *.*                    LISTEN                 0\n"))
+	assert.Error(t, err)
+}
+
+func TestSplitNetstatAddress(t *testing.T) {
+	tests := []struct {
+		in   string
+		host string
+		port int64
+	}{
+		// Measured: macOS 27.2 netstat -anv.
+		{"*.22", "*", 22},
+		{"*.*", "*", 0},
+		{"127.0.0.1.5432", "127.0.0.1", 5432},
+		{"::1.5432", "::1", 5432},
+		{"192.168.64.150.22", "192.168.64.150", 22},
+		// Synthetic: a link-local address with a zone.
+		{"fe80::1%lo0.123", "fe80::1%lo0", 123},
+	}
+	for _, tt := range tests {
+		host, port, err := splitNetstatAddress(tt.in)
+		require.NoError(t, err, tt.in)
+		assert.Equal(t, tt.host, host, tt.in)
+		assert.Equal(t, tt.port, port, tt.in)
+	}
+	_, _, err := splitNetstatAddress("22")
+	assert.Error(t, err)
+}
+
+func TestMacosSocketsFor(t *testing.T) {
+	lsofOut, err := os.ReadFile("ports/testdata/macos27_lsof_i.txt")
+	require.NoError(t, err)
+	netstatOut, err := os.ReadFile("ports/testdata/macos27_netstat_anv.txt")
+	require.NoError(t, err)
+	oldNetstat := "Active Internet connections (including servers)\n" +
+		"Proto Recv-Q Send-Q  Local Address          Foreign Address        (state)\n" +
+		"tcp4       0      0  *.22                   *.*                    LISTEN\n"
+	// non-root lsof lists the caller's own sockets only
+	ownLsof := "p3538\ng3124\nR1\ncPython\nu501\nLadmin\nf3\nau\ntIPv4\nd0x4c0a8bb2b980b137\nPTCP\nn127.0.0.1:18080\nTST=LISTEN\n"
+
+	newConn := func(uid string, tcp string) *mock.Connection {
+		conn, err := mock.New(0, &inventory.Asset{
+			Platform: &inventory.Platform{Name: "macos", Family: []string{"darwin", "bsd", "unix", "os"}},
+		}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
+			"id -u":               {Stdout: uid + "\n"},
+			"netstat -anv -p tcp": {Stdout: tcp},
+			"netstat -anv -p udp": {Stdout: strings.Join(strings.SplitN(string(netstatOut), "\n", 3)[:2], "\n") + "\n"},
+			"ps -axo pid=,uid=":   {Stdout: "    1     0\n 3317   501\n"},
+			"lsof -nP -i -F":      {Stdout: map[bool]string{true: string(lsofOut), false: ownLsof}[uid == "0"]},
+		}}))
+		require.NoError(t, err)
+		return conn
+	}
+	listening := func(sockets []macosSocket) (n int) {
+		for _, s := range sockets {
+			if isListeningPort(s.protocol, s.state, s.port, s.remoteAddress, s.remotePort) {
+				n++
+			}
+		}
+		return n
+	}
+
+	// root reads lsof
+	sockets, err := macosSocketsFor(newConn("0", string(netstatOut)))
+	require.NoError(t, err)
+	assert.Equal(t, 22, listening(sockets))
+
+	// non-root reads netstat, with the owner from ps
+	sockets, err = macosSocketsFor(newConn("501", string(netstatOut)))
+	require.NoError(t, err)
+	assert.Equal(t, 22, listening(sockets), "the fixture holds the tcp and udp sections")
+	for _, s := range sockets {
+		switch s.pid {
+		case 1:
+			assert.Equal(t, int64(0), s.uid)
+		case 3317:
+			assert.Equal(t, int64(501), s.uid)
+		case 3483:
+			assert.Equal(t, int64(-1), s.uid, "pid not in the ps listing")
+		}
+	}
+
+	// non-root, netstat without process:pid: v13 keeps the partial lsof list
+	require.False(t, plugin.StructuredErrors())
+	sockets, err = macosSocketsFor(newConn("501", oldNetstat))
+	require.NoError(t, err)
+	assert.Equal(t, 1, listening(sockets))
+
+	t.Run("structured errors", func(t *testing.T) {
+		was := plugin.StructuredErrors()
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		t.Cleanup(func() {
+			if !was {
+				plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+			}
+		})
+		_, err := macosSocketsFor(newConn("501", oldNetstat))
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+
+		// root and netstat-with-pid are answers, not refusals
+		_, err = macosSocketsFor(newConn("0", oldNetstat))
+		require.NoError(t, err)
+		_, err = macosSocketsFor(newConn("501", string(netstatOut)))
+		require.NoError(t, err)
+	})
 }
