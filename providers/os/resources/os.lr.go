@@ -61100,7 +61100,7 @@ func (c *mqlUsers) GetList() *plugin.TValue[[]any] {
 type mqlAuthorizedkeys struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAuthorizedkeysInternal it will be used here
+	mqlAuthorizedkeysInternal
 	Path            plugin.TValue[string]
 	File            plugin.TValue[*mqlFile]
 	Content         plugin.TValue[string]
