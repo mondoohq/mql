@@ -389,6 +389,8 @@ type DebPkgManager struct {
 	infoListsOnce sync.Once
 	infoLists     dpkgInfoLists
 	infoListsOK   bool
+
+	refreshOnce sync.Once
 }
 
 // fileLists returns the listing of /var/lib/dpkg/info, reading it once.
@@ -546,23 +548,31 @@ func (dpm *DebPkgManager) timeZone(fs afero.Fs) *time.Location {
 	return time.UTC
 }
 
+// refreshIndexes runs `apt-get update` once per scan, before whichever comes
+// first of the update check and source resolution. Both read the indexes in
+// /var/lib/apt/lists, so a refresh between them gave osProvided and source a
+// different answer depending on whether available was read before them.
+//
+// Its exit status is not checked. As non-root it always fails on the lock,
+// while the indexes the system's own apt timers refresh are still current, and
+// a single unreachable repository fails it as root. What matters is whether
+// apt has any indexes to read, which checkAptIndexes answers when nothing is
+// pending.
+func (dpm *DebPkgManager) refreshIndexes() {
+	dpm.refreshOnce.Do(func() {
+		if !dpm.conn.Capabilities().Has(shared.Capability_RunCommand) {
+			return
+		}
+		_, _ = dpm.conn.RunCommand(aptUpdateCmd)
+	})
+}
+
 func (dpm *DebPkgManager) Available() (map[string]PackageUpdate, error) {
 	if !dpm.conn.Capabilities().Has(shared.Capability_RunCommand) {
 		return nil, errors.New("cannot check for deb package updates without running commands")
 	}
 
-	// TODO: run this as a complete shell script in motor
-	// DEBIAN_FRONTEND=noninteractive apt-get update >/dev/null 2>&1
-	// readlock() { cat /proc/locks | awk '{print $5}' | grep -v ^0 | xargs -I {1} find /proc/{1}/fd -maxdepth 1 -exec readlink {} \; | grep '^/var/lib/dpkg/lock$'; }
-	// while test -n "$(readlock)"; do sleep 1; done
-	// DEBIAN_FRONTEND=noninteractive apt-get upgrade --dry-run
-	//
-	// The refresh's exit status is not checked. As non-root it always fails
-	// on the lock, while the indexes the system's own apt timers refresh are
-	// still current, and a single unreachable repository fails it as root.
-	// What matters is whether apt has any indexes to read, which
-	// checkAptIndexes answers when nothing is pending.
-	_, _ = dpm.conn.RunCommand("DEBIAN_FRONTEND=noninteractive apt-get update >/dev/null 2>&1")
+	dpm.refreshIndexes()
 
 	// A simulated upgrade only names what `apt-get upgrade` would install:
 	// it leaves out held packages, packages kept back because they need a
@@ -596,6 +606,8 @@ func (dpm *DebPkgManager) Available() (map[string]PackageUpdate, error) {
 }
 
 const (
+	// aptUpdateCmd refreshes the package indexes.
+	aptUpdateCmd = "DEBIAN_FRONTEND=noninteractive apt-get update >/dev/null 2>&1"
 	// aptListUpgradableCmd lists every installed package that has a newer
 	// candidate. LC_ALL=C keeps the "[upgradable from: ...]" marker
 	// untranslated.

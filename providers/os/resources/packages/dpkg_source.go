@@ -67,8 +67,10 @@ var dpkgOSKeyringPackages = map[string][]string{
 // Debian signs repositories, not packages, so the index's release file
 // decides: signed by the distribution's archive keyring, the package is the
 // operating system's; signed by a key someone added, it came from a vendor
-// repository.
+// repository. The indexes are refreshed first on a system that can run
+// commands, as the update check does.
 func (dpm *DebPkgManager) Sources(pkgs []Package) ([]Source, error) {
+	dpm.refreshIndexes()
 	files := newSourceFiles(dpm.conn)
 	platform := ""
 	if dpm.platform != nil {
