@@ -297,3 +297,15 @@ func TestStatResolvedSymlink(t *testing.T) {
 		assert.Equal(t, os.FileMode(0o644)|fs.ModeSymlink, fi.Mode())
 	}
 }
+
+// A missing file is reported as os.Stat reports it, naming the path, so an
+// error that reaches the user over SSH --sudo says which file is missing.
+func TestStatMissingFileNamesPath(t *testing.T) {
+	// Synthetic: each dialect's script prints nothing for a missing path.
+	for _, uname := range []string{"Linux", "FreeBSD", "AIX"} {
+		_, err := New(fixedStatRunner{uname: uname, stat: ""}).Stat("/boot/grub2/grub.cfg")
+		require.Error(t, err, uname)
+		assert.True(t, errors.Is(err, fs.ErrNotExist), uname)
+		assert.Equal(t, "stat /boot/grub2/grub.cfg: no such file or directory", err.Error(), uname)
+	}
+}
