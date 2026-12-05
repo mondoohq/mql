@@ -13,6 +13,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/mqlc"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/resources"
 	"go.mondoo.com/mql/types"
 	"go.mondoo.com/mql/utils/multierr"
 	"go.mondoo.com/mql/utils/sortx"
@@ -72,7 +73,8 @@ func (print *Printer) Results(bundle *llx.CodeBundle, results map[string]*llx.Ra
 
 	// What could not be read, then what failed more than once (ADR 046).
 	body = appendLines(body, print.coverageGapLines(results))
-	return appendLines(body, print.errorSummary(results))
+	body = appendLines(body, print.errorSummary(results))
+	return appendLines(body, print.registrationHint(results))
 }
 
 // Assessment prints a complete comparable assessment
@@ -961,12 +963,13 @@ func (print *Printer) data(typ types.Type, data any, checksum string, indent str
 }
 
 // For the printer we want to filter out UnsupportedProvider errors,
-// since they are just reporting ignored bits.
+// since they are just reporting ignored bits, and errors for a client that
+// is not registered, which the value itself and registrationHint report.
 func filterErrors(e error) error {
 	if e == nil {
 		return nil
 	}
-	if plugin.IsUnsupportedProviderError(e) {
+	if plugin.IsUnsupportedProviderError(e) || resources.IsMissingUpstreamError(e) {
 		return nil
 	}
 	merr, ok := e.(*multierr.Errors)
@@ -975,7 +978,7 @@ func filterErrors(e error) error {
 	}
 
 	filtered := merr.Filter(func(e error) bool {
-		return plugin.IsUnsupportedProviderError(e)
+		return plugin.IsUnsupportedProviderError(e) || resources.IsMissingUpstreamError(e)
 	})
 	if len(filtered.Errors) == 0 {
 		return nil
@@ -993,6 +996,12 @@ func (print *Printer) DataWithLabel(r *llx.RawData, checksum string, bundle *llx
 	}
 
 	b.WriteString(print.label(checksum, bundle))
+	// filterErrors dropped this error from the header, so the value says it
+	// rather than reading as an empty result.
+	if r.Value == nil && resources.IsMissingUpstreamError(r.Error) {
+		b.WriteString(print.Disabled(MsgRequiresRegistration))
+		return b.String()
+	}
 	b.WriteString(print.Data(r.Type, r.Value, checksum, bundle, indent))
 	return b.String()
 }
