@@ -85,17 +85,17 @@ func (x *mqlAuthorizedkeys) list(file *mqlFile, content string) ([]any, error) {
 		return res, file.Exists.Error
 	}
 
-	entries, err := authorizedkeys.Parse(strings.NewReader(content))
+	parsed, err := authorizedkeys.Parse(strings.NewReader(content))
 	if err != nil {
 		return nil, err
 	}
 
-	for i := range entries {
-		entry := entries[i]
+	for i := range parsed.Entries {
+		entry := parsed.Entries[i]
 
 		ae, err := CreateResource(x.MqlRuntime, "authorizedkeys.entry", map[string]*llx.RawData{
 			"line":    llx.IntData(entry.Line),
-			"type":    llx.StringData(entry.Key.Type()),
+			"type":    llx.StringData(entry.Type),
 			"key":     llx.StringData(entry.Base64Key()),
 			"label":   llx.StringData(entry.Label),
 			"options": llx.ArrayData(llx.TArr2Raw[string](entry.Options), types.String),
@@ -110,4 +110,16 @@ func (x *mqlAuthorizedkeys) list(file *mqlFile, content string) ([]any, error) {
 	}
 
 	return res, nil
+}
+
+func (x *mqlAuthorizedkeys) unreadableLines(file *mqlFile, content string) (int64, error) {
+	if !file.GetExists().Data {
+		return 0, file.Exists.Error
+	}
+
+	parsed, err := authorizedkeys.Parse(strings.NewReader(content))
+	if err != nil {
+		return 0, err
+	}
+	return int64(parsed.Unreadable), nil
 }
