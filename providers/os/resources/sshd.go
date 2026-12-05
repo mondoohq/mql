@@ -881,11 +881,13 @@ func (s *mqlSshdConfig) effectivePubkeyAcceptedAlgorithms() ([]any, error) {
 }
 
 // defaultSshdHostKeys are the host key files sshd loads when no HostKey is
-// set (servconf.c fill_default_server_options).
+// set (servconf.c fill_default_server_options). OpenSSH 10.6 added the
+// ML-DSA hybrid key; older releases have no such file.
 var defaultSshdHostKeys = []string{
 	"/etc/ssh/ssh_host_rsa_key",
 	"/etc/ssh/ssh_host_ecdsa_key",
 	"/etc/ssh/ssh_host_ed25519_key",
+	"/etc/ssh/ssh_host_mldsa44_ed25519_key",
 }
 
 // hostKeyPaths returns the private key files sshd loads: the hostkey lines

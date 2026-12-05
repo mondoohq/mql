@@ -500,6 +500,7 @@ authorizedkeys.entry.type 9.0.0
 authorizedkeys.file 9.0.0
 authorizedkeys.list 9.0.0
 authorizedkeys.path 9.0.0
+authorizedkeys.unreadableLines 14.58.2
 authselect 14.25.1
 authselect.configured 14.25.1
 authselect.features 14.25.1

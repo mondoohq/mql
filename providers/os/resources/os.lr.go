@@ -5088,6 +5088,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"authorizedkeys.content": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuthorizedkeys).GetContent()).ToDataRes(types.String)
 	},
+	"authorizedkeys.unreadableLines": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAuthorizedkeys).GetUnreadableLines()).ToDataRes(types.Int)
+	},
 	"authorizedkeys.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAuthorizedkeys).GetList()).ToDataRes(types.Array(types.Resource("authorizedkeys.entry")))
 	},
@@ -26615,6 +26618,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"authorizedkeys.content": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAuthorizedkeys).Content, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"authorizedkeys.unreadableLines": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAuthorizedkeys).UnreadableLines, ok = plugin.RawToTValue[int64](v.Value, v.Error)
 		return
 	},
 	"authorizedkeys.list": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -61093,11 +61100,12 @@ func (c *mqlUsers) GetList() *plugin.TValue[[]any] {
 type mqlAuthorizedkeys struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAuthorizedkeysInternal it will be used here
-	Path    plugin.TValue[string]
-	File    plugin.TValue[*mqlFile]
-	Content plugin.TValue[string]
-	List    plugin.TValue[[]any]
+	mqlAuthorizedkeysInternal
+	Path            plugin.TValue[string]
+	File            plugin.TValue[*mqlFile]
+	Content         plugin.TValue[string]
+	UnreadableLines plugin.TValue[int64]
+	List            plugin.TValue[[]any]
 }
 
 // createAuthorizedkeys creates a new instance of this resource
@@ -61153,6 +61161,22 @@ func (c *mqlAuthorizedkeys) GetContent() *plugin.TValue[string] {
 		}
 
 		return c.content(vargFile.Data)
+	})
+}
+
+func (c *mqlAuthorizedkeys) GetUnreadableLines() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.UnreadableLines, func() (int64, error) {
+		vargFile := c.GetFile()
+		if vargFile.Error != nil {
+			return 0, vargFile.Error
+		}
+
+		vargContent := c.GetContent()
+		if vargContent.Error != nil {
+			return 0, vargContent.Error
+		}
+
+		return c.unreadableLines(vargFile.Data, vargContent.Data)
 	})
 }
 

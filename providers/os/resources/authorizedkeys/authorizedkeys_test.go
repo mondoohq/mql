@@ -4,6 +4,8 @@
 package authorizedkeys
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"strings"
 	"testing"
@@ -27,11 +29,12 @@ restrict,pty,command="nethack" ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAACAQDYuKamN4JXN
 no-touch-required sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20AAAAIbmlzdHAyNTYAAABBBDisiCPxccUDt150qVkIZ5xc0qNyijG8i/WpAfENu2KBe3VXRBo0LxG7d+MMldTzC7QUjptAnZ2m1yyKgcK458sAAAAEc3NoOg== user@example.net
 `
 
-	entries, err := Parse(strings.NewReader(content))
+	res, err := Parse(strings.NewReader(content))
+	entries := res.Entries
 	require.NoError(t, err)
 	assert.Equal(t, 9, len(entries))
 	assert.Equal(t, "user@example.net", entries[0].Label)
-	assert.Equal(t, "ssh-rsa", entries[0].Key.Type())
+	assert.Equal(t, "ssh-rsa", entries[0].Type)
 
 	// Line is the physical 1-based line in the file: the first key sits on
 	// line 3 (after a leading blank line and a comment), and the next on line 4.
@@ -72,7 +75,8 @@ func TestParseKeepsKeysAfterLongLine(t *testing.T) {
 	require.Greater(t, len(long), 64*1024)
 	content := longLineTestKey + " first\n" + long + "\n" + longLineTestKey + " hidden-after-long-line\n"
 
-	entries, err := Parse(strings.NewReader(content))
+	res, err := Parse(strings.NewReader(content))
+	entries := res.Entries
 	require.NoError(t, err)
 	require.Len(t, entries, 3)
 	assert.Equal(t, "long-options", entries[1].Label)
@@ -89,4 +93,90 @@ func TestParseErrorsOnLineOverLimit(t *testing.T) {
 	content := longLineTestKey + " first\n" + strings.Repeat("x", maxLineBytes+1) + "\n" + longLineTestKey + " after\n"
 	_, err := Parse(strings.NewReader(content))
 	require.Error(t, err)
+}
+
+// Keys measured on alpine:3.25 (OpenSSH_10.6p2), 2026-12-05, generated with
+// ssh-keygen -t ed25519 and ssh-keygen -t mldsa44-ed25519. The fingerprints
+// in the tests are what `ssh-keygen -lf` printed for the authorized_keys file.
+const (
+	measuredUserEd25519 = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICrByfaSH9rrofQE338G1mI3gAMCqtwz8yBw/SIGkh1D ed@test"
+	measuredUserMLDSA   = "ssh-mldsa44-ed25519 AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVApvDqBiwcyeb4DcPB7OBUjOguiykr5r0XaPQz94jbcdDvjk9JPU5puhMLUSFweSnQAG3ZqtJmcYSuQmxmUzJWiwVkYdkXbB3vY35vZfbO1/tnGlkTeU6qr5B17W1HSXbMqsB9nfIDgFoaGXQPo2bxT4ZPgZOKoNhWRQD7IdgKItJwJBd03BdT3iKpDsYmM5ywMoS1Duj45YUp7V2DoqCmEKqVC1HTrsOQ157hGrp2hfDcqleWzpETvlZkgn3y+NmMsBmWDERXKvzXcPQ7qeBJTbl6q5K3mCNTg3Wqynl0bccoGkodB0lBxI9roBvTNQ5UUVEARaztLBSuWAQsheSYN5H1Uc2QCWNC+ACfHJ8rTiTYYpTYx1jx7VYOtoE7JjBkfv8CKBPAonZ56ZOJCUSaGoVH65wr7ViTjJ5qsUvcM8EM6hZPXs66s6MMSVPcuNtIrymZMpR/a4FznPCvGgrWEFT10KLc1D1RuggNHhJxjpjl+xeymbd4lVvOGjTqiD1lQgKVvNeJneATWIRhmlB0tSUn6HA0unb2hF6xpqhr7yNff/eD6cCSSVDA+kkrzYMg+ycBFlq9FJFW1gm7MXhI+7ZVienbrSUqFjubQY+K6PGzRZqtBgN9oiS7o3mCDY78iLCHWq/OxegZXtU5lAIyB1WwKDRRfSNhuAQraQsR/NtQZcJ8ENWC9M3LjjqVpy0rghJf2pmLQ9z1YLgACanWuFAZ7sfMXFC6yPScsa0JzeOkg8X9o8+cSKlWkJwKCSKcwBIs7TVjgPxemFeiNQUSuESrNtaSowpBcoJAHsRfgyHeusE8clQUdoETS4vPjxESZFPbf5avq8phfQH0EkxdUhj63kJfniF83HzyZ4cczIaNYfmpQhjE3aY74giNNylSc//9dEbR9wlfy3MSOFIzWEP/9Roqgz41lObjNXH1r+58gWGEjDogzsKPkDZ/GPA8Qd96Xdq466mMgTMt7YtNudP9rmtuZ5LMTZqrH+Q8Mp5ll8si+VdEUXEKoLWDRLKOAc4hlaSacBBZ7G/H3Ls2jO55s0oEDq1O2AbXQNaXg9KrzeGKUQFaeAas19R6UsQnqvV9yWd8MotCoobCCkxCt+5NB7SrNvBTk5/TqJ5O4HUBBIXDes8guheQt+pYplRNU2sWaACP8a3dGBOgIAQJraYqsBZC7U5/kD5TCGlBKql32br7+UMWke2HwurwxkHzFX1R6UC15jOsQWxUJbdV3ZlAeVLkiwtGMcY+qiDxXBzTner2mhxxdHSKUUXzYPde+8NsNgaK0CZCjJZhmsKNaW7uCUUKeSkwZoZd35JxRaq4+JXX/I2t0xWl+4PQMGQtxF9LC4GajDJx6mLIVrSvdURxlpstZREQw7xzZnyS4x4XkQgKwyAYTrDCYbLqEH35jjpKjaiaU5SbJ0IfO59jMoHLl57crg4x+Lz6uq0NeJUgWeds+BpS3LE5tbaB1GGhsQ58snWwesmtzsMCv7cr85b5j+IxkGzZiiUK5HAMUBSfjFhNjfwPKdM5HkRFffXpMwh3997Kbo+ndeDu3ruqLc0icT4m39jZc7wvqwfdBUbVhNFRXPqsCvvfqym3E+DPU3NVZLSJekEQqHjA8RxxpR/hsCq718PyjCnq09nHfHu2zYNkshEZXJi2AL7YAEeHzi+qFn1B4UuRr5km4iF56SQOK7N7uR5f89rMW76HWoLHcW1f9Rx+HFQww0SfLDPnpckpXFce2qPi3uJa245ojHiZ6pOwtPuozRL5JAeDNkpfhIIUAZQBfiyTgT2/2Oba mldsa@test"
+)
+
+func TestParseKeepsKeysOfTypesXCryptoCannotRead(t *testing.T) {
+	// Measured: alpine:3.25, ~fxuser/.ssh/authorized_keys with an ed25519 key,
+	// an ML-DSA hybrid key behind options, and a truncated ed25519 key.
+	// `ssh-keygen -lf` listed the first two and skipped the third.
+	content := measuredUserEd25519 + "\n" +
+		`from="192.0.2.0/24",command="echo hi" ` + measuredUserMLDSA + "\n" +
+		"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGqa broken@test\n"
+
+	res, err := Parse(strings.NewReader(content))
+	require.NoError(t, err)
+	require.Len(t, res.Entries, 2)
+	assert.Equal(t, 1, res.Unreadable)
+
+	ed := res.Entries[0]
+	assert.Equal(t, int64(1), ed.Line)
+	assert.Equal(t, "ssh-ed25519", ed.Type)
+	assert.Equal(t, "ed@test", ed.Label)
+	assert.Equal(t, int64(256), ed.Bits())
+	assert.Equal(t, "SHA256:sCPCjj5OLk9ansvLNPQvURadmUSKNrQuy98Deh5SHPU", fingerprint(ed.Blob))
+
+	mldsa := res.Entries[1]
+	assert.Equal(t, int64(2), mldsa.Line)
+	assert.Nil(t, mldsa.Key)
+	assert.Equal(t, "ssh-mldsa44-ed25519", mldsa.Type)
+	assert.Equal(t, "mldsa@test", mldsa.Label)
+	assert.Equal(t, []string{`from="192.0.2.0/24"`, `command="echo hi"`}, mldsa.Options)
+	assert.Equal(t, int64(0), mldsa.Bits())
+	assert.Equal(t, "SHA256:zD8V7Av6Y8DMslW8EJl8lT1St1wp/0B+XjjB0kKlT+w", fingerprint(mldsa.Blob))
+	assert.Equal(t, strings.Fields(measuredUserMLDSA)[1], mldsa.Base64Key())
+}
+
+func TestParseCountsUnreadableLines(t *testing.T) {
+	// Synthetic: lines that hold no key; no target showed these.
+	content := strings.Join([]string{
+		"not a key",
+		`command="echo hi"`,
+		`no-pty ssh-ed25519 AAAA-not-base64`,
+		measuredUserEd25519,
+	}, "\n")
+	res, err := Parse(strings.NewReader(content))
+	require.NoError(t, err)
+	assert.Equal(t, 3, res.Unreadable)
+	require.Len(t, res.Entries, 1)
+	assert.Equal(t, int64(4), res.Entries[0].Line)
+}
+
+func TestSplitOptions(t *testing.T) {
+	// Synthetic: quoting cases of sshd's option syntax.
+	tests := []struct {
+		name    string
+		line    string
+		options []string
+		rest    string
+		ok      bool
+	}{
+		{"single", "no-pty ssh-x AAAA c", []string{"no-pty"}, "ssh-x AAAA c", true},
+		{"comma and space inside quotes", `command="a, b",no-pty ssh-x AAAA`, []string{`command="a, b"`, "no-pty"}, "ssh-x AAAA", true},
+		{"escaped quote", `command="say \"hi there\"" ssh-x AAAA`, []string{`command="say \"hi there\""`}, "ssh-x AAAA", true},
+		{"tab separator", "no-pty\tssh-x AAAA", []string{"no-pty"}, "ssh-x AAAA", true},
+		{"no key after options", `command="x"`, nil, "", false},
+		{"unterminated quote", `command="x ssh-x AAAA`, nil, "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			options, rest, ok := splitOptions(tt.line)
+			assert.Equal(t, tt.ok, ok)
+			assert.Equal(t, tt.options, options)
+			assert.Equal(t, tt.rest, rest)
+		})
+	}
+}
+
+// fingerprint formats a key blob's SHA-256 fingerprint as ssh-keygen -l does.
+func fingerprint(blob []byte) string {
+	sum := sha256.Sum256(blob)
+	return "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:])
 }

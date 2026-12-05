@@ -1416,7 +1416,9 @@ users {
 // resolves each user's `~/.ssh/authorized_keys` automatically (for
 // example `users.where(name == "root") { authorizedkeys { list { key } } }`).
 // Used to audit which keys actually grant SSH access to a given user and
-// to detect entries with no source or command restrictions.
+// to detect entries with no source or command restrictions. Lines that hold
+// no key, such as a key that does not decode, are skipped as sshd skips them
+// and counted in `unreadableLines`.
 authorizedkeys {
   []authorizedkeys.entry(file, content)
   init(path string)
@@ -1426,6 +1428,8 @@ authorizedkeys {
   file file
   // Key file content
   content(file) string
+  // Number of lines that could not be read as keys
+  unreadableLines(file, content) int
 }
 
 // SSH authorized key
