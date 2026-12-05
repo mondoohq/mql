@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 // apk-tools 3, which BellSoft Alpaquita and BellSoft Hardened Containers ship,
@@ -641,4 +642,64 @@ func TestApkCpeUsesThePackageArchitecture(t *testing.T) {
 		assert.Equal(t, []string{"cpe:2.3:a:*:noarch-pkg:1.0-r0:*:*:*:*:*:" + platformArch + ":*"}, pkgs[2].CPEs,
 			"a package with no recorded architecture falls back to the platform's")
 	}
+}
+
+// apkCmdConn records the commands run on it. The update check and source
+// resolution both read the indexes `apk update` writes, so the refresh has to
+// come before whichever of them runs first, and only once.
+type apkCmdConn struct {
+	shared.Connection
+	noCommands bool
+	ran        []string
+}
+
+func (c *apkCmdConn) Capabilities() shared.Capabilities {
+	if c.noCommands {
+		return shared.Capability_File
+	}
+	return c.Connection.Capabilities()
+}
+
+func (c *apkCmdConn) RunCommand(command string) (*shared.Command, error) {
+	c.ran = append(c.ran, command)
+	return &shared.Command{Command: command, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}, nil
+}
+
+// Measured: on Alpine 3.25 with an empty /var/cache/apk, osProvided read null
+// when queried before available and true after it, because only the update
+// check ran `apk update`.
+func TestApkIndexRefreshPrecedesSources(t *testing.T) {
+	base, err := mock.New(0, &inventory.Asset{})
+	require.NoError(t, err)
+	pf := &inventory.Platform{Name: "alpine"}
+
+	t.Run("sources first", func(t *testing.T) {
+		conn := &apkCmdConn{Connection: base}
+		apm := &AlpinePkgManager{conn: conn, platform: pf}
+		_, err := apm.Sources(nil)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"apk update"}, conn.ran, "sources refresh the indexes before reading them")
+		_, err = apm.Available()
+		require.NoError(t, err)
+		assert.Equal(t, []string{"apk update", "apk version -v -l '<'"}, conn.ran)
+	})
+
+	t.Run("updates first", func(t *testing.T) {
+		conn := &apkCmdConn{Connection: base}
+		apm := &AlpinePkgManager{conn: conn, platform: pf}
+		_, err := apm.Available()
+		require.NoError(t, err)
+		_, err = apm.Sources(nil)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"apk update", "apk version -v -l '<'"}, conn.ran)
+	})
+
+	t.Run("no commands", func(t *testing.T) {
+		// Synthetic: an image or snapshot scan reads the indexes as they are.
+		conn := &apkCmdConn{Connection: base, noCommands: true}
+		apm := &AlpinePkgManager{conn: conn, platform: pf}
+		_, err := apm.Sources(nil)
+		require.NoError(t, err)
+		assert.Empty(t, conn.ran)
+	})
 }

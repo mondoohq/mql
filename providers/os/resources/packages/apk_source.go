@@ -338,9 +338,11 @@ type apkIndexes struct {
 // and name are matched against the indexes apk downloaded
 // (/var/cache/apk/APKINDEX.*.tar.gz): an index signed by a key the
 // distribution's key package installed is the operating system's, any other is
-// a vendor's. An image that never ran `apk update` has no index; nothing can
-// be decided there, and the answer is null.
+// a vendor's. The indexes are refreshed first on a system that can run
+// commands, as the update check does. An image that never ran `apk update` has
+// no index; nothing can be decided there, and the answer is null.
 func (apm *AlpinePkgManager) Sources(pkgs []Package) ([]Source, error) {
+	apm.refreshIndexes()
 	platform := ""
 	if apm.platform != nil {
 		platform = apm.platform.Name
