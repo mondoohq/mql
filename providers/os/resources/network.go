@@ -256,8 +256,13 @@ func (c *mqlNetwork) neighbors() ([]any, error) {
 	platform := conn.Asset().Platform
 
 	neighbors, err := networki.Neighbors(conn, platform)
-	if err != nil && plugin.StructuredErrors() && errors.Is(err, networki.ErrLinkLayerRedacted) {
-		return nil, llx.Forbidden(err)
+	if err != nil && errors.Is(err, networki.ErrLinkLayerRedacted) {
+		if plugin.StructuredErrors() {
+			return nil, llx.Forbidden(err)
+		}
+		log.Warn().Msg(err.Error())
+		c.Neighbors = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
+		return nil, nil
 	}
 	if err != nil {
 		log.Error().Err(err).Msg("unable to detect network neighbors")
