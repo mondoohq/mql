@@ -444,6 +444,19 @@ func TestUmaskLocalFiles(t *testing.T) {
 			{Source: "shell", Path: "/etc/bash.bashrc.local", Line: 1, Value: "027", Octal: "0027"},
 		}, umaskSettings(t, u))
 	})
+
+	t.Run("no profile or bash.bashrc", func(t *testing.T) {
+		// Synthetic: a minimal image with neither parent file; nothing can
+		// source the .local files, and the missing parents are not an error
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/etc/profile.local", []byte("umask 077\n"))
+		writeMemFSFile(t, mem, "/etc/bash.bashrc.local", []byte("umask 027\n"))
+		writeMemFSFile(t, mem, "/etc/profile.d/a.sh", []byte("umask 022\n"))
+		u := newTestUmaskOn(t, mem, sles)
+		assert.Equal(t, []umaskSettingSummary{
+			{Source: "shell", Path: "/etc/profile.d/a.sh", Line: 1, Value: "022", Octal: "0022"},
+		}, umaskSettings(t, u))
+	})
 }
 
 func TestShellSourcesFile(t *testing.T) {
