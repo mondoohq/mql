@@ -4,13 +4,16 @@
 package packages
 
 import (
+	"os"
 	pathpkg "path"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
 
+	"github.com/kballard/go-shellquote"
 	"github.com/spf13/afero"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 // Completeness says how much of the package database an ownership index read.
@@ -368,6 +371,52 @@ func (o *PythonOwnership) LookupPaths(fs afero.Fs, path string) []string {
 		}
 	}
 	return paths
+}
+
+// commandRunner runs a command on the scanned system.
+type commandRunner interface {
+	RunCommand(command string) (*shared.Command, error)
+}
+
+// commandLinkFs reads links by running readlink on the scanned system, for a
+// filesystem that cannot read them itself (SSH's sftp, scp and sudo cat
+// filesystems).
+type commandLinkFs struct {
+	afero.Fs
+	runner commandRunner
+}
+
+func (c commandLinkFs) ReadlinkIfPossible(name string) (string, error) {
+	cmd, err := c.runner.RunCommand(shellquote.Join("readlink", name))
+	if err != nil {
+		return "", &os.PathError{Op: "readlink", Path: name, Err: err}
+	}
+	if cmd.ExitStatus != 0 {
+		return "", &os.PathError{Op: "readlink", Path: name, Err: os.ErrInvalid}
+	}
+	return strings.TrimSuffix(readCommandOutput(cmd.Stdout), "\n"), nil
+}
+
+// PythonLookupFs returns the filesystem LookupPaths resolves directory links
+// on. A filesystem that reads links is returned as it is. One that cannot,
+// over SSH, reads them with readlink on the scanned system when it has one:
+// without it a site-packages directory that is a link (/usr/lib64/python ->
+// python2.7 on SLES 12) never reaches the path rpm records, and its packages
+// read as not owned.
+func PythonLookupFs(fs afero.Fs, runner commandRunner) afero.Fs {
+	if fs == nil || runner == nil {
+		return fs
+	}
+	if _, ok := fs.(afero.LinkReader); ok {
+		return fs
+	}
+	// "/" is never a link: readlink exits 1 without a word. A missing
+	// readlink fails with a message, from the shell or from sudo.
+	cmd, err := runner.RunCommand("readlink /")
+	if err != nil || (cmd.ExitStatus != 0 && cmd.ExitStatus != 1) || strings.TrimSpace(readCommandOutput(cmd.Stderr)) != "" {
+		return fs
+	}
+	return commandLinkFs{Fs: fs, runner: runner}
 }
 
 // maxLinkDepth bounds symlink chains followed while resolving a directory.

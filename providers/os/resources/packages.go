@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/rs/zerolog/log"
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -500,6 +501,11 @@ type mqlPackagesInternal struct {
 	pyOwners        []*pkgPythonOwners
 	pyOwnershipOnce sync.Once
 	pyOwnership     *packages.PythonOwnership
+
+	// pyLookupFs is the filesystem the index resolves directory links on,
+	// see packages.PythonLookupFs. Set once, the first time it is needed.
+	pyLookupFsOnce sync.Once
+	pyLookupFs     afero.Fs
 }
 
 // pkgPythonOwners is one package manager's Python ownership lookup, kept
@@ -550,6 +556,17 @@ func (x *mqlPackages) pythonOwnership() *packages.PythonOwnership {
 		x.pyOwnership = packages.MergePythonOwnerships(parts...)
 	})
 	return x.pyOwnership
+}
+
+// pythonLookupFs returns the filesystem Python metadata paths are resolved on
+// before they are looked up in the ownership index, built once.
+func (x *mqlPackages) pythonLookupFs() afero.Fs {
+	x.pyLookupFsOnce.Do(func() {
+		if conn, ok := x.MqlRuntime.Connection.(shared.Connection); ok {
+			x.pyLookupFs = packages.PythonLookupFs(conn.FileSystem(), conn)
+		}
+	})
+	return x.pyLookupFs
 }
 
 // managers returns the asset's package managers, resolved once per runtime.
