@@ -13464,7 +13464,9 @@ logindefs {
 // /etc/profile.local, the *.sh files of /etc/profile.d (and of SUSE's
 // /usr/etc/profile.d, unless /etc/profile.d has a file of the same name),
 // /etc/profile.d/sh.local, /etc/bashrc, /etc/bash.bashrc and
-// /etc/bash.bashrc.local. Each setting has its mask normalized from octal or
+// /etc/bash.bashrc.local. /etc/profile.local and /etc/bash.bashrc.local are
+// read only when /etc/profile and /etc/bash.bashrc source them, as on SUSE.
+// Each setting has its mask normalized from octal or
 // symbolic form, with the permissions new files keep, so a check for 027 or
 // more restrictive reads
 // `umask.settings.where(source == "shell").all(groupWriteable == false && otherReadable == false && otherWriteable == false && otherExecutable == false)`.

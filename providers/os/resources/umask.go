@@ -486,8 +486,23 @@ func (u *mqlUmask) findSources(fs afero.Fs) ([]umaskSourceFile, error) {
 	shell := func(p string) {
 		candidates = append(candidates, umaskSourceFile{path: p, source: umaskSourceShell})
 	}
-	shell(resolveVendorConfigPath(fs, "/etc/profile"))
-	shell("/etc/profile.local")
+	// SUSE's /etc/profile and /etc/bash.bashrc source the *.local files;
+	// nothing reads them on other distributions
+	sourced := func(parent string, p string) error {
+		content, err := umaskReadFile(u.MqlRuntime, parent)
+		if err != nil {
+			return err
+		}
+		if shellSourcesFile(content, p) {
+			shell(p)
+		}
+		return nil
+	}
+	profile := resolveVendorConfigPath(fs, "/etc/profile")
+	shell(profile)
+	if err := sourced(profile, "/etc/profile.local"); err != nil {
+		return nil, err
+	}
 	profileD, err := umaskProfileDropIns(fs)
 	if err != nil {
 		return nil, err
@@ -497,8 +512,11 @@ func (u *mqlUmask) findSources(fs afero.Fs) ([]umaskSourceFile, error) {
 	}
 	shell("/etc/profile.d/sh.local")
 	shell("/etc/bashrc")
-	shell(resolveVendorConfigPath(fs, "/etc/bash.bashrc"))
-	shell("/etc/bash.bashrc.local")
+	bashrc := resolveVendorConfigPath(fs, "/etc/bash.bashrc")
+	shell(bashrc)
+	if err := sourced(bashrc, "/etc/bash.bashrc.local"); err != nil {
+		return nil, err
+	}
 
 	if name := u.User.Data; name != "" {
 		home, err := umaskUserHome(u.MqlRuntime, name)
@@ -589,6 +607,22 @@ func umaskFileExists(fs afero.Fs, p string) (bool, error) {
 		return false, fmt.Errorf("failed to read %s: %w", p, err)
 	}
 	return isRegularTarget(st), nil
+}
+
+// shellSourcesFile reports whether a line of a shell script that is not a
+// comment names p, the way SUSE's /etc/profile runs
+// `test -s /etc/profile.local && . /etc/profile.local`.
+func shellSourcesFile(content string, p string) bool {
+	for line := range strings.Lines(content) {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "#") {
+			continue
+		}
+		if strings.Contains(line, p) {
+			return true
+		}
+	}
+	return false
 }
 
 func umaskReadFile(runtime *plugin.Runtime, p string) (string, error) {

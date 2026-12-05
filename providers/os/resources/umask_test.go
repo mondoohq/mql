@@ -414,6 +414,48 @@ func TestUmaskVendorFiles(t *testing.T) {
 	}, umaskSettings(t, u))
 }
 
+func TestUmaskLocalFiles(t *testing.T) {
+	sles := &inventory.Platform{Name: "sles", Family: []string{"suse", "linux", "unix", "os"}}
+
+	t.Run("not sourced", func(t *testing.T) {
+		// Measured: Ubuntu 26.10 and CentOS Stream 10, no file names
+		// /etc/profile.local; with `umask 077` only there, `su - user -c
+		// umask` prints 0002 (Ubuntu) and 0022 (CentOS)
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/etc/profile", []byte("# /etc/profile: system-wide .profile file\nif [ -d /etc/profile.d ]; then\n  for i in /etc/profile.d/*.sh; do . $i; done\nfi\n"))
+		writeMemFSFile(t, mem, "/etc/bash.bashrc", []byte("[ -z \"$PS1\" ] && return\n"))
+		writeMemFSFile(t, mem, "/etc/profile.local", []byte("umask 077\n"))
+		writeMemFSFile(t, mem, "/etc/bash.bashrc.local", []byte("umask 077\n"))
+		u := newTestUmask(t, mem)
+		assert.Empty(t, umaskSettings(t, u))
+	})
+
+	t.Run("sourced by SUSE's profile and bash.bashrc", func(t *testing.T) {
+		// Measured: the lines of SLES 16.0 and 16.1 /etc/profile (4, 305) and
+		// /etc/bash.bashrc (4, 430) that name the files
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/etc/profile", []byte("# will be lost during system upgrades. Instead use /etc/profile.local for\n    test -s /etc/profile.local && . /etc/profile.local\n"))
+		writeMemFSFile(t, mem, "/etc/bash.bashrc", []byte("# will be lost during system upgrades.  Instead use /etc/bash.bashrc.local\nbash) test -s /etc/bash.bashrc.local && . /etc/bash.bashrc.local ;;\n"))
+		writeMemFSFile(t, mem, "/etc/profile.local", []byte("umask 077\n"))
+		writeMemFSFile(t, mem, "/etc/bash.bashrc.local", []byte("umask 027\n"))
+		u := newTestUmaskOn(t, mem, sles)
+		assert.Equal(t, []umaskSettingSummary{
+			{Source: "shell", Path: "/etc/profile.local", Line: 1, Value: "077", Octal: "0077"},
+			{Source: "shell", Path: "/etc/bash.bashrc.local", Line: 1, Value: "027", Octal: "0027"},
+		}, umaskSettings(t, u))
+	})
+}
+
+func TestShellSourcesFile(t *testing.T) {
+	// Measured: SLES 16.0 /etc/profile line 305
+	assert.True(t, shellSourcesFile("    test -s /etc/profile.local && . /etc/profile.local\n", "/etc/profile.local"))
+	// Measured: SLES 16.0 /etc/profile line 4, a comment
+	assert.False(t, shellSourcesFile("# will be lost during system upgrades. Instead use /etc/profile.local for\n", "/etc/profile.local"))
+	// Synthetic: no line names the file, or the content is empty
+	assert.False(t, shellSourcesFile(". /etc/profile.d/sh.local\n", "/etc/profile.local"))
+	assert.False(t, shellSourcesFile("", "/etc/profile.local"))
+}
+
 func TestUmaskPamOptions(t *testing.T) {
 	value, usergroups := umaskPamOptions([]string{"debug", "umask=0022", "UserGroups", "umask=0077"})
 	assert.Equal(t, "0077", value, "the last umask= wins")
