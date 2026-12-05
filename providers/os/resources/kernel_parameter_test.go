@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -236,4 +237,44 @@ func TestReadSysctlConfigAlpineOpenRC(t *testing.T) {
 	require.NoError(t, err)
 	v, _ = configuredValue(t, config, "vm.dirty_ratio")
 	assert.Equal(t, "30", v)
+}
+
+// Measured: SLES 16.1 (6.12.0-160100.9-default, procps 4.0.5), `sysctl -a`
+// as a non-root user, 2026-12-05. stderr named these keys "permission denied
+// on key", among them kernel.usermodehelper.bset and vm.mmap_rnd_bits; stdout
+// held the readable ones such as kernel.randomize_va_space.
+func TestSysctlNames(t *testing.T) {
+	config := kernel.NewSysctlConfig()
+	// Synthetic: a configured glob that matches only denied keys, and one
+	// configured key the kernel does not have; no target showed this.
+	require.NoError(t, config.Parse(strings.NewReader(
+		"kernel.usermodehelper.* = 0\nkernel.g01_absent = 1\n"), "/etc/sysctl.d/90-g01.conf"))
+	state := &kernelSysctls{
+		live: map[string]string{"kernel.randomize_va_space": "2"},
+		denied: map[string]bool{
+			"kernel.usermodehelper.bset":        true,
+			"kernel.usermodehelper.inheritable": true,
+			"vm.mmap_rnd_bits":                  true,
+		},
+		observable: true,
+		config:     config,
+	}
+
+	t.Run("v13 behavior leaves denied keys out", func(t *testing.T) {
+		assert.Equal(t, []string{
+			"kernel.g01_absent",
+			"kernel.randomize_va_space",
+			"kernel.usermodehelper.*",
+		}, sysctlNames(state, false))
+	})
+
+	t.Run("structured errors lists denied keys", func(t *testing.T) {
+		assert.Equal(t, []string{
+			"kernel.g01_absent",
+			"kernel.randomize_va_space",
+			"kernel.usermodehelper.bset",
+			"kernel.usermodehelper.inheritable",
+			"vm.mmap_rnd_bits",
+		}, sysctlNames(state, true))
+	})
 }

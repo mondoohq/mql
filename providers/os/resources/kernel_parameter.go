@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path"
 	"sort"
 	"strconv"
@@ -318,31 +319,9 @@ func (k *mqlKernel) sysctls() ([]any, error) {
 		return nil, err
 	}
 
-	names := make(map[string]struct{}, len(state.live))
-	for name := range state.live {
-		names[name] = struct{}{}
-	}
-	for _, name := range state.config.Names() {
-		if _, ok := names[name]; ok {
-			continue
-		}
-		// A glob takes part through the live parameters it matches. Only
-		// one that matches none is listed under its pattern, so that no
-		// configured setting goes missing from the list.
-		if state.config.IsGlob(name) && globMatchesAny(name, state.live) {
-			continue
-		}
-		names[name] = struct{}{}
-	}
-
-	sorted := make([]string, 0, len(names))
-	for name := range names {
-		sorted = append(sorted, name)
-	}
-	sort.Strings(sorted)
-
-	res := make([]any, 0, len(sorted))
-	for _, name := range sorted {
+	names := sysctlNames(state, plugin.StructuredErrors())
+	res := make([]any, 0, len(names))
+	for _, name := range names {
 		args, err := kernelParameterArgs(k.MqlRuntime, state, name)
 		if err != nil {
 			return nil, err
@@ -356,8 +335,45 @@ func (k *mqlKernel) sysctls() ([]any, error) {
 	return res, nil
 }
 
-func globMatchesAny(pattern string, live map[string]string) bool {
-	for name := range live {
+// sysctlNames returns the sorted names kernel.sysctls lists: every live
+// parameter and every configured one. With includeDenied, the parameters the
+// scan was not permitted to read are listed too, so their value is a
+// refusal; leaving them out would let a check over the list pass on a
+// parameter nobody read.
+func sysctlNames(state *kernelSysctls, includeDenied bool) []string {
+	kernelNames := make(map[string]struct{}, len(state.live)+len(state.denied))
+	for name := range state.live {
+		kernelNames[name] = struct{}{}
+	}
+	if includeDenied {
+		for name := range state.denied {
+			kernelNames[name] = struct{}{}
+		}
+	}
+	names := maps.Clone(kernelNames)
+	for _, name := range state.config.Names() {
+		if _, ok := names[name]; ok {
+			continue
+		}
+		// A glob takes part through the kernel parameters it matches. Only
+		// one that matches none is listed under its pattern, so that no
+		// configured setting goes missing from the list.
+		if state.config.IsGlob(name) && globMatchesAny(name, kernelNames) {
+			continue
+		}
+		names[name] = struct{}{}
+	}
+
+	sorted := make([]string, 0, len(names))
+	for name := range names {
+		sorted = append(sorted, name)
+	}
+	sort.Strings(sorted)
+	return sorted
+}
+
+func globMatchesAny(pattern string, names map[string]struct{}) bool {
+	for name := range names {
 		if kernel.MatchSysctlGlob(pattern, name) {
 			return true
 		}

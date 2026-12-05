@@ -4,7 +4,9 @@
 package resources
 
 import (
+	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -908,19 +910,34 @@ func (k *mqlKernel) parameters() (map[string]any, error) {
 		return nil, errors.Wrap(err, "could not detect suitable kernel module manager for platform")
 	}
 
-	// retrieve all kernel modules
-	kernelParameters, err := mm.Parameters()
+	var kernelParameters map[string]string
+	var denied []string
+	if lm, ok := mm.(*kernel.LinuxKernelManager); ok {
+		kernelParameters, denied, err = lm.ParametersWithDenied()
+	} else {
+		kernelParameters, err = mm.Parameters()
+	}
 	if err != nil {
 		return nil, err
 	}
+	return kernelParametersResult(kernelParameters, denied)
+}
 
-	// copy values to fulfill the interface
-	res := make(map[string]any)
-	for key, value := range kernelParameters {
+// kernelParametersResult returns the parameters that could be read. With
+// StructuredErrors, the ones the scan was not permitted to read make the map
+// a partial result: it keeps every value that was read and carries a
+// Forbidden coverage gap naming the rest, rather than looking complete.
+func kernelParametersResult(params map[string]string, denied []string) (map[string]any, error) {
+	res := make(map[string]any, len(params))
+	for key, value := range params {
 		res[key] = value
 	}
-
-	return res, nil
+	if len(denied) == 0 || !plugin.StructuredErrors() {
+		return res, nil
+	}
+	sorted := slices.Clone(denied)
+	slices.Sort(sorted)
+	return res, llx.Partial(llx.Forbidden(fmt.Errorf("permission denied reading kernel parameters %s", strings.Join(sorted, ", "))))
 }
 
 func (k *mqlKernel) modules() ([]any, error) {
