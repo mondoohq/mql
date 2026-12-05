@@ -282,6 +282,146 @@ func TestApkUpdateParser(t *testing.T) {
 	assert.Equal(t, "1.28.4-r1", update.Available, "pkg available version detected")
 }
 
+// apk package names contain '-' and '+' (busybox-binsh, linux-virt, xz-libs,
+// libstdc++). The parser split the first column at the first '-', so
+// busybox-binsh's update landed on busybox, libstdc++ never matched, and
+// xz-libs read as an update of xz.
+func TestApkUpdateParserHyphenatedNames(t *testing.T) {
+	// Measured: Alpine 3.20, apk-tools 2.14.4, `apk version -v -l '<'`, 2026-12-05.
+	// The trailing space after the available version is in apk's output.
+	const alpine320 = `Installed:                                Available:
+alpine-base-3.20.9-r0                   < 3.20.10-r0
+alpine-release-3.20.9-r0                < 3.20.10-r0
+apk-tools-2.14.4-r1                     < 2.14.13-r0
+ca-certificates-bundle-20250911-r0      < 20261020-r0
+gnutls-3.8.5-r0                         < 3.8.13-r0
+libcap2-2.70-r0                         < 2.78-r0
+libcrypto3-3.3.6-r0                     < 3.3.7-r0
+libexpat-2.7.3-r0                       < 2.8.1-r0
+libssl3-3.3.6-r0                        < 3.3.7-r0
+linux-virt-6.6.121-r0                   < 6.6.142-r0
+musl-1.2.5-r1                           < 1.2.5-r4
+musl-utils-1.2.5-r1                     < 1.2.5-r4
+nettle-3.9.1-r0                         < 3.10.2-r0
+openssh-9.7_p1-r5                       < 9.7_p1-r6
+openssh-client-common-9.7_p1-r5         < 9.7_p1-r6
+openssh-client-default-9.7_p1-r5        < 9.7_p1-r6
+openssh-keygen-9.7_p1-r5                < 9.7_p1-r6
+openssh-server-9.7_p1-r5                < 9.7_p1-r6
+openssh-server-common-9.7_p1-r5         < 9.7_p1-r6
+openssh-server-common-openrc-9.7_p1-r5  < 9.7_p1-r6
+openssh-server-pam-9.7_p1-r5            < 9.7_p1-r6
+openssh-sftp-server-9.7_p1-r5           < 9.7_p1-r6
+py3-requests-2.32.4-r0                  < 2.33.1-r0
+py3-requests-pyc-2.32.4-r0              < 2.33.1-r0
+pyc-3.12.12-r0                          < 3.12.13-r0
+python3-3.12.12-r0                      < 3.12.13-r0
+python3-pyc-3.12.12-r0                  < 3.12.13-r0
+python3-pycache-pyc0-3.12.12-r0         < 3.12.13-r0
+sqlite-libs-3.45.3-r2                   < 3.45.3-r3
+tzdata-2025c-r0                         < 2026b-r0
+xz-libs-5.6.2-r1                        < 5.8.3-r0
+zlib-1.3.1-r1                           < 1.3.2-r0
+`
+
+	// Measured: Alpine 3.23, apk-tools 3.0.9, `apk version -v -l '<'`, 2026-12-05.
+	const alpine323 = `Installed:                                Available:
+apk-tools-3.0.9-r0                      < 3.0.11-r0
+busybox-1.37.0-r30                      < 1.37.0-r31
+busybox-binsh-1.37.0-r30                < 1.37.0-r31
+busybox-mdev-openrc-1.37.0-r30          < 1.37.0-r31
+busybox-openrc-1.37.0-r30               < 1.37.0-r31
+busybox-suid-1.37.0-r30                 < 1.37.0-r31
+gnutls-3.8.13-r0                        < 3.8.14-r0
+libapk-3.0.9-r0                         < 3.0.11-r0
+libcrypto3-3.5.9-r0                     < 3.5.10-r0
+libexpat-2.10.0-r0                      < 2.11.0-r0
+libffi-3.5.2-r0                         < 3.8.2-r0
+libssl3-3.5.9-r0                        < 3.5.10-r0
+linux-virt-6.18.60-r0                   < 6.18.66-r0
+ssl_client-1.37.0-r30                   < 1.37.0-r31
+xz-libs-5.8.4-r0                        < 5.8.5-r0
+zlib-1.3.2-r1                           < 1.4-r0
+zstd-libs-1.5.7-r2                      < 1.6.0-r1
+`
+
+	// Measured: Alpine 3.25, apk-tools 3.0.11, `apk version -v -l '<'`, 2026-12-05.
+	// The only pending update; the host was reported up to date.
+	const alpine325 = `Installed:                                Available:
+xz-libs-5.8.4-r0                        < 5.8.5-r0
+`
+
+	t.Run("alpine 3.20, apk-tools 2", func(t *testing.T) {
+		m, err := ParseApkUpdates(strings.NewReader(alpine320))
+		require.NoError(t, err)
+		// 32 lines below the header, one update each
+		assert.Len(t, m, 32)
+		for name, want := range map[string]PackageUpdate{
+			"alpine-base":                  {Version: "3.20.9-r0", Available: "3.20.10-r0"},
+			"apk-tools":                    {Version: "2.14.4-r1", Available: "2.14.13-r0"},
+			"ca-certificates-bundle":       {Version: "20250911-r0", Available: "20261020-r0"},
+			"linux-virt":                   {Version: "6.6.121-r0", Available: "6.6.142-r0"},
+			"openssh":                      {Version: "9.7_p1-r5", Available: "9.7_p1-r6"},
+			"openssh-server-common-openrc": {Version: "9.7_p1-r5", Available: "9.7_p1-r6"},
+			"py3-requests":                 {Version: "2.32.4-r0", Available: "2.33.1-r0"},
+			"py3-requests-pyc":             {Version: "2.32.4-r0", Available: "2.33.1-r0"},
+			"python3-pycache-pyc0":         {Version: "3.12.12-r0", Available: "3.12.13-r0"},
+			"xz-libs":                      {Version: "5.6.2-r1", Available: "5.8.3-r0"},
+		} {
+			want.Name = name
+			assert.Equal(t, want, m[name], name)
+		}
+		// first-dash prefixes of the names above are not packages with updates
+		for _, name := range []string{"alpine", "apk", "ca", "linux", "py3", "xz"} {
+			assert.NotContains(t, m, name)
+		}
+	})
+
+	t.Run("alpine 3.23, apk-tools 3", func(t *testing.T) {
+		m, err := ParseApkUpdates(strings.NewReader(alpine323))
+		require.NoError(t, err)
+		assert.Len(t, m, 17)
+		// busybox keeps its own update instead of the last busybox-* line's
+		assert.Equal(t, PackageUpdate{Name: "busybox", Version: "1.37.0-r30", Available: "1.37.0-r31"}, m["busybox"])
+		assert.Equal(t, PackageUpdate{Name: "busybox-binsh", Version: "1.37.0-r30", Available: "1.37.0-r31"}, m["busybox-binsh"])
+		assert.Equal(t, PackageUpdate{Name: "busybox-mdev-openrc", Version: "1.37.0-r30", Available: "1.37.0-r31"}, m["busybox-mdev-openrc"])
+		assert.Equal(t, PackageUpdate{Name: "linux-virt", Version: "6.18.60-r0", Available: "6.18.66-r0"}, m["linux-virt"])
+		assert.Equal(t, PackageUpdate{Name: "zstd-libs", Version: "1.5.7-r2", Available: "1.6.0-r1"}, m["zstd-libs"])
+		assert.Equal(t, PackageUpdate{Name: "ssl_client", Version: "1.37.0-r30", Available: "1.37.0-r31"}, m["ssl_client"])
+	})
+
+	t.Run("alpine 3.25, apk-tools 3", func(t *testing.T) {
+		m, err := ParseApkUpdates(strings.NewReader(alpine325))
+		require.NoError(t, err)
+		// xz-libs is not an update of xz, an installed xz must not read as outdated
+		assert.Equal(t, map[string]PackageUpdate{
+			"xz-libs": {Name: "xz-libs", Version: "5.8.4-r0", Available: "5.8.5-r0"},
+		}, m)
+	})
+
+	t.Run("plus in the name", func(t *testing.T) {
+		// Synthetic: libstdc++ is installed on every measured host but had no
+		// pending update; the line follows the measured format.
+		m, err := ParseApkUpdates(strings.NewReader("Installed:                                Available:\n" +
+			"libstdc++-14.2.0-r4                     < 14.2.0-r6 \n"))
+		require.NoError(t, err)
+		assert.Equal(t, map[string]PackageUpdate{
+			"libstdc++": {Name: "libstdc++", Version: "14.2.0-r4", Available: "14.2.0-r6"},
+		}, m)
+	})
+
+	t.Run("lines that are not an update", func(t *testing.T) {
+		// Synthetic: header only, a token with no version, and a line with
+		// another comparison operator.
+		m, err := ParseApkUpdates(strings.NewReader("Installed:                                Available:\n" +
+			"busybox                                 < 1.37.0-r31 \n" +
+			"busybox-1.37.0-r31                      = 1.37.0-r31 \n" +
+			"\n"))
+		require.NoError(t, err)
+		assert.Empty(t, m)
+	})
+}
+
 func TestApkField(t *testing.T) {
 	// The parser used the regexp `^([A-Za-z]):(.*)$` before.
 	tests := []struct {
