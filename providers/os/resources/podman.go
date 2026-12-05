@@ -718,19 +718,25 @@ func (c *mqlPodmanContainer) seccompProfile() (string, error) {
 	}
 	// both paths come from the container's or the engine's settings, so they
 	// are read only as small regular files
-	readProfile := func(p string) string {
-		content, _, _ := readSmallRegularFile(c.MqlRuntime, p, maxSmallFileSize)
-		return content
+	// A refused read is an error: an unreadable spec or profile would
+	// otherwise change the answer rather than leave it unknown.
+	readProfile := func(p string) (string, error) {
+		content, _, err := readSmallRegularFile(c.MqlRuntime, p, maxSmallFileSize)
+		return content, err
 	}
 	var spec *ociSpec
 	if podmanStoragePath(inspect.OCIConfigPath, info.Store.GraphRoot, info.Store.RunRoot) {
-		if content := readProfile(inspect.OCIConfigPath); content != "" {
+		content, err := readProfile(inspect.OCIConfigPath)
+		if err != nil {
+			return "", err
+		}
+		if content != "" {
 			if parsed, err := parseOCISpec([]byte(content)); err == nil {
 				spec = parsed
 			}
 		}
 	}
-	return podmanSeccompProfile(inspect.HostConfig.Privileged, inspect.HostConfig.SecurityOpt, spec, info.Host.Security, readProfile), nil
+	return podmanSeccompProfile(inspect.HostConfig.Privileged, inspect.HostConfig.SecurityOpt, spec, info.Host.Security, readProfile)
 }
 
 func (c *mqlPodmanContainer) apparmorProfile() (string, error) {

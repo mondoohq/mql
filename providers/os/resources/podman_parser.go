@@ -211,9 +211,9 @@ func podmanAppArmorProfile(recorded string, privileged bool, engine *podmanInfoS
 // else the engine's from `podman info`, which is the one a container created
 // now gets. readProfile reads a named profile, so one that allows every
 // system call is reported as unconfined.
-func podmanSeccompProfile(privileged bool, securityOpt []string, spec *ociSpec, engine *podmanInfoSecurity, readProfile func(string) string) string {
+func podmanSeccompProfile(privileged bool, securityOpt []string, spec *ociSpec, engine *podmanInfoSecurity, readProfile func(string) (string, error)) (string, error) {
 	if privileged {
-		return "unconfined"
+		return "unconfined", nil
 	}
 	named := ""
 	for _, opt := range securityOpt {
@@ -225,31 +225,40 @@ func podmanSeccompProfile(privileged bool, securityOpt []string, spec *ociSpec, 
 
 	if spec != nil {
 		if spec.seccompUnconfined() {
-			return "unconfined"
+			return "unconfined", nil
 		}
 		if named != "" && named != "unconfined" && !isPodmanDefaultSeccompProfile(named) {
-			return "custom"
+			return "custom", nil
 		}
 		if named == "" && engine != nil && engine.SeccompProfilePath != "unconfined" && !isPodmanDefaultSeccompProfile(engine.SeccompProfilePath) {
-			return "custom"
+			return "custom", nil
 		}
-		return "default"
+		return "default", nil
 	}
 
 	if engine != nil && !engine.SeccompEnabled {
-		return "unconfined"
+		return "unconfined", nil
 	}
 	profile := named
 	if profile == "" && engine != nil {
 		profile = engine.SeccompProfilePath
 	}
 	if isPodmanDefaultSeccompProfile(profile) {
-		return "default"
+		return "default", nil
 	}
-	if profile == "unconfined" || seccompAllowsAll(readProfile(profile)) {
-		return "unconfined"
+	if profile == "unconfined" {
+		return "unconfined", nil
 	}
-	return "custom"
+	// whether the profile allows every call decides the answer, so one that
+	// cannot be read leaves it unknown
+	content, err := readProfile(profile)
+	if err != nil {
+		return "", err
+	}
+	if seccompAllowsAll(content) {
+		return "unconfined", nil
+	}
+	return "custom", nil
 }
 
 // podmanStoragePath reports whether a path lies under one of podman's storage

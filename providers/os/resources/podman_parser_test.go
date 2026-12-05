@@ -14,6 +14,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // captured from "podman ps -a --format json" on Podman 6
@@ -1011,10 +1012,16 @@ func TestPodmanSeccompProfile(t *testing.T) {
 
 	allowAll := `{"defaultAction":"SCMP_ACT_ALLOW"}`
 	files := map[string]string{"/tmp/allow.json": allowAll, "/etc/custom.json": `{"defaultAction":"SCMP_ACT_ERRNO"}`}
-	read := func(p string) string { return files[p] }
+	read := func(p string) (string, error) { return files[p], nil }
+	seccomp := func(privileged bool, securityOpt []string, spec *ociSpec, engine *podmanInfoSecurity, read func(string) (string, error)) string {
+		t.Helper()
+		got, err := podmanSeccompProfile(privileged, securityOpt, spec, engine, read)
+		require.NoError(t, err)
+		return got
+	}
 	profile := func(name string) string {
 		e := c[name]
-		return podmanSeccompProfile(e.HostConfig.Privileged, e.HostConfig.SecurityOpt, nil, engine, read)
+		return seccomp(e.HostConfig.Privileged, e.HostConfig.SecurityOpt, nil, engine, read)
 	}
 
 	assert.Equal(t, "default", profile("plain"))
@@ -1024,39 +1031,50 @@ func TestPodmanSeccompProfile(t *testing.T) {
 	assert.Equal(t, "unconfined", profile("allowall"), "its profile allows every call")
 
 	// a profile that filters
-	assert.Equal(t, "custom", podmanSeccompProfile(false, []string{"seccomp=/etc/custom.json"}, nil, engine, read))
+	assert.Equal(t, "custom", seccomp(false, []string{"seccomp=/etc/custom.json"}, nil, engine, read))
 	// one that cannot be read is not assumed to allow everything
-	assert.Equal(t, "custom", podmanSeccompProfile(false, []string{"seccomp=/missing.json"}, nil, engine, read))
+	assert.Equal(t, "custom", seccomp(false, []string{"seccomp=/missing.json"}, nil, engine, read))
 	// the engine's profile from containers.conf
 	allowEngine := &podmanInfoSecurity{SeccompEnabled: true, SeccompProfilePath: "/tmp/allow.json"}
-	assert.Equal(t, "unconfined", podmanSeccompProfile(false, nil, nil, allowEngine, read))
-	assert.Equal(t, "custom", podmanSeccompProfile(false, nil, nil, &podmanInfoSecurity{SeccompEnabled: true, SeccompProfilePath: "/etc/custom.json"}, read))
+	assert.Equal(t, "unconfined", seccomp(false, nil, nil, allowEngine, read))
+	assert.Equal(t, "custom", seccomp(false, nil, nil, &podmanInfoSecurity{SeccompEnabled: true, SeccompProfilePath: "/etc/custom.json"}, read))
 	unconfinedEngine := &podmanInfoSecurity{SeccompEnabled: true, SeccompProfilePath: "unconfined"}
-	assert.Equal(t, "unconfined", podmanSeccompProfile(false, nil, nil, unconfinedEngine, read))
+	assert.Equal(t, "unconfined", seccomp(false, nil, nil, unconfinedEngine, read))
+	// Synthetic: a profile the scan may not read leaves the answer unknown
+	// rather than reading as filtering, since it may allow every call
+	refused := func(p string) (string, error) {
+		return "", llx.Forbidden(fmt.Errorf("open %s: %w", p, os.ErrPermission))
+	}
+	_, err = podmanSeccompProfile(false, nil, nil, allowEngine, refused)
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	_, err = podmanSeccompProfile(false, []string{"seccomp=/etc/custom.json"}, nil, engine, refused)
+	assert.ErrorIs(t, err, llx.ErrForbidden)
+	// the packaged default profile is known without reading it
+	assert.Equal(t, "default", seccomp(false, nil, nil, engine, refused))
 	// a host without seccomp
-	assert.Equal(t, "unconfined", podmanSeccompProfile(false, nil, nil, &podmanInfoSecurity{SeccompEnabled: false}, read))
+	assert.Equal(t, "unconfined", seccomp(false, nil, nil, &podmanInfoSecurity{SeccompEnabled: false}, read))
 
 	// The spec embeds the filter the container was created with, so with a
 	// spec no profile file is read at all: plain was created with the default
 	// profile and stays filtered after the engine's profile changes.
-	noRead := func(p string) string {
+	noRead := func(p string) (string, error) {
 		t.Errorf("a profile file was read although the spec was available: %s", p)
-		return ""
+		return "", nil
 	}
 	plainSpec, err := parseOCISpec([]byte(readPodmanFixture(t, "config-plain.json")))
 	require.NoError(t, err)
-	assert.Equal(t, "default", podmanSeccompProfile(false, nil, plainSpec, engine, noRead))
-	assert.Equal(t, "default", podmanSeccompProfile(false, nil, plainSpec, unconfinedEngine, noRead))
-	assert.Equal(t, "custom", podmanSeccompProfile(false, nil, plainSpec, allowEngine, noRead),
+	assert.Equal(t, "default", seccomp(false, nil, plainSpec, engine, noRead))
+	assert.Equal(t, "default", seccomp(false, nil, plainSpec, unconfinedEngine, noRead))
+	assert.Equal(t, "custom", seccomp(false, nil, plainSpec, allowEngine, noRead),
 		"filtered, and the engine names a profile other than the packaged one")
-	assert.Equal(t, "custom", podmanSeccompProfile(false, []string{"seccomp=/etc/custom.json"}, plainSpec, engine, noRead))
+	assert.Equal(t, "custom", seccomp(false, []string{"seccomp=/etc/custom.json"}, plainSpec, engine, noRead))
 	// a container naming a profile that allows everything: the spec says so
-	assert.Equal(t, "unconfined", podmanSeccompProfile(false, []string{"seccomp=/tmp/allow.json"}, &ociSpec{}, engine, noRead))
+	assert.Equal(t, "unconfined", seccomp(false, []string{"seccomp=/tmp/allow.json"}, &ociSpec{}, engine, noRead))
 	unconfinedSpec, err := parseOCISpec([]byte(readPodmanFixture(t, "config-unconfined.json")))
 	require.NoError(t, err)
 	e := c["unconfined"]
-	assert.Equal(t, "unconfined", podmanSeccompProfile(false, e.HostConfig.SecurityOpt, unconfinedSpec, engine, noRead))
-	assert.Equal(t, "unconfined", podmanSeccompProfile(false, nil, unconfinedSpec, engine, noRead), "the spec has no profile")
+	assert.Equal(t, "unconfined", seccomp(false, e.HostConfig.SecurityOpt, unconfinedSpec, engine, noRead))
+	assert.Equal(t, "unconfined", seccomp(false, nil, unconfinedSpec, engine, noRead), "the spec has no profile")
 }
 
 func TestPodmanStoragePath(t *testing.T) {
