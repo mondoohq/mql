@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"path/filepath"
 	"strings"
@@ -65,9 +66,18 @@ func (l *mqlLaunchd) jobs() ([]any, error) {
 
 	var allJobs []any
 
+	// Daemons run in the system domain, so its overrides decide whether
+	// launchd loads them. Agents are loaded per user and each user can
+	// override them separately: they keep the plist default.
+	systemOverrides := readLaunchdOverrides(conn, launchdOverridesCmd)
+
 	// Parse system and library directories
 	for _, dir := range launchdDirectories {
-		jobs, err := l.parseJobsInDirectory(afs, dir.path, dir.source, dir.jobType)
+		var overrides *launchdOverrideSet
+		if dir.jobType == "daemon" {
+			overrides = systemOverrides
+		}
+		jobs, err := l.parseJobsInDirectory(afs, dir.path, dir.source, dir.jobType, overrides)
 		if err != nil {
 			log.Debug().Err(err).Str("path", dir.path).Msg("launchd> skipping directory")
 			continue
@@ -111,7 +121,7 @@ func (l *mqlLaunchd) parseUserAgents(afs *afero.Afero) ([]any, error) {
 		}
 
 		userAgentDir := filepath.Join(home.Data, userLaunchAgentsDir)
-		jobs, err := l.parseJobsInDirectory(afs, userAgentDir, "user", "agent")
+		jobs, err := l.parseJobsInDirectory(afs, userAgentDir, "user", "agent", nil)
 		if err != nil {
 			log.Debug().Err(err).Str("path", userAgentDir).Msg("launchd> skipping user LaunchAgents directory")
 			continue
@@ -122,7 +132,7 @@ func (l *mqlLaunchd) parseUserAgents(afs *afero.Afero) ([]any, error) {
 	return allJobs, nil
 }
 
-func (l *mqlLaunchd) parseJobsInDirectory(afs *afero.Afero, dirPath, source, jobType string) ([]any, error) {
+func (l *mqlLaunchd) parseJobsInDirectory(afs *afero.Afero, dirPath, source, jobType string, overrides *launchdOverrideSet) ([]any, error) {
 	files, err := afs.ReadDir(dirPath)
 	if err != nil {
 		return nil, err
@@ -139,7 +149,7 @@ func (l *mqlLaunchd) parseJobsInDirectory(afs *afero.Afero, dirPath, source, job
 		}
 
 		path := filepath.Join(dirPath, file.Name())
-		job, err := l.parseJobFile(afs, path, source, jobType)
+		job, err := l.parseJobFile(afs, path, source, jobType, overrides)
 		if err != nil {
 			log.Debug().Err(err).Str("path", path).Msg("launchd> skipping plist file")
 			continue
@@ -150,7 +160,7 @@ func (l *mqlLaunchd) parseJobsInDirectory(afs *afero.Afero, dirPath, source, job
 	return jobs, nil
 }
 
-func (l *mqlLaunchd) parseJobFile(afs *afero.Afero, path, source, jobType string) (*mqlLaunchdJob, error) {
+func (l *mqlLaunchd) parseJobFile(afs *afero.Afero, path, source, jobType string, overrides *launchdOverrideSet) (*mqlLaunchdJob, error) {
 	f, err := afs.Open(path)
 	if err != nil {
 		return nil, err
@@ -178,7 +188,7 @@ func (l *mqlLaunchd) parseJobFile(afs *afero.Afero, path, source, jobType string
 	groupName := launchdGetString(data, "GroupName")
 	processType := launchdGetString(data, "ProcessType")
 	runAtLoad := launchdGetBool(data, "RunAtLoad")
-	disabled := launchdGetBool(data, "Disabled")
+	disabled := launchdJobDisabled(launchdGetBool(data, "Disabled"), label, overrides)
 	startInterval := launchdGetInt(data, "StartInterval")
 	programArguments := launchdGetStringArray(data, "ProgramArguments")
 	watchPaths := launchdGetStringArray(data, "WatchPaths")
@@ -204,7 +214,7 @@ func (l *mqlLaunchd) parseJobFile(afs *afero.Afero, path, source, jobType string
 		"runAtLoad":             llx.BoolData(runAtLoad),
 		"program":               llx.StringData(program),
 		"programArguments":      llx.ArrayData(programArguments, types.String),
-		"disabled":              llx.BoolData(disabled),
+		"disabled":              disabled,
 		"keepAlive":             llx.DictData(keepAlive),
 		"workingDirectory":      llx.StringData(workingDirectory),
 		"environmentVariables":  llx.MapData(environmentVariables, types.String),
@@ -231,6 +241,49 @@ func (l *mqlLaunchd) parseJobFile(afs *afero.Afero, path, source, jobType string
 
 func (j *mqlLaunchdJob) id() (string, error) {
 	return j.Path.Data, nil
+}
+
+// launchdOverrideSet holds the enabled/disabled overrides launchd keeps for
+// the jobs of one domain, or the error that kept them from being read.
+type launchdOverrideSet struct {
+	enabled map[string]bool
+	err     error
+}
+
+func readLaunchdOverrides(conn shared.Connection, command string) *launchdOverrideSet {
+	cmd, err := conn.RunCommand(command)
+	if err != nil {
+		return &launchdOverrideSet{err: err}
+	}
+	stdout, err := io.ReadAll(cmd.Stdout)
+	if err != nil {
+		return &launchdOverrideSet{err: err}
+	}
+	if cmd.ExitStatus != 0 {
+		stderr, _ := io.ReadAll(cmd.Stderr)
+		return &launchdOverrideSet{err: fmt.Errorf("%s failed (exit %d): %s", command, cmd.ExitStatus, strings.TrimSpace(string(stderr)))}
+	}
+	return &launchdOverrideSet{enabled: parseLaunchdOverrides(string(stdout))}
+}
+
+// launchdJobDisabled resolves whether launchd leaves a job unloaded. launchd
+// keeps an enable/disable override per job label, written by `launchctl
+// enable` and `launchctl disable` and by System Settings (Remote Login,
+// Screen Sharing, File Sharing). The override wins over the Disabled key of
+// the job's plist, which is only the default: Apple ships sshd and Screen
+// Sharing with Disabled set and turns them on with an override. A nil set
+// means the job's domain has no override database to consult.
+func launchdJobDisabled(plistDisabled bool, label string, overrides *launchdOverrideSet) *llx.RawData {
+	if overrides == nil || label == "" {
+		return llx.BoolData(plistDisabled)
+	}
+	if overrides.err != nil {
+		return &llx.RawData{Type: types.Bool, Error: overrides.err}
+	}
+	if enabled, ok := overrides.enabled[label]; ok {
+		return llx.BoolData(!enabled)
+	}
+	return llx.BoolData(plistDisabled)
 }
 
 // Helper functions for extracting typed values from plist data

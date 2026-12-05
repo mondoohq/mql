@@ -18125,6 +18125,12 @@ private launchd.job @defaults("label type") {
   // Command arguments
   programArguments []string
   // Whether the job is disabled
+  //
+  // For a daemon, the override launchd keeps for its label (set by `launchctl
+  // enable`, `launchctl disable`, or System Settings toggles such as Remote
+  // Login and Screen Sharing) takes precedence over the plist's `Disabled` key.
+  // An agent reports the plist's `Disabled` key, since each user can override
+  // it separately.
   disabled bool
   // Keep alive configuration
   //
