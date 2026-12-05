@@ -93,6 +93,7 @@ func (s Fs) openAfterScpFailure(path string, scpErr error) (afero.File, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer f.Close()
 	// read now, so a refusal surfaces from Open as it does for scp
 	data, err := io.ReadAll(f)
 	if err != nil {
