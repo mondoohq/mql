@@ -696,3 +696,150 @@ func TestSshdConfigHostPublicKeys(t *testing.T) {
 		assert.Equal(t, []hostKeyRow{p384}, hostKeyRows(t, raw.(*mqlSshdConfig)))
 	})
 }
+
+func TestModifiesSshdDefaultList(t *testing.T) {
+	for value, want := range map[string]bool{
+		// Measured: macOS 26.6.2 and 27.2, /etc/ssh/crypto.conf.
+		"^hmac-sha2-256-etm@openssh.com,hmac-sha2-256": true,
+		// Synthetic: the other two operators of sshd_config(5).
+		"+3des-cbc":                      true,
+		"-chacha20-poly1305@openssh.com": true,
+		" ^ecdh-sha2-nistp256":           true,
+		// Synthetic: replacement lists and an empty value.
+		"aes256-gcm@openssh.com,aes128-ctr": false,
+		"":                                  false,
+	} {
+		assert.Equal(t, want, modifiesSshdDefaultList(value), value)
+	}
+}
+
+// Measured: macOS 27.2 (OpenSSH_10.5p1), 2026-12-05. /etc/ssh/sshd_config
+// includes /etc/ssh/crypto.conf, which only puts Apple's preferred entries
+// first; `sudo sshd -T` lists the whole default list behind them (only the
+// lines this test reads, in the mixed case OpenSSH 10.5 prints).
+const (
+	macos27SshdConfig = "Include /etc/ssh/crypto.conf\nInclude /etc/ssh/sshd_config.d/*\n"
+	macos27CryptoConf = `Ciphers ^aes128-gcm@openssh.com,aes256-gcm@openssh.com
+KexAlgorithms ^ecdh-sha2-nistp256
+MACs ^hmac-sha2-256-etm@openssh.com,hmac-sha2-256
+`
+	macos27SshdT = `Port 22
+Ciphers aes128-gcm@openssh.com,aes256-gcm@openssh.com,chacha20-poly1305@openssh.com,aes128-ctr,aes192-ctr,aes256-ctr
+Macs hmac-sha2-256-etm@openssh.com,hmac-sha2-256,umac-64-etm@openssh.com,umac-128-etm@openssh.com,hmac-sha2-512-etm@openssh.com,hmac-sha1-etm@openssh.com,umac-64@openssh.com,umac-128@openssh.com,hmac-sha2-512,hmac-sha1
+KexAlgorithms ecdh-sha2-nistp256,mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp384,ecdh-sha2-nistp521
+`
+)
+
+func TestSshdConfigAlgorithmListModifiesDefault(t *testing.T) {
+	macosFiles := func(extra map[string]string) map[string]*mock.MockFileData {
+		files := map[string]*mock.MockFileData{}
+		for p, c := range map[string]string{
+			"/etc/ssh/sshd_config":                  macos27SshdConfig,
+			"/etc/ssh/crypto.conf":                  macos27CryptoConf,
+			"/etc/ssh/sshd_config.d/100-macos.conf": "UsePAM yes\nAcceptEnv LANG LC_*\n",
+		} {
+			files[p] = &mock.MockFileData{Path: p, Content: c}
+		}
+		for p, c := range extra {
+			files[p] = &mock.MockFileData{Path: p, Content: c}
+		}
+		return files
+	}
+
+	t.Run("resolved by sshd -T as root", func(t *testing.T) {
+		runtime := sshdMockRuntime(t, macosPlatform, map[string]*mock.Command{
+			sshdEffectiveConfigCommand: {Command: sshdEffectiveConfigCommand, Stdout: macos27SshdT},
+		}, macosFiles(nil))
+		raw, err := CreateResource(runtime, ResourceSshdConfig, nil)
+		require.NoError(t, err)
+		config := raw.(*mqlSshdConfig)
+
+		ciphers := config.GetCiphers()
+		require.NoError(t, ciphers.Error)
+		assert.Equal(t, []any{"aes128-gcm@openssh.com", "aes256-gcm@openssh.com", "chacha20-poly1305@openssh.com", "aes128-ctr", "aes192-ctr", "aes256-ctr"}, ciphers.Data)
+		macs := config.GetMacs()
+		require.NoError(t, macs.Error)
+		assert.Len(t, macs.Data, 10)
+		assert.Contains(t, macs.Data, "hmac-sha1")
+		assert.Contains(t, macs.Data, "umac-64@openssh.com")
+		kexs := config.GetKexs()
+		require.NoError(t, kexs.Error)
+		assert.Equal(t, "ecdh-sha2-nistp256", kexs.Data[0])
+		assert.Contains(t, kexs.Data, "ecdh-sha2-nistp521")
+		// Not set in the configuration: still null.
+		hostkeyalgorithms := config.GetHostkeyalgorithms()
+		require.NoError(t, hostkeyalgorithms.Error)
+		assert.Nil(t, hostkeyalgorithms.Data)
+	})
+
+	t.Run("error when sshd -T cannot run as a non-root user", func(t *testing.T) {
+		// Measured: macOS 27.2, `sshd -T` as admin exits 1.
+		runtime := sshdMockRuntime(t, macosPlatform, map[string]*mock.Command{
+			sshdEffectiveConfigCommand: {Command: sshdEffectiveConfigCommand, Stderr: "sshd: no hostkeys available -- exiting.\n", ExitStatus: 1},
+		}, macosFiles(nil))
+		raw, err := CreateResource(runtime, ResourceSshdConfig, nil)
+		require.NoError(t, err)
+		config := raw.(*mqlSshdConfig)
+
+		macs := config.GetMacs()
+		require.ErrorContains(t, macs.Error, `MACs "^hmac-sha2-256-etm@openssh.com,hmac-sha2-256" modifies the default list of sshd`)
+		require.ErrorContains(t, macs.Error, "no hostkeys available")
+		assert.Nil(t, macs.Data)
+		assert.Error(t, config.GetCiphers().Error)
+		assert.Error(t, config.GetKexs().Error)
+	})
+
+	t.Run("a replacement list is read from the file", func(t *testing.T) {
+		// Synthetic: a replacement list needs no sshd -T, so a failing one
+		// does not matter.
+		runtime := sshdMockRuntime(t, linuxPlatform, map[string]*mock.Command{
+			sshdEffectiveConfigCommand: {Command: sshdEffectiveConfigCommand, Stderr: "sshd: no hostkeys available -- exiting.\n", ExitStatus: 1},
+		}, map[string]*mock.MockFileData{
+			"/etc/ssh/sshd_config": {Path: "/etc/ssh/sshd_config", Content: "Ciphers aes256-gcm@openssh.com,aes128-ctr\nHostKeyAlgorithms ssh-ed25519\n"},
+		})
+		raw, err := CreateResource(runtime, ResourceSshdConfig, nil)
+		require.NoError(t, err)
+		config := raw.(*mqlSshdConfig)
+
+		ciphers := config.GetCiphers()
+		require.NoError(t, ciphers.Error)
+		assert.Equal(t, []any{"aes256-gcm@openssh.com", "aes128-ctr"}, ciphers.Data)
+		hostkeyalgorithms := config.GetHostkeyalgorithms()
+		require.NoError(t, hostkeyalgorithms.Error)
+		assert.Equal(t, []any{"ssh-ed25519"}, hostkeyalgorithms.Data)
+	})
+
+	t.Run("appended and removed entries", func(t *testing.T) {
+		// Synthetic: + and - on Linux; the sshd -T lines are the shape
+		// OpenSSH 9.2 prints, trimmed.
+		runtime := sshdMockRuntime(t, linuxPlatform, map[string]*mock.Command{
+			sshdEffectiveConfigCommand: {Command: sshdEffectiveConfigCommand, Stdout: "ciphers chacha20-poly1305@openssh.com,aes128-ctr,aes256-ctr,3des-cbc\nhostkeyalgorithms ssh-ed25519,rsa-sha2-512\n"},
+		}, map[string]*mock.MockFileData{
+			"/etc/ssh/sshd_config": {Path: "/etc/ssh/sshd_config", Content: "Ciphers +3des-cbc\nHostKeyAlgorithms -ecdsa-sha2-*\n"},
+		})
+		raw, err := CreateResource(runtime, ResourceSshdConfig, nil)
+		require.NoError(t, err)
+		config := raw.(*mqlSshdConfig)
+
+		ciphers := config.GetCiphers()
+		require.NoError(t, ciphers.Error)
+		assert.Equal(t, []any{"chacha20-poly1305@openssh.com", "aes128-ctr", "aes256-ctr", "3des-cbc"}, ciphers.Data)
+		hostkeyalgorithms := config.GetHostkeyalgorithms()
+		require.NoError(t, hostkeyalgorithms.Error)
+		assert.Equal(t, []any{"ssh-ed25519", "rsa-sha2-512"}, hostkeyalgorithms.Data)
+	})
+
+	t.Run("error when this connection cannot run sshd -T", func(t *testing.T) {
+		// Synthetic: an image scan; without structured errors the effective
+		// view is an empty map, which must not read as an empty list.
+		withStructuredErrors(t, false)
+		conn, err := mock.New(0, &inventory.Asset{Platform: macosPlatform}, mock.WithData(&mock.TomlData{Files: macosFiles(nil)}))
+		require.NoError(t, err)
+		runtime := &plugin.Runtime{Connection: &noCommandConnection{Connection: conn}, Resources: &syncx.Map[plugin.Resource]{}}
+		raw, err := CreateResource(runtime, ResourceSshdConfig, nil)
+		require.NoError(t, err)
+		macs := raw.(*mqlSshdConfig).GetMacs()
+		require.ErrorContains(t, macs.Error, "sshd -T did not report it")
+		assert.Nil(t, macs.Data)
+	})
+}

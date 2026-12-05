@@ -2121,10 +2121,22 @@ sshd.config {
   // Blocks with match conditions in this SSH server config
   blocks(file) []sshd.config.matchBlock
   // Ciphers configured for this SSH server
+  //
+  // A value starting with +, - or ^ changes sshd's built-in default list
+  // instead of replacing it. The list here is then the one sshd -T reports
+  // for this configuration file, or an error when sshd -T cannot run.
   ciphers(params) []string
   // MACs configured for this SSH server
+  //
+  // A value starting with +, - or ^ changes sshd's built-in default list
+  // instead of replacing it. The list here is then the one sshd -T reports
+  // for this configuration file, or an error when sshd -T cannot run.
   macs(params) []string
   // Key exchange algorithms configured for this SSH server
+  //
+  // A value starting with +, - or ^ changes sshd's built-in default list
+  // instead of replacing it. The list here is then the one sshd -T reports
+  // for this configuration file, or an error when sshd -T cannot run.
   kexs(params) []string
   // Effective ciphers reported by sshd -T
   effectiveCiphers() []string
@@ -2135,6 +2147,10 @@ sshd.config {
   // Host keys configured for this SSH server
   hostkeys(params) []string
   // Host key algorithms configured for this SSH server
+  //
+  // A value starting with +, - or ^ changes sshd's built-in default list
+  // instead of replacing it. The list here is then the one sshd -T reports
+  // for this configuration file, or an error when sshd -T cannot run.
   hostkeyalgorithms(params) []string
   // PermitRootLogin setting in SSH server
   permitRootLogin(params) []string

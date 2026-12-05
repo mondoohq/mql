@@ -36,6 +36,9 @@ type mqlSshdConfigInternal struct {
 	effectiveFetched     bool
 	effectiveParamsCache map[string]string
 	effectiveParamsErr   error
+	// fileParamsCache is what sshd -T reports for the configuration file,
+	// before the options on the running daemon's command line apply.
+	fileParamsCache map[string]string
 }
 
 func initSshdConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -435,30 +438,64 @@ func parseConfigEntrySlice(raw any) ([]any, error) {
 }
 
 func (s *mqlSshdConfig) ciphers(params map[string]any) ([]any, error) {
-	rawCiphers, ok := params["Ciphers"]
-	if !ok {
-		return nil, nil
-	}
-
-	return parseConfigEntrySlice(rawCiphers)
+	return s.algorithmList(params, "Ciphers", "ciphers")
 }
 
 func (s *mqlSshdConfig) macs(params map[string]any) ([]any, error) {
-	rawMacs, ok := params["MACs"]
-	if !ok {
-		return nil, nil
-	}
-
-	return parseConfigEntrySlice(rawMacs)
+	return s.algorithmList(params, "MACs", "macs")
 }
 
 func (s *mqlSshdConfig) kexs(params map[string]any) ([]any, error) {
-	rawkexs, ok := params["KexAlgorithms"]
+	return s.algorithmList(params, "KexAlgorithms", "kexalgorithms")
+}
+
+// modifiesSshdDefaultList reports whether an algorithm list setting such as
+// Ciphers changes sshd's built-in default list instead of replacing it: a
+// leading + appends to the default, - removes from it and ^ puts the
+// entries first (sshd_config(5)). macOS ships "MACs ^hmac-sha2-256-etm@...".
+func modifiesSshdDefaultList(value string) bool {
+	value = strings.TrimSpace(value)
+	return value != "" && strings.ContainsAny(value[:1], "+-^")
+}
+
+// algorithmList returns the algorithms an algorithm list setting of the
+// configuration file selects. A value that only modifies sshd's built-in
+// default list names part of the change, not the list, and the default
+// depends on the OpenSSH release and its build, so the list comes from
+// sshd -T for this configuration file. When sshd -T cannot answer, this is
+// an error: the tokens alone would read as the complete list, and a check
+// against weak algorithms would pass on the few entries that are named.
+func (s *mqlSshdConfig) algorithmList(params map[string]any, keyword string, effectiveKey string) ([]any, error) {
+	raw, ok := params[keyword]
 	if !ok {
 		return nil, nil
 	}
+	value, ok := raw.(string)
+	if !ok || !modifiesSshdDefaultList(value) {
+		return parseConfigEntrySlice(raw)
+	}
 
-	return parseConfigEntrySlice(rawkexs)
+	resolved, err := s.fileEffectiveParams()
+	if err != nil {
+		return nil, fmt.Errorf("%s %q modifies the default list of sshd, which only sshd -T can resolve: %w", keyword, value, err)
+	}
+	list, ok := resolved[effectiveKey]
+	if !ok || list == "" {
+		return nil, fmt.Errorf("%s %q modifies the default list of sshd, which only sshd -T can resolve, and sshd -T did not report it", keyword, value)
+	}
+	return parseConfigEntrySlice(list)
+}
+
+// fileEffectiveParams returns what sshd -T reports for the configuration
+// file alone, without the options on the running daemon's command line.
+func (s *mqlSshdConfig) fileEffectiveParams() (map[string]string, error) {
+	params, err := s.effectiveParams()
+	s.effectiveLock.Lock()
+	defer s.effectiveLock.Unlock()
+	if s.fileParamsCache != nil {
+		return s.fileParamsCache, nil
+	}
+	return params, err
 }
 
 // sshdRepeatedKeywords are the sshd -T keywords printed once per value
@@ -539,6 +576,7 @@ func (s *mqlSshdConfig) effectiveParams() (map[string]string, error) {
 		s.effectiveParamsErr = err
 		return nil, err
 	}
+	s.fileParamsCache = params
 
 	// Options on the running daemon's command line override sshd_config.
 	// RHEL 8 passes the system crypto policy that way, so ask sshd -T again
@@ -993,12 +1031,7 @@ func (s *mqlSshdConfig) hostkeys(params map[string]any) ([]any, error) {
 }
 
 func (s *mqlSshdConfig) hostkeyalgorithms(params map[string]any) ([]any, error) {
-	rawHostKeyAlgorithms, ok := params["HostKeyAlgorithms"]
-	if !ok {
-		return nil, nil
-	}
-
-	return parseConfigEntrySlice(rawHostKeyAlgorithms)
+	return s.algorithmList(params, "HostKeyAlgorithms", "hostkeyalgorithms")
 }
 
 func (s *mqlSshdConfig) permitRootLogin(params map[string]any) ([]any, error) {
