@@ -286,13 +286,38 @@ func TestJavaTruststoreCandidatesFindTarballJVMs(t *testing.T) {
 	} {
 		require.NoError(t, afero.WriteFile(fs, p, []byte("x"), 0o644))
 	}
-	got := javaTruststoreCandidates(&afero.Afero{Fs: fs})
+	got := javaTruststoreCandidates(&afero.Afero{Fs: fs}, nil)
 	assert.ElementsMatch(t, []string{
 		"/etc/ssl/certs/java/cacerts",
 		"/opt/jdk-21.0.12.1+1/lib/security/cacerts",
 		"/opt/openjdk-17/lib/security/cacerts",
 		"/opt/zulu8-jre/jre/lib/security/cacerts",
 		"/usr/local/jdk-25/lib/security/cacerts",
+	}, got)
+}
+
+// java.truststores.paths was empty on a Mac whose only JDK came from Homebrew,
+// or was downloaded per user by an IDE: neither is under
+// /Library/Java/JavaVirtualMachines.
+func TestJavaTruststoreCandidatesFindMacOSJVMs(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	for _, p := range []string{
+		// Measured: macOS 26.6.2 VM, `brew install openjdk`, 2026-12-05.
+		"/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home/lib/security/cacerts",
+		// Synthetic: a versioned formula on an Intel Mac; no target showed this.
+		"/usr/local/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home/lib/security/cacerts",
+		// Synthetic: a JDK an IDE downloaded into the user's home.
+		"/Users/alice/Library/Java/JavaVirtualMachines/temurin-21.0.5/Contents/Home/lib/security/cacerts",
+		// Synthetic: another user's home that is not passed in is not read.
+		"/Users/bob/Library/Java/JavaVirtualMachines/temurin-21.0.5/Contents/Home/lib/security/cacerts",
+	} {
+		require.NoError(t, afero.WriteFile(fs, p, []byte("x"), 0o644))
+	}
+	got := javaTruststoreCandidates(&afero.Afero{Fs: fs}, []string{"/Users/alice"})
+	assert.ElementsMatch(t, []string{
+		"/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home/lib/security/cacerts",
+		"/usr/local/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home/lib/security/cacerts",
+		"/Users/alice/Library/Java/JavaVirtualMachines/temurin-21.0.5/Contents/Home/lib/security/cacerts",
 	}, got)
 }
 
@@ -338,7 +363,7 @@ func TestJavaTruststoresWindowsTemurin(t *testing.T) {
 	)
 	assert.Equal(t, []string{
 		`C:\Program Files\Eclipse Adoptium\jre-21.0.13.10002-hotspot\lib\security\cacerts`,
-	}, findJavaTruststores(windowsConn(t), afs))
+	}, findJavaTruststores(windowsConn(t), afs, nil))
 }
 
 // Synthetic: several vendors side by side, a JDK 8 with its store under jre,
@@ -375,11 +400,11 @@ func TestJavaTruststoresWindowsLayouts(t *testing.T) {
 		`C:\Program Files\SapMachine\JDK\21\lib\security\cacerts`,
 		`C:\Program Files\Semeru\jdk-21.0.4.7-openj9\lib\security\cacerts`,
 		`C:\Program Files\Zulu\zulu-21\lib\security\cacerts`,
-	}, findJavaTruststores(windowsConn(t), afs))
+	}, findJavaTruststores(windowsConn(t), afs, nil))
 }
 
 // Synthetic: no JVM installed; no target showed this. An empty list, not an
 // error.
 func TestJavaTruststoresWindowsNone(t *testing.T) {
-	assert.Empty(t, findJavaTruststores(windowsConn(t), newWindowsFs(t)))
+	assert.Empty(t, findJavaTruststores(windowsConn(t), newWindowsFs(t), nil))
 }

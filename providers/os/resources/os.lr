@@ -30856,6 +30856,10 @@ private java.keystore.entry @defaults("alias isTrustedCertificate") {
 // use, such as `Java`, `Eclipse Adoptium`, `Microsoft`, `Amazon Corretto`,
 // `Zulu` and `BellSoft`. A runtime installed elsewhere, or per user under
 // `AppData`, is not found.
+//
+// On macOS the runtimes in `/Library/Java/JavaVirtualMachines`, in each
+// user's `Library/Java/JavaVirtualMachines`, and Homebrew's `openjdk`
+// formulae are found.
 java.truststores {
   []java.keystore(paths)
   // Paths of the trust stores that were found
