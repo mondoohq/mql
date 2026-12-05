@@ -167,6 +167,20 @@ func (c *Connection) Type() shared.ConnectionType {
 	return shared.Type_SSH
 }
 
+// NetworkHost returns the address the target was reached at, for a probe that
+// dials the target directly rather than through the session. ok is false when
+// the session runs through a local AWS SSM proxy: the host is then the
+// scanner's own loopback, not the target.
+func (c *Connection) NetworkHost() (string, bool) {
+	for _, cred := range c.conf.GetCredentials() {
+		if cred.GetType() == vault.CredentialType_aws_ec2_ssm_session {
+			return "", false
+		}
+	}
+	host := strings.TrimSuffix(strings.TrimPrefix(c.conf.GetHost(), "["), "]")
+	return host, host != ""
+}
+
 func (p *Connection) Asset() *inventory.Asset {
 	return p.asset
 }

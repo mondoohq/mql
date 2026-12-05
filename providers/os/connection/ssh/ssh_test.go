@@ -18,6 +18,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"golang.org/x/crypto/ssh"
 )
@@ -469,4 +470,29 @@ func TestCheckConnectionWithWorkingSudo(t *testing.T) {
 	c := &Connection{conf: &inventory.Config{}, rawRunner: ok}
 	c.Sudo = &inventory.Sudo{Active: true, Executable: "sudo"}
 	require.NoError(t, c.checkConnection())
+}
+
+// port.tls dials the target from the scanner at NetworkHost. Through an SSM
+// session the configured host is the local proxy, so there is none.
+func TestNetworkHost(t *testing.T) {
+	tests := []struct {
+		name   string
+		conf   *inventory.Config
+		want   string
+		wantOk bool
+	}{
+		{"ipv4", &inventory.Config{Host: "192.0.2.10"}, "192.0.2.10", true},
+		// New brackets an IPv6 host for the ssh dial
+		{"bracketed ipv6", &inventory.Config{Host: "[2001:db8::10]"}, "2001:db8::10", true},
+		{"hostname", &inventory.Config{Host: "web.example.com"}, "web.example.com", true},
+		{"ssm session", &inventory.Config{Host: "localhost", Credentials: []*vault.Credential{{Type: vault.CredentialType_aws_ec2_ssm_session}}}, "", false},
+		{"no host", &inventory.Config{}, "", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			host, ok := (&Connection{conf: tt.conf}).NetworkHost()
+			assert.Equal(t, tt.wantOk, ok)
+			assert.Equal(t, tt.want, host)
+		})
+	}
 }

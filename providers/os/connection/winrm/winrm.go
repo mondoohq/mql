@@ -10,6 +10,7 @@ import (
 	"math"
 	"net"
 	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -123,6 +124,13 @@ func (c *Connection) Name() string {
 
 func (c *Connection) Type() shared.ConnectionType {
 	return shared.Type_Winrm
+}
+
+// NetworkHost returns the address the target was reached at, for a probe that
+// dials the target directly rather than through WinRM.
+func (c *Connection) NetworkHost() (string, bool) {
+	host := strings.TrimSuffix(strings.TrimPrefix(c.conf.GetHost(), "["), "]")
+	return host, host != ""
 }
 
 func (p *Connection) Asset() *inventory.Asset {
