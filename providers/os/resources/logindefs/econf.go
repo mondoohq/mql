@@ -189,6 +189,29 @@ func elfVendorDir(f *elf.File) string {
 	return ""
 }
 
+// PamVendorDir returns the vendor directory the system's libpam was built
+// with (--enable-vendordir), empty when it has none. found is false when no
+// libpam.so.0 can be read. Linux-PAM reads a service from
+// VENDORDIR/pam.d after /etc/pam.d and /usr/lib/pam.d, and modules such as
+// pam_limits read their vendor configuration from VENDORDIR/security.
+// Measured: /usr/etc on SLES 16.1, /usr/share/pam on Alpine 3.25, none on
+// Ubuntu 26.10.
+func PamVendorDir(fs afero.Fs) (dir string, found bool) {
+	if fs == nil {
+		return "", false
+	}
+	for _, d := range pamLibDirs {
+		f, ok := openELF(fs, d+"/libpam.so.0")
+		if !ok || f == nil {
+			continue
+		}
+		dir = elfVendorDir(f.File)
+		f.Close()
+		return dir, true
+	}
+	return "", false
+}
+
 // BinaryLinksLibeconf reports whether the first of paths that exists is
 // linked against libeconf. found is false when none of paths can be opened.
 func BinaryLinksLibeconf(fs afero.Fs, paths []string) (links bool, found bool) {

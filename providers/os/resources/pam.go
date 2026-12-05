@@ -17,6 +17,7 @@ import (
 	"sync"
 
 	"github.com/rs/zerolog/log"
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/checksums"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -32,17 +33,36 @@ const (
 
 // pamServiceDirs lists the directories Linux-PAM reads a service's
 // configuration from, in lookup order: the admin's /etc/pam.d, then the
-// distribution defaults in /usr/lib/pam.d, then the vendor directory
-// (/usr/etc/pam.d on distributions built with --enable-vendordir=/usr/etc).
-// The first file named after the service wins, so a file in /etc/pam.d
-// shadows the vendor copy. see libpam/pam_handlers.c: _pam_open_config_file
-var pamServiceDirs = []string{defaultPamDir, "/usr/lib/pam.d", "/usr/etc/pam.d"}
+// distribution defaults in /usr/lib/pam.d, then the pam.d of each vendor
+// directory (see pamVendorDirs). The first file named after the service
+// wins, so a file in /etc/pam.d shadows the vendor copy. see
+// libpam/pam_handlers.c: _pam_open_config_file
+func pamServiceDirs(vendorDirs []string) []string {
+	dirs := []string{defaultPamDir, "/usr/lib/pam.d"}
+	for _, d := range vendorDirs {
+		dirs = append(dirs, d+"/pam.d")
+	}
+	return dirs
+}
 
 // isPamServiceDir reports whether the file lives directly in one of the
-// per-service PAM directories, where the file name is the service name.
+// per-service PAM directories of any Linux-PAM build, where the file name is
+// the service name.
 func isPamServiceDir(filePath string) bool {
 	dir := filepath.Dir(filePath)
-	return slices.Contains(pamServiceDirs, dir)
+	return slices.Contains(pamServiceDirs(pamKnownVendorDirs), dir)
+}
+
+// serviceDirs returns the per-service PAM directories of this system.
+func (s *mqlPamConf) serviceDirs() []string {
+	s.dirsOnce.Do(func() {
+		var fs afero.Fs
+		if conn, ok := s.MqlRuntime.Connection.(shared.Connection); ok {
+			fs = conn.FileSystem()
+		}
+		s.dirs = pamServiceDirs(pamVendorDirs(fs))
+	})
+	return s.dirs
 }
 
 // pamPathExists reports whether path exists on the target.
@@ -109,7 +129,7 @@ func (se *mqlPamConfServiceEntry) id() (string, error) {
 // between them. Unlike files() it never errors when nothing is found, so
 // audits can guard PAM checks on hosts that ship no PAM configuration.
 func (s *mqlPamConf) exists() (bool, error) {
-	for _, path := range append(append([]string{}, pamServiceDirs...), defaultPamConf) {
+	for _, path := range append(s.serviceDirs(), defaultPamConf) {
 		exist, err := pamPathExists(s.MqlRuntime, path)
 		if err != nil {
 			return false, err
@@ -135,7 +155,7 @@ func (s *mqlPamConf) files() ([]any, error) {
 	var leftover []bool
 	seen := map[string]struct{}{}
 	anyDir := false
-	for _, dir := range pamServiceDirs {
+	for _, dir := range s.serviceDirs() {
 		exist, err := pamPathExists(s.MqlRuntime, dir)
 		if err != nil {
 			return nil, err
@@ -189,7 +209,7 @@ func (s *mqlPamConf) dropUnreferencedLeftovers(files []any, leftover []bool) ([]
 		}
 		return pamIncludeTargets(content.Data), nil
 	}
-	if err := pamKeepIncludedFiles(paths, keep, includes); err != nil {
+	if err := pamKeepIncludedFiles(paths, keep, s.serviceDirs(), includes); err != nil {
 		return nil, err
 	}
 	res := make([]any, 0, len(files))
@@ -203,8 +223,8 @@ func (s *mqlPamConf) dropUnreferencedLeftovers(files []any, leftover []bool) ([]
 
 // pamKeepIncludedFiles marks as kept every file of paths that a kept file
 // includes, until no more are added. includes returns the names the i-th
-// file's include lines give.
-func pamKeepIncludedFiles(paths []string, keep []bool, includes func(i int) ([]string, error)) error {
+// file's include lines give, which are looked up in serviceDirs.
+func pamKeepIncludedFiles(paths []string, keep []bool, serviceDirs []string, includes func(i int) ([]string, error)) error {
 	index := make(map[string]int, len(paths))
 	for i, p := range paths {
 		index[p] = i
@@ -223,7 +243,7 @@ func pamKeepIncludedFiles(paths []string, keep []bool, includes func(i int) ([]s
 			return err
 		}
 		for _, name := range names {
-			for _, candidate := range pamIncludeCandidates(name) {
+			for _, candidate := range pamIncludeCandidates(name, serviceDirs) {
 				j, ok := index[candidate]
 				if ok && !keep[j] {
 					keep[j] = true
@@ -236,13 +256,13 @@ func pamKeepIncludedFiles(paths []string, keep []bool, includes func(i int) ([]s
 }
 
 // pamIncludeCandidates lists the paths an include name may load: the name
-// itself when absolute, else the name in each pam.d directory.
-func pamIncludeCandidates(name string) []string {
+// itself when absolute, else the name in each pam.d directory of serviceDirs.
+func pamIncludeCandidates(name string, serviceDirs []string) []string {
 	if strings.HasPrefix(name, "/") {
 		return []string{filepath.Clean(name)}
 	}
-	res := make([]string, 0, len(pamServiceDirs))
-	for _, dir := range pamServiceDirs {
+	res := make([]string, 0, len(serviceDirs))
+	for _, dir := range serviceDirs {
 		res = append(res, dir+"/"+name)
 	}
 	return res
@@ -297,6 +317,8 @@ func isPamLeftoverFile(name string) bool {
 type mqlPamConfInternal struct {
 	aliasOnce    sync.Once
 	aliasTargets map[string]bool
+	dirsOnce     sync.Once
+	dirs         []string
 }
 
 // aliasTargets returns the listed files that another listed file is a
@@ -919,6 +941,8 @@ type pamStack struct {
 	entries map[string]any
 	// includes counts the include lines expanded so far
 	includes int
+	// dirs are the per-service PAM directories, set with entries
+	dirs []string
 }
 
 // files returns the parsed files known so far, reading pam.conf.entries on
@@ -935,6 +959,7 @@ func (p *pamStack) files() (map[string]any, error) {
 	if all.Error != nil {
 		return nil, all.Error
 	}
+	p.dirs = conf.(*mqlPamConf).serviceDirs()
 	// a copy, so the files load reads do not show up in pam.conf.entries
 	p.entries = make(map[string]any, len(all.Data))
 	maps.Copy(p.entries, all.Data)
@@ -991,17 +1016,16 @@ func (p *pamStack) expand(path string, list []any, filter string, level int) ([]
 // parsed are reused; any other, such as one outside the pam.d directories, is
 // read here.
 func (p *pamStack) load(name string) (string, []any, error) {
-	candidates := []string{name}
-	if !strings.HasPrefix(name, "/") {
-		candidates = candidates[:0]
-		for _, dir := range pamServiceDirs {
-			candidates = append(candidates, dir+"/"+name)
-		}
-	}
-
 	known, err := p.files()
 	if err != nil {
 		return "", nil, err
+	}
+	candidates := []string{name}
+	if !strings.HasPrefix(name, "/") {
+		candidates = candidates[:0]
+		for _, dir := range p.dirs {
+			candidates = append(candidates, dir+"/"+name)
+		}
 	}
 	conn := p.runtime.Connection.(shared.Connection)
 	for _, path := range candidates {
