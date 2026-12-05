@@ -306,6 +306,9 @@ func TestStatMissingFileNamesPath(t *testing.T) {
 		_, err := New(fixedStatRunner{uname: uname, stat: ""}).Stat("/boot/grub2/grub.cfg")
 		require.Error(t, err, uname)
 		assert.True(t, errors.Is(err, fs.ErrNotExist), uname)
-		assert.Equal(t, "stat /boot/grub2/grub.cfg: no such file or directory", err.Error(), uname)
+		var pathErr *fs.PathError
+		require.True(t, errors.As(err, &pathErr), uname)
+		assert.Equal(t, "stat", pathErr.Op, uname)
+		assert.Equal(t, "/boot/grub2/grub.cfg", pathErr.Path, uname)
 	}
 }
