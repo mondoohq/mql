@@ -703,13 +703,9 @@ func (r *mqlPythonPackage) pythonOwner() (string, packages.OwnerState, error) {
 	if err != nil {
 		return "", packages.OwnerUndetermined, err
 	}
-	idx := raw.(*mqlPackages).pythonOwnership()
-
-	var fs afero.Fs
-	if conn, ok := r.MqlRuntime.Connection.(shared.Connection); ok {
-		fs = conn.FileSystem()
-	}
-	owner, state := idx.Lookup(idx.LookupPaths(fs, file.Path.Data)...)
+	pkgs := raw.(*mqlPackages)
+	idx := pkgs.pythonOwnership()
+	owner, state := idx.Lookup(idx.LookupPaths(pkgs.pythonLookupFs(), file.Path.Data)...)
 	return owner, state, nil
 }
 

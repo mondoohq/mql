@@ -6,6 +6,7 @@ package packages
 import (
 	"bytes"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -242,6 +243,79 @@ func TestLookupPaths_ResolvesLinksOncePerDirectory(t *testing.T) {
 		idx.LookupPaths(fs, "/lib/python3/site-linked/a-1.dist-info/METADATA")
 	}
 	assert.Equal(t, callsAfterTwo, fs.calls, "resolved prefixes are not read again")
+}
+
+// readlinkRunner answers readlink as the scanned system does: the target and
+// exit 0 for a link, exit 1 for anything else.
+type readlinkRunner struct {
+	links    map[string]string
+	noTool   bool
+	commands []string
+}
+
+func (r *readlinkRunner) RunCommand(command string) (*shared.Command, error) {
+	r.commands = append(r.commands, command)
+	if r.noTool {
+		// as sudo reports it
+		return &shared.Command{Command: command, ExitStatus: 1, Stdout: &bytes.Buffer{}, Stderr: bytes.NewBufferString("sudo: readlink: command not found\n")}, nil
+	}
+	name, ok := strings.CutPrefix(command, "readlink ")
+	if t, linked := r.links[name]; ok && linked {
+		return &shared.Command{Command: command, Stdout: bytes.NewBufferString(t + "\n"), Stderr: &bytes.Buffer{}}, nil
+	}
+	return &shared.Command{Command: command, ExitStatus: 1, Stdout: &bytes.Buffer{}, Stderr: &bytes.Buffer{}}, nil
+}
+
+// Measured: SLES 12 SP5, 2026-12-05. /usr/lib64/python is a link to
+// python2.7 (readlink prints "python2.7", exit 0; /usr/lib64 and the
+// site-packages directory exit 1). rpm -ql python-cffi lists the egg-info
+// under python2.7, and the python walk reports it under the link as well.
+// Over SSH the filesystem cannot read links, so the lookup has to run
+// readlink on the host.
+func TestPythonLookupFs_SSHResolvesLinkedSitePackages(t *testing.T) {
+	idx, ok := ParseRpmPythonOwners("python-cffi\t/usr/lib64/python2.7/site-packages/cffi-1.11.5-py2.7.egg-info\n" +
+		"python-cffi\t/usr/lib64/python2.7/site-packages/cffi-1.11.5-py2.7.egg-info/PKG-INFO\n__mql_rpm_rc=0\n")
+	require.True(t, ok)
+	runner := &readlinkRunner{links: map[string]string{"/usr/lib64/python": "python2.7"}}
+	fs := PythonLookupFs(afero.NewMemMapFs(), runner)
+	_, isLinkReader := fs.(afero.LinkReader)
+	require.True(t, isLinkReader)
+
+	for _, path := range []string{
+		"/usr/lib64/python/site-packages/cffi-1.11.5-py2.7.egg-info/PKG-INFO",
+		"/usr/lib64/python/site-packages/cffi-1.11.5-py2.7.egg-info",
+	} {
+		owner, state := idx.Lookup(idx.LookupPaths(fs, path)...)
+		assert.Equal(t, OwnerFound, state, path)
+		assert.Equal(t, "python-cffi", owner, path)
+	}
+	assert.Equal(t, "readlink /", runner.commands[0])
+	assert.Contains(t, runner.commands, "readlink /usr/lib64/python")
+	asked := len(runner.commands)
+	for range 50 {
+		idx.LookupPaths(fs, "/usr/lib64/python/site-packages/cffi-1.11.5-py2.7.egg-info/PKG-INFO")
+	}
+	assert.Equal(t, asked, len(runner.commands), "each directory prefix is read once")
+
+	// the python2.7 path itself is owned without any link
+	owner, state := idx.Lookup(idx.LookupPaths(fs, "/usr/lib64/python2.7/site-packages/cffi-1.11.5-py2.7.egg-info/PKG-INFO")...)
+	assert.Equal(t, OwnerFound, state)
+	assert.Equal(t, "python-cffi", owner)
+}
+
+// Synthetic: a filesystem that reads links is used as it is, and a host
+// without readlink keeps the filesystem, so /lib is still tried under /usr.
+func TestPythonLookupFs_KeepsFilesystem(t *testing.T) {
+	lfs := &linkFS{Fs: afero.NewMemMapFs()}
+	runner := &readlinkRunner{}
+	assert.Same(t, lfs, PythonLookupFs(lfs, runner))
+	assert.Empty(t, runner.commands, "a filesystem that reads links needs no command")
+
+	mem := afero.NewMemMapFs()
+	fs := PythonLookupFs(mem, &readlinkRunner{noTool: true})
+	_, isLinkReader := fs.(afero.LinkReader)
+	assert.False(t, isLinkReader)
+	assert.Contains(t, NewPythonOwnership(OwnershipComplete).LookupPaths(fs, "/lib64/python3/site-packages/a-1.dist-info"), "/usr/lib64/python3/site-packages/a-1.dist-info")
 }
 
 // Synthetic: a dist-info directory whose METADATA is missing is the path the
