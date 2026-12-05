@@ -23357,7 +23357,8 @@ private firefox.addon @defaults("name version active browser") {
 // down (TLS floor, telemetry, private browsing, sanitize-on-shutdown, locked
 // preferences, and so on). Firefox shows this state at `about:policies`; this
 // resource resolves it off-host from the policy file and, on Windows,
-// additionally from the Mozilla policy keys in the registry.
+// additionally from the Mozilla policy keys in the registry, on macOS from the
+// org.mozilla.firefox preferences.
 //
 // `params` holds the normalized policy set — the contents of the top-level
 // "policies" object — in the same shape regardless of which platform or
@@ -23368,7 +23369,11 @@ private firefox.addon @defaults("name version active browser") {
 // Precedence follows Firefox. On Windows the registry and the policy file are
 // combined with the registry winning per top-level policy key, and the merge
 // is shallow: if the registry sets a policy at all, the file's entire object
-// for that policy is discarded rather than merged into. On Linux and macOS
+// for that policy is discarded rather than merged into. macOS works the same
+// way with the org.mozilla.firefox preferences in place of the registry, read
+// when `EnterprisePoliciesEnabled` is true: `/Library/Preferences`, outranked
+// by the managed preferences a configuration profile installs
+// (`/Library/Managed Preferences`). On Linux and macOS
 // Firefox reads exactly one policy file — on Linux the administrator-owned
 // `/etc/firefox/policies/policies.json` outranks the install prefix, and the
 // files are never merged with each other. Flathub's Firefox ignores both and
@@ -23387,13 +23392,14 @@ firefox.policies @defaults("configured source") {
   configured() bool
   // Where the effective configuration came from
   //
-  // One of `file`, `registry`, or `file+registry`, and empty when the host
-  // carries no enterprise policy configuration at all.
+  // One of `file`, `registry`, `preferences`, `file+registry`, or
+  // `file+preferences`, and empty when the host carries no enterprise policy
+  // configuration at all.
   source() string
   // Policy file that contributed to the effective configuration
   //
-  // Null when the configuration came from the registry alone, or when the
-  // host is unmanaged. Compose permission and ownership checks onto it to
+  // Null when the configuration came from the registry or the macOS
+  // preferences alone, or when the host is unmanaged. Compose permission and ownership checks onto it to
   // confirm the file an administrator deployed is not writable by others.
   file() file
   // Normalized enterprise policy configuration
@@ -23423,12 +23429,12 @@ firefox.policies @defaults("configured source") {
 // `params` that source alone declared. Use it to see what a single source
 // contributes when several disagree.
 private firefox.policies.input @defaults("source path") {
-  // Kind of source: `file` or `registry`
+  // Kind of source: `file`, `registry`, or `preferences`
   source string
   // Path this configuration was read from
   //
-  // A filesystem path for a `file` source, or the registry key path for a
-  // `registry` source.
+  // A filesystem path for a `file` or `preferences` source, or the registry
+  // key path for a `registry` source.
   path string
   // Normalized policy configuration declared by this source alone
   params dict
