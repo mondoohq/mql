@@ -4,7 +4,6 @@
 package resources
 
 import (
-	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -38,15 +37,15 @@ func TestNpmPackage_unique(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, gcPkg)
 
-	// Both declare yosay. A range ("^2.0.2") is not an installed version and is
-	// not listed, so pin each one: the same name then comes from two files.
-	yoPkg = bytes.Replace(yoPkg, []byte(`"yosay": "^2.0.2"`), []byte(`"yosay": "2.0.2"`), 1)
-	gcPkg = bytes.Replace(gcPkg, []byte(`"yosay": "^3.0.0"`), []byte(`"yosay": "3.0.0"`), 1)
-
 	err = afero.WriteFile(mockFS, "/usr/local/lib/node_modules/generator-code/package.json", gcPkg, 0o644)
 	require.NoError(t, err)
 	err = afero.WriteFile(mockFS, "/usr/local/lib/node_modules/yo/package.json", yoPkg, 0o644)
 	require.NoError(t, err)
+
+	// The same name installed twice, in two global prefixes: each copy comes
+	// from its own file.
+	writeNpmManifest(t, mockFS, "/usr/local/lib/node_modules/yosay", "yosay", "2.0.2")
+	writeNpmManifest(t, mockFS, "/usr/lib/node_modules/yosay", "yosay", "3.0.0")
 
 	conn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{}, "", nil, mockFS)
 	require.NoError(t, err)
@@ -79,8 +78,8 @@ func TestNpmPackage_unique(t *testing.T) {
 
 	// To get the correct data, we need distinct IDs
 	require.NotEqual(t, pkg2.MqlID(), pkg3.MqlID())
-	require.Equal(t, "yosay/usr/local/lib/node_modules/yo/package.json", pkg2.MqlID())
-	require.Equal(t, "yosay/usr/local/lib/node_modules/generator-code/package.json", pkg3.MqlID())
+	require.Equal(t, "yosay/usr/local/lib/node_modules/yosay/package.json", pkg2.MqlID())
+	require.Equal(t, "yosay/usr/lib/node_modules/yosay/package.json", pkg3.MqlID())
 }
 
 // Synthetic: a default location holds a package; paths: [] must not reach it.
@@ -649,6 +648,64 @@ specifiers:
 	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"browserslist@4.21.4"}, packageNames(direct))
+}
+
+// Fails if a module root package's pinned dependencies are listed: lodash-cli
+// pins lodash 4.17.20, which no directory on the host holds, and
+// npm.packages.list.none(name == "lodash" && version == "4.17.20") fails on a
+// host without it.
+func TestCollectNpmPackagesInPaths_debianPinnedDependenciesAreNotInstalled(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	// Measured: Ubuntu 26.10, 2026-12-05. lodash-cli's manifest (from
+	// node-lodash 4.18.1+dfsg1-2, trimmed to the fields read) and the glob and
+	// semver siblings it pins older versions of; closure-compiler and
+	// uglify-js are not installed at all.
+	require.NoError(t, afero.WriteFile(mockFS, "/usr/share/nodejs/lodash-cli/package.json", []byte(`{
+  "name": "lodash-cli",
+  "version": "4.17.21",
+  "description": "The Lodash command-line interface.",
+  "license": "MIT",
+  "author": "John-David Dalton <john.david.dalton@gmail.com>",
+  "dependencies": {
+    "closure-compiler": "0.2.12",
+    "glob": "7.1.1",
+    "lodash": "4.17.20",
+    "semver": "5.3.0",
+    "uglify-js": "2.7.5"
+  },
+  "devDependencies": {
+    "babel-cli": "^6.18.0",
+    "qunitjs": "2.1.0"
+  }
+}`), 0o644))
+	writeNpmManifest(t, mockFS, "/usr/share/nodejs/glob", "glob", "13.0.6")
+	writeNpmManifest(t, mockFS, "/usr/share/nodejs/semver", "semver", "7.7.4")
+
+	r := npmTestRuntime(t, mockFS)
+	direct, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	require.NoError(t, err)
+	installed := []string{"lodash-cli@4.17.21", "glob@13.0.6", "semver@7.7.4"}
+	assert.ElementsMatch(t, installed, packageNames(direct))
+	assert.ElementsMatch(t, installed, packageNames(transitive))
+}
+
+// A project without a lockfile: its own pinned dependency is still reported,
+// but a pin inside an installed package under node_modules is not, since the
+// installed copy has its own directory.
+// Synthetic: no target showed this; names and versions are invented.
+func TestCollectNpmPackagesInPaths_nodeModulesPinsAreNotInstalled(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(mockFS, "/srv/app/package.json",
+		[]byte(`{"name":"app","version":"1.0.0","dependencies":{"left":"2.0.0","right":"^1.0.0"}}`), 0o644))
+	require.NoError(t, afero.WriteFile(mockFS, "/srv/app/node_modules/left/package.json",
+		[]byte(`{"name":"left","version":"2.0.0","dependencies":{"right":"1.0.0"}}`), 0o644))
+	writeNpmManifest(t, mockFS, "/srv/app/node_modules/right", "right", "1.4.0")
+
+	r := npmTestRuntime(t, mockFS)
+	_, transitive, _, err := collectNpmPackagesInPaths(r, mockFS, []string{"/srv/app"})
+	require.NoError(t, err)
+	// left@2.0.0 appears twice: the project's pin and the installed copy
+	assert.ElementsMatch(t, []string{"left@2.0.0", "left@2.0.0", "right@1.4.0"}, packageNames(transitive))
 }
 
 // Fails if /usr/lib64 is dropped from defaultNpmPaths: on SLES and openSUSE
