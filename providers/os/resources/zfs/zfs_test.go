@@ -51,7 +51,8 @@ func TestParsePools_SinglePool(t *testing.T) {
 	assert.False(t, p.Readonly)
 	assert.False(t, p.Autoexpand)
 	assert.False(t, p.Autoreplace)
-	assert.True(t, p.Autotrim)
+	require.NotNil(t, p.Autotrim)
+	assert.True(t, *p.Autotrim)
 }
 
 func TestParsePools_MultiplePools(t *testing.T) {
