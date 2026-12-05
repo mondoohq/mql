@@ -134,10 +134,14 @@ func (s *mqlSafari) scanningUser(conn shared.Connection) (int64, string) {
 	}
 	for _, u := range userList.Data {
 		user := u.(*mqlUser)
-		if user.GetUid().Data != uid {
+		if uidVal := user.GetUid(); uidVal.Error != nil || uidVal.Data != uid {
 			continue
 		}
-		return uid, user.GetHome().Data
+		home := user.GetHome()
+		if home.Error != nil {
+			return uid, ""
+		}
+		return uid, home.Data
 	}
 	return uid, ""
 }
