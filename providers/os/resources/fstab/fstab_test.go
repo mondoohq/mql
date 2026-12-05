@@ -244,6 +244,49 @@ func TestFstabSkipsMalformedLines(t *testing.T) {
 	require.Equal(t, 0, entries[2].Fsck)
 }
 
+// Measured: Oracle Solaris 11.4.86 (OCI) stock /etc/vfstab, 2026-12-05, plus
+// the two lines appended during the live check.
+const solarisVfstab = `#device		device		mount		FS	fsck	mount	mount
+#to mount	to fsck		point		type	pass	at boot	options
+#
+# START Informational entries for filesystems mounted by the kernel
+#/dev		-		/dev		dev	-	no	-
+#swap		-		/tmp		tmpfs	-	yes	-
+# END Informational entries for filesystems mounted by the kernel
+swap - /mnt/t tmpfs - yes nosuid,noexec,size=64m
+/export/share - /mnt/ro lofs - yes ro,nodevices
+`
+
+func TestParseVfstab(t *testing.T) {
+	entries, err := ParseVfstab(strings.NewReader(solarisVfstab))
+	require.NoError(t, err)
+	assert.Equal(t, []Entry{
+		{Device: "swap", Mountpoint: "/mnt/t", Fstype: "tmpfs", Options: []string{"nosuid", "noexec", "size=64m"}},
+		{Device: "/export/share", Mountpoint: "/mnt/ro", Fstype: "lofs", Options: []string{"ro", "nodevices"}},
+	}, entries)
+
+	// The fstab parser reads the fsck device column as the mount point and
+	// drops every line for its non-numeric fifth column.
+	entries, err = Parse(strings.NewReader(solarisVfstab))
+	require.NoError(t, err)
+	assert.Empty(t, entries)
+}
+
+// Synthetic: a ufs line with a fsck device and pass, a swap volume without a
+// mount point or options, a short line and a non-numeric fsck pass.
+func TestParseVfstabColumns(t *testing.T) {
+	entries, err := ParseVfstab(strings.NewReader(
+		"/dev/dsk/c0t1d0s0 /dev/rdsk/c0t1d0s0 /data ufs 2 yes logging,nosuid\n" +
+			"/dev/zvol/dsk/rpool/swap - - swap - no -\n" +
+			"/dev/dsk/c0t2d0s0 - /short ufs 2 yes\n" +
+			"/dev/dsk/c0t3d0s0 - /bad ufs x yes -\n"))
+	require.NoError(t, err)
+	assert.Equal(t, []Entry{
+		{Device: "/dev/dsk/c0t1d0s0", Mountpoint: "/data", Fstype: "ufs", Options: []string{"logging", "nosuid"}, Fsck: 2},
+		{Device: "/dev/zvol/dsk/rpool/swap", Mountpoint: "-", Fstype: "swap"},
+	}, entries)
+}
+
 func TestUnescapeOctal(t *testing.T) {
 	require.Equal(t, "/mnt/sp ace", UnescapeOctal(`/mnt/sp\040ace`))
 	require.Equal(t, "a\\b", UnescapeOctal(`a\134b`))
