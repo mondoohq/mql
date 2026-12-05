@@ -70,9 +70,10 @@ func (c *mqlCrontab) entries() ([]any, error) {
 		flavor = cronFlavorBusybox
 	}
 
-	// BusyBox crond reads only the per-user crontabs in its spool directory
+	// BusyBox crond and Solaris cron read only the per-user crontabs in their
+	// spool directory
 	systemPaths, systemDirs := systemCrontabPaths, systemCronDirs
-	if flavor == cronFlavorBusybox {
+	if flavor == cronFlavorBusybox || flavor == cronFlavorSolaris {
 		systemPaths, systemDirs = nil, nil
 	}
 
@@ -245,6 +246,10 @@ const (
 	// reads neither /etc/crontab nor /etc/cron.d, only the per-user crontabs
 	// in its spool directory.
 	cronFlavorBusybox
+	// cronFlavorSolaris is Oracle Solaris cron, which reads only
+	// /var/spool/cron/crontabs/<user>. Its /etc/cron.d holds cron's access
+	// control and queue files (cron.deny, at.deny, queuedefs), not crontabs.
+	cronFlavorSolaris
 )
 
 // crondPath is where BusyBox installs its crond applet, and where cronie and
@@ -283,14 +288,22 @@ func busyboxCrondRefusesFile(conn shared.Connection, path string) bool {
 
 // userCrontabNameIsSkipped reports whether the cron daemon ignores the file
 // with this name in a user crontab spool directory. BusyBox crond skips every
-// name with a dot, which includes its cron.update signal file.
+// name with a dot, which includes its cron.update signal file. On Solaris,
+// <user>.au is the audit record crontab(1) writes beside the user's crontab.
 func userCrontabNameIsSkipped(name string, flavor cronFlavor) bool {
 	if strings.HasPrefix(name, ".") ||
 		strings.HasSuffix(name, "~") ||
 		strings.HasSuffix(name, ".bak") {
 		return true
 	}
-	return flavor == cronFlavorBusybox && strings.Contains(name, ".")
+	switch flavor {
+	case cronFlavorBusybox:
+		return strings.Contains(name, ".")
+	case cronFlavorSolaris:
+		return strings.HasSuffix(name, ".au")
+	default:
+		return false
+	}
 }
 
 func cronFlavorOf(asset *inventory.Asset) cronFlavor {
@@ -298,6 +311,8 @@ func cronFlavorOf(asset *inventory.Asset) cronFlavor {
 		return cronFlavorDefault
 	}
 	switch {
+	case asset.Platform.Name == "solaris":
+		return cronFlavorSolaris
 	case asset.Platform.IsFamily("debian"):
 		return cronFlavorDebian
 	case asset.Platform.IsFamily("redhat"), asset.Platform.IsFamily("suse"),

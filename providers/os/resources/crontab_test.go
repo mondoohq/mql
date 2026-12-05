@@ -244,6 +244,10 @@ func TestCronFlavorOf(t *testing.T) {
 	other := platform("linux", "unix", "os")
 	other.Platform.Name = "alpine"
 	assert.Equal(t, cronFlavorDefault, cronFlavorOf(other))
+
+	solaris := platform("unix", "os")
+	solaris.Platform.Name = "solaris"
+	assert.Equal(t, cronFlavorSolaris, cronFlavorOf(solaris))
 }
 
 // A non-root scan on RHEL cannot list /var/spool/cron (0700). With structured
@@ -451,6 +455,32 @@ func TestUserCrontabNameIsSkipped(t *testing.T) {
 	// Synthetic: dotfiles and backups are skipped by every flavor.
 	assert.True(t, userCrontabNameIsSkipped(".hidden", cronFlavorDefault))
 	assert.True(t, userCrontabNameIsSkipped("alice~", cronFlavorCronie))
+	// Measured: Oracle Solaris 11.4.86, 2026-12-05. crontab(1) writes opc.au
+	// beside opc's crontab; cron does not read it.
+	assert.True(t, userCrontabNameIsSkipped("opc.au", cronFlavorSolaris))
+	assert.False(t, userCrontabNameIsSkipped("opc", cronFlavorSolaris))
+	assert.False(t, userCrontabNameIsSkipped("opc.au", cronFlavorDefault))
+}
+
+// Solaris cron reads only /var/spool/cron/crontabs/<user>: the access control
+// and queue files in /etc/cron.d and the crontab(1) audit records are not
+// crontabs.
+func TestCrontabSolaris(t *testing.T) {
+	// Measured: Oracle Solaris 11.4.86, 2026-12-05
+	c := newCrontabOnFixture(t, "testdata/crontab_solaris.toml", []string{"solaris", "unix", "os"}, nil)
+	assert.ElementsMatch(t, []string{
+		"/var/spool/cron/crontabs/adm",
+		"/var/spool/cron/crontabs/opc",
+		"/var/spool/cron/crontabs/root",
+	}, crontabFilePaths(t, c))
+
+	entries := c.GetEntries()
+	require.NoError(t, entries.Error)
+	users := map[string]int{}
+	for _, e := range entries.Data {
+		users[e.(*mqlCrontabEntry).User.Data]++
+	}
+	assert.Equal(t, map[string]int{"opc": 2, "root": 2}, users)
 }
 
 // On Alpine, BusyBox crond reads only the per-user crontabs: /etc/crontab,
