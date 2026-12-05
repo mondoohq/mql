@@ -5,6 +5,7 @@ package processes
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"io"
 	"regexp"
@@ -346,13 +347,11 @@ func (upm *UnixProcessManager) runList() ([]*OSProcess, error) {
 		}
 	case upm.platform.IsFamily("linux"):
 		stdout, err := upm.runPs("ps axo pid,pcpu,pmem,vsz,rss,tty,stat,stime,time,uid,command")
-		if err != nil {
-			return nil, err
+		if err == nil {
+			entries, err = ParseLinuxPsResult(stdout)
 		}
-
-		entries, err = ParseLinuxPsResult(stdout)
 		if err != nil {
-			return nil, err
+			return upm.listFromProc(err)
 		}
 	case upm.platform.IsFamily("darwin"):
 		// NOTE: special case on darwin is that the ps axo only shows processes for users with terminals
@@ -429,6 +428,19 @@ func (upm *UnixProcessManager) runList() ([]*OSProcess, error) {
 		ps = append(ps, p)
 	}
 	return ps, nil
+}
+
+// listFromProc reads every process from /proc in one command, for a Linux
+// host whose ps cannot list them. BusyBox ps (Alpine without procps-ng)
+// ignores the BSD "axo" options and prints its own four columns, which do not
+// parse as ps output.
+func (upm *UnixProcessManager) listFromProc(psErr error) ([]*OSProcess, error) {
+	procs, err := (&LinuxProcManager{conn: upm.conn}).dumpProcesses()
+	if err != nil {
+		return nil, fmt.Errorf("%w; reading /proc instead failed: %v", psErr, err)
+	}
+	log.Debug().Err(psErr).Int("processes", len(procs)).Msg("processes> ps cannot list processes, read them from /proc")
+	return procs, nil
 }
 
 // processComms returns the name of the binary each process exec'd, keyed by
@@ -592,17 +604,29 @@ func (upm *UnixProcessManager) ListSocketInodesByProcess() (map[int64]plugin.TVa
 	// Use -lname to filter for socket symlinks at the kernel level and -printf to
 	// avoid spawning a child process per FD. This is orders of magnitude faster
 	// than the previous `find -exec ls -n {} \;` on systems with many open FDs.
-	// Note: -lname and -printf are GNU find extensions. This is safe because
-	// UnixProcessManager only calls this on Linux targets (via SSH), which always
-	// have GNU find. On macOS/FreeBSD, /proc doesn't exist so the command is a no-op.
+	// Note: -lname and -printf are GNU find extensions. BusyBox find (Alpine
+	// without findutils) rejects them, see below. On macOS/FreeBSD, /proc
+	// doesn't exist so the command is a no-op.
 	// Output format: "<fd> socket:[<inode>] /proc/<pid>/fd"
 	c, err := upm.conn.RunCommand("find /proc/[0-9]*/fd -maxdepth 1 -lname 'socket:*' -printf '%f %l %h\\n' 2>/dev/null")
 	if err != nil {
 		return nil, fmt.Errorf("processes> could not run command: %v", err)
 	}
+	out, err := io.ReadAll(c.Stdout)
+	if err != nil {
+		return nil, fmt.Errorf("processes> could not read find output: %v", err)
+	}
+	// BusyBox find exits 1 with "unrecognized: -lname" and prints nothing.
+	// GNU find also exits 1 when it cannot read another user's fd directory,
+	// but then lists the sockets it could read; with none listed, the ls
+	// based dump gives the same answer.
+	if c.ExitStatus != 0 && len(bytes.TrimSpace(out)) == 0 && upm.platform.IsFamily("linux") {
+		log.Debug().Int("exit", c.ExitStatus).Msg("processes> find listed no sockets, reading fd links with ls")
+		return (&LinuxProcManager{conn: upm.conn}).dumpSocketInodes()
+	}
 
 	processesInodesByPid := map[int64]plugin.TValue[[]int64]{}
-	scanner := bufio.NewScanner(c.Stdout)
+	scanner := bufio.NewScanner(bytes.NewReader(out))
 	for scanner.Scan() {
 		line := scanner.Text()
 		pid, inode, err := ParseFindSocketLine(line)
