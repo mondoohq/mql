@@ -14,6 +14,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 const secbootFixtureRoot = "testdata/secboot/host/files"
@@ -354,4 +358,34 @@ func TestSecbootImagesDir(t *testing.T) {
 			}
 		})
 	}
+}
+
+// secboot is a Linux tool. On another platform its defaults would describe a
+// configuration the host cannot have, so the settings are not applicable.
+func TestSecbootConfigByPlatform(t *testing.T) {
+	newConfig := func(t *testing.T, pf *inventory.Platform) *mqlSecbootConfig {
+		t.Helper()
+		conn, err := mock.New(0, &inventory.Asset{Platform: pf}, mock.WithData(&mock.TomlData{}))
+		require.NoError(t, err)
+		rt := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+		c := &mqlSecbootConfig{MqlRuntime: rt}
+		c.Path = plugin.TValue[string]{Data: secbootDefaultConfigPath, State: plugin.StateIsSet}
+		return c
+	}
+
+	// Measured: macOS 27.2 and 26.6.2, 2026-12-05: no /etc/secboot, and the
+	// audit build reported the tool's defaults.
+	t.Run("macos", func(t *testing.T) {
+		c := newConfig(t, &inventory.Platform{Name: "macos", Family: []string{"darwin", "bsd", "unix", "os"}})
+		assert.ErrorIs(t, c.GetEfiSubdir().Error, llx.ErrNotApplicable)
+		assert.ErrorIs(t, c.GetImages().Error, llx.ErrNotApplicable)
+	})
+
+	// Synthetic: a Linux host without secboot keeps reporting the defaults.
+	t.Run("linux without a configuration", func(t *testing.T) {
+		c := newConfig(t, &inventory.Platform{Name: "amazonlinux", Family: []string{"redhat", "linux", "unix", "os"}})
+		efiSubdir := c.GetEfiSubdir()
+		require.NoError(t, efiSubdir.Error)
+		assert.Equal(t, secbootDefaults.EfiSubdir, efiSubdir.Data)
+	})
 }

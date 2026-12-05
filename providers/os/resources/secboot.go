@@ -223,6 +223,11 @@ func (s *mqlSecbootConfig) fetch() error {
 	if !ok {
 		return errors.New("wrong connection type")
 	}
+	// secboot builds Linux unified kernel images. Elsewhere the tool's
+	// defaults would describe a configuration the host cannot have.
+	if pf := conn.Asset().GetPlatform(); pf != nil && !pf.IsFamily("linux") {
+		return llx.NotApplicable(fmt.Errorf("secboot.config is only available on Linux, not on %s", pf.Name))
+	}
 	fs := conn.FileSystem()
 	if fs == nil {
 		return errors.New("filesystem not available")
