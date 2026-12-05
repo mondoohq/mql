@@ -538,9 +538,18 @@ func (rpm *RpmPkgManager) runtimeList() ([]Package, error) {
 // `check-update` is the supported interface on both, and yum keeps it as an
 // alias for compatibility, so one command covers dnf and yum hosts.
 //
+// yum 3 (RHEL and CentOS 7, Amazon Linux 2) takes the yum lock for
+// check-update when it runs as root, and by default waits for as long as
+// another yum holds it: yum-cron, an admin's `yum update`, PackageKit. The
+// scan then never finished. exit_on_lock makes it give up at once instead
+// ("Another app is currently holding the yum lock; exiting as configured by
+// exit_on_lock", exit status 1), which reads as a failed check. A yum that
+// does not know the option warns and runs the check as before. dnf takes no
+// lock for check-update.
+//
 // Exit status 100 means "updates are available" and 0 means "none"; any
 // other status is a failure, see parseRpmCheckUpdateResult.
-const rpmCheckUpdateCommand = "if command -v dnf >/dev/null 2>&1; then dnf -q check-update; else yum -q check-update; fi"
+const rpmCheckUpdateCommand = "if command -v dnf >/dev/null 2>&1; then dnf -q check-update; else yum -q --setopt=exit_on_lock=True check-update; fi"
 
 func (rpm *RpmPkgManager) runtimeAvailable() (map[string]PackageUpdate, error) {
 	cmd, err := rpm.conn.RunCommand(rpmCheckUpdateCommand)

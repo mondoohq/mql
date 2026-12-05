@@ -49,6 +49,18 @@ func TestParseRpmCheckUpdateResult(t *testing.T) {
 		assert.Contains(t, err.Error(), "Failed to download metadata for repo 'g03repo'")
 	})
 
+	// Measured: RHEL 7.9, yum 3.4.3, 2026-12-05. `yum -q
+	// --setopt=exit_on_lock=True check-update` as root while another process
+	// held /var/run/yum.pid: nothing on stdout, this on stderr, exit 1.
+	t.Run("yum 3 gives up on a held lock", func(t *testing.T) {
+		stderr := "Existing lock /var/run/yum.pid: another copy is running as pid 30861.\n\n\nAnother app is currently holding the yum lock; exiting as configured by exit_on_lock\n"
+		m, err := parseRpmCheckUpdateResult(checkUpdateCmd("", stderr, 1))
+		require.Error(t, err)
+		assert.Nil(t, m)
+		assert.ErrorIs(t, err, ErrUpdateCheckFailed)
+		assert.Contains(t, err.Error(), "holding the yum lock")
+	})
+
 	t.Run("a long stderr is cut", func(t *testing.T) {
 		_, err := parseRpmCheckUpdateResult(checkUpdateCmd("", strings.Repeat("x", 4096), 1))
 		require.Error(t, err)
@@ -102,4 +114,13 @@ func TestParseRpmPackagesLegacySeparator(t *testing.T) {
 	assert.Equal(t, "Red Hat, Inc.", pkgs[0].Vendor)
 	assert.Equal(t, "The Linux kernel", pkgs[0].Description)
 	assert.Equal(t, "GPLv2", pkgs[0].License)
+}
+
+// Without exit_on_lock, yum 3 as root waits for the yum lock for as long as
+// another yum holds it, and the scan hangs with it (RHEL 7.9: a 100 s
+// `timeout` killed the scan while yum still waited). dnf takes no lock for
+// check-update and keeps its command.
+func TestRpmCheckUpdateCommandDoesNotWaitForTheYumLock(t *testing.T) {
+	assert.Contains(t, rpmCheckUpdateCommand, "else yum -q --setopt=exit_on_lock=True check-update; fi")
+	assert.Contains(t, rpmCheckUpdateCommand, "then dnf -q check-update; else")
 }
