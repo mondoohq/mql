@@ -55,6 +55,13 @@ type mqlUmaskInternal struct {
 	// pamSettings are the settings of pam_umask umask= arguments, keyed by
 	// service and line number
 	pamSettings map[string]*mqlUmaskSetting
+	// loginDefsPath is the login.defs file, shadowDropIns the drop-ins the
+	// shadow tools apply after it and pamDropIns those pam_umask applies
+	loginDefsPath string
+	shadowDropIns []string
+	pamDropIns    []string
+	// pamProbe says how pam_umask reads login.defs, probed once
+	pamProbe *logindefs.PamUmask
 }
 
 // umaskSourceFile is a file that may set the umask.
@@ -108,7 +115,10 @@ func (u *mqlUmask) settings(files []any) ([]any, error) {
 }
 
 func (u *mqlUmask) loginDefs(settings []any) (*mqlUmaskSetting, error) {
-	if s := u.lastSetting(umaskSourceLoginDefs); s != nil {
+	if err := u.load(); err != nil {
+		return nil, err
+	}
+	if s := u.loginDefsSetting(u.loginDefsPath, u.shadowDropIns); s != nil {
 		return s, nil
 	}
 	u.LoginDefs.State = plugin.StateIsSet | plugin.StateIsNull
@@ -129,28 +139,64 @@ func (u *mqlUmask) lastSetting(source string) *mqlUmaskSetting {
 	return nil
 }
 
-// pamLoginDefsSetting returns the login.defs UMASK that pam_umask falls back
-// to without a umask= argument. When it or libpam links libeconf (SLES 16),
-// pam_umask reads login.defs and its drop-ins like the shadow tools.
-// Otherwise (Linux-PAM 1.1.8 on SLES 12, 1.3.0 on SLES 15) it reads
-// /etc/login.defs alone, which is also assumed when pam_umask.so cannot be
-// found.
-func (u *mqlUmask) pamLoginDefsSetting() *mqlUmaskSetting {
-	last := u.lastSetting(umaskSourceLoginDefs)
-	if last == nil || umaskSettingPath(last) == defaultLoginDefsConfig {
-		return last
-	}
-	if conn, ok := u.MqlRuntime.Connection.(shared.Connection); ok {
-		if links, _ := logindefs.PamUmaskLinksLibeconf(conn.FileSystem()); links {
-			return last
+// loginDefsSetting returns the UMASK a reader of the login.defs at mainPath
+// and of dropIns, applied in order, ends up with: the last one of the last
+// drop-in that sets it, else the last one of mainPath.
+func (u *mqlUmask) loginDefsSetting(mainPath string, dropIns []string) *mqlUmaskSetting {
+	for _, p := range slices.Backward(append([]string{mainPath}, dropIns...)) {
+		if p == "" {
+			continue
 		}
-	}
-	for _, v := range slices.Backward(u.cachedSettings) {
-		if v.Source.Data == umaskSourceLoginDefs && umaskSettingPath(v) == defaultLoginDefsConfig {
-			return v
+		for _, v := range slices.Backward(u.cachedSettings) {
+			if v.Source.Data == umaskSourceLoginDefs && umaskSettingPath(v) == p {
+				return v
+			}
 		}
 	}
 	return nil
+}
+
+// pamUmaskProbe says how pam_umask reads login.defs (see
+// logindefs.ProbePamUmask).
+func (u *mqlUmask) pamUmaskProbe(fs afero.Fs) logindefs.PamUmask {
+	if u.pamProbe == nil {
+		p := logindefs.ProbePamUmask(fs)
+		u.pamProbe = &p
+	}
+	return *u.pamProbe
+}
+
+// pamLoginDefsSetting returns the login.defs UMASK that pam_umask falls back
+// to without a umask= argument. A Linux-PAM built with libeconf reads
+// login.defs, and the drop-ins listed in pamDropIns, through libeconf.
+// Otherwise (Linux-PAM 1.1.8 on SLES 12, 1.3.0 on SLES 15, 1.3.1 on RHEL 8)
+// it reads /etc/login.defs alone, which is also assumed when pam_umask.so
+// cannot be found.
+func (u *mqlUmask) pamLoginDefsSetting() *mqlUmaskSetting {
+	var fs afero.Fs
+	if conn, ok := u.MqlRuntime.Connection.(shared.Connection); ok {
+		fs = conn.FileSystem()
+	}
+	if !u.pamUmaskProbe(fs).Econf {
+		return u.loginDefsSetting(defaultLoginDefsConfig, nil)
+	}
+	return u.loginDefsSetting(u.loginDefsPath, u.pamDropIns)
+}
+
+// pamLoginDefsDropIns lists the login.defs drop-ins pam_umask applies after
+// the login.defs at mainPath, in order. They are independent of the shadow
+// tools': RHEL 9's pam_umask reads /etc/login.defs.d and its useradd does
+// not, RHEL 10's useradd reads it and its pam_umask does not. The vendor
+// drop-ins are read when libpam's vendor directory is /usr/etc (SUSE).
+func (u *mqlUmask) pamLoginDefsDropIns(fs afero.Fs, mainPath string) ([]string, error) {
+	if fs == nil || !isSystemLoginDefs(mainPath) || !loginDefsHasDropInDir(fs, true) {
+		return nil, nil
+	}
+	probe := u.pamUmaskProbe(fs)
+	if !probe.DropIns {
+		return nil, nil
+	}
+	return loginDefsDropInPaths(fs, probe.VendorDir == vendorConfigRoot)
 }
 
 func umaskSettingPath(s *mqlUmaskSetting) string {
@@ -414,13 +460,24 @@ func (u *mqlUmask) findSources(fs afero.Fs) ([]umaskSourceFile, error) {
 	if f := ld.GetFile(); f.Error != nil {
 		return nil, f.Error
 	} else if f.Data != nil {
-		candidates = append(candidates, umaskSourceFile{path: f.Data.Path.Data, source: umaskSourceLoginDefs})
+		u.loginDefsPath = f.Data.Path.Data
+		candidates = append(candidates, umaskSourceFile{path: u.loginDefsPath, source: umaskSourceLoginDefs})
 	}
-	dropIns, err := ld.dropIns()
+	shadowDropIns, err := ld.dropIns()
 	if err != nil {
 		return nil, err
 	}
-	for _, p := range dropIns {
+	// and the drop-ins pam_umask reads, when it has session lines
+	var pamDropIns []string
+	if entries, err := umaskPamEntries(u.MqlRuntime); err != nil {
+		return nil, err
+	} else if len(entries) > 0 {
+		if pamDropIns, err = u.pamLoginDefsDropIns(fs, u.loginDefsPath); err != nil {
+			return nil, err
+		}
+	}
+	u.shadowDropIns, u.pamDropIns = shadowDropIns, pamDropIns
+	for _, p := range append(shadowDropIns, pamDropIns...) {
 		candidates = append(candidates, umaskSourceFile{path: p, source: umaskSourceLoginDefs})
 	}
 

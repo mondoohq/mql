@@ -78,39 +78,116 @@ func TestBinaryLinksLibeconf(t *testing.T) {
 	assert.True(t, found)
 }
 
-func TestPamUmaskLinksLibeconf(t *testing.T) {
-	// DT_NEEDED entries measured on the registry.suse.com/bci/bci-base 15.5
-	// and 16.0 images
+func TestProbePamUmask(t *testing.T) {
+	// Measured: DT_NEEDED entries, the */pam.d/%s formats of .rodata and the
+	// libeconf functions that tell its versions apart, read from the binaries
+	// of each release (pam_umask.so, libpam.so.0, libeconf.so.0)
 	pamUmask := elftest.Build(t, "libpam.so.0", "libc.so.6")
-	libpam15 := elftest.Build(t, "libaudit.so.1", "libdl.so.2", "libc.so.6")
-	libpam16 := elftest.Build(t, "libaudit.so.1", "libeconf.so.0", "libc.so.6")
+	// RHEL 8.10, Linux-PAM 1.3.1
+	libpamRHEL8 := elftest.BuildFile(t, elftest.File{
+		Needed: []string{"libaudit.so.1", "libdl.so.2", "libc.so.6"},
+		Rodata: []string{"/etc/pam.d/%s", "/usr/lib/pam.d/%s"},
+	})
+	// RHEL 9.6, Linux-PAM 1.5.1 built with --enable-vendordir=/usr/share
+	libpamRHEL9 := elftest.BuildFile(t, elftest.File{
+		Needed: []string{"libaudit.so.1", "libeconf.so.0", "libm.so.6", "libc.so.6"},
+		Rodata: []string{"/etc/pam.d/%s", "/usr/lib/pam.d/%s", "/usr/share/pam.d/%s"},
+	})
+	// RHEL 10.0 and 10.2, Linux-PAM 1.6.1 built without a vendor directory
+	libpamRHEL10 := elftest.BuildFile(t, elftest.File{
+		Needed: []string{"libaudit.so.1", "libeconf.so.0", "libm.so.6", "libc.so.6"},
+		Rodata: []string{"/etc/pam.d/%s", "/usr/lib/pam.d/%s"},
+	})
+	// SLES 16.0, Linux-PAM 1.7.1 built with --enable-vendordir=/usr/etc
+	libpamSLES16 := elftest.BuildFile(t, elftest.File{
+		Needed: []string{"libaudit.so.1", "libeconf.so.0", "libc.so.6"},
+		Rodata: []string{"/etc/pam.d/%s", "/usr/lib/pam.d/%s", "/usr/etc/pam.d/%s"},
+	})
+	libeconf041 := elftest.BuildFile(t, elftest.File{Needed: []string{"libc.so.6"}, Exports: []string{"econf_readDirs"}})
+	libeconf062 := elftest.BuildFile(t, elftest.File{Needed: []string{"libc.so.6"}, Exports: []string{"econf_readDirs", "econf_readDirsWithCallback", "econf_set_conf_dirs"}})
+	libeconf079 := elftest.BuildFile(t, elftest.File{Needed: []string{"libc.so.6"}, Exports: []string{"econf_readDirs", "econf_readDirsWithCallback", "econf_set_conf_dirs", "econf_newKeyFile_with_options"}})
 
-	probe := func(fs afero.Fs) [2]bool {
-		links, found := PamUmaskLinksLibeconf(fs)
-		return [2]bool{links, found}
-	}
-
-	t.Run("SLES 16 libpam links libeconf", func(t *testing.T) {
-		// Measured: SLES 16.0, Linux-PAM 1.7.1
+	system := func(t *testing.T, libpam []byte, libeconf []byte) afero.Fs {
+		t.Helper()
 		fs := afero.NewMemMapFs()
 		require.NoError(t, afero.WriteFile(fs, "/usr/lib64/security/pam_umask.so", pamUmask, 0o755))
-		require.NoError(t, afero.WriteFile(fs, "/usr/lib64/libpam.so.0", libpam16, 0o755))
-		assert.Equal(t, [2]bool{true, true}, probe(fs))
+		require.NoError(t, afero.WriteFile(fs, "/usr/lib64/libpam.so.0", libpam, 0o755))
+		if libeconf != nil {
+			require.NoError(t, afero.WriteFile(fs, "/usr/lib64/libeconf.so.0", libeconf, 0o755))
+		}
+		return fs
+	}
+
+	t.Run("RHEL 8 libpam without libeconf", func(t *testing.T) {
+		// Measured: RHEL 8.10, `su` applies /etc/login.defs alone
+		assert.Equal(t, PamUmask{Found: true}, ProbePamUmask(system(t, libpamRHEL8, nil)))
 	})
 
-	t.Run("SLES 15 neither links libeconf", func(t *testing.T) {
-		// Measured: SLES 15 SP5, Linux-PAM 1.3.0
-		fs := afero.NewMemMapFs()
-		require.NoError(t, afero.WriteFile(fs, "/lib64/security/pam_umask.so", pamUmask, 0o755))
-		require.NoError(t, afero.WriteFile(fs, "/lib64/libpam.so.0", libpam15, 0o755))
-		assert.Equal(t, [2]bool{false, true}, probe(fs))
+	t.Run("RHEL 9 libeconf 0.4 reads the drop-ins", func(t *testing.T) {
+		// Measured: RHEL 9.6 and 9.8, libeconf 0.4.1: `su` applies UMASK 027
+		// of /etc/login.defs.d/60-fixumask.defs over UMASK 022 of
+		// /etc/login.defs
+		assert.Equal(t, PamUmask{Found: true, Econf: true, DropIns: true, VendorDir: "/usr/share"},
+			ProbePamUmask(system(t, libpamRHEL9, libeconf041)))
+	})
+
+	t.Run("RHEL 10 libeconf 0.6 without a vendor directory skips the drop-ins", func(t *testing.T) {
+		// Measured: RHEL 10.0 and 10.2, libeconf 0.6.2: `su` applies UMASK
+		// 022 of /etc/login.defs and ignores the drop-in
+		assert.Equal(t, PamUmask{Found: true, Econf: true},
+			ProbePamUmask(system(t, libpamRHEL10, libeconf062)))
+	})
+
+	t.Run("RHEL 10 libpam with libeconf 0.4", func(t *testing.T) {
+		// Measured: RHEL 10.0, the same libpam run with RHEL 9's libeconf
+		// 0.4.1 (LD_LIBRARY_PATH): `su` applies the drop-in
+		assert.Equal(t, PamUmask{Found: true, Econf: true, DropIns: true},
+			ProbePamUmask(system(t, libpamRHEL10, libeconf041)))
+	})
+
+	t.Run("SLES 16 reads the drop-ins", func(t *testing.T) {
+		// Measured: SLES 16.0, libeconf 0.7.9: `su` applies the drop-in
+		assert.Equal(t, PamUmask{Found: true, Econf: true, DropIns: true, VendorDir: "/usr/etc"},
+			ProbePamUmask(system(t, libpamSLES16, libeconf079)))
+	})
+
+	t.Run("libeconf 0.7 without a vendor directory", func(t *testing.T) {
+		// Synthetic: libeconf 0.7 reads the /etc drop-ins with a NULL vendor
+		// directory; no measured release builds Linux-PAM that way
+		assert.Equal(t, PamUmask{Found: true, Econf: true, DropIns: true},
+			ProbePamUmask(system(t, libpamRHEL10, libeconf079)))
+	})
+
+	t.Run("libeconf 0.6 with a vendor directory", func(t *testing.T) {
+		// Synthetic: the vendor directory heads the list libeconf 0.6 walks,
+		// so the drop-ins are read; libeconf is not probed
+		assert.Equal(t, PamUmask{Found: true, Econf: true, DropIns: true, VendorDir: "/usr/share"},
+			ProbePamUmask(system(t, libpamRHEL9, libeconf062)))
+	})
+
+	t.Run("no libeconf.so.0 to probe", func(t *testing.T) {
+		// Synthetic: drop-ins assumed read
+		assert.Equal(t, PamUmask{Found: true, Econf: true, DropIns: true},
+			ProbePamUmask(system(t, libpamRHEL10, nil)))
+	})
+
+	t.Run("libeconf in another library directory", func(t *testing.T) {
+		// Synthetic: libeconf.so.0 found in /lib64 when libpam is in /usr/lib64
+		fs := system(t, libpamRHEL10, nil)
+		require.NoError(t, afero.WriteFile(fs, "/lib64/libeconf.so.0", libeconf062, 0o755))
+		assert.Equal(t, PamUmask{Found: true, Econf: true}, ProbePamUmask(fs))
+	})
+
+	t.Run("file system without random access, as over SSH --sudo", func(t *testing.T) {
+		assert.Equal(t, PamUmask{Found: true, Econf: true},
+			ProbePamUmask(&streamOnlyFs{system(t, libpamRHEL10, libeconf062)}))
 	})
 
 	t.Run("pam_umask links libeconf itself", func(t *testing.T) {
 		// Synthetic: no libpam.so.0 needed to decide
 		fs := afero.NewMemMapFs()
 		require.NoError(t, afero.WriteFile(fs, "/lib/x86_64-linux-gnu/security/pam_umask.so", elftest.Build(t, "libpam.so.0", "libeconf.so.0"), 0o644))
-		assert.Equal(t, [2]bool{true, true}, probe(fs))
+		assert.Equal(t, PamUmask{Found: true, Econf: true, DropIns: true}, ProbePamUmask(fs))
 	})
 
 	t.Run("libpam of the same directory", func(t *testing.T) {
@@ -118,16 +195,16 @@ func TestPamUmaskLinksLibeconf(t *testing.T) {
 		// not one elsewhere
 		fs := afero.NewMemMapFs()
 		require.NoError(t, afero.WriteFile(fs, "/lib64/security/pam_umask.so", pamUmask, 0o755))
-		require.NoError(t, afero.WriteFile(fs, "/lib64/libpam.so.0", libpam15, 0o755))
-		require.NoError(t, afero.WriteFile(fs, "/usr/lib/libpam.so.0", libpam16, 0o755))
-		assert.Equal(t, [2]bool{false, true}, probe(fs))
+		require.NoError(t, afero.WriteFile(fs, "/lib64/libpam.so.0", libpamRHEL8, 0o755))
+		require.NoError(t, afero.WriteFile(fs, "/usr/lib/libpam.so.0", libpamSLES16, 0o755))
+		assert.Equal(t, PamUmask{Found: true}, ProbePamUmask(fs))
 	})
 
 	t.Run("no pam_umask", func(t *testing.T) {
 		fs := afero.NewMemMapFs()
-		require.NoError(t, afero.WriteFile(fs, "/usr/lib64/libpam.so.0", libpam16, 0o755))
-		assert.Equal(t, [2]bool{false, false}, probe(fs))
-		assert.Equal(t, [2]bool{false, false}, probe(nil))
+		require.NoError(t, afero.WriteFile(fs, "/usr/lib64/libpam.so.0", libpamSLES16, 0o755))
+		assert.Equal(t, PamUmask{}, ProbePamUmask(fs))
+		assert.Equal(t, PamUmask{}, ProbePamUmask(nil))
 	})
 }
 
