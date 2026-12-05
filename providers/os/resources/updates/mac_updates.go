@@ -81,7 +81,34 @@ func ParseSoftwarePlistUpdates(input io.Reader) ([]OperatingSystemUpdate, error)
 		updates[i].Version = entry.Version
 
 		updates[i].Format = MacosUpdateFormat
+
+		// The plist has no restart flag. MobileSoftwareUpdate marks an update
+		// of macOS itself, which always installs on restart (`softwareupdate
+		// -l` prints "Action: restart" for it). For anything else (Safari,
+		// background security data) the plist does not say, so restart is
+		// null rather than a confident false.
+		if entry.MobileSoftwareUpdate {
+			updates[i].Restart = true
+			updates[i].Category = macosUpdateCategory(entry.Identifier)
+		} else {
+			updates[i].RestartUnknown = true
+		}
 	}
 
 	return updates, nil
+}
+
+// macosUpdateCategory tells an upgrade to the next major macOS release from an
+// update within the installed one. Apple names macOS updates
+// MSU_UPDATE_<build>_patch_<version>_<major|minor>; a Mac on macOS 26 lists
+// the macOS 27 upgrade as ..._major next to its 26.x update ..._minor. Older
+// identifiers carry no suffix, and those stay uncategorized.
+func macosUpdateCategory(identifier string) string {
+	switch {
+	case strings.HasSuffix(identifier, "_major"):
+		return "major"
+	case strings.HasSuffix(identifier, "_minor"):
+		return "minor"
+	}
+	return ""
 }
