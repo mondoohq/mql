@@ -225,6 +225,7 @@ func (r *mqlT3code) agents() ([]any, error) {
 	out := make([]any, 0, len(rows))
 	for _, a := range rows {
 		res, err := CreateResource(r.MqlRuntime, "t3code.agent", map[string]*llx.RawData{
+			"__id":        llx.StringData("t3code.agent/" + r.ConfigPath.Data + "/" + a.id),
 			"id":          llx.StringData(a.id),
 			"driver":      llx.StringData(a.driver),
 			"displayName": llx.StringData(a.displayName),
@@ -259,7 +260,7 @@ func (r *mqlT3code) claudeCode() (*mqlClaudeCode, error) {
 		r.ClaudeCode.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, err
 	}
-	res, err := CreateResource(r.MqlRuntime, "claude.code", map[string]*llx.RawData{})
+	res, err := NewResource(r.MqlRuntime, "claude.code", map[string]*llx.RawData{})
 	if err != nil {
 		return nil, err
 	}
@@ -272,7 +273,7 @@ func (r *mqlT3code) codex() (*mqlOpenaiCodex, error) {
 		r.Codex.State = plugin.StateIsSet | plugin.StateIsNull
 		return nil, err
 	}
-	res, err := CreateResource(r.MqlRuntime, "openai.codex", map[string]*llx.RawData{})
+	res, err := NewResource(r.MqlRuntime, "openai.codex", map[string]*llx.RawData{})
 	if err != nil {
 		return nil, err
 	}

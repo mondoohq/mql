@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
@@ -234,4 +235,66 @@ func TestReadT3CodeStateSkipsViews(t *testing.T) {
 		assert.Equal(t, 0, state.projects[1].threads)
 		assert.Empty(t, state.threadsByProvider)
 	})
+}
+
+// t3CodeSettingsFor is the settings.json the live fixtures carry, with the
+// user's name in each display name (the shape T3 Code writes).
+func t3CodeSettingsFor(user string) []byte {
+	return []byte(`{
+		"providerInstances": {
+			"claudeAgent": {"driver": "claudeAgent", "displayName": "Claude (` + user + `)", "enabled": true},
+			"codex": {"driver": "codex", "displayName": "Codex (` + user + `)", "enabled": true}
+		}
+	}`)
+}
+
+func TestT3CodeClaudeCodeAndCodexRunInit(t *testing.T) {
+	// Synthetic: one user with T3 Code driving Claude Code and Codex. The
+	// accessors must return the instances claude.code and openai.codex resolve
+	// to on their own, with a configPath, not a second, blank instance.
+	runtime, mem := skillsTestRuntime(t, "linux", "/home/alice")
+	writeMemFSFile(t, mem, "/home/alice/.t3/userdata/settings.json", t3CodeSettingsFor("alice"))
+	res, err := NewResource(runtime, "t3code", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	r := res.(*mqlT3code)
+	require.Equal(t, "/home/alice/.t3", r.ConfigPath.Data)
+
+	claude, err := r.claudeCode()
+	require.NoError(t, err)
+	assert.Equal(t, "/home/alice/.claude", claude.ConfigPath.Data)
+	direct, err := NewResource(runtime, "claude.code", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.True(t, direct == claude, "claude.code resolves to one instance")
+
+	codex, err := r.codex()
+	require.NoError(t, err)
+	assert.Equal(t, "/home/alice/.codex", codex.ConfigPath.Data)
+	directCodex, err := NewResource(runtime, "openai.codex", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.True(t, directCodex == codex, "openai.codex resolves to one instance")
+}
+
+func TestT3CodeAgentsPerUser(t *testing.T) {
+	// Synthetic: two users whose settings.json name the same provider
+	// instances. Each user's agents must report that user's settings in one
+	// runtime.
+	runtime, mem := skillsTestRuntime(t, "linux", "/home/alice", "/home/bob")
+	displayNames := map[string]string{}
+	for _, user := range []string{"alice", "bob"} {
+		home := "/home/" + user
+		writeMemFSFile(t, mem, home+"/.t3/userdata/settings.json", t3CodeSettingsFor(user))
+		res, err := NewResource(runtime, "t3code", map[string]*llx.RawData{
+			"configPath": llx.StringData(home + "/.t3"),
+		})
+		require.NoError(t, err)
+		agents, err := res.(*mqlT3code).agents()
+		require.NoError(t, err)
+		for _, x := range agents {
+			a := x.(*mqlT3codeAgent)
+			if a.Id.Data == "claudeAgent" {
+				displayNames[user] = a.DisplayName.Data
+			}
+		}
+	}
+	assert.Equal(t, map[string]string{"alice": "Claude (alice)", "bob": "Claude (bob)"}, displayNames)
 }
