@@ -716,6 +716,8 @@ os.update @defaults("name")  {
   // The advisory ID on SUSE ("SUSE-SLES-16.0-1784") and on dnf or yum
   // systems ("RLSA-2025:23343", "FEDORA-2025-4daec13254", "ALAS2-2026-4045").
   // The package name on Debian-family systems, where apt has no advisories.
+  // On macOS, Apple's update identifier ("MSU_UPDATE_25G342_patch_26.7.3_minor",
+  // "Safari27.2TahoeAuto").
   name string
   // Category of the update
   //
@@ -724,7 +726,9 @@ os.update @defaults("name")  {
   // "security" when the new version comes from a security suite (such as
   // bookworm-security or noble-security), otherwise "updates". On Windows,
   // the Windows Update classification, such as "Security Updates",
-  // "Definition Updates", or "Update Rollups", never a product name.
+  // "Definition Updates", or "Update Rollups", never a product name. On
+  // macOS, "major" for an upgrade to the next major macOS release and
+  // "minor" for an update within the installed one; empty for other software.
   category string
   // Severity of the update
   //
@@ -736,7 +740,8 @@ os.update @defaults("name")  {
   // Whether a restart is required to complete the update
   //
   // Null on dnf, yum, and Debian-family systems, whose package managers do
-  // not report it.
+  // not report it. On macOS, true for updates of macOS itself and null for
+  // other software, which the update list does not describe.
   restart bool
   // Package format for this update (e.g., "rpm", "deb")
   format string

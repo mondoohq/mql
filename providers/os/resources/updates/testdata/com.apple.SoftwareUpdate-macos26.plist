@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>RecommendedUpdates</key>
+	<array>
+		<dict>
+			<key>Display Name</key>
+			<string>Safari</string>
+			<key>Display Version</key>
+			<string>27.2</string>
+			<key>Identifier</key>
+			<string>Safari27.2TahoeAuto</string>
+			<key>Product Key</key>
+			<string>142-16640</string>
+		</dict>
+		<dict>
+			<key>Display Name</key>
+			<string>macOS Tahoe 26.7.3</string>
+			<key>Display Version</key>
+			<string>26.7.3</string>
+			<key>Identifier</key>
+			<string>MSU_UPDATE_25G342_patch_26.7.3_minor</string>
+			<key>MobileSoftwareUpdate</key>
+			<true/>
+			<key>Product Key</key>
+			<string>MSU_UPDATE_25G342_patch_26.7.3_minor</string>
+		</dict>
+		<dict>
+			<key>Display Name</key>
+			<string>macOS 27.2.1</string>
+			<key>Display Version</key>
+			<string>27.2.1</string>
+			<key>Identifier</key>
+			<string>MSU_UPDATE_26B131_patch_27.2.1_major</string>
+			<key>MobileSoftwareUpdate</key>
+			<true/>
+			<key>Product Key</key>
+			<string>MSU_UPDATE_26B131_patch_27.2.1_major</string>
+		</dict>
+	</array>
+</dict>
+</plist>
