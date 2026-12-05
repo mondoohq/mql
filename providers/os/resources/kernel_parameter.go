@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"sort"
 	"strconv"
 
@@ -175,6 +176,8 @@ func readSysctlConfig(runtime *plugin.Runtime, conn shared.Connection, release s
 	if conn.Asset().Platform.IsFamily("linux") {
 		if bins := existingRegularFiles(fs, kernel.SystemdSysctlBinaries...); len(bins) > 0 {
 			config.Features = systemdSysctlFeatures(conn, bins[0])
+		} else if sysctlIsBusybox(conn) {
+			config.Features = kernel.BusyboxSysctlFeatures
 		}
 	}
 	for _, path := range files {
@@ -221,7 +224,9 @@ func sysctlKernelRelease(conn shared.Connection, live map[string]string, observa
 // at boot on a systemd host, does not read /etc/sysctl.conf; distributions
 // link it in as /etc/sysctl.d/99-sysctl.conf, so it is applied in that
 // position. Without systemd-sysctl, procps `sysctl --system` is what applies
-// them, and it reads /etc/sysctl.conf after every sysctl.d file. On SUSE the
+// them, and it reads /etc/sysctl.conf after every sysctl.d file. On Alpine,
+// OpenRC's sysctl script applies them in an order of its own
+// (kernel.OpenRCSysctlFiles). On SUSE the
 // per-kernel sysctl file of the kernel release comes first: it is applied
 // before systemd-sysctl, so every sysctl.d file overrides it.
 func sysctlConfigFiles(runtime *plugin.Runtime, conn shared.Connection, release string) ([]string, error) {
@@ -233,6 +238,8 @@ func sysctlConfigFiles(runtime *plugin.Runtime, conn shared.Connection, release 
 		return nil, nil
 	case platform.Name == "aix":
 		return existingRegularFiles(fs, kernel.AixNextbootFile), nil
+	case platform.IsFamily("linux") && openrcAppliesSysctlFiles(fs):
+		return kernel.OpenRCSysctlFiles(fs)
 	case platform.IsFamily("linux"):
 		files, err := listConfDFiles(runtime, kernel.SysctlDirs)
 		if err != nil {
@@ -253,6 +260,40 @@ func sysctlConfigFiles(runtime *plugin.Runtime, conn shared.Connection, release 
 		return existingRegularFiles(fs, kernel.SysctlConf), nil
 	}
 	return nil, nil
+}
+
+// openrcAppliesSysctlFiles reports whether OpenRC's sysctl init script, not
+// systemd-sysctl, applies the sysctl configuration at boot, and does so file
+// by file in its own order (Alpine) rather than with `sysctl --system`.
+func openrcAppliesSysctlFiles(fs afero.Fs) bool {
+	if anyRegularFile(fs, kernel.SystemdSysctlBinaries...) {
+		return false
+	}
+	script, err := afero.ReadFile(fs, kernel.OpenRCSysctlScript)
+	if err != nil {
+		return false
+	}
+	return kernel.OpenRCSysctlScriptAppliesFiles(string(script))
+}
+
+// sysctlPaths are where the sysctl that applies configuration files lives.
+// The first one that exists is the one on the PATH of an init script.
+var sysctlPaths = []string{"/sbin/sysctl", "/usr/sbin/sysctl"}
+
+// sysctlIsBusybox reports whether the host's sysctl is BusyBox's applet, a
+// symlink to the busybox binary. procps-ng replaces the link with its own
+// binary.
+func sysctlIsBusybox(conn shared.Connection) bool {
+	bins := existingRegularFiles(conn.FileSystem(), sysctlPaths...)
+	if len(bins) == 0 {
+		return false
+	}
+	targets, err := readSymlinkTargets(conn, bins[:1])
+	if err != nil {
+		return false
+	}
+	target, ok := targets[bins[0]]
+	return ok && path.Base(target) == "busybox"
 }
 
 // existingRegularFiles returns the paths that exist and are not directories,

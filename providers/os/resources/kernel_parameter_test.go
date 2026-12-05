@@ -13,6 +13,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/kernel"
 )
 
 // On RHEL 9, a scan that is not root gets "permission denied on key
@@ -157,4 +158,82 @@ func TestSysctlKernelRelease(t *testing.T) {
 
 	assert.Equal(t, "", sysctlKernelRelease(conn(sles15SysctlFS(t), ubuntuPlatform), running, true))
 	assert.Equal(t, "", sysctlKernelRelease(conn(sles15SysctlFS(t), ubuntuPlatform), map[string]string{}, false))
+}
+
+// sysctlLinkedFs serves symlink targets from a table over a memory filesystem.
+type sysctlLinkedFs struct {
+	afero.Fs
+	fakeLinks
+}
+
+var alpinePlatform = &inventory.Platform{Name: "alpine", Family: []string{"linux", "unix", "os"}}
+
+// alpineOpenRCSysctlFS is the sysctl configuration of the Alpine 3.21 and
+// 3.24 audit hosts, with Alpine's OpenRC sysctl script.
+func alpineOpenRCSysctlFS(t *testing.T) afero.Fs {
+	t.Helper()
+	fs := afero.NewMemMapFs()
+	script, err := afero.ReadFile(afero.NewOsFs(), "kernel/testdata/alpine_openrc_sysctl.initd")
+	require.NoError(t, err)
+	// Measured: Alpine 3.21 and 3.24, 2026-12-05
+	writeMemFSFile(t, fs, "/etc/init.d/sysctl", script)
+	writeMemFSFile(t, fs, "/sbin/sysctl", nil)
+	writeMemFSFile(t, fs, "/usr/lib/sysctl.d/99-g01.conf", []byte("vm.dirty_ratio = 30\n"))
+	writeMemFSFile(t, fs, "/usr/local/lib/sysctl.d/50-g01.conf", []byte("vm.swappiness = 13\n"))
+	writeMemFSFile(t, fs, "/etc/sysctl.d/10-g01.conf", []byte("vm.dirty_ratio = 25\nkernel.kptr_restrict = 1\n"))
+	writeMemFSFile(t, fs, "/etc/sysctl.d/30-g01glob.conf", []byte("-net.ipv4.g01_does_not_exist = 1\nnet.ipv4.conf.*.rp_filter = 2\nvm.dirty_background_ratio = 7\n"))
+	writeMemFSFile(t, fs, "/etc/sysctl.conf", []byte("kernel.dmesg_restrict = 0\n"))
+	writeMemFSFile(t, fs, "/run/sysctl.d/50-g01.conf", []byte("kernel.dmesg_restrict = 1\n"))
+	return fs
+}
+
+func configuredValue(t *testing.T, config interface {
+	Lookup(string) ([]kernel.SysctlAssignment, int)
+}, name string) (string, bool) {
+	t.Helper()
+	settings, i := config.Lookup(name)
+	if i < 0 {
+		return "", false
+	}
+	return settings[i].Value, true
+}
+
+func TestReadSysctlConfigAlpineOpenRC(t *testing.T) {
+	// Measured: Alpine 3.21, /sbin/sysctl -> /bin/busybox. After `rc-service
+	// sysctl restart`: vm.dirty_ratio 25, kernel.dmesg_restrict 1, eth0
+	// rp_filter 1 (BusyBox rejected the glob).
+	fs := &sysctlLinkedFs{Fs: alpineOpenRCSysctlFS(t), fakeLinks: fakeLinks{"/sbin/sysctl": "/bin/busybox"}}
+	runtime := memFSRuntimeOn(t, fs, alpinePlatform)
+	config, err := readSysctlConfig(runtime, runtime.Connection.(shared.Connection), "")
+	require.NoError(t, err)
+	v, _ := configuredValue(t, config, "vm.dirty_ratio")
+	assert.Equal(t, "25", v)
+	v, _ = configuredValue(t, config, "kernel.dmesg_restrict")
+	assert.Equal(t, "1", v)
+	_, ok := configuredValue(t, config, "net.ipv4.conf.eth0.rp_filter")
+	assert.False(t, ok)
+	_, ok = configuredValue(t, config, "net.ipv4.g01_does_not_exist")
+	assert.False(t, ok)
+	_, ok = configuredValue(t, config, "vm.swappiness")
+	assert.False(t, ok)
+
+	// Measured: Alpine 3.24, procps-ng's /sbin/sysctl. Same order, and the
+	// glob set eth0 rp_filter to 2.
+	runtime = memFSRuntimeOn(t, &sysctlLinkedFs{Fs: alpineOpenRCSysctlFS(t), fakeLinks: fakeLinks{}}, alpinePlatform)
+	config, err = readSysctlConfig(runtime, runtime.Connection.(shared.Connection), "")
+	require.NoError(t, err)
+	v, _ = configuredValue(t, config, "vm.dirty_ratio")
+	assert.Equal(t, "25", v)
+	v, _ = configuredValue(t, config, "net.ipv4.conf.eth0.rp_filter")
+	assert.Equal(t, "2", v)
+
+	// Synthetic: the same files with systemd-sysctl present keep systemd's
+	// order, where /usr/lib/sysctl.d/99-g01.conf sorts last; no target showed this.
+	sd := alpineOpenRCSysctlFS(t)
+	writeMemFSFile(t, sd, "/usr/lib/systemd/systemd-sysctl", nil)
+	runtime = memFSRuntimeOn(t, sd, ubuntuPlatform)
+	config, err = readSysctlConfig(runtime, runtime.Connection.(shared.Connection), "")
+	require.NoError(t, err)
+	v, _ = configuredValue(t, config, "vm.dirty_ratio")
+	assert.Equal(t, "30", v)
 }

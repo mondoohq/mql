@@ -5,7 +5,9 @@ package kernel
 
 import (
 	"bufio"
+	"errors"
 	"io"
+	iofs "io/fs"
 	"path"
 	"regexp"
 	"sort"
@@ -133,6 +135,107 @@ var SystemdSysctlBinaries = []string{
 	"/usr/lib/systemd/systemd-sysctl",
 	"/lib/systemd/systemd-sysctl",
 }
+
+// OpenRCSysctlScript is the OpenRC init script that applies the sysctl
+// configuration at boot on a host without systemd.
+const OpenRCSysctlScript = "/etc/init.d/sysctl"
+
+// OpenRCSysctlScriptAppliesFiles reports whether an OpenRC sysctl init script
+// applies the sysctl.d files one at a time with `sysctl -p`, in the order
+// OpenRCSysctlFiles returns, as Alpine's script does. Upstream OpenRC's script
+// runs `sysctl --system` instead, which reads the files in procps order.
+func OpenRCSysctlScriptAppliesFiles(script string) bool {
+	return strings.Contains(script, "/run/sysctl.d") && !strings.Contains(script, "--system")
+}
+
+// openrcVendorSysctlDirs are the vendor directories Alpine's OpenRC sysctl
+// script applies first, each in turn: a file in /lib/sysctl.d does not hide
+// one of the same name in /usr/lib/sysctl.d.
+var openrcVendorSysctlDirs = []string{"/lib/sysctl.d", "/usr/lib/sysctl.d"}
+
+// OpenRCSysctlFiles returns the files Alpine's OpenRC sysctl script
+// (/etc/init.d/sysctl, the same script from OpenRC 0.54 to 0.64) applies, in
+// the order it applies them:
+//
+//   - /lib/sysctl.d/*.conf, then /usr/lib/sysctl.d/*.conf, each skipped when
+//     /etc/sysctl.d or /run/sysctl.d has a file of the same name
+//   - /etc/sysctl.d/*.conf, each skipped when /run/sysctl.d has a file of the
+//     same name
+//   - /etc/sysctl.conf
+//   - /run/sysctl.d/*.conf, last
+//
+// /usr/local/lib/sysctl.d is not read. A directory that does not exist has no
+// files; one that exists but can't be listed is an error.
+func OpenRCSysctlFiles(fs afero.Fs) ([]string, error) {
+	listing := map[string][]string{}
+	for _, dir := range []string{"/etc/sysctl.d", "/run/sysctl.d", "/lib/sysctl.d", "/usr/lib/sysctl.d"} {
+		names, err := shellConfGlob(fs, dir)
+		if err != nil {
+			return nil, err
+		}
+		listing[dir] = names
+	}
+	has := func(dir, name string) bool {
+		for _, n := range listing[dir] {
+			if n == name {
+				return true
+			}
+		}
+		return false
+	}
+
+	var res []string
+	for _, dir := range openrcVendorSysctlDirs {
+		for _, name := range listing[dir] {
+			if has("/etc/sysctl.d", name) || has("/run/sysctl.d", name) {
+				continue
+			}
+			res = append(res, path.Join(dir, name))
+		}
+	}
+	for _, name := range listing["/etc/sysctl.d"] {
+		if has("/run/sysctl.d", name) {
+			continue
+		}
+		res = append(res, path.Join("/etc/sysctl.d", name))
+	}
+	if isRegularFile(fs, SysctlConf) {
+		res = append(res, SysctlConf)
+	}
+	for _, name := range listing["/run/sysctl.d"] {
+		res = append(res, path.Join("/run/sysctl.d", name))
+	}
+	return res, nil
+}
+
+// shellConfGlob returns the names a shell's `dir/*.conf` glob expands to,
+// sorted, keeping those that `[ -f ]` accepts: regular files, following
+// symlinks. Like the glob, it skips names that start with a dot.
+func shellConfGlob(fs afero.Fs, dir string) ([]string, error) {
+	entries, err := afero.ReadDir(fs, dir)
+	if err != nil {
+		if errors.Is(err, iofs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var names []string
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, ".") || !strings.HasSuffix(name, ".conf") {
+			continue
+		}
+		if isRegularFile(fs, path.Join(dir, name)) {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
+// BusyboxSysctlFeatures is the syntax BusyBox `sysctl -p` reads: a key is
+// never a glob, and a leading "-" is part of the key.
+var BusyboxSysctlFeatures = SysctlFeatures{}
 
 // SysctlFeatures are the parts of the sysctl.d syntax a systemd-sysctl
 // understands. Older versions read the same files with fewer rules.
