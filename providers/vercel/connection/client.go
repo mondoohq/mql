@@ -50,6 +50,17 @@ func IsNotFound(err error) bool {
 	return false
 }
 
+// IsPaymentRequired reports whether err is a 402 response: the team's plan
+// does not include the feature the endpoint serves (for example, IP bypass on
+// Hobby answers 402 payment_required).
+func IsPaymentRequired(err error) bool {
+	var apiErr *APIError
+	if ok := asAPIError(err, &apiErr); ok {
+		return apiErr.StatusCode == http.StatusPaymentRequired
+	}
+	return false
+}
+
 // asAPIError unwraps err to an *APIError. It uses errors.As so a wrapped
 // APIError still degrades correctly rather than propagating as a hard error.
 func asAPIError(err error, target **APIError) bool {
