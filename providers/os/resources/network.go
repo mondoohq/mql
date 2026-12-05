@@ -334,12 +334,12 @@ func (c *mqlNetwork) routes() (*mqlNetworkRoutes, error) {
 			"gateway":     llx.StringData(route.Gateway),
 			"flags":       llx.ArrayData(convert.SliceAnyToInterface(route.Flags), types.String),
 			"iface":       llx.ResourceData(ifaceResource, "networkInterface"),
-			"table":       llx.StringData(route.Table),
-			"protocol":    llx.StringData(route.Protocol),
-			"scope":       llx.StringData(route.Scope),
+			"table":       routeDetailData(route.Table),
+			"protocol":    routeDetailData(route.Protocol),
+			"scope":       routeDetailData(route.Scope),
 			"metric":      llx.IntData(route.Metric),
-			"source":      llx.StringData(route.Source),
-			"type":        llx.StringData(route.Type),
+			"source":      routeDetailData(route.Source),
+			"type":        routeDetailData(route.Type),
 			"device":      llx.StringData(route.Interface),
 		})
 		if err != nil {
@@ -368,6 +368,18 @@ func (c *mqlNetwork) routes() (*mqlNetworkRoutes, error) {
 	}
 
 	return routesRes.(*mqlNetworkRoutes), nil
+}
+
+// routeDetailData returns null for a route detail the source did not report.
+// Most route sources (the proc fs on Linux, netstat, Windows) report no
+// protocol, scope, preferred source or type, and Linux reports no table for
+// an IPv6 route read from the proc fs; an empty string there would read as a
+// value that matches nothing.
+func routeDetailData(s string) *llx.RawData {
+	if s == "" {
+		return llx.NilData
+	}
+	return llx.StringData(s)
 }
 
 func (c *mqlNetworkRoutes) list() ([]any, error) {
