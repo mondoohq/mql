@@ -978,3 +978,31 @@ func TestRpmPythonMetadataOwners_Static(t *testing.T) {
 	assert.Equal(t, OwnershipComplete, idx.Completeness())
 	assert.Empty(t, conn.ran)
 }
+
+// Measured: registry.opensuse.org/opensuse/leap-micro/6.1/toolbox, rpm 4.18.0,
+// 2026-12-05. `rpm -q --qf` printed this line under LC_ALL=C.UTF-8 and
+// "Lempel?Ziv?Markov" under the container's default C locale.
+func TestRpmRuntimeListUsesUTF8Locale(t *testing.T) {
+	pf := &inventory.Platform{
+		Name:    "suse-microos",
+		Version: "6.1",
+		Arch:    "aarch64",
+		Family:  []string{"suse", "linux", "unix", "os"},
+	}
+	mgr := &RpmPkgManager{platform: pf}
+	command := "LC_ALL=C.UTF-8 rpm -qa --queryformat '" + mgr.queryFormat() + "'"
+	line := "liblzma5 (none):5.4.3-slfo.1.1_1.4 aarch64" + rpmFieldSep + "SUSE LLC <https://www.suse.com/>" + rpmFieldSep +
+		"Lempel–Ziv–Markov chain algorithm compression library" + rpmFieldSep + "SUSE-Public-Domain" + rpmFieldSep +
+		"1727384556" + rpmFieldSep + rpmSourceTag + "xz-5.4.3-slfo.1.1_1.4.src.rpm\n"
+	conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{command: {Stdout: line}},
+	}))
+	require.NoError(t, err)
+	mgr.conn = conn
+
+	pkgs, err := mgr.runtimeList()
+	require.NoError(t, err)
+	require.Len(t, pkgs, 1)
+	assert.Equal(t, "liblzma5", pkgs[0].Name)
+	assert.Equal(t, "Lempel–Ziv–Markov chain algorithm compression library", pkgs[0].Description)
+}
