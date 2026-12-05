@@ -60,7 +60,8 @@ var apacheVersionTag = []byte("Apache/")
 
 func (s *mqlApache2) version() (string, error) {
 	conn := s.MqlRuntime.Connection.(shared.Connection)
-	if v := apacheInstalledVersion(conn); v != "" {
+	running := apacheRunningBinary(findServerLaunches(s.MqlRuntime, apacheLaunchSpec))
+	if v := apacheInstalledVersion(conn, running); v != "" {
 		return v, nil
 	}
 
@@ -70,13 +71,19 @@ func (s *mqlApache2) version() (string, error) {
 }
 
 // apacheInstalledVersion returns the installed httpd's version ("2.4.62"), or
-// "" when none is found.
-func apacheInstalledVersion(conn shared.Connection) string {
+// "" when none is found. running is the binary of the running httpd master,
+// "" when none runs: it is the one asked first, since a host may have several
+// (every Mac ships /usr/sbin/httpd, which Homebrew's httpd does not replace).
+func apacheInstalledVersion(conn shared.Connection, running string) string {
 	afs := &afero.Afero{Fs: conn.FileSystem()}
 
 	// Prefer file-based detection: scan the httpd binary for the embedded
 	// "Apache/x.y.z" version string without loading the full binary into memory.
-	for _, bin := range apacheBinaries {
+	bins := apacheBinaries
+	if running != "" {
+		bins = append([]string{running}, apacheBinaries...)
+	}
+	for _, bin := range bins {
 		if v := scanBinaryForTag(afs, bin, apacheVersionTag, isFullApacheVersion); v != "" {
 			return v
 		}
@@ -379,6 +386,10 @@ type mqlApache2ConfInternal struct {
 	// httpd a scanned image starts (see effectiveLaunch), read once.
 	processLaunchOnce sync.Once
 	processLaunch     *apache2.Launch
+	// processBinary is the absolute path of the binary the running httpd
+	// master was started from, "" when none was found; set with
+	// processLaunch.
+	processBinary string
 }
 
 // apacheConfByFamily maps platform families (and a few standalone platform
@@ -557,6 +568,32 @@ func (s *mqlApache2Conf) file() (*mqlFile, error) {
 		}
 	}
 
+	afs := &afero.Afero{Fs: conn.FileSystem()}
+
+	// Without -f, the running httpd loads the configuration file its binary
+	// was built with. On a Mac that runs Homebrew's httpd this is not the
+	// platform path: Apple's stock /etc/apache2/httpd.conf is on every Mac,
+	// unused.
+	if s.processBinary != "" {
+		if layout := apacheLayoutFromBinary(afs, s.processBinary); layout.confPath() != "" {
+			path := layout.confPath()
+			ok, err := apacheConfigExists(afs, path)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				s.binaryServerRoot = layout.root
+				f, err := CreateResource(s.MqlRuntime, "file", map[string]*llx.RawData{
+					"path": llx.StringData(path),
+				})
+				if err != nil {
+					return nil, err
+				}
+				return f.(*mqlFile), nil
+			}
+		}
+	}
+
 	// Try the platform-preferred path first, then fall back to all known paths.
 	preferred := apacheConfPath(conn)
 	candidates := []string{preferred}
@@ -566,7 +603,6 @@ func (s *mqlApache2Conf) file() (*mqlFile, error) {
 		}
 	}
 
-	afs := &afero.Afero{Fs: conn.FileSystem()}
 	for _, path := range candidates {
 		ok, err := apacheConfigExists(afs, path)
 		if err != nil {
@@ -845,7 +881,7 @@ func (s *mqlApache2Conf) parse(file *mqlFile) error {
 		Defines:        defines,
 		PreDirectives:  preDirectives,
 		PostDirectives: postDirectives,
-		Version:        apacheInstalledVersion(conn),
+		Version:        apacheInstalledVersion(conn, s.processBinary),
 		FileExists: func(p string) bool {
 			ok, _ := afs.Exists(s.resolvePath(p))
 			return ok

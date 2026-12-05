@@ -278,3 +278,50 @@ func TestPgrepNames(t *testing.T) {
 	assert.Equal(t, map[string]bool{}, pgrepNames(runtime, runtime.Connection.(shared.Connection), []string{"nginx"}))
 	assert.Nil(t, pgrepNames(runtime, runtime.Connection.(shared.Connection), nil))
 }
+
+// macosPs is `ps -A -o pid= -o ppid= -o args=` on a macOS 27.2 VM running
+// Homebrew's httpd 2.4.70, nginx 1.31.8 and postgresql@17 as `brew services`,
+// trimmed to those and two system daemons. The nginx master rewrote its
+// title, and the postgres backends theirs.
+// Measured: macOS 27.2 (tart VM, Apple Silicon), 2026-12-05.
+const macosPs = `    1     0 /sbin/launchd
+   90     1 /usr/libexec/logd
+ 3170     1 nginx: master process /opt/homebrew/opt/nginx/bin/nginx -g daemon off;  
+ 3207  3170 nginx: worker process  
+ 3247     1 /opt/homebrew/opt/httpd/bin/httpd -D FOREGROUND
+ 3313  3247 /opt/homebrew/opt/httpd/bin/httpd -D FOREGROUND
+ 3314  3247 /opt/homebrew/opt/httpd/bin/httpd -D FOREGROUND
+ 3329     1 /opt/homebrew/opt/postgresql@17/bin/postgres -D /opt/homebrew/var/postgresql@17
+ 3365  3329 postgres: checkpointer   
+ 3366  3329 postgres: background writer   
+`
+
+// macOS has no /proc. pgrep answers there, but reading /proc for the pids it
+// lists found nothing, so no server was ever found running; ps lists them.
+// Fails if nothing replaces the /proc reads when /proc has no command lines.
+func TestFindServerLaunchesMacos(t *testing.T) {
+	rt, conn := mockRuntime(t, macosPlatform, map[string]string{"/etc/hosts": "x"}, map[string]string{
+		// Measured: pgrep -x on the same VM.
+		"pgrep -x 'httpd|apache2|httpd-prefork|httpd-worker|httpd-event'": "3247\n3313\n3314\n",
+		"pgrep -x 'postgres'":  "3329\n",
+		serverlaunch.PsCommand: macosPs,
+	})
+
+	got := findServerLaunches(rt, apacheLaunchSpec)
+	require.Len(t, got, 1)
+	assert.Equal(t, serverLaunchProcess, got[0].Source)
+	assert.Equal(t, 3247, got[0].Pid)
+	assert.Equal(t, []string{"/opt/homebrew/opt/httpd/bin/httpd", "-D", "FOREGROUND"}, got[0].Argv)
+
+	// The environment cannot be read this way, which is said, not left empty.
+	withEnv := findServerLaunches(rt, serverLaunchSpec{Names: []string{"postgres"}, Env: true})
+	require.Len(t, withEnv, 1)
+	assert.Equal(t, 3329, withEnv[0].Pid)
+	assert.Nil(t, withEnv[0].Env)
+	assert.ErrorIs(t, withEnv[0].EnvErr, errNoProcfs)
+
+	// pgrep finding nothing is still an answer: ps is not run for it.
+	conn.commands = nil
+	assert.Empty(t, findServerLaunches(rt, serverLaunchSpec{Names: []string{"squid"}}))
+	assert.Equal(t, []string{"pgrep -x 'squid'"}, conn.commands)
+}

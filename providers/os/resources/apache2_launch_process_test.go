@@ -11,6 +11,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/connection/tar"
+	"go.mondoo.com/mql/providers/os/resources/serverlaunch"
 )
 
 // /proc of the official httpd image started with
@@ -71,4 +72,71 @@ func TestApacheConfFollowsLaunch(t *testing.T) {
 		assert.Equal(t, []string{"FOREGROUND"}, l.Defines)
 		assert.Nil(t, apacheFoundLaunch(nil))
 	})
+}
+
+// homebrewHttpdBinary holds the strings the version and layout are read
+// from in Homebrew's httpd 2.4.70 binary; appleHttpdBinary those of the
+// stock /usr/sbin/httpd every Mac ships.
+// Synthetic binaries, built from `httpd -V` of each on a macOS 27.2 VM,
+// 2026-12-05.
+const (
+	homebrewHttpdBinary = "\x00Apache/2.4.70 (Unix)\x00 -D HTTPD_ROOT=\"/opt/homebrew/Cellar/httpd/2.4.70\"\x00 -D SERVER_CONFIG_FILE=\"/opt/homebrew/etc/httpd/httpd.conf\"\x00"
+	appleHttpdBinary    = "\x00Apache/2.4.67 (Unix)\x00 -D HTTPD_ROOT=\"/usr\"\x00 -D SERVER_CONFIG_FILE=\"/private/etc/apache2/httpd.conf\"\x00"
+)
+
+// A Mac running Homebrew's httpd also has Apple's stock httpd and its unused
+// configuration. The running master's binary names the configuration and
+// the version. Measured: ServerRoot and Listen of both httpd.conf files on a
+// macOS 27.2 VM, 2026-12-05.
+// Fails if file() goes to the platform path before the running binary's
+// layout, or version() asks the well-known binaries first.
+func TestApacheConfFollowsRunningBinaryMacos(t *testing.T) {
+	files := map[string]string{
+		"/opt/homebrew/opt/httpd/bin/httpd":  homebrewHttpdBinary,
+		"/usr/sbin/httpd":                    appleHttpdBinary,
+		"/opt/homebrew/etc/httpd/httpd.conf": "ServerRoot \"/opt/homebrew/opt/httpd\"\nListen 8080\n",
+		"/etc/apache2/httpd.conf":            "ServerRoot \"/usr\"\nListen 80\n",
+	}
+	rt, _ := mockRuntime(t, macosPlatform, files, map[string]string{
+		"pgrep -x 'httpd|apache2|httpd-prefork|httpd-worker|httpd-event'": "3247\n3313\n3314\n",
+		serverlaunch.PsCommand: macosPs,
+	})
+
+	conf := apacheConfOf(t, rt)
+	file := conf.GetFile()
+	require.NoError(t, file.Error)
+	require.NotNil(t, file.Data)
+	assert.Equal(t, "/opt/homebrew/etc/httpd/httpd.conf", file.Data.Path.Data)
+	params := conf.GetParams()
+	require.NoError(t, params.Error)
+	assert.Equal(t, "8080", params.Data["Listen"])
+
+	res, err := NewResource(rt, "apache2", nil)
+	require.NoError(t, err)
+	v := res.(*mqlApache2).GetVersion()
+	require.NoError(t, v.Error)
+	assert.Equal(t, "2.4.70", v.Data)
+}
+
+// Without a running httpd, Apple's stock configuration is still the one read.
+// Synthetic: nothing runs.
+func TestApacheConfMacosNothingRunning(t *testing.T) {
+	files := map[string]string{
+		"/usr/sbin/httpd":         appleHttpdBinary,
+		"/etc/apache2/httpd.conf": "ServerRoot \"/usr\"\nListen 80\n",
+	}
+	rt, _ := mockRuntime(t, macosPlatform, files, map[string]string{serverlaunch.PsCommand: "    1     0 /sbin/launchd\n"})
+	file := apacheConfOf(t, rt).GetFile()
+	require.NoError(t, file.Error)
+	require.NotNil(t, file.Data)
+	assert.Equal(t, "/etc/apache2/httpd.conf", file.Data.Path.Data)
+}
+
+// Synthetic: a master started through the PATH, or an image's, names no
+// binary to read.
+func TestApacheRunningBinary(t *testing.T) {
+	assert.Equal(t, "/opt/homebrew/opt/httpd/bin/httpd", apacheRunningBinary([]serverLaunch{{Source: serverLaunchProcess, Argv: []string{"/opt/homebrew/opt/httpd/bin/httpd", "-D", "FOREGROUND"}}}))
+	assert.Equal(t, "", apacheRunningBinary([]serverLaunch{{Source: serverLaunchProcess, Argv: []string{"httpd", "-k", "start"}}}))
+	assert.Equal(t, "", apacheRunningBinary([]serverLaunch{{Source: serverLaunchImage, Argv: []string{"/usr/local/bin/httpd"}}}))
+	assert.Equal(t, "", apacheRunningBinary(nil))
 }

@@ -23,6 +23,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/nginx"
+	"go.mondoo.com/mql/providers/os/resources/serverlaunch"
 	"go.mondoo.com/mql/types"
 )
 
@@ -302,9 +303,17 @@ type nginxLaunch struct {
 func (n *mqlNginx) launchInfo() nginxLaunch {
 	n.launchOnce.Do(func() {
 		conn := n.MqlRuntime.Connection.(shared.Connection)
-		n.launch = resolveNginxLaunch(&afero.Afero{Fs: conn.FileSystem()}, func(bin string) string {
+		afs := &afero.Afero{Fs: conn.FileSystem()}
+		n.launch = resolveNginxLaunch(afs, func(bin string) string {
 			return nginxBuildOutput(conn, bin)
-		}, nginxConfPath(conn))
+		}, nginxConfPath(conn), func() []serverlaunch.Process {
+			// Where /proc has command lines, the pid files above are how a
+			// master is found, as before.
+			if isWindowsAsset(conn) || hasProcfsCmdlines(afs) {
+				return nil
+			}
+			return psProcesses(n.MqlRuntime, conn)
+		})
 	})
 	return n.launch
 }
@@ -327,7 +336,9 @@ func nginxBuildOutput(conn shared.Connection, bin string) string {
 // with, resolved against its -p prefix, plus its -g directives. Without a
 // running master it is the conf path of the nginx binary on the PATH, and
 // without that the platform default. buildOutput returns `<bin> -V` output.
-func resolveNginxLaunch(afs *afero.Afero, buildOutput func(bin string) string, platformDefault string) nginxLaunch {
+// processes lists the running processes where a pid file cannot be followed
+// to a command line (macOS has no /proc); it may be nil.
+func resolveNginxLaunch(afs *afero.Afero, buildOutput func(bin string) string, platformDefault string, processes func() []serverlaunch.Process) nginxLaunch {
 	build, built := nginx.ParseBuildInfo(buildOutput("nginx"))
 
 	conf := platformDefault
@@ -347,6 +358,9 @@ func resolveNginxLaunch(afs *afero.Afero, buildOutput func(bin string) string, p
 	pidFiles = append(pidFiles, nginxPidFiles...)
 
 	la, running := nginxMasterArgs(afs, pidFiles)
+	if !running && processes != nil {
+		la, running = nginxMasterFromProcesses(processes())
+	}
 	if !running {
 		return nginxLaunch{conf: conf}
 	}
@@ -415,6 +429,27 @@ func nginxMasterArgs(afs *afero.Afero, pidFiles []string) (nginx.LaunchArgs, boo
 		}
 	}
 	return nginx.LaunchArgs{}, false
+}
+
+// nginxMasterFromProcesses returns the command line of the nginx master with
+// the lowest pid among procs, as ps lists them: the master's title,
+// "nginx: master process <argv>", split on spaces, which is how
+// nginx.ParseProcCmdline reads it back. Workers carry no arguments and are
+// skipped.
+func nginxMasterFromProcesses(procs []serverlaunch.Process) (nginx.LaunchArgs, bool) {
+	best := -1
+	var out nginx.LaunchArgs
+	for _, p := range procs {
+		if len(p.Argv) < 3 || p.Argv[0] != "nginx:" || p.Argv[1] != "master" {
+			continue
+		}
+		la, ok := nginx.ParseProcCmdline([]byte(strings.Join(p.Argv, " ")))
+		if !ok || (best >= 0 && p.Pid > best) {
+			continue
+		}
+		best, out = p.Pid, la
+	}
+	return out, best >= 0
 }
 
 // nginxGlobalDirectives returns the -g directives nginx reads as part of the

@@ -252,7 +252,8 @@ const postgresqlPidsCmd = "pgrep -x 'postgres|postmaster'"
 // /proc. Where commands run, pgrep narrows the processes to read; otherwise
 // every /proc entry is read. A process whose command line cannot be read is
 // skipped: it may be gone by now, and postmasters do not hide their command
-// line.
+// line. macOS ships pgrep but has no /proc, so there the pids pgrep lists
+// are read from ps.
 func runningPostmasters(runtime *plugin.Runtime) []postgresql.Instance {
 	conn := runtime.Connection.(shared.Connection)
 	afs := &afero.Afero{Fs: conn.FileSystem()}
@@ -308,6 +309,25 @@ func runningPostmasters(runtime *plugin.Runtime) []postgresql.Instance {
 				inst.ApplyEnv(serverlaunch.ParseEnviron(env))
 			}
 		}
+		out = append(out, inst)
+	}
+	if len(out) == 0 && listed && len(pids) > 0 && !hasProcfsCmdlines(afs) {
+		return psPostmasters(psProcesses(runtime, conn))
+	}
+	return out
+}
+
+// psPostmasters returns the postmasters among procs, as ps lists them. The
+// environment is not readable this way, so a postmaster started without -D
+// is tied to its data directory by postmaster.pid (see instanceFor).
+func psPostmasters(procs []serverlaunch.Process) []postgresql.Instance {
+	var out []postgresql.Instance
+	for _, p := range procs {
+		inst, ok := postgresql.ParsePostmasterArgs(p.Argv)
+		if !ok {
+			continue
+		}
+		inst.Pid = p.Pid
 		out = append(out, inst)
 	}
 	return out

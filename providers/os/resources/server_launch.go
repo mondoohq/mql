@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"errors"
 	"path"
 	"strconv"
 	"strings"
@@ -93,12 +94,18 @@ func findServerLaunches(runtime *plugin.Runtime, spec serverLaunchSpec) []server
 	return nil
 }
 
+// errNoProcfs is why the environment of a running process was not read on a
+// system whose /proc holds no per-process files (macOS, AIX).
+var errNoProcfs = errors.New("the environment of a running process cannot be read without /proc")
+
 // runningServerLaunches reads the master processes of the server from /proc.
 // Where commands run, pgrep narrows the processes to read; where it cannot
 // run (no command support, or an image without procps), every /proc entry
 // is read. A process whose command line cannot be read is skipped: it may be
 // gone by now. A /proc without command lines (AIX) is not walked: ps lists
 // the processes instead, in one command rather than one read per process.
+// macOS ships pgrep but has no /proc at all, so when none of the pids pgrep
+// lists can be read and /proc has no command lines, ps lists them too.
 func runningServerLaunches(runtime *plugin.Runtime, conn shared.Connection, afs *afero.Afero, spec serverLaunchSpec) []serverLaunch {
 	// This backend reads Unix process data. Windows has neither /proc nor
 	// these command interfaces, and PowerShell's ps alias is Get-Process.
@@ -107,10 +114,14 @@ func runningServerLaunches(runtime *plugin.Runtime, conn shared.Connection, afs 
 	}
 
 	var procs []serverlaunch.Process
+	fromPs := false
 	pids, listed := pgrepPids(runtime, conn, spec.Names)
 	switch {
 	case listed:
 		procs = procfsProcesses(afs, pids)
+		if len(procs) == 0 && len(pids) > 0 && !hasProcfsCmdlines(afs) {
+			procs, fromPs = psProcesses(runtime, conn), true
+		}
 	case hasProcfsCmdlines(afs):
 		entries, err := afs.ReadDir("/proc")
 		if err != nil {
@@ -121,13 +132,22 @@ func runningServerLaunches(runtime *plugin.Runtime, conn shared.Connection, afs 
 		}
 		procs = procfsProcesses(afs, pids)
 	default:
-		procs = psProcesses(runtime, conn)
+		procs, fromPs = psProcesses(runtime, conn), true
 	}
 
 	masters := serverlaunch.Masters(procs, spec.isServer())
 	out := make([]serverLaunch, 0, len(masters))
 	for _, m := range masters {
 		l := serverLaunch{Source: serverLaunchProcess, Pid: m.Pid, Argv: m.Argv}
+		if fromPs {
+			// ps answered because /proc has no files per process to read
+			// the environment or working directory from.
+			if spec.Env {
+				l.EnvErr = errNoProcfs
+			}
+			out = append(out, l)
+			continue
+		}
 		// /proc/<pid>/cwd, like environ, can only be read for the
 		// process's own user and root.
 		if lr, ok := afs.Fs.(afero.LinkReader); ok {

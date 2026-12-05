@@ -40,12 +40,30 @@ func (s *mqlApache2Conf) effectiveLaunch() (*apache2.Launch, error) {
 			s.processLaunch = l
 			return
 		}
-		s.processLaunch = apacheFoundLaunch(findServerLaunches(s.MqlRuntime, apacheLaunchSpec))
+		launches := findServerLaunches(s.MqlRuntime, apacheLaunchSpec)
+		s.processLaunch = apacheFoundLaunch(launches)
+		s.processBinary = apacheRunningBinary(launches)
 	})
 	if s.processLaunch != nil {
 		return s.processLaunch, nil
 	}
 	return s.launchArgs()
+}
+
+// apacheRunningBinary returns the absolute path of the binary the first
+// running httpd master was started from, "" when none was found or its
+// argv[0] is not absolute (a master started through the PATH). Its
+// compiled-in layout and version belong to the server that runs, where the
+// binaries at well-known paths may belong to another install.
+func apacheRunningBinary(launches []serverLaunch) string {
+	if len(launches) == 0 || launches[0].Source != serverLaunchProcess {
+		return ""
+	}
+	bin := launches[0].Argv[0]
+	if !filepath.IsAbs(bin) {
+		return ""
+	}
+	return bin
 }
 
 // apacheFoundLaunch parses the command line of the first httpd found, nil

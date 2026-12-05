@@ -19,6 +19,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/resources/postgresql"
+	"go.mondoo.com/mql/providers/os/resources/serverlaunch"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -774,4 +775,40 @@ func TestPostgresqlStoppedSuseClusterOnSystemd228(t *testing.T) {
 	conf := raw.(*mqlPostgresqlConf)
 	assert.Equal(t, "/var/lib/pgsql/reloc/data/postgresql.conf", conf.GetFile().Data.Path.Data)
 	assert.Equal(t, int64(5433), conf.GetPort().Data, "POSTGRES_OPTIONS applies")
+}
+
+// Homebrew's postgresql@17 keeps its cluster in /opt/homebrew/var/postgresql@17,
+// which no search path lists; the running postmaster names it with -D. macOS
+// has no /proc, so the postmaster is read from ps.
+// Measured: macOS 27.2 VM, postgresql@17 started with `brew services`,
+// 2026-12-05 (pg_hba.conf is Homebrew initdb's, trimmed to two rules).
+// Fails if runningPostmasters reads /proc on a system without it.
+func TestPostgresqlRunningPostmasterMacos(t *testing.T) {
+	files := map[string]string{
+		"/opt/homebrew/var/postgresql@17/PG_VERSION":      "17\n",
+		"/opt/homebrew/var/postgresql@17/postgresql.conf": "#ssl = off\n",
+		"/opt/homebrew/var/postgresql@17/pg_hba.conf":     "local   all             all                                     trust\nhost    all             all             127.0.0.1/32            trust\n",
+		"/opt/homebrew/var/postgresql@17/pg_ident.conf":   "",
+	}
+	rt, _ := mockRuntime(t, macosPlatform, files, map[string]string{
+		postgresqlPidsCmd:      "3329\n",
+		serverlaunch.PsCommand: macosPs,
+	})
+	assert.Equal(t, "/opt/homebrew/var/postgresql@17/pg_hba.conf", pgHbaPath(t, rt))
+
+	raw, err := CreateResource(rt, "postgresql.conf", nil)
+	require.NoError(t, err)
+	file := raw.(*mqlPostgresqlConf).GetFile()
+	require.NoError(t, file.Error)
+	require.NotNil(t, file.Data)
+	assert.Equal(t, "/opt/homebrew/var/postgresql@17/postgresql.conf", file.Data.Path.Data)
+}
+
+// Synthetic: the backends rewrite argv[0] and are not postmasters.
+func TestPsPostmasters(t *testing.T) {
+	got := psPostmasters(serverlaunch.ParsePs(macosPs))
+	require.Len(t, got, 1)
+	assert.Equal(t, 3329, got[0].Pid)
+	assert.Equal(t, "/opt/homebrew/var/postgresql@17", got[0].DataDir)
+	assert.Empty(t, psPostmasters(nil))
 }
