@@ -219,6 +219,10 @@ func TestRpmSourceDecisions(t *testing.T) {
 // package from a repository would read as installed from a file. Every
 // source that depends on the history is the error; the signature still
 // decides osProvided.
+//
+// Synthetic: the headers and keys are the almalinux:9 fixtures, the history
+// error is injected. The live case is SLES 16.1 as non-root (see
+// TestReadZyppHistory), whose headers are not among the fixtures.
 func TestRpmSourceUnreadableHistory(t *testing.T) {
 	kp := readHeader(t, "alma9/almalinux-gpg-keys.hdr")
 	fs := keyFS(t, kp, "alma9")
