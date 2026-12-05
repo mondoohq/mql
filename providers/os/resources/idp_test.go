@@ -102,6 +102,23 @@ func TestIdpPopulate_PlatformsWithoutDetection(t *testing.T) {
 		assert.Equal(t, null, i.Entra.State)
 	})
 
+	t.Run("a domain controller with no identity reports a measured false", func(t *testing.T) {
+		i := newIdp(t, windows("2", "Windows Server 2028 Datacenter", nil), workgroup)
+		require.NoError(t, i.populate())
+		assert.Equal(t, plugin.StateIsSet, i.Joined.State)
+		assert.False(t, i.Joined.Data)
+		assert.Equal(t, null, i.Entra.State)
+	})
+
+	t.Run("a domain controller with Entra labels reports them", func(t *testing.T) {
+		i := newIdp(t, windows("2", "Windows Server 2028 Datacenter", labels), workgroup)
+		require.NoError(t, i.populate())
+		assert.Equal(t, plugin.StateIsSet, i.Joined.State)
+		assert.True(t, i.Joined.Data)
+		require.NotNil(t, i.Entra.Data)
+		assert.Equal(t, labels[detwin.LabelEntraDeviceID], i.Entra.Data.DeviceId.Data)
+	})
+
 	t.Run("FreeBSD is null, not false", func(t *testing.T) {
 		i := newIdp(t, &inventory.Platform{Name: "freebsd", Family: []string{"bsd", "unix", "os"}})
 		require.NoError(t, i.populate())
