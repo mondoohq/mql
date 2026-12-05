@@ -4,6 +4,7 @@
 package cat_test
 
 import (
+	"bytes"
 	"errors"
 	"io"
 	"os"
@@ -148,4 +149,40 @@ func (cw *CommandWrapper) RunCommand(command string) (*shared.Command, error) {
 	cmd := shared.BuildSudoCommand(cw.sudo, command)
 	cw.commands = append(cw.commands, cmd)
 	return cw.commandRunner.RunCommand(cmd)
+}
+
+// statRunner answers uname and every stat command with what SLES 16.1 prints.
+type statRunner struct{ stat string }
+
+func (r statRunner) RunCommand(command string) (*shared.Command, error) {
+	out := r.stat
+	if command == "uname -s" {
+		out = "Linux\n"
+	}
+	return &shared.Command{Command: command, Stdout: bytes.NewBufferString(out), Stderr: &bytes.Buffer{}}, nil
+}
+
+// Over SSH --sudo, Stat on the dangling stock link of SLES 16.x reported it as
+// existing, and the sysctl reader then failed on reading it. Stat now says it
+// does not exist, as os.Stat does; Lstat and LstatIfPossible still report the
+// link, so file.exists and afero.Walk keep seeing it.
+func TestCatFsStatDanglingSymlink(t *testing.T) {
+	// Measured: SLES 16.1 (EC2), 2026-12-05, stat script for
+	// /usr/lib/sysctl.d/99-sysctl.conf -> ../../../etc/sysctl.conf (missing).
+	catfs := cat.New(statRunner{stat: "1.24.a1ff.0.0.1796488080.1787130163.system_u:object_r:lib_t:s0\n"})
+	const p = "/usr/lib/sysctl.d/99-sysctl.conf"
+
+	_, err := catfs.Stat(p)
+	assert.True(t, errors.Is(err, os.ErrNotExist))
+	_, err = catfs.Open(p)
+	assert.True(t, errors.Is(err, os.ErrNotExist))
+
+	fi, err := catfs.Lstat(p)
+	require.NoError(t, err)
+	assert.NotZero(t, fi.Mode()&os.ModeSymlink)
+
+	fi, ok, err := catfs.LstatIfPossible(p)
+	require.NoError(t, err)
+	assert.True(t, ok)
+	assert.NotZero(t, fi.Mode()&os.ModeSymlink)
 }

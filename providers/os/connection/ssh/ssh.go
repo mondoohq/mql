@@ -466,7 +466,7 @@ func (c *Connection) FileInfo(path string) (shared.FileInfoDetails, error) {
 		}, nil
 	}
 
-	// Fallback for filesystems without Lstat (cat, SCP).
+	// Fallback for filesystems without Lstat.
 	// Symlink detection handled by statutil's compound command.
 	stat, err := afs.Stat(path)
 	if err != nil {

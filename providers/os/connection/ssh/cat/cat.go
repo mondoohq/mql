@@ -29,6 +29,10 @@ type statter interface {
 	Stat(name string) (os.FileInfo, error)
 }
 
+type lstatter interface {
+	Lstat(name string) (os.FileInfo, error)
+}
+
 type Fs struct {
 	commandRunner CommandRunner
 	statter       statter
@@ -70,8 +74,26 @@ func (cat *Fs) Open(name string) (afero.File, error) {
 
 var NotImplemented = errors.New("not implemented")
 
+// Stat follows symlinks the way os.Stat does: a dangling symlink does not
+// exist.
 func (cat *Fs) Stat(name string) (os.FileInfo, error) {
 	return cat.statter.Stat(name)
+}
+
+// Lstat reports a dangling symlink as the link itself, as os.Lstat does. Any
+// other symlink is reported with the target's metadata and fs.ModeSymlink.
+func (cat *Fs) Lstat(name string) (os.FileInfo, error) {
+	if l, ok := cat.statter.(lstatter); ok {
+		return l.Lstat(name)
+	}
+	return cat.statter.Stat(name)
+}
+
+// LstatIfPossible satisfies afero.Lstater, so afero.Walk and FileInfo see a
+// dangling symlink instead of an error.
+func (cat *Fs) LstatIfPossible(name string) (os.FileInfo, bool, error) {
+	fi, err := cat.Lstat(name)
+	return fi, true, err
 }
 
 func (cat *Fs) Create(name string) (afero.File, error) {

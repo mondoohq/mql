@@ -208,7 +208,7 @@ func (p *LocalConnection) FileInfo(path string) (shared.FileInfoDetails, error) 
 		}, nil
 	}
 
-	// Fallback for filesystems without Lstat (e.g. cat).
+	// Fallback for filesystems without Lstat.
 	stat, err := afs.Stat(path)
 	if err != nil {
 		return shared.FileInfoDetails{}, err

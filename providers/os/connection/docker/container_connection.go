@@ -174,9 +174,9 @@ func (c *ContainerConnection) Capabilities() shared.Capabilities {
 }
 
 func (c *ContainerConnection) FileInfo(path string) (shared.FileInfoDetails, error) {
-	fs := c.FileSystem()
-	afs := &afero.Afero{Fs: fs}
-	stat, err := afs.Stat(path)
+	// lstat, so a dangling symlink is reported as the link, as on a local
+	// connection; any other symlink carries its target's metadata.
+	stat, _, err := c.Fs.LstatIfPossible(path)
 	if err != nil {
 		return shared.FileInfoDetails{}, err
 	}
