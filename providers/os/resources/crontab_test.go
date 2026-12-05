@@ -482,3 +482,35 @@ func TestCrontabAlpineBusybox(t *testing.T) {
 		"/var/spool/cron/crontabs/root",
 	}, crontabFilePaths(t, c))
 }
+
+// Measured: /etc/cron.d/g04 and /etc/cron.d/g04-ok_name on Ubuntu 26.10 (cron
+// 3.0pl1-209ubuntu1) and CentOS Stream 10 (cronie 1.7.0), 2026-12-05. Debian's
+// cron logged "Error: bad minute; while reading /etc/cron.d/g04" and ran
+// nothing from the file; cronie reads the "-" as its no-syslog prefix and ran
+// the file's marker job every minute.
+const g04CronD = `# g04 cron.d
+SHELL=/bin/bash
+MAILTO=root
+*/5 * * * * root /usr/bin/true g04-a
+0 3 1-15 1,6 mon-fri nobody /usr/bin/echo "g04 b" > /dev/null 2>&1
+@reboot root /usr/bin/true g04-reboot
+@daily root /usr/bin/true g04-daily
+-*/10 * * * * root /usr/bin/true g04-nolog
+* * * * * root /usr/bin/touch /var/tmp/g04cron/g04
+`
+
+func TestCrontabDebianSyntaxErrorIgnoresFile(t *testing.T) {
+	files := map[string]string{
+		"/etc/crontab":            "",
+		"/etc/cron.d/g04":         g04CronD,
+		"/etc/cron.d/g04-ok_name": "* * * * * root /usr/bin/touch /var/tmp/g04cron/okname\n",
+	}
+
+	c := newCrontabOnMemFs(t, []string{"ubuntu", "debian", "linux", "unix", "os"}, files, nil)
+	assert.Equal(t, []string{"/usr/bin/touch /var/tmp/g04cron/okname"}, crontabCommands(t, c))
+	assert.ElementsMatch(t, []string{"/etc/crontab", "/etc/cron.d/g04-ok_name"}, crontabFilePaths(t, c))
+
+	c = newCrontabOnMemFs(t, []string{"centos", "redhat", "linux", "unix", "os"}, files, nil)
+	assert.Len(t, crontabCommands(t, c), 7)
+	assert.ElementsMatch(t, []string{"/etc/crontab", "/etc/cron.d/g04", "/etc/cron.d/g04-ok_name"}, crontabFilePaths(t, c))
+}
