@@ -8,11 +8,12 @@ import (
 	binary "encoding/binary"
 	fmt "fmt"
 	protohelpers "github.com/planetscale/vtprotobuf/protohelpers"
-	structpb "github.com/planetscale/vtprotobuf/types/known/structpb"
-	timestamppb "github.com/planetscale/vtprotobuf/types/known/timestamppb"
+	structpb1 "github.com/planetscale/vtprotobuf/types/known/structpb"
+	timestamppb1 "github.com/planetscale/vtprotobuf/types/known/timestamppb"
+	proto "google.golang.org/protobuf/proto"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
-	structpb1 "google.golang.org/protobuf/types/known/structpb"
-	timestamppb1 "google.golang.org/protobuf/types/known/timestamppb"
+	structpb "google.golang.org/protobuf/types/known/structpb"
+	timestamppb "google.golang.org/protobuf/types/known/timestamppb"
 	io "io"
 	math "math"
 )
@@ -23,6 +24,1299 @@ const (
 	// Verify that runtime/protoimpl is sufficiently up-to-date.
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
+
+func (m *FindingDocument) CloneVT() *FindingDocument {
+	if m == nil {
+		return (*FindingDocument)(nil)
+	}
+	r := new(FindingDocument)
+	if m.Finding != nil {
+		r.Finding = m.Finding.(interface {
+			CloneVT() isFindingDocument_Finding
+		}).CloneVT()
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *FindingDocument) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *FindingDocument_Vex) CloneVT() isFindingDocument_Finding {
+	if m == nil {
+		return (*FindingDocument_Vex)(nil)
+	}
+	r := new(FindingDocument_Vex)
+	r.Vex = m.Vex.CloneVT()
+	return r
+}
+
+func (m *FindingDocument_Fex) CloneVT() isFindingDocument_Finding {
+	if m == nil {
+		return (*FindingDocument_Fex)(nil)
+	}
+	r := new(FindingDocument_Fex)
+	r.Fex = m.Fex.CloneVT()
+	return r
+}
+
+func (m *FindingsUploadRequest) CloneVT() *FindingsUploadRequest {
+	if m == nil {
+		return (*FindingsUploadRequest)(nil)
+	}
+	r := new(FindingsUploadRequest)
+	r.Source = m.Source
+	r.MondooEnrichment = m.MondooEnrichment
+	r.SpaceMrn = m.SpaceMrn
+	r.CreateAssets = m.CreateAssets
+	r.ImportStartedAt = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.ImportStartedAt).CloneVT())
+	r.FindingsCount = m.FindingsCount
+	r.FindingsGroupedByComponent = m.FindingsGroupedByComponent
+	r.Reporter = m.Reporter
+	if rhs := m.Findings; rhs != nil {
+		tmpContainer := make([]*FindingDocument, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.Findings = tmpContainer
+	}
+	if rhs := m.ReportedAssetMrns; rhs != nil {
+		tmpContainer := make([]string, len(rhs))
+		copy(tmpContainer, rhs)
+		r.ReportedAssetMrns = tmpContainer
+	}
+	if rhs := m.IncompleteAssets; rhs != nil {
+		tmpContainer := make([]*Component, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.IncompleteAssets = tmpContainer
+	}
+	if rhs := m.CompleteKinds; rhs != nil {
+		tmpContainer := make([]FindingKind, len(rhs))
+		copy(tmpContainer, rhs)
+		r.CompleteKinds = tmpContainer
+	}
+	if rhs := m.IncompleteLocations; rhs != nil {
+		tmpContainer := make([]*IncompleteLocation, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.IncompleteLocations = tmpContainer
+	}
+	if rhs := m.ScannedComponents; rhs != nil {
+		tmpContainer := make([]*Component, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.ScannedComponents = tmpContainer
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *FindingsUploadRequest) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *VulnerabilityExchange) CloneVT() *VulnerabilityExchange {
+	if m == nil {
+		return (*VulnerabilityExchange)(nil)
+	}
+	r := new(VulnerabilityExchange)
+	r.Ref = m.Ref
+	r.Id = m.Id
+	r.Mrn = m.Mrn
+	r.Summary = m.Summary
+	r.Details = m.Details.CloneVT()
+	r.Source = m.Source.CloneVT()
+	r.FirstSeen = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.FirstSeen).CloneVT())
+	r.LastSeen = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.LastSeen).CloneVT())
+	r.Remediated = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.Remediated).CloneVT())
+	r.Status = m.Status
+	r.RiskFactors = m.RiskFactors.CloneVT()
+	r.DatabaseSpecific = (*structpb.Struct)((*structpb1.Struct)(m.DatabaseSpecific).CloneVT())
+	r.EolDetails = m.EolDetails.CloneVT()
+	if rhs := m.Aliases; rhs != nil {
+		tmpContainer := make([]string, len(rhs))
+		copy(tmpContainer, rhs)
+		r.Aliases = tmpContainer
+	}
+	if rhs := m.Related; rhs != nil {
+		tmpContainer := make([]string, len(rhs))
+		copy(tmpContainer, rhs)
+		r.Related = tmpContainer
+	}
+	if rhs := m.Upstream; rhs != nil {
+		tmpContainer := make([]string, len(rhs))
+		copy(tmpContainer, rhs)
+		r.Upstream = tmpContainer
+	}
+	if rhs := m.Ratings; rhs != nil {
+		tmpContainer := make([]*Rating, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.Ratings = tmpContainer
+	}
+	if rhs := m.Affects; rhs != nil {
+		tmpContainer := make([]*Affects, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.Affects = tmpContainer
+	}
+	if rhs := m.References; rhs != nil {
+		tmpContainer := make([]*Reference, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.References = tmpContainer
+	}
+	if rhs := m.Remediations; rhs != nil {
+		tmpContainer := make([]*Remediation, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.Remediations = tmpContainer
+	}
+	if rhs := m.Evidences; rhs != nil {
+		tmpContainer := make([]*Evidence, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.Evidences = tmpContainer
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *VulnerabilityExchange) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Reference) CloneVT() *Reference {
+	if m == nil {
+		return (*Reference)(nil)
+	}
+	r := new(Reference)
+	r.Id = m.Id
+	r.Name = m.Name
+	r.Url = m.Url
+	r.Type = m.Type
+	if rhs := m.Metadata; rhs != nil {
+		tmpContainer := make(map[string]string, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v
+		}
+		r.Metadata = tmpContainer
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *Reference) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Source) CloneVT() *Source {
+	if m == nil {
+		return (*Source)(nil)
+	}
+	r := new(Source)
+	r.Name = m.Name
+	r.Url = m.Url
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *Source) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *VulnerabilityDetails) CloneVT() *VulnerabilityDetails {
+	if m == nil {
+		return (*VulnerabilityDetails)(nil)
+	}
+	r := new(VulnerabilityDetails)
+	r.Details = m.Details
+	r.Recommendation = m.Recommendation
+	r.Workaround = m.Workaround
+	r.Created = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.Created).CloneVT())
+	r.Published = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.Published).CloneVT())
+	r.Updated = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.Updated).CloneVT())
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *VulnerabilityDetails) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Affects) CloneVT() *Affects {
+	if m == nil {
+		return (*Affects)(nil)
+	}
+	r := new(Affects)
+	r.Component = m.Component.CloneVT()
+	if rhs := m.SubComponents; rhs != nil {
+		tmpContainer := make([]*Component, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.SubComponents = tmpContainer
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *Affects) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Component) CloneVT() *Component {
+	if m == nil {
+		return (*Component)(nil)
+	}
+	r := new(Component)
+	r.Id = m.Id
+	if rhs := m.Identifiers; rhs != nil {
+		tmpContainer := make(map[string]string, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v
+		}
+		r.Identifiers = tmpContainer
+	}
+	if rhs := m.Properties; rhs != nil {
+		tmpContainer := make(map[string]string, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v
+		}
+		r.Properties = tmpContainer
+	}
+	if m.Details != nil {
+		r.Details = m.Details.(interface{ CloneVT() isComponent_Details }).CloneVT()
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *Component) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Component_File) CloneVT() isComponent_Details {
+	if m == nil {
+		return (*Component_File)(nil)
+	}
+	r := new(Component_File)
+	r.File = m.File.CloneVT()
+	return r
+}
+
+func (m *Component_CloudResource) CloneVT() isComponent_Details {
+	if m == nil {
+		return (*Component_CloudResource)(nil)
+	}
+	r := new(Component_CloudResource)
+	r.CloudResource = m.CloudResource.CloneVT()
+	return r
+}
+
+func (m *CloudResource) CloneVT() *CloudResource {
+	if m == nil {
+		return (*CloudResource)(nil)
+	}
+	r := new(CloudResource)
+	r.Provider = m.Provider
+	r.Id = m.Id
+	r.Type = m.Type
+	r.Region = m.Region
+	r.Account = m.Account
+	r.Partition = m.Partition
+	if rhs := m.Tags; rhs != nil {
+		tmpContainer := make(map[string]string, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v
+		}
+		r.Tags = tmpContainer
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *CloudResource) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *FileComponent) CloneVT() *FileComponent {
+	if m == nil {
+		return (*FileComponent)(nil)
+	}
+	r := new(FileComponent)
+	r.Path = m.Path
+	r.Hash = m.Hash
+	r.Format = m.Format
+	r.Size = m.Size
+	r.StartLine = m.StartLine
+	r.EndLine = m.EndLine
+	r.StartColumn = m.StartColumn
+	r.EndColumn = m.EndColumn
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *FileComponent) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Rating) CloneVT() *Rating {
+	if m == nil {
+		return (*Rating)(nil)
+	}
+	r := new(Rating)
+	r.Source = m.Source.CloneVT()
+	r.Score = m.Score
+	r.Severity = m.Severity
+	r.Vector = m.Vector
+	r.Method = m.Method
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *Rating) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Severity) CloneVT() *Severity {
+	if m == nil {
+		return (*Severity)(nil)
+	}
+	r := new(Severity)
+	r.Source = m.Source.CloneVT()
+	r.Score = m.Score
+	r.Severity = m.Severity
+	r.Vector = m.Vector
+	r.Method = m.Method
+	r.Rating = m.Rating
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *Severity) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Remediation) CloneVT() *Remediation {
+	if m == nil {
+		return (*Remediation)(nil)
+	}
+	r := new(Remediation)
+	r.Category = m.Category
+	r.Summary = m.Summary
+	r.Details = m.Details
+	r.FixType = m.FixType
+	r.FixId = m.FixId
+	r.Url = m.Url
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *Remediation) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *FindingExchange) CloneVT() *FindingExchange {
+	if m == nil {
+		return (*FindingExchange)(nil)
+	}
+	r := new(FindingExchange)
+	r.Id = m.Id
+	r.Ref = m.Ref
+	r.Mrn = m.Mrn
+	r.GroupId = m.GroupId
+	r.Summary = m.Summary
+	r.Details = m.Details.CloneVT()
+	r.FirstSeenAt = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.FirstSeenAt).CloneVT())
+	r.LastSeenAt = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.LastSeenAt).CloneVT())
+	r.RemediatedAt = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.RemediatedAt).CloneVT())
+	r.Status = m.Status
+	r.Source = m.Source.CloneVT()
+	if rhs := m.Affects; rhs != nil {
+		tmpContainer := make([]*Affects, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.Affects = tmpContainer
+	}
+	if rhs := m.Evidences; rhs != nil {
+		tmpContainer := make([]*Evidence, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.Evidences = tmpContainer
+	}
+	if rhs := m.Remediations; rhs != nil {
+		tmpContainer := make([]*Remediation, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.Remediations = tmpContainer
+	}
+	if rhs := m.SubFindings; rhs != nil {
+		tmpContainer := make([]*FindingExchange, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.SubFindings = tmpContainer
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *FindingExchange) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *FindingDetail) CloneVT() *FindingDetail {
+	if m == nil {
+		return (*FindingDetail)(nil)
+	}
+	r := new(FindingDetail)
+	r.Category = m.Category
+	r.Severity = m.Severity.CloneVT()
+	r.Confidence = m.Confidence
+	r.Description = m.Description
+	if rhs := m.References; rhs != nil {
+		tmpContainer := make([]*Reference, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.References = tmpContainer
+	}
+	if rhs := m.Properties; rhs != nil {
+		tmpContainer := make(map[string]string, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v
+		}
+		r.Properties = tmpContainer
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *FindingDetail) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Evidence) CloneVT() *Evidence {
+	if m == nil {
+		return (*Evidence)(nil)
+	}
+	r := new(Evidence)
+	r.Tactic = m.Tactic.CloneVT()
+	r.Technique = m.Technique.CloneVT()
+	r.Confidence = m.Confidence
+	r.SourceVersion = m.SourceVersion.CloneVT()
+	if m.Details != nil {
+		r.Details = m.Details.(interface{ CloneVT() isEvidence_Details }).CloneVT()
+	}
+	if rhs := m.Properties; rhs != nil {
+		tmpContainer := make(map[string]string, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v
+		}
+		r.Properties = tmpContainer
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *Evidence) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Evidence_User) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_User)(nil)
+	}
+	r := new(Evidence_User)
+	r.User = m.User.CloneVT()
+	return r
+}
+
+func (m *Evidence_File) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_File)(nil)
+	}
+	r := new(Evidence_File)
+	r.File = m.File.CloneVT()
+	return r
+}
+
+func (m *Evidence_Process) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_Process)(nil)
+	}
+	r := new(Evidence_Process)
+	r.Process = m.Process.CloneVT()
+	return r
+}
+
+func (m *Evidence_Container) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_Container)(nil)
+	}
+	r := new(Evidence_Container)
+	r.Container = m.Container.CloneVT()
+	return r
+}
+
+func (m *Evidence_Kubernetes) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_Kubernetes)(nil)
+	}
+	r := new(Evidence_Kubernetes)
+	r.Kubernetes = m.Kubernetes.CloneVT()
+	return r
+}
+
+func (m *Evidence_RegistryKey) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_RegistryKey)(nil)
+	}
+	r := new(Evidence_RegistryKey)
+	r.RegistryKey = m.RegistryKey.CloneVT()
+	return r
+}
+
+func (m *Evidence_Connection) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_Connection)(nil)
+	}
+	r := new(Evidence_Connection)
+	r.Connection = m.Connection.CloneVT()
+	return r
+}
+
+func (m *Evidence_HttpRequest) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_HttpRequest)(nil)
+	}
+	r := new(Evidence_HttpRequest)
+	r.HttpRequest = m.HttpRequest.CloneVT()
+	return r
+}
+
+func (m *Evidence_DnsRecord) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_DnsRecord)(nil)
+	}
+	r := new(Evidence_DnsRecord)
+	r.DnsRecord = m.DnsRecord.CloneVT()
+	return r
+}
+
+func (m *Evidence_Certificate) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_Certificate)(nil)
+	}
+	r := new(Evidence_Certificate)
+	r.Certificate = m.Certificate.CloneVT()
+	return r
+}
+
+func (m *Evidence_DomainRegistration) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_DomainRegistration)(nil)
+	}
+	r := new(Evidence_DomainRegistration)
+	r.DomainRegistration = m.DomainRegistration.CloneVT()
+	return r
+}
+
+func (m *Evidence_NetworkRange) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_NetworkRange)(nil)
+	}
+	r := new(Evidence_NetworkRange)
+	r.NetworkRange = m.NetworkRange.CloneVT()
+	return r
+}
+
+func (m *Evidence_ThreatIntelIndicator) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_ThreatIntelIndicator)(nil)
+	}
+	r := new(Evidence_ThreatIntelIndicator)
+	r.ThreatIntelIndicator = m.ThreatIntelIndicator.CloneVT()
+	return r
+}
+
+func (m *Evidence_Malware) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_Malware)(nil)
+	}
+	r := new(Evidence_Malware)
+	r.Malware = m.Malware.CloneVT()
+	return r
+}
+
+func (m *Evidence_AiModel) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_AiModel)(nil)
+	}
+	r := new(Evidence_AiModel)
+	r.AiModel = m.AiModel.CloneVT()
+	return r
+}
+
+func (m *Evidence_AiAgent) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_AiAgent)(nil)
+	}
+	r := new(Evidence_AiAgent)
+	r.AiAgent = m.AiAgent.CloneVT()
+	return r
+}
+
+func (m *Evidence_QueryResult) CloneVT() isEvidence_Details {
+	if m == nil {
+		return (*Evidence_QueryResult)(nil)
+	}
+	r := new(Evidence_QueryResult)
+	r.QueryResult = m.QueryResult.CloneVT()
+	return r
+}
+
+func (m *SourceVersion) CloneVT() *SourceVersion {
+	if m == nil {
+		return (*SourceVersion)(nil)
+	}
+	r := new(SourceVersion)
+	r.Commit = m.Commit
+	r.Author = m.Author
+	r.Email = m.Email
+	r.Date = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.Date).CloneVT())
+	r.Url = m.Url
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *SourceVersion) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *File) CloneVT() *File {
+	if m == nil {
+		return (*File)(nil)
+	}
+	r := new(File)
+	r.Path = m.Path
+	r.Size = m.Size
+	r.Md5 = m.Md5
+	r.Sha256 = m.Sha256
+	r.Label = m.Label
+	r.MimeType = m.MimeType
+	r.Contents = m.Contents
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *File) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *User) CloneVT() *User {
+	if m == nil {
+		return (*User)(nil)
+	}
+	r := new(User)
+	r.Id = m.Id
+	r.Name = m.Name
+	if rhs := m.Properties; rhs != nil {
+		tmpContainer := make(map[string]string, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v
+		}
+		r.Properties = tmpContainer
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *User) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Process) CloneVT() *Process {
+	if m == nil {
+		return (*Process)(nil)
+	}
+	r := new(Process)
+	r.Cmdline = m.Cmdline
+	r.Binary = m.Binary.CloneVT()
+	r.Script = m.Script.CloneVT()
+	r.Pid = m.Pid
+	r.User = m.User.CloneVT()
+	r.Parent = m.Parent.CloneVT()
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *Process) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Container) CloneVT() *Container {
+	if m == nil {
+		return (*Container)(nil)
+	}
+	r := new(Container)
+	r.Name = m.Name
+	r.ImageUri = m.ImageUri
+	r.Digest = m.Digest
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *Container) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Kubernetes_Pod) CloneVT() *Kubernetes_Pod {
+	if m == nil {
+		return (*Kubernetes_Pod)(nil)
+	}
+	r := new(Kubernetes_Pod)
+	r.Name = m.Name
+	r.Namespace = m.Namespace
+	if rhs := m.Containers; rhs != nil {
+		tmpContainer := make([]*Container, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.Containers = tmpContainer
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *Kubernetes_Pod) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Kubernetes_Node) CloneVT() *Kubernetes_Node {
+	if m == nil {
+		return (*Kubernetes_Node)(nil)
+	}
+	r := new(Kubernetes_Node)
+	r.Name = m.Name
+	r.Id = m.Id
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *Kubernetes_Node) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Kubernetes) CloneVT() *Kubernetes {
+	if m == nil {
+		return (*Kubernetes)(nil)
+	}
+	r := new(Kubernetes)
+	if rhs := m.Pods; rhs != nil {
+		tmpContainer := make([]*Kubernetes_Pod, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.Pods = tmpContainer
+	}
+	if rhs := m.Nodes; rhs != nil {
+		tmpContainer := make([]*Kubernetes_Node, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.Nodes = tmpContainer
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *Kubernetes) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *RegistryKey) CloneVT() *RegistryKey {
+	if m == nil {
+		return (*RegistryKey)(nil)
+	}
+	r := new(RegistryKey)
+	r.Path = m.Path
+	r.Name = m.Name
+	r.Data = m.Data
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *RegistryKey) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Connection) CloneVT() *Connection {
+	if m == nil {
+		return (*Connection)(nil)
+	}
+	r := new(Connection)
+	r.DestinationAddress = m.DestinationAddress
+	r.DestinationPort = m.DestinationPort
+	r.SourceAddress = m.SourceAddress
+	r.SourcePort = m.SourcePort
+	r.Protocol = m.Protocol
+	r.Evidence = m.Evidence
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *Connection) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *HttpRequest) CloneVT() *HttpRequest {
+	if m == nil {
+		return (*HttpRequest)(nil)
+	}
+	r := new(HttpRequest)
+	r.Method = m.Method
+	r.Url = m.Url
+	r.Param = m.Param
+	r.Attack = m.Attack
+	r.Evidence = m.Evidence
+	r.Request = m.Request
+	r.Response = m.Response
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *HttpRequest) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *DnsRecord) CloneVT() *DnsRecord {
+	if m == nil {
+		return (*DnsRecord)(nil)
+	}
+	r := new(DnsRecord)
+	r.Name = m.Name
+	r.Type = m.Type
+	r.Ttl = m.Ttl
+	if rhs := m.Values; rhs != nil {
+		tmpContainer := make([]string, len(rhs))
+		copy(tmpContainer, rhs)
+		r.Values = tmpContainer
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *DnsRecord) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Certificate) CloneVT() *Certificate {
+	if m == nil {
+		return (*Certificate)(nil)
+	}
+	r := new(Certificate)
+	r.Subject = m.Subject
+	r.Issuer = m.Issuer
+	r.Serial = m.Serial
+	r.Fingerprint = m.Fingerprint
+	r.NotBefore = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.NotBefore).CloneVT())
+	r.NotAfter = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.NotAfter).CloneVT())
+	r.ProtocolVersion = m.ProtocolVersion
+	r.CipherSuite = m.CipherSuite
+	if rhs := m.Sans; rhs != nil {
+		tmpContainer := make([]string, len(rhs))
+		copy(tmpContainer, rhs)
+		r.Sans = tmpContainer
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *Certificate) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *DomainRegistration) CloneVT() *DomainRegistration {
+	if m == nil {
+		return (*DomainRegistration)(nil)
+	}
+	r := new(DomainRegistration)
+	r.Domain = m.Domain
+	r.Registrar = m.Registrar
+	r.CreatedAt = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.CreatedAt).CloneVT())
+	r.UpdatedAt = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.UpdatedAt).CloneVT())
+	r.ExpiresAt = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.ExpiresAt).CloneVT())
+	if rhs := m.NameServers; rhs != nil {
+		tmpContainer := make([]string, len(rhs))
+		copy(tmpContainer, rhs)
+		r.NameServers = tmpContainer
+	}
+	if rhs := m.Statuses; rhs != nil {
+		tmpContainer := make([]string, len(rhs))
+		copy(tmpContainer, rhs)
+		r.Statuses = tmpContainer
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *DomainRegistration) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *NetworkRange) CloneVT() *NetworkRange {
+	if m == nil {
+		return (*NetworkRange)(nil)
+	}
+	r := new(NetworkRange)
+	r.Cidr = m.Cidr
+	r.Asn = m.Asn
+	r.AsName = m.AsName
+	r.Country = m.Country
+	r.City = m.City
+	r.Latitude = m.Latitude
+	r.Longitude = m.Longitude
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *NetworkRange) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *ThreatIntelIndicator) CloneVT() *ThreatIntelIndicator {
+	if m == nil {
+		return (*ThreatIntelIndicator)(nil)
+	}
+	r := new(ThreatIntelIndicator)
+	r.Type = m.Type
+	r.Value = m.Value
+	r.Category = m.Category
+	r.Source = m.Source
+	r.SourceUrl = m.SourceUrl
+	r.LastObservedAt = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.LastObservedAt).CloneVT())
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *ThreatIntelIndicator) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *Malware) CloneVT() *Malware {
+	if m == nil {
+		return (*Malware)(nil)
+	}
+	r := new(Malware)
+	r.Name = m.Name
+	r.Type = m.Type
+	r.Path = m.Path
+	r.State = m.State
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *Malware) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *AiModel) CloneVT() *AiModel {
+	if m == nil {
+		return (*AiModel)(nil)
+	}
+	r := new(AiModel)
+	r.Name = m.Name
+	r.Type = m.Type
+	r.Version = m.Version
+	r.Publisher = m.Publisher
+	r.Deployment = m.Deployment
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *AiModel) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *AiAgent) CloneVT() *AiAgent {
+	if m == nil {
+		return (*AiAgent)(nil)
+	}
+	r := new(AiAgent)
+	r.Id = m.Id
+	r.Name = m.Name
+	r.Model = m.Model
+	r.SessionId = m.SessionId
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *AiAgent) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *AttackTactic) CloneVT() *AttackTactic {
+	if m == nil {
+		return (*AttackTactic)(nil)
+	}
+	r := new(AttackTactic)
+	r.Id = m.Id
+	r.Name = m.Name
+	r.Description = m.Description
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *AttackTactic) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *AttackTechnique) CloneVT() *AttackTechnique {
+	if m == nil {
+		return (*AttackTechnique)(nil)
+	}
+	r := new(AttackTechnique)
+	r.Id = m.Id
+	r.Name = m.Name
+	r.Description = m.Description
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *AttackTechnique) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *IncompleteLocation) CloneVT() *IncompleteLocation {
+	if m == nil {
+		return (*IncompleteLocation)(nil)
+	}
+	r := new(IncompleteLocation)
+	r.Asset = m.Asset.CloneVT()
+	r.Location = m.Location
+	r.Subject = m.Subject
+	r.Error = m.Error
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *IncompleteLocation) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *ScoredRiskFactors) CloneVT() *ScoredRiskFactors {
+	if m == nil {
+		return (*ScoredRiskFactors)(nil)
+	}
+	r := new(ScoredRiskFactors)
+	if rhs := m.Items; rhs != nil {
+		tmpContainer := make([]*ScoredRiskFactor, len(rhs))
+		for k, v := range rhs {
+			tmpContainer[k] = v.CloneVT()
+		}
+		r.Items = tmpContainer
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *ScoredRiskFactors) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *ScoredRiskFactor) CloneVT() *ScoredRiskFactor {
+	if m == nil {
+		return (*ScoredRiskFactor)(nil)
+	}
+	r := new(ScoredRiskFactor)
+	r.Mrn = m.Mrn
+	r.Risk = m.Risk
+	r.IsToxic = m.IsToxic
+	r.IsDetected = m.IsDetected
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *ScoredRiskFactor) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *EolDetails) CloneVT() *EolDetails {
+	if m == nil {
+		return (*EolDetails)(nil)
+	}
+	r := new(EolDetails)
+	r.Kind = m.Kind
+	r.ProductId = m.ProductId
+	r.Cycle = m.Cycle
+	r.InstalledVersion = m.InstalledVersion
+	r.EolDate = (*timestamppb.Timestamp)((*timestamppb1.Timestamp)(m.EolDate).CloneVT())
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *EolDetails) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
+
+func (m *QueryResult) CloneVT() *QueryResult {
+	if m == nil {
+		return (*QueryResult)(nil)
+	}
+	r := new(QueryResult)
+	r.Data = (*structpb.Value)((*structpb1.Value)(m.Data).CloneVT())
+	if rhs := m.Assessment; rhs != nil {
+		tmpVal := *rhs
+		r.Assessment = &tmpVal
+	}
+	if len(m.unknownFields) > 0 {
+		r.unknownFields = make([]byte, len(m.unknownFields))
+		copy(r.unknownFields, m.unknownFields)
+	}
+	return r
+}
+
+func (m *QueryResult) CloneMessageVT() proto.Message {
+	return m.CloneVT()
+}
 
 func (m *FindingDocument) MarshalVT() (dAtA []byte, err error) {
 	if m == nil {
@@ -161,6 +1455,33 @@ func (m *FindingsUploadRequest) MarshalToSizedBufferVT(dAtA []byte) (int, error)
 			dAtA[i] = 0x6a
 		}
 	}
+	if m.FindingsGroupedByComponent {
+		i--
+		if m.FindingsGroupedByComponent {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x60
+	}
+	if m.FindingsCount != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.FindingsCount))
+		i--
+		dAtA[i] = 0x58
+	}
+	if len(m.IncompleteLocations) > 0 {
+		for iNdEx := len(m.IncompleteLocations) - 1; iNdEx >= 0; iNdEx-- {
+			size, err := m.IncompleteLocations[iNdEx].MarshalToSizedBufferVT(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+			i--
+			dAtA[i] = 0x52
+		}
+	}
 	if len(m.CompleteKinds) > 0 {
 		var pksize2 int
 		for _, num := range m.CompleteKinds {
@@ -182,8 +1503,29 @@ func (m *FindingsUploadRequest) MarshalToSizedBufferVT(dAtA []byte) (int, error)
 		i--
 		dAtA[i] = 0x4a
 	}
+	if len(m.IncompleteAssets) > 0 {
+		for iNdEx := len(m.IncompleteAssets) - 1; iNdEx >= 0; iNdEx-- {
+			size, err := m.IncompleteAssets[iNdEx].MarshalToSizedBufferVT(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+			i--
+			dAtA[i] = 0x42
+		}
+	}
+	if len(m.ReportedAssetMrns) > 0 {
+		for iNdEx := len(m.ReportedAssetMrns) - 1; iNdEx >= 0; iNdEx-- {
+			i -= len(m.ReportedAssetMrns[iNdEx])
+			copy(dAtA[i:], m.ReportedAssetMrns[iNdEx])
+			i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.ReportedAssetMrns[iNdEx])))
+			i--
+			dAtA[i] = 0x3a
+		}
+	}
 	if m.ImportStartedAt != nil {
-		size, err := (*timestamppb.Timestamp)(m.ImportStartedAt).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.ImportStartedAt).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -272,7 +1614,7 @@ func (m *VulnerabilityExchange) MarshalToSizedBufferVT(dAtA []byte) (int, error)
 		copy(dAtA[i:], m.unknownFields)
 	}
 	if m.LastSeen != nil {
-		size, err := (*timestamppb.Timestamp)(m.LastSeen).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.LastSeen).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -282,6 +1624,18 @@ func (m *VulnerabilityExchange) MarshalToSizedBufferVT(dAtA []byte) (int, error)
 		dAtA[i] = 0x1
 		i--
 		dAtA[i] = 0xb2
+	}
+	if m.EolDetails != nil {
+		size, err := m.EolDetails.MarshalToSizedBufferVT(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+		i--
+		dAtA[i] = 0x1
+		i--
+		dAtA[i] = 0xaa
 	}
 	if len(m.Evidences) > 0 {
 		for iNdEx := len(m.Evidences) - 1; iNdEx >= 0; iNdEx-- {
@@ -309,7 +1663,7 @@ func (m *VulnerabilityExchange) MarshalToSizedBufferVT(dAtA []byte) (int, error)
 		}
 	}
 	if m.DatabaseSpecific != nil {
-		size, err := (*structpb.Struct)(m.DatabaseSpecific).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*structpb1.Struct)(m.DatabaseSpecific).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -343,6 +1697,16 @@ func (m *VulnerabilityExchange) MarshalToSizedBufferVT(dAtA []byte) (int, error)
 			dAtA[i] = 0x7a
 		}
 	}
+	if m.RiskFactors != nil {
+		size, err := m.RiskFactors.MarshalToSizedBufferVT(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+		i--
+		dAtA[i] = 0x72
+	}
 	if len(m.References) > 0 {
 		for iNdEx := len(m.References) - 1; iNdEx >= 0; iNdEx-- {
 			size, err := m.References[iNdEx].MarshalToSizedBufferVT(dAtA[:i])
@@ -373,7 +1737,7 @@ func (m *VulnerabilityExchange) MarshalToSizedBufferVT(dAtA []byte) (int, error)
 		}
 	}
 	if m.Remediated != nil {
-		size, err := (*timestamppb.Timestamp)(m.Remediated).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.Remediated).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -383,7 +1747,7 @@ func (m *VulnerabilityExchange) MarshalToSizedBufferVT(dAtA []byte) (int, error)
 		dAtA[i] = 0x52
 	}
 	if m.FirstSeen != nil {
-		size, err := (*timestamppb.Timestamp)(m.FirstSeen).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.FirstSeen).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -622,7 +1986,7 @@ func (m *VulnerabilityDetails) MarshalToSizedBufferVT(dAtA []byte) (int, error) 
 		copy(dAtA[i:], m.unknownFields)
 	}
 	if m.Updated != nil {
-		size, err := (*timestamppb.Timestamp)(m.Updated).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.Updated).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -632,7 +1996,7 @@ func (m *VulnerabilityDetails) MarshalToSizedBufferVT(dAtA []byte) (int, error) 
 		dAtA[i] = 0x5a
 	}
 	if m.Published != nil {
-		size, err := (*timestamppb.Timestamp)(m.Published).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.Published).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -642,7 +2006,7 @@ func (m *VulnerabilityDetails) MarshalToSizedBufferVT(dAtA []byte) (int, error) 
 		dAtA[i] = 0x52
 	}
 	if m.Created != nil {
-		size, err := (*timestamppb.Timestamp)(m.Created).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.Created).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -1358,7 +2722,7 @@ func (m *FindingExchange) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x50
 	}
 	if m.RemediatedAt != nil {
-		size, err := (*timestamppb.Timestamp)(m.RemediatedAt).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.RemediatedAt).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -1368,7 +2732,7 @@ func (m *FindingExchange) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x4a
 	}
 	if m.LastSeenAt != nil {
-		size, err := (*timestamppb.Timestamp)(m.LastSeenAt).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.LastSeenAt).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -1378,7 +2742,7 @@ func (m *FindingExchange) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x42
 	}
 	if m.FirstSeenAt != nil {
-		size, err := (*timestamppb.Timestamp)(m.FirstSeenAt).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.FirstSeenAt).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -2054,6 +3418,33 @@ func (m *Evidence_AiAgent) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 	}
 	return len(dAtA) - i, nil
 }
+func (m *Evidence_QueryResult) MarshalToVT(dAtA []byte) (int, error) {
+	size := m.SizeVT()
+	return m.MarshalToSizedBufferVT(dAtA[:size])
+}
+
+func (m *Evidence_QueryResult) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
+	i := len(dAtA)
+	if m.QueryResult != nil {
+		size, err := m.QueryResult.MarshalToSizedBufferVT(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+		i--
+		dAtA[i] = 0x6
+		i--
+		dAtA[i] = 0xa2
+	} else {
+		i = protohelpers.EncodeVarint(dAtA, i, 0)
+		i--
+		dAtA[i] = 0x6
+		i--
+		dAtA[i] = 0xa2
+	}
+	return len(dAtA) - i, nil
+}
 func (m *SourceVersion) MarshalVT() (dAtA []byte, err error) {
 	if m == nil {
 		return nil, nil
@@ -2092,7 +3483,7 @@ func (m *SourceVersion) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x2a
 	}
 	if m.Date != nil {
-		size, err := (*timestamppb.Timestamp)(m.Date).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.Date).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -2886,7 +4277,7 @@ func (m *Certificate) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x42
 	}
 	if m.NotAfter != nil {
-		size, err := (*timestamppb.Timestamp)(m.NotAfter).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.NotAfter).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -2896,7 +4287,7 @@ func (m *Certificate) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x3a
 	}
 	if m.NotBefore != nil {
-		size, err := (*timestamppb.Timestamp)(m.NotBefore).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.NotBefore).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -2994,7 +4385,7 @@ func (m *DomainRegistration) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		}
 	}
 	if m.ExpiresAt != nil {
-		size, err := (*timestamppb.Timestamp)(m.ExpiresAt).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.ExpiresAt).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -3004,7 +4395,7 @@ func (m *DomainRegistration) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x2a
 	}
 	if m.UpdatedAt != nil {
-		size, err := (*timestamppb.Timestamp)(m.UpdatedAt).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.UpdatedAt).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -3014,7 +4405,7 @@ func (m *DomainRegistration) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 		dAtA[i] = 0x22
 	}
 	if m.CreatedAt != nil {
-		size, err := (*timestamppb.Timestamp)(m.CreatedAt).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.CreatedAt).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -3149,7 +4540,7 @@ func (m *ThreatIntelIndicator) MarshalToSizedBufferVT(dAtA []byte) (int, error) 
 		copy(dAtA[i:], m.unknownFields)
 	}
 	if m.LastObservedAt != nil {
-		size, err := (*timestamppb.Timestamp)(m.LastObservedAt).MarshalToSizedBufferVT(dAtA[:i])
+		size, err := (*timestamppb1.Timestamp)(m.LastObservedAt).MarshalToSizedBufferVT(dAtA[:i])
 		if err != nil {
 			return 0, err
 		}
@@ -3494,6 +4885,300 @@ func (m *AttackTechnique) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
 	return len(dAtA) - i, nil
 }
 
+func (m *IncompleteLocation) MarshalVT() (dAtA []byte, err error) {
+	if m == nil {
+		return nil, nil
+	}
+	size := m.SizeVT()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBufferVT(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *IncompleteLocation) MarshalToVT(dAtA []byte) (int, error) {
+	size := m.SizeVT()
+	return m.MarshalToSizedBufferVT(dAtA[:size])
+}
+
+func (m *IncompleteLocation) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
+	if m == nil {
+		return 0, nil
+	}
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.unknownFields != nil {
+		i -= len(m.unknownFields)
+		copy(dAtA[i:], m.unknownFields)
+	}
+	if len(m.Error) > 0 {
+		i -= len(m.Error)
+		copy(dAtA[i:], m.Error)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Error)))
+		i--
+		dAtA[i] = 0x22
+	}
+	if len(m.Subject) > 0 {
+		i -= len(m.Subject)
+		copy(dAtA[i:], m.Subject)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Subject)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if len(m.Location) > 0 {
+		i -= len(m.Location)
+		copy(dAtA[i:], m.Location)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Location)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if m.Asset != nil {
+		size, err := m.Asset.MarshalToSizedBufferVT(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *ScoredRiskFactors) MarshalVT() (dAtA []byte, err error) {
+	if m == nil {
+		return nil, nil
+	}
+	size := m.SizeVT()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBufferVT(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *ScoredRiskFactors) MarshalToVT(dAtA []byte) (int, error) {
+	size := m.SizeVT()
+	return m.MarshalToSizedBufferVT(dAtA[:size])
+}
+
+func (m *ScoredRiskFactors) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
+	if m == nil {
+		return 0, nil
+	}
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.unknownFields != nil {
+		i -= len(m.unknownFields)
+		copy(dAtA[i:], m.unknownFields)
+	}
+	if len(m.Items) > 0 {
+		for iNdEx := len(m.Items) - 1; iNdEx >= 0; iNdEx-- {
+			size, err := m.Items[iNdEx].MarshalToSizedBufferVT(dAtA[:i])
+			if err != nil {
+				return 0, err
+			}
+			i -= size
+			i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+			i--
+			dAtA[i] = 0xa
+		}
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *ScoredRiskFactor) MarshalVT() (dAtA []byte, err error) {
+	if m == nil {
+		return nil, nil
+	}
+	size := m.SizeVT()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBufferVT(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *ScoredRiskFactor) MarshalToVT(dAtA []byte) (int, error) {
+	size := m.SizeVT()
+	return m.MarshalToSizedBufferVT(dAtA[:size])
+}
+
+func (m *ScoredRiskFactor) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
+	if m == nil {
+		return 0, nil
+	}
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.unknownFields != nil {
+		i -= len(m.unknownFields)
+		copy(dAtA[i:], m.unknownFields)
+	}
+	if m.IsDetected {
+		i--
+		if m.IsDetected {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x20
+	}
+	if m.IsToxic {
+		i--
+		if m.IsToxic {
+			dAtA[i] = 1
+		} else {
+			dAtA[i] = 0
+		}
+		i--
+		dAtA[i] = 0x18
+	}
+	if m.Risk != 0 {
+		i -= 4
+		binary.LittleEndian.PutUint32(dAtA[i:], uint32(math.Float32bits(float32(m.Risk))))
+		i--
+		dAtA[i] = 0x15
+	}
+	if len(m.Mrn) > 0 {
+		i -= len(m.Mrn)
+		copy(dAtA[i:], m.Mrn)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Mrn)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *EolDetails) MarshalVT() (dAtA []byte, err error) {
+	if m == nil {
+		return nil, nil
+	}
+	size := m.SizeVT()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBufferVT(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *EolDetails) MarshalToVT(dAtA []byte) (int, error) {
+	size := m.SizeVT()
+	return m.MarshalToSizedBufferVT(dAtA[:size])
+}
+
+func (m *EolDetails) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
+	if m == nil {
+		return 0, nil
+	}
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.unknownFields != nil {
+		i -= len(m.unknownFields)
+		copy(dAtA[i:], m.unknownFields)
+	}
+	if m.EolDate != nil {
+		size, err := (*timestamppb1.Timestamp)(m.EolDate).MarshalToSizedBufferVT(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+		i--
+		dAtA[i] = 0x2a
+	}
+	if len(m.InstalledVersion) > 0 {
+		i -= len(m.InstalledVersion)
+		copy(dAtA[i:], m.InstalledVersion)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.InstalledVersion)))
+		i--
+		dAtA[i] = 0x22
+	}
+	if len(m.Cycle) > 0 {
+		i -= len(m.Cycle)
+		copy(dAtA[i:], m.Cycle)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.Cycle)))
+		i--
+		dAtA[i] = 0x1a
+	}
+	if len(m.ProductId) > 0 {
+		i -= len(m.ProductId)
+		copy(dAtA[i:], m.ProductId)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(m.ProductId)))
+		i--
+		dAtA[i] = 0x12
+	}
+	if m.Kind != 0 {
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(m.Kind))
+		i--
+		dAtA[i] = 0x8
+	}
+	return len(dAtA) - i, nil
+}
+
+func (m *QueryResult) MarshalVT() (dAtA []byte, err error) {
+	if m == nil {
+		return nil, nil
+	}
+	size := m.SizeVT()
+	dAtA = make([]byte, size)
+	n, err := m.MarshalToSizedBufferVT(dAtA[:size])
+	if err != nil {
+		return nil, err
+	}
+	return dAtA[:n], nil
+}
+
+func (m *QueryResult) MarshalToVT(dAtA []byte) (int, error) {
+	size := m.SizeVT()
+	return m.MarshalToSizedBufferVT(dAtA[:size])
+}
+
+func (m *QueryResult) MarshalToSizedBufferVT(dAtA []byte) (int, error) {
+	if m == nil {
+		return 0, nil
+	}
+	i := len(dAtA)
+	_ = i
+	var l int
+	_ = l
+	if m.unknownFields != nil {
+		i -= len(m.unknownFields)
+		copy(dAtA[i:], m.unknownFields)
+	}
+	if m.Data != nil {
+		size, err := (*structpb1.Value)(m.Data).MarshalToSizedBufferVT(dAtA[:i])
+		if err != nil {
+			return 0, err
+		}
+		i -= size
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(size))
+		i--
+		dAtA[i] = 0x12
+	}
+	if m.Assessment != nil {
+		i -= len(*m.Assessment)
+		copy(dAtA[i:], *m.Assessment)
+		i = protohelpers.EncodeVarint(dAtA, i, uint64(len(*m.Assessment)))
+		i--
+		dAtA[i] = 0xa
+	}
+	return len(dAtA) - i, nil
+}
+
 func (m *FindingDocument) SizeVT() (n int) {
 	if m == nil {
 		return 0
@@ -3562,8 +5247,20 @@ func (m *FindingsUploadRequest) SizeVT() (n int) {
 		n += 2
 	}
 	if m.ImportStartedAt != nil {
-		l = (*timestamppb.Timestamp)(m.ImportStartedAt).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.ImportStartedAt).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	if len(m.ReportedAssetMrns) > 0 {
+		for _, s := range m.ReportedAssetMrns {
+			l = len(s)
+			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+		}
+	}
+	if len(m.IncompleteAssets) > 0 {
+		for _, e := range m.IncompleteAssets {
+			l = e.SizeVT()
+			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+		}
 	}
 	if len(m.CompleteKinds) > 0 {
 		l = 0
@@ -3571,6 +5268,18 @@ func (m *FindingsUploadRequest) SizeVT() (n int) {
 			l += protohelpers.SizeOfVarint(uint64(e))
 		}
 		n += 1 + protohelpers.SizeOfVarint(uint64(l)) + l
+	}
+	if len(m.IncompleteLocations) > 0 {
+		for _, e := range m.IncompleteLocations {
+			l = e.SizeVT()
+			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+		}
+	}
+	if m.FindingsCount != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.FindingsCount))
+	}
+	if m.FindingsGroupedByComponent {
+		n += 2
 	}
 	if len(m.ScannedComponents) > 0 {
 		for _, e := range m.ScannedComponents {
@@ -3629,11 +5338,11 @@ func (m *VulnerabilityExchange) SizeVT() (n int) {
 		}
 	}
 	if m.FirstSeen != nil {
-		l = (*timestamppb.Timestamp)(m.FirstSeen).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.FirstSeen).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if m.Remediated != nil {
-		l = (*timestamppb.Timestamp)(m.Remediated).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.Remediated).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Affects) > 0 {
@@ -3651,6 +5360,10 @@ func (m *VulnerabilityExchange) SizeVT() (n int) {
 			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 		}
 	}
+	if m.RiskFactors != nil {
+		l = m.RiskFactors.SizeVT()
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
 	if len(m.Remediations) > 0 {
 		for _, e := range m.Remediations {
 			l = e.SizeVT()
@@ -3664,7 +5377,7 @@ func (m *VulnerabilityExchange) SizeVT() (n int) {
 		}
 	}
 	if m.DatabaseSpecific != nil {
-		l = (*structpb.Struct)(m.DatabaseSpecific).SizeVT()
+		l = (*structpb1.Struct)(m.DatabaseSpecific).SizeVT()
 		n += 2 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.Upstream) > 0 {
@@ -3679,8 +5392,12 @@ func (m *VulnerabilityExchange) SizeVT() (n int) {
 			n += 2 + l + protohelpers.SizeOfVarint(uint64(l))
 		}
 	}
+	if m.EolDetails != nil {
+		l = m.EolDetails.SizeVT()
+		n += 2 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
 	if m.LastSeen != nil {
-		l = (*timestamppb.Timestamp)(m.LastSeen).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.LastSeen).SizeVT()
 		n += 2 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	n += len(m.unknownFields)
@@ -3758,15 +5475,15 @@ func (m *VulnerabilityDetails) SizeVT() (n int) {
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if m.Created != nil {
-		l = (*timestamppb.Timestamp)(m.Created).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.Created).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if m.Published != nil {
-		l = (*timestamppb.Timestamp)(m.Published).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.Published).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if m.Updated != nil {
-		l = (*timestamppb.Timestamp)(m.Updated).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.Updated).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	n += len(m.unknownFields)
@@ -4056,15 +5773,15 @@ func (m *FindingExchange) SizeVT() (n int) {
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if m.FirstSeenAt != nil {
-		l = (*timestamppb.Timestamp)(m.FirstSeenAt).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.FirstSeenAt).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if m.LastSeenAt != nil {
-		l = (*timestamppb.Timestamp)(m.LastSeenAt).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.LastSeenAt).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if m.RemediatedAt != nil {
-		l = (*timestamppb.Timestamp)(m.RemediatedAt).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.RemediatedAt).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if m.Status != 0 {
@@ -4400,6 +6117,20 @@ func (m *Evidence_AiAgent) SizeVT() (n int) {
 	}
 	return n
 }
+func (m *Evidence_QueryResult) SizeVT() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.QueryResult != nil {
+		l = m.QueryResult.SizeVT()
+		n += 2 + l + protohelpers.SizeOfVarint(uint64(l))
+	} else {
+		n += 3
+	}
+	return n
+}
 func (m *SourceVersion) SizeVT() (n int) {
 	if m == nil {
 		return 0
@@ -4419,7 +6150,7 @@ func (m *SourceVersion) SizeVT() (n int) {
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if m.Date != nil {
-		l = (*timestamppb.Timestamp)(m.Date).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.Date).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	l = len(m.Url)
@@ -4759,11 +6490,11 @@ func (m *Certificate) SizeVT() (n int) {
 		}
 	}
 	if m.NotBefore != nil {
-		l = (*timestamppb.Timestamp)(m.NotBefore).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.NotBefore).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if m.NotAfter != nil {
-		l = (*timestamppb.Timestamp)(m.NotAfter).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.NotAfter).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	l = len(m.ProtocolVersion)
@@ -4793,15 +6524,15 @@ func (m *DomainRegistration) SizeVT() (n int) {
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if m.CreatedAt != nil {
-		l = (*timestamppb.Timestamp)(m.CreatedAt).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.CreatedAt).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if m.UpdatedAt != nil {
-		l = (*timestamppb.Timestamp)(m.UpdatedAt).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.UpdatedAt).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if m.ExpiresAt != nil {
-		l = (*timestamppb.Timestamp)(m.ExpiresAt).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.ExpiresAt).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if len(m.NameServers) > 0 {
@@ -4882,7 +6613,7 @@ func (m *ThreatIntelIndicator) SizeVT() (n int) {
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	if m.LastObservedAt != nil {
-		l = (*timestamppb.Timestamp)(m.LastObservedAt).SizeVT()
+		l = (*timestamppb1.Timestamp)(m.LastObservedAt).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	n += len(m.unknownFields)
@@ -5009,6 +6740,118 @@ func (m *AttackTechnique) SizeVT() (n int) {
 	}
 	l = len(m.Description)
 	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	n += len(m.unknownFields)
+	return n
+}
+
+func (m *IncompleteLocation) SizeVT() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Asset != nil {
+		l = m.Asset.SizeVT()
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	l = len(m.Location)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	l = len(m.Subject)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	l = len(m.Error)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	n += len(m.unknownFields)
+	return n
+}
+
+func (m *ScoredRiskFactors) SizeVT() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if len(m.Items) > 0 {
+		for _, e := range m.Items {
+			l = e.SizeVT()
+			n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+		}
+	}
+	n += len(m.unknownFields)
+	return n
+}
+
+func (m *ScoredRiskFactor) SizeVT() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	l = len(m.Mrn)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	if m.Risk != 0 {
+		n += 5
+	}
+	if m.IsToxic {
+		n += 2
+	}
+	if m.IsDetected {
+		n += 2
+	}
+	n += len(m.unknownFields)
+	return n
+}
+
+func (m *EolDetails) SizeVT() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Kind != 0 {
+		n += 1 + protohelpers.SizeOfVarint(uint64(m.Kind))
+	}
+	l = len(m.ProductId)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	l = len(m.Cycle)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	l = len(m.InstalledVersion)
+	if l > 0 {
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	if m.EolDate != nil {
+		l = (*timestamppb1.Timestamp)(m.EolDate).SizeVT()
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	n += len(m.unknownFields)
+	return n
+}
+
+func (m *QueryResult) SizeVT() (n int) {
+	if m == nil {
+		return 0
+	}
+	var l int
+	_ = l
+	if m.Assessment != nil {
+		l = len(*m.Assessment)
+		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
+	}
+	if m.Data != nil {
+		l = (*structpb1.Value)(m.Data).SizeVT()
 		n += 1 + l + protohelpers.SizeOfVarint(uint64(l))
 	}
 	n += len(m.unknownFields)
@@ -5345,9 +7188,75 @@ func (m *FindingsUploadRequest) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.ImportStartedAt == nil {
-				m.ImportStartedAt = &timestamppb1.Timestamp{}
+				m.ImportStartedAt = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.ImportStartedAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.ImportStartedAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 7:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ReportedAssetMrns", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.ReportedAssetMrns = append(m.ReportedAssetMrns, string(dAtA[iNdEx:postIndex]))
+			iNdEx = postIndex
+		case 8:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field IncompleteAssets", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.IncompleteAssets = append(m.IncompleteAssets, &Component{})
+			if err := m.IncompleteAssets[len(m.IncompleteAssets)-1].UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -5420,6 +7329,79 @@ func (m *FindingsUploadRequest) UnmarshalVT(dAtA []byte) error {
 			} else {
 				return fmt.Errorf("proto: wrong wireType = %d for field CompleteKinds", wireType)
 			}
+		case 10:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field IncompleteLocations", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.IncompleteLocations = append(m.IncompleteLocations, &IncompleteLocation{})
+			if err := m.IncompleteLocations[len(m.IncompleteLocations)-1].UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 11:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field FindingsCount", wireType)
+			}
+			m.FindingsCount = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.FindingsCount |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 12:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field FindingsGroupedByComponent", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.FindingsGroupedByComponent = bool(v != 0)
 		case 13:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field ScannedComponents", wireType)
@@ -5833,9 +7815,9 @@ func (m *VulnerabilityExchange) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.FirstSeen == nil {
-				m.FirstSeen = &timestamppb1.Timestamp{}
+				m.FirstSeen = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.FirstSeen).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.FirstSeen).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -5869,9 +7851,9 @@ func (m *VulnerabilityExchange) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.Remediated == nil {
-				m.Remediated = &timestamppb1.Timestamp{}
+				m.Remediated = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.Remediated).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.Remediated).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -5959,6 +7941,42 @@ func (m *VulnerabilityExchange) UnmarshalVT(dAtA []byte) error {
 			}
 			m.References = append(m.References, &Reference{})
 			if err := m.References[len(m.References)-1].UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 14:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field RiskFactors", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.RiskFactors == nil {
+				m.RiskFactors = &ScoredRiskFactors{}
+			}
+			if err := m.RiskFactors.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -6058,9 +8076,9 @@ func (m *VulnerabilityExchange) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.DatabaseSpecific == nil {
-				m.DatabaseSpecific = &structpb1.Struct{}
+				m.DatabaseSpecific = &structpb.Struct{}
 			}
-			if err := (*structpb.Struct)(m.DatabaseSpecific).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*structpb1.Struct)(m.DatabaseSpecific).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -6130,6 +8148,42 @@ func (m *VulnerabilityExchange) UnmarshalVT(dAtA []byte) error {
 				return err
 			}
 			iNdEx = postIndex
+		case 21:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field EolDetails", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.EolDetails == nil {
+				m.EolDetails = &EolDetails{}
+			}
+			if err := m.EolDetails.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
 		case 22:
 			if wireType != 2 {
 				return fmt.Errorf("proto: wrong wireType = %d for field LastSeen", wireType)
@@ -6160,9 +8214,9 @@ func (m *VulnerabilityExchange) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.LastSeen == nil {
-				m.LastSeen = &timestamppb1.Timestamp{}
+				m.LastSeen = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.LastSeen).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.LastSeen).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -6764,9 +8818,9 @@ func (m *VulnerabilityDetails) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.Created == nil {
-				m.Created = &timestamppb1.Timestamp{}
+				m.Created = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.Created).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.Created).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -6800,9 +8854,9 @@ func (m *VulnerabilityDetails) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.Published == nil {
-				m.Published = &timestamppb1.Timestamp{}
+				m.Published = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.Published).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.Published).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -6836,9 +8890,9 @@ func (m *VulnerabilityDetails) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.Updated == nil {
-				m.Updated = &timestamppb1.Timestamp{}
+				m.Updated = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.Updated).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.Updated).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -8882,9 +10936,9 @@ func (m *FindingExchange) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.FirstSeenAt == nil {
-				m.FirstSeenAt = &timestamppb1.Timestamp{}
+				m.FirstSeenAt = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.FirstSeenAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.FirstSeenAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -8918,9 +10972,9 @@ func (m *FindingExchange) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.LastSeenAt == nil {
-				m.LastSeenAt = &timestamppb1.Timestamp{}
+				m.LastSeenAt = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.LastSeenAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.LastSeenAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -8954,9 +11008,9 @@ func (m *FindingExchange) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.RemediatedAt == nil {
-				m.RemediatedAt = &timestamppb1.Timestamp{}
+				m.RemediatedAt = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.RemediatedAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.RemediatedAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -10430,6 +12484,47 @@ func (m *Evidence) UnmarshalVT(dAtA []byte) error {
 				m.Details = &Evidence_AiAgent{AiAgent: v}
 			}
 			iNdEx = postIndex
+		case 100:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field QueryResult", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if oneof, ok := m.Details.(*Evidence_QueryResult); ok {
+				if err := oneof.QueryResult.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+					return err
+				}
+			} else {
+				v := &QueryResult{}
+				if err := v.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+					return err
+				}
+				m.Details = &Evidence_QueryResult{QueryResult: v}
+			}
+			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
 			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
@@ -10607,9 +12702,9 @@ func (m *SourceVersion) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.Date == nil {
-				m.Date = &timestamppb1.Timestamp{}
+				m.Date = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.Date).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.Date).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -12958,9 +15053,9 @@ func (m *Certificate) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.NotBefore == nil {
-				m.NotBefore = &timestamppb1.Timestamp{}
+				m.NotBefore = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.NotBefore).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.NotBefore).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -12994,9 +15089,9 @@ func (m *Certificate) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.NotAfter == nil {
-				m.NotAfter = &timestamppb1.Timestamp{}
+				m.NotAfter = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.NotAfter).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.NotAfter).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -13209,9 +15304,9 @@ func (m *DomainRegistration) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.CreatedAt == nil {
-				m.CreatedAt = &timestamppb1.Timestamp{}
+				m.CreatedAt = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.CreatedAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.CreatedAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -13245,9 +15340,9 @@ func (m *DomainRegistration) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.UpdatedAt == nil {
-				m.UpdatedAt = &timestamppb1.Timestamp{}
+				m.UpdatedAt = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.UpdatedAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.UpdatedAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -13281,9 +15376,9 @@ func (m *DomainRegistration) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.ExpiresAt == nil {
-				m.ExpiresAt = &timestamppb1.Timestamp{}
+				m.ExpiresAt = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.ExpiresAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.ExpiresAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -13812,9 +15907,9 @@ func (m *ThreatIntelIndicator) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			if m.LastObservedAt == nil {
-				m.LastObservedAt = &timestamppb1.Timestamp{}
+				m.LastObservedAt = &timestamppb.Timestamp{}
 			}
-			if err := (*timestamppb.Timestamp)(m.LastObservedAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+			if err := (*timestamppb1.Timestamp)(m.LastObservedAt).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
 				return err
 			}
 			iNdEx = postIndex
@@ -14680,6 +16775,730 @@ func (m *AttackTechnique) UnmarshalVT(dAtA []byte) error {
 				return io.ErrUnexpectedEOF
 			}
 			m.Description = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.unknownFields = append(m.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *IncompleteLocation) UnmarshalVT(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return protohelpers.ErrIntOverflow
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: IncompleteLocation: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: IncompleteLocation: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Asset", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Asset == nil {
+				m.Asset = &Component{}
+			}
+			if err := m.Asset.UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Location", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Location = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Subject", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Subject = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Error", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Error = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.unknownFields = append(m.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *ScoredRiskFactors) UnmarshalVT(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return protohelpers.ErrIntOverflow
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: ScoredRiskFactors: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: ScoredRiskFactors: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Items", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Items = append(m.Items, &ScoredRiskFactor{})
+			if err := m.Items[len(m.Items)-1].UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.unknownFields = append(m.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *ScoredRiskFactor) UnmarshalVT(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return protohelpers.ErrIntOverflow
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: ScoredRiskFactor: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: ScoredRiskFactor: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Mrn", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Mrn = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 2:
+			if wireType != 5 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Risk", wireType)
+			}
+			var v uint32
+			if (iNdEx + 4) > l {
+				return io.ErrUnexpectedEOF
+			}
+			v = uint32(binary.LittleEndian.Uint32(dAtA[iNdEx:]))
+			iNdEx += 4
+			m.Risk = float32(math.Float32frombits(v))
+		case 3:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field IsToxic", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.IsToxic = bool(v != 0)
+		case 4:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field IsDetected", wireType)
+			}
+			var v int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				v |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			m.IsDetected = bool(v != 0)
+		default:
+			iNdEx = preIndex
+			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.unknownFields = append(m.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *EolDetails) UnmarshalVT(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return protohelpers.ErrIntOverflow
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: EolDetails: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: EolDetails: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 0 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Kind", wireType)
+			}
+			m.Kind = 0
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				m.Kind |= EolKind(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field ProductId", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.ProductId = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 3:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Cycle", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.Cycle = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 4:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field InstalledVersion", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.InstalledVersion = string(dAtA[iNdEx:postIndex])
+			iNdEx = postIndex
+		case 5:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field EolDate", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.EolDate == nil {
+				m.EolDate = &timestamppb.Timestamp{}
+			}
+			if err := (*timestamppb1.Timestamp)(m.EolDate).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
+			iNdEx = postIndex
+		default:
+			iNdEx = preIndex
+			skippy, err := protohelpers.Skip(dAtA[iNdEx:])
+			if err != nil {
+				return err
+			}
+			if (skippy < 0) || (iNdEx+skippy) < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if (iNdEx + skippy) > l {
+				return io.ErrUnexpectedEOF
+			}
+			m.unknownFields = append(m.unknownFields, dAtA[iNdEx:iNdEx+skippy]...)
+			iNdEx += skippy
+		}
+	}
+
+	if iNdEx > l {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
+}
+func (m *QueryResult) UnmarshalVT(dAtA []byte) error {
+	l := len(dAtA)
+	iNdEx := 0
+	for iNdEx < l {
+		preIndex := iNdEx
+		var wire uint64
+		for shift := uint(0); ; shift += 7 {
+			if shift >= 64 {
+				return protohelpers.ErrIntOverflow
+			}
+			if iNdEx >= l {
+				return io.ErrUnexpectedEOF
+			}
+			b := dAtA[iNdEx]
+			iNdEx++
+			wire |= uint64(b&0x7F) << shift
+			if b < 0x80 {
+				break
+			}
+		}
+		fieldNum := int32(wire >> 3)
+		wireType := int(wire & 0x7)
+		if wireType == 4 {
+			return fmt.Errorf("proto: QueryResult: wiretype end group for non-group")
+		}
+		if fieldNum <= 0 {
+			return fmt.Errorf("proto: QueryResult: illegal tag %d (wire type %d)", fieldNum, wire)
+		}
+		switch fieldNum {
+		case 1:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Assessment", wireType)
+			}
+			var stringLen uint64
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				stringLen |= uint64(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			intStringLen := int(stringLen)
+			if intStringLen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + intStringLen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			s := string(dAtA[iNdEx:postIndex])
+			m.Assessment = &s
+			iNdEx = postIndex
+		case 2:
+			if wireType != 2 {
+				return fmt.Errorf("proto: wrong wireType = %d for field Data", wireType)
+			}
+			var msglen int
+			for shift := uint(0); ; shift += 7 {
+				if shift >= 64 {
+					return protohelpers.ErrIntOverflow
+				}
+				if iNdEx >= l {
+					return io.ErrUnexpectedEOF
+				}
+				b := dAtA[iNdEx]
+				iNdEx++
+				msglen |= int(b&0x7F) << shift
+				if b < 0x80 {
+					break
+				}
+			}
+			if msglen < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			postIndex := iNdEx + msglen
+			if postIndex < 0 {
+				return protohelpers.ErrInvalidLength
+			}
+			if postIndex > l {
+				return io.ErrUnexpectedEOF
+			}
+			if m.Data == nil {
+				m.Data = &structpb.Value{}
+			}
+			if err := (*structpb1.Value)(m.Data).UnmarshalVT(dAtA[iNdEx:postIndex]); err != nil {
+				return err
+			}
 			iNdEx = postIndex
 		default:
 			iNdEx = preIndex
