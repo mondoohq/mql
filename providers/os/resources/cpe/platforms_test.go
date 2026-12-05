@@ -134,6 +134,53 @@ func TestPlatformCPE(t *testing.T) {
 	}
 }
 
+func TestPlatformCPEUbuntuLTS(t *testing.T) {
+	tests := []struct {
+		version string
+		lts     bool
+	}{
+		// Measured: asset.version on Ubuntu 22.04, 24.04, 26.04 and 26.10
+		// containers, 2026-12-04. os-release VERSION ends in "LTS" on 22.04,
+		// 24.04 and 26.04 ("26.04.1 LTS (Resolute Raccoon)"), not on 26.10.
+		{version: "22.04", lts: true},
+		{version: "24.04", lts: true},
+		{version: "26.04", lts: true},
+		{version: "26.10", lts: false},
+		// Synthetic: earlier LTS and interim releases; no target showed these.
+		{version: "8.04", lts: true},
+		{version: "12.04", lts: true},
+		{version: "14.04", lts: true},
+		{version: "16.04", lts: true},
+		{version: "18.04", lts: true},
+		{version: "20.04", lts: true},
+		{version: "6.06", lts: false},
+		{version: "17.04", lts: false},
+		{version: "23.04", lts: false},
+		{version: "24.10", lts: false},
+		{version: "25.04", lts: false},
+		// Synthetic: future releases follow the same rule.
+		{version: "28.04", lts: true},
+		{version: "27.04", lts: false},
+		{version: "28.10", lts: false},
+		// Synthetic: malformed or point-release versions are not tagged.
+		{version: "24.04.1", lts: false},
+		{version: "24", lts: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.version, func(t *testing.T) {
+			swEdition := "*"
+			if tc.lts {
+				swEdition = "lts"
+			}
+			want := "cpe:2.3:o:canonical:ubuntu_linux:" + tc.version + ":*:*:*:" + swEdition + ":*:*:*"
+			cpe, ok := PlatformCPE("ubuntu", tc.version, false)
+			assert.True(t, ok)
+			assert.Equal(t, want, cpe)
+		})
+	}
+}
+
 func TestOsReleaseCPE(t *testing.T) {
 	got, ok := OsReleaseCPE("cpe:/o:suse:sles:15:sp7")
 	assert.True(t, ok)
