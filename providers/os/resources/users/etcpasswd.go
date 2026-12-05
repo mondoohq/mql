@@ -115,7 +115,16 @@ func (s *UnixUserManager) setEnabledFromShadow(users []*User, now time.Time) {
 	if err != nil {
 		log.Debug().Err(err).Msg("cannot read /etc/shadow, user enabled state is unknown")
 	}
-	ApplyShadowEnabled(users, entries, now)
+	ApplyShadowEnabled(users, entries, now, s.zeroExpiryIsExpired())
+}
+
+// zeroExpiryIsExpired reports whether an expire field of 0 in /etc/shadow
+// means the account expired on 1970-01-01. Linux-PAM's pam_unix and OpenSSH
+// treat it so (`chage -E 0` is how an account is expired at once); illumos
+// and Solaris pam_unix_account treat 0 as no expiry.
+func (s *UnixUserManager) zeroExpiryIsExpired() bool {
+	asset := s.conn.Asset()
+	return asset != nil && asset.Platform != nil && asset.Platform.IsFamily("linux")
 }
 
 func (s *UnixUserManager) readShadow() ([]shadow.ShadowEntry, error) {
@@ -129,8 +138,9 @@ func (s *UnixUserManager) readShadow() ([]shadow.ShadowEntry, error) {
 
 // ApplyShadowEnabled sets Enabled on every user that has a shadow entry and
 // marks every other user's state as unknown. A nil entries slice (shadow not
-// readable) marks all users unknown.
-func ApplyShadowEnabled(users []*User, entries []shadow.ShadowEntry, now time.Time) {
+// readable) marks all users unknown. zeroExpiryIsExpired is passed on to
+// ShadowAccountEnabled.
+func ApplyShadowEnabled(users []*User, entries []shadow.ShadowEntry, now time.Time, zeroExpiryIsExpired bool) {
 	byName := make(map[string]shadow.ShadowEntry, len(entries))
 	for _, e := range entries {
 		if _, ok := byName[e.User]; !ok {
@@ -144,23 +154,25 @@ func ApplyShadowEnabled(users []*User, entries []shadow.ShadowEntry, now time.Ti
 			u.EnabledUnknown = true
 			continue
 		}
-		u.Enabled = ShadowAccountEnabled(e, now)
+		u.Enabled = ShadowAccountEnabled(e, now, zeroExpiryIsExpired)
 		u.EnabledUnknown = false
 	}
 }
 
 // ShadowAccountEnabled reports whether a shadow entry describes an account
-// that is neither locked nor expired, matching `passwd -S` and shadow-utils:
-// a password field starting with '!' or '*' is locked (status L), and an
-// account whose expiry date (days since 1970-01-01) is set, positive, and on
-// or before today has expired.
-func ShadowAccountEnabled(e shadow.ShadowEntry, now time.Time) bool {
+// that is neither locked nor expired. A password field starting with '!' or
+// '*' is locked (`passwd -S` status L). An account whose expiry date (days
+// since 1970-01-01) is on or before today has expired. An empty field means
+// no expiry. A field of 0 is expired on 1970-01-01 when zeroExpiryIsExpired
+// is set (Linux-PAM pam_unix and OpenSSH: `sp_expire >= 0 && today >=
+// sp_expire`, so `chage -E 0` blocks every login), and no expiry otherwise.
+func ShadowAccountEnabled(e shadow.ShadowEntry, now time.Time, zeroExpiryIsExpired bool) bool {
 	if strings.HasPrefix(e.Password, "!") || strings.HasPrefix(e.Password, "*") {
 		return false
 	}
 	if e.ExpiryDates != "" {
 		expire, err := strconv.ParseInt(e.ExpiryDates, 10, 64)
-		if err == nil && expire > 0 {
+		if err == nil && (expire > 0 || (expire == 0 && zeroExpiryIsExpired)) {
 			today := now.UTC().Unix() / 86400
 			if today >= expire {
 				return false
