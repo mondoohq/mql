@@ -258,23 +258,37 @@ func TestDeviceIdentityLabelsAndPlatformID(t *testing.T) {
 }
 
 // IdentityDetectable gates the certificate read, so consumers use it to tell
-// "not a member" from "never looked". A server answering true would spend a
-// round trip per scan; answering false for a workstation would report every
-// Entra-joined client as unknown.
+// "not a member" from "never looked". Answering false for a workstation or an
+// Entra-joined server would report it as unknown instead of not joined.
 func TestIdentityDetectable(t *testing.T) {
-	pf := func(productType, title string) *inventory.Platform {
-		return &inventory.Platform{
-			Title:  title,
-			Labels: map[string]string{"windows.mondoo.com/product-type": productType},
-		}
+	tests := []struct {
+		name        string
+		productType string
+		title       string
+		want        bool
+	}{
+		{"workstation", "1", "Windows 11 Enterprise", true},
+		{"multi-session", "3", "Windows 11 Enterprise Multi-Session", true},
+		{"server member", "3", "Windows Server 2028 Datacenter Azure Edition", true},
+		{"domain controller", "2", "Windows Server 2028 Datacenter", true},
+		{"product type unknown", "", "Windows", false},
+		{"product type unrecognized", "7", "Windows", false},
 	}
-
-	assert.True(t, IdentityDetectable(pf("1", "Windows 11 Enterprise")))
-	assert.True(t, IdentityDetectable(pf("3", "Windows 11 Enterprise Multi-Session")))
-	assert.False(t, IdentityDetectable(pf("3", "Windows Server 2022 Datacenter")))
-	assert.False(t, IdentityDetectable(pf("2", "Windows Server 2022 Datacenter")), "domain controller")
-	assert.False(t, IdentityDetectable(pf("", "Windows")), "product type unknown")
-	assert.False(t, IdentityDetectable(nil))
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			pf := &inventory.Platform{
+				Title:  tc.title,
+				Labels: map[string]string{"windows.mondoo.com/product-type": tc.productType},
+			}
+			assert.Equal(t, tc.want, IdentityDetectable(pf))
+		})
+	}
+	t.Run("no platform", func(t *testing.T) {
+		assert.False(t, IdentityDetectable(nil))
+	})
+	t.Run("no labels", func(t *testing.T) {
+		assert.False(t, IdentityDetectable(&inventory.Platform{Title: "Windows"}))
+	})
 }
 
 // EntraJoinType follows the device states of dsregcmd /status. Anything short

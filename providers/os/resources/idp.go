@@ -130,8 +130,9 @@ func (i *mqlIdp) populate() error {
 	}
 	platform := conn.Asset().Platform
 
-	// Only Windows client editions are asked for their device certificates, so
-	// on anything else the absence of identity labels says nothing. Ask the
+	// Windows systems with a known product type are asked for their device
+	// certificates, so on anything else the absence of identity labels says
+	// nothing. Ask the
 	// detector which platforms it read rather than inferring it from empty
 	// labels, so the two cannot drift apart.
 	var res idpResult
