@@ -108,12 +108,15 @@ func discover(runtime *plugin.Runtime, targets []string) ([]*inventory.Asset, er
 // asset, stamping the organization (and optional project) it is scoped to.
 func scopedConfig(conf *inventory.Config, parentID uint32, orgSlug, projectRef string) *inventory.Config {
 	child := conf.Clone(inventory.WithoutDiscovery(), inventory.WithParentConnectionId(parentID))
+	// Carry the parent's whole options map, then stamp the scoped keys, so an
+	// option added to the parent later (a credential hint, a region) is not
+	// silently lost. The parent's OptionOrganization rides along with it.
 	options := map[string]string{}
+	for k, v := range conf.Options {
+		options[k] = v
+	}
 	if orgSlug != "" {
 		options[connection.OptionOrgSlug] = orgSlug
-	}
-	if org := conf.Options[connection.OptionOrganization]; org != "" {
-		options[connection.OptionOrganization] = org
 	}
 	if projectRef != "" {
 		options[connection.OptionProjectRef] = projectRef

@@ -33,8 +33,10 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("supabase API %s: %d", e.Path, e.StatusCode)
 }
 
-// IsForbidden reports whether err is a 401 or 403 response.
-func IsForbidden(err error) bool {
+// IsAuthError reports whether err is a 401 or 403 response. Use Classify to
+// tell the two apart: it maps 401 to Unauthenticated and 403 to Forbidden
+// (ADR 046). This helper only answers the coarser "is it an auth refusal".
+func IsAuthError(err error) bool {
 	if apiErr, ok := errors.AsType[*APIError](err); ok {
 		return apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusForbidden
 	}

@@ -100,7 +100,7 @@ func TestAPIErrorCarriesMessageAndClassifies(t *testing.T) {
 
 	err := testConn(srv).Get(context.Background(), "/v1/projects/x/network-restrictions", nil, nil)
 	require.Error(t, err)
-	assert.True(t, IsForbidden(err))
+	assert.True(t, IsAuthError(err))
 	assert.False(t, IsNotFound(err))
 	assert.Contains(t, err.Error(), "necessary privileges")
 	assert.NotContains(t, err.Error(), "test-token")
@@ -126,7 +126,7 @@ func TestClassify(t *testing.T) {
 
 	// A transport error is not an API refusal.
 	transport := errors.New("dial tcp: connection refused")
-	assert.False(t, IsForbidden(transport))
+	assert.False(t, IsAuthError(transport))
 	assert.Equal(t, transport, Classify(transport))
 }
 

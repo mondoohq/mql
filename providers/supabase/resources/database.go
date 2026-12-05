@@ -32,6 +32,10 @@ var tablePrivileges = []string{"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE
 // rolePrivilegesExpr returns a json array of the privileges the role holds on
 // the relation c. A project without the role yields an empty array instead of
 // an error from has_table_privilege.
+//
+// role is interpolated into the SQL as a literal, so it must be a safe SQL
+// identifier literal and never user input. It is only ever called with the
+// fixed role names in tablesQuery ("anon", "authenticated").
 func rolePrivilegesExpr(role string) string {
 	quoted := make([]string, len(tablePrivileges))
 	for i, p := range tablePrivileges {
