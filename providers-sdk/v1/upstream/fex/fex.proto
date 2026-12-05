@@ -402,6 +402,71 @@ message FindingExchange {
   // sub-findings are its matches. Only a depth of 1 is supported for now: a
   // sub-finding does not carry sub-findings of its own.
   repeated FindingExchange sub_findings = 22;
+
+  // Optional. Set when the scanner could not assess this component — for example
+  // a host behind a WAF that answers 403 to a non-allowed client. It is a
+  // statement about the assessment, not a disposition about the asset, so a
+  // consumer renders it as an actionable scan issue and does not count it in the
+  // asset's posture. When present, `status` is STATUS_UNDER_INVESTIGATION so a
+  // reader that ignores this field still does not treat the finding as affected
+  // or not affected.
+  ScanError scan_error = 23;
+}
+
+// ScanError is a structured, machine-readable reason a component could not be
+// assessed. It is the finding-contract counterpart of llx.ErrorDetail (ADR 046):
+// a kind rides beside the target's verbatim message, so a consumer can group
+// identical failures, decide whether action is needed, and localise the
+// explanation. It describes the assessment, never the asset.
+message ScanError {
+  // Machine-readable class of the failure.
+  ScanErrorKind kind = 1;
+  // The underlying error verbatim: the target's own words or status line. Kept
+  // because the kind alone is not always enough for a human.
+  string message = 2;
+  // The result needs the operator to act before it can be produced — allow the
+  // scanner through a filter, grant a credential, open a port. A consumer
+  // surfaces these first.
+  bool action_required = 3;
+  // Server-stated wait for SCAN_ERROR_KIND_TOO_MANY_REQUESTS and
+  // SCAN_ERROR_KIND_UNAVAILABLE. Zero means "no hint", not "retry now". Carried,
+  // not acted on (as in llx.ErrorDetail.retry_after_ms).
+  int64 retry_after_ms = 4;
+  // Optional machine-readable context, e.g. "http_status", "url", or a token
+  // naming the filter that blocked the request. Values are bounded and sanitised
+  // by the producer.
+  map<string, string> metadata = 5;
+}
+
+// ScanErrorKind mirrors llx.ErrorKind (ADR 046) so a failure is named the same
+// at the query layer and at the finding layer. A producer decides the kind;
+// nothing maps a status onto a kind automatically, and SCAN_ERROR_KIND_UNSPECIFIED
+// is the honest default when a producer cannot classify.
+enum ScanErrorKind {
+  SCAN_ERROR_KIND_UNSPECIFIED = 0;
+  // The connection reached the target and its content was not the expected one.
+  SCAN_ERROR_KIND_NO_MATCH = 1;
+  // 401. Missing, wrong, expired or revoked credentials.
+  SCAN_ERROR_KIND_UNAUTHENTICATED = 2;
+  // 403. Authenticated and not permitted, or actively blocked by a WAF or
+  // bot filter.
+  SCAN_ERROR_KIND_FORBIDDEN = 3;
+  // 404. What the scanner had to read is not there.
+  SCAN_ERROR_KIND_NOT_FOUND = 4;
+  // The assessment does not apply to this target: feature not enabled, not in
+  // this plan or region, not supported on this platform.
+  SCAN_ERROR_KIND_NOT_APPLICABLE = 5;
+  // 410. The endpoint existed and does not any more.
+  SCAN_ERROR_KIND_GONE = 6;
+  // 429. Throttled. Carries retry_after_ms when the target said so.
+  SCAN_ERROR_KIND_TOO_MANY_REQUESTS = 7;
+  // 503, a 5xx, a connection refused, a timeout or a DNS failure: the target is
+  // temporarily not answering.
+  SCAN_ERROR_KIND_UNAVAILABLE = 8;
+  // The target answered and its answer cannot be read.
+  SCAN_ERROR_KIND_MALFORMED_DATA = 9;
+  // The asset went away while it was being scanned.
+  SCAN_ERROR_KIND_ASSET_VANISHED = 10;
 }
 
 // Core information about the finding
