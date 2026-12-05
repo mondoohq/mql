@@ -8,31 +8,35 @@ import (
 	"errors"
 	"io"
 	"os"
-
-	scp_client "github.com/hnakamur/go-scp"
 )
 
 // FileOpen copies a file into buffer
 // TODO: check handling for directories
 // TODO: not suited for large files, we should offload those into a temp directory
-func FileOpen(scpClient *scp_client.SCP, path string) (*File, error) {
+func FileOpen(scpClient receiver, path string) (*File, error) {
 	// download file
 	var buf bytes.Buffer
 	_, err := scpClient.Receive(path, &buf)
 	if err != nil {
 		return nil, err
 	}
+	return newFile(scpClient, path, buf.Bytes()), nil
+}
+
+func newFile(scpClient receiver, path string, data []byte) *File {
 	return &File{
-		buf:       &buf,
+		buf:       bytes.NewBuffer(data),
 		path:      path,
 		scpClient: scpClient,
-	}, nil
+	}
 }
 
 type File struct {
 	buf       *bytes.Buffer
 	path      string
-	scpClient *scp_client.SCP
+	scpClient receiver
+	// info is set for a file read without scp, which scp cannot stat either
+	info os.FileInfo
 }
 
 func (f *File) Close() error {
@@ -44,6 +48,9 @@ func (f *File) Name() string {
 }
 
 func (f *File) Stat() (os.FileInfo, error) {
+	if f.info != nil {
+		return f.info, nil
+	}
 	return f.scpClient.Receive(f.path, io.Discard)
 }
 

@@ -5,6 +5,8 @@ package scp
 
 import (
 	"errors"
+	"io"
+	"io/fs"
 	"os"
 	"strings"
 	"time"
@@ -25,9 +27,14 @@ func NewFs(commandRunner cat.CommandRunner, client *ssh.Client) *Fs {
 	}
 }
 
+// receiver copies one remote file. *scp_client.SCP is the implementation.
+type receiver interface {
+	Receive(srcFile string, dest io.Writer) (*scp_client.FileInfo, error)
+}
+
 type Fs struct {
 	sshClient     *ssh.Client
-	scpClient     *scp_client.SCP
+	scpClient     receiver
 	commandRunner cat.CommandRunner
 	catFs         *cat.Fs
 }
@@ -52,7 +59,63 @@ func (s Fs) Open(path string) (afero.File, error) {
 		return s.catFs.Open(path)
 	}
 
-	return FileOpen(s.scpClient, path)
+	f, err := FileOpen(s.scpClient, path)
+	if err == nil {
+		return f, nil
+	}
+	return s.openAfterScpFailure(path, err)
+}
+
+// openAfterScpFailure resolves a path scp could not copy. scp copies regular
+// files only, and its error reply races with the remote scp exiting: the
+// client often reports "failed to write scp replyOK reply: EOF" instead of
+// the remote's message. A message that names the cause is mapped directly;
+// otherwise the path is stat'ed. A missing path reads as fs.ErrNotExist, a
+// directory is listed through the command runner, and any other file is read
+// with cat, which reports a refusal as fs.ErrPermission.
+func (s Fs) openAfterScpFailure(path string, scpErr error) (afero.File, error) {
+	if err := classifyScpError(path, scpErr); err != nil {
+		return nil, err
+	}
+
+	fi, err := s.Stat(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
+		}
+		return nil, err
+	}
+	if fi.IsDir() {
+		return cat.NewFile(s.catFs, path, false), nil
+	}
+
+	f, err := s.catFs.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	// read now, so a refusal surfaces from Open as it does for scp
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return nil, err
+	}
+	file := newFile(s.scpClient, path, data)
+	file.info = fi
+	return file, nil
+}
+
+// classifyScpError maps the remote scp's message for a path it could not
+// copy to the standard error a local open returns. It returns nil when the
+// message does not say why, for example when only the EOF of the race
+// arrived.
+func classifyScpError(path string, err error) error {
+	msg := strings.TrimSpace(err.Error())
+	switch {
+	case strings.HasSuffix(msg, ": No such file or directory"):
+		return &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
+	case strings.HasSuffix(msg, ": Permission denied"):
+		return &fs.PathError{Op: "open", Path: path, Err: fs.ErrPermission}
+	}
+	return nil
 }
 
 func (s Fs) OpenFile(name string, flag int, perm os.FileMode) (afero.File, error) {
