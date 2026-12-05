@@ -172,7 +172,7 @@ func (n *neti) detectUnixNeighbors() ([]Neighbor, error) {
 
 func hasRedactedNeighbor(neighbors []Neighbor) bool {
 	for i := range neighbors {
-		if neighbors[i].MAC == redactedMAC {
+		if isRedactedMAC(neighbors[i].MAC) {
 			return true
 		}
 	}
