@@ -113,7 +113,11 @@ func (p *parser) file(file string, depth int) error {
 			p.cur = b
 			p.cfg.Blocks = append(p.cfg.Blocks, b)
 		case "include":
-			// An included file's lines continue the current block, as ssh reads them.
+			// An included file's lines continue the current block, as ssh reads
+			// them, but a Host or Match block opened inside the included file
+			// ends with that file: ssh restores the including file's block
+			// after each file it includes (readconf.c), so the lines after the
+			// Include line stay in the block they were written in.
 			for _, pattern := range strings.Fields(args) {
 				matches, err := p.glob(p.resolve(pattern))
 				if err != nil {
@@ -123,9 +127,11 @@ func (p *parser) file(file string, depth int) error {
 					if p.seen[m] {
 						continue
 					}
+					including := p.cur
 					if err := p.file(m, depth+1); err != nil {
 						return err
 					}
+					p.cur = including
 				}
 			}
 		default:

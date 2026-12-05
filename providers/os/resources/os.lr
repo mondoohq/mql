@@ -2199,8 +2199,10 @@ ssh {}
 // OpenSSH client configuration
 //
 // Host and Match blocks of an OpenSSH client configuration (ssh_config),
-// with the files it includes. The default file is /etc/ssh/ssh_config; pass a
-// path for a user's configuration, for example
+// with the files it includes. The default file is /etc/ssh/ssh_config, or
+// /usr/etc/ssh/ssh_config when /etc has none (SUSE Linux Enterprise 16,
+// openSUSE Leap 16); without either, ssh runs on its defaults and the
+// configuration is empty. Pass a path for a user's configuration, for example
 // `ssh.config("/home/alice/.ssh/config")`. Relative Include paths resolve
 // against the configuration's directory, as ssh resolves them. `blocks` lists
 // the Host and Match blocks in the order ssh reads them, where the first value
@@ -2240,7 +2242,8 @@ private ssh.config.block @defaults("kind criteria") @context("file.context") {
 // `ssh.knownHosts("/home/alice/.ssh/known_hosts")`. Each entry lists the
 // hosts it applies to (empty when they are hashed), the key type and key, and
 // whether it marks a certificate authority or a revoked key. Lines that are
-// not entries are skipped and counted in `unreadableLines`.
+// not entries, including a key that does not decode or names another key
+// type, are skipped and counted in `unreadableLines`.
 ssh.knownHosts @defaults("file.path") {
   init(path? string)
   // File of this known hosts list
