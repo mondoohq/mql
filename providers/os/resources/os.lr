@@ -15146,7 +15146,9 @@ yum.repo {
   size string
   // Metalink or mirror list URL for this repository
   mirrors string
-  // Whether the repository is used as a package source (status is enabled)
+  // Whether the repository is configured as a package source
+  //
+  // Read from the `enabled` setting in its repo file (true when unset). A repository the package manager skips while its metadata cannot be fetched (`skip_if_unavailable`) stays enabled, while `status` reports it as disabled.
   enabled() bool
 }
 
