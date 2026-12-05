@@ -91316,7 +91316,7 @@ func (c *mqlIp6tables) GetOutputPolicy() *plugin.TValue[string] {
 type mqlIptablesTable struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	mqlIptablesTableInternal
+	// optional: if you define mqlIptablesTableInternal it will be used here
 	Name   plugin.TValue[string]
 	Chains plugin.TValue[[]any]
 }
@@ -91370,7 +91370,7 @@ func (c *mqlIptablesTable) GetChains() *plugin.TValue[[]any] {
 type mqlIptablesChain struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	mqlIptablesChainInternal
+	// optional: if you define mqlIptablesChainInternal it will be used here
 	Table  plugin.TValue[string]
 	Name   plugin.TValue[string]
 	Policy plugin.TValue[string]
