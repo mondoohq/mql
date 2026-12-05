@@ -16788,9 +16788,19 @@ macos {
   // macOS computer name
   computerName() string
   // Per-user macOS defaults (preferences), keyed by preference domain
-  userPreferences() map[string]dict
+  //
+  // Deprecated, please use `macos.preferences(domain)`: `users` holds each
+  // local user's values, and `values` the computer's. This field holds the
+  // defaults of the account that runs the scan, which is root in a privileged
+  // scan, not those of the people who use the computer.
+  userPreferences() @maturity("deprecated") map[string]dict
   // Per-user, per-host macOS defaults (ByHost preferences), keyed by preference domain
-  userHostPreferences() map[string]dict
+  //
+  // Deprecated, please use `macos.preferences(domain).users`, whose `byHost`
+  // holds each local user's values for this Mac. This field holds the ByHost
+  // defaults of the account that runs the scan, which is root in a privileged
+  // scan.
+  userHostPreferences() @maturity("deprecated") map[string]dict
   // Global account (password) policy directives applied to all local users
   globalAccountPolicies() dict
   // Installed system extensions (network, endpoint security, and driver extensions)
