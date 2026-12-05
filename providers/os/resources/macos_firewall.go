@@ -205,17 +205,17 @@ func (m *mqlMacosFirewall) loggingDetail() (string, error) {
 }
 
 func (m *mqlMacosFirewall) allowSignedApps() (bool, error) {
-	return m.signedAppsFlag("allowsignedenabled", false)
+	return m.signedAppsFlag("AllowSigned", "allowsignedenabled", false)
 }
 
 func (m *mqlMacosFirewall) allowDownloadSignedApps() (bool, error) {
-	return m.signedAppsFlag("allowdownloadsignedenabled", true)
+	return m.signedAppsFlag("AllowSignedApp", "allowdownloadsignedenabled", true)
 }
 
 // signedAppsFlag reads one of the two auto-allow toggles. socketfilterfw
 // reports both in a single --getallowsigned reply, so `downloaded` picks the
 // line rather than the command.
-func (m *mqlMacosFirewall) signedAppsFlag(plistKey string, downloaded bool) (bool, error) {
+func (m *mqlMacosFirewall) signedAppsFlag(managedKey string, plistKey string, downloaded bool) (bool, error) {
 	stdout, liveErr := m.runSocketfilterfw("--getallowsigned")
 	if liveErr == nil {
 		if builtin, download, ok := parseAllowSigned(stdout); ok {
@@ -224,6 +224,14 @@ func (m *mqlMacosFirewall) signedAppsFlag(plistKey string, downloaded bool) (boo
 			}
 			return builtin, nil
 		}
+	}
+
+	managed, err := m.fetchManaged()
+	if err != nil {
+		return false, err
+	}
+	if v, ok := managed[managedKey].(bool); ok {
+		return v, nil
 	}
 
 	config, err := m.fetchConfig()
@@ -285,7 +293,7 @@ func (m *mqlMacosFirewall) applications() ([]any, error) {
 		return nil, err
 	}
 	if config == nil {
-		return nil, liveErr
+		return nil, firewallUnavailable(liveErr)
 	}
 
 	appsRaw, err := alfConfigSlice(config, "applications")

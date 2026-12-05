@@ -214,8 +214,9 @@ func TestFirewallLiveStateWinsOverStalePreferencesFile(t *testing.T) {
 	assert.Empty(t, apps)
 }
 
-// Synthetic: a configuration profile setting LoggingOption beats the
-// preferences file, which socketfilterfw has no getter to overrule.
+// Synthetic: with socketfilterfw silent, a configuration profile beats the
+// preferences file, including LoggingOption, for which socketfilterfw has no
+// getter at all.
 func TestFirewallProfileWinsOverStalePreferencesFile(t *testing.T) {
 	fw := newFirewallTestRuntime(t, &mock.TomlData{
 		Files: map[string]*mock.MockFileData{
@@ -224,6 +225,8 @@ func TestFirewallProfileWinsOverStalePreferencesFile(t *testing.T) {
 <plist version="1.0"><dict>
 	<key>EnableFirewall</key><false/>
 	<key>EnableStealthMode</key><false/>
+	<key>AllowSigned</key><true/>
+	<key>AllowSignedApp</key><true/>
 	<key>LoggingOption</key><string>throttled</string>
 </dict></plist>
 `},
@@ -241,6 +244,14 @@ func TestFirewallProfileWinsOverStalePreferencesFile(t *testing.T) {
 	detail, err := fw.loggingDetail()
 	require.NoError(t, err)
 	assert.Equal(t, "throttled", detail)
+
+	signed, err := fw.allowSignedApps()
+	require.NoError(t, err)
+	assert.True(t, signed)
+
+	downloaded, err := fw.allowDownloadSignedApps()
+	require.NoError(t, err)
+	assert.True(t, downloaded)
 }
 
 // Synthetic: socketfilterfw answers nothing and no profile is installed, as on
