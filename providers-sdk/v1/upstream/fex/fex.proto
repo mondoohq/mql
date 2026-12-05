@@ -44,13 +44,29 @@ message FindingsUploadRequest {
   string space_mrn = 4;
   bool create_assets = 5;
   google.protobuf.Timestamp import_started_at = 6;
+  // Assets this import reported to the platform outside the findings in this
+  // request: the assets whose SBOM it uploaded. Sent on every pull. The
+  // platform hands each of them to scoring once the upload is ingested, since
+  // an SBOM upload is stored without signalling scoring. With
+  // import_started_at set (a full pull), the platform also treats them as
+  // covered by the pull, so their stale findings from this source close too.
+  // The platform drops any MRN outside the upload's own space.
+  repeated string reported_asset_mrns = 7;
+  // Assets whose findings this full pull could not read (one device's read
+  // failed or was rate limited past its wait), named as the import's findings
+  // name their root component. The rest of the pull stays authoritative: the
+  // platform closes stale findings by absence everywhere else and leaves these
+  // assets' findings of this source as they are. A producer sends it only to a
+  // platform that reports it supports incomplete assets; an older platform
+  // rejects an unknown field, so the producer then skips the close for the
+  // whole run instead (import_started_at unset).
+  repeated Component incomplete_assets = 8;
   // The finding kinds this upload is complete for. With import_started_at set
   // (a full pull), the platform closes findings by absence only for the kinds
   // listed: FINDING closes stale FEX findings, VULNERABILITY closes stale VEX.
   // Empty means every kind. A producer that sends each kind as its own upload
   // under one source lists only that kind, so one upload does not close the
-  // other's findings. Fields 7 and 8 are used by the platform's copy of this
-  // message.
+  // other's findings.
   repeated FindingKind complete_kinds = 9;
   // The components a full pull scanned, named as its findings name their
   // component, including ones where it found nothing. With import_started_at
