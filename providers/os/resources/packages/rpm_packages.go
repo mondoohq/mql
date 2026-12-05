@@ -446,13 +446,17 @@ func (rpm *RpmPkgManager) List() ([]Package, error) {
 	if err != nil {
 		return nil, err
 	}
-	locks, lockErr := rpm.lockedPackages()
+	store, lockErr := rpm.lockedPackages()
+	var locks lockSet
+	if store != nil {
+		locks = store.bind(pkgs)
+	}
 	return markPinned(pkgs, locks, lockErr), nil
 }
 
 // lockedPackages reads the versionlock store. Overridden by SusePkgManager,
 // which locks through zypper instead.
-func (rpm *RpmPkgManager) lockedPackages() (lockedNames, error) {
+func (rpm *RpmPkgManager) lockedPackages() (versionlockStore, error) {
 	return readVersionlock(rpm.conn.FileSystem())
 }
 
