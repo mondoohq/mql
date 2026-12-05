@@ -61,4 +61,4 @@ func ResolveSystemUpdateManager(conn shared.Connection) (OperatingSystemUpdateMa
 
 // suseUpdatePlatforms are the SUSE platforms matched by name before the
 // family was used; kept so none of them can drop out.
-var suseUpdatePlatforms = []string{"opensuse", "sles", "opensuse-leap", "opensuse-tumbleweed", "opensuse-microos", "suse-microos"}
+var suseUpdatePlatforms = []string{"opensuse", "sles", "opensuse-leap", "opensuse-tumbleweed", "opensuse-microos", "opensuse-leap-micro", "suse-microos"}

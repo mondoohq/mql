@@ -348,6 +348,18 @@ func TestPackageURLString(t *testing.T) {
 		assert.Equal(t, expected, p.String())
 	})
 
+	t.Run("openSUSE Leap Micro package", func(t *testing.T) {
+		platform := &inventory.Platform{
+			Name:    "opensuse-leap-micro",
+			Arch:    "aarch64",
+			Version: "6.1",
+			Labels:  map[string]string{detector.LabelDistroID: "opensuse-leap-micro"},
+		}
+		p := purl.NewPackageURL(platform, purl.TypeRPM, "testpkg", "1.0.0")
+		expected := "pkg:rpm/opensuse/testpkg@1.0.0?arch=aarch64&distro=opensuse-leap-micro-6.1"
+		assert.Equal(t, expected, p.String())
+	})
+
 	// Arch and its derivatives ship no VERSION_ID, only BUILD_ID=rolling, so
 	// the distro qualifier has to come from the build id.
 	t.Run("rolling release package", func(t *testing.T) {
