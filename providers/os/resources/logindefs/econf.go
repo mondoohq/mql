@@ -46,30 +46,147 @@ var pamLibDirs = func() []string {
 	return dirs
 }()
 
-// PamUmaskLinksLibeconf reports whether pam_umask reads login.defs through
-// libeconf, and whether pam_umask.so was found. pam_umask looks UMASK up with
-// libpam's pam_modutil_search_key, so libeconf shows up as a dependency of
-// libpam.so.0 (SLES 16.0, Linux-PAM 1.7.1), or of pam_umask.so itself in a
-// build that reads login.defs on its own. With libeconf, pam_umask reads
-// login.defs and its drop-ins; without it, /etc/login.defs alone. Measured:
-// on SLES 16.0 a drop-in UMASK applies to `su`; on SLES 12 SP5 (1.1.8) and
-// SLES 15 SP5 and SP6 (1.3.0), where neither links libeconf, it does not.
-func PamUmaskLinksLibeconf(fs afero.Fs) (links bool, found bool) {
+// PamUmask says which login.defs files pam_umask reads UMASK from.
+type PamUmask struct {
+	// Found is set when pam_umask.so was found.
+	Found bool
+	// Econf is set when pam_umask reads login.defs through libeconf, which
+	// libpam links (SLES 16, RHEL 9 and 10). Without it pam_umask reads
+	// /etc/login.defs alone (SLES 12 and 15, RHEL 7 and 8).
+	Econf bool
+	// DropIns is set when pam_umask also applies login.defs.d drop-ins.
+	DropIns bool
+	// VendorDir is the vendor directory libpam was built with
+	// (--enable-vendordir), empty without one.
+	VendorDir string
+}
+
+// ProbePamUmask reads from the pam_umask.so, libpam.so.0 and libeconf.so.0
+// binaries how pam_umask finds UMASK. It looks UMASK up with libpam's
+// pam_modutil_search_key, which, in a Linux-PAM built with libeconf (1.4 and
+// later), reads login.defs with
+//
+//	econf_readDirs(VENDORDIR, "/etc", "login", ".defs", ...)
+//
+// (Linux-PAM 1.7 calls econf_readConfigWithCallback with the same two
+// directories). VENDORDIR is NULL without --enable-vendordir. Whether the
+// drop-ins in login.defs.d are read depends on libeconf:
+//
+//   - up to 0.5.0, when /etc/login.defs exists, the drop-ins of /etc are read
+//     after it. Measured: RHEL 9.6 and 9.8 (Linux-PAM 1.5.1, libeconf 0.4.1).
+//   - 0.5.1 to 0.6.x walk the drop-in directories in a list that starts with
+//     VENDORDIR and stops at the first NULL, so a libpam built without a
+//     vendor directory reads /etc/login.defs alone. Measured: RHEL 10.0 and
+//     10.2 (Linux-PAM 1.6.1, libeconf 0.6.2, no vendor directory); the same
+//     libpam applies the drop-in when run with RHEL 9's libeconf 0.4.1.
+//   - 0.7 and later read the drop-ins of both directories. Measured: SLES
+//     16.0 (Linux-PAM 1.7.1, libeconf 0.7.9, vendor directory /usr/etc).
+//
+// libeconf 0.5.1 to 0.6.x are told apart by the functions they export:
+// econf_readDirsWithCallback from 0.5.0, econf_newKeyFile_with_options from
+// 0.7.0. 0.5.0 exports what 0.5.1 does and counts as 0.5.1. When no
+// libeconf.so.0 can be read, the drop-ins are assumed to be read.
+func ProbePamUmask(fs afero.Fs) PamUmask {
 	if fs == nil {
-		return false, false
+		return PamUmask{}
 	}
 	for _, dir := range pamLibDirs {
-		links, found := BinaryLinksLibeconf(fs, []string{dir + "/security/pam_umask.so"})
+		mod, found := openELF(fs, dir+"/security/pam_umask.so")
 		if !found {
 			continue
 		}
-		if links {
-			return true, true
+		res := PamUmask{Found: true}
+		// pam_umask finds UMASK through libpam, unless it links libeconf
+		// itself
+		econfUser := mod
+		if mod == nil || !importsLibeconf(mod.File) {
+			mod.Close()
+			econfUser, _ = openELF(fs, dir+"/libpam.so.0")
 		}
-		libpam, _ := BinaryLinksLibeconf(fs, []string{dir + "/libpam.so.0"})
-		return libpam, true
+		if econfUser == nil {
+			return res
+		}
+		if !importsLibeconf(econfUser.File) {
+			econfUser.Close()
+			return res
+		}
+		res.Econf = true
+		res.VendorDir = elfVendorDir(econfUser.File)
+		econfUser.Close()
+
+		res.DropIns = true
+		if res.VendorDir == "" {
+			if lib := openLibeconf(fs, dir); lib != nil {
+				res.DropIns = !libeconfSkipsDropInsWithoutVendorDir(lib.File)
+				lib.Close()
+			}
+		}
+		return res
 	}
-	return false, false
+	return PamUmask{}
+}
+
+// openLibeconf opens the libeconf.so.0 next to libpam in dir, else the first
+// one in the other library directories.
+func openLibeconf(fs afero.Fs, dir string) *elfFile {
+	if f, _ := openELF(fs, dir+"/libeconf.so.0"); f != nil {
+		return f
+	}
+	for _, d := range pamLibDirs {
+		if d == dir {
+			continue
+		}
+		if f, _ := openELF(fs, d+"/libeconf.so.0"); f != nil {
+			return f
+		}
+	}
+	return nil
+}
+
+// libeconfSkipsDropInsWithoutVendorDir reports whether libeconf is 0.5.x or
+// 0.6.x, whose econf_readDirs reads no drop-in directory when the vendor
+// directory is NULL.
+func libeconfSkipsDropInsWithoutVendorDir(f *elf.File) bool {
+	syms, err := f.DynamicSymbols()
+	if err != nil {
+		return false
+	}
+	var v05, v07 bool
+	for _, s := range syms {
+		if s.Section == elf.SHN_UNDEF {
+			continue
+		}
+		switch s.Name {
+		case "econf_readDirsWithCallback":
+			v05 = true
+		case "econf_newKeyFile_with_options":
+			v07 = true
+		}
+	}
+	return v05 && !v07
+}
+
+// elfVendorDir returns the vendor directory libpam was built with. libpam
+// then holds the format VENDORDIR "/pam.d/%s" next to "/etc/pam.d/%s" and
+// "/usr/lib/pam.d/%s", which every build has. Measured: /usr/share on RHEL 9,
+// /usr/etc on SLES 16, none on RHEL 8 and 10.
+func elfVendorDir(f *elf.File) string {
+	sec := f.Section(".rodata")
+	if sec == nil {
+		return ""
+	}
+	data, err := sec.Data()
+	if err != nil {
+		return ""
+	}
+	for _, s := range bytes.Split(data, []byte{0}) {
+		dir, ok := strings.CutSuffix(string(s), "/pam.d/%s")
+		if !ok || !strings.HasPrefix(dir, "/") || dir == "/etc" || dir == "/usr/lib" {
+			continue
+		}
+		return dir
+	}
+	return ""
 }
 
 // BinaryLinksLibeconf reports whether the first of paths that exists is
@@ -79,36 +196,63 @@ func BinaryLinksLibeconf(fs afero.Fs, paths []string) (links bool, found bool) {
 		return false, false
 	}
 	for _, p := range paths {
-		f, err := fs.Open(p)
-		if err != nil {
+		f, found := openELF(fs, p)
+		if !found {
 			continue
 		}
-		links := fileLinksLibeconf(f)
-		f.Close()
-		return links, true
+		defer f.Close()
+		return f != nil && importsLibeconf(f.File), true
 	}
 	return false, false
 }
 
 // maxShadowBinarySize bounds how much of a binary is read when the file
-// system cannot serve random access. useradd is about 150 KB.
+// system cannot serve random access. useradd is about 150 KB, libpam about
+// 70 KB.
 const maxShadowBinarySize = 16 << 20
 
-// fileLinksLibeconf reads only the ELF headers and dynamic section when the
-// file supports random access (local and SFTP). The cat file system used over
-// SSH --sudo streams the whole file instead, up to maxShadowBinarySize.
-func fileLinksLibeconf(f afero.File) bool {
-	if ra, ok := f.(io.ReaderAt); ok {
+// elfFile is an ELF file and the file it is read from.
+type elfFile struct {
+	*elf.File
+	src afero.File
+}
+
+// Close closes the ELF file and its source. It accepts nil.
+func (f *elfFile) Close() {
+	if f == nil {
+		return
+	}
+	f.File.Close()
+	if f.src != nil {
+		f.src.Close()
+	}
+}
+
+// openELF opens p as an ELF file. found is false when p cannot be opened; the
+// file is nil when p is not an ELF file. Only the headers and the sections
+// that are read come off the file system when it supports random access
+// (local and SFTP); the cat file system used over SSH --sudo streams the
+// whole file instead, up to maxShadowBinarySize.
+func openELF(fs afero.Fs, p string) (f *elfFile, found bool) {
+	src, err := fs.Open(p)
+	if err != nil {
+		return nil, false
+	}
+	if ra, ok := src.(io.ReaderAt); ok {
 		if ef, err := elf.NewFile(ra); err == nil {
-			defer ef.Close()
-			return importsLibeconf(ef)
+			return &elfFile{File: ef, src: src}, true
 		}
 	}
-	data, err := io.ReadAll(io.LimitReader(f, maxShadowBinarySize))
+	defer src.Close()
+	data, err := io.ReadAll(io.LimitReader(src, maxShadowBinarySize))
 	if err != nil {
-		return false
+		return nil, true
 	}
-	return LinksLibeconf(data)
+	ef, err := elf.NewFile(bytes.NewReader(data))
+	if err != nil {
+		return nil, true
+	}
+	return &elfFile{File: ef}, true
 }
 
 // LinksLibeconf reports whether the ELF binary lists libeconf as a needed

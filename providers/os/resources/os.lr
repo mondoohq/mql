@@ -13457,9 +13457,10 @@ logindefs {
 // Default file creation mask (umask) of user sessions
 //
 // The umask settings that apply when users log in: UMASK in login.defs and
-// its drop-ins (the files `logindefs` reads), UMASK in /etc/default/login, the
-// pam_umask session lines, and umask statements in the startup files every
-// Bourne-compatible login or interactive shell reads: /etc/profile,
+// its drop-ins (the files `logindefs` reads, and those pam_umask reads, which
+// can differ), UMASK in /etc/default/login, the pam_umask session lines, and
+// umask statements in the startup files every Bourne-compatible login or
+// interactive shell reads: /etc/profile,
 // /etc/profile.local, the *.sh files of /etc/profile.d (and of SUSE's
 // /usr/etc/profile.d, unless /etc/profile.d has a file of the same name),
 // /etc/profile.d/sh.local, /etc/bashrc, /etc/bash.bashrc and

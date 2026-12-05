@@ -284,6 +284,66 @@ func TestUmaskPamLoginDefsDropIns(t *testing.T) {
 		assert.Equal(t, "/etc/login.defs.d/60-umask.defs", setting.File.Data.Path.Data)
 	})
 
+	rhel := &inventory.Platform{Name: "redhat", Family: []string{"redhat", "linux", "unix", "os"}}
+	// Measured: DT_NEEDED entries, .rodata */pam.d/%s formats and libeconf
+	// exports of the RHEL 9.6 and 10.0 binaries
+	useraddRHEL9 := elftest.Build(t, "libaudit.so.1", "libselinux.so.1", "libsemanage.so.2", "libacl.so.1", "libc.so.6")
+	libpamRHEL9 := elftest.BuildFile(t, elftest.File{
+		Needed: []string{"libaudit.so.1", "libeconf.so.0", "libm.so.6", "libc.so.6"},
+		Rodata: []string{"/etc/pam.d/%s", "/usr/lib/pam.d/%s", "/usr/share/pam.d/%s"},
+	})
+	libpamRHEL10 := elftest.BuildFile(t, elftest.File{
+		Needed: []string{"libaudit.so.1", "libeconf.so.0", "libm.so.6", "libc.so.6"},
+		Rodata: []string{"/etc/pam.d/%s", "/usr/lib/pam.d/%s"},
+	})
+	libeconf041 := elftest.BuildFile(t, elftest.File{Needed: []string{"libc.so.6"}, Exports: []string{"econf_readDirs"}})
+	libeconf062 := elftest.BuildFile(t, elftest.File{Needed: []string{"libc.so.6"}, Exports: []string{"econf_readDirs", "econf_readDirsWithCallback", "econf_set_conf_dirs"}})
+	rhelSystem := func(t *testing.T, useradd, libpam, libeconf []byte) afero.Fs {
+		t.Helper()
+		mem := afero.NewMemMapFs()
+		writeMemFSFile(t, mem, "/usr/sbin/useradd", useradd)
+		writeMemFSFile(t, mem, "/usr/lib64/security/pam_umask.so", pamUmask)
+		writeMemFSFile(t, mem, "/usr/lib64/libpam.so.0", libpam)
+		writeMemFSFile(t, mem, "/usr/lib64/libeconf.so.0", libeconf)
+		writeMemFSFile(t, mem, "/etc/login.defs", []byte("UMASK\t\t022\n"))
+		writeMemFSFile(t, mem, "/etc/login.defs.d/60-fixumask.defs", []byte("UMASK 027\n"))
+		writeMemFSFile(t, mem, "/etc/pam.d/postlogin", []byte("session     optional                   pam_umask.so silent\n"))
+		return mem
+	}
+
+	t.Run("RHEL 9 pam_umask reads the drop-ins useradd ignores", func(t *testing.T) {
+		// Measured: RHEL 9.6 and 9.8 (Linux-PAM 1.5.1, libeconf 0.4.1,
+		// shadow-utils 4.9): `su -s /bin/sh -c umask` prints 0027 with this
+		// drop-in, useradd reads /etc/login.defs alone
+		u := newTestUmaskOn(t, rhelSystem(t, useraddRHEL9, libpamRHEL9, libeconf041), rhel)
+
+		ld := u.GetLoginDefs()
+		require.NoError(t, ld.Error)
+		assert.Equal(t, "0022", ld.Data.Octal.Data)
+		assert.Equal(t, "/etc/login.defs", ld.Data.File.Data.Path.Data)
+
+		setting := pamSetting(t, u)
+		require.NotNil(t, setting)
+		assert.Equal(t, "0027", setting.Octal.Data)
+		assert.Equal(t, "/etc/login.defs.d/60-fixumask.defs", setting.File.Data.Path.Data)
+	})
+
+	t.Run("RHEL 10 pam_umask ignores the drop-ins useradd reads", func(t *testing.T) {
+		// Measured: RHEL 10.0 and 10.2 (Linux-PAM 1.6.1, libeconf 0.6.2,
+		// shadow-utils 4.15): `su -s /bin/sh -c umask` prints 0022 with this
+		// drop-in, useradd applies it
+		u := newTestUmaskOn(t, rhelSystem(t, useradd, libpamRHEL10, libeconf062), rhel)
+
+		ld := u.GetLoginDefs()
+		require.NoError(t, ld.Error)
+		assert.Equal(t, "0027", ld.Data.Octal.Data)
+
+		setting := pamSetting(t, u)
+		require.NotNil(t, setting)
+		assert.Equal(t, "0022", setting.Octal.Data)
+		assert.Equal(t, "/etc/login.defs", setting.File.Data.Path.Data)
+	})
+
 	t.Run("Debian multiarch pam_umask with libeconf", func(t *testing.T) {
 		// Synthetic: the probe finds pam_umask and libpam in the multiarch
 		// directory
