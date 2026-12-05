@@ -313,10 +313,6 @@ func parseLvmNamePrefixedLine(line string) (map[string]string, error) {
 	}
 }
 
-// isLvmNotInstalled reports whether the failure of an lvm reporting command
-// indicates that lvm tooling is missing on the host. Shells signal "command
-// not found" with exit code 127; some environments instead emit a textual
-// hint on stderr — we accept both as "not installed".
 // lvmMissing is the answer when lvm is not installed: no volumes, unless
 // device-mapper has LVM volumes active. They stay active when lvm2 is removed
 // or an initramfs activated them, so an empty list would describe a host
@@ -351,6 +347,7 @@ func kernelLvmVolumes(fs afero.Fs) []string {
 			continue
 		}
 		id, ok := strings.CutPrefix(strings.TrimSpace(string(uuid)), "LVM-")
+		// the uuid proper is letters and digits; a "-" starts a suffix
 		if !ok || strings.Contains(id, "-") {
 			continue
 		}
@@ -364,6 +361,10 @@ func kernelLvmVolumes(fs afero.Fs) []string {
 	return names
 }
 
+// isLvmNotInstalled reports whether the failure of an lvm reporting command
+// indicates that lvm tooling is missing on the host. Shells signal "command
+// not found" with exit code 127; some environments instead emit a textual
+// hint on stderr — we accept both as "not installed".
 func isLvmNotInstalled(exitCode int64, stderr string) bool {
 	if exitCode == 127 {
 		return true
