@@ -215,6 +215,18 @@ func TestParseReadlinkOutput(t *testing.T) {
 		"/etc/pki/java/cacerts":                  "/etc/pki/ca-trust/extracted/java/cacerts",
 		"/usr/lib/jvm/java/lib/security/cacerts": "/etc/pki/ca-trust/extracted/java/cacerts",
 	}, got)
+
+	// Measured: SLES 16.1, 2026-12-05, the plain readlink loop over SSH on the
+	// links pam-config writes. Fails if a relative target is dropped: the
+	// PAM views then cannot tell common-session is common-session-pc and
+	// report its lines twice.
+	got = parseReadlinkOutput("/etc/pam.d/common-session\tcommon-session-pc\n" +
+		"/etc/pam.d/common-auth\tcommon-auth-pc\n" +
+		"/etc/pam.d/sshd\t\n")
+	assert.Equal(t, map[string]string{
+		"/etc/pam.d/common-session": "common-session-pc",
+		"/etc/pam.d/common-auth":    "common-auth-pc",
+	}, got)
 }
 
 // suse15Links is the link layout of a SLES 15 SP7 host with OpenJDK 21 and 25,
