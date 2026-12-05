@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -190,4 +191,37 @@ func TestParseMdadmDetailSpareDash(t *testing.T) {
 	assert.Equal(t, parsedMdadmDevice{name: "/dev/nvme1n1p2", role: 0, state: "active sync"}, arr.devices[0])
 	assert.Equal(t, parsedMdadmDevice{name: "/dev/loop1", role: 1, state: "active sync"}, arr.devices[1])
 	assert.Equal(t, parsedMdadmDevice{name: "/dev/nvme2n1p2", role: -1, state: "spare"}, arr.devices[2])
+}
+
+// Measured: /proc/mdstat on SLES 16.1, 2026-12-05, with md0 (raid1) and
+// md127 (raid0) assembled.
+const mdstatSles161 = `Personalities : [raid1] [raid0] 
+md127 : active raid0 loop3[1] loop2[0]
+      520192 blocks super 1.2 512k chunks
+      
+md0 : active raid1 nvme2n1p2[3](S) loop1[2] nvme1n1p2[0]
+      2093056 blocks super 1.2 [2/2] [UU]
+      
+unused devices: <none>
+`
+
+func TestParseMdstatArrays(t *testing.T) {
+	assert.Equal(t, []string{"md127", "md0"}, parseMdstatArrays(mdstatSles161))
+	// Synthetic: the kernel module loaded with no array; no target showed it.
+	assert.Empty(t, parseMdstatArrays("Personalities : \nunused devices: <none>\n"))
+}
+
+// With /usr/sbin/mdadm renamed on SLES 16.1, mdadm.arrays was [] although
+// the kernel had two arrays assembled.
+func TestMdadmMissing(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(fs, "/proc/mdstat", []byte(mdstatSles161), 0o444))
+	err := mdadmMissing(fs)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "mdadm is not installed")
+	assert.Contains(t, err.Error(), "md127, md0")
+
+	// Synthetic: no md driver loaded, or a container, is no arrays.
+	assert.NoError(t, mdadmMissing(afero.NewMemMapFs()))
+	assert.NoError(t, mdadmMissing(nil))
 }

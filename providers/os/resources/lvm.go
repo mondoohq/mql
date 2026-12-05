@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
@@ -123,7 +124,8 @@ func (l *mqlLvm) logicalVolumes() ([]any, error) {
 // command resource and returns its report in the JSON shape emitted by
 // `--reportformat json`. The second return value is false when lvm is not
 // installed on the host — treated as "empty list" so a query against a
-// non-LVM host succeeds with `[]`. Any other non-zero exit (permission
+// non-LVM host succeeds with `[]`, unless device-mapper has LVM volumes
+// active, which is an error (see lvmMissing). Any other non-zero exit (permission
 // denied, broken metadata, etc.) is surfaced as an error rather than
 // silently producing an empty result.
 //
@@ -138,7 +140,7 @@ func (l *mqlLvm) runLvmReport(tool, key, fields string) (string, bool, error) {
 	}
 	if exit != 0 {
 		if isLvmNotInstalled(exit, stderr) {
-			return "", false, nil
+			return "", false, lvmMissing(kernelDevicesFs(l.MqlRuntime))
 		}
 		if !isLvmReportFormatUnsupported(stderr) {
 			return "", false, lvmCommandFailure(tool, exit, stdout, stderr)
@@ -315,6 +317,53 @@ func parseLvmNamePrefixedLine(line string) (map[string]string, error) {
 // indicates that lvm tooling is missing on the host. Shells signal "command
 // not found" with exit code 127; some environments instead emit a textual
 // hint on stderr — we accept both as "not installed".
+// lvmMissing is the answer when lvm is not installed: no volumes, unless
+// device-mapper has LVM volumes active. They stay active when lvm2 is removed
+// or an initramfs activated them, so an empty list would describe a host
+// without them.
+func lvmMissing(fs afero.Fs) error {
+	if names := kernelLvmVolumes(fs); len(names) > 0 {
+		return fmt.Errorf("lvm is not installed, cannot inspect the LVM volumes device-mapper has active: %s", strings.Join(names, ", "))
+	}
+	return nil
+}
+
+// kernelLvmVolumes returns the device-mapper names of the active LVM logical
+// volumes. LVM gives each the uuid "LVM-<vg uuid><lv uuid>" in
+// /sys/block/dm-*/dm/uuid; the devices it stacks under snapshots and thin
+// pools add a suffix ("-real", "-cow", "-tpool") and are left out.
+func kernelLvmVolumes(fs afero.Fs) []string {
+	if fs == nil {
+		return nil
+	}
+	entries, err := afero.ReadDir(fs, "/sys/block")
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), "dm-") {
+			continue
+		}
+		dir := "/sys/block/" + e.Name() + "/dm/"
+		uuid, err := afero.ReadFile(fs, dir+"uuid")
+		if err != nil {
+			continue
+		}
+		id, ok := strings.CutPrefix(strings.TrimSpace(string(uuid)), "LVM-")
+		if !ok || strings.Contains(id, "-") {
+			continue
+		}
+		name, err := afero.ReadFile(fs, dir+"name")
+		if err != nil || strings.TrimSpace(string(name)) == "" {
+			names = append(names, e.Name())
+			continue
+		}
+		names = append(names, strings.TrimSpace(string(name)))
+	}
+	return names
+}
+
 func isLvmNotInstalled(exitCode int64, stderr string) bool {
 	if exitCode == 127 {
 		return true
