@@ -1153,8 +1153,11 @@ var sles = &PlatformResolver{
 }
 
 // suseMicroOs claims the transactional SUSE systems: SUSE Linux Enterprise
-// Micro 5 and SUSE Linux Micro 6, both reported as suse-microos, and openSUSE
-// MicroOS, which sets ID=opensuse-microos. They share a read-only root,
+// Micro 5 and SUSE Linux Micro 6, both reported as suse-microos, openSUSE
+// MicroOS, which sets ID=opensuse-microos, and openSUSE Leap Micro, the
+// community build of SUSE Linux Micro, which sets ID=opensuse-leap-micro. The
+// openSUSE variants are distributions of their own and keep their names, as
+// openSUSE Leap does beside SLES. They share a read-only root,
 // transactional-update and zypper, so every consumer in the provider treats
 // them alike, and the services manager dispatches on both names.
 //
@@ -1170,10 +1173,10 @@ var sles = &PlatformResolver{
 var suseMicroOs = &PlatformResolver{
 	Name:     "suse-microos",
 	IsFamily: false,
-	Emits:    []string{"suse-microos", "opensuse-microos"},
+	Emits:    []string{"suse-microos", "opensuse-microos", "opensuse-leap-micro"},
 	Detect: func(r *PlatformResolver, pf *inventory.Platform, conn shared.Connection) (bool, error) {
 		switch pf.Name {
-		case "suse-microos", "opensuse-microos":
+		case "suse-microos", "opensuse-microos", "opensuse-leap-micro":
 		case "sl-micro":
 			pf.Name = "suse-microos"
 		case "sles":

@@ -749,6 +749,26 @@ func TestOpenSuseMicroOsDetector(t *testing.T) {
 	assert.Equal(t, map[string]string{"distro-id": "opensuse-microos"}, di.Labels)
 }
 
+// openSUSE Leap Micro sets ID=opensuse-leap-micro, which no resolver claimed,
+// so it carried no suse family. It is the community build of SUSE Linux Micro
+// and keeps its own name, as openSUSE MicroOS does.
+func TestOpenSuseLeapMicroDetector(t *testing.T) {
+	// Measured: registry.opensuse.org/opensuse/leap-micro/6.1/toolbox, 2026-12-05
+	mockConn, err := mock.New(0, &inventory.Asset{}, mock.WithPath("./testdata/detect-opensuse-leap-micro.toml"))
+	require.NoError(t, err)
+	_, leaf, resolved := OperatingSystems.resolvePlatform(&inventory.Platform{}, mockConn)
+	require.True(t, resolved, "platform should resolve")
+	assert.Equal(t, suseMicroOs, leaf, "openSUSE Leap Micro must be claimed by the micro resolver")
+
+	di, err := detectPlatformFromMock("./testdata/detect-opensuse-leap-micro.toml")
+	require.NoError(t, err)
+	assert.Equal(t, "opensuse-leap-micro", di.Name)
+	assert.Equal(t, "openSUSE Leap Micro 6.1", di.Title)
+	assert.Equal(t, "6.1", di.Version)
+	assert.Equal(t, []string{"suse", "linux", "unix", "os"}, di.Family)
+	assert.Equal(t, map[string]string{"distro-id": "opensuse-leap-micro"}, di.Labels)
+}
+
 func TestAmazon1LinuxDetector(t *testing.T) {
 	di, err := detectPlatformFromMock("./testdata/detect-amazonlinux-2017.09.toml")
 	assert.Nil(t, err, "was able to create the provider")

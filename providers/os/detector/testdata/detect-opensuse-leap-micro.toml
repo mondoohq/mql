@@ -1,0 +1,25 @@
+# Measured: registry.opensuse.org/opensuse/leap-micro/6.1/toolbox, arm64, 2026-12-05
+[commands."uname -s"]
+stdout = "Linux"
+
+[commands."uname -m"]
+stdout = "aarch64"
+
+[commands."uname -r"]
+stdout = "7.0.14-linuxkit"
+
+[files."/etc/os-release"]
+content = """
+NAME="openSUSE Leap Micro"
+VERSION="6.1"
+ID="opensuse-leap-micro"
+ID_LIKE="suse opensuse opensuse-leap suse-microos"
+VERSION_ID="6.1"
+PRETTY_NAME="openSUSE Leap Micro 6.1"
+ANSI_COLOR="0;32"
+CPE_NAME="cpe:/o:opensuse:leap-micro:6.1"
+BUG_REPORT_URL="https://bugs.opensuse.org"
+HOME_URL="https://www.opensuse.org/"
+DOCUMENTATION_URL="https://en.opensuse.org/Portal:LeapMicro"
+LOGO="distributor-logo-LeapMicro"
+"""

@@ -222,6 +222,29 @@ func TestManagerOpenSuseMicroOs(t *testing.T) {
 	assert.True(t, ok, "SystemDServiceManager used for OpenSUSE MicroOS")
 }
 
+// Synthetic: Leap Micro numbers its releases 6.x, which the generic suse
+// branch reads as pre-SLE 12 and answers with SysV init.
+func TestManagerOpenSuseLeapMicro(t *testing.T) {
+	mock, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{
+			Name:    "opensuse-leap-micro",
+			Version: "6.1",
+			Family:  []string{"suse", "linux", "unix", "os"},
+		},
+	}, mock.WithData(&mock.TomlData{
+		Files: map[string]*mock.MockFileData{
+			"/sbin/init": {},
+		},
+	}))
+	require.NoError(t, err)
+
+	mm, err := services.ResolveManager(mock)
+	require.NoError(t, err)
+
+	_, ok := mm.(*services.SystemDServiceManager)
+	assert.True(t, ok, "SystemDServiceManager used for openSUSE Leap Micro")
+}
+
 func TestManagerSuseMicroOs(t *testing.T) {
 	mock, err := mock.New(0, &inventory.Asset{
 		Platform: &inventory.Platform{
