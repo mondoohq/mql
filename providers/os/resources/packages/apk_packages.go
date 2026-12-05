@@ -155,20 +155,27 @@ func ParseApkDbPackages(pf *inventory.Platform, input io.Reader) []Package {
 	return pkgs
 }
 
-var APK_UPDATE_REGEX = regexp.MustCompile(`^([a-zA-Z0-9._]+)-([a-zA-Z0-9.\-\+]+)\s+<\s([a-zA-Z0-9.\-\+]+)\s*$`)
-
+// ParseApkUpdates reads the output of `apk version -v -l '<'`, one update per
+// line as "<name>-<version>-r<rel>  < <available>". Package names contain '-'
+// and '+' (busybox-binsh, xz-libs, libstdc++), so the name is what is left of
+// the first column once the version and release are stripped from its end.
 func ParseApkUpdates(input io.Reader) (map[string]PackageUpdate, error) {
 	pkgs := map[string]PackageUpdate{}
 	scanner := bufio.NewScanner(input)
 	for scanner.Scan() {
-		line := scanner.Text()
-		m := APK_UPDATE_REGEX.FindStringSubmatch(line)
-		if m != nil {
-			pkgs[m[1]] = PackageUpdate{
-				Name:      m[1],
-				Version:   m[2],
-				Available: m[3],
-			}
+		fields := strings.Fields(scanner.Text())
+		if len(fields) != 3 || fields[1] != "<" {
+			continue
+		}
+		installed := fields[0]
+		name := apkStripVersion(installed)
+		if name == "" || name == installed {
+			continue
+		}
+		pkgs[name] = PackageUpdate{
+			Name:      name,
+			Version:   installed[len(name)+1:],
+			Available: fields[2],
 		}
 	}
 	return pkgs, nil
