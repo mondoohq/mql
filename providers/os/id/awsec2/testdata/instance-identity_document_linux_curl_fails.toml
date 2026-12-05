@@ -1,0 +1,23 @@
+# Synthetic: curl is installed but the identity document request fails
+# (connection timed out); no target showed this.
+[commands."uname -s"]
+stdout = "Linux"
+
+[commands."uname -m"]
+stdout = "x86_64"
+
+[commands."uname -r"]
+stdout = "4.9.125-linuxkit"
+
+[files."/etc/redhat-release"]
+content = "Red Hat Enterprise Linux Server release 7.2 (Maipo)"
+
+[commands."sh -c 'command -v curl'"]
+stdout = "/usr/bin/curl"
+
+[commands."curl -H \"X-aws-ec2-metadata-token-ttl-seconds: 21600\" -X PUT \"http://169.254.169.254/latest/api/token\""]
+stdout = "MYTOKEN"
+
+[commands."curl -H \"X-aws-ec2-metadata-token: MYTOKEN\" -v http://169.254.169.254/latest/dynamic/instance-identity/document"]
+stderr = "*   Trying 169.254.169.254:80...\n* Connection timed out after 300000 milliseconds\ncurl: (28) Connection timed out after 300000 milliseconds\n"
+exit_status = 28
