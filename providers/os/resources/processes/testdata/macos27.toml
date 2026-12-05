@@ -1,0 +1,32 @@
+# ps output captured on a macOS 27.2 VM (Apple silicon) as root; both commands ran in one session.
+# Cut to the processes the test reads: paths with spaces, retitled daemons, a zombie.
+[commands."ps Axo pid,pcpu,pmem,vsz,rss,tty,stat,stime,time,uid,command"]
+stdout = '''
+  PID  %CPU %MEM      VSZ    RSS TTY      STAT     STIME      TIME   UID COMMAND
+    1   9.0  0.3 488723936  20768 ??       Ss     1:03.83   2:02.20     0 /sbin/launchd
+  255   0.0  0.2 488754160  11312 ??       Ss     0:00.15   0:00.31     0 /System/Library/CoreServices/Software Update.app/Contents/Resources/suhelperd
+  275   0.0  0.5 493400384  30832 ??       Ss     0:22.96   1:20.24   200 /System/Library/CoreServices/Software Update.app/Contents/Resources/softwareupdated
+  407   0.0  0.5 489544720  31168 ??       S      0:04.06   0:08.57   501 /System/Applications/Siri AI.app/Contents/MacOS/Siri AI
+  430   0.0  0.1 488785824   8880 ??       S      0:00.08   0:00.16   501 /System/Library/Image Capture/Support/icdd
+ 3170   0.0  0.1 488793728   3328 ??       S      0:00.02   0:00.03   501 nginx: master process /opt/homebrew/opt/nginx/bin/nginx -g daemon off;  
+ 3207   0.0  0.0 488790288    576 ??       S      0:00.00   0:00.00   501 nginx: worker process  
+ 3666   0.0  0.2 488816080  15408 ??       S      0:00.20   0:00.33   501 /System/Library/CoreServices/Keychain Circle Notification.app/Contents/MacOS/Keychain Circle Notification
+77037   0.0  0.3 488788064  17648 ??       Ss     0:00.02   0:00.05     0 sshd-session: admin [postauth]  
+77038   0.0  0.0        0      0 ??       Z      0:00.00   0:00.00     0 <defunct>
+77040   4.2  0.1 488784704   4048 ??       S      0:00.25   0:00.31   501 sshd-session: admin@notty  
+'''
+
+[commands."ps ax -o pid= -o comm="]
+stdout = '''
+    1 /sbin/launchd
+  255 /System/Library/CoreServices/Software Update.app/Contents/Resources/suhelperd
+  275 /System/Library/CoreServices/Software Update.app/Contents/Resources/softwareupdated
+  407 /System/Applications/Siri AI.app/Contents/MacOS/Siri AI
+  430 /System/Library/Image Capture/Support/icdd
+ 3170 nginx: master process /opt/homebrew/opt/nginx/bin/nginx -g daemon off;
+ 3207 nginx: worker process
+ 3666 /System/Library/CoreServices/Keychain Circle Notification.app/Contents/MacOS/Keychain Circle Notification
+77037 sshd-session: admin [postauth]
+77038 <defunct>
+77040 sshd-session: admin@notty
+'''
