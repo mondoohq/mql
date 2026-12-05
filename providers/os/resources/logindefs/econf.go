@@ -103,7 +103,10 @@ func ProbePamUmask(fs afero.Fs) PamUmask {
 			mod.Close()
 			econfUser, _ = openELF(fs, dir+"/libpam.so.0")
 		}
-		if econfUser == nil || !importsLibeconf(econfUser.File) {
+		if econfUser == nil {
+			return res
+		}
+		if !importsLibeconf(econfUser.File) {
 			econfUser.Close()
 			return res
 		}
