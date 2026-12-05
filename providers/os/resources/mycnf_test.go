@@ -5,6 +5,7 @@ package resources
 
 import (
 	"errors"
+	"os"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -143,4 +144,80 @@ func TestUserOptionFiles_ListsEveryReadableFile(t *testing.T) {
 	list, err := userOptionFiles(runtime, "mysql.conf.userOptionFile")
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"/root/.my.cnf", "/home/alice/.my.cnf"}, userOptionFilePaths(t, list))
+}
+
+// alpineMariadbRuntime is Alpine 3.25 with mariadb 11.8.10 running under
+// OpenRC, its server binary at serverBin. The option files are the package's
+// /etc/my.cnf and /etc/my.cnf.d/mariadb-server.cnf with a fragment that sets
+// a few options.
+// Measured: Alpine 3.25, mariadb 11.8.10-r0, 2026-12-05 (banner, help output,
+// stock files; the fragment is the audit's).
+func alpineMariadbRuntime(t *testing.T, serverBin string) *plugin.Runtime {
+	t.Helper()
+	file := func(p, content string) *mock.MockFileData {
+		return &mock.MockFileData{Path: p, Content: content, StatData: mock.FileInfo{Mode: 0o644}}
+	}
+	data := &mock.TomlData{
+		Files: map[string]*mock.MockFileData{
+			serverBin:       file(serverBin, "ELF"),
+			"/etc/my.cnf":   file("/etc/my.cnf", "[client-server]\n[mysqld]\nsymbolic-links=0\n!includedir /etc/my.cnf.d\n"),
+			"/etc/my.cnf.d": {Path: "/etc/my.cnf.d", StatData: mock.FileInfo{Mode: os.ModeDir | 0o755, IsDir: true}},
+			"/etc/my.cnf.d/mariadb-server.cnf": file("/etc/my.cnf.d/mariadb-server.cnf",
+				"[server]\n[mysqld]\nskip-networking\n[galera]\n[embedded]\n[mariadb]\n[mariadb-10.5]\n"),
+			"/etc/my.cnf.d/99-sweep.cnf": file("/etc/my.cnf.d/99-sweep.cnf",
+				"[mysqld]\nbind-address = 127.0.0.1\nmax_connections = 120\nlocal-infile = 0\n"),
+		},
+		Commands: map[string]*mock.Command{
+			"mariadbd --version": {Stdout: serverBin + "  Ver 11.8.10-MariaDB-log for Linux on x86_64 (Alpine Linux)\n"},
+			"mariadbd --verbose --help": {Stdout: "Default options are read from the following files in the given order:\n" +
+				"/etc/my.cnf /etc/mysql/my.cnf ~/.my.cnf \n" +
+				"The following groups are read: mysqld server mysqld-11.8 mariadb mariadb-11.8 mariadb-11 mariadbd mariadbd-11.8 mariadbd-11 client-server galera\n"},
+		},
+	}
+	conn, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{Name: "alpine", Family: []string{"linux", "unix"}}}, mock.WithData(data))
+	require.NoError(t, err)
+	return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+}
+
+func TestMariadbConf_ReadsServerDefaultsWhereverTheBinaryIs(t *testing.T) {
+	for _, tc := range []struct {
+		name, bin string
+	}{
+		// Measured: Alpine 3.25 installs the server at /usr/bin/mariadbd.
+		{"alpine /usr/bin", "/usr/bin/mariadbd"},
+		// Synthetic: a server on PATH at no known install path; its banner
+		// already names the product. No target showed this.
+		{"elsewhere on PATH", "/usr/local/bin/mariadbd"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := CreateResource(alpineMariadbRuntime(t, tc.bin), "mariadb.conf", nil)
+			require.NoError(t, err)
+			conf := raw.(*mqlMariadbConf)
+
+			files := conf.GetFiles()
+			require.NoError(t, files.Error)
+			paths := []string{}
+			for _, x := range files.Data {
+				paths = append(paths, x.(*mqlFile).Path.Data)
+			}
+			assert.Equal(t, []string{"/etc/my.cnf", "/etc/my.cnf.d/99-sweep.cnf", "/etc/my.cnf.d/mariadb-server.cnf"}, paths)
+
+			skip := conf.GetSkipNetworking()
+			require.NoError(t, skip.Error)
+			assert.True(t, skip.Data)
+
+			bind := conf.GetBindAddress()
+			require.NoError(t, bind.Error)
+			assert.Equal(t, []any{"127.0.0.1"}, bind.Data)
+
+			maxConn := conf.GetMaxConnections()
+			require.NoError(t, maxConn.Error)
+			assert.Equal(t, int64(120), maxConn.Data)
+
+			infile := conf.GetLocalInfile()
+			require.NoError(t, infile.Error)
+			assert.False(t, infile.Data)
+			assert.False(t, infile.IsNull())
+		})
+	}
 }

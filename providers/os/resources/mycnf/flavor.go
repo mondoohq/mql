@@ -30,6 +30,7 @@ type FileProbe func(path string) (exists bool, isDir bool)
 // identify MySQL, because MariaDB also installs a mysqld name pointing here.
 var mariadbBinaries = []string{
 	"/usr/sbin/mariadbd",
+	"/usr/bin/mariadbd", // Alpine, Arch
 	"/usr/libexec/mariadbd",
 	"/usr/local/libexec/mariadbd", // FreeBSD ports
 	"/usr/local/mariadb/bin/mariadbd",
@@ -42,6 +43,7 @@ var mariadbBinaries = []string{
 // So a binary here identifies a server without identifying the product.
 var mysqldBinaries = []string{
 	"/usr/sbin/mysqld",
+	"/usr/bin/mysqld", // Alpine and Arch link it to mariadbd
 	"/usr/libexec/mysqld",
 	"/usr/local/libexec/mysqld", // FreeBSD ports
 	"/usr/local/mysql/bin/mysqld",
