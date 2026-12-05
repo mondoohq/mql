@@ -46,11 +46,10 @@ func attemptGKEAuthFlow(config *rest.Config) error {
 		return errors.Wrap(err, "failed to get access token for GKE authentication")
 	}
 
-	config.BearerToken = token.AccessToken
-
-	// Clear the exec provider since we've obtained the token directly,
-	// bypassing the need for gke-gcloud-auth-plugin
-	config.ExecProvider = nil
+	// Replace the exec provider with tokens from the GCP credentials,
+	// bypassing the need for gke-gcloud-auth-plugin. The access token lasts
+	// about an hour and is fetched again before it expires.
+	useMintedToken(config, newMintedToken(token, creds.TokenSource.Token))
 
 	log.Debug().Msg("successfully obtained GKE bearer token using GCP credentials")
 
