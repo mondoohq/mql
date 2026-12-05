@@ -1,182 +1,219 @@
 // Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
-//go:build darwin
-
 package networkinterface
 
 import (
-	"fmt"
+	"bufio"
 	"net"
+	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/cockroachdb/errors"
-	"github.com/rs/zerolog/log"
-	"golang.org/x/net/route"
-	"golang.org/x/sys/unix"
 )
 
-// List detects network routes on macOS using golang.org/x/net/route
+// List detects network routes on macOS. It reads the table with netstat
+// through the connection, so it answers for the scanned host whether mql runs
+// on it or reaches it over SSH.
 func (d *darwinRouteDetector) List() ([]Route, error) {
-	ipv4Routes, err := d.fetchDarwinRoutes(unix.AF_INET)
+	output, err := runCommand(d.conn, d.platform, "netstat -rnW")
 	if err != nil {
-		return nil, errors.Wrap(err, "failed to get IPv4 routes")
+		return nil, errors.Wrap(err, "failed to run netstat")
 	}
-
-	ipv6Routes, err := d.fetchDarwinRoutes(unix.AF_INET6)
-	if err != nil {
-		return nil, errors.Wrap(err, "failed to get IPv6 routes")
-	}
-	routes := append(ipv4Routes, ipv6Routes...)
-
-	return routes, nil
+	return parseDarwinNetstatRoutes(output), nil
 }
 
-// fetchDarwinRoutes fetches routes for a ipv4 or ipv6 address family
-func (d *darwinRouteDetector) fetchDarwinRoutes(af int) ([]Route, error) {
-	rib, err := route.FetchRIB(af, route.RIBTypeRoute, 0)
-	if err != nil {
-		return nil, errors.Wrap(err, "failed to fetch RIB")
-	}
+// The flag letters of macOS netstat -r, per netstat(1), named the way
+// bsdRouteFlagsMap names the same RTF_* bits.
+var darwinRouteFlags = map[rune]string{
+	'1': "PROTO1",
+	'2': "PROTO2",
+	'3': "PROTO3",
+	'B': "BLACKHOLE",
+	'b': "BROADCAST",
+	'C': "CLONING",
+	'c': "PRCLONING",
+	'D': "DYNAMIC",
+	'G': "GATEWAY",
+	'H': "HOST",
+	'I': "IFSCOPE",
+	'i': "IFREF",
+	'L': "LLINFO",
+	'M': "MODIFIED",
+	'm': "MULTICAST",
+	'R': "REJECT",
+	'r': "ROUTER",
+	'S': "STATIC",
+	'U': "UP",
+	'W': "WASCLONED",
+	'X': "XRESOLVE",
+	'Y': "PROXY",
+	'g': "GLOBAL",
+}
 
-	messages, err := route.ParseRIB(route.RIBTypeRoute, rib)
-	if err != nil {
-		return nil, errors.Wrap(err, "failed to parse RIB")
-	}
+// parseDarwinNetstatRoutes reads macOS `netstat -rnW`, which prints one table
+// per address family:
+//
+//	Internet:
+//	Destination        Gateway            Flags               Netif Expire
+//	default            192.168.64.1       UGScg                 en0
+//	127                127.0.0.1          UCS                   lo0
+//	192.168.64.1       86:2f:57:d2:12:64  UHLWIir               en0   1115
+//
+//	Internet6:
+//	Destination                             Gateway                                 Flags               Netif Expire
+//	default                                 fe80::842f:57ff:fed2:1264%en0           UGcg                  en0
+//	fe80::%en0/64                           link#7                                  UCI                   en0
+//
+// netstat leaves out the host routes the kernel clones from a route with the
+// PRCLONING flag, one for every destination the host has recently talked to.
+// They are a cache, not configuration, and the routing socket returns them
+// all.
+//
+// IPv4 network destinations leave out their trailing zero octets and, when it
+// is the one those octets imply, the prefix length (127 is 127.0.0.0/8).
+// Default routes read 0.0.0.0/0 or ::/0; host routes and IPv6 destinations
+// are kept as netstat prints them, zone included. IPv6 multicast destinations
+// are left out, as on the other platforms.
+func parseDarwinNetstatRoutes(output string) []Route {
+	routes := []Route{}
+	family := ""
 
-	// Get interface map to resolve interface indices to names
-	interfaceMap, err := d.getDarwinInterfaceMap()
-	if err != nil {
-		return nil, errors.Wrap(err, "failed to get interface map")
-	}
-
-	var routes []Route
-	for _, msg := range messages {
-		routeMsg, ok := msg.(*route.RouteMessage)
-		if !ok {
+	scanner := bufio.NewScanner(strings.NewReader(output))
+	for scanner.Scan() {
+		line := scanner.Text()
+		switch strings.TrimSpace(line) {
+		case "Internet:":
+			family = "ipv4"
+			continue
+		case "Internet6:":
+			family = "ipv6"
+			continue
+		}
+		if strings.HasSuffix(strings.TrimSpace(line), ":") {
+			// any other address family netstat may print
+			family = ""
 			continue
 		}
 
-		dest, gateway, iface, err := d.parseRouteMessage(routeMsg, interfaceMap)
-		if err != nil {
-			log.Debug().Err(err).Msg("failed to parse route message")
+		// Destination Gateway Flags Netif [Expire]
+		fields := strings.Fields(line)
+		if family == "" || len(fields) < 4 || fields[0] == "Destination" {
 			continue
 		}
 
+		flags := parseDarwinRouteFlags(fields[2])
+		var dest string
+		if family == "ipv4" {
+			dest = darwinIPv4Destination(fields[0], hasFlag(flags, "HOST"))
+		} else {
+			dest = darwinIPv6Destination(fields[0])
+		}
 		if dest == "" {
 			continue
 		}
-
-		// Filter out IPv6 multicast routes (ff00::/8) to match osquery results
-		if strings.Contains(dest, ":") && strings.HasPrefix(dest, "ff") {
+		if family == "ipv6" && strings.HasPrefix(dest, "ff") {
 			continue
 		}
 
 		routes = append(routes, Route{
 			Destination: dest,
-			Gateway:     gateway,
-			Flags:       parseBSDRouteFlags(int64(routeMsg.Flags)),
-			Interface:   iface,
+			Gateway:     darwinGateway(fields[1]),
+			Flags:       flags,
+			Interface:   fields[3],
 		})
 	}
 
-	return routes, nil
+	return routes
 }
 
-// getDarwinInterfaceMap creates a map of interface index to interface name
-func (d *darwinRouteDetector) getDarwinInterfaceMap() (map[int]string, error) {
-	interfaceMap := make(map[int]string)
-
-	rib, err := route.FetchRIB(unix.AF_UNSPEC, route.RIBTypeInterface, 0)
-	if err != nil {
-		return nil, err
+// darwinIPv4Destination expands an IPv4 destination of macOS netstat. A
+// network leaves out its trailing zero octets, and its prefix length when that
+// is 8 bits per octet shown (127, 169.254, 192.168.64, 224.0.0/4,
+// 192.168.64.1/32). A host route is a bare address.
+func darwinIPv4Destination(dest string, host bool) string {
+	if dest == "default" {
+		return "0.0.0.0/0"
 	}
-
-	messages, err := route.ParseRIB(route.RIBTypeInterface, rib)
-	if err != nil {
-		return nil, err
-	}
-
-	for _, msg := range messages {
-		if ifMsg, ok := msg.(*route.InterfaceMessage); ok {
-			interfaceMap[ifMsg.Index] = ifMsg.Name
+	if host {
+		if ip := net.ParseIP(dest).To4(); ip != nil {
+			return ip.String()
 		}
-	}
-
-	return interfaceMap, nil
-}
-
-// parseRouteMessage extracts destination, gateway, and interface from a RouteMessage
-// RouteMessage.Addrs contains addresses in this order on macOS:
-// Index 0: Destination (Inet4Addr/Inet6Addr)
-// Index 1: Gateway (Inet4Addr/Inet6Addr or LinkAddr)
-// Index 2: Netmask (Inet4Addr/Inet6Addr, if present)
-// Index 3: Interface (LinkAddr, if present)
-func (d *darwinRouteDetector) parseRouteMessage(routeMsg *route.RouteMessage, interfaceMap map[int]string) (dest, gateway, iface string, err error) {
-	// Get destination (index 0)
-	if len(routeMsg.Addrs) > 0 && routeMsg.Addrs[0] != nil {
-		dest = d.addrToString(routeMsg.Addrs[0], interfaceMap)
-	}
-
-	// Get gateway (index 1) - can be Inet4Addr, Inet6Addr, or LinkAddr
-	if len(routeMsg.Addrs) > 1 && routeMsg.Addrs[1] != nil {
-		switch a := routeMsg.Addrs[1].(type) {
-		case *route.LinkAddr:
-			gateway = fmt.Sprintf("link#%d", a.Index)
-		default:
-			gateway = d.addrToString(routeMsg.Addrs[1], interfaceMap)
-		}
-	}
-
-	// Get netmask (index 2) and convert to CIDR if present
-	if len(routeMsg.Addrs) > 2 && routeMsg.Addrs[2] != nil && dest != "" {
-		var maskBytes []byte
-		switch a := routeMsg.Addrs[2].(type) {
-		case *route.Inet4Addr:
-			maskBytes = a.IP[:]
-		case *route.Inet6Addr:
-			maskBytes = a.IP[:]
-		}
-		if maskBytes != nil {
-			ones, bits := net.IPMask(maskBytes).Size()
-			if bits > 0 {
-				dest = fmt.Sprintf("%s/%d", dest, ones)
-			}
-		}
-	}
-
-	if routeMsg.Index > 0 {
-		if name, ok := interfaceMap[routeMsg.Index]; ok {
-			iface = name
-		} else {
-			iface = fmt.Sprintf("%d", routeMsg.Index)
-		}
-	} else if len(routeMsg.Addrs) > 3 {
-		if linkAddr, ok := routeMsg.Addrs[3].(*route.LinkAddr); ok && linkAddr.Name != "" {
-			iface = linkAddr.Name
-		}
-	}
-
-	return dest, gateway, iface, nil
-}
-
-// addrToString converts a route.Addr to a string IP address
-// For IPv6 addresses with zone IDs, converts the zone ID to interface name to match osquery format (e.g., %16 -> %utun1)
-func (d *darwinRouteDetector) addrToString(addr route.Addr, interfaceMap map[int]string) string {
-	switch a := addr.(type) {
-	case *route.Inet4Addr:
-		return net.IPv4(a.IP[0], a.IP[1], a.IP[2], a.IP[3]).String()
-	case *route.Inet6Addr:
-		ip := make(net.IP, 16)
-		copy(ip, a.IP[:])
-		if a.ZoneID > 0 {
-			if ifaceName, ok := interfaceMap[a.ZoneID]; ok {
-				return fmt.Sprintf("%s%%%s", ip.String(), ifaceName)
-			}
-			return fmt.Sprintf("%s%%%d", ip.String(), a.ZoneID)
-		}
-		return ip.String()
-	default:
 		return ""
 	}
+
+	addr, prefix, hasPrefix := strings.Cut(dest, "/")
+	octets := strings.Split(addr, ".")
+	if len(octets) > 4 {
+		return ""
+	}
+	if !hasPrefix {
+		prefix = strconv.Itoa(8 * len(octets))
+	}
+	for len(octets) < 4 {
+		octets = append(octets, "0")
+	}
+	ip := net.ParseIP(strings.Join(octets, ".")).To4()
+	if ip == nil {
+		return ""
+	}
+	if n, err := strconv.Atoi(prefix); err != nil || n < 0 || n > 32 {
+		return ""
+	}
+	return ip.String() + "/" + prefix
+}
+
+// darwinIPv6Destination validates an IPv6 destination of macOS netstat and
+// keeps its zone (fe80::%en0/64).
+func darwinIPv6Destination(dest string) string {
+	if dest == "default" {
+		return "::/0"
+	}
+	addr, prefix, hasPrefix := strings.Cut(dest, "/")
+	if net.ParseIP(stripZone(addr)) == nil {
+		return ""
+	}
+	if hasPrefix {
+		if n, err := strconv.Atoi(prefix); err != nil || n < 0 || n > 128 {
+			return ""
+		}
+	}
+	return dest
+}
+
+// darwinGateway returns the gateway column. netstat drops the leading zero of
+// each byte of a link-layer address (1:0:5e:0:0:fb); it is written out in the
+// usual form (01:00:5e:00:00:fb). An IP address or link#N stays as printed.
+func darwinGateway(gw string) string {
+	if net.ParseIP(stripZone(gw)) != nil {
+		return gw
+	}
+	parts := strings.Split(gw, ":")
+	if len(parts) != 6 {
+		return gw
+	}
+	for i, p := range parts {
+		if len(p) == 0 || len(p) > 2 {
+			return gw
+		}
+		if _, err := strconv.ParseUint(p, 16, 8); err != nil {
+			return gw
+		}
+		if len(p) == 1 {
+			parts[i] = "0" + p
+		}
+	}
+	return strings.ToLower(strings.Join(parts, ":"))
+}
+
+func parseDarwinRouteFlags(col string) []string {
+	flags := []string{}
+	for _, r := range col {
+		if name, ok := darwinRouteFlags[r]; ok {
+			flags = append(flags, name)
+		}
+	}
+	sort.Strings(flags)
+	return flags
 }
