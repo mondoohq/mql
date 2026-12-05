@@ -16109,7 +16109,9 @@ swift.package @defaults("name version purl") {
 // init` resolved, the `*.tf` files for the modules the configuration calls and
 // the providers it requires, and `.terraform/modules/modules.json` for what
 // init actually installed. A dependency stated in more than one of them is
-// reported once, at the most precise version available.
+// reported once, at the most precise version available. Without `path`, the
+// workspace roots `/app`, `/usr/src/app`, `/home/*/app` and `/workspace` are
+// searched; pass `path` to inventory a workspace anywhere else.
 //
 // Note: the terraform.* namespace is also used by the dedicated Terraform
 // provider for IaC resource scanning. These SBOM resources inventory
