@@ -489,6 +489,9 @@ func (u *mqlUmask) findSources(fs afero.Fs) ([]umaskSourceFile, error) {
 	// SUSE's /etc/profile and /etc/bash.bashrc source the *.local files;
 	// nothing reads them on other distributions
 	sourced := func(parent string, p string) error {
+		// A missing parent reads as empty content with no error, so it
+		// sources nothing. A parent that exists but cannot be read is an
+		// error: it may source the file, so the answer is unknown.
 		content, err := umaskReadFile(u.MqlRuntime, parent)
 		if err != nil {
 			return err
