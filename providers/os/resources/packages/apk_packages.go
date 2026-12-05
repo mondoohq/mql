@@ -11,6 +11,7 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	cpe2 "go.mondoo.com/mql/providers/os/resources/cpe"
@@ -185,6 +186,8 @@ func ParseApkUpdates(input io.Reader) (map[string]PackageUpdate, error) {
 type AlpinePkgManager struct {
 	conn     shared.Connection
 	platform *inventory.Platform
+
+	refreshOnce sync.Once
 }
 
 func (apm *AlpinePkgManager) Name() string {
@@ -261,12 +264,26 @@ func parseApkWorldPins(r io.Reader) map[string]bool {
 	return pins
 }
 
+// refreshIndexes runs `apk update` once per scan, before whichever comes first
+// of the update check and source resolution. Both read the repository indexes
+// in /var/cache/apk, so a refresh between them gave osProvided and source a
+// different answer depending on whether available was read before them.
+//
+// Its exit status is not checked: as non-root it always fails (it cannot open
+// the log), and it exits 2 when a repository is unreachable even though the
+// cached index is still read. Whether apk could read an index is what
+// apkUpdateCheck answers.
+func (apm *AlpinePkgManager) refreshIndexes() {
+	apm.refreshOnce.Do(func() {
+		if !apm.conn.Capabilities().Has(shared.Capability_RunCommand) {
+			return
+		}
+		_, _ = apm.conn.RunCommand("apk update")
+	})
+}
+
 func (apm *AlpinePkgManager) Available() (map[string]PackageUpdate, error) {
-	// Refresh the indexes first. Its exit status is not checked: as non-root
-	// it always fails (it cannot open the log), and it exits 2 when a
-	// repository is unreachable even though the cached index is still read.
-	// Whether apk could read an index is what apkUpdateCheck answers.
-	_, _ = apm.conn.RunCommand("apk update")
+	apm.refreshIndexes()
 
 	// determine package updates
 	cmd, err := apm.conn.RunCommand("apk version -v -l '<'")
