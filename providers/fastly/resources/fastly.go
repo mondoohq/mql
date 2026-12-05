@@ -23,7 +23,7 @@ func (r *mqlFastly) services() ([]any, error) {
 	conn := fastlyConnection(r.MqlRuntime)
 	services, err := conn.Client().ListServices(&fastly.ListServicesInput{})
 	if err != nil {
-		return nil, err
+		return nil, classifyError(err)
 	}
 
 	out := make([]any, 0, len(services))
@@ -46,7 +46,7 @@ func (r *mqlFastly) tlsSubscriptions() ([]any, error) {
 		})
 	})
 	if err != nil {
-		return nil, err
+		return nil, classifyError(err)
 	}
 
 	out := make([]any, 0, len(subs))
@@ -69,7 +69,7 @@ func (r *mqlFastly) tlsCertificates() ([]any, error) {
 		})
 	})
 	if err != nil {
-		return nil, err
+		return nil, classifyError(err)
 	}
 
 	out := make([]any, 0, len(certs))
@@ -95,7 +95,7 @@ func (r *mqlFastly) tlsActivations() ([]any, error) {
 		})
 	})
 	if err != nil {
-		return nil, err
+		return nil, classifyError(err)
 	}
 
 	out := make([]any, 0, len(activations))
@@ -122,7 +122,7 @@ func (r *mqlFastly) users() ([]any, error) {
 		CustomerID: customerID,
 	})
 	if err != nil {
-		return nil, err
+		return nil, classifyError(err)
 	}
 
 	out := make([]any, 0, len(users))
