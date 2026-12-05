@@ -44,7 +44,7 @@ func TestCollectUserCrontabFilesSUSE(t *testing.T) {
 	require.NoError(t, afs.WriteFile("/var/spool/cron/tabs/root",
 		[]byte("0 5 * * * /usr/sbin/aide --check\n"), 0o600))
 
-	got, err := collectUserCrontabFiles(afs, userCrontabDirs)
+	got, err := collectUserCrontabFiles(afs, userCrontabDirs, cronFlavorDefault)
 	require.NoError(t, err)
 
 	assert.Equal(t, []userCrontabFile{
@@ -67,7 +67,7 @@ func TestCollectUserCrontabFiles(t *testing.T) {
 		require.NoError(t, afs.WriteFile(path, []byte("@daily /bin/true\n"), 0o600))
 	}
 
-	got, err := collectUserCrontabFiles(afs, userCrontabDirs)
+	got, err := collectUserCrontabFiles(afs, userCrontabDirs, cronFlavorDefault)
 	require.NoError(t, err)
 
 	// Directory order, then file name order within a directory.
@@ -132,7 +132,7 @@ func TestCrontabFreeBSD(t *testing.T) {
 // nothing rather than erroring the whole crontab.entries walk.
 func TestCollectUserCrontabFilesMissingDirs(t *testing.T) {
 	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
-	got, err := collectUserCrontabFiles(afs, userCrontabDirs)
+	got, err := collectUserCrontabFiles(afs, userCrontabDirs, cronFlavorDefault)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
@@ -254,12 +254,12 @@ func TestCollectUserCrontabFilesUnlistableSpool(t *testing.T) {
 	afs := &afero.Afero{Fs: fs}
 
 	withStructuredErrors(t, true)
-	_, err := collectUserCrontabFiles(afs, userCrontabDirs)
+	_, err := collectUserCrontabFiles(afs, userCrontabDirs, cronFlavorDefault)
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, llx.ErrForbidden))
 
 	withStructuredErrors(t, false)
-	got, err := collectUserCrontabFiles(afs, userCrontabDirs)
+	got, err := collectUserCrontabFiles(afs, userCrontabDirs, cronFlavorDefault)
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
@@ -401,4 +401,84 @@ func TestCrontabUnreadableSystemCrontab(t *testing.T) {
 		require.NoError(t, entries.Error, denied)
 		assert.NotEmpty(t, entries.Data, denied)
 	}
+}
+
+// linkFs answers ReadlinkIfPossible from a fixed table, the way a local or
+// container filesystem reads a symlink.
+type linkFs struct {
+	afero.Fs
+	links map[string]string
+}
+
+func (fs *linkFs) ReadlinkIfPossible(name string) (string, error) {
+	if target, ok := fs.links[name]; ok {
+		return target, nil
+	}
+	return "", &os.PathError{Op: "readlink", Path: name, Err: errors.New("invalid argument")}
+}
+
+func withLinks(links map[string]string) func(afero.Fs) afero.Fs {
+	return func(fs afero.Fs) afero.Fs { return &linkFs{Fs: fs, links: links} }
+}
+
+func crontabFilePaths(t *testing.T, c *mqlCrontab) []string {
+	t.Helper()
+	files := c.GetFiles()
+	require.NoError(t, files.Error)
+	var paths []string
+	for _, f := range files.Data {
+		paths = append(paths, f.(*mqlFile).Path.Data)
+	}
+	return paths
+}
+
+func TestIsBusyboxLinkTarget(t *testing.T) {
+	// Measured: /usr/sbin/crond on Alpine 3.20 to 3.25, 2026-12-05
+	assert.True(t, isBusyboxLinkTarget("/bin/busybox"))
+	// Synthetic: a relative applet link; no target showed this.
+	assert.True(t, isBusyboxLinkTarget("../../bin/busybox"))
+	// Synthetic: links to another daemon; no target showed this.
+	assert.False(t, isBusyboxLinkTarget("/usr/sbin/cronie"))
+	assert.False(t, isBusyboxLinkTarget("/bin/busybox-extras"))
+}
+
+func TestUserCrontabNameIsSkipped(t *testing.T) {
+	// Measured: Alpine 3.21 and 3.25 /etc/crontabs, 2026-12-05. BusyBox crond
+	// skips names with a dot; other crons read cron.update as a user's crontab.
+	assert.True(t, userCrontabNameIsSkipped("cron.update", cronFlavorBusybox))
+	assert.False(t, userCrontabNameIsSkipped("alpine", cronFlavorBusybox))
+	assert.False(t, userCrontabNameIsSkipped("cron.update", cronFlavorDefault))
+	// Synthetic: dotfiles and backups are skipped by every flavor.
+	assert.True(t, userCrontabNameIsSkipped(".hidden", cronFlavorDefault))
+	assert.True(t, userCrontabNameIsSkipped("alice~", cronFlavorCronie))
+}
+
+// On Alpine, BusyBox crond reads only the per-user crontabs: /etc/crontab,
+// /etc/cron.d and the cron.update signal file are not jobs it runs.
+func TestCrontabAlpineBusybox(t *testing.T) {
+	alpine := []string{"alpine", "linux", "unix", "os"}
+
+	// Measured: Alpine 3.21, /usr/sbin/crond -> /bin/busybox, 2026-12-05
+	c := newCrontabOnFixture(t, "testdata/crontab_alpine_busybox.toml", alpine,
+		withLinks(map[string]string{crondPath: "/bin/busybox"}))
+	// Synthetic: bob's crontab is owned by bob, which BusyBox crond refuses
+	assert.ElementsMatch(t, []string{
+		"/var/spool/cron/crontabs/alpine",
+		"/var/spool/cron/crontabs/root",
+	}, crontabFilePaths(t, c))
+	entries := c.GetEntries()
+	require.NoError(t, entries.Error)
+	assert.Len(t, entries.Data, 7)
+
+	// Synthetic: cronie or dcron installed in place of the applet, which reads
+	// /etc/crontab and /etc/cron.d; no target showed this.
+	c = newCrontabOnFixture(t, "testdata/crontab_alpine_busybox.toml", alpine, withLinks(nil))
+	assert.ElementsMatch(t, []string{
+		"/etc/crontab",
+		"/etc/cron.d/g04",
+		"/var/spool/cron/crontabs/alpine",
+		"/var/spool/cron/crontabs/bob",
+		"/var/spool/cron/crontabs/cron.update",
+		"/var/spool/cron/crontabs/root",
+	}, crontabFilePaths(t, c))
 }
