@@ -45,8 +45,10 @@ var (
 	// ListActive or ListAll have been called
 	CachedProviders []*Provider
 	// LastProviderInstall is a generation counter that increases with every
-	// provider installation in this process. The schema reloads providers from
-	// disk when its own generation is behind this one. It is a counter, not a
+	// provider installation in this process, and every time ListAll reads the
+	// provider directories again, which is how this process sees a provider
+	// another process installed. The schema reloads providers from disk when
+	// its own generation is behind this one. It is a counter, not a
 	// timestamp, so two installs within the same second still differ. It
 	// starts at 1 in init() so a fresh schema (generation 0) loads once.
 	LastProviderInstall int64
@@ -430,6 +432,9 @@ func ListAll() ([]*Provider, error) {
 	}
 
 	CachedProviders = res
+	// What is on disk may have changed since the last read, for example by
+	// another process installing a provider, so the schema has to look again.
+	LastProviderInstall++
 	return res, nil
 }
 

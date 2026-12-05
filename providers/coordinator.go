@@ -734,10 +734,11 @@ func (c *coordinator) Shutdown() {
 }
 
 func (c *coordinator) DeactivateProviderDiscovery() {
-	// Setting this to the max int means this value will always be larger than
-	// any real timestamp for the last installation time of a provider.
+	// Setting these to the max int means they are never behind the
+	// LastProviderInstall generation, so the schema never reloads from disk.
 	c.schema.sync.Lock()
 	c.schema.lastRefreshed = math.MaxInt64
+	c.schema.checkedInstall = math.MaxInt64
 	c.schema.sync.Unlock()
 }
 
