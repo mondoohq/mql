@@ -54,7 +54,8 @@ func TestManagerMacos(t *testing.T) {
 	assert.Equal(t, "0", usr.ID)
 	assert.Equal(t, int64(0), usr.Uid)
 	assert.Equal(t, int64(0), usr.Gid)
-	assert.Equal(t, "/var/root /private/var/root", usr.Home)
+	// dscl lists both NFSHomeDirectory values; home is the first one.
+	assert.Equal(t, "/var/root", usr.Home)
 	assert.Equal(t, "root", usr.Name)
 	assert.Equal(t, "/bin/sh", usr.Shell)
 	assert.False(t, usr.Enabled, "root has no AuthenticationAuthority")
