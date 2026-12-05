@@ -512,13 +512,17 @@ func resolveTruststorePaths(conn shared.Connection, candidates []string) map[str
 	return parseReadlinkOutput(string(data))
 }
 
-// parseReadlinkOutput reads the "<path>\t<resolved>" lines the readlink loop
-// prints. An empty resolution (a dangling link, or no readlink -f) is skipped.
+// parseReadlinkOutput reads the "<path>\t<target>" lines a readlink loop
+// prints. An empty target (not a link, a dangling link under readlink -f, or
+// no readlink -f) is skipped. A relative target is kept as printed: plain
+// readlink prints a link's target as written (pam-config writes
+// common-session -> common-session-pc), and callers resolve it against the
+// link's directory where they need a path. readlink -f prints absolute paths.
 func parseReadlinkOutput(out string) map[string]string {
 	res := map[string]string{}
 	for line := range strings.SplitSeq(out, "\n") {
 		p, r, ok := strings.Cut(line, "\t")
-		if !ok || p == "" || !strings.HasPrefix(r, "/") {
+		if !ok || p == "" || r == "" {
 			continue
 		}
 		res[p] = r
