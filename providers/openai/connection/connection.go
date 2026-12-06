@@ -18,7 +18,6 @@ import (
 	"github.com/openai/openai-go/v3/option"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
-	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
 const (
@@ -75,19 +74,6 @@ func resolveTokens(tokenFlag, adminFlag, tokenEnv, adminEnv string) (projectToke
 	return projectToken, adminToken
 }
 
-// passwordCredential returns the secret of the first password credential whose
-// User is user. A key handed over as a credential stays out of the connection
-// options, which are not treated as secret. The admin key is tagged with the
-// admin-token option name; an untagged credential is the --token value.
-func passwordCredential(conf *inventory.Config, user string) string {
-	for _, cred := range conf.GetCredentials() {
-		if cred.Type == vault.CredentialType_password && cred.User == user && len(cred.Secret) > 0 {
-			return string(cred.Secret)
-		}
-	}
-	return ""
-}
-
 func firstNonEmpty(values ...string) string {
 	for _, v := range values {
 		if v != "" {
@@ -99,8 +85,8 @@ func firstNonEmpty(values ...string) string {
 
 func NewOpenaiConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*OpenaiConnection, error) {
 	projectToken, adminToken := resolveTokens(
-		firstNonEmpty(conf.Options[TokenOption], passwordCredential(conf, "")),
-		firstNonEmpty(conf.Options[AdminTokenOption], passwordCredential(conf, AdminTokenOption)),
+		firstNonEmpty(conf.Options[TokenOption], conf.PasswordSecret("")),
+		firstNonEmpty(conf.Options[AdminTokenOption], conf.PasswordSecret(AdminTokenOption)),
 		os.Getenv("OPENAI_API_KEY"),
 		os.Getenv("OPENAI_ADMIN_KEY"),
 	)
