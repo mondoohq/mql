@@ -15,13 +15,13 @@ const (
 $Headers = @{
     "Authorization" = "Bearer %s"
 }
-Invoke-RestMethod -TimeoutSec 1 -Headers $Headers -Uri "http://169.254.169.254/%s" -UseBasicParsing | ConvertTo-Json
+Invoke-RestMethod -TimeoutSec 1 -Headers $Headers -Uri "http://169.254.169.254/%s" -UseBasicParsing | ConvertTo-Json -Depth 100 -Compress
 `
 	tokenURLWindows = `
 $Headers = @{
     "Metadata-Flavor" = "ibm"
 }
-Invoke-RestMethod -Method Put -Uri "http://169.254.169.254/instance_identity/v1/token?version=2025-05-20" -Headers $Headers -TimeoutSec 1 -UseBasicParsing | ConvertTo-Json
+Invoke-RestMethod -Method Put -Uri "http://169.254.169.254/instance_identity/v1/token?version=2025-05-20" -Headers $Headers -TimeoutSec 1 -UseBasicParsing | ConvertTo-Json -Depth 100 -Compress
 `
 )
 
