@@ -34,12 +34,17 @@ const (
 	// We are not using version 2023-11-15 since it is still being rolled out and it may not be available in some regions.
 	IMDSApiVersion = "2023-07-01"
 
+	// ConvertTo-Json expands two levels by default and writes anything deeper
+	// as a "@{key=value}" string, which breaks the IMDS documents
+	// (loadbalancer.publicIpAddresses[0], network.interface[0].ipv4, ...).
+	// 100 is the largest depth Windows PowerShell 5.1 accepts.
+
 	instanceMetadataScriptUnix    = "curl --retry 5 --retry-delay 1 --connect-timeout 1 --retry-max-time 5 --max-time 10 --noproxy '*' -H Metadata:true http://169.254.169.254/metadata/instance?api-version=%s"
 	metadataIdentityScriptWindows = `
 $Headers = @{
     "Metadata" = "true"
 }
-Invoke-RestMethod -TimeoutSec 5 -Headers $Headers -URI http://169.254.169.254/metadata/instance?api-version=%s -UseBasicParsing | ConvertTo-Json
+Invoke-RestMethod -TimeoutSec 5 -Headers $Headers -URI http://169.254.169.254/metadata/instance?api-version=%s -UseBasicParsing | ConvertTo-Json -Depth 100 -Compress
 `
 
 	loadbalancerMetadataScriptUnix    = "curl --retry 5 --retry-delay 1 --connect-timeout 1 --retry-max-time 5 --max-time 10 --noproxy '*' -H Metadata:true http://169.254.169.254/metadata/loadbalancer?api-version=%s"
@@ -47,7 +52,7 @@ Invoke-RestMethod -TimeoutSec 5 -Headers $Headers -URI http://169.254.169.254/me
 $Headers = @{
     "Metadata" = "true"
 }
-Invoke-RestMethod -TimeoutSec 5 -Headers $Headers -URI http://169.254.169.254/metadata/loadbalancer?api-version=%s -UseBasicParsing | ConvertTo-Json
+Invoke-RestMethod -TimeoutSec 5 -Headers $Headers -URI http://169.254.169.254/metadata/loadbalancer?api-version=%s -UseBasicParsing | ConvertTo-Json -Depth 100 -Compress
 `
 )
 
