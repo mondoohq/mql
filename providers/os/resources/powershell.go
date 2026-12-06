@@ -66,10 +66,10 @@ func (c *mqlPowershell) execute() error {
 
 	stderr, err := io.ReadAll(x.Stderr)
 	if err != nil {
-		c.Stdout = plugin.TValue[string]{Error: err, State: plugin.StateIsSet}
+		c.Stderr = plugin.TValue[string]{Error: err, State: plugin.StateIsSet}
 	} else {
 		serr, err := convertToUtf8Encoding(stderr, c.oemCodePage)
-		c.Stderr = plugin.TValue[string]{Data: string(serr), Error: err, State: plugin.StateIsSet}
+		c.Stderr = plugin.TValue[string]{Data: serr, Error: err, State: plugin.StateIsSet}
 	}
 
 	return nil
