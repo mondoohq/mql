@@ -1006,3 +1006,30 @@ func TestRpmRuntimeListUsesUTF8Locale(t *testing.T) {
 	assert.Equal(t, "liblzma5", pkgs[0].Name)
 	assert.Equal(t, "Lempel–Ziv–Markov chain algorithm compression library", pkgs[0].Description)
 }
+
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02) with the AIX Toolbox, 2026-12-05.
+// dnf is /opt/freeware/bin/dnf, which is not on root's PATH for a non-login
+// command, so the bare check-update exited 127 and no rpm update was read.
+// With /opt/freeware/bin appended, `dnf -q check-update` exits 100 and
+// prints these lines (first three of 60).
+func TestRpmRuntimeAvailableAix(t *testing.T) {
+	const stdout = "bzip2.ppc                            1.0.8-3                  AIX_Toolbox       \n" +
+		"cloud-init.noarch                    22.1-10                  AIX_Toolbox_noarch\n" +
+		"dnf.ppc                              4.23.0-64_50             AIX_Toolbox_73    \n"
+	aix := &inventory.Platform{Name: "aix", Version: "7.3", Arch: "powerpc", Family: []string{"unix", "os"}}
+	conn, err := mock.New(0, &inventory.Asset{Platform: aix}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
+		"PATH=\"$PATH:/opt/freeware/bin\"; export PATH; " + rpmCheckUpdateCommand: {Stdout: stdout, ExitStatus: 100},
+	}}))
+	require.NoError(t, err)
+	rpm := &RpmPkgManager{conn: conn, platform: aix}
+
+	m, err := rpm.runtimeAvailable()
+	require.NoError(t, err)
+	assert.Equal(t, "4.23.0-64_50", m["dnf.ppc"].Available)
+	assert.Equal(t, "22.1-10", m["cloud-init.noarch"].Available)
+	assert.Len(t, m, 3)
+
+	// Synthetic: other platforms keep the plain command.
+	rhel := &RpmPkgManager{platform: &inventory.Platform{Name: "redhat", Version: "9"}}
+	assert.Equal(t, rpmCheckUpdateCommand, rhel.checkUpdateCommand())
+}
