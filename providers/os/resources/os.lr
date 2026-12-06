@@ -1824,7 +1824,8 @@ packages {
 // read from `/etc/pam.d` or, for a service with no file there, from the
 // distribution defaults in `/usr/lib/pam.d` or `/usr/etc/pam.d`, the same
 // order PAM uses. The legacy single-file `/etc/pam.conf` is read only when
-// none of those directories exists. `entries` returns parsed service
+// none of those directories exists, except on Solaris, which reads
+// `/etc/pam.conf` before `/etc/pam.d`. `entries` returns parsed service
 // entries keyed by service, each carrying its type, control, and
 // module; `modules` deduplicates the modules loaded across every
 // service. Used to audit authentication policy, such as which services
@@ -1850,6 +1851,8 @@ pam.conf {
   // ending in `.pam-config-backup`, `.rpmsave`, `.rpmnew`, `.rpmorig`,
   // `.dpkg-old`, `.dpkg-dist`, `.dpkg-new`, `.dpkg-bak`, `.dpkg-tmp`,
   // `.ucf-old`, `.ucf-dist`, `.ucf-new`, `.bak`, `.orig`, `.swp` or `~`.
+  // On Solaris also `/etc/pam.conf` and the files the include lines name,
+  // such as `/usr/lib/security/pam_authtok_common`.
   files() []file
   // The raw PAM configuration (across all files)
   content(files) string
@@ -1859,6 +1862,10 @@ pam.conf {
   // service entries.
   services(files) @maturity("deprecated") map[string][]string
   // Parsed service entries keyed by service name
+  //
+  // Keyed by the file path for a pam.d file, and by the service name in
+  // the first column for `/etc/pam.conf`. A Solaris included file whose
+  // lines start with the service name is keyed by its path.
   entries(files) map[string][]pam.conf.serviceEntry
   // All PAM modules loaded across every service (deduplicated by name)
   //
@@ -1874,7 +1881,8 @@ private pam.conf.serviceEntry @defaults("service module") {
   //
   // The path of the file the line came from, such as `/etc/pam.d/su` or
   // `/usr/lib/pam.d/su`, or the service name in the first column when read
-  // from the single-file `/etc/pam.conf`.
+  // from the single-file `/etc/pam.conf`. A line of a Solaris included file,
+  // such as `/usr/lib/security/pam_authtok_common`, has the file's path.
   service string
   // Line number the entry was read from
   //
@@ -1922,7 +1930,9 @@ private pam.conf.serviceEntry @defaults("service module") {
 // `pam.conf.service(name: "su")` or `pam.conf.service(name: "sshd")`.
 // The service is resolved from its `/etc/pam.d/<name>` file, falling back
 // to `/usr/lib/pam.d/<name>` and then `/usr/etc/pam.d/<name>` as PAM does,
-// or from the lines naming it in the legacy single-file `/etc/pam.conf`. `entries`
+// or from the lines naming it in the legacy single-file `/etc/pam.conf`. On
+// Solaris each module type comes from the `/etc/pam.conf` lines naming the
+// service when there are any, else from `/etc/pam.d/<name>`. `entries`
 // are the parsed lines for that service and `modules` aggregates the
 // modules it loads keyed by name, so audits such as
 // `pam.conf.service(name: "su").modules["pam_wheel"].params["use_uid"]`
@@ -1936,8 +1946,9 @@ private pam.conf.service {
   // `/etc/pam.d/<name>` on systems that use the pam.d directory,
   // `/usr/lib/pam.d/<name>` or `/usr/etc/pam.d/<name>` when the service has
   // only a distribution default, or
-  // `/etc/pam.conf` when the service comes from the legacy single file. Empty
-  // when no such service is configured.
+  // `/etc/pam.conf` when the service comes from the legacy single file, or on
+  // Solaris when any of its lines comes from there. Empty when no such
+  // service is configured.
   path string
   // Parsed entries for this service, in source order
   //
@@ -1952,7 +1963,12 @@ private pam.conf.service {
   // file name is looked up in the pam.d directories as a service is. Each
   // entry's `service` names the file it came from, such as
   // `/etc/pam.d/common-auth`. An included file that does not exist is an
-  // error, since PAM then fails the service.
+  // error, since PAM then fails the service. On Solaris the stack lists the
+  // types in the order auth, account, session, password; a type the service
+  // does not configure comes from the `other` service; a relative include
+  // names a file in `/usr/lib/security`; and an included file whose lines
+  // start with the service name brings in the lines naming this service,
+  // or `other` when none does for that type.
   stack() []pam.conf.serviceEntry
   // Modules this service runs, keyed by canonical module name
   //
