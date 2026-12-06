@@ -70,6 +70,8 @@ func (c *mqlCommand) decodeOutput(out []byte) string {
 	isWindows := ok && conn.Asset() != nil && conn.Asset().Platform != nil && conn.Asset().Platform.IsFamily("windows")
 	// The OEM code page lookup is the powershell resource's, cached once per
 	// connection.
+	// The wrapper holds no state: oemCodePage reads the code page through a
+	// powershell resource, which the runtime caches once per connection.
 	ps := &mqlPowershell{MqlRuntime: c.MqlRuntime}
 	return decodeCommandOutput(out, isWindows, ps.oemCodePage)
 }
