@@ -44,7 +44,23 @@ func mapDetectors(raw []string) map[string]struct{} {
 	return res
 }
 
+// fetcher is a connection that loads its filesystem on first use, such as a
+// container image saved from the engine or pulled from a registry, and
+// reports whether that load failed.
+type fetcher interface {
+	Fetch() error
+}
+
 func (s *Service) detect(asset *inventory.Asset, conn shared.Connection) error {
+	// An image whose filesystem could not be loaded reads as an empty one,
+	// which no detector identifies, so the platform fell back to "scratch"
+	// and the scan reported an empty image instead of the failure.
+	if f, ok := conn.(fetcher); ok {
+		if err := f.Fetch(); err != nil {
+			return err
+		}
+	}
+
 	pf, ok := detector.DetectOS(conn)
 	if !ok {
 		return errors.New("failed to detect OS")
