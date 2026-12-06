@@ -6491,6 +6491,7 @@ websites 14.33.1
 websites.list 14.33.1
 windows 9.0.1
 windows.acl 13.40.10
+windows.acl.allowedWritePrincipalSids 14.59.1
 windows.acl.allowedWritePrincipals 13.40.10
 windows.acl.auditEntries 13.40.10
 windows.acl.auditEntry 13.40.10

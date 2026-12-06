@@ -20521,9 +20521,10 @@ private windows.smb.connection @defaults("serverName shareName") {
 
 // Windows access control list
 //
-// Discretionary access control list of a filesystem object, selected by
-// `path`, for example `windows.acl("C:\\inetpub")` or
-// `windows.acl(path: "C:\\Windows\\System32\\dns")`. Exposes the object's
+// Discretionary access control list of a filesystem object or a registry key,
+// selected by `path`, for example `windows.acl("C:\\inetpub")`,
+// `windows.acl(path: "C:\\Windows\\System32\\dns")` or
+// `windows.acl("HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Lsa")`. Exposes the object's
 // owner and primary group, whether it still inherits permissions from its
 // parent, the security descriptor in SDDL form, and every access control
 // entry with the principal it applies to and the rights it grants or denies.
@@ -20577,9 +20578,10 @@ windows.acl @defaults("path owner") {
   // Principals granted write access by an allow entry
   //
   // The account names of every allow entry whose rights include any form of
-  // write, in the order the entries appear. Answers "who can change this
-  // object" directly, for example
-  // `windows.acl("C:\\inetpub").allowedWritePrincipals.all(_ in ["BUILTIN\\Administrators", "NT AUTHORITY\\SYSTEM"])`.
+  // write, in the order the entries appear. Account names are localized
+  // (NT AUTHORITY\SYSTEM reads AUTORITE NT\Système on a French system), so
+  // compare `allowedWritePrincipalSids` in an audit that must pass in every
+  // language.
   //
   // Deny entries are not subtracted. A deny entry only removes access, so
   // this list is a superset of the principals that can really write, and an
@@ -20587,6 +20589,17 @@ windows.acl @defaults("path owner") {
   // stopped rather than missing one that can write. Read `entries` when the
   // deny entries matter.
   allowedWritePrincipals() []string
+  // Security identifiers of the principals granted write access by an allow entry
+  //
+  // The SIDs of every allow entry whose rights include any form of write, in
+  // the order the entries appear and without repeats. Answers "who can change
+  // this object" in a form that does not depend on the system language, for
+  // example
+  // `windows.acl("C:\\Windows\\System32\\config").allowedWritePrincipalSids.all(_.in(["S-1-3-0", "S-1-5-18", "S-1-5-32-544", "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"]))`
+  // for CREATOR OWNER, SYSTEM, Administrators and TrustedInstaller.
+  //
+  // Deny entries are not subtracted, as for `allowedWritePrincipals`.
+  allowedWritePrincipalSids() []string
 }
 
 // Windows access control entry
@@ -20616,10 +20629,10 @@ private windows.acl.entry @defaults("identity type rights") {
   type string
   // Rights as Windows labels them
   //
-  // For example FullControl, or "Modify, Synchronize". Unreliable for
-  // assertions: a mask containing generic bits has no label and renders as a
-  // bare signed number, and Modify grants write without saying so. Use the
-  // allows* predicates instead.
+  // For example FullControl, "Modify, Synchronize", or ReadKey on a registry
+  // key. Unreliable for assertions: a mask containing generic bits has no
+  // label and renders as a bare signed number, and Modify grants write
+  // without saying so. Use the allows* predicates instead.
   rights string
   // Raw access mask
   //

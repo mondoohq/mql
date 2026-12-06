@@ -175,6 +175,14 @@ func (a *mqlWindowsAcl) allowedWritePrincipals() ([]any, error) {
 	return strSliceToAny(acl.AllowedWritePrincipals()), nil
 }
 
+func (a *mqlWindowsAcl) allowedWritePrincipalSids() ([]any, error) {
+	acl, err := a.acl()
+	if err != nil {
+		return nil, err
+	}
+	return strSliceToAny(acl.AllowedWritePrincipalSids()), nil
+}
+
 // acl resolves the Windows access control list of a file, so an audit can
 // reach it through files.find as well as by naming a path directly.
 //
