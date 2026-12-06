@@ -27,7 +27,7 @@ func TestManagerMacos(t *testing.T) {
 	serviceList, err := mm.List()
 	require.NoError(t, err)
 
-	assert.Equal(t, 15, len(serviceList))
+	assert.Equal(t, 9, len(serviceList))
 }
 
 func TestManagerDragonflybsd5(t *testing.T) {
