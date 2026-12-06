@@ -640,7 +640,7 @@ func (p *mqlWindowsDefenderPreferences) controlledFolderAccess() (*mqlWindowsDef
 
 // errDefenderListWithheld is the refusal behind Get-MpPreference's
 // administrator-only placeholder.
-var errDefenderListWithheld = errors.New("Microsoft Defender shows this list only to administrators")
+var errDefenderListWithheld = errors.New("only administrators can read this Microsoft Defender list")
 
 // defenderList converts a Get-MpPreference list. withheld is true when
 // Defender returned its administrator-only placeholder instead of the list.
