@@ -88,3 +88,102 @@ func TestUnixProcessManagerGnuFindPartialStaysOnFind(t *testing.T) {
 	assert.Equal(t, []int64{41866685}, sockets[1234].Data)
 	assert.Zero(t, conn.calls[socketInodesDumpCommand])
 }
+
+// Measured: macOS 27.2 VM (Apple silicon), ps run as root, 2026-12-05
+// (testdata/macos27.toml). macOS ps prints the command line unquoted, so a
+// binary under a path with spaces was cut at the first space ("Software",
+// "Siri", "Image", "Keychain"), and the STAT column was never mapped.
+func TestUnixProcessManagerMacOSExecutableAndState(t *testing.T) {
+	pf := &inventory.Platform{Name: "macos", Family: []string{"darwin", "bsd", "unix", "os"}}
+	conn, err := mock.New(0, &inventory.Asset{Platform: pf}, mock.WithPath("./testdata/macos27.toml"))
+	require.NoError(t, err)
+	upm := &UnixProcessManager{conn: conn, platform: pf}
+
+	list, err := upm.List()
+	require.NoError(t, err)
+	require.Len(t, list, 11)
+
+	byPid := map[int64]*OSProcess{}
+	for _, p := range list {
+		byPid[p.Pid] = p
+	}
+	want := map[int64]struct{ exe, state string }{
+		1:    {"launchd", "S (sleeping)"},
+		255:  {"suhelperd", "S (sleeping)"},
+		275:  {"softwareupdated", "S (sleeping)"},
+		407:  {"Siri AI", "S (sleeping)"},
+		430:  {"icdd", "S (sleeping)"},
+		3666: {"Keychain Circle Notification", "S (sleeping)"},
+		// retitled processes have no path in comm and keep the first word of
+		// the command, as before
+		3170:  {"nginx:", "S (sleeping)"},
+		77037: {"sshd-session:", "S (sleeping)"},
+		77038: {"<defunct>", "Z (zombie)"},
+	}
+	for pid, w := range want {
+		p, ok := byPid[pid]
+		require.True(t, ok, "pid %d", pid)
+		assert.Equal(t, w.exe, p.Executable, "pid %d executable", pid)
+		assert.Equal(t, w.state, p.State, "pid %d state", pid)
+	}
+}
+
+func TestDarwinExecutable(t *testing.T) {
+	tests := []struct {
+		name, comm, command string
+		want                string
+		ok                  bool
+	}{
+		{
+			// Measured: macOS 27.2, ps comm and command of softwareupdated.
+			name:    "path with spaces",
+			comm:    "/System/Library/CoreServices/Software Update.app/Contents/Resources/softwareupdated",
+			command: "/System/Library/CoreServices/Software Update.app/Contents/Resources/softwareupdated",
+			want:    "softwareupdated", ok: true,
+		},
+		{
+			// Measured: macOS 27.2, nginx rewrote its title; the path inside it is an argument.
+			name:    "retitled process",
+			comm:    "nginx: master process /opt/homebrew/opt/nginx/bin/nginx -g daemon off;",
+			command: "nginx: master process /opt/homebrew/opt/nginx/bin/nginx -g daemon off;",
+		},
+		{
+			// Synthetic: comm and command disagree (the process exited and the
+			// pid was reused between the two ps calls); no target showed this.
+			name:    "comm does not start the command",
+			comm:    "/usr/libexec/other",
+			command: "/usr/sbin/sshd -D",
+		},
+		{
+			// Synthetic: a comm ending in a slash names no file.
+			name:    "trailing slash",
+			comm:    "/usr/bin/",
+			command: "/usr/bin/ -x",
+		},
+		{name: "no comm", comm: "", command: "/sbin/launchd"},
+	}
+	for _, tt := range tests {
+		got, ok := darwinExecutable(tt.comm, tt.command)
+		assert.Equal(t, tt.ok, ok, tt.name)
+		assert.Equal(t, tt.want, got, tt.name)
+	}
+}
+
+func TestDarwinProcessState(t *testing.T) {
+	tests := []struct{ stat, want string }{
+		// Measured: macOS 27.2 ps STAT values.
+		{"Ss", "S (sleeping)"},
+		{"R", "R (running)"},
+		{"Z", "Z (zombie)"},
+		{"U", "U (disk sleep)"},
+		// Synthetic: the other letters of macOS ps(1); no target showed these.
+		{"I", "I (idle)"},
+		{"T+", "T (stopped)"},
+		// Synthetic: an undocumented letter is kept, nothing stays nothing.
+		{"Q", "Q"},
+		{"", ""},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, darwinProcessState(tt.stat), "stat %q", tt.stat)
+	}
+}

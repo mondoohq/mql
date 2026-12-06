@@ -396,8 +396,9 @@ func (upm *UnixProcessManager) runList() ([]*OSProcess, error) {
 	isSolaris := upm.platform.Name == "solaris"
 	isAix := upm.platform.Name == "aix"
 	isLinux := !isSolaris && upm.platform.IsFamily("linux")
+	isDarwin := upm.platform.IsFamily("darwin")
 	var comms map[int64]string
-	if isFreeBSD || isLinux {
+	if isFreeBSD || isLinux || isDarwin {
 		comms = upm.processComms()
 	}
 	var ps []*OSProcess
@@ -413,6 +414,12 @@ func (upm *UnixProcessManager) runList() ([]*OSProcess, error) {
 			p.State = freebsdProcessState(entries[i].Stat)
 			if comm, ok := comms[p.Pid]; ok {
 				p.Executable = comm
+			}
+		}
+		if isDarwin {
+			p.State = darwinProcessState(entries[i].Stat)
+			if exe, ok := darwinExecutable(comms[p.Pid], p.Command); ok {
+				p.Executable = exe
 			}
 		}
 		if isLinux {
@@ -544,6 +551,52 @@ func freebsdProcessState(stat string) string {
 		return ""
 	}
 	if name, ok := freebsdRunStates[stat[0]]; ok {
+		return stat[:1] + " (" + name + ")"
+	}
+	return stat[:1]
+}
+
+// darwinExecutable returns the executable named by a macOS ps comm value.
+// macOS ps prints the command line unquoted, so a binary under a path with
+// spaces ("/System/Library/CoreServices/Software Update.app/...") cannot be
+// split out of the command column. comm is argv[0] on its own. When it is an
+// absolute path that starts the command line, the executable is its last
+// segment. A process that rewrote its title ("nginx: master process ...") or a
+// zombie ("<defunct>") has no path in comm and keeps the executable taken from
+// the command.
+func darwinExecutable(comm string, command string) (string, bool) {
+	if !strings.HasPrefix(comm, "/") || !strings.HasPrefix(command, comm) {
+		return "", false
+	}
+	_, exe, _ := strings.CutLast(comm, "/")
+	if exe == "" {
+		return "", false
+	}
+	return exe, true
+}
+
+// darwinRunStates names the run state that leads a macOS ps STAT column, as
+// documented in ps(1). The labels follow the Linux /proc/<pid>/status wording
+// where the meaning is the same; U is macOS's uninterruptible wait, which
+// Linux calls D (disk sleep).
+var darwinRunStates = map[byte]string{
+	'I': "idle",       // sleeping for longer than about 20 seconds
+	'R': "running",    // runnable
+	'S': "sleeping",   // sleeping for less than about 20 seconds
+	'T': "stopped",    // stopped
+	'U': "disk sleep", // uninterruptible wait
+	'Z': "zombie",     // dead, not yet reaped
+}
+
+// darwinProcessState turns a macOS ps STAT value such as "Ss" or "R+" into
+// the "<letter> (<name>)" form Linux reports, for example "S (sleeping)".
+// Only the first character is the run state; the rest are modifiers. An
+// undocumented letter is kept as is, and an empty value stays empty.
+func darwinProcessState(stat string) string {
+	if stat == "" {
+		return ""
+	}
+	if name, ok := darwinRunStates[stat[0]]; ok {
 		return stat[:1] + " (" + name + ")"
 	}
 	return stat[:1]
