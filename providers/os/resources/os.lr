@@ -31128,7 +31128,9 @@ aix.security.limits {
 //
 // One user's effective soft and hard limits from /etc/security/limits.
 // File, core, data, stack and rss sizes are in 512-byte blocks and cpu in
-// seconds; -1 means unlimited. A field is null when neither the user's
+// seconds; -1 means unlimited. A value of the user's stanza that is not a
+// number, such as `unlimited`, is ignored and the default stanza's value
+// applies, as on AIX itself. A field is null when neither the user's
 // stanza nor the default stanza sets it. The `name` field selects the
 // user, for example `aix.security.limit(name: "root")`.
 aix.security.limit @defaults("name core fsize") {
