@@ -16,9 +16,17 @@ import (
 	"go.mondoo.com/mql/providers/os/resources/processes"
 )
 
+// resolveProcessManager is processes.ResolveManager, a variable so that tests
+// can count the lookups a query makes.
+var resolveProcessManager = processes.ResolveManager
+
 type mqlProcessInternal struct {
 	processInfoError error
 	lock             sync.Mutex
+	// fromListing marks a process created from its pid alone as part of a
+	// list (runningBinaries). Its details come from the processes listing,
+	// one read for all of them, instead of one lookup per process.
+	fromListing bool
 }
 
 func initProcess(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -37,7 +45,7 @@ func initProcess(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 
 		// lets do minimal IO in initialize
 		conn := runtime.Connection.(shared.Connection)
-		opm, err := processes.ResolveManager(conn)
+		opm, err := resolveProcessManager(conn)
 		if err != nil {
 			return nil, nil, errors.New("cannot find process manager")
 		}
@@ -107,14 +115,25 @@ type ProcessCallbackTrigger func()
 
 func (p *mqlProcess) gatherProcessInfo() error {
 	p.lock.Lock()
+	fromListing := p.fromListing
+	p.lock.Unlock()
+	if fromListing {
+		// processes.list fills in this process if the pid is still running
+		p.readListing()
+	}
+
+	p.lock.Lock()
 	defer p.lock.Unlock()
 
 	if p.processInfoError != nil {
 		return p.processInfoError
 	}
+	if p.State.IsSet() && p.Executable.IsSet() && p.Command.IsSet() {
+		return nil
+	}
 
 	conn := p.MqlRuntime.Connection.(shared.Connection)
-	opm, err := processes.ResolveManager(conn)
+	opm, err := resolveProcessManager(conn)
 	if err != nil {
 		p.processInfoError = fmt.Errorf("cannot find process manager: %w", err)
 		return p.processInfoError
@@ -140,6 +159,37 @@ func (p *mqlProcess) gatherProcessInfo() error {
 	return nil
 }
 
+// readListing reads the processes listing, which fills in every process
+// created before it. A listing that fails leaves the process to be looked up
+// on its own.
+func (p *mqlProcess) readListing() {
+	raw, err := CreateResource(p.MqlRuntime, "processes", map[string]*llx.RawData{})
+	if err != nil {
+		log.Debug().Err(err).Msg("mql[processes]> could not create processes")
+		return
+	}
+	if list := raw.(*mqlProcesses).GetList(); list.Error != nil {
+		log.Debug().Err(list.Error).Msg("mql[processes]> could not list processes, looking up the process on its own")
+	}
+}
+
+// setListed sets the fields the listing read, unless they are already set.
+// A process created from its pid before the listing ran is the cached
+// resource the listing gets back from CreateResource.
+func (p *mqlProcess) setListed(proc *processes.OSProcess) {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	if !p.State.IsSet() {
+		p.State = plugin.TValue[string]{Data: proc.State, State: plugin.StateIsSet}
+	}
+	if !p.Executable.IsSet() {
+		p.Executable = plugin.TValue[string]{Data: proc.Executable, State: plugin.StateIsSet}
+	}
+	if !p.Command.IsSet() {
+		p.Command = plugin.TValue[string]{Data: proc.Command, State: plugin.StateIsSet}
+	}
+}
+
 type mqlProcessesInternal struct {
 	ByPID map[int64]*mqlProcess
 
@@ -150,7 +200,7 @@ type mqlProcessesInternal struct {
 
 func (p *mqlProcesses) list() ([]any, error) {
 	conn := p.MqlRuntime.Connection.(shared.Connection)
-	opm, err := processes.ResolveManager(conn)
+	opm, err := resolveProcessManager(conn)
 	if opm == nil || err != nil {
 		log.Debug().Err(err).Msg("mql[processes]> could not retrieve process resolver")
 		return nil, errors.New("cannot find process manager")
@@ -178,6 +228,7 @@ func (p *mqlProcesses) list() ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		o.(*mqlProcess).setListed(proc)
 
 		result[i] = o
 	}
@@ -230,7 +281,7 @@ func (p *mqlProcesses) readSockets() (map[int64]*mqlProcess, error) {
 	}
 
 	conn := p.MqlRuntime.Connection.(shared.Connection)
-	opm, err := processes.ResolveManager(conn)
+	opm, err := resolveProcessManager(conn)
 	if opm == nil || err != nil {
 		log.Debug().Err(err).Msg("mql[processes]> could not retrieve process resolver")
 		return nil, errors.New("cannot find process manager")
