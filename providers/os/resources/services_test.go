@@ -96,7 +96,7 @@ func TestInitServiceWindowsListsOnce(t *testing.T) {
 	assert.Equal(t, "PhoneSvc", phoneSvc.Name.Data)
 	assert.False(t, phoneSvc.Enabled.Data)
 
-	for _, name := range []string{"nginx", "sshd", "cryptsvc"} {
+	for _, name := range []string{"nginx", "sshd"} {
 		missing := lookupService(t, runtime, name)
 		assert.Equal(t, name, missing.Name.Data)
 		assert.False(t, missing.Installed.Data)
@@ -106,6 +106,33 @@ func TestInitServiceWindowsListsOnce(t *testing.T) {
 	}
 
 	assert.Same(t, cryptSvc, lookupService(t, runtime, "CryptSvc"))
+	assert.Equal(t, 1, conn.commands)
+}
+
+// Windows service names are case-insensitive: `Get-Service winrm` and
+// `sc.exe query winrm` both find the WinRM service. A case-sensitive lookup
+// reported a running service as not installed, so a check like
+// `service('remoteregistry').running == false` passed whatever the service did.
+// Measured: windows2019.json is Get-Service output from Windows Server 2019.
+func TestInitServiceWindowsIgnoresCase(t *testing.T) {
+	stdout, err := os.ReadFile("services/testdata/windows2019.json")
+	require.NoError(t, err)
+	runtime, conn := newWindowsServiceRuntime(t, stdout, nil)
+
+	cryptSvc := lookupService(t, runtime, "CryptSvc")
+	for _, name := range []string{"cryptsvc", "CRYPTSVC", "cryptsvc.service"} {
+		svc := lookupService(t, runtime, name)
+		assert.Same(t, cryptSvc, svc, name)
+		assert.Equal(t, "CryptSvc", svc.Name.Data, "the canonical name is reported")
+		assert.True(t, svc.Installed.Data)
+		assert.True(t, svc.Running.Data)
+	}
+
+	// The exact name still wins: wuauserv is listed in lower case.
+	wu := lookupService(t, runtime, "WUAUSERV")
+	assert.Equal(t, "wuauserv", wu.Name.Data)
+	assert.True(t, wu.Installed.Data)
+
 	assert.Equal(t, 1, conn.commands)
 }
 
