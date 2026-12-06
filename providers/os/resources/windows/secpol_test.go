@@ -4,6 +4,8 @@
 package windows
 
 import (
+	"bytes"
+	"os"
 	"strings"
 	"testing"
 
@@ -33,6 +35,47 @@ func TestParseSecpol(t *testing.T) {
 	assert.Equal(t, "0", secpol.EventAudit["AuditLogonEvents"])
 	assert.Equal(t, []any{"S-1-1-0", "S-1-5-32-544", "S-1-5-32-545", "S-1-5-32-551"}, rights["SeNetworkLogonRight"])
 	assert.Equal(t, "3,0", secpol.RegistryValues["MACHINE\\System\\CurrentControlSet\\Control\\Lsa\\FullPrivilegeAuditing"])
+}
+
+func TestParseSecpolKeepsCommentCharactersInValues(t *testing.T) {
+	// Measured: Windows Server 2025 fr-FR (26100), 2026-12-06. `secedit /export`
+	// as Get-Content prints it, with LegalNoticeText and RestrictRemoteSAM set
+	// to values that hold ';' and '#'.
+	data, err := os.ReadFile("./testdata/secpol-ws2025-fr.inf")
+	require.NoError(t, err)
+
+	secpol, err := ParseSecpol(bytes.NewReader(data))
+	require.NoError(t, err)
+
+	assert.Equal(t, "7,Accès rèservè; contactez l’èquipe # sècuritè",
+		secpol.RegistryValues[`MACHINE\Software\Microsoft\Windows\CurrentVersion\Policies\System\LegalNoticeText`])
+	assert.Equal(t, `1,"O:BAG:BAD:(A;;RC;;;BA)"`,
+		secpol.RegistryValues[`MACHINE\System\CurrentControlSet\Control\Lsa\RestrictRemoteSAM`])
+	assert.Equal(t, `1,""`,
+		secpol.RegistryValues[`MACHINE\Software\Microsoft\Windows\CurrentVersion\Policies\System\LegalNoticeCaption`])
+	assert.Equal(t, "Invité", secpol.SystemAccess["NewGuestName"])
+	assert.Equal(t, "Administrateur", secpol.SystemAccess["NewAdministratorName"])
+	assert.Equal(t, []string{"mqluser", "S-1-5-32-544", "S-1-5-32-551", "S-1-5-32-559"}, secpol.PrivilegeRights["SeBatchLogonRight"])
+}
+
+func TestParseSecpolKeepsTrailingBackslash(t *testing.T) {
+	// Synthetic: a notice line that ends in '\' must not swallow the next
+	// line; no target showed this.
+	input := `[System Access]
+MinimumPasswordAge = 0
+[Event Audit]
+AuditSystemEvents = 0
+[Registry Values]
+MACHINE\Software\Microsoft\Windows\CurrentVersion\Policies\System\LegalNoticeText=7,See C:\Notices\
+MACHINE\System\foo=4,0
+[Privilege Rights]
+SeDenyNetworkLogonRight = *S-1-5-32-544
+`
+	secpol, err := ParseSecpol(strings.NewReader(input))
+	require.NoError(t, err)
+
+	assert.Equal(t, `7,See C:\Notices\`, secpol.RegistryValues[`MACHINE\Software\Microsoft\Windows\CurrentVersion\Policies\System\LegalNoticeText`])
+	assert.Equal(t, "4,0", secpol.RegistryValues[`MACHINE\System\foo`])
 }
 
 const secpolWithNames = `[Unicode]
@@ -164,6 +207,26 @@ Revision=1
 func TestSidLookupScript(t *testing.T) {
 	script := SidLookupScript([]string{"Gast", `DOMAIN\O'Brien`})
 	assert.Contains(t, script, `$names = @('Gast','DOMAIN\O''Brien')`)
+	// A name that does not translate (on ja-JP Windows Server 2025, secedit
+	// names S-1-5-99-0 in SeServiceLogonRight, and that name does not
+	// translate back) leaves $? false; without an explicit exit 0 powershell
+	// exits 1 and the caller drops every name that did resolve.
+	assert.True(t, strings.HasSuffix(strings.TrimSpace(script), "exit 0"), script)
+	// Measured: Windows Server 2025 fr-FR and ja-JP, 2026-12-06. secedit
+	// exports S-1-5-99-0 in SeServiceLogonRight by its localized name, which
+	// does not translate back; the script compares against its reverse
+	// translation.
+	assert.Contains(t, script, "foreach ($s in @('S-1-5-99-0'))")
+	assert.Contains(t, script, "if ($null -eq $sid) { $sid = $byName[$name] }")
+}
+
+func TestSecpolScriptStopsOnSeceditFailure(t *testing.T) {
+	// secedit exits 740 for a standard user and writes no file; the script
+	// must end with that code before Get-Content reports a missing file.
+	exitAt := strings.Index(SecpolScript, "if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }")
+	require.NotEqual(t, -1, exitAt)
+	assert.Less(t, strings.Index(SecpolScript, "secedit /export"), exitAt)
+	assert.Less(t, exitAt, strings.Index(SecpolScript, "Get-Content"))
 }
 
 func TestParseSidLookup(t *testing.T) {
