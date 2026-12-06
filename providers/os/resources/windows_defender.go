@@ -621,16 +621,49 @@ func (p *mqlWindowsDefenderPreferences) controlledFolderAccess() (*mqlWindowsDef
 	if err != nil {
 		return nil, err
 	}
+	allowed, allowedWithheld, allowedErr := defenderList(prefs.ControlledFolderAccessAllowedApplications)
+	protected, protectedWithheld, protectedErr := defenderList(prefs.ControlledFolderAccessProtectedFolders)
 	res, err := CreateResource(p.MqlRuntime, "windows.defender.controlledFolderAccess", map[string]*llx.RawData{
 		"__id":                llx.StringData("windows.defender.controlledFolderAccess"),
 		"enabled":             llx.IntData(prefs.EnableControlledFolderAccess),
-		"allowedApplications": llx.ArrayData(convert.SliceAnyToInterface(prefs.ControlledFolderAccessAllowedApplications), types.String),
-		"protectedFolders":    llx.ArrayData(convert.SliceAnyToInterface(prefs.ControlledFolderAccessProtectedFolders), types.String),
+		"allowedApplications": llx.ArrayData(allowed, types.String),
+		"protectedFolders":    llx.ArrayData(protected, types.String),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlWindowsDefenderControlledFolderAccess), nil
+	r := res.(*mqlWindowsDefenderControlledFolderAccess)
+	setDefenderListWithheld(&r.AllowedApplications, allowedWithheld, allowedErr)
+	setDefenderListWithheld(&r.ProtectedFolders, protectedWithheld, protectedErr)
+	return r, nil
+}
+
+// errDefenderListWithheld is the refusal behind Get-MpPreference's
+// administrator-only placeholder.
+var errDefenderListWithheld = errors.New("only administrators can read this Microsoft Defender list")
+
+// defenderList converts a Get-MpPreference list. withheld is true when
+// Defender returned its administrator-only placeholder instead of the list.
+// The field is then null, never empty: an empty list would pass checks such as
+// paths.none(...) on a host whose exclusions could not be read. With structured
+// errors enabled, err carries the Forbidden refusal for the field.
+func defenderList(list []string) (values []any, withheld bool, err error) {
+	if !windows.DefenderListWithheld(list) {
+		return convert.SliceAnyToInterface(list), false, nil
+	}
+	if plugin.StructuredErrors() {
+		return nil, true, llx.Forbidden(errDefenderListWithheld)
+	}
+	return nil, true, nil
+}
+
+// setDefenderListWithheld makes a list field null, with the refusal from
+// defenderList when there is one, if Defender withheld the list.
+func setDefenderListWithheld(field *plugin.TValue[[]any], withheld bool, err error) {
+	if !withheld {
+		return
+	}
+	*field = plugin.TValue[[]any]{Error: err, State: plugin.StateIsSet | plugin.StateIsNull}
 }
 
 func (p *mqlWindowsDefenderPreferences) networkProtection() (*mqlWindowsDefenderNetworkProtectionSettings, error) {
@@ -730,18 +763,27 @@ func (p *mqlWindowsDefenderPreferences) exclusions() (*mqlWindowsDefenderExclusi
 	if err != nil {
 		return nil, err
 	}
+	paths, pathsWithheld, pathsErr := defenderList(prefs.ExclusionPath)
+	extensions, extensionsWithheld, extensionsErr := defenderList(prefs.ExclusionExtension)
+	processes, processesWithheld, processesErr := defenderList(prefs.ExclusionProcess)
+	ipAddresses, ipAddressesWithheld, ipAddressesErr := defenderList(prefs.ExclusionIpAddress)
 	res, err := CreateResource(p.MqlRuntime, "windows.defender.exclusions", map[string]*llx.RawData{
 		"__id":               llx.StringData("windows.defender.exclusions"),
-		"paths":              llx.ArrayData(convert.SliceAnyToInterface(prefs.ExclusionPath), types.String),
-		"extensions":         llx.ArrayData(convert.SliceAnyToInterface(prefs.ExclusionExtension), types.String),
-		"processes":          llx.ArrayData(convert.SliceAnyToInterface(prefs.ExclusionProcess), types.String),
-		"ipAddresses":        llx.ArrayData(convert.SliceAnyToInterface(prefs.ExclusionIpAddress), types.String),
+		"paths":              llx.ArrayData(paths, types.String),
+		"extensions":         llx.ArrayData(extensions, types.String),
+		"processes":          llx.ArrayData(processes, types.String),
+		"ipAddresses":        llx.ArrayData(ipAddresses, types.String),
 		"hideFromLocalUsers": llx.BoolDataPtr(prefs.HideExclusionsFromLocalUsers),
 	})
 	if err != nil {
 		return nil, err
 	}
-	return res.(*mqlWindowsDefenderExclusions), nil
+	r := res.(*mqlWindowsDefenderExclusions)
+	setDefenderListWithheld(&r.Paths, pathsWithheld, pathsErr)
+	setDefenderListWithheld(&r.Extensions, extensionsWithheld, extensionsErr)
+	setDefenderListWithheld(&r.Processes, processesWithheld, processesErr)
+	setDefenderListWithheld(&r.IpAddresses, ipAddressesWithheld, ipAddressesErr)
+	return r, nil
 }
 
 func (p *mqlWindowsDefenderPreferences) attackSurfaceReductionRules() ([]any, error) {

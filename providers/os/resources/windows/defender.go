@@ -195,6 +195,19 @@ func (f *flexStrings) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// defenderAdminOnlyPrefix starts the text Get-MpPreference puts in place of
+// an exclusion list when the caller is not an administrator, for example
+// "N/A: Must be an administrator to view exclusions". Defender writes it in
+// English whatever the display language. No path, extension, process name or
+// IP address starts with "N/A: ".
+const defenderAdminOnlyPrefix = "N/A: "
+
+// DefenderListWithheld reports whether Get-MpPreference returned its
+// administrator-only placeholder instead of the list itself.
+func DefenderListWithheld(list []string) bool {
+	return len(list) == 1 && strings.HasPrefix(list[0], defenderAdminOnlyPrefix)
+}
+
 // flexInts behaves like flexStrings for integer arrays.
 type flexInts []int64
 

@@ -4,12 +4,16 @@
 package resources
 
 import (
+	"errors"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/registry"
 	"go.mondoo.com/mql/providers/os/resources/windows"
 )
@@ -237,4 +241,58 @@ func TestResolveDefenderPolicyOnly(t *testing.T) {
 		}
 		assert.Equal(t, defenderPolicyOnly{}, resolveDefenderPolicyOnly(pol))
 	})
+}
+
+// A standard user gets Defender's placeholder sentence instead of the
+// exclusion lists. It must not reach MQL as an exclusion.
+func TestDefenderList(t *testing.T) {
+	// Measured: Windows Server 2025 de-DE, standard user, 2026-12-06.
+	withheld := []string{"N/A: Must be an administrator to view exclusions"}
+
+	t.Run("structured errors", func(t *testing.T) {
+		// ReadFeatures only sets the StructuredErrors flag; restore it as found
+		was := plugin.StructuredErrors()
+		plugin.ReadFeatures([]byte(mql.Features{byte(mql.StructuredErrors)}))
+		t.Cleanup(func() {
+			if !was {
+				plugin.ReadFeatures([]byte(mql.Features{byte(mql.ResourceContext)}))
+			}
+		})
+
+		list, isWithheld, err := defenderList(withheld)
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+		assert.True(t, isWithheld)
+		assert.Nil(t, list)
+
+		var field plugin.TValue[[]any]
+		setDefenderListWithheld(&field, isWithheld, err)
+		assert.Equal(t, err, field.Error)
+		assert.True(t, field.IsNull())
+	})
+
+	t.Run("v13 behavior", func(t *testing.T) {
+		require.False(t, plugin.StructuredErrors())
+		list, isWithheld, err := defenderList(withheld)
+		require.NoError(t, err)
+		assert.True(t, isWithheld)
+		assert.Nil(t, list)
+
+		// Null, not an empty list: paths.none(...) must not pass on a host
+		// whose exclusions could not be read.
+		field := plugin.TValue[[]any]{Data: []any{}, State: plugin.StateIsSet}
+		setDefenderListWithheld(&field, isWithheld, err)
+		assert.NoError(t, field.Error)
+		assert.True(t, field.IsNull())
+		assert.Nil(t, field.Data)
+	})
+
+	// Measured: the same host as administrator, with one test exclusion.
+	list, isWithheld, err := defenderList([]string{`C:\mqlexcl-test`})
+	require.NoError(t, err)
+	assert.False(t, isWithheld)
+	assert.Equal(t, []any{`C:\mqlexcl-test`}, list)
+	field := plugin.TValue[[]any]{Data: list, State: plugin.StateIsSet}
+	setDefenderListWithheld(&field, isWithheld, err)
+	assert.False(t, field.IsNull())
 }
