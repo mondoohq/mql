@@ -226,7 +226,14 @@ func (wpm *WindowsProcessManager) processByID(pid int64) (*OSProcess, error) {
 		return nil, fmt.Errorf("processes> could not run command: %w", err)
 	}
 	if c.ExitStatus != 0 {
+		stdout, _ := io.ReadAll(c.Stdout)
 		stderr, _ := io.ReadAll(c.Stderr)
+		// For a pid that does not exist (a process that exited since it was
+		// listed), Get-Process -ErrorAction SilentlyContinue prints nothing
+		// and PowerShell exits 1, since the last command failed.
+		if len(bytes.TrimSpace(stdout)) == 0 && len(bytes.TrimSpace(stderr)) == 0 {
+			return nil, nil
+		}
 		return nil, errors.New("failed to retrieve process " + strconv.FormatInt(pid, 10) + ": " + string(stderr))
 	}
 	return parseWindowsProcessByID(c.Stdout, pid)
@@ -260,9 +267,9 @@ func (wpm *WindowsProcessManager) ListSocketInodesByProcess() (map[int64]plugin.
 	return map[int64]plugin.TValue[[]int64]{}, nil
 }
 
-// processName is Get-Process's Name for an image path: the file name, with a
+// WindowsProcessName is Get-Process's Name for an image path: the file name, with a
 // trailing .exe removed and any other extension kept.
-func processName(path string) string {
+func WindowsProcessName(path string) string {
 	name := path
 	if i := strings.LastIndexAny(name, `\/`); i >= 0 {
 		name = name[i+1:]
