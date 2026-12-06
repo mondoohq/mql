@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
 const (
@@ -36,13 +37,32 @@ type ClaudeConnection struct {
 	orgName    string
 }
 
+// passwordCredential returns the secret of the first password credential whose
+// User is user. A key handed over as a credential stays out of the connection
+// options, which are not treated as secret. The admin key is tagged with the
+// admin-token option name; an untagged credential is the --token value.
+func passwordCredential(conf *inventory.Config, user string) string {
+	for _, cred := range conf.GetCredentials() {
+		if cred.Type == vault.CredentialType_password && cred.User == user && len(cred.Secret) > 0 {
+			return string(cred.Secret)
+		}
+	}
+	return ""
+}
+
 func NewClaudeConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*ClaudeConnection, error) {
 	token := conf.Options[TokenOption]
+	if token == "" {
+		token = passwordCredential(conf, "")
+	}
 	if token == "" {
 		token = os.Getenv("ANTHROPIC_API_KEY")
 	}
 
 	adminToken := conf.Options[AdminTokenOption]
+	if adminToken == "" {
+		adminToken = passwordCredential(conf, AdminTokenOption)
+	}
 	if adminToken == "" {
 		adminToken = os.Getenv("ANTHROPIC_ADMIN_API_KEY")
 	}
