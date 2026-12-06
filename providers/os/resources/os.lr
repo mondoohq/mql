@@ -23399,8 +23399,9 @@ firefox.policies @defaults("configured source") {
   // Policy file that contributed to the effective configuration
   //
   // Null when the configuration came from the registry or the macOS
-  // preferences alone, or when the host is unmanaged. Compose permission and ownership checks onto it to
-  // confirm the file an administrator deployed is not writable by others.
+  // preferences alone, or when the host is unmanaged. Compose permission
+  // and ownership checks onto it to confirm the file an administrator
+  // deployed is not writable by others.
   file() file
   // Normalized enterprise policy configuration
   //
