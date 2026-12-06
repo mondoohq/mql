@@ -5,6 +5,7 @@ package resources
 import (
 	"errors"
 	"io/fs"
+	"path"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
@@ -15,23 +16,36 @@ import (
 
 func initFstab(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
 	if x, ok := args["path"]; ok {
-		path, ok := x.Value.(string)
-		if !ok || path == "" {
-			path = "/etc/fstab"
+		p, ok := x.Value.(string)
+		if !ok || p == "" {
+			p = defaultFstabPath(runtime)
 		}
 
 		f, err := CreateResource(runtime, "fstab", map[string]*llx.RawData{
-			"path": llx.StringData(path),
+			"path": llx.StringData(p),
 		})
 		if err != nil {
 			return nil, nil, err
 		}
-		args["path"] = llx.StringData(path)
+		args["path"] = llx.StringData(p)
 		return args, f, nil
 	}
 
-	args["path"] = llx.StringData("/etc/fstab")
+	args["path"] = llx.StringData(defaultFstabPath(runtime))
 	return args, nil, nil
+}
+
+// defaultFstabPath is the static mount table of the scanned platform:
+// /etc/vfstab on Solaris, /etc/fstab everywhere else.
+func defaultFstabPath(runtime *plugin.Runtime) string {
+	if runtime != nil {
+		if conn, ok := runtime.Connection.(shared.Connection); ok {
+			if a := conn.Asset(); a != nil && a.Platform != nil && a.Platform.Name == "solaris" {
+				return "/etc/vfstab"
+			}
+		}
+	}
+	return "/etc/fstab"
 }
 
 // id keys the resource on the file it reads. Without it every fstab shares
@@ -65,7 +79,11 @@ func (f *mqlFstab) entries() ([]any, error) {
 	}
 	defer fstabFile.Close()
 
-	entries, err := fstab.Parse(fstabFile)
+	parse := fstab.Parse
+	if path.Base(f.GetPath().Data) == "vfstab" {
+		parse = fstab.ParseVfstab
+	}
+	entries, err := parse(fstabFile)
 	if err != nil {
 		return nil, err
 	}

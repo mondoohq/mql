@@ -12073,10 +12073,11 @@ private geli.provider @defaults("name encryptionAlgorithm keyLength") {
 
 // fstab persistent mount table
 //
-// Filesystem mount table (/etc/fstab) that defines which devices are
-// mounted where at boot and with what options. Each `entries` row carries
-// the device, mount point, filesystem type, and mount options, so audits
-// can check for hardening flags (nodev, nosuid, noexec) on sensitive mounts.
+// Filesystem mount table (/etc/fstab, or /etc/vfstab on Solaris) that
+// defines which devices are mounted where at boot and with what options.
+// Each `entries` row carries the device, mount point, filesystem type, and
+// mount options, so audits can check for hardening flags (nodev, nosuid,
+// noexec) on sensitive mounts.
 // Select an alternate file with `fstab(path: "...")`.
 fstab @defaults("path") {
   init(path? string)

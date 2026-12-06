@@ -1,7 +1,7 @@
 // Copyright Mondoo, Inc. 2024, 2026
 // SPDX-License-Identifier: BUSL-1.1
 
-// Package fstab parses /etc/fstab.
+// Package fstab parses /etc/fstab and Solaris' /etc/vfstab.
 //
 // The parser lives in its own package so that a caller needing only it does not
 // have to import providers/os/resources. That is a single package holding every
@@ -79,6 +79,55 @@ func Parse(file io.Reader) ([]Entry, error) {
 			Fstype:     record[2],
 			Options:    options,
 			Dump:       dump,
+			Fsck:       fsck,
+		})
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, err
+	}
+
+	return entries, nil
+}
+
+// ParseVfstab reads a Solaris /etc/vfstab into entries. Its seven columns
+// are device to mount, device to fsck, mount point, FS type, fsck pass, mount
+// at boot, and mount options; "-" marks an empty column. The device to fsck
+// and mount-at-boot columns have no place in Entry and are dropped, Dump is
+// always 0. A line with fewer than seven columns, or a fsck pass that is
+// neither "-" nor a number, is skipped.
+func ParseVfstab(file io.Reader) ([]Entry, error) {
+	scanner := iox.NewLineScanner(file)
+
+	var entries []Entry
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || line[0] == '#' {
+			continue
+		}
+
+		record := strings.Fields(line)
+		if len(record) < 7 {
+			continue
+		}
+
+		var fsck int
+		if record[4] != "-" {
+			var err error
+			if fsck, err = strconv.Atoi(record[4]); err != nil {
+				continue
+			}
+		}
+
+		var options []string
+		if record[6] != "-" {
+			options = strings.Split(record[6], ",")
+		}
+
+		entries = append(entries, Entry{
+			Device:     record[0],
+			Mountpoint: record[2],
+			Fstype:     record[3],
+			Options:    options,
 			Fsck:       fsck,
 		})
 	}

@@ -108,7 +108,46 @@ func TestInitFstabDefaultsToEtcFstab(t *testing.T) {
 	assert.Equal(t, "/etc/fstab", args["path"].Value)
 }
 
+// Solaris keeps its static mount table in /etc/vfstab and has no /etc/fstab.
+func TestInitFstabDefaultsToVfstabOnSolaris(t *testing.T) {
+	runtime := newFstabTestRuntimeOn(t, &inventory.Platform{Name: "solaris", Family: []string{"unix", "os"}}, nil)
+	args, res, err := initFstab(runtime, map[string]*llx.RawData{})
+	assert.NoError(t, err)
+	assert.Nil(t, res)
+	assert.Equal(t, "/etc/vfstab", args["path"].Value)
+
+	args, _, err = initFstab(newFstabTestRuntime(t, nil), map[string]*llx.RawData{})
+	assert.NoError(t, err)
+	assert.Equal(t, "/etc/fstab", args["path"].Value)
+}
+
+func TestFstabEntriesParsesVfstab(t *testing.T) {
+	// Measured: lines appended to /etc/vfstab on Oracle Solaris 11.4.86, 2026-12-05
+	runtime := newFstabTestRuntimeOn(t, &inventory.Platform{Name: "solaris", Family: []string{"unix", "os"}}, map[string]string{
+		"/etc/vfstab": "#device\t\tdevice\t\tmount\t\tFS\tfsck\tmount\tmount\n" +
+			"swap - /mnt/t tmpfs - yes nosuid,noexec,size=64m\n" +
+			"/export/share - /mnt/ro lofs - yes ro,nodevices\n",
+	})
+	f := &mqlFstab{
+		MqlRuntime: runtime,
+		Path:       plugin.TValue[string]{Data: "/etc/vfstab", State: plugin.StateIsSet},
+	}
+	entries, err := f.entries()
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+	first := entries[0].(*mqlFstabEntry)
+	assert.Equal(t, "swap", first.Device.Data)
+	assert.Equal(t, "/mnt/t", first.Mountpoint.Data)
+	assert.Equal(t, "tmpfs", first.Fstype.Data)
+	assert.Equal(t, "nosuid,noexec,size=64m", first.Options.Data)
+}
+
 func newFstabTestRuntime(t *testing.T, files map[string]string) *plugin.Runtime {
+	t.Helper()
+	return newFstabTestRuntimeOn(t, &inventory.Platform{Name: "debian", Family: []string{"debian", "linux"}}, files)
+}
+
+func newFstabTestRuntimeOn(t *testing.T, platform *inventory.Platform, files map[string]string) *plugin.Runtime {
 	t.Helper()
 
 	data := &mock.TomlData{Files: map[string]*mock.MockFileData{}}
@@ -116,9 +155,7 @@ func newFstabTestRuntime(t *testing.T, files map[string]string) *plugin.Runtime 
 		data.Files[path] = &mock.MockFileData{Path: path, Content: content, StatData: mock.FileInfo{Mode: 0o644}}
 	}
 
-	conn, err := mock.New(0, &inventory.Asset{
-		Platform: &inventory.Platform{Name: "debian", Family: []string{"debian", "linux"}},
-	}, mock.WithData(data))
+	conn, err := mock.New(0, &inventory.Asset{Platform: platform}, mock.WithData(data))
 	require.NoError(t, err)
 
 	return &plugin.Runtime{
