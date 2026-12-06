@@ -121,12 +121,14 @@ yugabyte.ysql @defaults("version authenticationEnabled") {
   //
   // True when every tablet server runs with the ysql_enable_auth flag. With
   // it off, every connection is trusted, whatever the host-based
-  // authentication rules say.
+  // authentication rules say. A tablet server whose flags cannot be read
+  // fails this field rather than answering from the reachable ones.
   authenticationEnabled() bool
   // Whether YSQL and YCQL clients must use TLS
   //
   // True when every tablet server runs with the
-  // use_client_to_server_encryption flag.
+  // use_client_to_server_encryption flag. A tablet server whose flags cannot
+  // be read fails this field rather than answering from the reachable ones.
   tlsEnabled() bool
   // Runtime settings of the YSQL server of the connected tablet server
   settings() []yugabyte.ysql.setting
@@ -326,12 +328,14 @@ yugabyte.ycql @defaults("authenticationEnabled tlsEnabled") {
   // Whether YCQL requires authentication
   //
   // True when every tablet server runs with the use_cassandra_authentication
-  // flag.
+  // flag. A tablet server whose flags cannot be read fails this field rather
+  // than answering from the reachable ones.
   authenticationEnabled() bool
   // Whether YSQL and YCQL clients must use TLS
   //
   // True when every tablet server runs with the
-  // use_client_to_server_encryption flag.
+  // use_client_to_server_encryption flag. A tablet server whose flags cannot
+  // be read fails this field rather than answering from the reachable ones.
   tlsEnabled() bool
   // Roles, from system_auth.roles
   roles() []yugabyte.ycql.role

@@ -103,20 +103,30 @@ func (r *mqlYugabyteYsql) hbaRules() ([]any, error) {
 		var row hbaRow
 		if err := rows.Scan(&row.lineNumber, &row.ruleType, &row.databases, &row.users,
 			&row.address, &row.netmask, &row.method, &row.options, &row.err); err != nil {
-			return nil, err
+			// pg_hba_file_rules is a superuser-only set-returning function, so
+			// a permission denial surfaces while rows are produced, not at Query.
+			return nil, refused(err, "superuser (SELECT ON pg_hba_file_rules)")
 		}
-		res, err := CreateResource(r.MqlRuntime, "yugabyte.ysql.hbaRule", hbaArgs(row))
+		res, err := CreateResource(r.MqlRuntime, "yugabyte.ysql.hbaRule", hbaArgs(row, len(list)))
 		if err != nil {
 			return nil, err
 		}
 		list = append(list, res)
 	}
-	return list, rows.Err()
+	return list, refused(rows.Err(), "superuser (SELECT ON pg_hba_file_rules)")
 }
 
-func hbaArgs(row hbaRow) map[string]*llx.RawData {
+// hbaArgs builds the resource args for one host-based authentication rule.
+// ordinal is the rule's position in the result, used for the __id when
+// line_number is NULL (COALESCEd to 0 for file/global parse-error rows) so
+// that several such error rows do not collide on a shared ".../0" key.
+func hbaArgs(row hbaRow, ordinal int) map[string]*llx.RawData {
+	key := strconv.FormatInt(row.lineNumber, 10)
+	if row.lineNumber == 0 {
+		key = "error-" + strconv.Itoa(ordinal)
+	}
 	return map[string]*llx.RawData{
-		"__id":       llx.StringData("yugabyte.ysql.hbaRule/" + strconv.FormatInt(row.lineNumber, 10)),
+		"__id":       llx.StringData("yugabyte.ysql.hbaRule/" + key),
 		"lineNumber": llx.IntData(row.lineNumber),
 		"type":       llx.StringData(row.ruleType),
 		"databases":  llx.ArrayData(toAnySlice(row.databases), types.String),

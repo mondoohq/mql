@@ -178,36 +178,53 @@ func (r *mqlYugabyteYcqlRole) passwordEqualsName() (bool, error) {
 	return ycqlPasswordMatches(row.hash, row.name), nil
 }
 
-func (r *mqlYugabyteYcql) keyspaces() ([]any, error) {
-	session, err := ybConnection(r.MqlRuntime).YCQL()
+type ycqlKeyspaceRow struct {
+	name        string
+	durable     bool
+	replication map[string]string
+}
+
+// ycqlKeyspaceRows reads system_schema.keyspaces once per connection, so
+// several accesses of yugabyte.ycql.keyspaces share one query (as roles do).
+func ycqlKeyspaceRows(runtime *plugin.Runtime) ([]ycqlKeyspaceRow, error) {
+	v, err := ybConnection(runtime).Memo("ycqlKeyspaces", func() (any, error) {
+		session, err := ybConnection(runtime).YCQL()
+		if err != nil {
+			return nil, err
+		}
+		iter := session.Query(`SELECT keyspace_name, durable_writes, replication FROM system_schema.keyspaces`).Iter()
+		all := []ycqlKeyspaceRow{}
+		var name string
+		var durable bool
+		var replication map[string]string
+		for iter.Scan(&name, &durable, &replication) {
+			rep := make(map[string]string, len(replication))
+			for k, v := range replication {
+				rep[k] = v
+			}
+			all = append(all, ycqlKeyspaceRow{name: name, durable: durable, replication: rep})
+			replication = nil
+		}
+		if err := iter.Close(); err != nil {
+			if isCQLUnauthorized(err) {
+				return nil, llx.Forbidden(err, llx.WithPermissions("SELECT ON system_schema.keyspaces"))
+			}
+			return nil, err
+		}
+		sort.Slice(all, func(i, j int) bool { return all[i].name < all[j].name })
+		return all, nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	iter := session.Query(`SELECT keyspace_name, durable_writes, replication FROM system_schema.keyspaces`).Iter()
-	type ks struct {
-		name        string
-		durable     bool
-		replication map[string]string
-	}
-	var all []ks
-	var name string
-	var durable bool
-	var replication map[string]string
-	for iter.Scan(&name, &durable, &replication) {
-		rep := make(map[string]string, len(replication))
-		for k, v := range replication {
-			rep[k] = v
-		}
-		all = append(all, ks{name: name, durable: durable, replication: rep})
-		replication = nil
-	}
-	if err := iter.Close(); err != nil {
-		if isCQLUnauthorized(err) {
-			return nil, llx.Forbidden(err, llx.WithPermissions("SELECT ON system_schema.keyspaces"))
-		}
+	return v.([]ycqlKeyspaceRow), nil
+}
+
+func (r *mqlYugabyteYcql) keyspaces() ([]any, error) {
+	all, err := ycqlKeyspaceRows(r.MqlRuntime)
+	if err != nil {
 		return nil, err
 	}
-	sort.Slice(all, func(i, j int) bool { return all[i].name < all[j].name })
 	list := make([]any, 0, len(all))
 	for _, k := range all {
 		rep := make(map[string]any, len(k.replication))

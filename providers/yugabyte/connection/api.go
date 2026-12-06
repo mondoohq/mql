@@ -80,9 +80,28 @@ func httpError(target string, code int, body []byte) error {
 		return llx.Unavailable(err)
 	default:
 		// A master that cannot find its leader answers 404 with a message
-		// saying so; anything else is returned as is.
-		return err
+		// saying so; anything else is returned as is. The status is carried
+		// so a caller can tolerate a specific code (an endpoint a release may
+		// not serve).
+		return &httpStatusError{code: code, err: err}
 	}
+}
+
+// httpStatusError carries the HTTP status of a server answer that httpError
+// did not classify into an llx error kind.
+type httpStatusError struct {
+	code int
+	err  error
+}
+
+func (e *httpStatusError) Error() string { return e.err.Error() }
+func (e *httpStatusError) Unwrap() error { return e.err }
+
+// isHTTPStatus reports whether err is an unclassified server answer with the
+// given HTTP status code.
+func isHTTPStatus(err error, code int) bool {
+	var e *httpStatusError
+	return errors.As(err, &e) && e.code == code
 }
 
 var tagRe = regexp.MustCompile(`<[^>]*>`)
@@ -377,9 +396,14 @@ func (c *YugabyteConnection) Health() (Health, error) {
 		}
 		var lt leaderlessTablets
 		if err := c.getJSON(ctx, c.MasterEndpoint(), "/api/v1/tablet-replication", &lt); err != nil {
-			return h, err
+			// Older releases do not serve this endpoint; keep the
+			// health-check data rather than failing the whole dict on a 404.
+			if !isHTTPStatus(err, http.StatusNotFound) {
+				return h, err
+			}
+		} else {
+			h.LeaderlessTablets = tabletIDs(lt.LeaderlessTablets)
 		}
-		h.LeaderlessTablets = tabletIDs(lt.LeaderlessTablets)
 		if h.DeadNodes == nil {
 			h.DeadNodes = []string{}
 		}
