@@ -301,7 +301,14 @@ func parseWindowsTaskTime(value string) *time.Time {
 			inner = inner[:idx]
 		}
 		if ms, err := strconv.ParseInt(inner, 10, 64); err == nil {
-			tm := time.UnixMilli(ms)
+			// This form carries the instant but not the host's offset, so the
+			// sentinel's local midnight cannot be recognized by its wall
+			// clock. Accept the window of instants that is midnight on
+			// 1999-11-30 in some time zone (UTC-12 to UTC+14).
+			tm := time.UnixMilli(ms).UTC()
+			if !tm.Before(neverRunEarliest) && !tm.After(neverRunLatest) {
+				return nil
+			}
 			return normalizeWindowsTaskTime(&tm)
 		}
 		return nil
@@ -321,12 +328,29 @@ func parseWindowsTaskTime(value string) *time.Time {
 	return nil
 }
 
-// taskSchedulerNeverRun is the "never ran" value the Task Scheduler 2.0 API
-// reports for a task that has not run: 1999-11-30T00:00:00. It is not a
-// plausible run time, but it is recent enough that a pre-1980 cutoff lets it
-// through, and every task Windows ships with but never runs carries it. The
-// legacy API uses 1899-12-30 instead, which the cutoff does catch.
-var taskSchedulerNeverRun = time.Date(1999, time.November, 30, 0, 0, 0, 0, time.UTC)
+// isTaskSchedulerNeverRun reports whether tm is the "never ran" value the Task
+// Scheduler 2.0 API reports for a task that has not run: 1999-11-30T00:00:00.
+// It is not a plausible run time, but it is recent enough that a pre-1980
+// cutoff lets it through, and every task Windows ships with but never runs
+// carries it. The legacy API uses 1899-12-30 instead, which the cutoff does
+// catch.
+//
+// The sentinel is midnight in the host's time zone, not a fixed instant:
+// Get-ScheduledTaskInfo returns a local DateTime, so a host at UTC+01:00
+// reports 1999-11-30T00:00:00+01:00 and one in E. South America Standard Time
+// reports 1999-11-30T00:00:00-02:00 (the offset in effect in 1999). Match the
+// wall clock in the offset the value carries, not the UTC instant.
+var (
+	neverRunEarliest = time.Date(1999, time.November, 29, 10, 0, 0, 0, time.UTC) // midnight at UTC+14
+	neverRunLatest   = time.Date(1999, time.November, 30, 12, 0, 0, 0, time.UTC) // midnight at UTC-12
+)
+
+func isTaskSchedulerNeverRun(tm time.Time) bool {
+	y, m, d := tm.Date()
+	h, mi, sec := tm.Clock()
+	return y == 1999 && m == time.November && d == 30 &&
+		h == 0 && mi == 0 && sec == 0 && tm.Nanosecond() == 0
+}
 
 // normalizeWindowsTaskTime maps the Task Scheduler "never ran" sentinels to
 // nil: any pre-1980 date (e.g. 1899-12-30) and the 1999-11-30 value the modern
@@ -341,7 +365,7 @@ func normalizeWindowsTaskTime(tm *time.Time) *time.Time {
 	if tm == nil || tm.Year() < 1980 {
 		return nil
 	}
-	if tm.UTC().Equal(taskSchedulerNeverRun) {
+	if isTaskSchedulerNeverRun(*tm) {
 		return nil
 	}
 	return tm
