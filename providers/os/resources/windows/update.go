@@ -35,16 +35,24 @@ const CBSStateInstalled = 112
 
 var kbIDRegexp = regexp.MustCompile(`(?i)KB\d+`)
 
+// kbIDLocalizedRegexp matches the other ways localized titles write a KB: a
+// space after the prefix ("KB 5007651", Japanese), the number before it
+// ("2267602 KB", Portuguese) and the French "Ko" in either position
+// ("2267602 Ko", "Ko4052623").
+var kbIDLocalizedRegexp = regexp.MustCompile(`(?i)\b(?:KB|Ko) ?(\d{6,})\b|\b(\d{6,}) (?:KB|Ko)\b`)
+
 // ParseKBID extracts the first knowledge base article ID (e.g. "KB5034441")
 // from a string such as an update title or a CBS package name. It returns an
-// empty string when no KB ID is present (common for driver and Defender
-// definition updates). The returned ID is upper-cased ("KB" + digits).
+// empty string when no KB ID is present (common for driver updates). The
+// returned ID is upper-cased ("KB" + digits).
 func ParseKBID(s string) string {
-	m := kbIDRegexp.FindString(s)
-	if m == "" {
-		return ""
+	if m := kbIDRegexp.FindString(s); m != "" {
+		return "KB" + strings.TrimPrefix(strings.ToUpper(m), "KB")
 	}
-	return "KB" + strings.TrimPrefix(strings.ToUpper(m), "KB")
+	if m := kbIDLocalizedRegexp.FindStringSubmatch(s); m != nil {
+		return "KB" + m[1] + m[2]
+	}
+	return ""
 }
 
 // windowsUpdateHistoryMaxEntries caps how many history records
@@ -77,6 +85,23 @@ const windowsUpdateHistoryMaxEntries = 1000
 // Type is UpdateClassification; Categories also carries product names, in no
 // fixed order.
 //
+// History entries carry their title in the language the update was installed
+// in, and on the hosts measured they carry no categories at all, so neither
+// can tell an operating system update apart in every language. The servicing
+// stack can: every cumulative, servicing stack and other operating system
+// update is a package in the Component Based Servicing store, and none of what
+// identifies it is translated. The query lists the store's packages once
+// (cbsOSPackagePattern picks the operating system's; .NET rollups are left
+// out) and tags each history entry whose KB has one with CBSPackage and
+// CBSReleaseType. The KB of a package comes from its name (Package_for_KBnnn),
+// else from the <package identifier="KBnnn"> of its manifest in
+// %windir%\servicing\Packages, else from its InstallLocation: on Windows 11
+// the manifest of the current cumulative update is not in that directory and
+// its InstallLocation (...\Windows11.0-KB5132061-x64\) is what names the KB.
+// releaseType ("Security Update") is read from the manifest when there is one.
+// A store that cannot be read leaves both fields null and the title rules
+// apply as before.
+//
 // $ErrorActionPreference is Stop so a failed COM call exits non-zero. Without
 // it GetTotalHistoryCount failing leaves $count null, the $count -gt 0 guard is
 // false, and the caller is handed an empty history: a host whose update agent
@@ -87,6 +112,40 @@ $ProgressPreference='SilentlyContinue';
 $session = New-Object -ComObject Microsoft.Update.Session
 $searcher = $session.CreateUpdateSearcher()
 $count = $searcher.GetTotalHistoryCount()
+$cbs = @{}
+try {
+  $root = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\Packages')
+  if ($root) {
+    $mumDir = Join-Path $env:windir 'servicing\Packages'
+    foreach ($name in $root.GetSubKeyNames()) {
+      if ($name -notmatch '%s') { continue }
+      $kb = $null
+      if ($name -match '_for_(KB\d+)~') {
+        $kb = $Matches[1]
+        if ($cbs.ContainsKey($kb)) { continue }
+      }
+      $releaseType = ''
+      $mum = Join-Path $mumDir ($name + '.mum')
+      if ([System.IO.File]::Exists($mum)) {
+        $stream = [System.IO.File]::OpenRead($mum)
+        try { $buf = New-Object byte[] 4096; $read = $stream.Read($buf, 0, $buf.Length) } finally { $stream.Dispose() }
+        $head = [System.Text.Encoding]::UTF8.GetString($buf, 0, $read)
+        if ($head -match '<package\s[^>]*identifier="(KB\d+)"') { $kb = $Matches[1] }
+        if ($head -match '<package\s[^>]*releaseType="([^"]*)"') { $releaseType = $Matches[1] }
+      }
+      if (-not $kb) {
+        $key = $root.OpenSubKey($name)
+        if ($key) {
+          $location = [string]$key.GetValue('InstallLocation')
+          $key.Close()
+          if ($location -match 'KB\d+') { $kb = $Matches[0] }
+        }
+      }
+      if ($kb -and -not $cbs.ContainsKey($kb)) { $cbs[$kb] = @{ Package = $name; ReleaseType = $releaseType } }
+    }
+    $root.Close()
+  }
+} catch { $cbs = @{} }
 $history = @()
 if ($count -gt 0) {
   $take = [Math]::Min($count, %d)
@@ -95,6 +154,12 @@ if ($count -gt 0) {
       $classification = $null
       foreach ($category in $entry.Categories) {
         if ($category.Type -eq 'UpdateClassification') { $classification = $category.Name; break }
+      }
+      $package = $null
+      $releaseType = $null
+      if ($entry.Title -match 'KB\d+') {
+        $info = $cbs[$Matches[0]]
+        if ($info) { $package = $info.Package; $releaseType = $info.ReleaseType }
       }
       [pscustomobject]@{
         "Title" = $entry.Title
@@ -106,11 +171,23 @@ if ($count -gt 0) {
         "RevisionNumber" = [int]$entry.UpdateIdentity.RevisionNumber
         "Categories" = @($entry.Categories | ForEach-Object { $_.Name })
         "Classification" = $classification
+        "CBSPackage" = $package
+        "CBSReleaseType" = $releaseType
       }
     }
   }
 }
-@($history) | ConvertTo-Json -Depth 3`, windowsUpdateHistoryMaxEntries, UpdateOperationInstallation, UpdateResultSucceeded)
+@($history) | ConvertTo-Json -Depth 3`, cbsOSPackagePattern, windowsUpdateHistoryMaxEntries, UpdateOperationInstallation, UpdateResultSucceeded)
+
+// cbsOSPackagePattern selects the servicing package manifests that belong to
+// operating system updates: the cumulative update (Package_for_RollupFix), the
+// servicing stack (Package_for_ServicingStack_N), hotpatches
+// (Package_for_HotpatchFix_N) and the packages named after their KB
+// (Package_for_KBnnn, Package_N_for_KBnnn), which carry enablement packages,
+// monthly rollups of older releases and other operating system fixes. .NET
+// Framework rollups (Package_for_DotNetRollup*) service .NET, not the
+// operating system, and do not match.
+const cbsOSPackagePattern = `^Package_(for_(RollupFix|ServicingStack|HotpatchFix)(_\d+)?|(\d+_)?for_KB\d+)~`
 
 // WindowsUpdateHistoryEntry is a single Windows Update Agent history record.
 type WindowsUpdateHistoryEntry struct {
@@ -123,6 +200,12 @@ type WindowsUpdateHistoryEntry struct {
 	RevisionNumber int      `json:"RevisionNumber"`
 	Categories     []string `json:"Categories"`
 	Classification string   `json:"Classification"`
+	// CBSPackage is the servicing package of an operating system update that
+	// carries this entry's KB ("Package_for_RollupFix~31bf3856ad364e35~amd64~~19041.6466.1.0"),
+	// empty when there is none. See cbsOSPackagePattern.
+	CBSPackage string `json:"CBSPackage"`
+	// CBSReleaseType is that package manifest's releaseType ("Security Update").
+	CBSReleaseType string `json:"CBSReleaseType"`
 }
 
 func ParseWindowsUpdateHistory(input io.Reader) ([]WindowsUpdateHistoryEntry, error) {
@@ -182,38 +265,99 @@ func OperationName(op int) string {
 	}
 }
 
-// ClassifyUpdate derives a best-effort classification for an update. It
-// prefers the agent-reported classification (the category typed
-// UpdateClassification, never a product category) and otherwise infers one
-// from the title (Windows Update history entries frequently report no
-// categories).
-func ClassifyUpdate(classification string, title string) string {
+// ClassifyUpdate derives a best-effort classification for an update. In order
+// it takes:
+//
+//  1. the agent-reported classification (the category typed
+//     UpdateClassification, never a product category);
+//  2. the classification of the updates that always ship under one KB
+//     (kbClassifications), which holds in every language;
+//  3. the title (Windows Update history entries frequently report no
+//     categories), in English or in one of the localized phrasings in
+//     titleClassifications;
+//  4. the releaseType of the update's servicing package manifest
+//     (cbsReleaseType, "" when there is none), which is not translated.
+func ClassifyUpdate(classification string, title string, cbsReleaseType string) string {
 	if classification != "" {
 		return classification
 	}
-	return inferClassificationFromTitle(title)
+	if c, ok := kbClassifications[ParseKBID(title)]; ok {
+		return c
+	}
+	if c := inferClassificationFromTitle(title); c != "" {
+		return c
+	}
+	return inferClassificationFromTitle(cbsReleaseType)
+}
+
+// kbClassifications are updates Microsoft ships again and again under one KB,
+// with the classification the agent reports for them. History entries carry no
+// classification and their titles are localized (the security intelligence
+// update reads "Mise à jour de la sélection disjointe pour Microsoft Defender
+// Antivirus – 2267602 Ko" on a French host), so the KB is the one part of the
+// entry that identifies them in every language.
+var kbClassifications = map[string]string{
+	// Microsoft Defender Antivirus security intelligence
+	"KB2267602": "Definition Updates",
+	// Microsoft Defender Antivirus antimalware platform
+	"KB4052623": "Definition Updates",
+	// Windows Security platform
+	"KB5007651": "Definition Updates",
+	// Windows Malicious Software Removal Tool
+	"KB890830": "Update Rollups",
+}
+
+// titleClassifications maps phrases in update titles, lower-cased, to the
+// classification they name. The English phrases come first; the others were
+// read from the titles the Windows Update Agent reports on Windows 10 22H2,
+// Windows 11 26H2 and Windows Server 2016, 2022 and 2025 hosts in de-DE,
+// es-ES, fr-FR, fr-CA, ja-JP, pt-BR and pt-PT. Order matters: a title
+// matching several phrases takes the first ("Security Update" before
+// "Cumulative Update", as in English titles).
+var titleClassifications = []struct {
+	phrases        []string
+	classification string
+}{
+	{[]string{
+		"security update",
+		"sicherheitsupdate",          // de: "2026-11 Sicherheitsupdate (KB5132061) (26300.9974)"
+		"correctif de sécurité",      // fr: "2026-11 Correctif de sécurité (KB5132061) (26300.9974)"
+		"actualización de seguridad", // es
+		"atualização de segurança",   // pt
+		"セキュリティ パッチ",                 // ja
+	}, "Security Updates"},
+	{[]string{"definition update", "security intelligence update"}, "Definition Updates"},
+	{[]string{
+		"servicing stack update",
+		"pile de maintenance",   // fr: "Mise à jour de la pile de maintenance pour Windows Server 2016"
+		"pila de mantenimiento", // es: "Actualización de pila de mantenimiento de Windows Server 2016"
+		"サービス スタック更新プログラム",      // ja
+	}, "Servicing Stack Updates"},
+	{[]string{
+		"cumulative update",
+		"rollup",
+		"kumulatives update",        // de
+		"mise à jour cumulative",    // fr
+		"actualización acumulativa", // es
+		"atualização cumulativa",    // pt
+		"累積更新プログラム",                 // ja, the operating system's
+		"累積的な更新プログラム",               // ja, .NET Framework's
+	}, "Update Rollups"},
+	{[]string{"feature update"}, "Feature Packs"},
+	{[]string{"driver"}, "Drivers"},
+	{[]string{"critical update"}, "Critical Updates"},
 }
 
 func inferClassificationFromTitle(title string) string {
 	t := strings.ToLower(title)
-	switch {
-	case strings.Contains(t, "security update"):
-		return "Security Updates"
-	case strings.Contains(t, "definition update"), strings.Contains(t, "security intelligence update"):
-		return "Definition Updates"
-	case strings.Contains(t, "servicing stack update"):
-		return "Servicing Stack Updates"
-	case strings.Contains(t, "cumulative update"), strings.Contains(t, "rollup"):
-		return "Update Rollups"
-	case strings.Contains(t, "feature update"):
-		return "Feature Packs"
-	case strings.Contains(t, "driver"):
-		return "Drivers"
-	case strings.Contains(t, "critical update"):
-		return "Critical Updates"
-	default:
-		return ""
+	for _, c := range titleClassifications {
+		for _, phrase := range c.phrases {
+			if strings.Contains(t, phrase) {
+				return c.classification
+			}
+		}
 	}
+	return ""
 }
 
 // nonOSProductMarkers name products that the Windows Update Agent services
@@ -250,10 +394,14 @@ var nonOSProductMarkers = []string{
 // IsOperatingSystemUpdate reports whether a Windows Update Agent history entry
 // is a patch to the operating system itself.
 //
-// The agent reports a product alongside the classification, but history entries
-// frequently carry no categories at all (see ClassifyUpdate), so the title is
-// the signal that has to hold on its own. Titles name the product they patch
-// after "Update for ", and the first such product is the one being patched:
+// The strongest signal is language-neutral: the KB of the entry has a
+// servicing package of an operating system update (CBSPackage, see
+// cbsOSPackagePattern). History entries frequently carry no categories at all,
+// and their titles are in the language the update was installed in, so the
+// title is the fallback for entries without one (a manifest directory the scan
+// cannot read, an update whose package was cleaned up). Titles name the product
+// they patch after "Update for " ("pour", "für", "para", "do", "de" and "用" in
+// the localized titles), and the first such product is the one being patched:
 //
 //	"2026-08 Cumulative Update for Windows 11 Version 24H2 for x64-based Systems (KB5063878)"
 //	                             -> "Windows 11 Version 24H2"          operating system
@@ -264,16 +412,17 @@ var nonOSProductMarkers = []string{
 // a .NET update names the Windows release it targets, and matching it would
 // count every .NET servicing entry as an operating system patch.
 //
-// classification is the agent-reported classification, "" when there is none.
-func IsOperatingSystemUpdate(categories []string, classification string, title string) bool {
-	if slices.ContainsFunc(categories, namesNonOSProduct) {
+// Products the agent services next to the operating system (nonOSProductMarkers)
+// never count, whatever else the entry says.
+func IsOperatingSystemUpdate(c OSUpdateCandidate) bool {
+	if slices.ContainsFunc(c.Categories, namesNonOSProduct) {
 		return false
 	}
-	if namesNonOSProduct(title) {
+	if namesNonOSProduct(c.Title) {
 		return false
 	}
 
-	switch ClassifyUpdate(classification, title) {
+	switch ClassifyUpdate(c.Classification, c.Title, c.CBSReleaseType) {
 	case "Definition Updates", "Drivers":
 		// Definition data lands daily and a driver is firmware for one device,
 		// so neither says anything about operating system patch state.
@@ -281,36 +430,46 @@ func IsOperatingSystemUpdate(categories []string, classification string, title s
 	}
 
 	// The servicing stack ships only for the operating system, and its titles
-	// do not always follow the "Update for <product>" shape.
-	if strings.Contains(strings.ToLower(title), "servicing stack update") {
+	// do not always follow the "Update for <product>" shape. The agent
+	// classifies it as a security update, so the title is read on its own.
+	if inferClassificationFromTitle(c.Title) == "Servicing Stack Updates" {
 		return true
 	}
+
+	if c.CBSPackage != "" {
+		return true
+	}
+
 	// A feature update is a whole operating system version move, titled
 	// "Feature update to Windows 11, version 24H2" with no "for" clause.
-	if strings.Contains(strings.ToLower(title), "feature update to windows") {
+	if strings.Contains(strings.ToLower(c.Title), "feature update to windows") {
 		return true
 	}
 
 	// Windows 11 24H2/25H2 cumulative and hotpatch updates name no product at
 	// all; the trailing OS build is the signal.
-	if osBuildTitleRegexp.MatchString(title) {
+	if osBuildTitleRegexp.MatchString(c.Title) {
 		return true
 	}
 
-	return strings.HasPrefix(strings.ToLower(titleProduct(title)), "windows")
+	product := strings.ToLower(titleProduct(c.Title))
+	return strings.HasPrefix(product, "windows") || strings.HasPrefix(product, "microsoft server operating system")
 }
 
-// osBuildTitleRegexp matches the title shape Windows 11 24H2/25H2 uses for
-// monthly cumulative updates and hotpatches, which have no " for Windows"
-// clause and often no categories or classification:
+// osBuildTitleRegexp matches the title shape Windows 11 24H2/25H2 and Windows
+// Server 2025 use for monthly cumulative updates and hotpatches, which have no
+// " for Windows" clause and often no categories or classification:
 //
 //	"2026-10 Security Update (KB5127648) (26200.9711)"
 //	"2026-09 Security Update (Hotpatch capable) (KB5129241) (26200.9448)"
+//	"2026-11 Sicherheitsupdate (KB5132061) (26300.9974)"
+//	"2026-11 セキュリティ パッチ (KB5131080) (26100.33822)"
 //
 // The trailing "(major.ubr)" OS build is what marks it as an operating system
-// update; a title without it, such as
+// update, so the words before the KB are not read: they are translated. A
+// title without the build, such as
 // "2026-10 .NET Framework Security Update (KB5127690)", does not match.
-var osBuildTitleRegexp = regexp.MustCompile(`^\d{4}-\d{2} [\w .-]*Update (\(Hotpatch capable\) )?\(KB\d+\) \(\d+\.\d+\)$`)
+var osBuildTitleRegexp = regexp.MustCompile(`^\d{4}-\d{2} .*\(KB\d+\) \(\d+\.\d+\)$`)
 
 // OSUpdateCandidate is the part of a Windows Update Agent history entry that
 // decides whether it counts as an operating system update, and when.
@@ -318,6 +477,11 @@ type OSUpdateCandidate struct {
 	Categories     []string
 	Classification string
 	Title          string
+	// CBSPackage and CBSReleaseType describe the servicing package of an
+	// operating system update carrying the entry's KB, empty when there is
+	// none (see WindowsUpdateHistoryEntry).
+	CBSPackage     string
+	CBSReleaseType string
 	Date           *time.Time
 }
 
@@ -330,7 +494,7 @@ func NewestOperatingSystemUpdate(entries []OSUpdateCandidate) time.Time {
 		if e.Date == nil || e.Date.IsZero() {
 			continue
 		}
-		if !IsOperatingSystemUpdate(e.Categories, e.Classification, e.Title) {
+		if !IsOperatingSystemUpdate(e) {
 			continue
 		}
 		if e.Date.After(newest) {
@@ -352,18 +516,36 @@ func namesNonOSProduct(s string) bool {
 	return false
 }
 
+// titleProductSeparators introduce the product an update title patches, in
+// English and in the localized titles measured on de-DE, es-ES, fr-FR, ja-JP,
+// pt-BR and pt-PT hosts:
+//
+//	"2025-11 Kumulatives Update für Windows 10 Version 22H2 für x64-basierte Systeme (KB5071959)"
+//	"2025-11 Atualização Cumulativa do Windows 10 Version 22H2 para sistemas operacionais baseados em x64 (KB5071959)"
+//	"2025-06 Actualización de Windows 10 Version 22H2 para sistemas basados en x64 (KB5001716)"
+//	"2025-11 x64 ベース システム用 Windows 10 Version 22H2 の累積更新プログラム (KB5071959)"
+var titleProductSeparators = []string{" for ", " pour ", " für ", " para ", " do ", " de ", "用 "}
+
 // titleProduct returns the product an update title says it patches: the text
-// after the first " for ", cut at the next " for " (which introduces the
-// architecture clause) or at the KB parenthetical. Returns "" for a title that
-// names no product.
+// after the first product separator (titleProductSeparators), cut at the next
+// one (which introduces the architecture clause) or at the KB parenthetical.
+// Returns "" for a title that names no product.
 func titleProduct(title string) string {
-	const sep = " for "
-	_, rest, ok := strings.Cut(title, sep)
-	if !ok {
+	start := -1
+	sepLen := 0
+	for _, sep := range titleProductSeparators {
+		if i := strings.Index(title, sep); i >= 0 && (start < 0 || i < start) {
+			start, sepLen = i, len(sep)
+		}
+	}
+	if start < 0 {
 		return ""
 	}
-	if product, _, ok := strings.Cut(rest, sep); ok {
-		rest = product
+	rest := title[start+sepLen:]
+	for _, sep := range titleProductSeparators {
+		if i := strings.Index(rest, sep); i >= 0 {
+			rest = rest[:i]
+		}
 	}
 	if product, _, ok := strings.Cut(rest, " ("); ok {
 		rest = product
