@@ -63,6 +63,7 @@ func runtimeWindowsDetector(pf *inventory.Platform, conn shared.Connection) (boo
 	pf.Labels["windows.mondoo.com/product-type"] = data.ProductType
 
 	correctForWindows11(pf)
+	correctForWindowsServer23H2(pf)
 
 	detectIntuneDeviceID(pf, conn)
 	detectESU(pf, conn)
@@ -95,6 +96,7 @@ func platformFromWinCurrentVersion(pf *inventory.Platform, current *win.WindowsC
 	pf.Labels["windows.mondoo.com/edition-id"] = current.EditionID
 
 	correctForWindows11(pf)
+	correctForWindowsServer23H2(pf)
 }
 
 func staticWindowsDetector(pf *inventory.Platform, conn shared.Connection) (bool, error) {
@@ -375,4 +377,19 @@ func correctForWindows11(pf *inventory.Platform) {
 			pf.Title = strings.Replace(pf.Title, "10", "11", 1)
 		}
 	}
+}
+
+// correctForWindowsServer23H2 renames Windows Server, version 23H2 (build
+// 25398), whose ProductName and WMI Caption still say Windows Server 2022, to
+// "Windows Server 23H2 <edition>". It is a separate Annual Channel product with
+// its own support lifecycle, not Windows Server 2022 (build 20348).
+func correctForWindowsServer23H2(pf *inventory.Platform) {
+	productType := pf.Labels["windows.mondoo.com/product-type"]
+	if productType != "2" && productType != "3" {
+		return
+	}
+	if pf.Version != "25398" {
+		return
+	}
+	pf.Title = strings.Replace(pf.Title, "Windows Server 2022", "Windows Server 23H2", 1)
 }
