@@ -6,6 +6,7 @@ package resources
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -237,6 +238,8 @@ func collectPythonPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []
 	// is reported that many times, which inflates the inventory and emits one
 	// duplicate SBOM entry and vulnerability finding per extra match.
 	seen := map[string]struct{}{}
+	var dirs []string
+	afs := &afero.Afero{Fs: fs}
 
 	err := fsutil.WalkGlob(fs, paths, func(fs afero.Fs, walkPath string) error {
 		log.Debug().Str("filepath", walkPath).Msg("found matching python path")
@@ -246,24 +249,107 @@ func collectPythonPackagesInPaths(runtime *plugin.Runtime, fs afero.Fs, paths []
 				continue
 			}
 			seen[pythonPackageDir] = struct{}{}
-
-			results, err := collectPythonPackages(runtime, fs, pythonPackageDir)
-			if err != nil {
-				// Skip this directory rather than abandoning the whole search.
-				// The default paths are broad globs, so a single match that is
-				// unreadable, or is a file rather than a directory, must not
-				// cost us every other venv on the system.
-				log.Debug().Err(err).Str("dir", pythonPackageDir).Msg("skipping unreadable python package directory")
+			if ok, err := afs.DirExists(pythonPackageDir); err == nil && !ok {
 				continue
 			}
-			allResults = append(allResults, results...)
+			dirs = append(dirs, pythonPackageDir)
 		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
+
+	for _, pythonPackageDir := range dedupePythonDirs(dirs, resolvePythonDirs(runtime, fs, dirs)) {
+		results, err := collectPythonPackages(runtime, fs, pythonPackageDir)
+		if err != nil {
+			// Skip this directory rather than abandoning the whole search.
+			// The default paths are broad globs, so a single match that is
+			// unreadable, or is a file rather than a directory, must not
+			// cost us every other venv on the system.
+			log.Debug().Err(err).Str("dir", pythonPackageDir).Msg("skipping unreadable python package directory")
+			continue
+		}
+		allResults = append(allResults, results...)
+	}
 	return allResults, nil
+}
+
+// resolvePythonDirs maps each directory to its real path once every symlink
+// is followed. A filesystem that can read links is walked directly;
+// otherwise (SSH, sudo) one shell loop asks `cd <dir> && pwd -P` for all of
+// them, which, unlike readlink -f, every unix has (AIX has no readlink). A
+// directory that cannot be resolved is left out and keeps its own name.
+func resolvePythonDirs(runtime *plugin.Runtime, fs afero.Fs, dirs []string) map[string]string {
+	real := make(map[string]string, len(dirs))
+	if len(dirs) == 0 {
+		return real
+	}
+	if lr, ok := fs.(afero.LinkReader); ok {
+		for _, p := range dirs {
+			if r, err := resolveSymlinks(lr, p); err == nil {
+				real[p] = r
+			}
+		}
+		return real
+	}
+	if runtime == nil {
+		return real
+	}
+	conn, ok := runtime.Connection.(shared.Connection)
+	if !ok || !conn.Capabilities().Has(shared.Capability_RunCommand) {
+		return real
+	}
+	// Directory names come from the target, so each is shell-quoted.
+	var script strings.Builder
+	script.WriteString("for p in")
+	for _, p := range dirs {
+		script.WriteString(" " + shellQuote(p))
+	}
+	script.WriteString(`; do printf '%s\t%s\n' "$p" "$(cd "$p" 2>/dev/null && pwd -P)"; done`)
+	cmd, err := conn.RunCommand("sh -c " + shellQuote(script.String()))
+	if err != nil || cmd.ExitStatus != 0 {
+		return real
+	}
+	data, err := io.ReadAll(cmd.Stdout)
+	if err != nil {
+		return real
+	}
+	return parseReadlinkOutput(string(data))
+}
+
+// dedupePythonDirs keeps one name per package directory, in the order
+// found. AIX links /usr/lib/python2.7 to /opt/freeware/lib/python2.7, and
+// the default paths match both, which listed every package twice. Of the
+// names of one directory, its real path wins when it is among them, so a
+// package keeps the path its OS package owns; otherwise the first name
+// found does.
+func dedupePythonDirs(dirs []string, real map[string]string) []string {
+	key := func(p string) string {
+		if r, ok := real[p]; ok && r != "" {
+			return r
+		}
+		return p
+	}
+	chosen := map[string]string{}
+	var order []string
+	for _, p := range dirs {
+		k := key(p)
+		cur, ok := chosen[k]
+		if !ok {
+			order = append(order, k)
+			chosen[k] = p
+			continue
+		}
+		if cur != k && p == k {
+			chosen[k] = p
+		}
+	}
+	res := make([]string, 0, len(order))
+	for _, k := range order {
+		res = append(res, chosen[k])
+	}
+	return res
 }
 
 func collectPythonPackages(runtime *plugin.Runtime, fs afero.Fs, path string) ([]python.PackageDetails, error) {
