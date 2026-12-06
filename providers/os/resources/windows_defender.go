@@ -91,6 +91,75 @@ func initWindowsDefenderPreferences(runtime *plugin.Runtime, args map[string]*ll
 	return initWindowsDefenderChild(runtime, args, "preferences", (*mqlWindowsDefender).GetPreferences)
 }
 
+// The settings resources under windows.defender.preferences have the same
+// problem one level down: windows.defender.scanSettings is a registered
+// resource name, while the value lives in the preferences field `scan`.
+// Queried by that name, the resource is built from empty args and every field
+// reads null. initWindowsDefenderSetting resolves the preferences through the
+// parent and delegates to the field that builds the settings resource.
+func initWindowsDefenderSetting[T plugin.Resource](
+	runtime *plugin.Runtime,
+	args map[string]*llx.RawData,
+	name string,
+	get func(*mqlWindowsDefenderPreferences) *plugin.TValue[T],
+) (map[string]*llx.RawData, plugin.Resource, error) {
+	if _, ok := args["__id"]; ok {
+		return args, nil, nil
+	}
+	_, prefs, err := initWindowsDefenderPreferences(runtime, map[string]*llx.RawData{})
+	if err != nil {
+		return nil, nil, err
+	}
+	v := get(prefs.(*mqlWindowsDefenderPreferences))
+	if v.Error != nil {
+		return nil, nil, v.Error
+	}
+	if v.IsNull() {
+		return nil, nil, fmt.Errorf("cannot read windows.defender.%s: %w", name, windows.ErrDefenderUnavailable)
+	}
+	return args, v.Data, nil
+}
+
+func initWindowsDefenderScanSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return initWindowsDefenderSetting(runtime, args, "scanSettings", (*mqlWindowsDefenderPreferences).GetScan)
+}
+
+func initWindowsDefenderRealTimeSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return initWindowsDefenderSetting(runtime, args, "realTimeSettings", (*mqlWindowsDefenderPreferences).GetRealTimeProtection)
+}
+
+func initWindowsDefenderCloudSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return initWindowsDefenderSetting(runtime, args, "cloudSettings", (*mqlWindowsDefenderPreferences).GetCloudProtection)
+}
+
+func initWindowsDefenderSignatureSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return initWindowsDefenderSetting(runtime, args, "signatureSettings", (*mqlWindowsDefenderPreferences).GetSignatureUpdates)
+}
+
+func initWindowsDefenderThreatActionSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return initWindowsDefenderSetting(runtime, args, "threatActionSettings", (*mqlWindowsDefenderPreferences).GetThreatActions)
+}
+
+func initWindowsDefenderControlledFolderAccess(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return initWindowsDefenderSetting(runtime, args, "controlledFolderAccess", (*mqlWindowsDefenderPreferences).GetControlledFolderAccess)
+}
+
+func initWindowsDefenderNetworkProtectionSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return initWindowsDefenderSetting(runtime, args, "networkProtectionSettings", (*mqlWindowsDefenderPreferences).GetNetworkProtection)
+}
+
+func initWindowsDefenderBehavioralNetworkBlockSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return initWindowsDefenderSetting(runtime, args, "behavioralNetworkBlockSettings", (*mqlWindowsDefenderPreferences).GetBehavioralNetworkBlocks)
+}
+
+func initWindowsDefenderLocalSettingOverrides(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return initWindowsDefenderSetting(runtime, args, "localSettingOverrides", (*mqlWindowsDefenderPreferences).GetLocalSettingOverrides)
+}
+
+func initWindowsDefenderRemediationSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
+	return initWindowsDefenderSetting(runtime, args, "remediationSettings", (*mqlWindowsDefenderPreferences).GetRemediation)
+}
+
 func (d *mqlWindowsDefender) status() (*mqlWindowsDefenderStatus, error) {
 	conn := d.MqlRuntime.Connection.(shared.Connection)
 
