@@ -31,7 +31,9 @@ func TestWindowsHotpatchLabels(t *testing.T) {
 		{"detect-windows2025-azure-edition-hotpatch.toml", "true", "true"},
 		{"detect-windows2025-azure-edition-baseline.toml", "true", "false"},
 		{"detect-windows2025.toml", "true", "false"},
-		{"detect-windows2022.toml", "true", "false"},
+		// Server 2022 Datacenter is not Azure Edition, which is the only 2022
+		// edition Microsoft supports hotpatch on.
+		{"detect-windows2022.toml", "false", "false"},
 		{"detect-windows11-24h2.toml", "true", "false"},
 		{"detect-windows11-24h2-hotpatch.toml", "true", "true"},
 		{"detect-windows11-24h2-pro-hotpatch.toml", "true", "true"},
@@ -82,7 +84,7 @@ func TestStaticHotpatchLabels(t *testing.T) {
 	}
 
 	server := func(version string) *inventory.Platform {
-		return &inventory.Platform{Title: "Windows Server", Version: version, Build: "1000", Arch: "AMD64", Labels: map[string]string{"windows.mondoo.com/product-type": "3"}}
+		return &inventory.Platform{Title: "Windows Server 2022 Datacenter: Azure Edition", Version: version, Build: "1000", Arch: "AMD64", Labels: map[string]string{"windows.mondoo.com/product-type": "3"}}
 	}
 	client := func(title, version, build string) *inventory.Platform {
 		return &inventory.Platform{Title: title, Version: version, Build: build, Arch: "AMD64", Labels: map[string]string{"windows.mondoo.com/product-type": "1"}}
@@ -128,7 +130,7 @@ func TestStaticHotpatchArchKey(t *testing.T) {
 	}
 	for arch, want := range map[string]string{"ARM64": "true", "AMD64": "false", "": "false"} {
 		t.Run("arch "+arch, func(t *testing.T) {
-			pf := &inventory.Platform{Title: "Windows Server", Version: "20348", Build: "1000", Arch: arch, Labels: map[string]string{"windows.mondoo.com/product-type": "3"}}
+			pf := &inventory.Platform{Title: "Windows Server 2022 Datacenter: Azure Edition", Version: "20348", Build: "1000", Arch: arch, Labels: map[string]string{"windows.mondoo.com/product-type": "3"}}
 			applyStaticHotpatch(pf, arm64Enrolled)
 			assert.Equal(t, want, pf.Labels[win.HotpatchLabel])
 		})

@@ -19459,8 +19459,10 @@ private windows.update.policy @defaults("automaticUpdatesEnabled noAutoUpdate sc
 windows.hotpatch @defaults("eligible enrolled") {
   // Whether the OS, edition, build and architecture allow hotpatch
   //
-  // True for Windows Server 2022 and later (build 20348 and later, including
-  // domain controllers) and for Windows 11 clients from build 26100.2033 on
+  // True for Windows Server 2022 Datacenter: Azure Edition, for Windows Server
+  // 2025 Standard, Datacenter and Datacenter: Azure Edition (including domain
+  // controllers), but not for Windows Server 2022 Standard or Datacenter or
+  // Windows Server 23H2. True for Windows 11 clients from build 26100.2033 on
   // x64 or 26100.4929 on arm64 on an edition that can be enrolled (Pro,
   // Pro for Workstations, Pro Education, Enterprise, Education, and IoT
   // Enterprise, but not Home or SE). It says nothing about enrollment. Null
