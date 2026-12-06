@@ -30,6 +30,14 @@ import (
 // Mode and JEA, which is exactly where this resource is used.
 const SCHEDULED_TASKS = `
 $ErrorActionPreference = 'Stop'
+$sids = @{}
+function Get-Sid($n) {
+  if (!$n -or $n -like 'S-1-*') { return $n }
+  if (!$sids.ContainsKey($n)) {
+    $sids[$n] = try { ([Security.Principal.NTAccount]$n.TrimStart('\')).Translate([Security.Principal.SecurityIdentifier]).Value } catch { $null }
+  }
+  $sids[$n]
+}
 Get-ScheduledTask | ForEach-Object {
   $t = $_
   $p = $t.Principal
@@ -47,6 +55,8 @@ Get-ScheduledTask | ForEach-Object {
     Date = $t.Date
     Principal = if ($p) {
       $p | Select-Object UserId, GroupId, DisplayName,
+        @{ Name = 'UserSid'; Expression = { Get-Sid $_.UserId } },
+        @{ Name = 'GroupSid'; Expression = { Get-Sid $_.GroupId } },
         @{ Name = 'LogonType'; Expression = { "$($_.LogonType)" } },
         @{ Name = 'RunLevel'; Expression = { "$($_.RunLevel)" } }
     } else { $null }
@@ -95,9 +105,16 @@ type WindowsScheduledTask struct {
 	Settings           *WindowsScheduledTaskSettings  `json:"Settings"`
 }
 
+// WindowsScheduledTaskPrincipal is the task's principal. UserId and GroupId are
+// account names as Task Scheduler reports them, in the display language of the
+// host (NT-AUTORITÄT\SYSTEM on a German host). UserSid and GroupSid are the
+// same accounts translated to SIDs on the host, empty when the account is unset
+// or does not resolve.
 type WindowsScheduledTaskPrincipal struct {
 	UserId      string `json:"UserId"`
 	GroupId     string `json:"GroupId"`
+	UserSid     string `json:"UserSid"`
+	GroupSid    string `json:"GroupSid"`
 	DisplayName string `json:"DisplayName"`
 	LogonType   string `json:"LogonType"`
 	RunLevel    string `json:"RunLevel"`

@@ -17901,15 +17901,39 @@ private windows.scheduledTask @defaults("path name state enabled") {
 // Security context of a Windows scheduled task
 //
 // Account a task runs as: the `userId` or `groupId` it is
-// associated with, the `logonType` used to obtain credentials, and the
+// associated with and their SIDs (`userSid`, `groupSid`), the `logonType` used to obtain credentials, and the
 // `runLevel` that determines whether it runs with the highest available
 // privileges. A task whose `runLevel` is "Highest" and whose principal is a
 // privileged account is a common privilege-escalation surface.
 private windows.scheduledTask.principal @defaults("userId logonType runLevel") {
   // User account the task runs as
+  //
+  // The account name as Task Scheduler reports it, in the display language of
+  // the host, for example `SYSTEM` on an English host and `NT-AUTORITÄT\SYSTEM`
+  // on a German one. Use `userSid` for a check that works in every language.
   userId string
   // Group the task is associated with, when run for a group rather than a user
+  //
+  // The group name as Task Scheduler reports it, in the display language of the
+  // host, for example `Users` or `VORDEFINIERT\Benutzer`. Use `groupSid` for a
+  // check that works in every language.
   groupId string
+  // Security identifier (SID) of the user account the task runs as
+  //
+  // For example `S-1-5-18` for the local system account. Empty when the task
+  // has no user account or the name does not resolve on the host. A check on
+  // the SID works in every display language, for example
+  // `windows.scheduledTasks.where(principal.userSid == "S-1-5-19")` for tasks
+  // that run as LOCAL SERVICE.
+  userSid string
+  // Security identifier (SID) of the group the task is associated with
+  //
+  // For example `S-1-5-32-545` for the built-in Users group. Empty when the
+  // task has no group or the name does not resolve on the host. A check on
+  // the SID works in every display language, for example
+  // `windows.scheduledTasks.none(principal.groupSid == "S-1-1-0")` for no task
+  // that runs for Everyone.
+  groupSid string
   // Friendly name of the principal
   displayName string
   // How credentials are obtained

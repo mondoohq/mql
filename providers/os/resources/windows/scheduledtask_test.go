@@ -54,7 +54,9 @@ func TestWindowsScheduledTasks(t *testing.T) {
 	assert.Equal(t, "Ready", core.State)
 
 	require.NotNil(t, core.Principal)
-	assert.Equal(t, "S-1-5-18", core.Principal.UserId)
+	assert.Equal(t, "SYSTEM", core.Principal.UserId)
+	assert.Equal(t, "S-1-5-18", core.Principal.UserSid)
+	assert.Empty(t, core.Principal.GroupSid)
 	assert.Equal(t, "ServiceAccount", core.Principal.LogonType)
 	assert.Equal(t, "Highest", core.Principal.RunLevel)
 
@@ -129,4 +131,36 @@ func TestScheduledTaskInfoScriptEscaping(t *testing.T) {
 	cmd := ScheduledTaskInfoScript("\\Custom\\", "O'Brien's Task")
 	assert.Contains(t, cmd, "-TaskPath '\\Custom\\'")
 	assert.Contains(t, cmd, "-TaskName 'O''Brien''s Task'")
+}
+
+// Task Scheduler reports principal names in the display language of the host,
+// so only the SIDs compare across languages.
+func TestWindowsScheduledTaskPrincipalSids(t *testing.T) {
+	// Measured: Windows Server 2016 Datacenter 10.0.14393, de-DE, 2026-12-06,
+	// principals of "\Microsoft\Windows\Windows Defender\Windows Defender Scheduled Scan"
+	// and "\Microsoft\Windows\Active Directory Rights Management Services Client\
+	// AD RMS Rights Policy Template Management (Manual)" from SCHEDULED_TASKS.
+	input := `[
+  {"Name": "Windows Defender Scheduled Scan", "Path": "\\Microsoft\\Windows\\Windows Defender\\",
+   "Principal": {"UserId": "NT-AUTORITÄT\\SYSTEM", "GroupId": null, "DisplayName": null, "UserSid": "S-1-5-18", "GroupSid": null, "LogonType": "ServiceAccount", "RunLevel": "Highest"}},
+  {"Name": "AD RMS Rights Policy Template Management (Manual)", "Path": "\\Microsoft\\Windows\\Active Directory Rights Management Services Client\\",
+   "Principal": {"UserId": null, "GroupId": "\\Jeder", "DisplayName": null, "UserSid": null, "GroupSid": "S-1-1-0", "LogonType": "Group", "RunLevel": "Limited"}}
+]`
+	tasks, err := ParseWindowsScheduledTasks(strings.NewReader(input))
+	require.NoError(t, err)
+	require.Len(t, tasks, 2)
+
+	system := tasks[0].Principal
+	require.NotNil(t, system)
+	assert.Equal(t, "NT-AUTORITÄT\\SYSTEM", system.UserId)
+	assert.Equal(t, "S-1-5-18", system.UserSid)
+	assert.Empty(t, system.GroupId)
+	assert.Empty(t, system.GroupSid)
+
+	everyone := tasks[1].Principal
+	require.NotNil(t, everyone)
+	assert.Empty(t, everyone.UserId)
+	assert.Empty(t, everyone.UserSid)
+	assert.Equal(t, "\\Jeder", everyone.GroupId)
+	assert.Equal(t, "S-1-1-0", everyone.GroupSid)
 }
