@@ -26,6 +26,9 @@ type User struct {
 	// EnabledErr is why the account state could not be read, when reading
 	// failed. It is nil for an account the readable source has no entry for.
 	EnabledErr error
+	// Local reports whether the account belongs to the machine's own account
+	// database. Nil where that is not known (every platform but Windows).
+	Local *bool
 }
 
 type OSUserManager interface {

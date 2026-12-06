@@ -50,7 +50,8 @@ func nativeWindowsLocalUsers() ([]WindowsLocalUser, error) {
 			Description:     a.Comment,
 			PrincipalSource: 1,
 			ObjectClass:     "User",
-			Enabled:         !a.Disabled,
+			Local:           true,
+			Enabled:         new(!a.Disabled),
 			FullName:        a.FullName,
 			SID:             WindowsSID{Value: sid, AccountDomainSid: &domain},
 			LocalPath:       profiles[sid],
@@ -70,11 +71,13 @@ func nativeWindowsLocalUsers() ([]WindowsLocalUser, error) {
 		}
 		var accountDomain *string
 		principalSource := 2
+		local := false
 		if s, err := windows.StringToSid(sid); err == nil {
 			if d := accountDomainSid(s); d != "" {
 				accountDomain = &d
 				if strings.EqualFold(d, machineSid) {
 					principalSource = 1
+					local = true
 				}
 			}
 		}
@@ -85,9 +88,10 @@ func nativeWindowsLocalUsers() ([]WindowsLocalUser, error) {
 			Name:            name,
 			PrincipalSource: principalSource,
 			ObjectClass:     "User",
-			// As in the script: a profile on disk implies the account logged in;
-			// its AD or AAD state is not read.
-			Enabled:   true,
+			Local:           local,
+			// As in the script: the account's AD or AAD state is not read, so
+			// whether it is enabled is unknown.
+			Enabled:   nil,
 			SID:       WindowsSID{Value: sid, AccountDomainSid: accountDomain},
 			LocalPath: path,
 		})
