@@ -12,6 +12,7 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/rs/zerolog/log"
+	"go.mondoo.com/mql/providers/os/resources/powershell"
 )
 
 const (
@@ -169,7 +170,10 @@ func (w *windowsRouteDetector) detectWindowsRoutesViaNetstat() ([]Route, error) 
 		return nil, errors.Wrap(err, "failed to get IP to interface mapping")
 	}
 
-	cmd := `$a = netstat -rn; $a[8..$a.count] | ConvertFrom-String | select p1,p2,p3,p4,p5,p6 | ConvertTo-Json`
+	// The parser reads English headers. UTF8Output switches this command's
+	// console to code page 65001, under which netstat on a Japanese, Chinese
+	// or Korean system prints English, as it always did here.
+	cmd := powershell.UTF8Output + `$a = netstat -rn; $a[8..$a.count] | ConvertFrom-String | select p1,p2,p3,p4,p5,p6 | ConvertTo-Json`
 	// runCommand encodes the script for a Windows target; encoding it here
 	// too sent a PowerShell that only started another encoded PowerShell,
 	// which failed over SSH.

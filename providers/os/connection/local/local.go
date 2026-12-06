@@ -4,6 +4,7 @@
 package local
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"sync"
 	"syscall"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
@@ -141,9 +143,26 @@ func (p *LocalConnection) RunCommandContext(ctx context.Context, command string)
 
 	res, err := c.ExecContext(ctx, command, args)
 	if err == nil {
+		decodeLegacyStderr(res, oemCodePage())
 		powershell.DecodeStderr(res)
 	}
 	return res, err
+}
+
+// decodeLegacyStderr turns stderr that is not valid UTF-8 into UTF-8, from the
+// system's OEM code page. PowerShell writes its error records (CLIXML) through
+// a writer of its own in the console's code page, which powershell.UTF8Stream
+// does not replace, and a command's console starts in the OEM code page.
+// codePage is 0 where there is no such code page (outside Windows).
+func decodeLegacyStderr(cmd *shared.Command, codePage int) {
+	if cmd == nil || codePage == 0 {
+		return
+	}
+	buf, ok := cmd.Stderr.(interface{ Bytes() []byte })
+	if !ok || utf8.Valid(buf.Bytes()) {
+		return
+	}
+	cmd.Stderr = bytes.NewBufferString(powershell.DecodeLegacyOutput(buf.Bytes(), codePage))
 }
 
 func (p *LocalConnection) FileSystem() afero.Fs {
@@ -256,7 +275,7 @@ func (c *CommandRunner) ExecContext(parent context.Context, usercmd string, args
 		cmd = shellCommand
 		cmdArgs = append(cmdArgs, shellArgs...)
 		if isPowershell(shellCommand) {
-			cmdArgs = append(cmdArgs, powershell.UTF8Output+usercmd)
+			cmdArgs = append(cmdArgs, powershell.UTF8Stream+usercmd)
 		} else {
 			cmdArgs = append(cmdArgs, usercmd)
 		}
@@ -366,13 +385,18 @@ func commandEnv(environ []string) []string {
 // PowerShell shell (Windows local default) so unix `sh -c` behavior and plain
 // commands (e.g. `hostname`) are untouched.
 //
-// The script then writes its output as UTF-8 (powershell.WithUTF8Output), as
+// The script then writes its output as UTF-8 (powershell.WithUTF8Stream), as
 // commands run through the shell do.
 func unnestPowershell(shell []string, usercmd string) ([]string, bool) {
 	if len(shell) == 0 || !isPowershell(shell[0]) {
 		return nil, false
 	}
-	if utf8cmd, ok := powershell.WithUTF8Output(usercmd); ok {
+	if utf8cmd, ok := powershell.WithUTF8Stream(usercmd); ok {
+		usercmd = utf8cmd
+	} else if utf8cmd, ok := powershell.WithUTF8Output(usercmd); ok {
+		// The script is too long for UTF8Stream but not for the shorter
+		// UTF8Output, which changes the code page of this command's own
+		// console only.
 		usercmd = utf8cmd
 	}
 	return powershell.SplitInvocation(usercmd)

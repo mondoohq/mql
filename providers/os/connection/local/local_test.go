@@ -6,16 +6,19 @@
 package local
 
 import (
+	"bytes"
 	"encoding/base64"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
 	"golang.org/x/text/encoding/unicode"
 )
@@ -48,13 +51,15 @@ func TestRunCommandStderrCLIXMLDecoded(t *testing.T) {
 
 // Synthetic: a Windows host's OEM code page (932 on a Japanese one) would
 // garble every non-ASCII character, so PowerShell invocations run with their
-// output switched to UTF-8.
+// output written as UTF-8, through streams that leave the console code page
+// (and with it the language of localized text) alone.
 func TestUnnestPowershellWritesUTF8(t *testing.T) {
 	windowsShell := []string{"powershell", "-c"}
 
 	argv, ok := unnestPowershell(windowsShell, powershell.Wrap("Get-LocalUser | ConvertTo-Json"))
 	require.True(t, ok)
-	assert.Equal(t, []string{"powershell", "-c", "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-LocalUser | ConvertTo-Json"}, argv)
+	assert.Equal(t, []string{"powershell", "-c", powershell.UTF8Stream + "Get-LocalUser | ConvertTo-Json"}, argv)
+	assert.NotContains(t, argv[2], "OutputEncoding")
 
 	argv, ok = unnestPowershell(windowsShell, powershell.Encode("Get-LocalUser"))
 	require.True(t, ok)
@@ -63,7 +68,18 @@ func TestUnnestPowershellWritesUTF8(t *testing.T) {
 	require.NoError(t, err)
 	script, err := unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM).NewDecoder().Bytes(raw)
 	require.NoError(t, err)
-	assert.Equal(t, "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $ProgressPreference='SilentlyContinue';Get-LocalUser", string(script))
+	assert.Equal(t, powershell.UTF8Stream+"$ProgressPreference='SilentlyContinue';Get-LocalUser", string(script))
+
+	// Synthetic: a script too long for UTF8Stream still writes UTF-8 through
+	// the shorter UTF8Output rather than not at all.
+	long := strings.Repeat("a", 2900)
+	argv, ok = unnestPowershell(windowsShell, powershell.Encode(long))
+	require.True(t, ok)
+	raw, err = base64.StdEncoding.DecodeString(argv[3])
+	require.NoError(t, err)
+	script, err = unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM).NewDecoder().Bytes(raw)
+	require.NoError(t, err)
+	assert.True(t, strings.HasPrefix(string(script), powershell.UTF8Output), "long script starts with UTF8Output")
 
 	// a staged script runs as it is; the file starts with the statement
 	_, ok = unnestPowershell(windowsShell, powershell.StagedCommand(`C:\Windows\Temp\users-0123456789ab.ps1`))
@@ -118,4 +134,36 @@ func TestRunCommandOmitsPluginHandshakeEnv(t *testing.T) {
 	assert.False(t, ok, "PLUGIN_CLIENT_CERT reached the command")
 	_, ok = got["BASIC_PLUGIN"]
 	assert.False(t, ok, "BASIC_PLUGIN reached the command")
+}
+
+// Measured: Windows Server 2025 26100 ja-JP (OEMCP 932), 2026-12-06:
+// `Get-Item C:\nope-山田ソ表` run with powershell.UTF8Stream in a console of
+// its own. PowerShell writes the CLIXML error record in code page 932, not
+// UTF-8; read as code page 850 (the CLIXML decoder's guess) パス turns into
+// "âpâX".
+func TestDecodeLegacyStderr(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "resources", "powershell", "testdata", "clixml", "ws2025-ja-get-item-oem932.txt"))
+	require.NoError(t, err)
+	require.False(t, utf8.Valid(raw), "the capture must hold OEM bytes")
+
+	cmd := &shared.Command{Stderr: bytes.NewBuffer(raw)}
+	decodeLegacyStderr(cmd, 932)
+	powershell.DecodeStderr(cmd)
+	got, err := io.ReadAll(cmd.Stderr)
+	require.NoError(t, err)
+	assert.Contains(t, string(got), "Get-Item : パス 'C:\\nope-山田ソ表' が存在しないため検出できません。\r\n")
+
+	// Synthetic: no code page (outside Windows) leaves stderr alone.
+	cmd = &shared.Command{Stderr: bytes.NewBuffer(raw)}
+	decodeLegacyStderr(cmd, 0)
+	got, err = io.ReadAll(cmd.Stderr)
+	require.NoError(t, err)
+	assert.Equal(t, raw, got)
+
+	// Synthetic: UTF-8 stderr is kept as it is.
+	cmd = &shared.Command{Stderr: bytes.NewBufferString("Accès refusé")}
+	decodeLegacyStderr(cmd, 850)
+	got, err = io.ReadAll(cmd.Stderr)
+	require.NoError(t, err)
+	assert.Equal(t, "Accès refusé", string(got))
 }

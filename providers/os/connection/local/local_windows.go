@@ -25,6 +25,15 @@ func (c *LocalConnection) fileowner(stat os.FileInfo) (int64, int64) {
 	return uid, gid
 }
 
+var procGetOEMCP = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetOEMCP")
+
+// oemCodePage returns the system's OEM code page, the one a new console
+// starts in (850 on a French or German system, 932 on a Japanese one).
+func oemCodePage() int {
+	cp, _, _ := procGetOEMCP.Call()
+	return int(cp)
+}
+
 // A job object keeps descendants in the command's cancellation boundary.
 type commandProcess struct {
 	cmd *exec.Cmd
@@ -55,6 +64,14 @@ func newCommandProcess(cmd *exec.Cmd) (*commandProcess, error) {
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
 	cmd.SysProcAttr.CreationFlags |= windows.CREATE_SUSPENDED
+	// Every command gets a console of its own (without a window) instead of
+	// sharing the provider's. A console's code page is shared by every
+	// process attached to it, so one command that changed it (chcp, or
+	// PowerShell setting [Console]::OutputEncoding) changed how every later
+	// command printed, and on a Japanese system which language they printed
+	// in. A new console starts in the system's OEM code page, the same in
+	// every mode: from a terminal, as SYSTEM in a service, or as a user.
+	cmd.SysProcAttr.CreationFlags |= windows.CREATE_NO_WINDOW
 	p := &commandProcess{cmd: cmd, job: job}
 	cmd.Cancel = p.kill
 	return p, nil
