@@ -170,8 +170,20 @@ func poolsFromProperties(byName map[string]map[string]string) ([]Pool, error) {
 	return pools, nil
 }
 
-// ParseDatasets parses the JSON output of `zfs get -jp all`.
-// All dataset properties come from this single command.
+// DatasetProperties are the properties ParseDatasets reads. Asking `zfs get`
+// for these instead of all of them returned a third of the output in a fifth
+// of the time on a host with 29 datasets. Every OpenZFS release that
+// has JSON output knows all of them; the text form on older releases asks for
+// all, since naming a property a release lacks (encryption before 0.8) fails
+// the whole command.
+var DatasetProperties = []string{
+	"type", "used", "available", "referenced", "mountpoint", "compression",
+	"compressratio", "mounted", "recordsize", "quota", "reservation",
+	"origin", "creation", "encryption",
+}
+
+// ParseDatasets parses the JSON output of `zfs get -jp` for the
+// DatasetProperties, or for all properties.
 func ParseDatasets(jsonOutput string) ([]Dataset, error) {
 	byName, err := parseGetJSON(jsonOutput, "zfs get")
 	if err != nil {
