@@ -208,7 +208,7 @@ func (z *mqlZfs) pools() ([]any, error) {
 }
 
 func (z *mqlZfs) datasets() ([]any, error) {
-	out, err := runZfsJSONOrText(z.MqlRuntime, "zfs datasets", "zfs get -jp all", "zfs get -Hp all")
+	out, err := runZfsJSONOrText(z.MqlRuntime, "zfs datasets", "zfs get -jp "+strings.Join(zfs.DatasetProperties, ","), "zfs get -Hp all")
 	if err != nil {
 		return nil, err
 	}
