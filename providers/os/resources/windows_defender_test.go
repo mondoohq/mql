@@ -4,18 +4,27 @@
 package resources
 
 import (
+	"bytes"
+	"encoding/base64"
+	"encoding/binary"
 	"errors"
+	"os"
 	"strings"
 	"sync"
 	"testing"
+	"unicode/utf16"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql"
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/registry"
 	"go.mondoo.com/mql/providers/os/resources/windows"
+	"go.mondoo.com/mql/utils/syncx"
 )
 
 // windows.defender.status and windows.defender.preferences are both field paths
@@ -295,4 +304,120 @@ func TestDefenderList(t *testing.T) {
 	field := plugin.TValue[[]any]{Data: list, State: plugin.StateIsSet}
 	setDefenderListWithheld(&field, isWithheld, err)
 	assert.False(t, field.IsNull())
+}
+
+// defenderPrefsConn answers Get-MpPreference with a fixture and leaves every
+// other command to the mock, which fails it.
+type defenderPrefsConn struct {
+	*mock.Connection
+	stdout     string
+	exitStatus int
+}
+
+func (c *defenderPrefsConn) RunCommand(command string) (*shared.Command, error) {
+	_, payload, ok := strings.Cut(command, "-EncodedCommand ")
+	if ok {
+		if raw, err := base64.StdEncoding.DecodeString(payload); err == nil {
+			u16 := make([]uint16, len(raw)/2)
+			for i := range u16 {
+				u16[i] = binary.LittleEndian.Uint16(raw[2*i:])
+			}
+			if strings.Contains(string(utf16.Decode(u16)), "Get-MpPreference") {
+				return &shared.Command{
+					Command:    command,
+					Stdout:     bytes.NewBufferString(c.stdout),
+					Stderr:     &bytes.Buffer{},
+					ExitStatus: c.exitStatus,
+				}, nil
+			}
+		}
+	}
+	return c.Connection.RunCommand(command)
+}
+
+func defenderPrefsRuntime(t *testing.T, stdout string, exitStatus int) *plugin.Runtime {
+	t.Helper()
+	pf := &inventory.Platform{Name: "windows", Family: []string{"windows", "os"}}
+	conn, err := mock.New(0, &inventory.Asset{Platform: pf}, mock.WithData(&mock.TomlData{}))
+	require.NoError(t, err)
+	return &plugin.Runtime{
+		Connection: &defenderPrefsConn{Connection: conn, stdout: stdout, exitStatus: exitStatus},
+		Resources:  &syncx.Map[plugin.Resource]{},
+	}
+}
+
+// The settings resources are registered by names that are not fields of
+// windows.defender.preferences (windows.defender.scanSettings is the field
+// `scan`). Queried by that name, the resource must still carry the values
+// Get-MpPreference reports instead of null for every field.
+func TestWindowsDefenderSettingsByTheirOwnName(t *testing.T) {
+	// Measured: Get-MpPreference on Windows Server 2016 (14393), en-US.
+	data, err := os.ReadFile("windows/testdata/defender_preference_win2016.json")
+	require.NoError(t, err)
+
+	for _, name := range []string{
+		"windows.defender.scanSettings",
+		"windows.defender.realTimeSettings",
+		"windows.defender.cloudSettings",
+		"windows.defender.signatureSettings",
+		"windows.defender.threatActionSettings",
+		"windows.defender.controlledFolderAccess",
+		"windows.defender.networkProtectionSettings",
+		"windows.defender.behavioralNetworkBlockSettings",
+		"windows.defender.localSettingOverrides",
+		"windows.defender.remediationSettings",
+	} {
+		assert.NotNil(t, resourceFactories[name].Init, "%s needs an Init, or every field reads null by its own name", name)
+	}
+
+	// networkProtectionSettings and localSettingOverrides also read Group
+	// Policy from the registry, which this connection does not answer; the
+	// Init check above covers them.
+	runtime := defenderPrefsRuntime(t, string(data), 0)
+	get := func(name string) plugin.Resource {
+		res, err := NewResource(runtime, name, map[string]*llx.RawData{})
+		require.NoError(t, err, name)
+		return res
+	}
+
+	scan := get("windows.defender.scanSettings").(*mqlWindowsDefenderScanSettings)
+	assert.Equal(t, int64(1), scan.ScanParameters.Data)
+	assert.Equal(t, int64(50), scan.ScanAvgCPULoadFactor.Data)
+
+	realTime := get("windows.defender.realTimeSettings").(*mqlWindowsDefenderRealTimeSettings)
+	assert.True(t, realTime.DisableRealtimeMonitoring.IsSet())
+	assert.False(t, realTime.DisableRealtimeMonitoring.Data)
+
+	cloud := get("windows.defender.cloudSettings").(*mqlWindowsDefenderCloudSettings)
+	assert.Equal(t, int64(2), cloud.MapsReporting.Data)
+	assert.Equal(t, int64(1), cloud.SubmitSamplesConsent.Data)
+
+	signature := get("windows.defender.signatureSettings").(*mqlWindowsDefenderSignatureSettings)
+	assert.True(t, signature.SignatureUpdateInterval.IsSet())
+
+	threatActions := get("windows.defender.threatActionSettings").(*mqlWindowsDefenderThreatActionSettings)
+	assert.True(t, threatActions.SevereThreatDefaultAction.IsSet())
+
+	cfa := get("windows.defender.controlledFolderAccess").(*mqlWindowsDefenderControlledFolderAccess)
+	assert.True(t, cfa.Enabled.IsSet())
+	assert.Equal(t, int64(0), cfa.Enabled.Data)
+
+	blocks := get("windows.defender.behavioralNetworkBlockSettings").(*mqlWindowsDefenderBehavioralNetworkBlockSettings)
+	assert.True(t, blocks.BruteForceProtectionConfiguredState.IsSet())
+
+	remediation := get("windows.defender.remediationSettings").(*mqlWindowsDefenderRemediationSettings)
+	assert.Equal(t, int64(90), remediation.QuarantinePurgeItemsAfterDelay.Data)
+
+	// The same instance the preferences field hands out, not a second one.
+	prefs := get("windows.defender.preferences").(*mqlWindowsDefenderPreferences)
+	assert.Same(t, scan, prefs.GetScan().Data)
+}
+
+// Synthetic: Get-MpPreference is absent (the availability guard exits 200);
+// no audit host lacked Defender.
+func TestWindowsDefenderSettingsWithoutDefender(t *testing.T) {
+	runtime := defenderPrefsRuntime(t, "", 200)
+	_, err := NewResource(runtime, "windows.defender.scanSettings", map[string]*llx.RawData{})
+	require.Error(t, err)
+	assert.ErrorIs(t, err, windows.ErrDefenderUnavailable)
 }
