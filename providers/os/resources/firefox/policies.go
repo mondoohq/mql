@@ -19,19 +19,21 @@ package firefox
 import (
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 )
 
 // Kind names the sort of input an enterprise policy configuration was read
 // from.
 const (
-	KindFile     = "file"
-	KindRegistry = "registry"
+	KindFile        = "file"
+	KindRegistry    = "registry"
+	KindPreferences = "preferences"
 )
 
 // Source is one input to the effective configuration, before merging.
 type Source struct {
-	// Kind is KindFile or KindRegistry.
+	// Kind is KindFile, KindRegistry or KindPreferences.
 	Kind string
 	// Path is the filesystem path or the registry key this configuration was
 	// read from.
@@ -350,28 +352,113 @@ func Merge(sources []Source) map[string]any {
 	return res
 }
 
-// Describe names where an effective configuration came from, for the resource's
-// `source` field: "file", "registry", "file+registry", or "" when nothing
-// contributed.
-func Describe(sources []Source) string {
-	var file, registry bool
-	for _, source := range sources {
-		switch source.Kind {
-		case KindFile:
-			file = true
-		case KindRegistry:
-			registry = true
+// DarwinPreferenceFiles are the org.mozilla.firefox preference files on
+// macOS that carry enterprise policy, in increasing order of precedence: the
+// computer-wide preferences an administrator writes, then the managed
+// preferences a configuration profile installs. Firefox's
+// macOSPoliciesProvider reads its policies from NSUserDefaults for its
+// bundle, which searches the managed preferences before the application's
+// own, so a profile outranks /Library/Preferences per top-level key.
+//
+// The users' own ~/Library/Preferences/org.mozilla.firefox.plist is not
+// read: it is not administered, and besides any policy a user sets it holds
+// the window and panel state of the application, which Firefox filters out
+// against its policy schema.
+var DarwinPreferenceFiles = []string{
+	"/Library/Preferences/org.mozilla.firefox.plist",
+	"/Library/Managed Preferences/org.mozilla.firefox.plist",
+}
+
+// PoliciesEnabledKey is the preference that turns the macOS policy source
+// on. Firefox ignores the preferences unless it reads as true
+// (nsMacPreferencesReader::PoliciesEnabled).
+const PoliciesEnabledKey = "EnterprisePoliciesEnabled"
+
+// PreferencesEnabled reports whether the preference layers, in increasing
+// order of precedence, turn the macOS policy source on. The layer with the
+// highest precedence that sets the key decides, as NSUserDefaults does.
+func PreferencesEnabled(layers []map[string]any) bool {
+	for i := len(layers) - 1; i >= 0; i-- {
+		if v, ok := layers[i][PoliciesEnabledKey]; ok {
+			return preferenceBool(v)
 		}
 	}
+	return false
+}
 
-	switch {
-	case file && registry:
-		return KindFile + "+" + KindRegistry
-	case file:
-		return KindFile
-	case registry:
-		return KindRegistry
-	default:
-		return ""
+// preferenceBool reads a preference the way NSUserDefaults' boolForKey does:
+// a boolean, a non-zero number, or a string NSString's boolValue reads as
+// true (it starts with Y, y, T, t or a digit 1-9 after optional whitespace,
+// sign and leading zeros).
+func preferenceBool(v any) bool {
+	switch x := v.(type) {
+	case bool:
+		return x
+	case float64:
+		return x != 0
+	case int64:
+		return x != 0
+	case string:
+		t := strings.TrimLeft(strings.TrimSpace(x), "+-")
+		t = strings.TrimLeft(t, "0")
+		if t == "" {
+			return false
+		}
+		return strings.ContainsRune("YyTt123456789", rune(t[0]))
 	}
+	return false
+}
+
+// ParsePreferences turns one org.mozilla.firefox preference layer into a
+// policy set. PoliciesEnabledKey is the switch, not a policy, and is left
+// out. Keys joined with "__" name nested settings ("Proxy__Mode" is
+// Proxy.Mode), which Firefox's macOSPoliciesParser expands. It returns nil
+// when the layer carries no policy.
+func ParsePreferences(prefs map[string]any) map[string]any {
+	// Sorted, so a policy given whole ("Proxy") is in place before the
+	// nested keys that add to it ("Proxy__Mode").
+	keys := make([]string, 0, len(prefs))
+	for key := range prefs {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	var res map[string]any
+	for _, key := range keys {
+		value := prefs[key]
+		if key == PoliciesEnabledKey {
+			continue
+		}
+		if res == nil {
+			res = map[string]any{}
+		}
+		parts := strings.Split(key, "__")
+		cur := res
+		for _, part := range parts[:len(parts)-1] {
+			next, ok := cur[part].(map[string]any)
+			if !ok {
+				next = map[string]any{}
+				cur[part] = next
+			}
+			cur = next
+		}
+		cur[parts[len(parts)-1]] = value
+	}
+	return res
+}
+
+// Describe names where an effective configuration came from, for the resource's
+// `source` field: the kinds that contributed, joined with "+" in the order
+// "file", "registry", "preferences" (for example "file+registry"), or ""
+// when nothing contributed.
+func Describe(sources []Source) string {
+	var kinds []string
+	for _, kind := range []string{KindFile, KindRegistry, KindPreferences} {
+		for _, source := range sources {
+			if source.Kind == kind {
+				kinds = append(kinds, kind)
+				break
+			}
+		}
+	}
+	return strings.Join(kinds, "+")
 }
