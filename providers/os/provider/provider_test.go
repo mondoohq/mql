@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -158,6 +159,67 @@ func TestService_ParseCLI(t *testing.T) {
 
 	require.Len(t, res.Asset.Connections[0].Credentials, 1)
 	require.Equal(t, vault.CredentialType_private_key, res.Asset.Connections[0].Credentials[0].Type)
+}
+
+func TestParseCLITarget(t *testing.T) {
+	tests := []struct {
+		name      string
+		connector string
+		target    string
+		password  string
+		wantUser  string
+		wantHost  string
+		wantPort  int32
+		wantPath  string
+	}{
+		// Measured: `mql run winrm 'DOMAIN\user@<host>'` failed with "incorrect
+		// format of target" against a Windows Server 2025 domain member,
+		// 2026-12-05; DOMAIN%5Cuser@<host> connected as that domain user.
+		{name: "down-level logon name", connector: "winrm", target: `EXAMPLE\alice@192.0.2.10`, wantUser: `EXAMPLE\alice`, wantHost: "192.0.2.10", wantPort: 5985},
+		{name: "down-level logon name, percent-encoded", connector: "winrm", target: `EXAMPLE%5Calice@192.0.2.10`, wantUser: `EXAMPLE\alice`, wantHost: "192.0.2.10", wantPort: 5985},
+		// Synthetic: explicit port after a down-level logon name; no target showed this.
+		{name: "down-level logon name with port", connector: "winrm", target: `EXAMPLE\alice@win1.example.com:5986`, wantUser: `EXAMPLE\alice`, wantHost: "win1.example.com", wantPort: 5986},
+		// Measured: the UPN form alice@<domain>@<host> connected on the same member.
+		{name: "UPN", connector: "winrm", target: "alice@corp.example.com@192.0.2.10", wantUser: "alice@corp.example.com", wantHost: "192.0.2.10", wantPort: 5985},
+		// Synthetic: forms that parsed before the change and must keep parsing the same way.
+		{name: "plain user", connector: "winrm", target: "Administrator@192.0.2.10", wantUser: "Administrator", wantHost: "192.0.2.10", wantPort: 5985},
+		{name: "IPv6 host", connector: "winrm", target: `EXAMPLE\alice@[2001:db8::10]:5986`, wantUser: `EXAMPLE\alice`, wantHost: "2001:db8::10", wantPort: 5986},
+		{name: "IPv6 host, plain user", connector: "ssh", target: "pi@[2001:db8::10]", wantUser: "pi", wantHost: "2001:db8::10", wantPort: 22},
+		{name: "ssh down-level logon name", connector: "ssh", target: `EXAMPLE\alice@192.0.2.10:2222`, wantUser: `EXAMPLE\alice`, wantHost: "192.0.2.10", wantPort: 2222},
+		{name: "explicit scheme", connector: "ssh", target: `ssh://EXAMPLE\alice@192.0.2.10/home`, wantUser: `EXAMPLE\alice`, wantHost: "192.0.2.10", wantPort: 22, wantPath: "/home"},
+		{name: "password with special characters", connector: "winrm", target: `EXAMPLE\alice@192.0.2.10`, password: strings.Join([]string{"@", ":", `\`, "/", "%5C", "#"}, "x"), wantUser: `EXAMPLE\alice`, wantHost: "192.0.2.10", wantPort: 5985},
+		{name: "no user", connector: "winrm", target: "192.0.2.10", wantHost: "192.0.2.10", wantPort: 5985},
+		{name: "filesystem path with @", connector: "fs", target: "/mnt/a@b/c", wantPath: "/mnt/a@b/c"},
+	}
+
+	s := &Service{Service: plugin.NewService()}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			flags := map[string]*llx.Primitive{}
+			if tc.password != "" {
+				flags["password"] = llx.StringPrimitive(tc.password)
+			}
+			res, err := s.ParseCLI(&plugin.ParseCLIReq{Connector: tc.connector, Args: []string{tc.target}, Flags: flags})
+			require.NoError(t, err)
+			conf := res.Asset.Connections[0]
+			assert.Equal(t, tc.wantHost, conf.Host)
+			assert.Equal(t, tc.wantPort, conf.Port)
+			assert.Equal(t, tc.wantPath, conf.Path)
+
+			if tc.wantUser == "" {
+				assert.Empty(t, conf.Credentials)
+				return
+			}
+			require.NotEmpty(t, conf.Credentials)
+			for _, c := range conf.Credentials {
+				assert.Equal(t, tc.wantUser, c.User)
+			}
+			if tc.password != "" {
+				assert.Equal(t, vault.CredentialType_password, conf.Credentials[0].Type)
+				assert.Equal(t, tc.password, string(conf.Credentials[0].Secret))
+			}
+		})
+	}
 }
 
 func TestConnect_ContainerImage(t *testing.T) {
