@@ -786,11 +786,15 @@ func (dpm *DebPkgManager) Files(name string, version string, arch string) ([]Fil
 }
 
 // PythonMetadataOwners implements PythonOwnerResolver. With a connection that
-// runs commands it asks dpkg once (COMPLETE). Without one, or on a host with
-// no dpkg binary, it reads the file lists of the packages that can ship Python
-// metadata (PARTIAL, see pythonOwnersFromLists).
+// runs commands it greps the file lists once (COMPLETE), or asks dpkg when
+// that fails. Without one, or on a host with no dpkg binary, it reads the file
+// lists of the packages that can ship Python metadata (PARTIAL, see
+// pythonOwnersFromLists).
 func (dpm *DebPkgManager) PythonMetadataOwners(pkgs []Package) (*PythonOwnership, error) {
 	if dpm.conn.Capabilities().Has(shared.Capability_RunCommand) {
+		if idx, ok := dpm.pythonOwnersFromListGrep(pkgs); ok {
+			return idx, nil
+		}
 		cmd, err := dpm.conn.RunCommand(dpkgPythonOwnersCmd)
 		if err == nil && cmd != nil {
 			out := readCommandOutput(cmd.Stdout)
@@ -812,6 +816,45 @@ func (dpm *DebPkgManager) PythonMetadataOwners(pkgs []Package) (*PythonOwnership
 		log.Debug().Err(err).Msg("mql[packages]> dpkg -S for python metadata failed, reading file lists")
 	}
 	return dpm.pythonOwnersFromLists(pkgs), nil
+}
+
+// pythonOwnersFromListGrep builds the index from one grep over every file
+// list. It reports false, for the caller to ask dpkg instead, when grep fails
+// or when the lists cannot be listed to check them against the packages.
+//
+// dpkg -S warned about an installed package whose list was missing (an image
+// that stripped /var/lib/dpkg/info/*.list), and that warning marked the index
+// PARTIAL. grep never sees a list that is not there, so the packages are
+// checked against the lists instead.
+func (dpm *DebPkgManager) pythonOwnersFromListGrep(pkgs []Package) (*PythonOwnership, bool) {
+	lists, ok := dpm.fileLists()
+	if !ok {
+		return nil, false
+	}
+	cmd, err := dpm.conn.RunCommand(dpkgPythonListsCmd)
+	if err != nil || cmd == nil || (cmd.ExitStatus != 0 && cmd.ExitStatus != 1) {
+		log.Debug().Err(err).Msg("mql[packages]> grep over dpkg file lists failed, asking dpkg")
+		return nil, false
+	}
+	idx := ParseDpkgPythonListMatches(readCommandOutput(cmd.Stdout))
+	if installedPackageMissesList(pkgs, lists) {
+		idx.Downgrade(OwnershipPartial)
+	}
+	return idx, true
+}
+
+// installedPackageMissesList reports whether a package whose dpkg state means
+// it has a file list has none, under its name or its multi-arch name.
+func installedPackageMissesList(pkgs []Package, lists dpkgInfoLists) bool {
+	for _, p := range pkgs {
+		if !dpkgStateHasCurrentFileList(p.Status) {
+			continue
+		}
+		if !lists.has(p.Name) && (p.Arch == "" || !lists.has(p.Name+":"+p.Arch)) {
+			return true
+		}
+	}
+	return false
 }
 
 // pythonOwnersFromLists reads /var/lib/dpkg/info/<pkg>.list (or

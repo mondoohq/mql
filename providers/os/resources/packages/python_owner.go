@@ -259,6 +259,40 @@ func dpkgStderrIsBenign(stderr string) bool {
 	return true
 }
 
+// dpkgPythonListsCmd prints every line of the dpkg file lists that names the
+// metadata file of a dist-info, the PKG-INFO of an egg-info directory, or a
+// single-file egg-info, prefixed with the list it came from. dpkg -S reads
+// the same lists, but loads the whole package database first: on a Debian 13
+// host with 1,350 packages it took 0.39s where grep took 0.03s, for the same
+// owners. grep exits 1 when no line matches and 2 when it cannot read a list,
+// or when the glob matched no list at all.
+const dpkgPythonListsCmd = `grep -H -E '\.(dist-info/METADATA|egg-info/PKG-INFO|egg-info)$' ` + dpkgInfoDir + `/*.list`
+
+// ParseDpkgPythonListMatches reads dpkgPythonListsCmd output:
+// "/var/lib/dpkg/info/<pkg>[:<arch>].list:/path". The list's name is the
+// package that owns the path; the qualifier is dropped to match List().
+func ParseDpkgPythonListMatches(output string) *PythonOwnership {
+	idx := NewPythonOwnership(OwnershipComplete)
+	idx.noDistInfoDirs = true
+	for line := range strings.SplitSeq(output, "\n") {
+		list, path, ok := strings.Cut(strings.TrimRight(line, "\r"), ".list:/")
+		if !ok {
+			continue
+		}
+		path = "/" + path
+		if !IsPythonMetadataPath(path) {
+			continue
+		}
+		// a list outside the info directory keeps a slash and is skipped
+		name := stripDebArchQualifier(strings.TrimPrefix(list, dpkgInfoDir+"/"))
+		if name == "" || strings.ContainsAny(name, " \t/") {
+			continue
+		}
+		idx.Add(path, name)
+	}
+	return idx
+}
+
 // dpkgPythonOwnersCmd asks dpkg which packages own the metadata file of a
 // dist-info, the PKG-INFO of an egg-info directory, and a single-file
 // egg-info. dpkg exits 1 when one pattern matches nothing, even though the
