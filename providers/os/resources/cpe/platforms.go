@@ -210,6 +210,14 @@ var platformCPES = []platformCPEEntry{
 			} else if v == 20348 {
 				product = "windows_server_2022"
 				productVersion = "-"
+			} else if v == 25398 {
+				// Annual Channel release Windows Server, version 23H2. NVD lists it
+				// as its own product.
+				product = "windows_server_2022_23h2"
+				productVersion = "-"
+			} else if v == 26100 {
+				product = "windows_server_2025"
+				productVersion = "-"
 			} else {
 				return "", nil
 			}
@@ -328,7 +336,7 @@ func PlatformCPE(platform string, version string, workstation bool) (string, boo
 		entry := platformCPES[i]
 		if entry.Platform == platform && entry.CPEBuilder != nil {
 			cpe, err := entry.CPEBuilder(platform, version, workstation)
-			if err != nil {
+			if err != nil || cpe == "" {
 				return "", false
 			}
 			return cpe, true

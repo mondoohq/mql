@@ -48,6 +48,18 @@ func TestPlatformCPE(t *testing.T) {
 			version:  "20348",
 			cpe:      "cpe:2.3:o:microsoft:windows_server_2022:-:*:*:*:*:*:*:*",
 		},
+		// Measured: Windows Server 23H2 Datacenter (Azure image), build 25398, 2026-12-05.
+		{
+			platform: "windows",
+			version:  "25398",
+			cpe:      "cpe:2.3:o:microsoft:windows_server_2022_23h2:-:*:*:*:*:*:*:*",
+		},
+		// Measured: Windows Server 2025 Datacenter (Desktop and Core), build 26100, 2026-12-05.
+		{
+			platform: "windows",
+			version:  "26100",
+			cpe:      "cpe:2.3:o:microsoft:windows_server_2025:-:*:*:*:*:*:*:*",
+		},
 		{
 			platform: "debian",
 			version:  "10.7",
@@ -131,6 +143,19 @@ func TestPlatformCPE(t *testing.T) {
 		cpe, ok := PlatformCPE(test.platform, test.version, test.workstation)
 		assert.True(t, ok)
 		assert.Equal(t, test.cpe, cpe, "platform: %s, version: %s", test.platform, test.version)
+	}
+}
+
+// A Windows server build without a known product has no CPE. PlatformCPE
+// must report that instead of an empty CPE, which asset.cpes turned into the
+// error "invalid cpe: ".
+func TestPlatformCPEUnknownWindowsServerBuild(t *testing.T) {
+	// Synthetic: Windows Server 2012 R2 (9600) and an unreleased server build;
+	// no product is mapped for either.
+	for _, version := range []string{"9600", "29999"} {
+		cpe, ok := PlatformCPE("windows", version, false)
+		assert.False(t, ok, "version %s", version)
+		assert.Empty(t, cpe, "version %s", version)
 	}
 }
 
