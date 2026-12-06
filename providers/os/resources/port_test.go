@@ -11,7 +11,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -681,4 +683,48 @@ func TestMacosSocketsFor(t *testing.T) {
 		_, err = macosSocketsFor(newConn("501", string(netstatOut)))
 		require.NoError(t, err)
 	})
+}
+
+// Synthetic: covers which ports the TLS prefetch probes; no target needed.
+func TestTLSPrefetchTargets(t *testing.T) {
+	a, b, other := &mqlPort{}, &mqlPort{}, &mqlPort{}
+	listed := &mqlPorts{Listening: plugin.TValue[[]any]{Data: []any{a, b}, State: plugin.StateIsSet}}
+
+	assert.Equal(t, []*mqlPort{a, b}, tlsPrefetchTargets(listed, b))
+	assert.Nil(t, tlsPrefetchTargets(listed, other), "a port outside ports.listening starts no probes")
+	assert.Nil(t, tlsPrefetchTargets(&mqlPorts{}, a), "listening never read")
+	failed := &mqlPorts{Listening: plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull, Error: errors.New("denied")}}
+	assert.Nil(t, tlsPrefetchTargets(failed, a))
+}
+
+// Synthetic: covers the worker pool; each probe stands in for a listener that
+// never answers and holds its probe for the full deadline.
+func TestPrefetchTLS(t *testing.T) {
+	ports := make([]*mqlPort, 40)
+	for i := range ports {
+		ports[i] = &mqlPort{Port: plugin.TValue[int64]{Data: int64(i)}}
+	}
+
+	var mu sync.Mutex
+	probed := map[int64]int{}
+	running, peak := 0, 0
+	probe := func(p *mqlPort) {
+		mu.Lock()
+		probed[p.Port.Data]++
+		running++
+		peak = max(peak, running)
+		mu.Unlock()
+		time.Sleep(20 * time.Millisecond)
+		mu.Lock()
+		running--
+		mu.Unlock()
+	}
+
+	prefetchTLS(ports, 8, probe)
+
+	assert.Len(t, probed, len(ports))
+	for port, n := range probed {
+		assert.Equal(t, 1, n, "port %d", port)
+	}
+	assert.Equal(t, 8, peak, "probes run in parallel, at most workers at a time")
 }
