@@ -13559,7 +13559,8 @@ logindefs {
 //
 // The umask settings that apply when users log in: UMASK in login.defs and
 // its drop-ins (the files `logindefs` reads, and those pam_umask reads, which
-// can differ), UMASK in /etc/default/login, the pam_umask session lines, and
+// can differ), UMASK in /etc/default/login, on AIX the umask attribute of
+// /etc/security/user that login applies, the pam_umask session lines, and
 // umask statements in the startup files every Bourne-compatible login or
 // interactive shell reads: /etc/profile,
 // /etc/profile.local, the *.sh files of /etc/profile.d (and of SUSE's
@@ -13572,7 +13573,8 @@ logindefs {
 // more restrictive reads
 // `umask.settings.where(source == "shell").all(groupWriteable == false && otherReadable == false && otherWriteable == false && otherExecutable == false)`.
 // Initialize with a user name, `umask(user: "root")`, to also read that
-// user's ~/.bash_profile, ~/.bash_login, ~/.profile and ~/.bashrc.
+// user's ~/.bash_profile, ~/.bash_login, ~/.profile and ~/.bashrc, and on
+// AIX the umask of the user's stanza in /etc/security/user.
 umask @defaults("loginDefs") {
   init(user? string)
   // User whose own shell startup files are read
@@ -13608,7 +13610,10 @@ private umask.setting @defaults("source value") {
   // Where the setting is
   //
   // One of `login.defs` (login.defs or a drop-in), `default-login`
-  // (/etc/default/login), `pam` (a pam_umask `umask=` argument), `shell` (a
+  // (/etc/default/login), `aix-security-user` (the umask attribute of the
+  // default stanza or the user's stanza in AIX /etc/security/user, octal
+  // without a leading zero, such as 22), `pam` (a pam_umask `umask=`
+  // argument), `shell` (a
   // system-wide shell startup file) or `user` (a startup file in the home
   // directory of `umask.user`).
   source string

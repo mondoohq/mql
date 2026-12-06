@@ -14,6 +14,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers/os/resources/internal/elftest"
+	"go.mondoo.com/mql/providers/os/resources/umask"
 )
 
 func newTestUmask(t *testing.T, mem afero.Fs) *mqlUmask {
@@ -490,4 +491,53 @@ func TestIsUmaskModule(t *testing.T) {
 	assert.True(t, isUmaskModule("/lib/x86_64-linux-gnu/security/pam_umask.so"))
 	assert.False(t, isUmaskModule("pam_unix.so"))
 	assert.False(t, isUmaskModule("pam_umask.so.bak"))
+}
+
+// Measured: /etc/security/user of AIX 7.3 TL4 SP2 (aix/testdata), whose
+// default stanza sets umask = 022 on line 17 and the esaadmin stanza
+// umask = 22 on line 98. lsuser -a umask on AIX 7.1, 7.2 and 7.3 prints the
+// default as 22, and a login shell's umask prints 022.
+func TestUmaskAixSecurityUser(t *testing.T) {
+	user, err := os.ReadFile("aix/testdata/security_user_aix73.txt")
+	require.NoError(t, err)
+	mem := afero.NewMemMapFs()
+	writeMemFSFile(t, mem, "/etc/security/user", user)
+	writeMemFSFile(t, mem, "/etc/profile", []byte("export PATH\n"))
+	u := newTestUmaskOn(t, mem, aixPlatform)
+
+	assert.Equal(t, []umaskSettingSummary{
+		{Source: "aix-security-user", Path: "/etc/security/user", Line: 17, Value: "022", Octal: "0022"},
+	}, umaskSettings(t, u))
+	ld := u.GetLoginDefs()
+	require.NoError(t, ld.Error)
+	assert.Nil(t, ld.Data, "AIX has no login.defs")
+
+	// Synthetic: the same /etc/security/user on a Linux host is not read;
+	// no Linux target has one.
+	linux := newTestUmask(t, mem)
+	assert.Empty(t, umaskSettings(t, linux))
+}
+
+func TestAixUmaskAssignments(t *testing.T) {
+	user, err := os.ReadFile("aix/testdata/security_user_aix73.txt")
+	require.NoError(t, err)
+
+	// Measured: AIX 7.3 TL4 SP2, see TestUmaskAixSecurityUser
+	got, err := aixUmaskAssignments(string(user), "")
+	require.NoError(t, err)
+	assert.Equal(t, []umask.Assignment{{Line: 17, Value: "022"}}, got)
+
+	got, err = aixUmaskAssignments(string(user), "esaadmin")
+	require.NoError(t, err)
+	assert.Equal(t, []umask.Assignment{{Line: 17, Value: "022"}, {Line: 98, Value: "22"}}, got,
+		"the user's stanza comes after the default it overrides")
+
+	got, err = aixUmaskAssignments(string(user), "root")
+	require.NoError(t, err)
+	assert.Equal(t, []umask.Assignment{{Line: 17, Value: "022"}}, got, "root sets no umask of its own")
+
+	// Synthetic: no default umask, as on a host where it was removed
+	got, err = aixUmaskAssignments("default:\n\tadmin = false\n", "")
+	require.NoError(t, err)
+	assert.Empty(t, got)
 }

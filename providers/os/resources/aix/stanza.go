@@ -17,6 +17,9 @@ type Stanza struct {
 	Attrs map[string]string
 	// Keys lists the attributes in file order.
 	Keys []string
+	// Lines holds the line number, counted from 1, of the assignment of
+	// each attribute that wins.
+	Lines map[string]int
 }
 
 // Get returns the value of an attribute and whether the stanza sets it.
@@ -91,7 +94,9 @@ func ParseStanzas(r io.Reader) (*Stanzas, error) {
 
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	lineNo := 0
 	for scanner.Scan() {
+		lineNo++
 		raw := scanner.Text()
 		line := strings.TrimSpace(raw)
 		if line == "" || line[0] == '*' || line[0] == '#' {
@@ -103,7 +108,7 @@ func ParseStanzas(r io.Reader) (*Stanzas, error) {
 			name := strings.TrimSuffix(line, ":")
 			cur = res.byName[name]
 			if cur == nil {
-				cur = &Stanza{Name: name, Attrs: map[string]string{}}
+				cur = &Stanza{Name: name, Attrs: map[string]string{}, Lines: map[string]int{}}
 				res.byName[name] = cur
 				res.List = append(res.List, cur)
 			}
@@ -129,6 +134,7 @@ func ParseStanzas(r io.Reader) (*Stanzas, error) {
 			cur.Keys = append(cur.Keys, key)
 		}
 		cur.Attrs[key] = value
+		cur.Lines[key] = lineNo
 	}
 	return res, scanner.Err()
 }
