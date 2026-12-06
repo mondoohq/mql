@@ -412,6 +412,7 @@ func TestIsOperatingSystemUpdateLocalizedTitles(t *testing.T) {
 		{"2025-11 Atualização Cumulativa para Windows 10 Version 22H2 para Sistemas baseados em x64 (KB5071959)", true},
 		{"2025-11 x64 ベース システム用 Windows 10 Version 22H2 の累積更新プログラム (KB5071959)", true},
 		{"2026-11 Sicherheitsupdate (KB5132061) (26300.9974)", true},
+		{"2026-09 Pack de préparation des licences des mises à jour de sécurité étendue pour Windows 10 Version 22H2 pour les systèmes avec processeur x64 (KB5126256)", true},
 		{"2026-11 セキュリティ パッチ (KB5131080) (26100.33822)", true},
 		{"2026-11 Actualización de pila de mantenimiento de Windows Server 2016 para sistemas basados en x64 (KB5131083)", true},
 		{"2022-08 Security Update for Microsoft server operating system version 21H2 for x64-based Systems (KB5012170)", true},
@@ -421,6 +422,7 @@ func TestIsOperatingSystemUpdateLocalizedTitles(t *testing.T) {
 		{"2026-10 .NET Framework Sicherheitsupdate (KB5127694)", false},
 		{"Outil de suppression de logiciels malveillants Windows x64 - v5.147 (KB890830)", false},
 		{"Herramienta de eliminación de software malintencionado de Windows x64, v5.147 (KB890830)", false},
+		{"Ferramenta de Remoção de Software Mal-intencionado do Windows x64 - v5.147 (KB890830)", false},
 		{"Mise à jour de la sélection disjointe pour Microsoft Defender Antivirus – 2267602 Ko (version 1.463.622.0) – Canal actuel (large)", false},
 		{"Actualización de Windows Security platform: KB5007651 (versión 10.0.29628.1000)", false},
 	}
@@ -437,14 +439,14 @@ func TestIsOperatingSystemUpdateServicingPackage(t *testing.T) {
 	// The title is measured (Windows 10 22H2 fr-FR, 2026-12-05) and names no
 	// product the title rule reads. Synthetic: the package name paired with it,
 	// in the Package_for_KBnnn shape measured on the same host.
-	esu := OSUpdateCandidate{
-		Title:          "2026-09 Pack de préparation des licences des mises à jour de sécurité étendue pour Windows 10 Version 22H2 pour les systèmes avec processeur x64 (KB5126256)",
-		CBSPackage:     "Package_for_KB5126256~31bf3856ad364e35~amd64~~19041.6328.1.2",
+	winre := OSUpdateCandidate{
+		Title:          "2026-10 Windows Recovery Environment Mettre à jour (KB5131595)",
+		CBSPackage:     "Package_for_KB5131595~31bf3856ad364e35~amd64~~19041.6328.1.2",
 		CBSReleaseType: "Update",
 	}
-	assert.True(t, IsOperatingSystemUpdate(esu))
-	esu.CBSPackage, esu.CBSReleaseType = "", ""
-	assert.False(t, IsOperatingSystemUpdate(esu))
+	assert.True(t, IsOperatingSystemUpdate(winre))
+	winre.CBSPackage, winre.CBSReleaseType = "", ""
+	assert.False(t, IsOperatingSystemUpdate(winre))
 
 	// Synthetic: a .NET title with a package still is not the operating system.
 	assert.False(t, IsOperatingSystemUpdate(OSUpdateCandidate{
@@ -553,7 +555,11 @@ func TestTitleProduct(t *testing.T) {
 		{"2025-11 Kumulatives Update für Windows 10 Version 22H2 für x64-basierte Systeme (KB5071959)", "Windows 10 Version 22H2"},
 		{"2025-11 Actualización acumulativa para Windows 10 Version 22H2 para sistemas basados en x64 (KB5071959)", "Windows 10 Version 22H2"},
 		{"2025-11 Atualização Cumulativa do Windows 10 Version 22H2 para sistemas operacionais baseados em x64 (KB5071959)", "Windows 10 Version 22H2"},
-		{"2025-11 x64 ベース システム用 Windows 10 Version 22H2 の累積更新プログラム (KB5071959)", "Windows 10 Version 22H2 の累積更新プログラム"},
+		{"2025-11 x64 ベース システム用 Windows 10 Version 22H2 の累積更新プログラム (KB5071959)", "Windows 10 Version 22H2"},
+		// Synthetic: " de " before a lower-case word joins words, it does not
+		// introduce the product.
+		{"Actualización de seguridad para Windows Server 2016 para sistemas basados en x64 (KB5131291)", "Windows Server 2016"},
+		{"Pack de préparation pour Windows 10 Version 22H2 (KB5126256)", "Windows 10 Version 22H2"},
 		{"2025-06 Actualización de Windows 10 Version 22H2 para sistemas basados en x64 (KB5001716)", "Windows 10 Version 22H2"},
 		{"Windows 10 Version 22H2 x64 用 Microsoft .NET Framework 4.8.1 (KB5011048)", "Microsoft .NET Framework 4.8.1"},
 		// Measured: Windows Server 2022, 2026-12-05. Server 2022 names itself

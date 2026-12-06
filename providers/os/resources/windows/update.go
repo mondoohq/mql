@@ -291,7 +291,8 @@ func ClassifyUpdate(classification string, title string, cbsReleaseType string) 
 }
 
 // kbClassifications are updates Microsoft ships again and again under one KB,
-// with the classification the agent reports for them. History entries carry no
+// with the classification the agent reports for them. None of them is an
+// operating system update. History entries carry no
 // classification and their titles are localized (the security intelligence
 // update reads "Mise à jour de la sélection disjointe pour Microsoft Defender
 // Antivirus – 2267602 Ko" on a French host), so the KB is the one part of the
@@ -421,6 +422,13 @@ func IsOperatingSystemUpdate(c OSUpdateCandidate) bool {
 	if namesNonOSProduct(c.Title) {
 		return false
 	}
+	// The updates that always ship under one KB are Defender and the removal
+	// tool, never the operating system. Their localized titles name neither
+	// product the way nonOSProductMarkers expects ("Herramienta de eliminación
+	// de software malintencionado de Windows x64").
+	if _, ok := kbClassifications[ParseKBID(c.Title)]; ok {
+		return false
+	}
 
 	switch ClassifyUpdate(c.Classification, c.Title, c.CBSReleaseType) {
 	case "Definition Updates", "Drivers":
@@ -534,7 +542,7 @@ func titleProduct(title string) string {
 	start := -1
 	sepLen := 0
 	for _, sep := range titleProductSeparators {
-		if i := strings.Index(title, sep); i >= 0 && (start < 0 || i < start) {
+		if i := indexProductSeparator(title, sep); i >= 0 && (start < 0 || i < start) {
 			start, sepLen = i, len(sep)
 		}
 	}
@@ -543,14 +551,41 @@ func titleProduct(title string) string {
 	}
 	rest := title[start+sepLen:]
 	for _, sep := range titleProductSeparators {
-		if i := strings.Index(rest, sep); i >= 0 {
+		if i := indexProductSeparator(rest, sep); i >= 0 {
 			rest = rest[:i]
 		}
 	}
-	if product, _, ok := strings.Cut(rest, " ("); ok {
-		rest = product
+	// " (" opens the KB parenthetical; Japanese titles put the kind of update
+	// after the product, joined by " の".
+	for _, end := range []string{" (", " の"} {
+		if product, _, ok := strings.Cut(rest, end); ok {
+			rest = product
+		}
 	}
 	return strings.TrimSpace(rest)
+}
+
+// indexProductSeparator returns the index of the first occurrence of sep in s
+// that introduces a product, or -1. The Portuguese and Spanish " do " and " de "
+// also join ordinary words ("Actualización de seguridad", "Pack de
+// préparation"), so they count only before a capitalized word, the way they
+// stand before a product name ("Actualización de Windows 10").
+func indexProductSeparator(s string, sep string) int {
+	if sep != " de " && sep != " do " {
+		return strings.Index(s, sep)
+	}
+	for off := 0; ; {
+		i := strings.Index(s[off:], sep)
+		if i < 0 {
+			return -1
+		}
+		i += off
+		next := i + len(sep)
+		if next < len(s) && s[next] >= 'A' && s[next] <= 'Z' {
+			return i
+		}
+		off = next
+	}
 }
 
 // wuaResultsTimeFormat is the layout WINDOWS_QUERY_WUA_RESULTS formats dates
