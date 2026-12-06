@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"errors"
 	"strconv"
 
 	"github.com/fastly/go-fastly/v10/fastly"
@@ -25,8 +26,13 @@ type mqlFastlyServiceBackendInternal struct {
 }
 
 func newService(runtime *plugin.Runtime, s *fastly.Service) (*mqlFastlyService, error) {
+	if s.ServiceID == nil {
+		// The service id is the cache key (__id). A nil id would make every such
+		// service collide on the empty key, so a service without one is unusable.
+		return nil, errors.New("Fastly API returned a service without an id")
+	}
 	res, err := CreateResource(runtime, ResourceFastlyService, map[string]*llx.RawData{
-		"__id":          llx.StringData(ptrStr(s.ServiceID)),
+		"__id":          llx.StringData(*s.ServiceID),
 		"id":            llx.StringDataPtr(s.ServiceID),
 		"name":          llx.StringDataPtr(s.Name),
 		"type":          llx.StringDataPtr(s.Type),

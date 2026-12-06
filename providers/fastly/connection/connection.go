@@ -37,8 +37,13 @@ type FastlyConnection struct {
 
 	// healthCheckCache memoizes a service version's health checks so a backend
 	// resolving its health check does not list them once per backend.
+	// healthCheckMu guards both maps only; the per-version lock in
+	// healthCheckLocks serializes the list call for one version so the API call
+	// itself never runs under healthCheckMu, letting different versions fetch
+	// concurrently.
 	healthCheckMu    sync.Mutex
 	healthCheckCache map[string][]*fastly.HealthCheck
+	healthCheckLocks map[string]*sync.Mutex
 }
 
 func NewFastlyConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*FastlyConnection, error) {
@@ -74,6 +79,7 @@ func NewFastlyConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		asset:            asset,
 		client:           client,
 		healthCheckCache: map[string][]*fastly.HealthCheck{},
+		healthCheckLocks: map[string]*sync.Mutex{},
 	}
 
 	// The current user identifies the account the token belongs to. It is the
@@ -114,11 +120,30 @@ func (c *FastlyConnection) CustomerID() string {
 func (c *FastlyConnection) HealthChecks(serviceID string, version int) ([]*fastly.HealthCheck, error) {
 	key := serviceID + "/" + strconv.Itoa(version)
 
+	// Fast path, and get-or-create the per-version lock. The API call runs
+	// outside healthCheckMu so other versions are not blocked by it.
 	c.healthCheckMu.Lock()
-	defer c.healthCheckMu.Unlock()
 	if hcs, ok := c.healthCheckCache[key]; ok {
+		c.healthCheckMu.Unlock()
 		return hcs, nil
 	}
+	keyLock, ok := c.healthCheckLocks[key]
+	if !ok {
+		keyLock = &sync.Mutex{}
+		c.healthCheckLocks[key] = keyLock
+	}
+	c.healthCheckMu.Unlock()
+
+	// One caller per version lists; the rest wait here and then read the cache.
+	keyLock.Lock()
+	defer keyLock.Unlock()
+
+	c.healthCheckMu.Lock()
+	if hcs, ok := c.healthCheckCache[key]; ok {
+		c.healthCheckMu.Unlock()
+		return hcs, nil
+	}
+	c.healthCheckMu.Unlock()
 
 	hcs, err := c.client.ListHealthChecks(&fastly.ListHealthChecksInput{
 		ServiceID:      serviceID,
@@ -127,6 +152,9 @@ func (c *FastlyConnection) HealthChecks(serviceID string, version int) ([]*fastl
 	if err != nil {
 		return nil, err
 	}
+
+	c.healthCheckMu.Lock()
 	c.healthCheckCache[key] = hcs
+	c.healthCheckMu.Unlock()
 	return hcs, nil
 }
