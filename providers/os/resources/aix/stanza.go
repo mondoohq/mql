@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"io"
 	"maps"
+	"strconv"
 	"strings"
 )
 
@@ -47,6 +48,28 @@ func (s *Stanzas) Effective(name, key string) (string, bool) {
 	if st := s.Get(name); st != nil {
 		if v, ok := st.Attrs[key]; ok {
 			return v, true
+		}
+	}
+	if st := s.Get("default"); st != nil {
+		if v, ok := st.Attrs[key]; ok {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+// EffectiveInt returns the value of an integer attribute for a stanza the
+// way the AIX commands resolve it: a value of the stanza's own that is not
+// an integer, such as the keyword unlimited in /etc/security/limits, is
+// ignored, and the default stanza's value applies. lsuser and the login
+// limits agree on this on AIX 7.1, 7.2 and 7.3. ok is false when neither
+// stanza sets a value.
+func (s *Stanzas) EffectiveInt(name, key string) (string, bool) {
+	if st := s.Get(name); st != nil {
+		if v, ok := st.Attrs[key]; ok {
+			if _, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil {
+				return v, true
+			}
 		}
 	}
 	if st := s.Get("default"); st != nil {
