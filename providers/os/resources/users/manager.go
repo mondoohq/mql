@@ -23,6 +23,9 @@ type User struct {
 	// example /etc/shadow is not readable by a non-root user. Enabled is then
 	// meaningless and the user's enabled field is reported as null.
 	EnabledUnknown bool
+	// Local reports whether the account belongs to the machine's own account
+	// database. Nil where that is not known (every platform but Windows).
+	Local *bool
 }
 
 type OSUserManager interface {
