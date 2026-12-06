@@ -364,11 +364,16 @@ func lastInstalledWindows(runtime *plugin.Runtime) (*updates.LastInstalledUpdate
 
 	installed := wu.GetInstalled()
 	if installed.Error != nil {
-		// A connection that cannot reach the agent history has no answer, and
-		// no answer is null rather than an error: one Windows host that cannot
-		// run PowerShell must not fail a fleet query. Log it, because without
-		// that a permission problem or a blocked PowerShell looks identical to
-		// a host that genuinely has no history.
+		// The agent refusing the caller is a refusal, and a refusal is an
+		// error (a standard user reads E_ACCESSDENIED on Windows 11).
+		if plugin.StructuredErrors() && llx.KindOf(installed.Error) == llx.ErrorKind_ERROR_KIND_FORBIDDEN {
+			return nil, installed.Error
+		}
+		// Any other connection that cannot reach the agent history has no
+		// answer, and no answer is null rather than an error: one Windows host
+		// that cannot run PowerShell must not fail a fleet query. Log it,
+		// because without that a permission problem or a blocked PowerShell
+		// looks identical to a host that genuinely has no history.
 		log.Debug().Err(installed.Error).
 			Msg("mql[os.lastUpdate]> windows update agent history unavailable")
 		return nil, nil
@@ -384,6 +389,8 @@ func lastInstalledWindows(runtime *plugin.Runtime) (*updates.LastInstalledUpdate
 			Categories:     entryCategories(entry),
 			Classification: entry.Classification.Data,
 			Title:          entry.Title.Data,
+			CBSPackage:     entry.cbsPackage,
+			CBSReleaseType: entry.cbsReleaseType,
 			Date:           entry.Date.Data,
 		})
 	}
