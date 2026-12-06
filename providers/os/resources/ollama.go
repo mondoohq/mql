@@ -126,7 +126,7 @@ func (c *mqlOllamaConfig) resolve() (*ollama.Config, error) {
 		if job, p, home := c.findLaunchdServer(afs); job != nil {
 			c.launchd, c.launchdPath, launchdHome = job, p, home
 			c.vars = job.Env
-			c.sources = make(map[string]string, len(job.Env))
+			c.sources = map[string]string{}
 			for k := range job.Env {
 				c.sources[k] = p
 			}
@@ -191,6 +191,10 @@ func (c *mqlOllamaConfig) resolve() (*ollama.Config, error) {
 	return c.cfg, nil
 }
 
+// maxLaunchdJobSize bounds the launchd property lists read; a job is a few
+// kilobytes.
+const maxLaunchdJobSize = 1 << 20
+
 // findLaunchdServer looks for the launchd job that starts the server: the
 // system-wide daemons and agents first, then each user's agents. It returns
 // the job, its property list and the home of the account it runs as, or nil
@@ -220,7 +224,7 @@ func (c *mqlOllamaConfig) findLaunchdServer(afs *afero.Afero) (*ollama.LaunchdSe
 				continue
 			}
 			p := path.Join(d.path, e.Name())
-			data, err := afs.ReadFile(p)
+			data, err := readBoundedRegularFile(afs, p, maxLaunchdJobSize)
 			if err != nil {
 				log.Debug().Err(err).Str("path", p).Msg("mql[ollama.config]> cannot read launchd job")
 				continue

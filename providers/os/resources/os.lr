@@ -24260,9 +24260,9 @@ private ai.model @defaults("name source") @maturity("preview") {
 // daemon starts, so the settings are reconstructed from the systemd unit that
 // starts the server, the drop-ins and environment files that override it (on
 // macOS, the launchd job that starts it, such as the one `brew services`
-// installs), and server.json in the server account's Ollama directory. Each field reports the
-// value the server would actually use, so a setting nothing declares reads as
-// Ollama's own default rather than as empty. That matters most where the
+// installs), and server.json in the server account's Ollama directory. Each
+// field reports the value the server would actually use, so a setting nothing
+// declares reads as Ollama's own default rather than as empty. That matters most where the
 // default is the safe one: an undeclared bind address is the loopback
 // interface, not nothing.
 //
@@ -24326,9 +24326,10 @@ ollama.config @defaults("host listensOnAllInterfaces authEnabled") @maturity("pr
   // File each declared variable was read from
   //
   // Keyed the same as variables, so a setting can be traced to the unit, a
-  // drop-in, an environment file, or a launchd job's property list. For a server that runs, or is started
-  // by a scanned container image, the environment is the server's own:
-  // `/proc/<pid>/environ` or `image configuration`.
+  // drop-in, an environment file, or a launchd job's property list. For a
+  // server that runs, or is started by a scanned container image, the
+  // environment is the server's own: `/proc/<pid>/environ` or
+  // `image configuration`.
   variableSources() map[string]string
 
   // Address the API is served on
