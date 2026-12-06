@@ -9795,9 +9795,10 @@ docker.volume @defaults("name driver mountpoint") {
 // Docker Engine daemon configuration
 //
 // The settings dockerd runs with, read from its configuration file
-// (`configFile`, /etc/docker/daemon.json or, on Windows,
-// C:\ProgramData\docker\config\daemon.json, unless the running dockerd names
-// another with `--config-file`) and the command-line flags of the running
+// (`configFile`, /etc/docker/daemon.json, on Windows
+// C:\ProgramData\docker\config\daemon.json, and for Docker Desktop on macOS
+// ~/.docker/daemon.json, unless the running dockerd names another with
+// `--config-file`) and the command-line flags of the running
 // `process`. It reads files and the process list, not the Docker API, so it
 // works over SSH and on images and mounted filesystems where nothing is
 // running. Settings neither source sets report the value dockerd uses by
@@ -9811,9 +9812,12 @@ docker.daemon @defaults("configFile.path hosts") {
   // Daemon configuration file
   //
   // The file the running dockerd's `--config-file` flag names, otherwise
-  // /etc/docker/daemon.json, or C:\ProgramData\docker\config\daemon.json on
-  // Windows. Reported even when it does not exist, since dockerd runs without
-  // one.
+  // /etc/docker/daemon.json, C:\ProgramData\docker\config\daemon.json on
+  // Windows, or on macOS Docker Desktop's ~/.docker/daemon.json of the user
+  // logged in to the desktop, or else of the user running Docker Desktop.
+  // Reported even when it does not exist, since dockerd runs without one.
+  // Null on a Mac where that user is not known or the two disagree; settings
+  // are then an error.
   configFile() file
   // Running dockerd process; null when dockerd is not running or the process list cannot be read
   process() process

@@ -67,11 +67,108 @@ var (
 	}
 )
 
+// Docker Desktop for Mac runs dockerd inside its Linux VM, so dockerd keeps
+// its Linux defaults for the listener and the data root. Its configuration
+// is the per-user file Settings > Docker Engine edits,
+// ~/.docker/daemon.json, which Docker Desktop hands to the VM's dockerd
+// (docs.docker.com/engine/daemon: "Docker Desktop: $HOME/.docker/daemon.json").
+// /etc/docker/daemon.json on the Mac is not read by anything.
+const (
+	dockerDesktopConfigFile = ".docker/daemon.json"
+	dockerDesktopMacBackend = "/Applications/Docker.app/Contents/MacOS/com.docker.backend"
+)
+
 func dockerdPlatformFor(osFamily string) dockerdPlatform {
 	if osFamily == "windows" {
 		return dockerdWindows
 	}
 	return dockerdLinux
+}
+
+// dockerdDarwin is Docker Desktop for Mac's layout for a user whose
+// configuration file is configFile.
+func dockerdDarwin(configFile string) dockerdPlatform {
+	p := dockerdLinux
+	p.configFile = configFile
+	p.binaries = []string{dockerDesktopMacBackend}
+	return p
+}
+
+// dockerDesktopUserCommand lists who runs which program and who is logged in
+// to the desktop, the two ways to tell whose Docker Desktop this is.
+const dockerDesktopUserCommand = "ps -axo uid=,comm= && echo --- && stat -f %u /dev/console"
+
+// parseDockerDesktopUser returns the user Docker Desktop's configuration
+// belongs to, from the output of dockerDesktopUserCommand and the users'
+// homes by uid. That is the user logged in to the desktop, who starts Docker
+// Desktop. A running Docker Desktop backend only confirms it: only the
+// backend at its installed path counts (/Applications/Docker.app, or
+// ~/Applications/Docker.app in its own user's home), since anyone can run a
+// program of that name. Without a console user, the backend's owner is
+// used. It reports false rather than guess when backends run for more than
+// one user, when the backend's owner is not the console user, or when
+// neither is known.
+func parseDockerDesktopUser(out string, homes map[int64]string) (int64, bool) {
+	ps, consoleOut, _ := strings.Cut(out, "---")
+	backends := map[int64]struct{}{}
+	for line := range strings.SplitSeq(ps, "\n") {
+		uidStr, comm, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok {
+			continue
+		}
+		uid, err := strconv.ParseInt(uidStr, 10, 64)
+		if err != nil {
+			continue
+		}
+		comm = strings.TrimSpace(comm)
+		home, hasHome := homes[uid]
+		if comm == dockerDesktopMacBackend || (hasHome && comm == path.Join(home, dockerDesktopMacBackend)) {
+			backends[uid] = struct{}{}
+		}
+	}
+	if len(backends) > 1 {
+		return -1, false
+	}
+	console, err := strconv.ParseInt(strings.TrimSpace(consoleOut), 10, 64)
+	if err == nil && console > 0 {
+		if _, ok := backends[console]; len(backends) == 1 && !ok {
+			return -1, false
+		}
+		return console, true
+	}
+	for uid := range backends {
+		return uid, true
+	}
+	return -1, false
+}
+
+// dockerDesktopConfigPath returns the Docker Desktop configuration file on a
+// Mac: ~/.docker/daemon.json of the user parseDockerDesktopUser names. Other
+// users' files are never used, since any user can write one. It returns ""
+// when that user cannot be determined, as on a mounted disk where no command
+// runs.
+func (d *mqlDockerDaemon) dockerDesktopConfigPath() string {
+	out, ok := runCommandQuiet(d.MqlRuntime, dockerDesktopUserCommand)
+	if !ok {
+		return ""
+	}
+	users, err := targetUserHomes(d.MqlRuntime)
+	if err != nil {
+		log.Debug().Err(err).Msg("docker.daemon> cannot list user homes")
+		return ""
+	}
+	homes := make(map[int64]string, len(users))
+	for _, u := range users {
+		homes[u.uid] = u.home
+	}
+	uid, ok := parseDockerDesktopUser(out, homes)
+	if !ok {
+		return ""
+	}
+	if home, ok := homes[uid]; ok {
+		return path.Join(home, dockerDesktopConfigFile)
+	}
+	return ""
 }
 
 type mqlDockerDaemonInternal struct {
@@ -112,7 +209,11 @@ func (d *mqlDockerDaemon) load() {
 	}
 	d.loaded = true
 	d.cmdline = dockerdCommandLine{settings: map[string]any{}}
-	d.platform = dockerdPlatformFor(runtimeOSFamily(d.MqlRuntime))
+	osFamily := runtimeOSFamily(d.MqlRuntime)
+	d.platform = dockerdPlatformFor(osFamily)
+	if osFamily == "darwin" {
+		d.platform = dockerdDarwin(d.dockerDesktopConfigPath())
+	}
 
 	if proc := findDockerdProcess(d.MqlRuntime); proc != nil {
 		d.installed = true
@@ -127,6 +228,9 @@ func (d *mqlDockerDaemon) load() {
 	if !d.installed {
 		afs := connectionAfs(d.MqlRuntime)
 		for _, p := range append([]string{d.configFilePath()}, d.platform.binaries...) {
+			if p == "" {
+				continue
+			}
 			if ok, _ := afs.Exists(p); ok {
 				d.installed = true
 				break
@@ -189,6 +293,11 @@ func (d *mqlDockerDaemon) process() (*mqlProcess, error) {
 
 func (d *mqlDockerDaemon) configFile() (*mqlFile, error) {
 	d.load()
+	if d.configFilePath() == "" {
+		// Docker Desktop on a Mac whose user cannot be determined
+		d.ConfigFile.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
 	f, err := CreateResource(d.MqlRuntime, "file", map[string]*llx.RawData{
 		"path": llx.StringData(d.configFilePath()),
 	})
@@ -200,6 +309,14 @@ func (d *mqlDockerDaemon) configFile() (*mqlFile, error) {
 
 func (d *mqlDockerDaemon) configuration() (map[string]any, error) {
 	d.load()
+	if d.configFilePath() == "" {
+		if !d.installed {
+			return map[string]any{}, nil
+		}
+		// Reading some user's file instead would let any user decide what
+		// this reports.
+		return nil, errors.New("cannot determine which user's Docker Desktop configuration applies: nobody is logged in to the desktop and no single user runs Docker Desktop, or the user running it is not the one logged in")
+	}
 	f := d.GetConfigFile()
 	if f.Error != nil {
 		return nil, f.Error
