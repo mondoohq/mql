@@ -22,6 +22,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/lsof"
 	"go.mondoo.com/mql/utils/syncx"
 )
@@ -695,6 +696,13 @@ func TestTLSPrefetchTargets(t *testing.T) {
 	assert.Nil(t, tlsPrefetchTargets(&mqlPorts{}, a), "listening never read")
 	failed := &mqlPorts{Listening: plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull, Error: errors.New("denied")}}
 	assert.Nil(t, tlsPrefetchTargets(failed, a))
+}
+
+// Synthetic: probes stay on the loopback only on a local scan.
+func TestTLSPrefetchWorkers(t *testing.T) {
+	assert.Equal(t, 64, tlsPrefetchWorkers(shared.Type_Local))
+	assert.Equal(t, 16, tlsPrefetchWorkers(shared.Type_SSH))
+	assert.Equal(t, 16, tlsPrefetchWorkers(shared.Type_Winrm))
 }
 
 // Synthetic: covers the worker pool; each probe stands in for a listener that
