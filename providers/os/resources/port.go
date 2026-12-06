@@ -1476,8 +1476,16 @@ func remoteTLSDialTarget(address string, proto string, host string) (string, str
 }
 
 func (s *mqlPort) tls(address string, port int64, proto string) (plugin.Resource, error) {
+	// The prefetch starts only after this port's tls exists. Creating it starts
+	// and connects the network provider, and the runtime makes a provider
+	// visible before its connection is up: probes racing the first start
+	// failed with "no connection to provider", this port's included.
+	res, err := s.tlsResource(address, port, proto)
+	if err != nil {
+		return nil, err
+	}
 	s.prefetchListeningTLS()
-	return s.tlsResource(address, port, proto)
+	return res, nil
 }
 
 // tlsPrefetchWorkers bounds the TLS probes the prefetch runs at once. Each
