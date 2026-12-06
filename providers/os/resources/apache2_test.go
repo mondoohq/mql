@@ -178,7 +178,7 @@ func TestApache2Solaris(t *testing.T) {
 			"/usr/apache2/2.4/bin/httpd": {Path: "/usr/apache2/2.4/bin/httpd", Content: binary},
 		}}))
 		require.NoError(t, err)
-		assert.Equal(t, "2.4.65", apacheInstalledVersion(conn))
+		assert.Equal(t, "2.4.65", apacheInstalledVersion(conn, ""))
 	})
 
 	t.Run("the packaged configuration", func(t *testing.T) {
