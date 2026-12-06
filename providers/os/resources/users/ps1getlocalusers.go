@@ -26,12 +26,16 @@ type WindowsLocalUser struct {
 	SID             WindowsSID
 	ObjectClass     string
 
+	// Local is true when the account belongs to this machine's own account
+	// database (SAM). It is false for domain and Entra ID accounts known only
+	// from a profile, and for every account on a domain controller, which has
+	// no SAM of its own: its Get-LocalUser accounts are the domain's.
+	Local bool
+
 	// special attributes for user.
-	// For profile-only SIDs (domain/AAD users that aren't in Get-LocalUser) Enabled
-	// is always true - the script can't read AD/AAD state without LSA, and a profile
-	// on disk implies the account logged in at some point. Don't treat Enabled as
-	// authoritative for synthesized entries; cross-check against an upstream IDP.
-	Enabled                bool
+	// Enabled is null for profile-only SIDs (domain/AAD users that aren't in
+	// Get-LocalUser): the script can't read AD/AAD state without LSA.
+	Enabled                *bool
 	FullName               string
 	PasswordRequired       bool
 	UserMayChangePassword  bool
@@ -70,13 +74,39 @@ if ($plKey) {
         }
     } finally { $plKey.Close() }
 }
+$isDC = $false
+$poKey = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\ProductOptions', $false)
+if ($poKey) {
+    try { $isDC = ([string]$poKey.GetValue('ProductType')) -eq 'LanmanNT' } finally { $poKey.Close() }
+}
+# On a domain controller Get-LocalUser lists the domain's accounts, computer
+# and trust accounts (NAME$) included. The WinNT provider lists the normal
+# accounts only (NetUserEnum FILTER_NORMAL_ACCOUNT), so a NAME$ account it
+# does not list is a computer or trust account. If it cannot be read, nothing
+# is dropped.
+$normalAccounts = $null
+if ($isDC) {
+    try {
+        $set = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        $winnt = [ADSI]'WinNT://.'
+        [void]$winnt.Children.SchemaFilter.Add('User')
+        foreach ($c in $winnt.Children) { [void]$set.Add([string]$c.Name.Value) }
+        if ($set.Count -gt 0) { $normalAccounts = $set }
+    } catch { }
+}
 $locals = @{}
-foreach ($u in Get-LocalUser) { $locals[$u.SID.Value] = $u }
+foreach ($u in Get-LocalUser) {
+    if ($normalAccounts -and $u.Name.EndsWith('$') -and -not $normalAccounts.Contains($u.Name)) { continue }
+    $locals[$u.SID.Value] = $u
+}
+# A domain controller has no SAM of its own, so none of its accounts is local.
 $machineDomainSid = $null
-foreach ($u in $locals.Values) {
-    if ($u.SID -and $u.SID.AccountDomainSid) {
-        $machineDomainSid = $u.SID.AccountDomainSid.Value
-        break
+if (-not $isDC) {
+    foreach ($u in $locals.Values) {
+        if ($u.SID -and $u.SID.AccountDomainSid) {
+            $machineDomainSid = $u.SID.AccountDomainSid.Value
+            break
+        }
     }
 }
 $identityStoreRoot = [Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SOFTWARE\Microsoft\IdentityStore\Cache', $false)
@@ -113,6 +143,7 @@ $out = foreach ($sid in $allSids) {
             Description            = $u.Description
             PrincipalSource        = [int]$u.PrincipalSource
             ObjectClass            = $u.ObjectClass
+            Local                  = -not $isDC
             Enabled                = [bool]$u.Enabled
             FullName               = $u.FullName
             PasswordRequired       = [bool]$u.PasswordRequired
@@ -142,17 +173,20 @@ $out = foreach ($sid in $allSids) {
         if (-not $name) { $name = Get-LeafName -path $profiles[$sid] }
         if (-not $name) { $name = $sid }
         $principalSource = 2
+        $local = $false
         if ($sid -like 'S-1-12-1-*') {
             $principalSource = 3
         } elseif ($accountDomainSid -and $machineDomainSid -and ($accountDomainSid -ieq $machineDomainSid)) {
             $principalSource = 1
+            $local = $true
         }
         [PSCustomObject]@{
             Name                   = $name
             Description            = ''
             PrincipalSource        = $principalSource
             ObjectClass            = 'User'
-            Enabled                = $true
+            Local                  = $local
+            Enabled                = $null
             FullName               = ''
             PasswordRequired       = $false
             UserMayChangePassword  = $false
@@ -217,7 +251,7 @@ func (s *WindowsUserManager) List() ([]*User, error) {
 		}
 		log.Debug().Err(err).Msg("native Windows users failed, falling back to PowerShell")
 	}
-	// getLocalUsersScript is 5,294 characters, about 14,000 once Encode has
+	// getLocalUsersScript is 6,649 characters, about 17,700 once Encode has
 	// widened it to UTF-16 and base64 encoded it, well past MaxCommandLength.
 	// Over WinRM the command is routed through cmd.exe and rejected before
 	// PowerShell ever runs, so the caller got a non-zero exit with empty stdout
@@ -250,13 +284,20 @@ func (s *WindowsUserManager) List() ([]*User, error) {
 
 func winToUser(g WindowsLocalUser) *User {
 	// TODO: consider to store additional attributes in key-value pairs
-	return &User{
-		ID:      g.SID.Value,
-		Sid:     g.SID.Value,
-		Uid:     -1, // TODO: not its suboptimal, but lets make sure to avoid runtime conflicts for now
-		Gid:     -1,
-		Name:    g.Name,
-		Home:    g.LocalPath,
-		Enabled: g.Enabled,
+	local := g.Local
+	u := &User{
+		ID:    g.SID.Value,
+		Sid:   g.SID.Value,
+		Uid:   -1, // TODO: not its suboptimal, but lets make sure to avoid runtime conflicts for now
+		Gid:   -1,
+		Name:  g.Name,
+		Home:  g.LocalPath,
+		Local: &local,
 	}
+	if g.Enabled != nil {
+		u.Enabled = *g.Enabled
+	} else {
+		u.EnabledUnknown = true
+	}
+	return u
 }
