@@ -767,6 +767,55 @@ func TestMysql_Version(t *testing.T) {
 	}
 }
 
+// Measured: Solaris 11.4.86, database/mysql-80 8.0.43 from IPS, 2026-12-05.
+// The server is only at /usr/mysql/8.0/bin/mysqld, off PATH. Fails without
+// the Solaris paths in mycnf's mysqldBinaries: version and flavor read null,
+// and with no banner mariadb.conf accepted MySQL's running server as its own.
+func TestMysql_VersionSolaris(t *testing.T) {
+	runtime := versionRuntime(t, "/usr/mysql/8.0/bin/mysqld", "/usr/mysql/8.0/bin/mysqld --version",
+		"/usr/mysql/8.0/bin/mysqld  Ver 8.0.43 for solaris11 on i386 (MySQL Community Server (GPL))")
+
+	version := mysqlResource(t, runtime).GetVersion()
+	require.NoError(t, version.Error)
+	assert.Equal(t, "8.0.43", version.Data)
+
+	flavor := mysqlResource(t, runtime).GetFlavor()
+	require.NoError(t, flavor.Error)
+	assert.Equal(t, "mysql", flavor.Data)
+
+	assert.Equal(t, mycnf.FlavorMySQL, installedServerFlavor(runtime))
+}
+
+// Measured: Solaris 11.4.86, database/mysql-80 8.0.43 and database/mysql-84
+// 8.4.6 both installed, mysql:version_80 online, 2026-12-05. `ps -o comm=`
+// prints the running server's full path. Fails if detectServer stops trying
+// the running binary first: 8.4.6 is reported for the 8.0.43 server.
+func TestMysql_VersionPrefersRunningServer(t *testing.T) {
+	asset := &inventory.Asset{
+		Platform: &inventory.Platform{Name: "solaris", Family: []string{"solaris", "unix"}},
+	}
+	b80 := "/usr/mysql/8.0/bin/mysqld  Ver 8.0.43 for solaris11 on i386 (MySQL Community Server (GPL))"
+	b84 := "/usr/mysql/8.4/bin/mysqld  Ver 8.4.6 for solaris11 on i386 (MySQL Community Server (GPL))"
+	conn, err := mock.New(0, asset, mock.WithData(&mock.TomlData{
+		Files: map[string]*mock.MockFileData{
+			"/usr/mysql/8.0/bin/mysqld": {Path: "/usr/mysql/8.0/bin/mysqld", Content: binaryStrings(b80)},
+			"/usr/mysql/8.4/bin/mysqld": {Path: "/usr/mysql/8.4/bin/mysqld", Content: binaryStrings(b84)},
+		},
+		Commands: map[string]*mock.Command{
+			mysqlServerPidsCmd:                    {Command: mysqlServerPidsCmd, Stdout: "12928\n"},
+			"ps -o comm= -p 12928":                {Command: "ps -o comm= -p 12928", Stdout: "/usr/mysql/8.0/bin/mysqld\n"},
+			"/usr/mysql/8.0/bin/mysqld --version": {Command: "/usr/mysql/8.0/bin/mysqld --version", Stdout: b80 + "\n"},
+			"/usr/mysql/8.4/bin/mysqld --version": {Command: "/usr/mysql/8.4/bin/mysqld --version", Stdout: b84 + "\n"},
+		},
+	}))
+	require.NoError(t, err)
+	runtime := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+
+	version := mysqlResource(t, runtime).GetVersion()
+	require.NoError(t, version.Error)
+	assert.Equal(t, "8.0.43", version.Data)
+}
+
 func TestMariadb_Version(t *testing.T) {
 	runtime := versionRuntime(t, "/usr/sbin/mariadbd", "mariadbd --version",
 		"mariadbd  Ver 11.8.8-MariaDB-ubu2404 for debian-linux-gnu on aarch64 (mariadb.org binary distribution)")

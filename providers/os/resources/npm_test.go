@@ -752,3 +752,18 @@ func TestCollectNpmPackagesInPaths_bundledNpmDeclaredRanges(t *testing.T) {
 		assert.Regexp(t, `^\d+\.\d+\.\d+`, pkg.Version, pkg.Name)
 	}
 }
+
+// Measured: Solaris 11.4.86, runtime/nodejs/nodejs-22 22.15.1 from IPS,
+// 2026-12-05: `npm root -g` is /usr/nodejs/22/lib/node_modules, holding npm
+// 10.9.2 and corepack 0.32.0. Fails if /usr/nodejs/*/lib is dropped from
+// defaultNpmPaths: npm.packages.list was empty on that host.
+func TestCollectNpmPackagesInPaths_solarisNodeStreams(t *testing.T) {
+	mockFS := afero.NewMemMapFs()
+	writeNpmManifest(t, mockFS, "/usr/nodejs/22/lib/node_modules/npm", "npm", "10.9.2")
+	writeNpmManifest(t, mockFS, "/usr/nodejs/22/lib/node_modules/corepack", "corepack", "0.32.0")
+
+	r := npmTestRuntime(t, mockFS)
+	direct, _, _, err := collectNpmPackagesInPaths(r, mockFS, defaultNpmPaths)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"npm@10.9.2", "corepack@0.32.0"}, packageNames(direct))
+}

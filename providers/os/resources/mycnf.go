@@ -1031,8 +1031,11 @@ func detectServer(runtime *plugin.Runtime) (version string, flavor string, bin s
 	// A server binary at a known path is run only when the scan may run it
 	// (see runnableServerBinary): Homebrew's belongs to the admin who
 	// installed it, and the AIX Toolbox's /opt/freeware/libexec/mysqld is
-	// root's but not on the PATH.
-	bins := []string{"mariadbd", "mysqld"}
+	// root's but not on the PATH. A running server's own binary goes first:
+	// Solaris installs MySQL 8.0 and 8.4 side by side, and the list below
+	// would report whichever comes first rather than the one running.
+	bins := runningServerBinaries(conn)
+	bins = append(bins, "mariadbd", "mysqld")
 	afs := &afero.Afero{Fs: conn.FileSystem()}
 	for _, path := range mycnf.ServerBinaries() {
 		if ok, err := afs.Exists(path); err == nil && ok && runnableServerBinary(runtime, conn, path) {
@@ -1055,6 +1058,44 @@ func detectServer(runtime *plugin.Runtime) (version string, flavor string, bin s
 	}
 
 	return "", "", ""
+}
+
+// runningServerBinaries returns the absolute paths of the running server
+// processes' executables, as `ps -o comm=` prints them. Solaris prints the
+// full path (/usr/mysql/8.0/bin/mysqld) and has no /proc/<pid>/cmdline for
+// runningServerArgs to read; Linux prints the bare name, which is skipped
+// here since the bare names are tried anyway.
+func runningServerBinaries(conn shared.Connection) []string {
+	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
+		return nil
+	}
+	res, err := conn.RunCommand(mysqlServerPidsCmd)
+	if err != nil || res.ExitStatus != 0 {
+		return nil
+	}
+	data, err := io.ReadAll(res.Stdout)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, pid := range strings.Fields(string(data)) {
+		if _, err := strconv.Atoi(pid); err != nil {
+			continue
+		}
+		res, err := conn.RunCommand("ps -o comm= -p " + pid)
+		if err != nil || res.ExitStatus != 0 {
+			continue
+		}
+		raw, err := io.ReadAll(res.Stdout)
+		if err != nil {
+			continue
+		}
+		bin := strings.TrimSpace(string(raw))
+		if strings.HasPrefix(bin, "/") && mycnf.IsServerBinary(bin) && !slices.Contains(out, bin) {
+			out = append(out, bin)
+		}
+	}
+	return out
 }
 
 // ---------------------------------------------------------------------------

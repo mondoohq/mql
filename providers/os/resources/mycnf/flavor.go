@@ -49,6 +49,10 @@ var mysqldBinaries = []string{
 	"/usr/local/mysql/bin/mysqld",
 	"/opt/homebrew/bin/mysqld",
 	"/opt/freeware/libexec/mysqld", // the AIX Toolbox's MariaDB 10.4
+	// Solaris 11 (database/mysql-84, database/mysql-80), installable side
+	// by side; the mysql mediator links /usr/bin to the newest.
+	"/usr/mysql/8.4/bin/mysqld",
+	"/usr/mysql/8.0/bin/mysqld",
 }
 
 // ServerBinaries returns the known server binary paths, MariaDB's first.
