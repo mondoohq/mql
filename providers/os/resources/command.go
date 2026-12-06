@@ -41,11 +41,17 @@ func (c *mqlCommand) execute(cmd string) error {
 
 	c.Exitcode = plugin.TValue[int64]{Data: int64(x.ExitStatus), State: plugin.StateIsSet}
 
-	stdout, err := io.ReadAll(x.Stdout)
-	c.Stdout = plugin.TValue[string]{Data: c.decodeOutput(stdout), Error: err, State: plugin.StateIsSet}
+	if stdout, err := io.ReadAll(x.Stdout); err != nil {
+		c.Stdout = plugin.TValue[string]{Error: err, State: plugin.StateIsSet}
+	} else {
+		c.Stdout = plugin.TValue[string]{Data: c.decodeOutput(stdout), State: plugin.StateIsSet}
+	}
 
-	stderr, err := io.ReadAll(x.Stderr)
-	c.Stderr = plugin.TValue[string]{Data: c.decodeOutput(stderr), Error: err, State: plugin.StateIsSet}
+	if stderr, err := io.ReadAll(x.Stderr); err != nil {
+		c.Stderr = plugin.TValue[string]{Error: err, State: plugin.StateIsSet}
+	} else {
+		c.Stderr = plugin.TValue[string]{Data: c.decodeOutput(stderr), State: plugin.StateIsSet}
+	}
 
 	c.lock.Lock()
 	c.commandIsRunning = false
