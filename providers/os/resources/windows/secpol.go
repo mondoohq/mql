@@ -27,6 +27,15 @@ type Secpol struct {
 // SidResolver maps account names to SIDs, with or without secedit's leading "*".
 type SidResolver func(names []string) (map[string]string, error)
 
+// seceditINFOptions read an INF file the way secedit writes it. secedit has
+// no inline comments, escapes or continuation lines: a registry value such as
+// a logon notice or an SDDL string keeps every ';', '#' and trailing '\'.
+var seceditINFOptions = ini.LoadOptions{
+	IgnoreInlineComment: true,
+	IgnoreContinuation:  true,
+	KeyValueDelimiters:  "=",
+}
+
 // ParseSecpol parses a secedit export. Resolving [Privilege Rights] account
 // names needs a second command on the target, so it is a separate step
 // (PrivilegeRightSids) and a failing lookup costs only that one field.
@@ -38,7 +47,7 @@ func ParseSecpol(r io.Reader) (*Secpol, error) {
 		PrivilegeRights: map[string][]string{}, // split entries with ,
 	}
 
-	cfg, err := ini.Load(r)
+	cfg, err := ini.LoadSources(seceditINFOptions, r)
 	if err != nil {
 		return nil, errors.Wrap(err, "could not parse secpol")
 	}
@@ -196,7 +205,8 @@ func isSecurityIdentifier(value string) bool {
 }
 
 // SecpolScript exports the local security policy to a temporary file and prints
-// it. Account name resolution runs as a separate command (see SidLookupScript):
+// it. A failing secedit ends the script with secedit's exit code (740,
+// ERROR_ELEVATION_REQUIRED, for a user who is not an administrator). Account name resolution runs as a separate command (see SidLookupScript):
 // combining the export with SID enumeration in one encoded command trips
 // Defender's Trojan:Win32/Commando.A!ml heuristic.
 // Output crosses a pipe, so pin UTF-8 instead of inheriting it: under a legacy
@@ -206,23 +216,43 @@ const SecpolScript = `
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $cfg = Join-Path ([System.IO.Path]::GetTempPath()) ([System.IO.Path]::GetRandomFileName())
 secedit /export /cfg $cfg | Out-Null
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 Get-Content $cfg
 Remove-Item $cfg | Out-Null
 `
 
 // SidLookupScript prints one `name<TAB>sid` line per name it can resolve. It
-// only runs when secedit reported account names instead of SIDs.
+// only runs when secedit reported account names instead of SIDs. A name that
+// does not resolve leaves $? false, which would make powershell exit 1 after
+// printing every name it did resolve, so the script ends with an explicit
+// exit 0.
 func SidLookupScript(names []string) string {
 	quoted := make([]string, 0, len(names))
 	for _, name := range names {
 		quoted = append(quoted, "'"+strings.ReplaceAll(name, "'", "''")+"'")
 	}
-	return fmt.Sprintf(sidLookupScript, strings.Join(quoted, ","))
+	sids := make([]string, 0, len(UntranslatableNameSids))
+	for _, sid := range UntranslatableNameSids {
+		sids = append(sids, "'"+sid+"'")
+	}
+	return fmt.Sprintf(sidLookupScript, strings.Join(quoted, ","), strings.Join(sids, ","))
 }
+
+// UntranslatableNameSids are principals whose localized name does not
+// translate back to their SID. On a non-English Windows secedit exports
+// S-1-5-99-0 (RESTRICTED SERVICES\All Restricted Services) by its localized
+// name, for example `SERVICES RESTREINTS\TOUS LES SERVICES RESTREINTS`, and
+// LookupAccountName fails on that name. A name that does not resolve is
+// compared against the names these SIDs translate to on the target.
+var UntranslatableNameSids = []string{"S-1-5-99-0"}
 
 const sidLookupScript = `
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
 $names = @(%s)
+$byName = @{}
+foreach ($s in @(%s)) {
+    try { $byName[[System.Security.Principal.SecurityIdentifier]::new($s).Translate([System.Security.Principal.NTAccount]).Value] = $s } catch {}
+}
 foreach ($name in $names) {
     $sid = $null
     if ($name -eq 'Guest') {
@@ -231,8 +261,10 @@ foreach ($name in $names) {
     if ($null -eq $sid) {
         try { $sid = [System.Security.Principal.NTAccount]::new($name).Translate([System.Security.Principal.SecurityIdentifier]).Value } catch {}
     }
+    if ($null -eq $sid) { $sid = $byName[$name] }
     if ($null -ne $sid) { Write-Output ($name + [char]9 + $sid) }
 }
+exit 0
 `
 
 func ParseSidLookup(r io.Reader) (map[string]string, error) {
