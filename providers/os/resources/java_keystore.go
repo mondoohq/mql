@@ -289,6 +289,9 @@ var javaHomeGlobs = []string{
 	"/opt/*jdk*",
 	"/opt/*jre*",
 	"/usr/local/jdk*",
+	// IBM Java and IBM Semeru on AIX install as /usr/java<version>[_64]:
+	// /usr/java8_64, /usr/java8 (32-bit), /usr/java11_64, /usr/java17_64.
+	"/usr/java[0-9]*",
 	// Homebrew's openjdk formulae (openjdk, openjdk@21, ...) on Apple Silicon
 	// and Intel Macs. They are linked into /Library/Java/JavaVirtualMachines
 	// only if the user follows the install caveat, which needs sudo.

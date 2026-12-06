@@ -296,6 +296,27 @@ func TestJavaTruststoreCandidatesFindTarballJVMs(t *testing.T) {
 	}, got)
 }
 
+// java.truststores was empty on AIX with IBM Java installed: AIX JVM homes
+// are /usr/java<version>[_64], not directories under /usr/java.
+func TestJavaTruststoreCandidatesFindAIXJVMs(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	for _, p := range []string{
+		// Measured: AIX 7.1 TL5 SP9, 7.2 TL5 SP13 and 7.3 TL4 SP2, 2026-12-05,
+		// fileset Java8_64.jre.
+		"/usr/java8_64/jre/lib/security/cacerts",
+		// Synthetic: IBM Semeru 17 keeps it in lib/security (JDK 9 and later);
+		// no target had Semeru installed.
+		"/usr/java17_64/lib/security/cacerts",
+	} {
+		require.NoError(t, afero.WriteFile(fs, p, []byte("x"), 0o644))
+	}
+	got := javaTruststoreCandidates(&afero.Afero{Fs: fs}, nil)
+	assert.ElementsMatch(t, []string{
+		"/usr/java8_64/jre/lib/security/cacerts",
+		"/usr/java17_64/lib/security/cacerts",
+	}, got)
+}
+
 // java.truststores.paths was empty on a Mac whose only JDK came from Homebrew,
 // or was downloaded per user by an IDE: neither is under
 // /Library/Java/JavaVirtualMachines.
