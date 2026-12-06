@@ -49,6 +49,9 @@ func TestParseStanzasSecurityUser(t *testing.T) {
 	_, ok = st.Effective("root", "notanattribute")
 	assert.False(t, ok)
 
+	assert.Equal(t, 17, st.Get("default").Lines["umask"])
+	assert.Equal(t, 98, st.Get("esaadmin").Lines["umask"])
+
 	eff := st.EffectiveAttrs("mqluser1")
 	assert.Equal(t, "12", eff["minlen"])
 	assert.Equal(t, "5", eff["loginretries"])

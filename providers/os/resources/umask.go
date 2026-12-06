@@ -18,6 +18,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/aix"
 	"go.mondoo.com/mql/providers/os/resources/logindefs"
 	"go.mondoo.com/mql/providers/os/resources/umask"
 	"go.mondoo.com/mql/types"
@@ -30,6 +31,7 @@ const (
 	umaskSourcePam          = "pam"
 	umaskSourceShell        = "shell"
 	umaskSourceUser         = "user"
+	umaskSourceAixUser      = "aix-security-user"
 )
 
 const (
@@ -389,6 +391,21 @@ func (u *mqlUmask) read() error {
 					return err
 				}
 			}
+		case umaskSourceAixUser:
+			content, err := umaskReadFile(u.MqlRuntime, src.path)
+			if err != nil {
+				return err
+			}
+			values, err := aixUmaskAssignments(content, u.User.Data)
+			if err != nil {
+				return fmt.Errorf("failed to parse %s: %w", src.path, err)
+			}
+			for _, v := range values {
+				mask, maskErr := umask.ParseOctal(v.Value)
+				if err := add(src, v.Line, 0, v.Value, mask, maskErr, false); err != nil {
+					return err
+				}
+			}
 		default:
 			shell = append(shell, src)
 		}
@@ -483,6 +500,12 @@ func (u *mqlUmask) findSources(fs afero.Fs) ([]umaskSourceFile, error) {
 
 	candidates = append(candidates, umaskSourceFile{path: defaultLoginFile, source: umaskSourceDefaultLogin})
 
+	// AIX login sets the umask from /etc/security/user before the shell
+	// reads its startup files
+	if pf := u.MqlRuntime.Connection.(shared.Connection).Asset().GetPlatform(); pf != nil && pf.Name == "aix" {
+		candidates = append(candidates, umaskSourceFile{path: aixSecurityUserFile, source: umaskSourceAixUser})
+	}
+
 	shell := func(p string) {
 		candidates = append(candidates, umaskSourceFile{path: p, source: umaskSourceShell})
 	}
@@ -546,6 +569,31 @@ func (u *mqlUmask) findSources(fs afero.Fs) ([]umaskSourceFile, error) {
 		}
 		if ok {
 			res = append(res, c)
+		}
+	}
+	return res, nil
+}
+
+// aixUmaskAssignments returns the umask attributes of /etc/security/user
+// that apply at login: the default stanza's, then the stanza of user, which
+// overrides it, when user is set.
+func aixUmaskAssignments(content string, user string) ([]umask.Assignment, error) {
+	stanzas, err := aix.ParseStanzas(strings.NewReader(content))
+	if err != nil {
+		return nil, err
+	}
+	var res []umask.Assignment
+	names := []string{"default"}
+	if user != "" && user != "default" {
+		names = append(names, user)
+	}
+	for _, name := range names {
+		st := stanzas.Get(name)
+		if st == nil {
+			continue
+		}
+		if v, ok := st.Get("umask"); ok {
+			res = append(res, umask.Assignment{Line: st.Lines["umask"], Value: v})
 		}
 	}
 	return res, nil
