@@ -563,3 +563,56 @@ func TestPythonOwnedFromState(t *testing.T) {
 		assert.Equal(t, want, [2]bool{v, known}, "state %d", state)
 	}
 }
+
+// Measured: AIX 7.1 TL5 SP9 (7100-05-09) with the Toolbox python 2.7.10,
+// 2026-12-05. /usr/lib/python2.7 -> ../../opt/freeware/lib/python2.7 and
+// /usr/lib64/python2.7 -> ../../opt/freeware/lib64/python2.7. Both
+// "/usr/lib/python*" and "/opt/*/lib/python*" match the first directory, so
+// python.packages listed its 19 packages twice (40 for 21). lib64 holds its
+// own Cheetah egg-info, a separate directory, which stays.
+//
+// The memory filesystem has no links, so the linked directories' content is
+// written under both names.
+func TestCollectPythonPackagesInPaths_SymlinkedLibDir(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	for _, dir := range []string{"/usr/lib/python2.7", "/opt/freeware/lib/python2.7"} {
+		for _, egg := range []string{"Cheetah-2.4.4-py2.7.egg-info", "six-1.10.0-py2.7.egg-info"} {
+			require.NoError(t, mem.MkdirAll(dir+"/site-packages/"+egg, 0o755))
+		}
+	}
+	for _, dir := range []string{"/usr/lib64/python2.7", "/opt/freeware/lib64/python2.7"} {
+		require.NoError(t, mem.MkdirAll(dir+"/site-packages/Cheetah-2.4.4-py2.7.egg-info", 0o755))
+	}
+	fs := &linkFs{Fs: mem, links: map[string]string{
+		"/usr/lib/python2.7":   "../../opt/freeware/lib/python2.7",
+		"/usr/lib64/python2.7": "../../opt/freeware/lib64/python2.7",
+	}}
+
+	results, err := collectPythonPackagesInPaths(nil, fs, defaultPythonPaths)
+	require.NoError(t, err)
+
+	var got []string
+	for _, r := range results {
+		got = append(got, r.Name+" "+pythonPackageSiteDir(r.File))
+	}
+	assert.ElementsMatch(t, []string{
+		"Cheetah /opt/freeware/lib/python2.7/site-packages",
+		"six /opt/freeware/lib/python2.7/site-packages",
+		"Cheetah /usr/lib64/python2.7/site-packages",
+	}, got, "the real path wins; the lib64 directory is reached only through its link")
+}
+
+func TestDedupePythonDirs(t *testing.T) {
+	// Synthetic: names in glob order with their resolved paths.
+	dirs := []string{"/usr/lib/python3/site-packages", "/usr/lib64/python3/site-packages", "/opt/x/lib/python3/site-packages", "/usr/local/lib/python3/site-packages"}
+	real := map[string]string{
+		"/usr/lib/python3/site-packages":   "/opt/x/lib/python3/site-packages",
+		"/usr/lib64/python3/site-packages": "/opt/y/lib/python3/site-packages",
+	}
+	assert.Equal(t, []string{
+		"/opt/x/lib/python3/site-packages",     // its real path is among the names
+		"/usr/lib64/python3/site-packages",     // the real path is not, the first name stays
+		"/usr/local/lib/python3/site-packages", // not resolved, kept as is
+	}, dedupePythonDirs(dirs, real))
+	assert.Empty(t, dedupePythonDirs(nil, nil))
+}
