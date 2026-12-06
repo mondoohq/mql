@@ -490,11 +490,19 @@ func (s *AixKernelManager) Info() (KernelInfo, error) {
 }
 
 func (s *AixKernelManager) Parameters() (map[string]string, error) {
+	params, _, err := s.ParametersWithDenied()
+	return params, err
+}
+
+// ParametersWithDenied returns the tunables that could be read, and the
+// tunable commands (vmo, ioo, schedo, raso) the scan was not permitted to
+// run.
+func (s *AixKernelManager) ParametersWithDenied() (map[string]string, []string, error) {
 	cmd, err := s.conn.RunCommand(AixTunablesCommand)
 	if err != nil {
-		return nil, errors.Wrap(err, "could not read kernel parameters")
+		return nil, nil, errors.Wrap(err, "could not read kernel parameters")
 	}
-	return ParseAixTunables(cmd.Stdout)
+	return ParseAixTunablesWithDenied(cmd.Stdout)
 }
 
 func (s *AixKernelManager) Modules() ([]*KernelModule, error) {

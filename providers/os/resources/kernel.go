@@ -912,9 +912,16 @@ func (k *mqlKernel) parameters() (map[string]any, error) {
 
 	var kernelParameters map[string]string
 	var denied []string
-	if lm, ok := mm.(*kernel.LinuxKernelManager); ok {
-		kernelParameters, denied, err = lm.ParametersWithDenied()
-	} else {
+	switch m := mm.(type) {
+	case *kernel.LinuxKernelManager:
+		kernelParameters, denied, err = m.ParametersWithDenied()
+	case *kernel.AixKernelManager:
+		var deniedCmds []string
+		kernelParameters, deniedCmds, err = m.ParametersWithDenied()
+		for _, c := range deniedCmds {
+			denied = append(denied, c+".*")
+		}
+	default:
 		kernelParameters, err = mm.Parameters()
 	}
 	if err != nil {

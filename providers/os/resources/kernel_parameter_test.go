@@ -54,6 +54,81 @@ func TestLiveParameter(t *testing.T) {
 	assert.NoError(t, value.Error)
 }
 
+// Measured: AIX 7.3 TL4 as a non-root user, 2026-12-05: vmo cannot be run,
+// so vmo.maxfree is unknown. Before, it read as active false, a tunable that
+// does not exist.
+func TestLiveParameterAixDeniedCommand(t *testing.T) {
+	state := &kernelSysctls{
+		live:           map[string]string{"no.tcp_keepidle": "14400"},
+		deniedCommands: map[string]bool{"vmo": true},
+		observable:     true,
+	}
+
+	t.Run("v13 behavior", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		active, value := liveParameter(state, "vmo.maxfree")
+		assert.Equal(t, false, active.Value)
+		assert.NoError(t, value.Error)
+	})
+
+	t.Run("structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		active, value := liveParameter(state, "vmo.maxfree")
+		assert.True(t, errors.Is(active.Error, llx.ErrForbidden))
+		assert.True(t, errors.Is(value.Error, llx.ErrForbidden))
+
+		active, value = liveParameter(state, "no.tcp_keepidle")
+		assert.Equal(t, true, active.Value)
+		assert.Equal(t, "14400", value.Value)
+
+		// Synthetic: a tunable of a command that ran but has no such name
+		active, value = liveParameter(state, "no.g01_absent")
+		assert.Equal(t, false, active.Value)
+		assert.NoError(t, value.Error)
+	})
+}
+
+// Measured: AIX 7.1, 7.2 and 7.3, 2026-12-05: /etc/tunables is mode 0700
+// root:system, so a non-root scan can't stat /etc/tunables/nextboot.
+func TestAixNextbootFiles(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	writeMemFSFile(t, fs, kernel.AixNextbootFile, []byte("no:\n\ttcp_keepidle = \"7201\"\n"))
+
+	files, err := aixNextbootFiles(fs)
+	require.NoError(t, err)
+	assert.Equal(t, []string{kernel.AixNextbootFile}, files)
+
+	files, err = aixNextbootFiles(afero.NewMemMapFs())
+	require.NoError(t, err)
+	assert.Empty(t, files, "absent")
+
+	denied := &denyFs{Fs: fs, deny: "/etc/tunables"}
+	t.Run("v13 behavior", func(t *testing.T) {
+		withStructuredErrors(t, false)
+		files, err := aixNextbootFiles(denied)
+		require.NoError(t, err)
+		assert.Empty(t, files)
+	})
+	t.Run("structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		_, err := aixNextbootFiles(denied)
+		assert.True(t, errors.Is(err, llx.ErrForbidden), "got %v", err)
+	})
+}
+
+func TestDeniedCommandsGap(t *testing.T) {
+	withStructuredErrors(t, true)
+	assert.NoError(t, deniedCommandsGap(nil))
+	gaps, ok := llx.CoverageGapsOf(deniedCommandsGap(map[string]bool{"vmo": true, "ioo": true}))
+	require.True(t, ok)
+	require.Len(t, gaps, 1)
+	assert.True(t, errors.Is(gaps[0], llx.ErrForbidden))
+	assert.Contains(t, gaps[0].Error(), "ioo.*, vmo.*")
+
+	withStructuredErrors(t, false)
+	assert.NoError(t, deniedCommandsGap(map[string]bool{"vmo": true}))
+}
+
 // Measured: kernel-default 6.4.0-150600.23.103.1.x86_64 (the SLE 15 SP6
 // kernel) and suse-module-tools 15.6.14-150600.3.17.1 on openSUSE Leap 15.6,
 // 2026-12-04.
