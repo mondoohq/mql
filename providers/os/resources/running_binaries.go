@@ -13,6 +13,7 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/processes"
 	"go.mondoo.com/mql/providers/os/resources/runningbinaries"
 	"go.mondoo.com/mql/types"
 )
@@ -39,9 +40,10 @@ func (r *mqlRunningBinaries) list() ([]any, error) {
 		return nil, err
 	}
 
+	windows := isWindowsAsset(conn)
 	res := make([]any, 0, len(bins))
 	for _, b := range bins {
-		procs, err := listedProcesses(r.MqlRuntime, b.Pids)
+		procs, err := binaryProcesses(r.MqlRuntime, windows, b.Path, b.Pids)
 		if err != nil {
 			return nil, err
 		}
@@ -97,6 +99,42 @@ func listedProcesses(runtime *plugin.Runtime, pids []int64) ([]any, error) {
 		procs = append(procs, p)
 	}
 	return procs, nil
+}
+
+// binaryProcesses returns the process resources of the binary at path. Windows
+// takes their fields from the listing of binaries, every other platform from
+// the process listing.
+func binaryProcesses(runtime *plugin.Runtime, windows bool, path string, pids []int64) ([]any, error) {
+	if !windows {
+		return listedProcesses(runtime, pids)
+	}
+	procs := make([]any, 0, len(pids))
+	for _, pid := range pids {
+		p, err := CreateResource(runtime, "process", binaryProcessArgs(windows, path, pid))
+		if err != nil {
+			return nil, err
+		}
+		procs = append(procs, p)
+	}
+	return procs, nil
+}
+
+// binaryProcessArgs are the arguments of the process resource for a process
+// started from the binary at path. On Windows the binary's path is all the
+// process resource reads for one pid (command is the image path, executable
+// its name), so it is set here from the listing: looked up later, a process
+// that exited in between turned into an error, and over WinRM every pid cost
+// one PowerShell run to check that it exists.
+func binaryProcessArgs(windows bool, path string, pid int64) map[string]*llx.RawData {
+	if !windows {
+		return map[string]*llx.RawData{"pid": llx.IntData(pid)}
+	}
+	return map[string]*llx.RawData{
+		"pid":        llx.IntData(pid),
+		"executable": llx.StringData(processes.WindowsProcessName(path)),
+		"command":    llx.StringData(path),
+		"state":      llx.StringData(""),
+	}
 }
 
 // resolveOwners looks up the owning package of every listed binary at once:
