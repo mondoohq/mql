@@ -212,3 +212,66 @@ func TestParseKnownHostsTypeMismatch(t *testing.T) {
 	assert.Empty(t, res.Entries)
 	assert.Equal(t, 2, res.Unreadable)
 }
+
+// ssh_config(5) adds up the values of IdentityFile, CertificateFile, the
+// forwardings and SendEnv; every other keyword keeps its first value.
+// Fails if the parser keeps only the first value of a cumulative keyword.
+func TestCumulativeKeywords(t *testing.T) {
+	parse := func(t *testing.T, files map[string]string) *Config {
+		t.Helper()
+		content := func(p string) (string, error) { return files[p], nil }
+		glob := func(p string) ([]string, error) {
+			if _, ok := files[p]; ok {
+				return []string{p}, nil
+			}
+			return nil, nil
+		}
+		cfg, err := Parse("/etc/ssh/ssh_config", "", content, glob)
+		require.NoError(t, err)
+		return cfg
+	}
+
+	// Measured: /etc/ssh/ssh_config on Solaris 11.4.86 and 11.4.81, 2026-12-05
+	// (configuration lines only).
+	t.Run("SendEnv across lines", func(t *testing.T) {
+		cfg := parse(t, map[string]string{
+			"/etc/ssh/ssh_config": "SendEnv LANG\nSendEnv LC_*\nInclude /etc/ssh/ssh_config.d/*.conf\n",
+		})
+		assert.Equal(t, "LANG LC_*", cfg.Global()["sendenv"])
+	})
+
+	// Measured: /etc/ssh/ssh_config.d/100-macos.conf on macOS 27.2,
+	// 2026-12-05: one line under Host *. Its value must not change.
+	t.Run("several SendEnv names on one line", func(t *testing.T) {
+		cfg := parse(t, map[string]string{
+			"/etc/ssh/ssh_config": "Host *\n  SendEnv LANG LC_*\n",
+		})
+		require.Len(t, cfg.Blocks, 2)
+		assert.Equal(t, "LANG LC_*", cfg.Blocks[1].Params["sendenv"])
+	})
+
+	// Synthetic: identities, forwardings and SendEnv removal in a Host block,
+	// with one value from an included file; no target showed this.
+	t.Run("a Host block with several identities and forwardings", func(t *testing.T) {
+		cfg := parse(t, map[string]string{
+			"/etc/ssh/ssh_config": "Host bastion\n" +
+				"  IdentityFile ~/.ssh/id_ed25519\n" +
+				"  User admin\n" +
+				"  Include /etc/ssh/extra.conf\n" +
+				"  IdentityFile ~/.ssh/id_rsa\n" +
+				"  User other\n" +
+				"  LocalForward 8080 127.0.0.1:80\n" +
+				"  LocalForward 8443 127.0.0.1:443\n" +
+				"  SendEnv LANG LC_* XMODIFIERS\n" +
+				"  SendEnv -LC_*\n",
+			"/etc/ssh/extra.conf": "CertificateFile ~/.ssh/id_ed25519-cert.pub\nIdentityFile ~/.ssh/id_ecdsa\n",
+		})
+		require.Len(t, cfg.Blocks, 2)
+		params := cfg.Blocks[1].Params
+		assert.Equal(t, "~/.ssh/id_ed25519,~/.ssh/id_ecdsa,~/.ssh/id_rsa", params["identityfile"])
+		assert.Equal(t, "~/.ssh/id_ed25519-cert.pub", params["certificatefile"])
+		assert.Equal(t, "8080 127.0.0.1:80,8443 127.0.0.1:443", params["localforward"])
+		assert.Equal(t, "LANG XMODIFIERS", params["sendenv"])
+		assert.Equal(t, "admin", params["user"])
+	})
+}
