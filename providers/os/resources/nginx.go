@@ -35,6 +35,8 @@ var nginxVersionBinaries = []string{
 	"/usr/local/sbin/nginx",
 	"/usr/local/bin/nginx",
 	"/usr/bin/nginx",
+	// Homebrew on Apple Silicon; on Intel it links /usr/local/bin/nginx.
+	"/opt/homebrew/bin/nginx",
 }
 
 var nginxVersionTag = []byte("nginx/")
@@ -439,6 +441,11 @@ func (s *mqlNginxConf) nginxResource() (*mqlNginx, error) {
 }
 
 func nginxConfPath(conn shared.Connection) string {
+	// Homebrew's nginx (--conf-path=<prefix>/etc/nginx/nginx.conf) is not on
+	// the PATH of an SSH or sudo scan, so its build cannot be asked.
+	if p, ok := homebrewConf(conn, "nginx/nginx.conf"); ok {
+		return p
+	}
 	asset := conn.Asset()
 	if asset != nil && asset.Platform != nil {
 		if p, ok := nginxConfPaths[asset.Platform.Name]; ok {

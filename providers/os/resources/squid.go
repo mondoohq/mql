@@ -37,6 +37,8 @@ var squidVersionBinaries = []string{
 	"/usr/local/sbin/squid",
 	"/usr/local/squid/sbin/squid",
 	"/opt/squid/sbin/squid",
+	// Homebrew on Apple Silicon; on Intel it links /usr/local/sbin/squid.
+	"/opt/homebrew/sbin/squid",
 }
 
 // squidVersionCommands are tried as a fallback when the binary cannot be read.
@@ -133,6 +135,11 @@ var squidConfByFamily = map[string]string{
 const defaultSquidConf = "/etc/squid/squid.conf"
 
 func squidConfPath(conn shared.Connection) string {
+	// macOS belongs to the bsd family, but Homebrew's squid
+	// (--sysconfdir=<prefix>/etc) is not laid out like FreeBSD's port.
+	if p, ok := homebrewConf(conn, "squid.conf"); ok {
+		return p
+	}
 	asset := conn.Asset()
 	if asset != nil && asset.Platform != nil {
 		if p, ok := squidConfByFamily[asset.Platform.Name]; ok {
