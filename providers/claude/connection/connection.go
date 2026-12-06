@@ -13,7 +13,6 @@ import (
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
-	"go.mondoo.com/mql/providers-sdk/v1/vault"
 )
 
 const (
@@ -47,19 +46,6 @@ type ClaudeConnection struct {
 	host           string
 	orgID          string
 	orgName        string
-}
-
-// passwordCredential returns the secret of the first password credential whose
-// User is user. A key handed over as a credential stays out of the connection
-// options, which are not treated as secret. The admin key is tagged with the
-// admin-token option name; an untagged credential is the --token value.
-func passwordCredential(conf *inventory.Config, user string) string {
-	for _, cred := range conf.GetCredentials() {
-		if cred.Type == vault.CredentialType_password && cred.User == user && len(cred.Secret) > 0 {
-			return string(cred.Secret)
-		}
-	}
-	return ""
 }
 
 // firstNonEmpty returns the first value that is not empty.
@@ -98,8 +84,8 @@ func newClaudeConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 	// OAuth access tokens arrive as an option or as a password credential
 	// tagged with the option's name. The credential keeps a token handed
 	// over by a scheduler out of the options.
-	adminAuthToken := firstNonEmpty(conf.Options[AdminAuthTokenOption], passwordCredential(conf, AdminAuthTokenOption))
-	authToken := firstNonEmpty(conf.Options[AuthTokenOption], passwordCredential(conf, AuthTokenOption))
+	adminAuthToken := firstNonEmpty(conf.Options[AdminAuthTokenOption], conf.PasswordSecret(AdminAuthTokenOption))
+	authToken := firstNonEmpty(conf.Options[AuthTokenOption], conf.PasswordSecret(AuthTokenOption))
 
 	var opts []option.RequestOption
 	// The SDK client holds exactly one credential, and two passed in code fail
