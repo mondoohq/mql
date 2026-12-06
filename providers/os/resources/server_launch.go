@@ -425,13 +425,10 @@ func trustedServerProcess(runtime *plugin.Runtime, conn shared.Connection, procU
 		return false
 	}
 	owner := info.Uid
-	switch {
-	case owner == 0 || owner == scan:
+	if owner == 0 || owner == scan {
 		return procUID == 0 || procUID == scan || procUID == owner
-	case owner == procUID:
-		return ownsPackagePrefix(conn, bin, owner)
 	}
-	return false
+	return owner == procUID && ownsPackagePrefix(conn, bin, owner)
 }
 
 // runnableServerBinary reports whether the scan may run the binary a
