@@ -601,3 +601,49 @@ func TestFindWindowsServiceIgnoresCase(t *testing.T) {
 	_, err = services.FindService([]*services.Service{{Name: "dbus"}}, "DBus")
 	assert.ErrorIs(t, err, services.ErrServiceNotFound, "systemd unit names are case-sensitive")
 }
+
+func TestListFinder(t *testing.T) {
+	// Synthetic: SMF services listed under their FMRIs.
+	smf := []*services.Service{
+		{Name: "svc:/network/ssh:default", Installed: true},
+		{Name: "svc:/system/cron:default", Installed: true},
+	}
+	find := services.ListFinder(&services.SolarisSmfServiceManager{})
+	require.NotNil(t, find)
+	svc, err := find(smf, "ssh")
+	require.NoError(t, err, "SMF resolves an abbreviation the way svcs does")
+	assert.Equal(t, "svc:/network/ssh:default", svc.Name)
+
+	find = services.ListFinder(&services.SysVServiceManager{})
+	require.NotNil(t, find)
+	sysv := []*services.Service{{Name: "sshd", Installed: true}}
+	svc, err = find(sysv, "sshd.service")
+	require.NoError(t, err)
+	assert.Equal(t, "sshd", svc.Name)
+	_, err = find(sysv, "nginx")
+	assert.ErrorIs(t, err, services.ErrServiceNotFound)
+
+	assert.Nil(t, services.ListFinder(&services.WindowsServiceManager{}), "Windows lookups search the list themselves")
+
+	systemd := func(version *mock.Command) services.OSServiceManager {
+		conn, err := mock.New(0, &inventory.Asset{
+			Platform: &inventory.Platform{Name: "debian", Version: "12", Family: []string{"debian", "linux"}},
+		}, mock.WithData(&mock.TomlData{
+			Commands: map[string]*mock.Command{"systemctl show --property=Version": version},
+			Files: map[string]*mock.MockFileData{
+				"/sbin/init": {Path: "/sbin/init", StatData: mock.FileInfo{Mode: 0o755, Size: 1}},
+			},
+		}))
+		require.NoError(t, err)
+		osm, err := services.ResolveManager(conn)
+		require.NoError(t, err)
+		require.IsType(t, &services.SystemDServiceManager{}, osm)
+		return osm
+	}
+	assert.Nil(t, services.ListFinder(systemd(&mock.Command{Stdout: "Version=252.30-1~deb12u2\n"})),
+		"a running systemd looks one unit up with show")
+	assert.NotNil(t, services.ListFinder(systemd(&mock.Command{
+		Stderr:     "System has not been booted with systemd as init system (PID 1). Can't operate.\n",
+		ExitStatus: 1,
+	})), "without a running systemd, Get lists the unit files")
+}
