@@ -28,15 +28,6 @@ func BrowserPlausible(getenv func(string) string, goos string) bool {
 	}
 }
 
-// DetectMode picks the browser flow when a browser is plausible, the device
-// flow otherwise.
-func DetectMode(getenv func(string) string, goos string) Mode {
-	if BrowserPlausible(getenv, goos) {
-		return ModeBrowser
-	}
-	return ModeDevice
-}
-
 // OpenBrowser opens url in the system browser without letting the launcher
 // write to the terminal.
 func OpenBrowser(url string) error {
