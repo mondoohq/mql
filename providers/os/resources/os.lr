@@ -2220,6 +2220,10 @@ ssh.config @defaults("file.path hosts") {
   // Files making up this configuration: the file and the ones it includes
   files(file) []file
   // Settings outside any Host or Match block, keyed by lowercase keyword
+  //
+  // The first value ssh reads wins, except for IdentityFile, CertificateFile,
+  // LocalForward, RemoteForward, and DynamicForward, whose values add up and are
+  // joined with commas, and SendEnv, whose names add up and are joined with spaces.
   params(file) map[string]string
   // Host and Match blocks, in the order ssh reads them
   blocks(file) []ssh.config.block
@@ -2235,7 +2239,11 @@ private ssh.config.block @defaults("kind criteria") @context("file.context") {
   criteria string
   // Host patterns of a Host block (e.g., "bastion", "*.internal", "!jump")
   patterns []string
-  // Settings in this block, keyed by lowercase keyword; ssh uses the first value it reads
+  // Settings in this block, keyed by lowercase keyword
+  //
+  // The first value ssh reads wins, except for IdentityFile, CertificateFile,
+  // LocalForward, RemoteForward, and DynamicForward, whose values add up and are
+  // joined with commas, and SendEnv, whose names add up and are joined with spaces.
   params map[string]string
 }
 

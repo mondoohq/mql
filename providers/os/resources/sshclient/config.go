@@ -8,6 +8,7 @@ package sshclient
 import (
 	"errors"
 	"path"
+	"slices"
 	"strings"
 
 	"go.mondoo.com/mql/llx"
@@ -25,7 +26,8 @@ type Block struct {
 	// Patterns are the host patterns of a Host block.
 	Patterns []string
 	// Params maps a lowercase keyword to its first value: ssh uses the
-	// first value it reads for a setting.
+	// first value it reads for a setting. The values of a cumulative keyword
+	// (see cumulativeKeywords) are all kept (see appendCumulative).
 	Params map[string]string
 	Path   string
 	Line   int
@@ -136,7 +138,9 @@ func (p *parser) file(file string, depth int) error {
 			}
 		default:
 			k := strings.ToLower(key)
-			if _, ok := p.cur.Params[k]; !ok {
+			if cumulativeKeywords[k] {
+				p.cur.Params[k] = appendCumulative(k, p.cur.Params[k], args)
+			} else if _, ok := p.cur.Params[k]; !ok {
 				p.cur.Params[k] = args
 			}
 			if p.cur.Path == file {
@@ -145,6 +149,48 @@ func (p *parser) file(file string, depth int) error {
 		}
 	}
 	return nil
+}
+
+// cumulativeKeywords are the ssh_config keywords whose values add up across
+// lines instead of the first one winning, per ssh_config(5): "Multiple
+// IdentityFile directives will add to the list of identities tried", and the
+// same for CertificateFile, the three forwardings and SendEnv.
+var cumulativeKeywords = map[string]bool{
+	"certificatefile": true,
+	"dynamicforward":  true,
+	"identityfile":    true,
+	"localforward":    true,
+	"remoteforward":   true,
+	"sendenv":         true,
+}
+
+// appendCumulative adds the arguments of one line of a cumulative keyword to
+// the values read so far. SendEnv takes several names per line, so its names
+// are joined with spaces, the way one SendEnv line lists them: two lines
+// "SendEnv LANG" and "SendEnv LC_*" read the same as "SendEnv LANG LC_*". A
+// name starting with "-" removes the names it matches that were added before
+// (readconf.c, rm_env). The other keywords take one value per line, which
+// can contain spaces (LocalForward 8080 127.0.0.1:80), so they are joined
+// with commas.
+func appendCumulative(keyword string, cur string, args string) string {
+	if keyword != "sendenv" {
+		if cur == "" {
+			return args
+		}
+		return cur + "," + args
+	}
+	vals := strings.Fields(cur)
+	for _, name := range strings.Fields(args) {
+		if pattern, ok := strings.CutPrefix(name, "-"); ok {
+			vals = slices.DeleteFunc(vals, func(v string) bool {
+				matched, err := path.Match(pattern, v)
+				return err == nil && matched
+			})
+			continue
+		}
+		vals = append(vals, name)
+	}
+	return strings.Join(vals, " ")
 }
 
 func (p *parser) resolve(pattern string) string {
