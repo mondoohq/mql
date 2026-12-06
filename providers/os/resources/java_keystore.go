@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
@@ -288,6 +289,18 @@ var javaHomeGlobs = []string{
 	"/opt/*jdk*",
 	"/opt/*jre*",
 	"/usr/local/jdk*",
+	// Homebrew's openjdk formulae (openjdk, openjdk@21, ...) on Apple Silicon
+	// and Intel Macs. They are linked into /Library/Java/JavaVirtualMachines
+	// only if the user follows the install caveat, which needs sudo.
+	"/opt/homebrew/opt/openjdk*/libexec/openjdk.jdk/Contents/Home",
+	"/usr/local/opt/openjdk*/libexec/openjdk.jdk/Contents/Home",
+}
+
+// javaUserHomeRoots are directories under each user's home that JVMs get
+// installed in, scanned like javaHomeRoots. macOS's per-user location, where
+// IntelliJ IDEA and other tools download JDKs.
+var javaUserHomeRoots = []string{
+	"Library/Java/JavaVirtualMachines",
 }
 
 // javaTruststoreFiles are absolute paths that hold a trust store in their own
@@ -380,7 +393,18 @@ func (s *mqlJavaTruststores) id() (string, error) {
 
 func (s *mqlJavaTruststores) paths() ([]any, error) {
 	conn := s.MqlRuntime.Connection.(shared.Connection)
-	out := findJavaTruststores(conn, &afero.Afero{Fs: conn.FileSystem()})
+	var userHomes []string
+	if asset := conn.Asset(); asset != nil && asset.Platform != nil && asset.Platform.IsFamily("darwin") {
+		users, err := targetUserHomes(s.MqlRuntime)
+		if err != nil {
+			// The system-wide locations are still worth reading.
+			log.Debug().Err(err).Msg("could not list user homes for per-user JVMs")
+		}
+		for _, u := range users {
+			userHomes = append(userHomes, u.home)
+		}
+	}
+	out := findJavaTruststores(conn, &afero.Afero{Fs: conn.FileSystem()}, userHomes)
 
 	res := make([]any, 0, len(out))
 	for _, p := range out {
@@ -390,15 +414,15 @@ func (s *mqlJavaTruststores) paths() ([]any, error) {
 }
 
 // findJavaTruststores returns the trust stores on the asset, one name per
-// file, sorted.
-func findJavaTruststores(conn shared.Connection, afs *afero.Afero) []string {
+// file, sorted. userHomes are searched for per-user JVMs.
+func findJavaTruststores(conn shared.Connection, afs *afero.Afero, userHomes []string) []string {
 	// Windows has no distribution store and no symlinked JVM aliases to fold
 	// together, and resolving links goes through readlink, which it lacks.
 	if conn.Asset().Platform.IsFamily("windows") {
 		return dedupeByRealPath(javaWindowsTruststoreCandidates(afs), nil)
 	}
 
-	candidates := javaTruststoreCandidates(afs)
+	candidates := javaTruststoreCandidates(afs, userHomes)
 
 	// Distributions point every JVM's cacerts at one shared store (RHEL links
 	// all of them to /etc/pki/ca-trust/extracted/java/cacerts, Debian to
@@ -409,8 +433,9 @@ func findJavaTruststores(conn shared.Connection, afs *afero.Afero) []string {
 }
 
 // javaTruststoreCandidates returns every trust store found in the known
-// distribution locations and JVM homes, in no particular order.
-func javaTruststoreCandidates(afs *afero.Afero) []string {
+// distribution locations and JVM homes, including those under userHomes, in no
+// particular order.
+func javaTruststoreCandidates(afs *afero.Afero, userHomes []string) []string {
 	found := map[string]struct{}{}
 
 	add := func(p string) {
@@ -426,7 +451,13 @@ func javaTruststoreCandidates(afs *afero.Afero) []string {
 	// A machine usually has more than one runtime installed, and they do not
 	// have to agree about what they trust, so every one of them is reported
 	// rather than the first that turns up.
-	for _, root := range javaHomeRoots {
+	roots := slices.Clone(javaHomeRoots)
+	for _, home := range userHomes {
+		for _, dir := range javaUserHomeRoots {
+			roots = append(roots, path.Join(home, dir))
+		}
+	}
+	for _, root := range roots {
 		entries, err := afs.ReadDir(root)
 		if err != nil {
 			continue
