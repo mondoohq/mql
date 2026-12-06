@@ -103,6 +103,53 @@ func TestParseDpkgPythonOwners_Debian12(t *testing.T) {
 	assert.Equal(t, "ufw", owner)
 }
 
+// Measured: dpkgPythonListsCmd in debian:12 with python3-requests and ufw
+// installed, 2026-12-06, the same image whose dpkg -S output is
+// dpkg-python-owners-debian12.txt (dpkg -S printed that fixture byte for byte
+// again). Every path dpkg -S names must get the same owner from the lists.
+func TestParseDpkgPythonListMatches_Debian12(t *testing.T) {
+	fromLists := ParseDpkgPythonListMatches(readFixture(t, "dpkg-python-lists-debian12.txt"))
+	assert.Equal(t, OwnershipComplete, fromLists.Completeness())
+
+	dpkgOut := readFixture(t, "dpkg-python-owners-debian12.txt")
+	fromDpkg := ParseDpkgPythonOwners(dpkgOut)
+	paths := 0
+	for line := range strings.SplitSeq(dpkgOut, "\n") {
+		_, path, ok := strings.Cut(line, ": /")
+		if !ok {
+			continue
+		}
+		path = "/" + path
+		paths++
+		wantOwner, wantState := fromDpkg.Lookup(path)
+		gotOwner, gotState := fromLists.Lookup(path)
+		assert.Equal(t, wantState, gotState, path)
+		assert.Equal(t, wantOwner, gotOwner, path)
+	}
+	assert.Equal(t, 13, paths)
+
+	_, state := fromLists.Lookup("/usr/lib/python3/dist-packages/unlisted-1.dist-info/METADATA")
+	assert.Equal(t, OwnerNone, state)
+}
+
+// Synthetic: a multi-arch list name, a list with no package name, a list
+// outside the dpkg info directory, and output that is not grep's.
+func TestParseDpkgPythonListMatches_Edge(t *testing.T) {
+	idx := ParseDpkgPythonListMatches("" +
+		"/var/lib/dpkg/info/python3-ma:amd64.list:/usr/lib/python3/dist-packages/ma-1.dist-info/METADATA\r\n" +
+		"grep: /var/lib/dpkg/info/broken.list: Permission denied\n" +
+		"/var/lib/dpkg/info/.list:/usr/lib/python3/dist-packages/empty-1.dist-info/METADATA\n" +
+		"/elsewhere/x.list:/usr/lib/python3/dist-packages/x-1.dist-info/METADATA\n")
+
+	owner, state := idx.Lookup("/usr/lib/python3/dist-packages/ma-1.dist-info/METADATA")
+	assert.Equal(t, OwnerFound, state)
+	assert.Equal(t, "python3-ma", owner)
+	_, state = idx.Lookup("/usr/lib/python3/dist-packages/empty-1.dist-info/METADATA")
+	assert.Equal(t, OwnerNone, state)
+	_, state = idx.Lookup("/usr/lib/python3/dist-packages/x-1.dist-info/METADATA")
+	assert.Equal(t, OwnerNone, state)
+}
+
 // Measured: the same command in ubuntu:24.04, 2026-12-02.
 func TestParseDpkgPythonOwners_Ubuntu2404(t *testing.T) {
 	idx := ParseDpkgPythonOwners(readFixture(t, "dpkg-python-owners-ubuntu2404.txt"))
@@ -401,7 +448,9 @@ func TestParseDpkgListPythonPaths(t *testing.T) {
 // (Depends: ... python3:any ...), 2026-12-02, plus a package that depends on
 // neither and a Python library.
 // ownerConn answers the ownership commands with fixed output and has an
-// in-memory filesystem. Without commands it only offers files.
+// in-memory filesystem. Without commands it only offers files. A command
+// listed in cmds gets its own answer; every other one gets out, stderr and
+// exit.
 type ownerConn struct {
 	shared.Connection
 	fs         afero.Fs
@@ -409,7 +458,13 @@ type ownerConn struct {
 	out        string
 	stderr     string
 	exit       int
+	cmds       map[string]ownerCmd
 	ran        []string
+}
+
+type ownerCmd struct {
+	out  string
+	exit int
 }
 
 func (c *ownerConn) FileSystem() afero.Fs { return c.fs }
@@ -422,6 +477,9 @@ func (c *ownerConn) Capabilities() shared.Capabilities {
 
 func (c *ownerConn) RunCommand(command string) (*shared.Command, error) {
 	c.ran = append(c.ran, command)
+	if r, ok := c.cmds[command]; ok {
+		return &shared.Command{Command: command, Stdout: bytes.NewBufferString(r.out), Stderr: &bytes.Buffer{}, ExitStatus: r.exit}, nil
+	}
 	return &shared.Command{Command: command, Stdout: bytes.NewBufferString(c.out), Stderr: bytes.NewBufferString(c.stderr), ExitStatus: c.exit}, nil
 }
 

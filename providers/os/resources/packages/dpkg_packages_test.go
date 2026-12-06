@@ -6,6 +6,7 @@ package packages
 import (
 	"bytes"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -803,16 +804,66 @@ Pre-Depends: python3-minimal (= 3.12.3-0ubuntu2.1)
 	assert.Equal(t, map[string]bool{"ufw": true, "zlib1g": false, "python3-six": true, "tool": true}, got)
 }
 
+// Measured: the file lists and grep output of debian:12 with python3-requests
+// and ufw installed, 2026-12-06 (dpkg-python-lists-debian12.txt).
+func TestDebPythonMetadataOwners_ListGrep(t *testing.T) {
+	lists := "1765000000.0 python3-requests.list\n1765000000.0 ufw.list\n1765000000.0 libc6:amd64.list\n"
+	grepOut := readFixture(t, "dpkg-python-lists-debian12.txt")
+	installed := []Package{
+		{Name: "python3-requests", Arch: "all", Status: "install ok installed"},
+		{Name: "ufw", Arch: "all", Status: "install ok installed"},
+		{Name: "libc6", Arch: "amd64", Status: "install ok installed"},
+		// Synthetic: removed, its configuration kept. A missing list is
+		// expected there.
+		{Name: "gone", Arch: "all", Status: "deinstall ok config-files"},
+	}
+	newConn := func(grep ownerCmd) *ownerConn {
+		conn := newOwnerConn(t)
+		conn.cmds = map[string]ownerCmd{dpkgListMtimesCmd: {out: lists}, dpkgPythonListsCmd: grep}
+		return conn
+	}
+
+	conn := newConn(ownerCmd{out: grepOut})
+	idx, err := (&DebPkgManager{conn: conn}).PythonMetadataOwners(installed)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipComplete, idx.Completeness())
+	assert.Equal(t, []string{dpkgListMtimesCmd, dpkgPythonListsCmd}, conn.ran, "dpkg -S never runs")
+	owner, state := idx.Lookup("/usr/lib/python3/dist-packages/ufw-0.36.2.egg-info")
+	assert.Equal(t, OwnerFound, state)
+	assert.Equal(t, "ufw", owner)
+
+	// Synthetic: an installed package without a list (an image that stripped
+	// them) leaves owners unknown, as dpkg -S's warning did.
+	conn = newConn(ownerCmd{out: grepOut})
+	stripped := append(slices.Clone(installed), Package{Name: "stripped", Status: "install ok installed"})
+	idx, err = (&DebPkgManager{conn: conn}).PythonMetadataOwners(stripped)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipPartial, idx.Completeness())
+
+	// Synthetic: no list names a metadata file, grep exits 1. Nothing is owned.
+	conn = newConn(ownerCmd{exit: 1})
+	idx, err = (&DebPkgManager{conn: conn}).PythonMetadataOwners(installed)
+	require.NoError(t, err)
+	assert.Equal(t, OwnershipComplete, idx.Completeness())
+	_, state = idx.Lookup("/usr/lib/python3/dist-packages/requests-2.28.1.egg-info/PKG-INFO")
+	assert.Equal(t, OwnerNone, state)
+}
+
+// dpkgOnly makes the grep over the file lists fail, so dpkg -S answers.
+var dpkgOnly = map[string]ownerCmd{dpkgListMtimesCmd: {out: "1765000000.0 ufw.list\n"}, dpkgPythonListsCmd: {exit: 2}}
+
 func TestDebPythonMetadataOwners_Command(t *testing.T) {
 	out := readFixture(t, "dpkg-python-owners-debian12.txt")
 
 	// Measured: dpkg exits 1 when one pattern matches nothing, stdout intact.
+	// Synthetic: grep cannot read the lists (exit 2), so dpkg answers.
 	conn := newOwnerConn(t)
 	conn.out, conn.exit = out, 1
+	conn.cmds = dpkgOnly
 	idx, err := (&DebPkgManager{conn: conn}).PythonMetadataOwners(nil)
 	require.NoError(t, err)
 	assert.Equal(t, OwnershipComplete, idx.Completeness())
-	assert.Equal(t, []string{dpkgPythonOwnersCmd}, conn.ran, "one command for the whole index")
+	assert.Equal(t, []string{dpkgListMtimesCmd, dpkgPythonListsCmd, dpkgPythonOwnersCmd}, conn.ran)
 	_, state := idx.Lookup("/usr/lib/python3/dist-packages/requests-2.28.1.egg-info/PKG-INFO")
 	assert.Equal(t, OwnerFound, state)
 
@@ -875,6 +926,7 @@ func TestDebPythonMetadataOwners_StaticFileLists(t *testing.T) {
 // "files list file for package ... missing; assuming package has no files".
 func TestDebPythonMetadataOwners_StrippedFileLists(t *testing.T) {
 	conn := newOwnerConn(t)
+	conn.cmds = dpkgOnly
 	conn.out = readFixture(t, "dpkg-python-owners-debian12-stripped-lists.txt")
 	conn.stderr = readFixture(t, "dpkg-python-owners-debian12-stripped-lists.stderr.txt")
 	idx, err := (&DebPkgManager{conn: conn}).PythonMetadataOwners(nil)
@@ -889,6 +941,7 @@ func TestDebPythonMetadataOwners_StrippedFileLists(t *testing.T) {
 
 	// Measured: only the no-match notices on stderr leave the index complete.
 	conn = newOwnerConn(t)
+	conn.cmds = dpkgOnly
 	conn.out = readFixture(t, "dpkg-python-owners-debian12.txt")
 	conn.stderr = "dpkg-query: no path found matching pattern *.dist-info/METADATA\n"
 	idx, err = (&DebPkgManager{conn: conn}).PythonMetadataOwners(nil)
