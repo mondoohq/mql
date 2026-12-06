@@ -4,6 +4,7 @@
 package windows_test
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -208,4 +209,47 @@ func TestAuditpolTableCoversLiveSubcategories(t *testing.T) {
 		assert.Equal(t, want.name, sub.Name, "name mismatch for %s", guid)
 		assert.Equal(t, want.category, sub.Category, "category mismatch for %s", guid)
 	}
+}
+
+// The deprecated auditpol resource reports these, so a check written against
+// the English names, such as
+// `auditpol.where(subcategory == "Credential Validation")`, selects the same
+// entry in every display language.
+func TestAuditpolEntryEnglishNames(t *testing.T) {
+	// Measured: Windows Server 2016 (14393) fr-FR, 2026-12-05, `auditpol /backup`
+	f, err := os.Open("./testdata/auditpol-backup-ws2016-fr.csv")
+	require.NoError(t, err)
+	defer f.Close()
+	entries, err := windows.ParseAuditpol(f)
+	require.NoError(t, err)
+	require.Len(t, entries, 60)
+
+	var credVal *windows.AuditpolEntry
+	for i := range entries {
+		e := entries[i]
+		sub, ok := windows.LookupAuditpolSubcategory(e.SubcategoryGUID)
+		require.True(t, ok, e.SubcategoryGUID)
+		assert.Equal(t, sub.Name, e.EnglishSubcategory())
+		require.NotNil(t, e.Flags)
+		assert.Equal(t, e.Flags.Setting(), e.EnglishInclusionSetting())
+		if e.SubcategoryGUID == "0CCE923F-69AE-11D9-BED3-505054503030" {
+			credVal = &entries[i]
+		}
+	}
+	require.NotNil(t, credVal)
+	// the name the system reports is the French one
+	assert.True(t, strings.HasPrefix(credVal.Subcategory, "Validation des "), credVal.Subcategory)
+	assert.Equal(t, "Réussite", credVal.InclusionSetting)
+	assert.Equal(t, "Credential Validation", credVal.EnglishSubcategory())
+	assert.Equal(t, "Success", credVal.EnglishInclusionSetting())
+
+	// Synthetic: a subcategory the provider doesn't know keeps its reported
+	// name, and a setting that could not be read keeps its reported text.
+	unknown := windows.AuditpolEntry{
+		Subcategory:      "Neue Unterkategorie",
+		SubcategoryGUID:  "0CCE9299-69AE-11D9-BED3-505054503030",
+		InclusionSetting: "Unbekannt",
+	}
+	assert.Equal(t, "Neue Unterkategorie", unknown.EnglishSubcategory())
+	assert.Equal(t, "Unbekannt", unknown.EnglishInclusionSetting())
 }
