@@ -31305,11 +31305,22 @@ aix.filesystem @defaults("mountPoint vfs dev mountAtBoot") {
 // takes effect only while its family's device is available. Reading the
 // rules requires root. AIX only.
 aix.ipsec @defaults("ipv4Active ipv6Active") {
-  // Whether the IPv4 IPsec device is available (ipsec_v4)
+  // Whether IPv4 filter rules are in effect
+  //
+  // True when the ipsec_v4 device is available and `lsfilt -v 4 -a` lists
+  // loaded rules. A rule table that was never activated with `mkfilt -u`
+  // reads false. Requires root.
   ipv4Active() bool
-  // Whether the IPv6 IPsec device is available (ipsec_v6)
+  // Whether IPv6 filter rules are in effect
+  //
+  // True when the ipsec_v6 device is available and `lsfilt -v 6 -a` lists
+  // loaded rules. Requires root.
   ipv6Active() bool
-  // Filter rules of both families, in the order they are applied
+  // Filter rules in effect for both families, in the order they are applied
+  //
+  // The rules loaded in the kernel (`lsfilt -a`), numbered as the kernel
+  // numbers them. Empty when no rules are loaded, even if the stored rule
+  // table holds rules. Requires root.
   filters() []aix.ipsec.filter
 }
 

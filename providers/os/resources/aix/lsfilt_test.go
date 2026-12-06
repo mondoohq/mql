@@ -33,3 +33,25 @@ func TestParseLsfilt(t *testing.T) {
 
 	assert.Equal(t, "permit", filters[2].Attrs["Rule action"])
 }
+
+// Measured: lsfilt -v 4 -a on AIX 7.3 TL4 SP2 (7300-04-02), 2026-12-05,
+// after mkfilt -v 4 -u loaded the default rule table.
+func TestParseLsfiltActive(t *testing.T) {
+	out, err := os.ReadFile("testdata/lsfilt_v4_active_aix73.txt")
+	require.NoError(t, err)
+	assert.False(t, LsfiltInactive(string(out)))
+	filters := ParseLsfilt(string(out), 4)
+	require.Len(t, filters, 1, "the dynamic placement rule 1 is left out")
+	assert.Equal(t, 2, filters[0].ID, "active rules are numbered by the kernel, not the table")
+	assert.Equal(t, "permit", filters[0].Attrs["Rule action"])
+	assert.Equal(t, "", filters[0].Attrs["Description"])
+}
+
+func TestLsfiltInactive(t *testing.T) {
+	// Measured: lsfilt -v 4 -a on AIX 7.3 TL4 SP2 with ipsec_v4 Available and
+	// filter support not loaded (before mkfilt -v 4 -u), 2026-12-05.
+	assert.True(t, LsfiltInactive("IPv4 filter is currently inactive.\n"))
+	// Synthetic: the IPv6 wording of the same message; no target showed it.
+	assert.True(t, LsfiltInactive("IPv6 filter is currently inactive.\n"))
+	assert.False(t, LsfiltInactive(""))
+}

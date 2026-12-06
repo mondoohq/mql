@@ -16,7 +16,13 @@ type Filter struct {
 	Attrs   map[string]string
 }
 
-// ParseLsfilt reads `lsfilt -v4` or `lsfilt -v6`:
+// LsfiltInactive reports whether `lsfilt -a` says no filter rules are loaded
+// ("IPv4 filter is currently inactive.").
+func LsfiltInactive(out string) bool {
+	return strings.Contains(out, "filter is currently inactive")
+}
+
+// ParseLsfilt reads `lsfilt -v4`, `lsfilt -v6` or their `-a` form:
 //
 //	Rule 1:
 //	Rule action         : permit
