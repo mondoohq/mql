@@ -18,7 +18,7 @@ import (
 
 const (
 	unitListUnitsPlainCmd = "systemctl list-units --type service --all --plain --no-legend"
-	unitListUnitFilesCmd  = "systemctl list-unit-files --type service --all --no-legend"
+	unitListUnitFilesCmd  = "systemctl list-unit-files --type service --all --no-legend '*.service'"
 	systemdVersionCmd     = "systemctl --version"
 	systemdAnsweringCmd   = "systemctl show --property=Version"
 	accessDenied          = "Failed to get properties: Access denied\n"

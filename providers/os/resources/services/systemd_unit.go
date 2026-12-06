@@ -350,7 +350,9 @@ func (m *SystemdUnitManager) List() ([]*SystemdUnit, error) {
 }
 
 func (m *SystemdUnitManager) listViaSystemctl() ([]*SystemdUnit, error) {
-	cmd, err := m.conn.RunCommand("systemctl list-unit-files --type service --all --no-legend")
+	// the pattern spares systemd the state of every other unit file, see
+	// SystemDServiceManager.List
+	cmd, err := m.conn.RunCommand("systemctl list-unit-files --type service --all --no-legend '*.service'")
 	if err != nil {
 		return nil, err
 	}
