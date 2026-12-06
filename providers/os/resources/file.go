@@ -218,6 +218,10 @@ func (s *mqlFile) loadStatFields(path string) (*shared.FileInfoDetails, bool, er
 }
 
 func (s *mqlFile) cacheOwnership(stat shared.FileInfoDetails) error {
+	if s.onWindows() {
+		return s.cacheWindowsOwnership()
+	}
+
 	raw, err := CreateResource(s.MqlRuntime, "users", nil)
 	if err != nil {
 		return errors.New("cannot get users info for file: " + err.Error())
@@ -264,6 +268,64 @@ func (s *mqlFile) cacheOwnership(stat shared.FileInfoDetails) error {
 			Data:  group,
 			State: plugin.StateIsSet,
 		}
+	}
+
+	return nil
+}
+
+// cacheWindowsOwnership resolves the owner and the primary group of a file on
+// Windows from its security descriptor, matched by SID.
+//
+// The uid and gid of a stat are meaningless there: every Windows account and
+// group reports -1, so a lookup by id returns whichever account was listed
+// first (Guest, say) for every file on the system. SIDs are also the only
+// key that survives localization: SYSTEM and Administrators carry translated
+// names on a German or Japanese system.
+//
+// The owner resolves to a user only when its SID is an account in users, and
+// the group to a group only when its SID is in groups. Anything else is null:
+// the built-in principals that own most system files (SYSTEM,
+// TrustedInstaller), an owner that is a group (Administrators), and a domain
+// account with no profile on the machine. windows.acl reports those exactly,
+// in owner and ownerSid.
+func (s *mqlFile) cacheWindowsOwnership() error {
+	raw, err := CreateResource(s.MqlRuntime, "windows.acl", map[string]*llx.RawData{
+		"path": llx.StringData(s.Path.Data),
+	})
+	if err != nil {
+		return err
+	}
+	acl, err := raw.(*mqlWindowsAcl).acl()
+	if err != nil {
+		return err
+	}
+
+	raw, err = CreateResource(s.MqlRuntime, "users", nil)
+	if err != nil {
+		return errors.New("cannot get users info for file: " + err.Error())
+	}
+	user, err := raw.(*mqlUsers).findSid(acl.OwnerSid)
+	if err != nil {
+		return err
+	}
+	if user == nil {
+		s.User = plugin.TValue[*mqlUser]{State: plugin.StateIsSet | plugin.StateIsNull}
+	} else {
+		s.User = plugin.TValue[*mqlUser]{Data: user, State: plugin.StateIsSet}
+	}
+
+	raw, err = CreateResource(s.MqlRuntime, "groups", nil)
+	if err != nil {
+		return errors.New("cannot get groups info for file: " + err.Error())
+	}
+	group, err := raw.(*mqlGroups).findSid(acl.GroupSid)
+	if err != nil {
+		return err
+	}
+	if group == nil {
+		s.Group = plugin.TValue[*mqlGroup]{State: plugin.StateIsSet | plugin.StateIsNull}
+	} else {
+		s.Group = plugin.TValue[*mqlGroup]{Data: group, State: plugin.StateIsSet}
 	}
 
 	return nil
