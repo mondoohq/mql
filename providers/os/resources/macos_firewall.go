@@ -72,9 +72,8 @@ func (m *mqlMacosFirewall) fetchConfig() (plist.Data, error) {
 	}
 
 	if plistLocation == "" {
-		// No preferences file. Modern macOS stops writing one; the live state
-		// is read from socketfilterfw instead. Cache the empty result so the
-		// lookup is not repeated per field.
+		// No preferences file: macOS 15 and later do not write one. Cache the
+		// empty result so the lookup is not repeated per field.
 		m.fetched = true
 		m.config = nil
 		return nil, nil
@@ -96,15 +95,19 @@ func (m *mqlMacosFirewall) fetchConfig() (plist.Data, error) {
 	return config, nil
 }
 
-func (m *mqlMacosFirewall) globalState() (int64, error) {
-	config, err := m.fetchConfig()
-	if err != nil {
-		return 0, err
-	}
-	if v, err := alfConfigFloat(config, "globalstate"); err == nil {
-		return int64(v), nil
-	}
+// The firewall settings are read from three sources, most authoritative
+// first:
+//
+//  1. socketfilterfw, which asks the running firewall. It works without root.
+//  2. The firewall payload of an installed configuration profile, which
+//     enforces the setting on a managed Mac where socketfilterfw refuses some
+//     getters.
+//  3. /Library/Preferences/com.apple.alf.plist. macOS 14 and earlier keep the
+//     firewall settings in this file. macOS 15 and later neither write nor
+//     read it, so on a Mac upgraded from 14 it keeps the values it had before
+//     the upgrade. It answers only when neither live source can.
 
+func (m *mqlMacosFirewall) globalState() (int64, error) {
 	stdout, liveErr := m.runSocketfilterfw("--getglobalstate")
 	if liveErr == nil {
 		if v, ok := parseGlobalState(stdout); ok {
@@ -126,6 +129,14 @@ func (m *mqlMacosFirewall) globalState() (int64, error) {
 			return 1, nil
 		}
 	}
+
+	config, err := m.fetchConfig()
+	if err != nil {
+		return 0, err
+	}
+	if v, err := alfConfigFloat(config, "globalstate"); err == nil {
+		return int64(v), nil
+	}
 	return 0, firewallUnavailable(liveErr)
 }
 
@@ -146,51 +157,38 @@ func (m *mqlMacosFirewall) blockAllIncoming() (bool, error) {
 }
 
 func (m *mqlMacosFirewall) stealthEnabled() (bool, error) {
-	config, err := m.fetchConfig()
-	if err != nil {
-		return false, err
-	}
-	if v, err := alfConfigFloat(config, "stealthenabled"); err == nil {
-		return int64(v) != 0, nil
-	}
-
-	return m.liveOrManagedToggle("--getstealthmode", "EnableStealthMode")
+	return m.firewallToggle("--getstealthmode", "EnableStealthMode", "stealthenabled")
 }
 
 func (m *mqlMacosFirewall) loggingEnabled() (bool, error) {
-	config, err := m.fetchConfig()
-	if err != nil {
-		return false, err
-	}
-	if v, err := alfConfigFloat(config, "loggingenabled"); err == nil {
-		return int64(v) != 0, nil
-	}
-
-	return m.liveOrManagedToggle("--getloggingmode", "EnableLogging")
+	return m.firewallToggle("--getloggingmode", "EnableLogging", "loggingenabled")
 }
 
+// loggingDetail has no socketfilterfw getter, so the configuration profile
+// answers first and the preferences file second.
 func (m *mqlMacosFirewall) loggingDetail() (string, error) {
+	managed, err := m.fetchManaged()
+	if err != nil {
+		return "", err
+	}
+	// A configuration profile states the option by name, with the same three
+	// values the preferences file numbers.
+	switch opt, _ := managed["LoggingOption"].(string); opt {
+	case "detail", "brief", "throttled":
+		return opt, nil
+	case "":
+	default:
+		return "", fmt.Errorf("%w: the configuration profile sets LoggingOption %q, which is not detail, brief, or throttled",
+			errFirewallLoggingDetailUnavailable, opt)
+	}
+
 	config, err := m.fetchConfig()
 	if err != nil {
 		return "", err
 	}
 	v, err := alfConfigFloat(config, "loggingoption")
 	if err != nil {
-		// No preferences file. A configuration profile states the option by
-		// name, with the same three values the preferences file numbers.
-		managed, merr := m.fetchManaged()
-		if merr != nil {
-			return "", merr
-		}
-		opt, _ := managed["LoggingOption"].(string)
-		switch opt {
-		case "detail", "brief", "throttled":
-			return opt, nil
-		case "":
-			return "", errFirewallLoggingDetailUnavailable
-		}
-		return "", fmt.Errorf("%w: the configuration profile sets LoggingOption %q, which is not detail, brief, or throttled",
-			errFirewallLoggingDetailUnavailable, opt)
+		return "", errFirewallLoggingDetailUnavailable
 	}
 	switch int64(v) {
 	case 0:
@@ -207,17 +205,35 @@ func (m *mqlMacosFirewall) loggingDetail() (string, error) {
 }
 
 func (m *mqlMacosFirewall) allowSignedApps() (bool, error) {
-	return m.signedAppsFlag("allowsignedenabled", false)
+	return m.signedAppsFlag("AllowSigned", "allowsignedenabled", false)
 }
 
 func (m *mqlMacosFirewall) allowDownloadSignedApps() (bool, error) {
-	return m.signedAppsFlag("allowdownloadsignedenabled", true)
+	return m.signedAppsFlag("AllowSignedApp", "allowdownloadsignedenabled", true)
 }
 
 // signedAppsFlag reads one of the two auto-allow toggles. socketfilterfw
 // reports both in a single --getallowsigned reply, so `downloaded` picks the
 // line rather than the command.
-func (m *mqlMacosFirewall) signedAppsFlag(plistKey string, downloaded bool) (bool, error) {
+func (m *mqlMacosFirewall) signedAppsFlag(managedKey string, plistKey string, downloaded bool) (bool, error) {
+	stdout, liveErr := m.runSocketfilterfw("--getallowsigned")
+	if liveErr == nil {
+		if builtin, download, ok := parseAllowSigned(stdout); ok {
+			if downloaded {
+				return download, nil
+			}
+			return builtin, nil
+		}
+	}
+
+	managed, err := m.fetchManaged()
+	if err != nil {
+		return false, err
+	}
+	if v, ok := managed[managedKey].(bool); ok {
+		return v, nil
+	}
+
 	config, err := m.fetchConfig()
 	if err != nil {
 		return false, err
@@ -225,19 +241,7 @@ func (m *mqlMacosFirewall) signedAppsFlag(plistKey string, downloaded bool) (boo
 	if v, err := alfConfigFloat(config, plistKey); err == nil {
 		return int64(v) != 0, nil
 	}
-
-	stdout, err := m.runSocketfilterfw("--getallowsigned")
-	if err != nil {
-		return false, err
-	}
-	builtin, download, ok := parseAllowSigned(stdout)
-	if !ok {
-		return false, errFirewallStateUnavailable
-	}
-	if downloaded {
-		return download, nil
-	}
-	return builtin, nil
+	return false, firewallUnavailable(liveErr)
 }
 
 func (m *mqlMacosFirewall) version() (string, error) {
@@ -277,19 +281,19 @@ func (m *mqlMacosFirewall) explicitAuths() ([]any, error) {
 }
 
 func (m *mqlMacosFirewall) applications() ([]any, error) {
+	// socketfilterfw lists the rules the firewall is running with, without
+	// root. The preferences file answers only when it cannot.
+	stdout, liveErr := m.runSocketfilterfw("--listapps")
+	if liveErr == nil {
+		return m.createApps(parseListApps(stdout))
+	}
+
 	config, err := m.fetchConfig()
 	if err != nil {
 		return nil, err
 	}
-
 	if config == nil {
-		// No preferences file: modern macOS keeps the per-app rules out of
-		// it. socketfilterfw lists them without root.
-		stdout, err := m.runSocketfilterfw("--listapps")
-		if err != nil {
-			return nil, err
-		}
-		return m.createApps(parseListApps(stdout))
+		return nil, firewallUnavailable(liveErr)
 	}
 
 	appsRaw, err := alfConfigSlice(config, "applications")
