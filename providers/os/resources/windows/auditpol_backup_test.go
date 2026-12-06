@@ -113,8 +113,10 @@ func TestParseAuditpolUnknownSetting(t *testing.T) {
 	assert.Nil(t, entries[0].Flags)
 	assert.Nil(t, entries[1].Flags)
 
+	// Synthetic: a language the provider doesn't know, whose text has no
+	// ASCII letters to compare.
 	in = "Machine Name,Policy Target,Subcategory,Subcategory GUID,Inclusion Setting,Exclusion Setting\r\n" +
-		"HOST,System,Logon,{0CCE9215-69AE-11D9-BED3-505054503030},Réussite,\r\n"
+		"HOST,System,Logon,{0CCE9215-69AE-11D9-BED3-505054503030},成功,\r\n"
 	entries, err = ParseAuditpol(strings.NewReader(in))
 	require.NoError(t, err)
 	require.Len(t, entries, 1)
@@ -159,6 +161,26 @@ func TestAuditFlagsFromInclusionSetting(t *testing.T) {
 		{"Esito positivo e negativo", AuditSuccess | AuditFailure, true},
 		{"Échec", AuditFailure, true},
 		{"Echec", AuditFailure, true},
+		{"Succès et echec", AuditSuccess | AuditFailure, true},
+		// Measured: fr-FR (Windows Server 2016, Windows 11 26H2), as the
+		// backup prints them, and "Pas d’audit" as `auditpol /get` arrives
+		// through the powershell resource, without its apostrophe
+		{"Pas d\u2019audit", 0, true},
+		{"Pas daudit", 0, true},
+		{"Réussite", AuditSuccess, true},
+		{"Succès et échec", AuditSuccess | AuditFailure, true},
+		// Synthetic: the same French texts with the accents replaced by
+		// U+FFFD (ANSI bytes read as UTF-8) or by mojibake (UTF-8 bytes read
+		// as windows-1252), and an ASCII apostrophe
+		{"R\uFFFDussite", AuditSuccess, true},
+		{"\uFFFDchec", AuditFailure, true},
+		{"Succ\u00c3\u00a8s et \u00c3\u00a9chec", AuditSuccess | AuditFailure, true},
+		{"Pas d'audit", 0, true},
+		// Measured: es-ES (Windows Server 2022)
+		{"Sin auditoría", 0, true},
+		{"Aciertos", AuditSuccess, true},
+		{"Errores", AuditFailure, true},
+		{"Aciertos y errores", AuditSuccess | AuditFailure, true},
 		// unknown texts, including "no auditing" in a language not verified,
 		// are not read as no auditing
 		{"unbekannt", 0, false},
@@ -168,5 +190,61 @@ func TestAuditFlagsFromInclusionSetting(t *testing.T) {
 		f, ok := AuditFlagsFromInclusionSetting(c.setting)
 		assert.Equal(t, c.ok, ok, c.setting)
 		assert.Equal(t, c.flags, f, c.setting)
+	}
+}
+
+// Every known text must map to its own flags: two texts with different flags
+// that fold to the same key are dropped from the lookup, which this catches.
+func TestAuditpolLocalizedSettingTextsAreDistinct(t *testing.T) {
+	for _, c := range auditpolLocalizedSettingTexts {
+		f, ok := AuditFlagsFromInclusionSetting(c.text)
+		assert.True(t, ok, c.text)
+		assert.Equal(t, c.flags, f, c.text)
+	}
+}
+
+// auditpol /get has no numeric setting, so when the backup fails the flags come
+// from the localized text alone. Measured: `auditpol /get /category:* /r` run
+// through the powershell resource of mql 13 (local scan as admin) and
+// `auditpol /backup` on the same hosts, 2026-12-05: Windows Server 2016
+// (14393) fr-FR and Windows Server 2022 (20348) es-ES. Only the machine names
+// were replaced. In the French /get capture the U+2019 of "Pas d’audit" is
+// missing, as it arrived.
+func TestParseAuditpolLocalizedGetFallback(t *testing.T) {
+	for _, host := range []string{"ws2016-fr", "ws2022-es"} {
+		t.Run(host, func(t *testing.T) {
+			backup := parseCapture(t, "auditpol-backup-"+host+".csv")
+			raw, err := os.ReadFile("./testdata/auditpol-get-" + host + ".csv")
+			require.NoError(t, err)
+
+			variants := map[string]string{
+				"as measured": string(raw),
+				// Synthetic: the output decoded correctly, with the apostrophe
+				// the backup shows
+				"utf-8": strings.ReplaceAll(string(raw), "Pas daudit", "Pas d\u2019audit"),
+				// Synthetic: every non-ASCII letter lost to U+FFFD, as ANSI
+				// bytes read as UTF-8
+				"replacement": strings.Map(func(r rune) rune {
+					if r > 0x7f {
+						return '\uFFFD'
+					}
+					return r
+				}, string(raw)),
+			}
+			for name, in := range variants {
+				get, err := ParseAuditpol(strings.NewReader(in))
+				require.NoError(t, err)
+				require.Len(t, backup, 60)
+				require.Len(t, get, 60, name)
+				for i := range backup {
+					b, g := backup[i], get[i]
+					require.NotNil(t, b.Flags, b.SubcategoryGUID)
+					require.Equal(t, b.SubcategoryGUID, g.SubcategoryGUID)
+					require.NotNil(t, g.Flags, "%s: %s: flags from %q", name, g.SubcategoryGUID, g.InclusionSetting)
+					assert.Equal(t, *b.Flags, *g.Flags, "%s: %s", name, g.SubcategoryGUID)
+					assert.Equal(t, b.Flags.Setting(), g.EnglishInclusionSetting(), "%s: %s", name, g.SubcategoryGUID)
+				}
+			}
+		})
 	}
 }

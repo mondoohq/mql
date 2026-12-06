@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Machine Name,Policy Target,Subcategory,Subcategory GUID,Inclusion Setting,Exclusion Setting
@@ -117,32 +118,80 @@ func auditpolTextsForLanguage(lang string) (auditpolTexts, string, bool) {
 	return t, primary, ok
 }
 
-// auditpolLocalizedSettings maps inclusion settings as auditpol prints them
-// (lowercased) to their flags. It's only a fallback for when the numeric
-// setting couldn't be read. The Dutch, Italian and French entries are the
-// ones the provider has always accepted; their "No Auditing" texts aren't
-// known, so those stay unknown (null) rather than read as no auditing.
+// auditpolLocalizedSettingTexts are inclusion settings as auditpol prints them
+// in languages other than those of auditpolLanguageTexts. They are only a
+// fallback for when the numeric setting couldn't be read (the output of
+// `auditpol /get`, which has none).
+var auditpolLocalizedSettingTexts = []struct {
+	text  string
+	flags AuditFlags
+}{
+	// Dutch, Italian and unaccented French: texts the provider has always
+	// accepted, never measured. The Dutch and Italian "No Auditing" texts
+	// aren't known, so those stay unknown (null) rather than read as no
+	// auditing.
+	{"Geslaagd", AuditSuccess},
+	{"Mislukt", AuditFailure},
+	{"Geslaagd en mislukt", AuditSuccess | AuditFailure},
+	{"Operazione riuscita", AuditSuccess},
+	{"Errore", AuditFailure},
+	{"Esito positivo e negativo", AuditSuccess | AuditFailure},
+	{"Succès", AuditSuccess},
+	{"Echec", AuditFailure},
+	{"Succès et echec", AuditSuccess | AuditFailure},
+	// Measured: Windows Server 2016 (14393) and Windows 11 26H2 (26300) in
+	// fr-FR, 2026-12-05, from the setting value and text of `auditpol /backup`.
+	{"Pas d\u2019audit", 0},
+	{"Réussite", AuditSuccess},
+	{"Échec", AuditFailure},
+	{"Succès et échec", AuditSuccess | AuditFailure},
+	// Measured: Windows Server 2022 (20348) in es-ES, 2026-12-05, the same way.
+	{"Sin auditoría", 0},
+	{"Aciertos", AuditSuccess},
+	{"Errores", AuditFailure},
+	{"Aciertos y errores", AuditSuccess | AuditFailure},
+}
+
+// auditpolSettingKey folds an inclusion setting to the key the lookup
+// compares: its ASCII letters, digits and spaces, lowercased. `auditpol /get`
+// prints in a code page that depends on the console it runs in, so by the
+// time its output is parsed an accented letter or the apostrophe of
+// "Pas d’audit" may be intact, a U+FFFD, two mojibake runes, or gone. Dropping
+// every non-ASCII rune and apostrophe gives all of these the same key.
+func auditpolSettingKey(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if r < utf8.RuneSelf && r != '\'' && r != '`' {
+			b.WriteRune(r)
+		}
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
+}
+
+// auditpolLocalizedSettings maps the keys of every inclusion setting the
+// provider knows to their flags. A key that two texts with different flags
+// fold to is left out, so it reads as unknown rather than as either.
 var auditpolLocalizedSettings = func() map[string]AuditFlags {
-	m := map[string]AuditFlags{
-		// Dutch
-		"geslaagd":            AuditSuccess,
-		"mislukt":             AuditFailure,
-		"geslaagd en mislukt": AuditSuccess | AuditFailure,
-		// Italian
-		"operazione riuscita":       AuditSuccess,
-		"errore":                    AuditFailure,
-		"esito positivo e negativo": AuditSuccess | AuditFailure,
-		// French. auditpol may render the capital "É" with or without its
-		// accent, so accept both spellings of the failure forms.
-		"succès":          AuditSuccess,
-		"échec":           AuditFailure,
-		"echec":           AuditFailure,
-		"succès et échec": AuditSuccess | AuditFailure,
-		"succès et echec": AuditSuccess | AuditFailure,
+	m := map[string]AuditFlags{}
+	ambiguous := map[string]bool{}
+	add := func(text string, f AuditFlags) {
+		k := auditpolSettingKey(text)
+		if k == "" || ambiguous[k] {
+			return
+		}
+		if prev, ok := m[k]; ok && prev != f {
+			delete(m, k)
+			ambiguous[k] = true
+			return
+		}
+		m[k] = f
+	}
+	for _, t := range auditpolLocalizedSettingTexts {
+		add(t.text, t.flags)
 	}
 	for _, t := range auditpolLanguageTexts {
 		for _, f := range []AuditFlags{0, AuditSuccess, AuditFailure, AuditSuccess | AuditFailure} {
-			m[strings.ToLower(t.setting(f))] = f
+			add(t.setting(f), f)
 		}
 	}
 	return m
@@ -151,7 +200,11 @@ var auditpolLocalizedSettings = func() map[string]AuditFlags {
 // AuditFlagsFromInclusionSetting maps an inclusion setting as auditpol prints
 // it, in any language the provider knows, to its flags.
 func AuditFlagsFromInclusionSetting(setting string) (AuditFlags, bool) {
-	f, ok := auditpolLocalizedSettings[strings.ToLower(strings.TrimSpace(setting))]
+	k := auditpolSettingKey(setting)
+	if k == "" {
+		return 0, false
+	}
+	f, ok := auditpolLocalizedSettings[k]
 	return f, ok
 }
 
@@ -279,6 +332,26 @@ func LookupAuditpolSubcategory(guid string) (AuditpolSubcategory, bool) {
 	guid = strings.TrimSuffix(guid, "}")
 	sub, ok := auditpolKnownSubcategories[guid]
 	return sub, ok
+}
+
+// EnglishSubcategory is the canonical English name of the entry's
+// subcategory, looked up by its GUID, whatever the OS display language. A
+// subcategory the provider doesn't know keeps the name the system reported.
+func (e AuditpolEntry) EnglishSubcategory() string {
+	if sub, ok := LookupAuditpolSubcategory(e.SubcategoryGUID); ok {
+		return sub.Name
+	}
+	return e.Subcategory
+}
+
+// EnglishInclusionSetting is the entry's setting in English ("Success and
+// Failure", "Success", "Failure" or "No Auditing"), whatever the OS display
+// language. Without flags it is the setting as the system reported it.
+func (e AuditpolEntry) EnglishInclusionSetting() string {
+	if e.Flags != nil {
+		return e.Flags.Setting()
+	}
+	return e.InclusionSetting
 }
 
 var auditpolGuidRe = regexp.MustCompile(`^[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$`)

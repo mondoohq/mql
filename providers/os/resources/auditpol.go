@@ -22,9 +22,9 @@ func (p *mqlAuditpol) list() ([]any, error) {
 		o, err := CreateResource(p.MqlRuntime, "auditpol.entry", map[string]*llx.RawData{
 			"machinename":      llx.StringData(entry.MachineName),
 			"policytarget":     llx.StringData(entry.PolicyTarget),
-			"subcategory":      llx.StringData(entry.Subcategory),
+			"subcategory":      llx.StringData(entry.EnglishSubcategory()),
 			"subcategoryguid":  llx.StringData(entry.SubcategoryGUID),
-			"inclusionsetting": llx.StringData(entry.InclusionSetting),
+			"inclusionsetting": llx.StringData(entry.EnglishInclusionSetting()),
 			"exclusionsetting": llx.StringData(entry.ExclusionSetting),
 			"setting":          setting,
 			"success":          success,
