@@ -17905,12 +17905,18 @@ private windows.scheduledTask.principal @defaults("userId logonType runLevel") {
   // Security identifier (SID) of the user account the task runs as
   //
   // For example `S-1-5-18` for the local system account. Empty when the task
-  // has no user account or the name does not resolve on the host.
+  // has no user account or the name does not resolve on the host. A check on
+  // the SID works in every display language, for example
+  // `windows.scheduledTasks.where(principal.userSid == "S-1-5-19")` for tasks
+  // that run as LOCAL SERVICE.
   userSid string
   // Security identifier (SID) of the group the task is associated with
   //
   // For example `S-1-5-32-545` for the built-in Users group. Empty when the
-  // task has no group or the name does not resolve on the host.
+  // task has no group or the name does not resolve on the host. A check on
+  // the SID works in every display language, for example
+  // `windows.scheduledTasks.none(principal.groupSid == "S-1-1-0")` for no task
+  // that runs for Everyone.
   groupSid string
   // Friendly name of the principal
   displayName string
