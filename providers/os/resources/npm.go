@@ -33,7 +33,7 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
-var defaultNpmPaths = []string{
+var unixNpmPaths = []string{
 	// Linux
 	"/usr/local/lib",
 	// Amazon Linux Node streams installed side by side, e.g. nodejs22
@@ -49,10 +49,6 @@ var defaultNpmPaths = []string{
 	"/usr/lib/nodejs",
 	"/usr/lib/*/nodejs",
 	"/home/*/.npm-global/lib",
-	// Windows
-	"C:\\Users\\*\\AppData\\Roaming\\npm",
-	"C:\\Program Files\\nodejs\\node_modules\\npm",
-	"C:\\Users\\*\\node_modules",
 	// macOS
 	"/Users/*/.npm-global/lib",
 	// Container app paths
@@ -62,6 +58,22 @@ var defaultNpmPaths = []string{
 	// Global packages of the Node versions nvm installs
 	"/root/.nvm/versions/node/*/lib",
 	"/home/*/.nvm/versions/node/*/lib",
+}
+
+var windowsNpmPaths = []string{
+	"C:\\Users\\*\\AppData\\Roaming\\npm",
+	"C:\\Program Files\\nodejs\\node_modules\\npm",
+	"C:\\Users\\*\\node_modules",
+}
+
+// npmSearchPaths returns the default search paths for the scanned asset. The
+// Unix paths must not be searched on Windows, which resolves /Users/* and
+// /home/* to C:\Users and probes every profile, one round trip each over WinRM.
+func npmSearchPaths(windows bool) []string {
+	if windows {
+		return windowsNpmPaths
+	}
+	return unixNpmPaths
 }
 
 func initNpmPackages(_ *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -390,7 +402,7 @@ func (r *mqlNpmPackages) getPaths() ([]string, error) {
 	// system-wide inventory.
 	if len(paths) == 0 && !r.Paths.IsSet() {
 		conn := r.MqlRuntime.Connection.(shared.Connection)
-		paths = expandNodeStreamPrefixes(conn.FileSystem(), defaultNpmPaths, resolveConnectionPath(conn))
+		paths = expandNodeStreamPrefixes(conn.FileSystem(), npmSearchPaths(isWindowsAsset(conn)), resolveConnectionPath(conn))
 	}
 	return paths, nil
 }
