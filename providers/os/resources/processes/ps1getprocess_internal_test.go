@@ -16,10 +16,10 @@ import (
 )
 
 func TestProcessName(t *testing.T) {
-	assert.Equal(t, "cmd", processName(`C:\Windows\System32\cmd.exe`))
-	assert.Equal(t, "MsMpEng", processName(`C:\ProgramData\Microsoft\Windows Defender\Platform\MsMpEng.EXE`))
-	assert.Equal(t, "Registry", processName("Registry"))
-	assert.Equal(t, "tool.com", processName(`C:\bin\tool.com`))
+	assert.Equal(t, "cmd", WindowsProcessName(`C:\Windows\System32\cmd.exe`))
+	assert.Equal(t, "MsMpEng", WindowsProcessName(`C:\ProgramData\Microsoft\Windows Defender\Platform\MsMpEng.EXE`))
+	assert.Equal(t, "Registry", WindowsProcessName("Registry"))
+	assert.Equal(t, "tool.com", WindowsProcessName(`C:\bin\tool.com`))
 }
 
 func TestParseWindowsProcessByID(t *testing.T) {
@@ -44,8 +44,12 @@ func TestParseWindowsProcessByID(t *testing.T) {
 func TestWindowsProcessManagerByID(t *testing.T) {
 	cmd := func(pid int64) string { return powershell.Encode(fmt.Sprintf(ps1GetProcessByID, pid)) }
 	conn, err := mock.New(0, &inventory.Asset{}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
-		cmd(4):  {Stdout: `{"Name":"System","Id":4,"Path":null}`},
-		cmd(99): {Stdout: ""},
+		cmd(4): {Stdout: `{"Name":"System","Id":4,"Path":null}`},
+		// Measured: Windows 10 Pro 22H2, 2026-12-05. Get-Process -Id for a
+		// pid that does not exist prints nothing and exits 1.
+		cmd(99): {ExitStatus: 1},
+		// Synthetic: a failure that is not a missing pid stays an error.
+		cmd(7): {ExitStatus: 1, Stderr: "Get-Process : Access is denied"},
 	}}))
 	require.NoError(t, err)
 	wpm := &WindowsProcessManager{conn: conn}
@@ -64,4 +68,7 @@ func TestWindowsProcessManagerByID(t *testing.T) {
 
 	_, err = wpm.Process(99)
 	assert.ErrorContains(t, err, "process 99 does not exist")
+
+	_, err = wpm.Exists(7)
+	assert.ErrorContains(t, err, "Access is denied")
 }
