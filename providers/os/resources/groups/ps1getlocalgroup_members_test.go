@@ -4,11 +4,14 @@
 package groups
 
 import (
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/inventory"
+	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
 )
 
@@ -94,4 +97,56 @@ func TestWinToGroupNamesMemberBySid(t *testing.T) {
 // PowerShell process, so the script is not staged.
 func TestGetLocalGroupsCommandFitsCommandLine(t *testing.T) {
 	assert.LessOrEqual(t, len(GetLocalGroupsCommand()), powershell.MaxCommandLength)
+}
+
+// On a domain controller Get-LocalGroup lists none of the BUILTIN groups, so
+// the script must switch to the WinNT provider's local groups there and read
+// their members through ADSI, since Get-LocalGroupMember cannot find them.
+func TestGetLocalGroupsScriptListsBuiltinGroupsOnDomainController(t *testing.T) {
+	assert.Contains(t, getLocalGroupsScript, `.ProductType -eq 'LanmanNT'`)
+	assert.Contains(t, getLocalGroupsScript, `$c = [ADSI]'WinNT://.'`)
+	assert.Contains(t, getLocalGroupsScript, `if ($a.groupType.Value -eq 4)`)
+	assert.Contains(t, getLocalGroupsScript, `} else { Get-LocalGroup }`)
+	assert.Contains(t, getLocalGroupsScript, `if ($dc) { throw }`)
+}
+
+// Measured: Windows Server 2022 de-DE domain controller (build 20348.5870),
+// 2026-12-05, output of getLocalGroupsScript; the domain SID and NetBIOS
+// domain name are replaced. `net localgroup` on the same host lists the same
+// 33 groups: 28 BUILTIN and 5 domain-local groups of the domain.
+func TestWindowsGroupsOnDomainController(t *testing.T) {
+	out, err := os.ReadFile("testdata/windows-dc-groups.json")
+	require.NoError(t, err)
+	conn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Family: []string{"windows", "os"}},
+	}, mock.WithData(&mock.TomlData{Commands: map[string]*mock.Command{
+		GetLocalGroupsCommand(): {Stdout: string(out)},
+	}}))
+	require.NoError(t, err)
+	mgr := &WindowsGroupManager{conn: conn}
+
+	list, err := mgr.List()
+	require.NoError(t, err)
+	assert.Len(t, list, 33)
+
+	admins, err := mgr.Group("S-1-5-32-544")
+	require.NoError(t, err)
+	assert.Equal(t, "Administratoren", admins.Name)
+	assert.Equal(t, []string{
+		"S-1-5-21-1111111111-2222222222-3333333333-500",
+		"S-1-5-21-1111111111-2222222222-3333333333-519",
+		"S-1-5-21-1111111111-2222222222-3333333333-512",
+	}, admins.MemberSids)
+	assert.Equal(t, []string{`CORP\Administrator`, `CORP\Organisations-Admins`, `CORP\Domänen-Admins`}, admins.Members)
+	assert.False(t, admins.MembersUnknown)
+
+	rdp, err := mgr.Group("S-1-5-32-555")
+	require.NoError(t, err)
+	assert.Equal(t, "Remotedesktopbenutzer", rdp.Name)
+	assert.Empty(t, rdp.Members)
+	assert.False(t, rdp.MembersUnknown)
+
+	dnsAdmins, err := mgr.Group("S-1-5-21-1111111111-2222222222-3333333333-1102")
+	require.NoError(t, err)
+	assert.Equal(t, "DnsAdmins", dnsAdmins.Name)
 }
