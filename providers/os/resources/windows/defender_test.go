@@ -401,3 +401,36 @@ func deref[T any](t *testing.T, p *T) T {
 	require.NotNil(t, p)
 	return *p
 }
+
+// Get-MpPreference does not refuse a standard user. It answers with a
+// placeholder sentence in place of each admin-only list, which used to be
+// reported as the one exclusion on the host.
+func TestDefenderListWithheld(t *testing.T) {
+	// Measured: Windows Server 2025 de-DE, standard user, 2026-12-06. The text
+	// is English on a German host. The array and scalar JSON shapes are
+	// synthetic: flexStrings accepts both, and PowerShell emits either.
+	data := []byte(`{
+  "ExclusionPath": ["N/A: Must be an administrator to view exclusions"],
+  "ExclusionExtension": "N/A: Must be an administrator to view exclusions",
+  "ExclusionProcess": ["N/A: Must be an administrator to view exclusions"],
+  "ExclusionIpAddress": ["N/A: Must be an administrator to view exclusions"],
+  "ControlledFolderAccessAllowedApplications": ["N/A: Must be an administrator to view exclusions"],
+  "ControlledFolderAccessProtectedFolders": null,
+  "HideExclusionsFromLocalUsers": true
+}`)
+	pref, err := ParseMpPreference(data)
+	require.NoError(t, err)
+	assert.True(t, DefenderListWithheld(pref.ExclusionPath))
+	assert.True(t, DefenderListWithheld(pref.ExclusionExtension))
+	assert.True(t, DefenderListWithheld(pref.ExclusionProcess))
+	assert.True(t, DefenderListWithheld(pref.ExclusionIpAddress))
+	assert.True(t, DefenderListWithheld(pref.ControlledFolderAccessAllowedApplications))
+	assert.False(t, DefenderListWithheld(pref.ControlledFolderAccessProtectedFolders))
+
+	// Measured: the same host as administrator, with one test exclusion.
+	assert.False(t, DefenderListWithheld([]string{`C:\mqlexcl-test`}))
+	// Synthetic: no exclusions, and a real list that is not the placeholder.
+	assert.False(t, DefenderListWithheld(nil))
+	assert.False(t, DefenderListWithheld([]string{".tmp", ".log"}))
+	assert.False(t, DefenderListWithheld([]string{`C:\N\A`}))
+}
