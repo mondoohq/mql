@@ -85,8 +85,8 @@ func firstNonEmpty(values ...string) string {
 
 func NewOpenaiConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*OpenaiConnection, error) {
 	projectToken, adminToken := resolveTokens(
-		conf.Options[TokenOption],
-		conf.Options[AdminTokenOption],
+		firstNonEmpty(conf.Options[TokenOption], conf.PasswordSecret("")),
+		firstNonEmpty(conf.Options[AdminTokenOption], conf.PasswordSecret(AdminTokenOption)),
 		os.Getenv("OPENAI_API_KEY"),
 		os.Getenv("OPENAI_ADMIN_KEY"),
 	)

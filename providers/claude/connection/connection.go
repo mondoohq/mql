@@ -39,10 +39,16 @@ type ClaudeConnection struct {
 func NewClaudeConnection(id uint32, asset *inventory.Asset, conf *inventory.Config) (*ClaudeConnection, error) {
 	token := conf.Options[TokenOption]
 	if token == "" {
+		token = conf.PasswordSecret("")
+	}
+	if token == "" {
 		token = os.Getenv("ANTHROPIC_API_KEY")
 	}
 
 	adminToken := conf.Options[AdminTokenOption]
+	if adminToken == "" {
+		adminToken = conf.PasswordSecret(AdminTokenOption)
+	}
 	if adminToken == "" {
 		adminToken = os.Getenv("ANTHROPIC_ADMIN_API_KEY")
 	}
