@@ -53,8 +53,10 @@ func buildSudoVCommand(path string) string {
 }
 
 // buildVisudoCheckCommand returns the shell-safe `<visudo> -c` invocation.
+// visudo prints why it failed on stderr. The sshd of AIX 7.1 drops the
+// stderr of a command that exits that fast, so it goes to stdout.
 func buildVisudoCheckCommand(visudo string) string {
-	return cLocale + shared.ShellEscape(visudo) + " -c"
+	return cLocale + shared.ShellEscape(visudo) + " -c 2>&1"
 }
 
 // mqlSudoInternal caches the parsed `sudo -V` result so the binary is
@@ -384,6 +386,13 @@ func (s *mqlSudo) validate() (*mqlSudoValidation, error) {
 	if strings.Contains(lower, "permission denied") ||
 		strings.Contains(lower, "operation not permitted") ||
 		strings.Contains(lower, "command not found") {
+		s.Validate = plugin.TValue[*mqlSudoValidation]{State: plugin.StateIsSet | plugin.StateIsNull}
+		return nil, nil
+	}
+
+	// A failed run that printed nothing says nothing about the files: an
+	// unreadable /etc/sudoers and a syntax error both print why.
+	if cmd.ExitStatus != 0 && strings.TrimSpace(out) == "" {
 		s.Validate = plugin.TValue[*mqlSudoValidation]{State: plugin.StateIsSet | plugin.StateIsNull}
 		return nil, nil
 	}
