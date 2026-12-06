@@ -4,10 +4,13 @@
 package resources
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -484,4 +487,52 @@ func TestContainersStorage(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, opts)
 	})
+}
+
+// containers.conf and containers.storage reported the engine's defaults
+// (userns "host", 11 default capabilities, graphRoot /var/lib/containers/storage)
+// with `files: []` on hosts where no container tool is installed.
+func TestContainersEnginesAbsent(t *testing.T) {
+	installed := func(names ...string) func(string) (bool, error) {
+		return func(name string) (bool, error) { return slices.Contains(names, name), nil }
+	}
+	// Measured: macOS 27.2 and Solaris 11.4, 2026-12-05: none of the packages.
+	assert.True(t, containersEnginesAbsentWith(installed()))
+	// Synthetic: any one tool, or the package of the default files.
+	assert.False(t, containersEnginesAbsentWith(installed("podman")))
+	assert.False(t, containersEnginesAbsentWith(installed("cri-o")))
+	assert.False(t, containersEnginesAbsentWith(installed("golang-github-containers-common")))
+	// Synthetic: packages cannot be listed, so the tools are not known to be absent.
+	assert.False(t, containersEnginesAbsentWith(func(string) (bool, error) { return false, errors.New("no package manager") }))
+}
+
+func TestContainersConfAbsentFieldsAreNull(t *testing.T) {
+	runtime := memFSRuntime(t, afero.NewMemMapFs())
+	empty := &containersConfig{paths: []string{}, merged: map[string]any{}, raw: map[string]any{}}
+
+	c := &mqlContainersConf{MqlRuntime: runtime}
+	c.loaded, c.cfg, c.absent = true, empty, true
+	_, err := c.privileged()
+	require.NoError(t, err)
+	assert.True(t, c.Privileged.IsNull())
+	_, err = c.defaultCapabilities()
+	require.NoError(t, err)
+	assert.True(t, c.DefaultCapabilities.IsNull())
+	_, err = c.userns()
+	require.NoError(t, err)
+	assert.True(t, c.Userns.IsNull())
+
+	s := &mqlContainersStorage{MqlRuntime: runtime}
+	s.loaded, s.cfg, s.absent = true, empty, true
+	_, err = s.graphRoot()
+	require.NoError(t, err)
+	assert.True(t, s.GraphRoot.IsNull())
+
+	// Synthetic: present without files, the defaults apply.
+	c = &mqlContainersConf{MqlRuntime: runtime}
+	c.loaded, c.cfg = true, &containersConfig{paths: []string{}, merged: containersConfDefaults(), raw: map[string]any{}}
+	caps, err := c.defaultCapabilities()
+	require.NoError(t, err)
+	assert.Len(t, caps, len(containersDefaultCapabilities))
+	assert.False(t, c.DefaultCapabilities.IsNull())
 }

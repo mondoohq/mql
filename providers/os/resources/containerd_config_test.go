@@ -741,3 +741,42 @@ func TestContainerdV1PluginID(t *testing.T) {
 	assert.Equal(t, "io.containerd.snapshotter.v1.windows", containerdV1PluginID("windows"))
 	assert.Equal(t, "io.containerd.grpc.v1.cri", containerdV1PluginID("io.containerd.grpc.v1.cri"))
 }
+
+// containerd reported its built-in defaults (snapshotter overlayfs, the
+// /run/containerd socket, a runc runtime) on hosts without containerd: macOS
+// and Solaris, where nothing of containerd exists.
+func TestContainerdAbsent(t *testing.T) {
+	// Measured: macOS 27.2 and Solaris 11.4, 2026-12-05: no process, no
+	// version, no configuration file, no binary.
+	assert.True(t, containerdAbsent(false, "", 0, false))
+	// Synthetic: any one sign of containerd makes it present.
+	assert.False(t, containerdAbsent(true, "", 0, false), "running")
+	assert.False(t, containerdAbsent(false, "2.2.0", 0, false), "version from a binary or package")
+	assert.False(t, containerdAbsent(false, "", 1, false), "configuration file")
+	assert.False(t, containerdAbsent(false, "", 0, true), "binary on an image that cannot run it")
+
+	fsys := afero.NewMemMapFs()
+	assert.False(t, containerdBinaryExists(fsys))
+	require.NoError(t, afero.WriteFile(fsys, "/var/lib/rancher/rke2/bin/containerd", []byte("x"), 0o755))
+	assert.True(t, containerdBinaryExists(fsys))
+
+	cfg, err := loadContainerdConfig(afero.NewMemMapFs(), containerdConfigFile, 0)
+	require.NoError(t, err)
+	// Present without a file, the defaults containerd 1.x and 2.x share apply.
+	got, ok := cfg.effective(0, containerdStreamAddress)
+	require.True(t, ok)
+	assert.Equal(t, "127.0.0.1", got)
+	got, ok = cfg.effective(0, containerdSnapshotter)
+	require.True(t, ok)
+	assert.Equal(t, "overlayfs", got)
+
+	cfg.absent = true
+	_, ok = cfg.effective(0, containerdStreamAddress)
+	assert.False(t, ok)
+	_, ok = cfg.effective(0, containerdSnapshotter)
+	assert.False(t, ok)
+	_, ok = cfg.effective(0, containerdRuntimeSetting("tolerate_missing_hugetlb_controller", true, true))
+	assert.False(t, ok)
+	assert.False(t, cfg.settledSetting(0, containerdRuntimes))
+	assert.False(t, cfg.settledSetting(0, containerdRegistry))
+}

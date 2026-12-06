@@ -676,11 +676,16 @@ func (r *mqlContainersRegistries) unqualifiedSearchRegistries() ([]any, error) {
 }
 
 func (r *mqlContainersRegistries) shortNameMode() (string, error) {
-	_, conf, err := r.load()
+	paths, conf, err := r.load()
 	if err != nil {
 		return "", err
 	}
 	if conf.ShortNameMode == "" {
+		// the tools' default describes nothing when none is installed
+		if len(paths) == 0 && containersEnginesAbsent(r.MqlRuntime) {
+			r.ShortNameMode.State = plugin.StateIsSet | plugin.StateIsNull
+			return "", nil
+		}
 		return containersDefaultShortNameMode, nil
 	}
 	return conf.ShortNameMode, nil
