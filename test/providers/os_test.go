@@ -150,7 +150,12 @@ func TestOsProviderSharedTests(t *testing.T) {
 		{
 			name:   "docker",
 			binary: "./mql",
-			args:   []string{"run", "docker", "alpine:latest"},
+			// mql fetches the image from its registry. Docker Hub's
+			// unauthenticated pull limit is shared by every CI runner behind
+			// the same address and failed this test with TOOMANYREQUESTS;
+			// ECR Public mirrors the same official image and has no such quota
+			// for anonymous pulls.
+			args: []string{"run", "docker", "public.ecr.aws/docker/library/alpine:latest"},
 			tests: []mqlTest{
 				{
 					mqlPackagesQuery,
