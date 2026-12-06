@@ -55,6 +55,20 @@ func TestTokenRoles(t *testing.T) {
 			wantToken: "pat",
 		},
 		{
+			name:      "a token with any other user is an access token",
+			creds:     []*vault.Credential{vault.NewPasswordCredential("someone", "pat")},
+			wantToken: "pat",
+		},
+		{
+			name: "untagged token with an elevated token",
+			creds: []*vault.Credential{
+				vault.NewPasswordCredential("", "pat"),
+				vault.NewPasswordCredential(ElevatedTokenUser, "elevated"),
+			},
+			wantToken:    "pat",
+			wantElevated: "elevated",
+		},
+		{
 			name: "integration token with an elevated token",
 			creds: []*vault.Credential{
 				vault.NewPasswordCredential(ElevatedTokenUser, "elevated"),
