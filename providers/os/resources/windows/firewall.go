@@ -190,14 +190,24 @@ func ParseWindowsFirewallProfiles(input io.Reader) ([]WindowsFirewallProfile, er
 // 2 renders the multi-valued port and address properties as type names
 // instead of arrays. The filters are read from the ActiveStore too, so the
 // rules delivered by Group Policy get their conditions.
-const FIREWALL_RULE_FILTERS = `$o=@{PolicyStore='ActiveStore'}
-$p=@(Get-NetFirewallPortFilter @o|Select-Object InstanceID,Protocol,LocalPort,RemotePort,IcmpType)
-$a=@(Get-NetFirewallAddressFilter @o|Select-Object InstanceID,LocalAddress,RemoteAddress)
-$ap=@(Get-NetFirewallApplicationFilter @o|Select-Object InstanceID,Program)
-$s=@(Get-NetFirewallServiceFilter @o|Select-Object InstanceID,Service)
-$i=@(Get-NetFirewallInterfaceTypeFilter @o|Select-Object InstanceID,@{n='InterfaceType';e={[string]$_.InterfaceType}})
-$c=@(Get-NetFirewallSecurityFilter @o|Select-Object InstanceID,RemoteUser,RemoteMachine)
-[PSCustomObject]@{Port=$p;Address=$a;Application=$ap;Service=$s;InterfaceType=$i;Security=$c}|ConvertTo-Json -Depth 5 -Compress`
+//
+// A standard user on Windows Server may list the rules but not every filter
+// collection: the port, address and interface type filters are refused with
+// access denied while the others are returned. Each collection is read with
+// ErrorAction Stop inside its own try/catch, so one refused collection
+// neither hides the others nor vanishes. A failure is reported in Errors with
+// the collection's name, and Denied is decided by the error record's
+// category, which unlike the message is not localized.
+const FIREWALL_RULE_FILTERS = `$o=@{PolicyStore='ActiveStore';ErrorAction='Stop'}
+$e=@()
+function ReadF($n,$b){try{,@(& $b)}catch{$script:e+=[PSCustomObject]@{Filter=$n;Denied=([string]$_.CategoryInfo.Category -eq 'PermissionDenied');Message=$_.Exception.Message};,@()}}
+$p=ReadF Port {Get-NetFirewallPortFilter @o|Select-Object InstanceID,Protocol,LocalPort,RemotePort,IcmpType}
+$a=ReadF Address {Get-NetFirewallAddressFilter @o|Select-Object InstanceID,LocalAddress,RemoteAddress}
+$ap=ReadF Application {Get-NetFirewallApplicationFilter @o|Select-Object InstanceID,Program}
+$s=ReadF Service {Get-NetFirewallServiceFilter @o|Select-Object InstanceID,Service}
+$i=ReadF InterfaceType {Get-NetFirewallInterfaceTypeFilter @o|Select-Object InstanceID,@{n='InterfaceType';e={[string]$_.InterfaceType}}}
+$c=ReadF Security {Get-NetFirewallSecurityFilter @o|Select-Object InstanceID,RemoteUser,RemoteMachine}
+[PSCustomObject]@{Port=$p;Address=$a;Application=$ap;Service=$s;InterfaceType=$i;Security=$c;Errors=$e}|ConvertTo-Json -Depth 5 -Compress`
 
 // PSFlexString decodes a scalar PowerShell property that does not always
 // arrive as a JSON string. A calculated property yielding nothing serializes
@@ -358,18 +368,43 @@ type WindowsFirewallRuleFilters struct {
 	Security      *WindowsFirewallSecurityFilter
 }
 
+// Names of the filter collections, as FIREWALL_RULE_FILTERS reports them in
+// Errors.
+const (
+	FirewallPortFilter          = "Port"
+	FirewallAddressFilter       = "Address"
+	FirewallApplicationFilter   = "Application"
+	FirewallServiceFilter       = "Service"
+	FirewallInterfaceTypeFilter = "InterfaceType"
+	FirewallSecurityFilter      = "Security"
+)
+
+// WindowsFirewallFilterError is a filter collection the host failed to
+// return. Denied is true when PowerShell categorized the failure as
+// PermissionDenied (a standard user reading the port, address or interface
+// type filters on Windows Server). Message is the exception message, in the
+// host's display language.
+type WindowsFirewallFilterError struct {
+	Filter  string       `json:"Filter"`
+	Denied  bool         `json:"Denied"`
+	Message PSFlexString `json:"Message"`
+}
+
 // ParseWindowsFirewallRuleFilters decodes the combined filter payload and
-// joins every filter collection onto its rule by InstanceID. The result is
-// keyed by rule InstanceID.
-func ParseWindowsFirewallRuleFilters(input io.Reader) (map[string]*WindowsFirewallRuleFilters, error) {
+// joins every filter collection onto its rule by InstanceID. The first result
+// is keyed by rule InstanceID, the second by the name of each filter
+// collection the host failed to return. Every rule lacks the conditions of a
+// failed collection, which callers must not report as absent conditions.
+func ParseWindowsFirewallRuleFilters(input io.Reader) (map[string]*WindowsFirewallRuleFilters, map[string]WindowsFirewallFilterError, error) {
 	data, err := io.ReadAll(input)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	joined := map[string]*WindowsFirewallRuleFilters{}
+	failed := map[string]WindowsFirewallFilterError{}
 	if len(bytes.TrimSpace(data)) == 0 {
-		return joined, nil
+		return joined, failed, nil
 	}
 
 	var payload struct {
@@ -379,9 +414,20 @@ func ParseWindowsFirewallRuleFilters(input io.Reader) (map[string]*WindowsFirewa
 		Service       json.RawMessage `json:"Service"`
 		InterfaceType json.RawMessage `json:"InterfaceType"`
 		Security      json.RawMessage `json:"Security"`
+		Errors        json.RawMessage `json:"Errors"`
 	}
 	if err := json.Unmarshal(data, &payload); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+
+	errs, err := decodePSObjectList[WindowsFirewallFilterError](payload.Errors)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, e := range errs {
+		if e.Filter != "" {
+			failed[e.Filter] = e
+		}
 	}
 
 	entry := func(instanceID string) *WindowsFirewallRuleFilters {
@@ -398,7 +444,7 @@ func ParseWindowsFirewallRuleFilters(input io.Reader) (map[string]*WindowsFirewa
 
 	ports, err := decodePSObjectList[WindowsFirewallPortFilter](payload.Port)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for i := range ports {
 		if f := entry(ports[i].InstanceID); f != nil {
@@ -408,7 +454,7 @@ func ParseWindowsFirewallRuleFilters(input io.Reader) (map[string]*WindowsFirewa
 
 	addresses, err := decodePSObjectList[WindowsFirewallAddressFilter](payload.Address)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for i := range addresses {
 		if f := entry(addresses[i].InstanceID); f != nil {
@@ -418,7 +464,7 @@ func ParseWindowsFirewallRuleFilters(input io.Reader) (map[string]*WindowsFirewa
 
 	applications, err := decodePSObjectList[WindowsFirewallApplicationFilter](payload.Application)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for i := range applications {
 		if f := entry(applications[i].InstanceID); f != nil {
@@ -428,7 +474,7 @@ func ParseWindowsFirewallRuleFilters(input io.Reader) (map[string]*WindowsFirewa
 
 	services, err := decodePSObjectList[WindowsFirewallServiceFilter](payload.Service)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for i := range services {
 		if f := entry(services[i].InstanceID); f != nil {
@@ -438,7 +484,7 @@ func ParseWindowsFirewallRuleFilters(input io.Reader) (map[string]*WindowsFirewa
 
 	interfaceTypes, err := decodePSObjectList[WindowsFirewallInterfaceTypeFilter](payload.InterfaceType)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for i := range interfaceTypes {
 		if f := entry(interfaceTypes[i].InstanceID); f != nil {
@@ -448,7 +494,7 @@ func ParseWindowsFirewallRuleFilters(input io.Reader) (map[string]*WindowsFirewa
 
 	securities, err := decodePSObjectList[WindowsFirewallSecurityFilter](payload.Security)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	for i := range securities {
 		if f := entry(securities[i].InstanceID); f != nil {
@@ -456,5 +502,5 @@ func ParseWindowsFirewallRuleFilters(input io.Reader) (map[string]*WindowsFirewa
 		}
 	}
 
-	return joined, nil
+	return joined, failed, nil
 }

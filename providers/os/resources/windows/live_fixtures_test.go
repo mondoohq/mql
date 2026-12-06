@@ -131,7 +131,7 @@ func TestLiveFirewallRuleProfileFlagsSplit(t *testing.T) {
 func TestLiveFirewallRuleFilters(t *testing.T) {
 	for _, version := range liveWindowsVersions {
 		t.Run(version, func(t *testing.T) {
-			filters, err := ParseWindowsFirewallRuleFilters(openFixture(t, "firewall-rule-filters-"+version+".json"))
+			filters, _, err := ParseWindowsFirewallRuleFilters(openFixture(t, "firewall-rule-filters-"+version+".json"))
 			require.NoError(t, err)
 
 			// Every captured rule joins to all six filter collections. This is
@@ -203,7 +203,7 @@ func TestLiveFirewallRuleFilters(t *testing.T) {
 func TestLiveFirewallRuleApplicationFilter(t *testing.T) {
 	for _, version := range liveWindowsVersions {
 		t.Run(version, func(t *testing.T) {
-			filters, err := ParseWindowsFirewallRuleFilters(openFixture(t, "firewall-rule-filters-"+version+".json"))
+			filters, _, err := ParseWindowsFirewallRuleFilters(openFixture(t, "firewall-rule-filters-"+version+".json"))
 			require.NoError(t, err)
 
 			for _, name := range liveFirewallRuleNames {
