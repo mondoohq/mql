@@ -49,6 +49,13 @@ mql shell openai --token "sk-proj-..." --admin-token "sk-admin-..."
 | `--project`      | `OPENAI_PROJECT_ID`    | Restrict queries to a project                                      |
 | `--base-url`     | `OPENAI_BASE_URL`      | Custom API endpoint (e.g., proxy)                                  |
 
+`--token` also takes a short-lived access token from workload identity
+federation, which is sent as a bearer like a project key and reaches the
+project its service account belongs to. Such a token changes with every
+exchange, so the asset identity cannot come from it: set `--project` (or
+`--organization`). Without either, and without an organization the token can
+read, the connection is refused.
+
 ## Examples
 
 ### List all available models

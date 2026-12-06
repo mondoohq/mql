@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -121,8 +122,12 @@ func NewOpenaiConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		sharedOpts = append(sharedOpts, option.WithBaseURL(baseURL))
 	}
 
+	// An API key is long-lived, so a hash of it identifies the account
+	// stably when nothing else does. A short-lived access token, such as one
+	// minted by workload identity federation, changes every hour: a platform
+	// id derived from it would make every scan a new asset.
 	var tokenHash string
-	if token != "" {
+	if token != "" && isAPIKey(token) {
 		sum := sha256.Sum256([]byte(token))
 		tokenHash = hex.EncodeToString(sum[:8])
 	}
@@ -179,7 +184,18 @@ func NewOpenaiConnection(id uint32, asset *inventory.Asset, conf *inventory.Conf
 		}
 	}
 
+	if token != "" && tokenHash == "" && conn.organization == "" && conn.project == "" {
+		return nil, errors.New("openai: the token is not an API key and no organization or project could be determined; set --organization or --project so the asset has a stable identity")
+	}
+
 	return conn, nil
+}
+
+// isAPIKey reports whether token is an OpenAI API key (project, service
+// account, user or admin key), which all carry the sk- prefix. Access tokens
+// minted by workload identity federation do not.
+func isAPIKey(token string) bool {
+	return strings.HasPrefix(token, "sk-")
 }
 
 type accountInfo struct {

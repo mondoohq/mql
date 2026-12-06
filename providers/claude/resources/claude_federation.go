@@ -6,6 +6,7 @@ package resources
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -16,21 +17,24 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
-// adminSDKClient returns an SDK client authenticated with the organization
-// admin key.
+// errAdminCredentialRequired is returned by every organization resource read
+// without an admin credential.
+var errAdminCredentialRequired = errors.New("admin credential required: set --admin-token (or ANTHROPIC_ADMIN_API_KEY) or --admin-auth-token")
+
+// adminSDKClient returns an SDK client authenticated with the organization's
+// admin credential.
 //
-// The connection's own client carries the workspace API key, which the
-// organization endpoints reject. Both keys travel in the same header, so the
-// only difference is which credential is used.
+// The connection's own client carries the workspace credential, which the
+// organization endpoints reject. An OAuth access token (--admin-auth-token)
+// is preferred over an admin key: the service account and federation
+// endpoints refuse admin keys outright.
 func adminSDKClient(runtime *plugin.Runtime) (*anthropic.Client, error) {
 	c := conn(runtime)
-	if c.AdminToken() == "" {
-		return nil, fmt.Errorf("admin API key required: set --admin-token or ANTHROPIC_ADMIN_API_KEY")
+	auth := c.AdminRequestOption()
+	if auth == nil {
+		return nil, errAdminCredentialRequired
 	}
-	client := anthropic.NewClient(
-		option.WithAPIKey(c.AdminToken()),
-		option.WithBaseURL(c.Host()),
-	)
+	client := anthropic.NewClient(auth, option.WithBaseURL(c.Host()))
 	return &client, nil
 }
 
