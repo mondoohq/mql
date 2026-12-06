@@ -32,6 +32,7 @@ $a=Get-Acl -LiteralPath $p
 [ordered]@{
 Path=$p;Owner=[string]$a.Owner;Group=[string]$a.Group;Sddl=[string]$a.Sddl;Protected=$a.AreAccessRulesProtected
 OwnerSid=$(try{[string]$a.GetOwner([System.Security.Principal.SecurityIdentifier]).Value}catch{''})
+GroupSid=$(try{[string]$a.GetGroup([System.Security.Principal.SecurityIdentifier]).Value}catch{''})
 Access=@($a.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier])|ForEach-Object{
 $s=[string]$_.IdentityReference.Value;$n=$s;try{$n=[string]$_.IdentityReference.Translate([System.Security.Principal.NTAccount]).Value}catch{}
 [ordered]@{Identity=$n;Sid=$s;Type=[string]$_.AccessControlType;Rights=[string]$_.FileSystemRights;Mask=[int64][System.BitConverter]::ToUInt32([System.BitConverter]::GetBytes([int]$_.FileSystemRights),0);Inherited=$_.IsInherited;InheritanceFlags=[string]$_.InheritanceFlags;PropagationFlags=[string]$_.PropagationFlags}})
@@ -90,6 +91,9 @@ type WindowsAcl struct {
 	Owner    string `json:"Owner"`
 	OwnerSid string `json:"OwnerSid"`
 	Group    string `json:"Group"`
+	// GroupSid is the primary group of the security descriptor, empty when
+	// the descriptor carries none.
+	GroupSid string `json:"GroupSid"`
 	Sddl     string `json:"Sddl"`
 	// Protected is true when inheritance from the parent has been broken.
 	Protected bool              `json:"Protected"`

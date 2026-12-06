@@ -19,6 +19,7 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	sshcat "go.mondoo.com/mql/providers/os/connection/ssh/cat"
+	"go.mondoo.com/mql/providers/os/resources/windows"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -183,6 +184,141 @@ func TestFileOwnership_UnknownUidGid(t *testing.T) {
 	group := file.GetGroup()
 	require.NoError(t, group.Error, "file.group must not error for an unknown gid")
 	assert.True(t, group.State&plugin.StateIsNull != 0, "file.group should be null for an unknown gid")
+}
+
+// On Windows every account and group has uid/gid -1, so file.user and
+// file.group must come from the SIDs of the security descriptor, never from a
+// lookup by id, which returns whichever account was listed first (Guest).
+//
+// Measured: Windows Server 2025 de-DE, 2026-12-05. The accounts, groups and
+// SIDs are those of the host; the descriptors are AclScript output for a file
+// whose owner was set to mqluser and group to BUILTIN\Users, and for the stock
+// hosts file, owned by SYSTEM. The users and groups are a subset of what
+// Get-LocalUser and Get-LocalGroup return there; a lookup by id -1 answers
+// with the first of each.
+func TestFileOwnership_WindowsResolvesBySid(t *testing.T) {
+	const machine = "S-1-5-21-1271008356-3229121408-1731285448"
+
+	newRuntime := func(t *testing.T) *plugin.Runtime {
+		asset := &inventory.Asset{
+			Platform: &inventory.Platform{
+				Name:   "windows",
+				Family: []string{"windows"},
+			},
+		}
+		conn, err := mock.New(0, asset)
+		require.NoError(t, err)
+		runtime := &plugin.Runtime{
+			Connection: conn,
+			Resources:  &syncx.Map[plugin.Resource]{},
+		}
+
+		var userList []any
+		for _, u := range []struct{ name, sid string }{
+			{"Administrator", machine + "-500"},
+			{"Gast", machine + "-501"},
+			{"mqluser", machine + "-1000"},
+		} {
+			r, err := CreateResource(runtime, "user", map[string]*llx.RawData{
+				"name": llx.StringData(u.name),
+				"uid":  llx.IntData(-1),
+				"gid":  llx.IntData(-1),
+				"sid":  llx.StringData(u.sid),
+			})
+			require.NoError(t, err)
+			userList = append(userList, r)
+		}
+		raw, err := CreateResource(runtime, "users", nil)
+		require.NoError(t, err)
+		users := raw.(*mqlUsers)
+		users.List = plugin.TValue[[]any]{Data: userList, State: plugin.StateIsSet}
+		require.NoError(t, users.refreshCache(userList))
+
+		var groupList []any
+		for _, g := range []struct{ name, sid string }{
+			{"Zugriffssteuerungs-Unterstützungsoperatoren", "S-1-5-32-579"},
+			{"Administratoren", "S-1-5-32-544"},
+			{"Benutzer", "S-1-5-32-545"},
+		} {
+			r, err := CreateResource(runtime, "group", map[string]*llx.RawData{
+				"name": llx.StringData(g.name),
+				"gid":  llx.IntData(-1),
+				"sid":  llx.StringData(g.sid),
+			})
+			require.NoError(t, err)
+			groupList = append(groupList, r)
+		}
+		raw, err = CreateResource(runtime, "groups", nil)
+		require.NoError(t, err)
+		groups := raw.(*mqlGroups)
+		groups.List = plugin.TValue[[]any]{Data: groupList, State: plugin.StateIsSet}
+		require.NoError(t, groups.refreshCache(groupList))
+		return runtime
+	}
+
+	// newFile builds an existing file whose security descriptor is the
+	// fixture, as the windows.acl resource would have read it.
+	newFile := func(t *testing.T, runtime *plugin.Runtime, fixture string) *mqlFile {
+		f, err := os.Open("windows/testdata/" + fixture)
+		require.NoError(t, err)
+		defer f.Close()
+		data, err := windows.ParseWindowsAcl(f)
+		require.NoError(t, err)
+
+		raw, err := CreateResource(runtime, "windows.acl", map[string]*llx.RawData{
+			"path": llx.StringData(data.Path),
+		})
+		require.NoError(t, err)
+		acl := raw.(*mqlWindowsAcl)
+		acl.data = data
+		acl.fetched = true
+
+		raw, err = CreateResource(runtime, "file", map[string]*llx.RawData{
+			"path": llx.StringData(data.Path),
+		})
+		require.NoError(t, err)
+		file := raw.(*mqlFile)
+		file.Exists = plugin.TValue[bool]{Data: true, State: plugin.StateIsSet}
+		file.statInfo = &shared.FileInfoDetails{
+			Mode: shared.FileModeDetails{FileMode: os.FileMode(0o666)},
+			Size: 2,
+			Uid:  -1,
+			Gid:  -1,
+		}
+		return file
+	}
+
+	t.Run("local user and local group", func(t *testing.T) {
+		runtime := newRuntime(t)
+		file := newFile(t, runtime, "acl-file-owned-by-user-de.json")
+
+		user := file.GetUser()
+		require.NoError(t, user.Error)
+		require.NotNil(t, user.Data)
+		assert.Equal(t, "mqluser", user.Data.Name.Data)
+		assert.Equal(t, machine+"-1000", user.Data.Sid.Data)
+
+		group := file.GetGroup()
+		require.NoError(t, group.Error)
+		require.NotNil(t, group.Data)
+		assert.Equal(t, "Benutzer", group.Data.Name.Data)
+		assert.Equal(t, "S-1-5-32-545", group.Data.Sid.Data)
+	})
+
+	t.Run("SYSTEM is no local account", func(t *testing.T) {
+		runtime := newRuntime(t)
+		file := newFile(t, runtime, "acl-hosts-de.json")
+
+		user := file.GetUser()
+		require.NoError(t, user.Error)
+		assert.Nil(t, user.Data)
+		assert.True(t, user.State&plugin.StateIsNull != 0, "file.user must be null for a SYSTEM owner")
+
+		group := file.GetGroup()
+		require.NoError(t, group.Error)
+		assert.Nil(t, group.Data)
+		assert.True(t, group.State&plugin.StateIsNull != 0, "file.group must be null for a SYSTEM group")
+	})
 }
 
 func TestClassifyFsError(t *testing.T) {
