@@ -72,7 +72,7 @@ func (w *windowsFs) Stat(name string) (os.FileInfo, error) { return w.Fs.Stat(w.
 
 func (w *windowsFs) mkdir(t *testing.T, name string) {
 	t.Helper()
-	require.NoError(t, w.Fs.MkdirAll(w.key(name), 0o755))
+	require.NoError(t, w.MkdirAll(w.key(name), 0o755))
 }
 
 func (w *windowsFs) touch(t *testing.T, name string) {
