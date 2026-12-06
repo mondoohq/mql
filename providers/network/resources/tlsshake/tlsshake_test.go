@@ -420,3 +420,44 @@ func TestTest_SilentListenerCostsTheResponseTimeout(t *testing.T) {
 	assert.GreaterOrEqual(t, elapsed, probeResponseTimeout)
 	assert.Less(t, elapsed, probeResponseTimeout+time.Second)
 }
+
+func TestUndialable(t *testing.T) {
+	tests := []struct {
+		host string
+		want bool
+	}{
+		// Measured: ports.listening addresses on a Debian host running Docker
+		// with seven bridge networks, from a cnspec debug log, 2026-12-06.
+		{"239.255.255.250", true},
+		{"fe80::1c90:71ff:fe50:a89e", true},
+		{"127.0.0.1", false},
+		{"127.0.0.53", false},
+		{"172.17.0.1", false},
+		{"::1", false},
+		// Synthetic: other multicast, broadcast and link-local forms; no
+		// target showed these.
+		{"ff02::c", true},
+		{"224.0.0.251", true},
+		{"::ffff:239.255.255.250", true},
+		{"255.255.255.255", true},
+		{"fe80::1%eth0", false},
+		{"169.254.1.1", false},
+		{"example.com", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.host, func(t *testing.T) {
+			assert.Equal(t, tt.want, undialable(New("udp", "", tt.host, 3702).target))
+		})
+	}
+}
+
+// A UDP socket joined to a multicast group accepts the probe's datagram and
+// never answers, so before the address was refused every probe waited out its
+// deadline. Synthetic: 239.255.255.250:3702 is the WS-Discovery group a
+// measured host listened on; the test does not join it.
+func TestTest_MulticastFailsWithoutProbing(t *testing.T) {
+	start := time.Now()
+	err := New("udp4", "", "239.255.255.250", 3702).Test(DefaultScanConfig())
+	assert.ErrorIs(t, err, ErrFailedToConnect)
+	assert.Less(t, time.Since(start), time.Second)
+}

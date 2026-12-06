@@ -18,6 +18,7 @@ import (
 	"math/rand"
 	"net"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -137,6 +138,33 @@ func New(proto string, domainName string, host string, port int) *Tester {
 	}
 }
 
+// undialable reports whether target's address can never be a TLS server a
+// probe reaches. A socket bound to a multicast group (SSDP and WS-Discovery
+// join 239.255.255.250) or the limited broadcast address accepts a datagram
+// but never answers it, so every probe waited out its deadline. An IPv6
+// link-local address without a zone names no interface to dial on. Host names
+// and every other address are dialed.
+func undialable(target string) bool {
+	host, _, err := net.SplitHostPort(target)
+	if err != nil {
+		return false
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	addr = addr.Unmap()
+	switch {
+	case addr.IsMulticast():
+		return true
+	case addr == netip.AddrFrom4([4]byte{255, 255, 255, 255}):
+		return true
+	case addr.IsLinkLocalUnicast() && addr.Is6() && addr.Zone() == "":
+		return true
+	}
+	return false
+}
+
 // Test runs the TLS/SSL probes for a given scan configuration
 //   - versions may contain any supported pre-defined TLS/SSL versions
 //     with a complete list found in TLS_VERSIONS. Leave empty to test all.
@@ -144,6 +172,10 @@ func (s *Tester) Test(conf ScanConfig) error {
 	// Default minimum timeout if none is set
 	if conf.ConnectTimeout == 0 {
 		conf.ConnectTimeout = DefaultTimeout
+	}
+
+	if undialable(s.target) {
+		return ErrFailedToConnect
 	}
 
 	// Check if we can connect to the endpoint at all.
