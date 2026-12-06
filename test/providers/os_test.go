@@ -93,7 +93,8 @@ func TestOsProviderSharedTests(t *testing.T) {
 					func(t *testing.T, r test.Runner) {
 						var c mqlPackages
 						err := r.Json(&c)
-						assert.NoError(t, err)
+						require.NoError(t, err)
+						require.Len(t, c, 1)
 
 						x := c[0]
 						assert.NotNil(t, x.Packages)
@@ -105,7 +106,8 @@ func TestOsProviderSharedTests(t *testing.T) {
 					func(t *testing.T, r test.Runner) {
 						var c mqlPlatform
 						err := r.Json(&c)
-						assert.NoError(t, err)
+						require.NoError(t, err)
+						require.Len(t, c, 1)
 
 						x := c[0]
 						assert.True(t, len(x.Platform) > 0)
@@ -123,7 +125,8 @@ func TestOsProviderSharedTests(t *testing.T) {
 					func(t *testing.T, r test.Runner) {
 						var c mqlPackages
 						err := r.Json(&c)
-						assert.NoError(t, err)
+						require.NoError(t, err)
+						require.Len(t, c, 1)
 
 						x := c[0]
 						assert.NotNil(t, x.Packages)
@@ -135,7 +138,8 @@ func TestOsProviderSharedTests(t *testing.T) {
 					func(t *testing.T, r test.Runner) {
 						var c mqlPlatform
 						err := r.Json(&c)
-						assert.NoError(t, err)
+						require.NoError(t, err)
+						require.Len(t, c, 1)
 
 						x := c[0]
 						assert.Equal(t, "debian", x.Platform)
@@ -153,7 +157,8 @@ func TestOsProviderSharedTests(t *testing.T) {
 					func(t *testing.T, r test.Runner) {
 						var c mqlPackages
 						err := r.Json(&c)
-						assert.NoError(t, err)
+						require.NoError(t, err)
+						require.Len(t, c, 1)
 
 						x := c[0]
 						assert.NotNil(t, x.Packages)
@@ -165,7 +170,8 @@ func TestOsProviderSharedTests(t *testing.T) {
 					func(t *testing.T, r test.Runner) {
 						var c mqlPlatform
 						err := r.Json(&c)
-						assert.NoError(t, err)
+						require.NoError(t, err)
+						require.Len(t, c, 1)
 
 						x := c[0]
 						assert.Equal(t, "alpine", x.Platform)
@@ -182,9 +188,7 @@ func TestOsProviderSharedTests(t *testing.T) {
 				r := test.NewCliTestRunner(cc.binary, append(cc.args, "-c", tt.query, "-j")...)
 				err := r.Run()
 				require.NoError(t, err)
-				assert.Equal(t, 0, r.ExitCode())
-				assert.NotNil(t, r.Stdout())
-				assert.NotNil(t, r.Stderr())
+				require.Equal(t, 0, r.ExitCode(), "mql %v exited non-zero, stderr:\n%s", cc.args, r.Stderr())
 
 				tt.expected(t, r)
 			})
