@@ -174,7 +174,10 @@ func (s *Tester) Test(conf ScanConfig) error {
 		conf.ConnectTimeout = DefaultTimeout
 	}
 
-	if undialable(s.target) {
+	// The probes write TLS records to a stream. Over UDP that is no protocol a
+	// server speaks (DTLS frames its records differently), so a bound UDP
+	// socket only ever ignored them and every probe waited out its deadline.
+	if strings.HasPrefix(s.proto, "udp") || undialable(s.target) {
 		return ErrFailedToConnect
 	}
 

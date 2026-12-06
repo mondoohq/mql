@@ -451,13 +451,25 @@ func TestUndialable(t *testing.T) {
 	}
 }
 
-// A UDP socket joined to a multicast group accepts the probe's datagram and
-// never answers, so before the address was refused every probe waited out its
-// deadline. Synthetic: 239.255.255.250:3702 is the WS-Discovery group a
-// measured host listened on; the test does not join it.
-func TestTest_MulticastFailsWithoutProbing(t *testing.T) {
+// A bound UDP socket that ignores the probe's datagrams, as DNS, mDNS and
+// WS-Discovery listeners do, held every probe for its deadline and failed
+// with a timeout error. Synthetic: covers the protocol check; the listener
+// stands in for those services.
+func TestTest_UDPFailsWithoutProbing(t *testing.T) {
+	ln, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		buf := make([]byte, 65535)
+		for {
+			if _, _, err := ln.ReadFrom(buf); err != nil {
+				return
+			}
+		}
+	}()
+
 	start := time.Now()
-	err := New("udp4", "", "239.255.255.250", 3702).Test(DefaultScanConfig())
+	err = New("udp4", "", "127.0.0.1", ln.LocalAddr().(*net.UDPAddr).Port).Test(DefaultScanConfig())
 	assert.ErrorIs(t, err, ErrFailedToConnect)
 	assert.Less(t, time.Since(start), time.Second)
 }
