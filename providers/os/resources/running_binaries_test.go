@@ -21,7 +21,7 @@ func TestBinaryProcessArgs(t *testing.T) {
 	assert.Equal(t, "", args["state"].Value)
 	// initProcess takes more than two arguments as complete and does not
 	// look the pid up again.
-	assert.Greater(t, len(args), 2)
+	assert.Len(t, args, 4)
 
 	// Synthetic: elsewhere the command line is not known from the listing,
 	// so the process resource reads it for the pid.

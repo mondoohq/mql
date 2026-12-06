@@ -61,6 +61,7 @@ func TestWindowsProcessManagerByID(t *testing.T) {
 	p, err := wpm.Process(4)
 	require.NoError(t, err)
 	assert.Equal(t, "System", p.Executable)
+	assert.Equal(t, "", p.Command, "a null Path is an empty command")
 
 	exists, err = wpm.Exists(99)
 	require.NoError(t, err)
