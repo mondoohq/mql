@@ -461,3 +461,97 @@ func TestRunnableServerBinary(t *testing.T) {
 	assert.False(t, runnable("0\n", "nginx"))
 	assert.False(t, runnable("", "/usr/sbin/httpd"))
 }
+
+// aixPsWithDatabases is `ps -A -o pid= -o ppid= -o args=` on AIX 7.3 TL4 SP2
+// with the AIX Toolbox's MariaDB 10.4.26 (startsrc -s mariadb), PostgreSQL
+// 11.21 (pg_ctl start) and nginx 1.29.7 running, cut to init, srcmstr and
+// those servers. AIX's ps shows the titles the postgres backends set without
+// their colon.
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02-2633), 2026-12-05.
+const aixPsWithDatabases = `       1        0 /etc/init
+ 4653540        1 /usr/sbin/srcmstr
+ 5243164 18940192 postgres background writer   
+11600324 18940192 postgres stats collector   
+12452150 18940192 postgres logical replication launcher   
+15139312 18940192 postgres walwriter   
+15335784        1 /opt/freeware/sbin/nginx
+18743664  4653540 /opt/freeware/libexec/mysqld
+18940192        1 /opt/freeware/bin/postgres -D /opt/freeware/var/lib/pgsql/data
+19988842 18940192 postgres autovacuum launcher   
+20644126 15335784 /opt/freeware/sbin/nginx
+21365200 18940192 postgres checkpointer   
+`
+
+// aixDatabaseOwners are the server binaries on that host, with the owner
+// and mode stat printed. mysqld runs as mysql (27), postgres as postgres
+// (64200).
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02-2633), 2026-12-05.
+var aixDatabaseOwners = map[string]mock.FileInfo{
+	"/opt/freeware/bin/postgres":   {Uid: 0, Mode: 0o755, Size: 9293542},
+	"/opt/freeware/libexec/mysqld": {Uid: 0, Mode: 0o755, Size: 41343316},
+	"/opt/freeware/sbin/nginx":     {Uid: 0, Mode: 0o755, Size: 1567005},
+}
+
+// aixRuntime is an AIX runtime over files and command outputs, as a root
+// scan (id -u answers 0) unless commands say otherwise. AIX has no pgrep, and
+// its /proc has no command lines. The servers in aixPsWithDatabases run as
+// ps -o uid= reported. Files listed in aixDatabaseOwners or owners get that
+// owner and mode; the rest belong to root.
+func aixRuntime(t *testing.T, files map[string]string, owners map[string]mock.FileInfo, commands map[string]string) *plugin.Runtime {
+	t.Helper()
+	data := &mock.TomlData{Files: map[string]*mock.MockFileData{}, Commands: map[string]*mock.Command{}}
+	set := func(p string, fi mock.FileInfo, content string) {
+		data.Files[p] = &mock.MockFileData{Path: p, Content: content, StatData: fi}
+	}
+	for p, content := range files {
+		set(p, mock.FileInfo{Mode: 0o644, Size: int64(len(content))}, content)
+		for dir := path.Dir(p); dir != "/" && data.Files[dir] == nil; dir = path.Dir(dir) {
+			set(dir, mock.FileInfo{Mode: os.ModeDir | 0o755, IsDir: true}, "")
+		}
+	}
+	for _, m := range []map[string]mock.FileInfo{aixDatabaseOwners, owners} {
+		for p, fi := range m {
+			content := ""
+			if f, ok := data.Files[p]; ok {
+				content = f.Content
+			}
+			set(p, fi, content)
+		}
+	}
+	all := map[string]string{
+		"id -u":                  "0\n",
+		"ps -o uid= -p 15335784": "    0\n",
+		"ps -o uid= -p 18743664": "   27\n",
+		"ps -o uid= -p 18940192": "64200\n",
+		serverlaunch.PsCommand:   aixPsWithDatabases,
+	}
+	maps0.Copy(all, commands)
+	for cmd, stdout := range all {
+		data.Commands[cmd] = &mock.Command{Command: cmd, Stdout: stdout}
+	}
+	for _, names := range []string{"mysqld|mariadbd", "mongod", "postgres|postmaster"} {
+		cmd := "pgrep -x '" + names + "'"
+		data.Commands[cmd] = &mock.Command{Command: cmd, Stderr: "ksh: pgrep:  not found", ExitStatus: 127}
+	}
+	m, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{Name: "aix", Family: []string{"unix", "os"}}}, mock.WithData(data))
+	require.NoError(t, err)
+	return &plugin.Runtime{Connection: m, Resources: &syncx.Map[plugin.Resource]{}}
+}
+
+// AIX runs its database servers as their own accounts from root's binaries.
+// Nothing in ps tells such a process from another user's running the same
+// binary with options of its own, so a root scan trusts neither: the
+// configuration is then found where the package puts it.
+func TestTrustedServerProcessAix(t *testing.T) {
+	trusted := func(scan string, procUID int64, bin string) bool {
+		rt := aixRuntime(t, nil, nil, map[string]string{"id -u": scan})
+		return trustedServerProcess(rt, rt.Connection.(shared.Connection), procUID, bin)
+	}
+	// Measured: the servers of aixPsWithDatabases.
+	assert.True(t, trusted("0\n", 0, "/opt/freeware/sbin/nginx"), "root's nginx run by root")
+	assert.False(t, trusted("0\n", 64200, "/opt/freeware/bin/postgres"), "root's postgres run by postgres")
+	assert.False(t, trusted("0\n", 27, "/opt/freeware/libexec/mysqld"), "root's mysqld run by mysql")
+	assert.True(t, trusted("64200\n", 64200, "/opt/freeware/bin/postgres"), "a scan as postgres trusts its own server")
+	// Synthetic: another user (mqlscan, 206) runs root's postgres.
+	assert.False(t, trusted("0\n", 206, "/opt/freeware/bin/postgres"), "another user running root's postgres with its own -D")
+}

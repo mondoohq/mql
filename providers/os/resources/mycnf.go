@@ -602,12 +602,11 @@ func isServerInstanceUnit(unit string) bool {
 	return false
 }
 
-// mysqlServerPidsCmd lists the server processes. pgrep exits 1 when nothing
-// matches.
-const mysqlServerPidsCmd = "pgrep -x 'mysqld|mariadbd'"
+// mysqlLaunchSpec recognizes the server processes.
+var mysqlLaunchSpec = serverLaunchSpec{Names: []string{"mysqld", "mariadbd"}}
 
 // mysqlServerLaunch returns the command line the wantFlavor server is started
-// with: a running server's own, read from /proc, or else the ExecStart= of
+// with: a running server's own (see runningServerArgs), or else the ExecStart= of
 // its systemd unit with the unit's environment expanded (see
 // serverUnitCandidates for which units). It reports false
 // when neither names a server of this product.
@@ -673,55 +672,17 @@ func launchFlavorMatches(runtime *plugin.Runtime, launch mycnf.ServerLaunch, wan
 	return true
 }
 
-// runningServerArgs reads the command line of every running server process
-// from /proc. Where commands run, pgrep narrows the processes to read;
-// otherwise every /proc entry is read. A process whose command line cannot be
-// read is skipped: it may be gone by now.
+// runningServerArgs returns the command line of every running server
+// process (see runningServerLaunches: /proc where it has command lines,
+// otherwise ps, whose processes must be trusted).
 func runningServerArgs(runtime *plugin.Runtime, afs *afero.Afero) [][]string {
 	conn, ok := runtime.Connection.(shared.Connection)
 	if !ok {
 		return nil
 	}
-	var pids []string
-	listed := false
-	if conn.Capabilities().Has(shared.Capability_RunCommand) {
-		o, err := CreateResource(runtime, "command", map[string]*llx.RawData{
-			"command": llx.StringData(mysqlServerPidsCmd),
-		})
-		if err == nil {
-			cmd := o.(*mqlCommand)
-			switch cmd.GetExitcode().Data {
-			case 0:
-				pids = strings.Fields(cmd.GetStdout().Data)
-				listed = true
-			case 1:
-				return nil
-			}
-		}
-	}
-	if !listed {
-		entries, err := afs.ReadDir("/proc")
-		if err != nil {
-			return nil
-		}
-		for _, e := range entries {
-			pids = append(pids, e.Name())
-		}
-	}
-
 	var out [][]string
-	for _, pid := range pids {
-		if _, err := strconv.Atoi(pid); err != nil {
-			continue
-		}
-		raw, err := afs.ReadFile("/proc/" + pid + "/cmdline")
-		if err != nil || len(raw) == 0 {
-			continue
-		}
-		argv := haproxy.SplitProcCmdline(raw)
-		if len(argv) > 0 && mycnf.IsServerBinary(argv[0]) {
-			out = append(out, argv)
-		}
+	for _, l := range runningServerLaunches(runtime, conn, afs, mysqlLaunchSpec) {
+		out = append(out, l.Argv)
 	}
 	return out
 }
@@ -1067,16 +1028,20 @@ func detectServer(runtime *plugin.Runtime) (version string, flavor string, bin s
 		return "", "", ""
 	}
 
+	// A server binary at a known path is run only when the scan may run it
+	// (see runnableServerBinary): Homebrew's belongs to the admin who
+	// installed it, and the AIX Toolbox's /opt/freeware/libexec/mysqld is
+	// root's but not on the PATH.
 	bins := []string{"mariadbd", "mysqld"}
 	afs := &afero.Afero{Fs: conn.FileSystem()}
 	for _, path := range mycnf.ServerBinaries() {
-		if ok, err := afs.Exists(path); err == nil && ok {
+		if ok, err := afs.Exists(path); err == nil && ok && runnableServerBinary(runtime, conn, path) {
 			bins = append(bins, path)
 		}
 	}
 
 	for _, bin := range bins {
-		res, err := conn.RunCommand(bin + " --version")
+		res, err := conn.RunCommand(shellQuote(bin) + " --version")
 		if err != nil || res.ExitStatus != 0 {
 			continue
 		}

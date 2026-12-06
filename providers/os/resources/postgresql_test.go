@@ -411,6 +411,7 @@ func TestPostgresqlSearchOrderIsPreserved(t *testing.T) {
 		"/etc/postgresql/16/main/postgresql.conf",
 		"/var/lib/postgresql/data/postgresql.conf",
 		"/var/lib/pgsql/data/postgresql.conf",
+		"/opt/freeware/var/lib/pgsql/data/postgresql.conf",
 		"/var/lib/postgresql/18/docker/postgresql.conf",
 		"/var/lib/pgsql/18/data/postgresql.conf",
 		"/opt/homebrew/var/postgres/postgresql.conf",
@@ -425,6 +426,7 @@ func TestPostgresqlNilFilesystemDoesNotPanic(t *testing.T) {
 	assert.Equal(t, []string{
 		"/var/lib/postgresql/data/postgresql.conf",
 		"/var/lib/pgsql/data/postgresql.conf",
+		"/opt/freeware/var/lib/pgsql/data/postgresql.conf",
 		"/opt/homebrew/var/postgres/postgresql.conf",
 		"/usr/local/var/postgres/postgresql.conf",
 		"/usr/local/pgsql/data/postgresql.conf",
@@ -856,4 +858,56 @@ func TestPostgresqlDecoyPostmasterMacos(t *testing.T) {
 	file := raw.(*mqlPostgresqlConf).GetFile()
 	require.NoError(t, file.Error)
 	assert.Nil(t, file.Data)
+}
+
+// aixPgFiles are the AIX Toolbox's PostgreSQL 11.21 cluster, initialized by
+// initdb in /opt/freeware/var/lib/pgsql/data, trimmed.
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02-2633), 2026-12-05.
+var aixPgFiles = map[string]string{
+	"/opt/freeware/var/lib/pgsql/data/PG_VERSION":      "11\n",
+	"/opt/freeware/var/lib/pgsql/data/postgresql.conf": "max_connections = 100\n#port = 5432\n",
+	"/opt/freeware/var/lib/pgsql/data/pg_hba.conf":     "local   all             all                                     trust\nhost    all             all             127.0.0.1/32            trust\n",
+	"/opt/freeware/var/lib/pgsql/data/pg_ident.conf":   "",
+}
+
+// AIX has neither pgrep nor command lines in /proc, so the postmaster is read
+// from ps instead of walking /proc. It runs as postgres, which a root scan
+// does not trust (see trustedServerProcess); the Toolbox's data directory is
+// found among the search paths instead. Fails if runningPostmasters walks
+// /proc when pgrep is missing, or the Toolbox path is not searched.
+// Measured: aixPsWithDatabases.
+func TestPostgresqlRunningPostmasterAix(t *testing.T) {
+	rt := aixRuntime(t, aixPgFiles, nil, nil)
+	assert.Empty(t, runningPostmasters(rt))
+	assert.Equal(t, "/opt/freeware/var/lib/pgsql/data/pg_hba.conf", pgHbaPath(t, rt))
+
+	// Synthetic: a scan as postgres trusts its own postmaster.
+	rt = aixRuntime(t, aixPgFiles, nil, map[string]string{"id -u": "64200\n"})
+	got := runningPostmasters(rt)
+	require.Len(t, got, 1)
+	assert.Equal(t, 18940192, got[0].Pid)
+	assert.Equal(t, "/opt/freeware/var/lib/pgsql/data", got[0].DataDir)
+}
+
+// A scan running as postgres trusts its own processes, the backends too, and
+// AIX's ps shows their titles as "postgres checkpointer". Only the
+// postmaster is a cluster. Fails if psPostmasters keeps processes whose
+// parent is a postmaster.
+func TestPostgresqlBackendsAreNotPostmastersAix(t *testing.T) {
+	cmds := map[string]string{"id -u": "64200\n"}
+	for _, pid := range []string{"5243164", "11600324", "12452150", "15139312", "19988842", "21365200"} {
+		cmds["ps -o uid= -p "+pid] = "64200\n"
+	}
+	rt := aixRuntime(t, aixPgFiles, nil, cmds)
+	got := runningPostmasters(rt)
+	require.Len(t, got, 1)
+	assert.Equal(t, 18940192, got[0].Pid)
+}
+
+// Synthetic: the Toolbox's data directory is found without a running
+// postmaster. Fails if it is not a search path.
+func TestPostgresqlAixToolboxSearchPath(t *testing.T) {
+	path, err := findPostgresqlConfigFile(pgFs(t, "/opt/freeware/var/lib/pgsql/data/pg_hba.conf"), "pg_hba.conf")
+	require.NoError(t, err)
+	assert.Equal(t, "/opt/freeware/var/lib/pgsql/data/pg_hba.conf", path)
 }

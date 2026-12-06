@@ -124,8 +124,8 @@ var mongodUnits = []string{"mongod.service", "mongodb.service"}
 // other running mongod (one started by hand, outside its unit), or else of the
 // service's ExecStart= with its environment expanded. MongoDB's rpm unit runs
 // `mongod $OPTIONS` and takes OPTIONS from /etc/sysconfig/mongod, so the file
-// can be anywhere. It is empty when nothing names a file. otherPids are the
-// pids of the mongod processes on the host (see mongodPids). The command line
+// can be anywhere. It is empty when nothing names a file. running are the
+// mongod processes on the host (see runningMongods). The command line
 // that named the file comes back with it: its other options override the
 // file (see mongodb.ArgOverrides).
 //
@@ -134,7 +134,7 @@ var mongodUnits = []string{"mongod.service", "mongodb.service"}
 // unit only says how the next start would run, not how the running server
 // did. The error is returned when no readable process names a file, together
 // with what the unit says, which is what v13 reported.
-func mongodConfigPath(afs *afero.Afero, otherPids []string) (string, []string, error) {
+func mongodConfigPath(afs *afero.Afero, running []serverLaunch) (string, []string, error) {
 	var refusal error
 	seen := map[string]bool{}
 	for _, unit := range mongodUnits {
@@ -153,12 +153,12 @@ func mongodConfigPath(afs *afero.Afero, otherPids []string) (string, []string, e
 		}
 	}
 
-	for _, pid := range otherPids {
-		if seen[pid] {
+	for _, l := range running {
+		if seen[strconv.Itoa(l.Pid)] || len(l.Argv) == 0 {
 			continue
 		}
-		if conf, argv, err := mongodConfigOfPid(afs, pid); err == nil && conf != "" {
-			return conf, argv, nil
+		if conf := mongodb.ConfigFromArgs(l.Argv[1:]); conf != "" {
+			return conf, l.Argv[1:], nil
 		}
 	}
 
@@ -221,40 +221,18 @@ func procMountHidesPids(mounts string) bool {
 	return false
 }
 
-// mongodPidsCmd lists the processes named mongod. pgrep exits 1 when nothing
-// matches.
-const mongodPidsCmd = "pgrep -x mongod"
+// mongodLaunch recognizes the mongod processes.
+var mongodLaunch = serverLaunchSpec{Names: []string{"mongod"}}
 
-// mongodPids returns the pids of the running mongod processes. Where commands
-// run, pgrep lists them; otherwise every /proc entry is a candidate, and
-// mongodConfigOfPid skips those that are not mongod.
-func mongodPids(runtime *plugin.Runtime, afs *afero.Afero) []string {
-	conn := runtime.Connection.(shared.Connection)
-	if conn.Capabilities().Has(shared.Capability_RunCommand) {
-		o, err := CreateResource(runtime, "command", map[string]*llx.RawData{
-			"command": llx.StringData(mongodPidsCmd),
-		})
-		if err == nil {
-			cmd := o.(*mqlCommand)
-			switch cmd.GetExitcode().Data {
-			case 0:
-				return strings.Fields(cmd.GetStdout().Data)
-			case 1:
-				return nil
-			}
-		}
-	}
-	entries, err := afs.ReadDir("/proc")
-	if err != nil {
+// runningMongods returns the running mongod processes (see
+// runningServerLaunches: /proc where it has command lines, otherwise ps,
+// whose processes must be trusted).
+func runningMongods(runtime *plugin.Runtime, afs *afero.Afero) []serverLaunch {
+	conn, ok := runtime.Connection.(shared.Connection)
+	if !ok {
 		return nil
 	}
-	var pids []string
-	for _, e := range entries {
-		if _, err := strconv.Atoi(e.Name()); err == nil {
-			pids = append(pids, e.Name())
-		}
-	}
-	return pids
+	return runningServerLaunches(runtime, conn, afs, mongodLaunch)
 }
 
 // file locates the configuration file. It is only reached when the resource
@@ -264,8 +242,8 @@ func (s *mqlMongodbConf) file() (*mqlFile, error) {
 	conn := s.MqlRuntime.Connection.(shared.Connection)
 	afs := &afero.Afero{Fs: conn.FileSystem()}
 
-	pids := mongodPids(s.MqlRuntime, afs)
-	path, argv, err := mongodConfigPath(afs, pids)
+	running := runningMongods(s.MqlRuntime, afs)
+	path, argv, err := mongodConfigPath(afs, running)
 	if err != nil && plugin.StructuredErrors() {
 		return nil, llx.Forbidden(err)
 	}
@@ -301,7 +279,7 @@ func (s *mqlMongodbConf) file() (*mqlFile, error) {
 	// defaults and its command line, which params reports; otherwise MongoDB
 	// is most likely not installed. Mark the field set and null so dependent
 	// fields report null instead of cascading a missing-file error.
-	s.launchArgs, s.bareMongod = mongodWithoutConfig(afs, pids)
+	s.launchArgs, s.bareMongod = mongodWithoutConfig(running)
 	s.File.State = plugin.StateIsSet | plugin.StateIsNull
 	return nil, nil
 }
@@ -311,18 +289,13 @@ func (s *mqlMongodbConf) file() (*mqlFile, error) {
 // there is one. Such a server reads no file and runs on its defaults and its
 // command line, as the official container image does with
 // `mongod --bind_ip_all`.
-func mongodWithoutConfig(afs *afero.Afero, pids []string) ([]string, bool) {
-	for _, pid := range pids {
-		raw, err := afs.ReadFile(path.Join("/proc", pid, "cmdline"))
-		if err != nil {
+func mongodWithoutConfig(running []serverLaunch) ([]string, bool) {
+	for _, l := range running {
+		if len(l.Argv) == 0 || path.Base(l.Argv[0]) != "mongod" {
 			continue
 		}
-		argv := haproxy.SplitProcCmdline(raw)
-		if len(argv) == 0 || path.Base(argv[0]) != "mongod" {
-			continue
-		}
-		if mongodb.ConfigFromArgs(argv[1:]) == "" {
-			return argv[1:], true
+		if mongodb.ConfigFromArgs(l.Argv[1:]) == "" {
+			return l.Argv[1:], true
 		}
 	}
 	return nil, false

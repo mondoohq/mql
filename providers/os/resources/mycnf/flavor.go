@@ -48,6 +48,7 @@ var mysqldBinaries = []string{
 	"/usr/local/libexec/mysqld", // FreeBSD ports
 	"/usr/local/mysql/bin/mysqld",
 	"/opt/homebrew/bin/mysqld",
+	"/opt/freeware/libexec/mysqld", // the AIX Toolbox's MariaDB 10.4
 }
 
 // ServerBinaries returns the known server binary paths, MariaDB's first.

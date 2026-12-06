@@ -16,6 +16,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/resources/serverlaunch"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -117,14 +118,10 @@ func TestMongodConfigPath(t *testing.T) {
 // (127.0.0.1, authorization enabled) describes nothing that runs.
 func TestMongodConfigPathProcessOutsideTheUnit(t *testing.T) {
 	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
-	for p, content := range map[string]string{
-		"/lib/systemd/system/mongod.service": debMongodUnit,
-		"/proc/3141/cmdline":                 "/usr/bin/mongod\x00-f\x00/etc/mongod-manual.conf\x00--fork\x00--logpath\x00/tmp/mdb/log\x00",
-		"/proc/2718/cmdline":                 "/usr/bin/python3\x00/usr/bin/mongod-helper\x00",
-	} {
-		require.NoError(t, afs.WriteFile(p, []byte(content), 0o644))
-	}
-	got, _, err := mongodConfigPath(afs, []string{"2718", "3141"})
+	require.NoError(t, afs.WriteFile("/lib/systemd/system/mongod.service", []byte(debMongodUnit), 0o644))
+	got, _, err := mongodConfigPath(afs, []serverLaunch{
+		{Pid: 3141, Argv: []string{"/usr/bin/mongod", "-f", "/etc/mongod-manual.conf", "--fork", "--logpath", "/tmp/mdb/log"}},
+	})
 	require.NoError(t, err)
 	assert.Equal(t, "/etc/mongod-manual.conf", got)
 }
@@ -136,11 +133,13 @@ func TestMongodConfigPathServiceBeatsOtherProcesses(t *testing.T) {
 		"/lib/systemd/system/mongod.service":                      debMongodUnit,
 		"/sys/fs/cgroup/system.slice/mongod.service/cgroup.procs": "21279\n",
 		"/proc/21279/cmdline":                                     "/usr/bin/mongod\x00--config\x00/etc/mongod-alt.conf\x00",
-		"/proc/3141/cmdline":                                      "/usr/bin/mongod\x00-f\x00/etc/mongod-manual.conf\x00",
 	} {
 		require.NoError(t, afs.WriteFile(p, []byte(content), 0o644))
 	}
-	got, _, err := mongodConfigPath(afs, []string{"3141", "21279"})
+	got, _, err := mongodConfigPath(afs, []serverLaunch{
+		{Pid: 3141, Argv: []string{"/usr/bin/mongod", "-f", "/etc/mongod-manual.conf"}},
+		{Pid: 21279, Argv: []string{"/usr/bin/mongod", "--config", "/etc/mongod-alt.conf"}},
+	})
 	require.NoError(t, err)
 	assert.Equal(t, "/etc/mongod-alt.conf", got)
 }
@@ -275,7 +274,7 @@ func TestMongodbConfNoConfiguration(t *testing.T) {
 // command line.
 func TestMongodbConfRunningWithoutConfiguration(t *testing.T) {
 	c := newMongodbConf(t, newMongodbConfRuntime(t, &mock.TomlData{
-		Commands: map[string]*mock.Command{mongodPidsCmd: {Stdout: "1\n"}},
+		Commands: map[string]*mock.Command{"pgrep -x 'mongod'": {Stdout: "1\n"}},
 		Files: map[string]*mock.MockFileData{
 			"/proc/1/cmdline":       fileEntry("/proc/1/cmdline", "mongod\x00--bind_ip_all\x00"),
 			"/etc/mongod.conf.orig": fileEntry("/etc/mongod.conf.orig", "net:\n  bindIp: 127.0.0.1\n"),
@@ -302,22 +301,30 @@ func TestMongodbConfRunningWithoutConfiguration(t *testing.T) {
 // Synthetic: mongodWithoutConfig skips processes that are not mongod and a
 // mongod that names a file.
 func TestMongodWithoutConfig(t *testing.T) {
-	afs := &afero.Afero{Fs: afero.NewMemMapFs()}
-	for p, content := range map[string]string{
-		"/proc/10/cmdline": "/usr/bin/python3\x00mongod\x00",
-		"/proc/11/cmdline": "/usr/bin/mongod\x00-f\x00/etc/mongod.conf\x00",
-		"/proc/12/cmdline": "/usr/bin/mongod\x00--port\x0027018\x00",
-	} {
-		require.NoError(t, afs.WriteFile(p, []byte(content), 0o644))
-	}
+	python := serverLaunch{Pid: 10, Argv: []string{"/usr/bin/python3", "mongod"}}
+	named := serverLaunch{Pid: 11, Argv: []string{"/usr/bin/mongod", "-f", "/etc/mongod.conf"}}
+	bare := serverLaunch{Pid: 12, Argv: []string{"/usr/bin/mongod", "--port", "27018"}}
 
-	argv, ok := mongodWithoutConfig(afs, []string{"9", "10", "11"})
+	argv, ok := mongodWithoutConfig([]serverLaunch{python, named})
 	assert.False(t, ok)
 	assert.Nil(t, argv)
 
-	argv, ok = mongodWithoutConfig(afs, []string{"10", "11", "12"})
+	argv, ok = mongodWithoutConfig([]serverLaunch{python, named, bare})
 	assert.True(t, ok)
 	assert.Equal(t, []string{"--port", "27018"}, argv)
+}
+
+// Synthetic: a host whose /proc has no command lines and no pgrep (AIX)
+// lists mongod with ps. Fails if runningMongods walks /proc instead.
+func TestRunningMongodsWithoutProcfs(t *testing.T) {
+	rt := aixRuntime(t, map[string]string{"/opt/freeware/bin/mongod": ""}, nil, map[string]string{
+		serverlaunch.PsCommand: "       1        0 /etc/init\n  4000        1 /opt/freeware/bin/mongod -f /etc/mongod-alt.conf\n",
+		"ps -o uid= -p 4000":   "    0\n",
+	})
+	afs := &afero.Afero{Fs: rt.Connection.(shared.Connection).FileSystem()}
+	got := runningMongods(rt, afs)
+	require.Len(t, got, 1)
+	assert.Equal(t, []string{"/opt/freeware/bin/mongod", "-f", "/etc/mongod-alt.conf"}, got[0].Argv)
 }
 
 // Synthetic: an explicit path with no file names the path, NotFound under

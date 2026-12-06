@@ -48,6 +48,8 @@ func postgresqlConfigSearchPaths(fs afero.Fs, name string) []string {
 	paths = append(paths,
 		"/var/lib/postgresql/data/"+name,
 		"/var/lib/pgsql/data/"+name,
+		// The AIX Toolbox's postgresql-server
+		"/opt/freeware/var/lib/pgsql/data/"+name,
 	)
 	// Only PGDATA names this directory, and a scan without CAP_SYS_PTRACE (a
 	// container's default) cannot read the postmaster's environment.
@@ -272,11 +274,18 @@ const postgresqlPidsCmd = "pgrep -x 'postgres|postmaster'"
 // /proc. Where commands run, pgrep narrows the processes to read; otherwise
 // every /proc entry is read. A process whose command line cannot be read is
 // skipped: it may be gone by now, and postmasters do not hide their command
-// line. macOS ships pgrep but has no /proc, so there the pids pgrep lists
-// are read from ps.
+// line. Where /proc has no command lines, ps lists the processes instead:
+// macOS ships pgrep but has no /proc, so there the pids pgrep lists are read
+// from ps, and AIX has neither pgrep nor command lines in /proc.
 func runningPostmasters(runtime *plugin.Runtime) []postgresql.Instance {
 	conn := runtime.Connection.(shared.Connection)
 	afs := &afero.Afero{Fs: conn.FileSystem()}
+	// A command line from ps is the process owner's to choose: -D must not
+	// point the scan at another account's files.
+	trusted := func(p serverlaunch.Process) bool {
+		uid, ok := processUID(runtime, afs, p.Pid)
+		return ok && trustedServerProcess(runtime, conn, uid, p.Argv[0])
+	}
 
 	var pids []string
 	listed := false
@@ -296,6 +305,9 @@ func runningPostmasters(runtime *plugin.Runtime) []postgresql.Instance {
 		}
 	}
 	if !listed {
+		if !hasProcfsCmdlines(afs) {
+			return psPostmasters(psProcesses(runtime, conn), trusted)
+		}
 		entries, err := afs.ReadDir("/proc")
 		if err != nil {
 			return nil
@@ -332,12 +344,7 @@ func runningPostmasters(runtime *plugin.Runtime) []postgresql.Instance {
 		out = append(out, inst)
 	}
 	if len(out) == 0 && listed && len(pids) > 0 && !hasProcfsCmdlines(afs) {
-		// A command line from ps is the process owner's to choose: -D must
-		// not point the scan at another account's files.
-		return psPostmasters(listedPsProcesses(psProcesses(runtime, conn), pids), func(p serverlaunch.Process) bool {
-			uid, ok := processUID(runtime, afs, p.Pid)
-			return ok && trustedServerProcess(runtime, conn, uid, p.Argv[0])
-		})
+		return psPostmasters(listedPsProcesses(psProcesses(runtime, conn), pids), trusted)
 	}
 	return out
 }
@@ -345,10 +352,16 @@ func runningPostmasters(runtime *plugin.Runtime) []postgresql.Instance {
 // psPostmasters returns the postmasters among procs, as ps lists them, that
 // trusted admits. The environment is not readable this way, so a postmaster
 // started without -D is tied to its data directory by postmaster.pid (see
-// instanceFor).
+// instanceFor). Backends are left out by their parent: AIX's ps shows their
+// titles without the colon ("postgres checkpointer"), so their argv[0] reads
+// as a bare postgres.
 func psPostmasters(procs []serverlaunch.Process, trusted func(serverlaunch.Process) bool) []postgresql.Instance {
 	var out []postgresql.Instance
-	for _, p := range procs {
+	isPostmaster := func(argv []string) bool {
+		_, ok := postgresql.ParsePostmasterArgs(argv)
+		return ok
+	}
+	for _, p := range serverlaunch.Masters(procs, isPostmaster) {
 		inst, ok := postgresql.ParsePostmasterArgs(p.Argv)
 		if !ok || !trusted(p) {
 			continue

@@ -38,6 +38,8 @@ var nginxVersionBinaries = []string{
 	"/usr/bin/nginx",
 	// Homebrew on Apple Silicon; on Intel it links /usr/local/bin/nginx.
 	"/opt/homebrew/bin/nginx",
+	// The AIX Toolbox, not on the PATH of a scan.
+	"/opt/freeware/sbin/nginx",
 }
 
 var nginxVersionTag = []byte("nginx/")
@@ -77,22 +79,13 @@ func (n *mqlNginx) modules() ([]any, error) {
 	conn := n.MqlRuntime.Connection.(shared.Connection)
 
 	// Modules require "nginx -V" output (configure arguments are not in the binary).
-	cmd, err := conn.RunCommand("nginx -V 2>&1")
-	if err != nil {
-		n.Modules = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
-		return nil, nil
-	}
-	if cmd.ExitStatus != 0 {
+	data := n.installedBuildOutput(conn)
+	if data == "" {
 		n.Modules = plugin.TValue[[]any]{State: plugin.StateIsSet | plugin.StateIsNull}
 		return nil, nil
 	}
 
-	data, err := io.ReadAll(cmd.Stdout)
-	if err != nil {
-		return nil, err
-	}
-
-	configured, _ := parseNginxConfigureModules(string(data))
+	configured, _ := parseNginxConfigureModules(data)
 
 	// A dynamic module only runs when the configuration loads it. Debian 9
 	// to 11 build theirs out of tree, so nginx -V does not list them as
@@ -307,6 +300,9 @@ func (n *mqlNginx) launchInfo() nginxLaunch {
 		conn := n.MqlRuntime.Connection.(shared.Connection)
 		afs := &afero.Afero{Fs: conn.FileSystem()}
 		n.launch = resolveNginxLaunch(afs, func(bin string) string {
+			if bin == "nginx" {
+				return n.installedBuildOutput(conn)
+			}
 			return nginxBuildOutput(conn, bin)
 		}, nginxConfPath(conn), func() []serverlaunch.Process {
 			// Where /proc has command lines, the pid files above are how a
@@ -324,6 +320,31 @@ func (n *mqlNginx) launchInfo() nginxLaunch {
 		})
 	})
 	return n.launch
+}
+
+// installedBuildOutput returns the output of `nginx -V` for the nginx on the
+// PATH, or else for the first of nginxVersionBinaries the scan may run (see
+// runnableServerBinary): the AIX Toolbox's /opt/freeware/sbin/nginx is not on
+// the PATH. It returns "" when there is none.
+func (n *mqlNginx) installedBuildOutput(conn shared.Connection) string {
+	return installedNginxBuildOutput(conn, func(bin string) bool {
+		return runnableServerBinary(n.MqlRuntime, conn, bin)
+	})
+}
+
+func installedNginxBuildOutput(conn shared.Connection, runnable func(bin string) bool) string {
+	if out := nginxBuildOutput(conn, "nginx"); out != "" {
+		return out
+	}
+	for _, bin := range nginxVersionBinaries {
+		if _, err := conn.FileInfo(bin); err != nil || !runnable(bin) {
+			continue
+		}
+		if out := nginxBuildOutput(conn, bin); out != "" {
+			return out
+		}
+	}
+	return ""
 }
 
 // nginxBuildOutput returns the output of `<bin> -V`, or "" when it can't run.

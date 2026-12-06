@@ -15,6 +15,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -220,4 +221,72 @@ func TestMariadbConf_ReadsServerDefaultsWhereverTheBinaryIs(t *testing.T) {
 			assert.False(t, infile.IsNull())
 		})
 	}
+}
+
+// aixMariadbFiles are the AIX Toolbox's MariaDB 10.4.26 option files, trimmed
+// to their settings. /etc/my.cnf links to /opt/freeware/etc/my.cnf.
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02-2633), 2026-12-05.
+var aixMariadbFiles = map[string]string{
+	"/opt/freeware/etc/my.cnf":              "[client-server]\n!includedir /opt/freeware/etc/my.cnf.d\n[server]\n[client]\n",
+	"/etc/my.cnf":                           "[client-server]\n!includedir /opt/freeware/etc/my.cnf.d\n[server]\n[client]\n",
+	"/opt/freeware/etc/my.cnf.d/client.cnf": "[client]\nsocket=/opt/freeware/var/lib/mysql/mysql.sock\n[client-mariadb]\n",
+	"/opt/freeware/etc/my.cnf.d/server.cnf": "[mysqld]\ndatadir=/opt/freeware/var/lib/mysql/data\nsocket=/opt/freeware/var/lib/mysql/mysql.sock\n" +
+		"log-error=/opt/freeware/var/log/mysql/mysqld.log\npid-file=/opt/freeware/var/lib/mysql/mysqld.pid\n[server]\n[embedded]\n[mariadb]\n[mariadb-10.4]\n",
+}
+
+// aixMariadbCommands are what the Toolbox's server answers. It is not on the
+// PATH, so the bare names are not found.
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02-2633), 2026-12-05.
+var aixMariadbCommands = map[string]string{
+	"/opt/freeware/libexec/mysqld --version": "/opt/freeware/libexec/mysqld  Ver 10.4.26-MariaDB for AIX7.1 on powerpc (Source distribution)\n",
+	"/opt/freeware/libexec/mysqld --verbose --help": "/opt/freeware/libexec/mysqld  Ver 10.4.26-MariaDB for AIX7.1 on powerpc (Source distribution)\n" +
+		"Default options are read from the following files in the given order:\n/opt/freeware/etc/my.cnf ~/.my.cnf \n" +
+		"The following groups are read: mysqld server mysqld-10.4 mariadb mariadb-10.4 mariadbd mariadbd-10.4 client-server\n",
+}
+
+// AIX has no pgrep and no command lines in /proc, so running servers are
+// read from ps, in one command. The Toolbox's mysqld runs as mysql, which a
+// root scan does not trust (see trustedServerProcess); one root runs is
+// read. Fails if runningServerArgs still reads /proc for pgrep's pids.
+func TestRunningServerArgsAix(t *testing.T) {
+	// Measured: aixPsWithDatabases.
+	rt := aixRuntime(t, nil, nil, nil)
+	afs := &afero.Afero{Fs: rt.Connection.(shared.Connection).FileSystem()}
+	assert.Empty(t, runningServerArgs(rt, afs))
+
+	// Synthetic: the same server run by root.
+	rt = aixRuntime(t, nil, nil, map[string]string{"ps -o uid= -p 18743664": "    0\n"})
+	afs = &afero.Afero{Fs: rt.Connection.(shared.Connection).FileSystem()}
+	assert.Equal(t, [][]string{{"/opt/freeware/libexec/mysqld"}}, runningServerArgs(rt, afs))
+}
+
+// The Toolbox's server is /opt/freeware/libexec/mysqld, not on the PATH, so
+// without it in the known binaries no banner names the product and the
+// option files are not read as MariaDB's. Fails if the path is not listed.
+func TestMariadbConfAixToolbox(t *testing.T) {
+	rt := aixRuntime(t, aixMariadbFiles, nil, aixMariadbCommands)
+	raw, err := CreateResource(rt, "mariadb.conf", nil)
+	require.NoError(t, err)
+	conf := raw.(*mqlMariadbConf)
+	file := conf.GetFile()
+	require.NoError(t, file.Error)
+	require.NotNil(t, file.Data)
+	datadir := conf.GetDatadir()
+	require.NoError(t, datadir.Error)
+	assert.Equal(t, "/opt/freeware/var/lib/mysql/data", datadir.Data)
+
+	raw, err = CreateResource(rt, "mariadb", nil)
+	require.NoError(t, err)
+	assert.Equal(t, "10.4.26", raw.(*mqlMariadb).GetVersion().Data)
+}
+
+// A root scan does not run a server binary another account could replace.
+// Synthetic: the Toolbox's mysqld made writable by its group.
+func TestMariadbVersionSkipsUnrunnableBinary(t *testing.T) {
+	rt := aixRuntime(t, aixMariadbFiles, map[string]mock.FileInfo{
+		"/opt/freeware/libexec/mysqld": {Uid: 0, Mode: 0o775, Size: 41343316},
+	}, aixMariadbCommands)
+	raw, err := CreateResource(rt, "mariadb", nil)
+	require.NoError(t, err)
+	assert.Empty(t, raw.(*mqlMariadb).GetVersion().Data)
 }
