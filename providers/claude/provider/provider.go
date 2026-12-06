@@ -11,6 +11,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/upstream"
+	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/claude/connection"
 	"go.mondoo.com/mql/providers/claude/resources"
 )
@@ -46,6 +47,14 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 
 	if adminToken, ok := flags["admin-token"]; ok {
 		conf.Options[connection.AdminTokenOption] = string(adminToken.Value)
+	}
+
+	// OAuth access tokens are secrets: they become password credentials tagged
+	// with their flag name, not options.
+	for _, name := range []string{connection.AuthTokenOption, connection.AdminAuthTokenOption} {
+		if v, ok := flags[name]; ok && len(v.Value) > 0 {
+			conf.Credentials = append(conf.Credentials, vault.NewPasswordCredential(name, string(v.Value)))
+		}
 	}
 
 	if v, ok := flags["identity-token-file"]; ok {

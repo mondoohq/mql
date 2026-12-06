@@ -221,3 +221,49 @@ func TestConnectionIdentityIsUnchangedByTheAdminToken(t *testing.T) {
 
 	assert.Equal(t, projectOnly.PlatformId(), withAdmin.PlatformId())
 }
+
+func TestAccessTokenIdentityIsStable(t *testing.T) {
+	// A workload identity access token is replaced every hour. The asset it
+	// scans must keep one platform id across those tokens, so the id comes
+	// from the project or organization, never from the token.
+	t.Setenv("OPENAI_API_KEY", "")
+	t.Setenv("OPENAI_ADMIN_KEY", "")
+	t.Setenv("OPENAI_ORG_ID", "")
+	t.Setenv("OPENAI_PROJECT_ID", "")
+
+	first, err := NewOpenaiConnection(0, &inventory.Asset{}, &inventory.Config{Options: map[string]string{
+		TokenOption: "access-token-one", ProjectOption: "proj_abc",
+	}})
+	require.NoError(t, err)
+	second, err := NewOpenaiConnection(0, &inventory.Asset{}, &inventory.Config{Options: map[string]string{
+		TokenOption: "access-token-two", ProjectOption: "proj_abc",
+	}})
+	require.NoError(t, err)
+	assert.Equal(t, first.PlatformId(), second.PlatformId())
+	assert.Equal(t, PlatformIdPrefix+"/project/proj_abc", first.PlatformId())
+}
+
+func TestAccessTokenWithoutTargetIsRefused(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "")
+	t.Setenv("OPENAI_ADMIN_KEY", "")
+	t.Setenv("OPENAI_ORG_ID", "")
+	t.Setenv("OPENAI_PROJECT_ID", "")
+	// The organization probe fails, so nothing but the token is left to
+	// identify the account.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer srv.Close()
+
+	_, err := NewOpenaiConnection(0, &inventory.Asset{}, &inventory.Config{Options: map[string]string{
+		TokenOption: "access-token-one", BaseURLOption: srv.URL,
+	}})
+	assert.ErrorContains(t, err, "--organization or --project")
+
+	// An API key keeps its old identity: a hash of the key.
+	conn, err := NewOpenaiConnection(0, &inventory.Asset{}, &inventory.Config{Options: map[string]string{
+		TokenOption: "sk-proj-one", BaseURLOption: srv.URL,
+	}})
+	require.NoError(t, err)
+	assert.Contains(t, conn.PlatformId(), "/key/")
+}

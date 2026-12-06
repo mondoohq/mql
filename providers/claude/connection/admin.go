@@ -17,16 +17,31 @@ import (
 const adminAPIVersion = "2023-06-01"
 
 type AdminClient struct {
-	apiKey  string
-	baseURL string
-	http    *http.Client
+	apiKey string
+	// authToken is an OAuth access token, sent as a bearer instead of the
+	// x-api-key header. Exactly one of apiKey and authToken is set.
+	authToken string
+	baseURL   string
+	http      *http.Client
 }
 
+// NewAdminClient returns a client that authenticates with an Admin API key.
 func NewAdminClient(apiKey, baseURL string) *AdminClient {
 	return &AdminClient{
 		apiKey:  apiKey,
 		baseURL: baseURL,
 		http:    &http.Client{Timeout: 30 * time.Second},
+	}
+}
+
+// NewAdminClientWithAuthToken returns a client that authenticates with an
+// OAuth access token, such as an org:admin token minted by workload identity
+// federation, sent as Authorization: Bearer.
+func NewAdminClientWithAuthToken(authToken, baseURL string) *AdminClient {
+	return &AdminClient{
+		authToken: authToken,
+		baseURL:   baseURL,
+		http:      &http.Client{Timeout: 30 * time.Second},
 	}
 }
 
@@ -195,7 +210,11 @@ func (c *AdminClient) doRequest(ctx context.Context, method string, path string,
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("x-api-key", c.apiKey)
+	if c.authToken != "" {
+		req.Header.Set("Authorization", "Bearer "+c.authToken)
+	} else {
+		req.Header.Set("x-api-key", c.apiKey)
+	}
 	req.Header.Set("anthropic-version", adminAPIVersion)
 	req.Header.Set("Content-Type", "application/json")
 

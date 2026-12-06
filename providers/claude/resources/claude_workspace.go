@@ -29,11 +29,11 @@ func conn(runtime *plugin.Runtime) *connection.ClaudeConnection {
 }
 
 func requireAdmin(runtime *plugin.Runtime) (*connection.AdminClient, error) {
-	c := conn(runtime)
-	if c.AdminToken() == "" {
-		return nil, fmt.Errorf("admin API key required: set --admin-token or ANTHROPIC_ADMIN_API_KEY")
+	client := conn(runtime).AdminClient()
+	if client == nil {
+		return nil, errAdminCredentialRequired
 	}
-	return connection.NewAdminClient(c.AdminToken(), c.Host()), nil
+	return client, nil
 }
 
 // identifiedResource is any generated resource carrying a public id field,
