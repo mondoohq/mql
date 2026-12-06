@@ -12,6 +12,10 @@
           "type": "String"
         },
         {
+          "long": "access-token",
+          "type": "String"
+        },
+        {
           "long": "site",
           "type": "String"
         }
