@@ -558,8 +558,21 @@ func (rpm *RpmPkgManager) runtimeList() ([]Package, error) {
 // other status is a failure, see parseRpmCheckUpdateResult.
 const rpmCheckUpdateCommand = "if command -v dnf >/dev/null 2>&1; then dnf -q check-update; else yum -q --setopt=exit_on_lock=True check-update; fi"
 
+// aixToolboxPathPrefix puts /opt/freeware/bin, where the AIX Toolbox installs
+// dnf and yum, on the PATH. It is not on root's PATH for a non-login command,
+// so a bare `dnf` exited 127 there and the rpm updates were never checked.
+const aixToolboxPathPrefix = "PATH=\"$PATH:/opt/freeware/bin\"; export PATH; "
+
+// checkUpdateCommand returns the check-update command for the platform.
+func (rpm *RpmPkgManager) checkUpdateCommand() string {
+	if rpm.platform != nil && rpm.platform.Name == "aix" {
+		return aixToolboxPathPrefix + rpmCheckUpdateCommand
+	}
+	return rpmCheckUpdateCommand
+}
+
 func (rpm *RpmPkgManager) runtimeAvailable() (map[string]PackageUpdate, error) {
-	cmd, err := rpm.conn.RunCommand(rpmCheckUpdateCommand)
+	cmd, err := rpm.conn.RunCommand(rpm.checkUpdateCommand())
 	if err != nil {
 		log.Debug().Err(err).Msg("mql[packages]> could not read rpm package updates")
 		return nil, fmt.Errorf("%w: %w", ErrUpdateCheckFailed, err)
