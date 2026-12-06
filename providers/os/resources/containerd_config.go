@@ -452,6 +452,26 @@ type containerdConfig struct {
 	// under the merge rules of containerd 1.x and 2.x. It is only filled when
 	// the containerd version is unknown.
 	unsettled map[string]bool
+	// absent is set when containerd is not on the asset: no configuration
+	// file, no process, no binary, no version. Its defaults then describe
+	// nothing, so no setting is known.
+	absent bool
+}
+
+// containerdAbsent reports whether nothing shows containerd on the asset.
+func containerdAbsent(hasProcess bool, version string, files int, binaryExists bool) bool {
+	return !hasProcess && version == "" && files == 0 && !binaryExists
+}
+
+// containerdBinaryExists reports whether a containerd binary is at one of the
+// install paths. A path the scan may not stat counts as existing.
+func containerdBinaryExists(fs afero.Fs) bool {
+	for _, p := range containerdInstallPaths {
+		if _, err := fs.Stat(p); err == nil || !isAbsentPath(err) {
+			return true
+		}
+	}
+	return false
 }
 
 // settled reports whether what the files set for a plugin is known for a
@@ -459,6 +479,9 @@ type containerdConfig struct {
 // for an unknown one when containerd 1.x and 2.x merge the files' sections of
 // the plugin the same way.
 func (cfg *containerdConfig) settled(major int, plugin string) bool {
+	if cfg.absent {
+		return false
+	}
 	return effectiveContainerdMajor(major, cfg.version) != 0 || !cfg.unsettled[plugin]
 }
 
@@ -479,6 +502,9 @@ func (c *mqlContainerd) loadConfig() (*containerdConfig, error) {
 	c.cfgLoaded = true
 	fs := c.MqlRuntime.Connection.(shared.Connection).FileSystem()
 	c.cfg, c.cfgErr = loadContainerdConfig(fs, c.configFilePath(), c.major)
+	if c.cfgErr == nil {
+		c.cfg.absent = containerdAbsent(c.proc != nil, c.ver, len(c.cfg.files), containerdBinaryExists(fs))
+	}
 	return c.cfg, c.cfgErr
 }
 
@@ -1175,13 +1201,38 @@ func (c *mqlContainerd) topLevelString(flag string, keys []string, def string) (
 	return def, nil
 }
 
+// isAbsent reports whether containerd is not on the asset (see
+// containerdAbsent).
+func (c *mqlContainerd) isAbsent() (bool, error) {
+	cfg, err := c.loadConfig()
+	if err != nil {
+		return false, err
+	}
+	return cfg.absent, nil
+}
+
+// nullWhenAbsent marks field null when absent reports that the software is
+// not on the asset, and reports whether it did.
+func nullWhenAbsent[T any](absent func() (bool, error), field *plugin.TValue[T]) (bool, error) {
+	isAbsent, err := absent()
+	if err != nil || !isAbsent {
+		return false, err
+	}
+	field.State = plugin.StateIsSet | plugin.StateIsNull
+	return true, nil
+}
+
 func (c *mqlContainerd) root() (string, error) {
-	c.load()
+	if null, err := nullWhenAbsent(c.isAbsent, &c.Root); null || err != nil {
+		return "", err
+	}
 	return c.topLevelString(c.flags.root, []string{"root"}, "/var/lib/containerd")
 }
 
 func (c *mqlContainerd) state() (string, error) {
-	c.load()
+	if null, err := nullWhenAbsent(c.isAbsent, &c.State); null || err != nil {
+		return "", err
+	}
 	return c.topLevelString(c.flags.state, []string{"state"}, "/run/containerd")
 }
 
@@ -1214,7 +1265,9 @@ func (c *mqlContainerd) server(plugin, key string, legacy []string) (any, error)
 }
 
 func (c *mqlContainerd) grpcAddress() (string, error) {
-	c.load()
+	if null, err := nullWhenAbsent(c.isAbsent, &c.GrpcAddress); null || err != nil {
+		return "", err
+	}
 	if c.flags.address != "" {
 		return c.flags.address, nil
 	}
@@ -1229,18 +1282,27 @@ func (c *mqlContainerd) grpcAddress() (string, error) {
 }
 
 func (c *mqlContainerd) grpcUid() (int64, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.GrpcUid); null || err != nil {
+		return 0, err
+	}
 	v, err := c.server(containerdGRPCPlugin, "uid", []string{"grpc", "uid"})
 	n, _ := v.(int64)
 	return n, err
 }
 
 func (c *mqlContainerd) grpcGid() (int64, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.GrpcGid); null || err != nil {
+		return 0, err
+	}
 	v, err := c.server(containerdGRPCPlugin, "gid", []string{"grpc", "gid"})
 	n, _ := v.(int64)
 	return n, err
 }
 
 func (c *mqlContainerd) grpcTcpAddress() (string, error) {
+	if null, err := nullWhenAbsent(c.isAbsent, &c.GrpcTcpAddress); null || err != nil {
+		return "", err
+	}
 	v, err := c.server(containerdGRPCTCPPlugin, "address", []string{"grpc", "tcp_address"})
 	s, _ := v.(string)
 	return s, err
