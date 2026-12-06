@@ -50,7 +50,8 @@ func (s *mqlMachineSecureboot) id() (string, error) {
 // Windows it queries the UEFI firmware via PowerShell; on Linux it reads the
 // EFI firmware variables directly; on macOS it reads the boot security policy
 // from system_profiler; on Solaris it reads the boot firmware type from the
-// PROM device tree. Other platforms report nothing, so every field is null.
+// PROM device tree; on AIX it reads the partition's secure boot policy. Other
+// platforms report nothing, so every field is null.
 func (s *mqlMachineSecureboot) fetchStatus() error {
 	s.once.Do(func() {
 		conn := s.MqlRuntime.Connection.(shared.Connection)
@@ -67,6 +68,8 @@ func (s *mqlMachineSecureboot) fetchStatus() error {
 			s.fetchErr = s.fetchMacosStatus(conn)
 		case pf != nil && pf.Name == "solaris":
 			s.fetchErr = s.fetchSolarisStatus(conn)
+		case pf != nil && pf.Name == "aix":
+			s.fetchErr = s.fetchAixStatus(conn)
 		case pf == nil || pf.IsFamily("linux"):
 			s.fetchErr = s.fetchLinuxStatus(conn)
 		}
@@ -185,6 +188,63 @@ func prtconfHasEfiSystab(out string) bool {
 		}
 	}
 	return false
+}
+
+// aixSecureBootCmd reads the partition's secure boot policy, which the HMC or
+// PowerVS console sets. AIX 7.2 TL5 and later have the attribute; any user
+// can read it.
+//
+// stderr goes to stdout: over SSH on AIX 7.1 the message of a command sshd
+// runs on its own arrives on neither stream.
+const aixSecureBootCmd = "lsattr -El sys0 -a secure_boot -F value 2>&1"
+
+// aixNoAttribute is the lsattr message for an attribute this AIX level does
+// not define (AIX 7.1).
+const aixNoAttribute = "0514-528"
+
+// fetchAixStatus reads the secure boot policy of an AIX partition. POWER
+// firmware has no UEFI key enrollment, so efi and setupMode stay null. An
+// AIX level without the attribute leaves enabled null.
+func (s *mqlMachineSecureboot) fetchAixStatus(conn shared.Connection) error {
+	cmd, err := conn.RunCommand(aixSecureBootCmd)
+	if err != nil {
+		return err
+	}
+	stdout, err := io.ReadAll(cmd.Stdout)
+	if err != nil {
+		return err
+	}
+	if cmd.ExitStatus != 0 {
+		if strings.Contains(string(stdout), aixNoAttribute) {
+			return nil
+		}
+		return fmt.Errorf("lsattr -El sys0 -a secure_boot failed with exit code %d: %s", cmd.ExitStatus, strings.TrimSpace(string(stdout)))
+	}
+	s.cacheEnabled, err = parseAixSecureBootPolicy(string(stdout))
+	return err
+}
+
+// parseAixSecureBootPolicy reads the secure_boot attribute of sys0, which
+// cfgsys_chrp writes as Policy_<n> and a label: Policy_0(Disabled),
+// Policy_1(Enabled,Log-Only), Policy_2(Enabled,Stop-Check-Fail), and from
+// Policy_3 on (Enabled,Stop-Untrusted,...). Secure boot is enabled from
+// policy 1 on, as the label says; at policy 1 the firmware verifies and logs
+// but does not stop an untrusted boot.
+func parseAixSecureBootPolicy(value string) (*bool, error) {
+	value = strings.TrimSpace(value)
+	rest, ok := strings.CutPrefix(value, "Policy_")
+	if !ok {
+		return nil, fmt.Errorf("unrecognized AIX secure boot policy %q", value)
+	}
+	digits := rest
+	if i := strings.IndexFunc(rest, func(r rune) bool { return r < '0' || r > '9' }); i >= 0 {
+		digits = rest[:i]
+	}
+	n, err := strconv.Atoi(digits)
+	if err != nil {
+		return nil, fmt.Errorf("unrecognized AIX secure boot policy %q", value)
+	}
+	return new(n > 0), nil
 }
 
 func runSecurebootCmd(conn shared.Connection, command string) (string, error) {

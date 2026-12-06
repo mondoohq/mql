@@ -224,6 +224,31 @@ func securebootFields(t *testing.T, s *mqlMachineSecureboot) (efi, enabled, setu
 	return read(s.GetEfi()), read(s.GetEnabled()), read(s.GetSetupMode())
 }
 
+func TestParseAixSecureBootPolicy(t *testing.T) {
+	tests := []struct {
+		value string
+		want  bool
+	}{
+		// Measured: AIX 7.2 TL5 SP13 and 7.3 TL4 SP2, 2026-12-05
+		{"Policy_0(Disabled)", false},
+		// Synthetic: the other labels cfgsys_chrp on AIX 7.3 TL4 writes; no
+		// partition with secure boot on was available.
+		{"Policy_1(Enabled,Log-Only)", true},
+		{"Policy_2(Enabled,Stop-Check-Fail)", true},
+		{"Policy_3(Enabled,Stop-Untrusted,dev-mem-write-off)", true},
+		{"Policy_4(Enabled,Stop-Untrusted,dev-mem-write-off,KDB-off)", true},
+	}
+	for _, tt := range tests {
+		got, err := parseAixSecureBootPolicy(tt.value)
+		require.NoError(t, err, tt.value)
+		assert.Equal(t, tt.want, *got, tt.value)
+	}
+	for _, bad := range []string{"", "Disabled", "Policy_(x)"} {
+		_, err := parseAixSecureBootPolicy(bad)
+		assert.Error(t, err, bad)
+	}
+}
+
 func TestMachineSecurebootByPlatform(t *testing.T) {
 	t.Run("macos", func(t *testing.T) {
 		rt := newSecurebootRuntime(t,
@@ -292,15 +317,36 @@ func TestMachineSecurebootByPlatform(t *testing.T) {
 		assert.Equal(t, new(true), setupMode)
 	})
 
-	t.Run("aix reports nothing", func(t *testing.T) {
-		// Synthetic: a platform with no Secure Boot source.
-		rt := newSecurebootRuntime(t,
-			&inventory.Platform{Name: "aix", Family: []string{"unix", "os"}},
-			&mock.TomlData{})
+	aix := &inventory.Platform{Name: "aix", Family: []string{"unix", "os"}}
+	t.Run("aix 7.3 policy 0", func(t *testing.T) {
+		// Measured: AIX 7.2 TL5 SP13 and 7.3 TL4 SP2 on PowerVS, 2026-12-05
+		rt := newSecurebootRuntime(t, aix, &mock.TomlData{Commands: map[string]*mock.Command{
+			aixSecureBootCmd: {Stdout: "Policy_0(Disabled)\n"},
+		}})
+		efi, enabled, setupMode := securebootFields(t, &mqlMachineSecureboot{MqlRuntime: rt})
+		assert.Nil(t, efi)
+		assert.Equal(t, new(false), enabled)
+		assert.Nil(t, setupMode)
+	})
+
+	t.Run("aix 7.1 has no attribute", func(t *testing.T) {
+		// Measured: AIX 7.1 TL5 SP9, 2026-12-05
+		rt := newSecurebootRuntime(t, aix, &mock.TomlData{Commands: map[string]*mock.Command{
+			aixSecureBootCmd: {ExitStatus: 255, Stdout: "lsattr: 0514-528 The \"secure_boot\" attribute does not exist in the predefined\n\tdevice configuration database.\n"},
+		}})
 		efi, enabled, setupMode := securebootFields(t, &mqlMachineSecureboot{MqlRuntime: rt})
 		assert.Nil(t, efi)
 		assert.Nil(t, enabled)
 		assert.Nil(t, setupMode)
+	})
+
+	t.Run("aix lsattr fails", func(t *testing.T) {
+		// Synthetic: any other failure is an error, not null or false.
+		rt := newSecurebootRuntime(t, aix, &mock.TomlData{Commands: map[string]*mock.Command{
+			aixSecureBootCmd: {ExitStatus: 1, Stdout: "lsattr: 0514-519 The following device was not found in the customized\n"},
+		}})
+		s := &mqlMachineSecureboot{MqlRuntime: rt}
+		assert.Error(t, s.GetEnabled().Error)
 	})
 
 	t.Run("linux legacy boot", func(t *testing.T) {

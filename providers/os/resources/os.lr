@@ -522,8 +522,10 @@ machine.cpu @defaults("manufacturer model processorCount coreCount") {
 // whether it is in setup mode (`setupMode`, meaning keys can be modified
 // without authentication). Read from EFI variables on Linux and from the
 // UEFI firmware on Windows; legacy-BIOS systems resolve to `efi` and
-// `enabled` false rather than erroring. Used to assert that Secure Boot is
-// enforced and that setup mode is not active.
+// `enabled` false rather than erroring. On AIX, `enabled` is the partition's
+// secure boot policy: true from policy 1 (log only) on, null on AIX levels
+// without the policy. Used to assert that Secure Boot is enforced and that
+// setup mode is not active.
 machine.secureboot @defaults("enabled") {
   // Whether the system is booted in EFI/UEFI mode
   efi() bool
