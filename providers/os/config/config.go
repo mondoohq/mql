@@ -31,6 +31,12 @@ var Config = plugin.Provider{
 	// compiles against any platform and the compiler narrows the requirement to
 	// the roots it actually touched.
 	Root: "os.any",
+	// A local or SSH root with --discover container or all hands its children
+	// to one container engine and one disk: each running container is read
+	// through the engine's exec API, and each image is saved into temporary
+	// files on the scanning machine. Kept below the cloud providers so that
+	// load stays modest. Hosts from an inventory are independent targets.
+	DefaultParallelism: 4,
 	ConnectionTypes: []string{
 		shared.Type_Local.String(),
 		shared.Type_SSH.String(),
