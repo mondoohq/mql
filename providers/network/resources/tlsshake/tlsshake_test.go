@@ -391,3 +391,32 @@ func TestNew_TargetBracketsIPv6(t *testing.T) {
 		})
 	}
 }
+
+// A listener that accepts and never answers the ClientHello, like a service
+// waiting for its own client protocol, costs probeResponseTimeout and no more.
+// Synthetic: covers the probe deadline; no target was measured.
+func TestTest_SilentListenerCostsTheResponseTimeout(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close()
+				_, _ = io.Copy(io.Discard, conn)
+			}()
+		}
+	}()
+
+	start := time.Now()
+	err = New("tcp", "", "127.0.0.1", ln.Addr().(*net.TCPAddr).Port).Test(DefaultScanConfig())
+	elapsed := time.Since(start)
+
+	require.Error(t, err)
+	assert.GreaterOrEqual(t, elapsed, probeResponseTimeout)
+	assert.Less(t, elapsed, probeResponseTimeout+time.Second)
+}

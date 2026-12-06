@@ -61,6 +61,13 @@ const DefaultTimeout = 2 * time.Second
 // scan until the job deadline. A var so tests can shorten it.
 var probeDialTimeout = 10 * time.Second
 
+// probeResponseTimeout bounds each probe handshake once connected. A TLS
+// server answers a ClientHello within milliseconds; a listener that speaks
+// another protocol and waits for its client never answers and costs this
+// long. Scans probe listening ports one after another, so a host pays it once
+// for every such port. A var so tests can shorten it.
+var probeResponseTimeout = 2 * time.Second
+
 var ErrFailedToConnect = errors.New("failed to connect")
 
 var ErrFailedToWrite = errors.New("failed to write")
@@ -355,7 +362,7 @@ func (s *Tester) testTLS(proto string, target string, conf *ScanConfig) (int, er
 		return 0, multierr.Wrap(err, "failed to connect to target")
 	}
 	defer conn.Close()
-	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
+	if err := conn.SetDeadline(time.Now().Add(probeResponseTimeout)); err != nil {
 		return 0, err
 	}
 
