@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -63,6 +64,56 @@ func TestParseWindowsMemoryNullCounter(t *testing.T) {
 	assert.Nil(t, info.CommitLimit, "an absent counter must stay null")
 	require.NotNil(t, info.Available, "a reported zero is a value")
 	assert.Equal(t, int64(0), *info.Available)
+}
+
+// Output of windowsMemoryScript on Windows 11, fr-CA (Azure D2s, 8 GiB).
+//
+// Measured: Windows 11, fr-CA, 2026-12-06. As a standard user the perf class
+// returns no instance and no error, and the account holds none of the groups
+// that may read performance data; as an administrator both are true.
+const (
+	windowsMemoryOutputUser  = `{"TotalVisibleMemorySize":8331988,"AvailableBytes":null,"CommittedBytes":null,"CommitLimit":null,"PerfReported":false,"PerfAccess":false}` + "\r\n"
+	windowsMemoryOutputAdmin = `{"TotalVisibleMemorySize":8331988,"AvailableBytes":6686740480,"CommittedBytes":1624858624,"CommitLimit":10545221632,"PerfReported":true,"PerfAccess":true}` + "\r\n"
+)
+
+func TestParseWindowsMemoryCountersRefused(t *testing.T) {
+	t.Run("structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		info, err := parseWindowsMemory([]byte(windowsMemoryOutputUser))
+		require.NoError(t, err, "the total is still readable")
+		require.NotNil(t, info.Total)
+		assert.Equal(t, int64(8331988*1024), *info.Total)
+		require.Error(t, info.countersErr)
+		assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(info.countersErr))
+	})
+	t.Run("structured errors off", func(t *testing.T) {
+		// v13 reported the counters as null.
+		withStructuredErrors(t, false)
+		info, err := parseWindowsMemory([]byte(windowsMemoryOutputUser))
+		require.NoError(t, err)
+		assert.NoError(t, info.countersErr)
+		assert.Nil(t, info.Available)
+		assert.Nil(t, info.CommitLimit)
+	})
+}
+
+func TestParseWindowsMemoryCountersMissing(t *testing.T) {
+	// Synthetic: an administrator whose perf class returned no instance
+	// (counters disabled or damaged); no target showed this. Not a refusal,
+	// so an error with structured errors off as well.
+	withStructuredErrors(t, false)
+	info, err := parseWindowsMemory([]byte(`{"TotalVisibleMemorySize":8331988,"AvailableBytes":null,"CommittedBytes":null,"CommitLimit":null,"PerfReported":false,"PerfAccess":true}`))
+	require.NoError(t, err)
+	require.Error(t, info.countersErr)
+	assert.NotEqual(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(info.countersErr))
+}
+
+func TestParseWindowsMemoryAdmin(t *testing.T) {
+	info, err := parseWindowsMemory([]byte(windowsMemoryOutputAdmin))
+	require.NoError(t, err)
+	assert.NoError(t, info.countersErr)
+	require.NotNil(t, info.CommitLimit)
+	assert.Equal(t, int64(10545221632), *info.CommitLimit)
 }
 
 func TestParseWindowsMemoryEmptyOutput(t *testing.T) {
@@ -152,6 +203,24 @@ func TestMemoryWindowsScriptFailure(t *testing.T) {
 	total := m.GetTotal()
 	require.Error(t, total.Error)
 	assert.Contains(t, total.Error.Error(), "Invalid class")
+}
+
+func TestMemoryWindowsCountersRefused(t *testing.T) {
+	withStructuredErrors(t, true)
+	m := newMemoryResource(t, newMemoryMock(t, windowsPlatform, windowsMemoryOutputUser, "", 0))
+
+	total := m.GetTotal()
+	require.NoError(t, total.Error)
+	assert.Equal(t, int64(8331988*1024), total.Data)
+
+	for name, v := range map[string]*plugin.TValue[int64]{
+		"available":   m.GetAvailable(),
+		"committed":   m.GetCommitted(),
+		"commitLimit": m.GetCommitLimit(),
+	} {
+		require.Error(t, v.Error, name)
+		assert.True(t, errors.Is(v.Error, llx.ErrForbidden), name)
+	}
 }
 
 func TestMemoryWithoutRunningSystemIsNotApplicable(t *testing.T) {
