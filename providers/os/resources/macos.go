@@ -219,7 +219,7 @@ func (m *mqlMacosSystemsetup) localSubnetName() (string, error) {
 
 func (m *mqlMacosSystemsetup) startupDisk() (string, error) {
 	data, err := m.runCmd("systemsetup -getstartupdisk")
-	return data, err
+	return macos.SystemSetupCmdOutput{}.ParseStartupDisk(data), err
 }
 
 func (m *mqlMacosSystemsetup) waitForStartupAfterPowerFailure() (string, error) {
