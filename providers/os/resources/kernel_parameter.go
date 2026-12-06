@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	iofs "io/fs"
 	"maps"
 	"path"
 	"sort"
 	"strconv"
+	"strings"
 
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
@@ -35,7 +37,10 @@ type kernelSysctls struct {
 	// denied holds the parameters the running kernel has but the scan was
 	// not permitted to read.
 	denied map[string]bool
-	config *kernel.SysctlConfig
+	// deniedCommands holds the AIX tunable commands (vmo, ioo, schedo,
+	// raso) the scan was not permitted to run. Their tunables are unknown.
+	deniedCommands map[string]bool
+	config         *kernel.SysctlConfig
 	// exists reports whether the running kernel has a parameter that is
 	// neither live nor denied, such as one sysctl could not read for
 	// another reason.
@@ -50,7 +55,7 @@ func (k *mqlKernel) loadSysctls() (*kernelSysctls, error) {
 	k.sysctlOnce.Do(func() {
 		conn := k.MqlRuntime.Connection.(shared.Connection)
 
-		live, denied, observable, err := readLiveSysctls(conn)
+		live, denied, deniedCommands, observable, err := readLiveSysctls(conn)
 		if err != nil {
 			k.sysctlErr = err
 			return
@@ -61,11 +66,12 @@ func (k *mqlKernel) loadSysctls() (*kernelSysctls, error) {
 			return
 		}
 		k.sysctlState = &kernelSysctls{
-			live:       live,
-			denied:     denied,
-			observable: observable,
-			config:     config,
-			exists:     procSysExists(conn),
+			live:           live,
+			denied:         denied,
+			deniedCommands: deniedCommands,
+			observable:     observable,
+			config:         config,
+			exists:         procSysExists(conn),
 		}
 	})
 	return k.sysctlState, k.sysctlErr
@@ -80,31 +86,36 @@ func (k *mqlKernel) loadSysctls() (*kernelSysctls, error) {
 // rather than reported as "no kernel". A running Linux, macOS or BSD kernel
 // exposes hundreds of parameters, so an empty result also means nothing was
 // read: on Linux the /proc/sys walk skips entries it can't read rather than
-// failing. Those it was not permitted to read are returned as denied.
-func readLiveSysctls(conn shared.Connection) (map[string]string, map[string]bool, bool, error) {
+// failing. Those it was not permitted to read are returned as denied, and
+// on AIX the tunable commands it was not permitted to run as denied
+// commands.
+func readLiveSysctls(conn shared.Connection) (map[string]string, map[string]bool, map[string]bool, bool, error) {
 	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
 		if _, err := conn.FileSystem().Stat("/proc/sys"); err != nil {
-			return map[string]string{}, nil, false, nil
+			return map[string]string{}, nil, nil, false, nil
 		}
 	}
 
 	mm, err := kernel.ResolveManager(conn)
 	if err != nil {
-		return nil, nil, false, err
+		return nil, nil, nil, false, err
 	}
 
 	var params map[string]string
-	var deniedNames []string
-	if lm, ok := mm.(*kernel.LinuxKernelManager); ok {
-		params, deniedNames, err = lm.ParametersWithDenied()
-	} else {
+	var deniedNames, deniedCmds []string
+	switch m := mm.(type) {
+	case *kernel.LinuxKernelManager:
+		params, deniedNames, err = m.ParametersWithDenied()
+	case *kernel.AixKernelManager:
+		params, deniedCmds, err = m.ParametersWithDenied()
+	default:
 		params, err = mm.Parameters()
 	}
 	if err != nil {
-		return nil, nil, false, err
+		return nil, nil, nil, false, err
 	}
 	if len(params) == 0 {
-		return map[string]string{}, nil, false, nil
+		return map[string]string{}, nil, nil, false, nil
 	}
 
 	live := make(map[string]string, len(params))
@@ -115,7 +126,11 @@ func readLiveSysctls(conn shared.Connection) (map[string]string, map[string]bool
 	for _, name := range deniedNames {
 		denied[kernel.NormalizeSysctlName(name)] = true
 	}
-	return live, denied, true, nil
+	deniedCommands := make(map[string]bool, len(deniedCmds))
+	for _, c := range deniedCmds {
+		deniedCommands[c] = true
+	}
+	return live, denied, deniedCommands, true, nil
 }
 
 // procSysExists returns a function that reports whether a Linux kernel has
@@ -238,7 +253,7 @@ func sysctlConfigFiles(runtime *plugin.Runtime, conn shared.Connection, release 
 	case platform.Name == "solaris":
 		return nil, nil
 	case platform.Name == "aix":
-		return existingRegularFiles(fs, kernel.AixNextbootFile), nil
+		return aixNextbootFiles(fs)
 	case platform.IsFamily("linux") && openrcAppliesSysctlFiles(fs):
 		return kernel.OpenRCSysctlFiles(fs)
 	case platform.IsFamily("linux"):
@@ -309,6 +324,24 @@ func existingRegularFiles(fs afero.Fs, paths ...string) []string {
 	return res
 }
 
+// aixNextbootFiles returns /etc/tunables/nextboot when it exists. Its
+// directory is mode 0700 root, so a scan that is not root can't even tell
+// whether it exists. With StructuredErrors that is a refusal; reading it as
+// absent would make every tunable look not configured.
+func aixNextbootFiles(fs afero.Fs) ([]string, error) {
+	fi, err := fs.Stat(kernel.AixNextbootFile)
+	if err != nil {
+		if errors.Is(err, iofs.ErrPermission) && plugin.StructuredErrors() {
+			return nil, llx.Forbidden(fmt.Errorf("cannot read %s: %w", kernel.AixNextbootFile, err))
+		}
+		return nil, nil
+	}
+	if fi.IsDir() {
+		return nil, nil
+	}
+	return []string{kernel.AixNextbootFile}, nil
+}
+
 func anyRegularFile(fs afero.Fs, paths ...string) bool {
 	return len(existingRegularFiles(fs, paths...)) > 0
 }
@@ -332,7 +365,29 @@ func (k *mqlKernel) sysctls() ([]any, error) {
 		}
 		res = append(res, p)
 	}
-	return res, nil
+	return res, deniedCommandsGap(state.deniedCommands)
+}
+
+// deniedCommandsGap returns, with StructuredErrors, a Forbidden partial
+// result naming the AIX tunable commands the scan was not permitted to run:
+// their tunables are missing from the list, which would otherwise look
+// complete.
+func deniedCommandsGap(denied map[string]bool) error {
+	if len(denied) == 0 || !plugin.StructuredErrors() {
+		return nil
+	}
+	return llx.Partial(llx.Forbidden(fmt.Errorf("permission denied reading kernel parameters %s", strings.Join(deniedCommandPatterns(denied), ", "))))
+}
+
+// deniedCommandPatterns names the tunables of each denied command, sorted:
+// vmo.*, ioo.*.
+func deniedCommandPatterns(denied map[string]bool) []string {
+	res := make([]string, 0, len(denied))
+	for c := range denied {
+		res = append(res, c+".*")
+	}
+	sort.Strings(res)
+	return res
 }
 
 // sysctlNames returns the sorted names kernel.sysctls lists: every live
@@ -466,6 +521,12 @@ func liveParameter(state *kernelSysctls, name string) (*llx.RawData, *llx.RawDat
 	}
 	if !kernel.IsSysctlGlob(name) && state.exists != nil && state.exists(name) {
 		return llx.BoolData(true), llx.NilData
+	}
+	// an AIX tunable whose command the scan may not run: whether it exists
+	// is as unknown as its value
+	if command, _, ok := strings.Cut(name, "."); ok && state.deniedCommands[command] && plugin.StructuredErrors() {
+		err := llx.Forbidden(fmt.Errorf("permission denied running %s to read kernel parameter %s", command, name))
+		return &llx.RawData{Type: types.Bool, Error: err}, &llx.RawData{Type: types.String, Error: err}
 	}
 	return llx.BoolData(false), llx.NilData
 }

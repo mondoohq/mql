@@ -12,27 +12,45 @@ import (
 // AixTunableCommands are the AIX commands that each own a set of kernel
 // tunables: network options, virtual memory, I/O, the scheduler,
 // reliability and availability, and NFS. vmo, ioo, schedo and raso only run
-// for root; a command that cannot run prints nothing and its tunables are
-// left out.
+// for root: they are mode 0550 root:system in /usr/sbin.
 var AixTunableCommands = []string{"no", "vmo", "ioo", "schedo", "raso", "nfso"}
 
 // AixTunablesCommand lists every tunable of every command, the restricted
-// ones (-F) included, each command's output under a [command] line.
+// ones (-F) included, each command's output under a [command] line. A
+// command the scan may not run prints [command:denied] instead; ksh reports
+// one it cannot execute as not found, so that is decided from the mode of
+// the file.
 var AixTunablesCommand = "for c in " + strings.Join(AixTunableCommands, " ") +
-	`; do echo "[$c]"; $c -F -a 2>/dev/null; done`
+	`; do echo "[$c]"; if [ -f /usr/sbin/$c ] && [ ! -x /usr/sbin/$c ]; then echo "[$c:denied]"; else $c -F -a 2>/dev/null; fi; done`
+
+// aixDeniedSuffix marks a command the scan was not permitted to run.
+const aixDeniedSuffix = ":denied"
 
 // ParseAixTunables reads the output of AixTunablesCommand. Each command
 // prints its tunables as `name = value`. A tunable is named after the
 // command that owns it, `no.tcp_keepidle`, which is how /etc/tunables
 // files group them and keeps names apart that two commands might share.
 func ParseAixTunables(r io.Reader) (map[string]string, error) {
+	params, _, err := ParseAixTunablesWithDenied(r)
+	return params, err
+}
+
+// ParseAixTunablesWithDenied reads the output of AixTunablesCommand, and
+// also returns the commands the scan was not permitted to run. Their
+// tunables are unknown, not absent.
+func ParseAixTunablesWithDenied(r io.Reader) (map[string]string, []string, error) {
 	params := map[string]string{}
+	var denied []string
 	command := ""
 	scanner := bufio.NewScanner(r)
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if strings.HasPrefix(line, "[") && strings.HasSuffix(line, "]") {
 			command = line[1 : len(line)-1]
+			if name, ok := strings.CutSuffix(command, aixDeniedSuffix); ok {
+				denied = append(denied, name)
+				command = ""
+			}
 			continue
 		}
 		name, value, ok := strings.Cut(line, "=")
@@ -42,7 +60,7 @@ func ParseAixTunables(r io.Reader) (map[string]string, error) {
 		}
 		params[command+"."+name] = strings.TrimSpace(value)
 	}
-	return params, scanner.Err()
+	return params, denied, scanner.Err()
 }
 
 // AixNextbootFile holds the tunables AIX applies at boot. `<command> -p -o`
