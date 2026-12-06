@@ -51,6 +51,8 @@ var apacheBinaries = []string{
 	"/usr/local/opt/httpd/bin/httpd",
 	// AIX Toolbox, with HTTPD_ROOT /opt/freeware/etc/httpd.
 	"/opt/freeware/sbin/httpd",
+	// Solaris 11 (web/server/apache-24), with HTTPD_ROOT /usr/apache2/2.4.
+	"/usr/apache2/2.4/bin/httpd",
 }
 
 // apacheVersionCommands are tried as a fallback when the binary cannot be read.
@@ -395,6 +397,7 @@ var apacheConfByFamily = map[string]string{
 	"amazonlinux": "/etc/httpd/conf/httpd.conf",
 	"gentoo":      "/etc/apache2/httpd.conf",
 	"freebsd":     "/usr/local/etc/apache24/httpd.conf",
+	"solaris":     "/etc/apache2/2.4/httpd.conf",
 }
 
 const defaultApacheConf = "/etc/httpd/conf/httpd.conf"
@@ -422,6 +425,7 @@ var apacheServerRootByFamily = map[string]string{
 	"bsd":     "/etc/apache2",
 	"freebsd": "/usr/local/etc/apache24",
 	"gentoo":  "/etc/apache2",
+	"solaris": "/usr/apache2/2.4",
 }
 
 const defaultApacheServerRoot = "/etc/httpd"
