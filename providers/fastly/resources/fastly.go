@@ -21,6 +21,10 @@ func (r *mqlFastly) id() (string, error) {
 
 func (r *mqlFastly) services() ([]any, error) {
 	conn := fastlyConnection(r.MqlRuntime)
+	// ListServices self-paginates: the SDK builds a paginator internally and
+	// walks every page, so it returns all services, not just the first. Unlike
+	// the TLS endpoints below, it takes no page parameters (ListServicesInput
+	// has only Direction and Sort), so it is not wrapped in paginateAll.
 	services, err := conn.Client().ListServices(&fastly.ListServicesInput{})
 	if err != nil {
 		return nil, classifyError(err)
