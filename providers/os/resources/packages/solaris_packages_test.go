@@ -78,6 +78,136 @@ func TestFmriParser(t *testing.T) {
 	assert.Equal(t, "site/hello", sp.Name)
 	assert.Equal(t, "1.2.3", sp.Version)
 	assert.Equal(t, "0.1", sp.Branch)
+	assert.Equal(t, "1.2.3-0.1", sp.ListVersion)
+}
+
+func TestIpsListVersion(t *testing.T) {
+	cases := []struct {
+		fmri string
+		want string
+	}{
+		// Measured: pkg list -Hv on Solaris 11.4.86 and 11.4.81, 2026-12-05.
+		// The kernel's component version is 11.4 on both SRUs.
+		{"pkg://solaris/system/kernel@11.4-11.4.86.0.1.201.2:20251007T193533Z", "11.4-11.4.86.0.1.201.2"},
+		{"pkg://solaris/system/kernel@11.4-11.4.81.0.1.195.2:20250509T195005Z", "11.4-11.4.81.0.1.195.2"},
+		{"pkg://solaris/library/security/openssl-3@3.0.16-11.4.84.0.1.201.0:20250711T231437Z", "3.0.16-11.4.84.0.1.201.0"},
+		// Synthetic: the 11.0/11.1 form, where pkg list drops the 5.11 build
+		// release; no live host of that release was available.
+		{"pkg://solaris/entire@0.5.11,5.11-0.175.1.0.0.24.2:20120919T190135Z", "0.5.11-0.175.1.0.0.24.2"},
+		// Synthetic: a build release without a branch.
+		{"pkg://solaris/site/tool@1.0,5.11:20120919T190135Z", "1.0"},
+		// Synthetic: an FMRI without a branch, from the existing parser case.
+		{"pkg://solaris/runtime/java/jre-8@1.8.0.311.11:20211005T165404Z", "1.8.0.311.11"},
+	}
+	for _, c := range cases {
+		sp, err := ParseSolarisFmri(c.fmri)
+		require.NoError(t, err)
+		assert.Equal(t, c.want, sp.ListVersion, c.fmri)
+	}
+}
+
+// Measured: pkg list -Hv on Solaris 11.4.81, 2026-12-05, with compress/gzip
+// frozen by `pkg freeze`.
+func TestSolarisPackageParserFrozen(t *testing.T) {
+	pkgList := `pkg://solaris/compress/bzip2@1.0.8-11.4.81.0.1.195.0:20250417T005636Z        i--
+pkg://solaris/compress/gzip@1.12-11.4.81.0.1.195.0:20250417T005638Z          if-
+pkg://solaris/library/security/openssl-3@3.0.16-11.4.81.0.1.195.0:20250417T051900Z i--`
+
+	m := ParseSolarisPackages(strings.NewReader(pkgList))
+	assert.Equal(t, []Package{
+		{Name: "compress/bzip2", Version: "1.0.8-11.4.81.0.1.195.0", Format: SolarisPkgFormat},
+		{Name: "compress/gzip", Version: "1.12-11.4.81.0.1.195.0", Format: SolarisPkgFormat, Pinned: true},
+		{Name: "library/security/openssl-3", Version: "3.0.16-11.4.81.0.1.195.0", Format: SolarisPkgFormat},
+	}, m)
+}
+
+func ipsUpdatesConn(t *testing.T, cmds map[string]*mock.Command) *SolarisPkgManager {
+	conn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "solaris"},
+	}, mock.WithData(&mock.TomlData{Commands: cmds}))
+	require.NoError(t, err)
+	return &SolarisPkgManager{conn: conn}
+}
+
+// Measured: pkg list -Huv and pkg list -Hnv on Solaris 11.4.86, 2026-12-05,
+// trimmed to four of the 471 packages with updates.
+func TestSolarisPkgManagerAvailable(t *testing.T) {
+	pm := ipsUpdatesConn(t, map[string]*mock.Command{
+		ipsCLocale + "pkg list -Huv": {Stdout: `pkg://solaris/compress/gzip@1.14-11.4.84.0.1.201.0:20250711T190727Z          i--
+pkg://solaris/entire@11.4-11.4.86.0.1.201.2:20251007T203536Z                 i--
+pkg://solaris/library/security/openssl-3@3.0.16-11.4.84.0.1.201.0:20250711T231437Z i--
+pkg://solaris/system/kernel@11.4-11.4.86.0.1.201.2:20251007T193533Z          i--
+`},
+		ipsCLocale + "pkg list -Hnv 'compress/gzip' 'entire' 'library/security/openssl-3' 'system/kernel'": {Stdout: `pkg://solaris/compress/gzip@1.14-11.4.95.0.1.227.0:20260810T173147Z          ---
+pkg://solaris/entire@11.4-11.4.96.0.1.227.1:20261001T050455Z                 ---
+pkg://solaris/library/security/openssl-3@3.0.22.1-11.4.95.0.1.227.1:20260908T213630Z ---
+pkg://solaris/system/kernel@11.4-11.4.96.0.1.227.1:20261001T034500Z          ---
+`},
+	})
+
+	updates, err := pm.Available()
+	require.NoError(t, err)
+	assert.Equal(t, map[string]PackageUpdate{
+		"compress/gzip":              {Name: "compress/gzip", Version: "1.14-11.4.84.0.1.201.0", Available: "1.14-11.4.95.0.1.227.0", Repo: "solaris"},
+		"entire":                     {Name: "entire", Version: "11.4-11.4.86.0.1.201.2", Available: "11.4-11.4.96.0.1.227.1", Repo: "solaris"},
+		"library/security/openssl-3": {Name: "library/security/openssl-3", Version: "3.0.16-11.4.84.0.1.201.0", Available: "3.0.22.1-11.4.95.0.1.227.1", Repo: "solaris"},
+		"system/kernel":              {Name: "system/kernel", Version: "11.4-11.4.86.0.1.201.2", Available: "11.4-11.4.96.0.1.227.1", Repo: "solaris"},
+	}, updates)
+}
+
+func TestSolarisPkgManagerAvailableNone(t *testing.T) {
+	// Synthetic: no host had zero updates; the message is pkg's own
+	// (pkg/client/client_api on Solaris 11.4.86).
+	pm := ipsUpdatesConn(t, map[string]*mock.Command{
+		ipsCLocale + "pkg list -Huv": {
+			Stderr:     "\npkg list: no packages have newer versions available\n",
+			ExitStatus: 1,
+		},
+	})
+	updates, err := pm.Available()
+	require.NoError(t, err)
+	assert.Empty(t, updates)
+}
+
+func TestSolarisPkgManagerAvailableFailure(t *testing.T) {
+	// Synthetic: any other failure of pkg list -u is a check that did not
+	// finish, never "no updates".
+	pm := ipsUpdatesConn(t, map[string]*mock.Command{
+		ipsCLocale + "pkg list -Huv": {
+			Stderr:     "pkg: Unable to contact valid package repository",
+			ExitStatus: 1,
+		},
+	})
+	updates, err := pm.Available()
+	require.ErrorIs(t, err, ErrUpdateCheckFailed)
+	assert.Empty(t, updates)
+
+	// Synthetic: pkg list -n fails for one name (exit status 3): the update
+	// it did print is kept, together with the error.
+	pm = ipsUpdatesConn(t, map[string]*mock.Command{
+		ipsCLocale + "pkg list -Huv": {Stdout: `pkg://solaris/compress/gzip@1.14-11.4.84.0.1.201.0:20250711T190727Z          i--
+pkg://site/tool@1.0-0.1:20250711T190727Z          i--
+`},
+		ipsCLocale + "pkg list -Hnv 'compress/gzip' 'tool'": {
+			Stdout:     "pkg://solaris/compress/gzip@1.14-11.4.95.0.1.227.0:20260810T173147Z          ---\n",
+			Stderr:     "pkg list: no known packages matching:\n  tool",
+			ExitStatus: 3,
+		},
+	})
+	updates, err = pm.Available()
+	require.ErrorIs(t, err, ErrUpdateCheckFailed)
+	assert.Equal(t, "1.14-11.4.95.0.1.227.0", updates["compress/gzip"].Available)
+	assert.NotContains(t, updates, "tool")
+}
+
+// Synthetic: the same name offered by two publishers; the installed
+// package's publisher decides.
+func TestIpsUpdatesPublisher(t *testing.T) {
+	installed := parseIpsList(strings.NewReader("pkg://site/web/server@2.0-0.1:20250711T190727Z i--\n"))
+	newest := parseIpsList(strings.NewReader(`pkg://site/web/server@2.1-0.1:20250811T190727Z ---
+pkg://solaris/web/server@9.0-11.4.95.0.1.227.0:20260810T173147Z ---
+`))
+	assert.Equal(t, "2.1-0.1", ipsUpdates(installed, newest)["web/server"].Available)
 }
 
 func TestSolarisPackageParser(t *testing.T) {
@@ -92,21 +222,21 @@ pkg://solaris/compress/p7zip@9.20.1,5.11-0.175.1.0.0.24.0:20120904T170605Z   i--
 	assert.Equal(t, 4, len(m), "detected the right amount of packages")
 	p := Package{
 		Name:    "archiver/gnu-tar",
-		Version: "1.26",
+		Version: "1.26-0.175.1.0.0.24.0",
 		Format:  SolarisPkgFormat,
 	}
 	assert.Contains(t, m, p, "pkg detected")
 
 	p = Package{
 		Name:    "compress/bzip2",
-		Version: "1.0.6",
+		Version: "1.0.6-0.175.1.0.0.24.0",
 		Format:  SolarisPkgFormat,
 	}
 	assert.Contains(t, m, p, "pkg detected")
 
 	p = Package{
 		Name:    "compress/p7zip",
-		Version: "9.20.1",
+		Version: "9.20.1-0.175.1.0.0.24.0",
 		Format:  SolarisPkgFormat,
 	}
 	assert.Contains(t, m, p, "pkg detected")
@@ -131,7 +261,7 @@ func TestSolaris111Manager(t *testing.T) {
 	assert.Equal(t, 146, len(pkgList))
 	p := Package{
 		Name:    "compress/p7zip",
-		Version: "9.20.1",
+		Version: "9.20.1-0.175.1.0.0.24.0",
 		Format:  SolarisPkgFormat,
 	}
 	assert.Contains(t, pkgList, p, "pkg detected")
@@ -156,7 +286,7 @@ func TestSolaris114Manager(t *testing.T) {
 	assert.Equal(t, 471, len(pkgList))
 	p := Package{
 		Name:    "compress/p7zip",
-		Version: "16.2.3",
+		Version: "16.2.3-11.4.42.0.0.111.0",
 		Format:  SolarisPkgFormat,
 	}
 	assert.Contains(t, pkgList, p, "pkg detected")
