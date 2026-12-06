@@ -654,8 +654,10 @@ func configStatError(err error) error {
 // of each home (vsCodeEditors), and returns the highest installed version.
 // Matching reads each candidate's package.json, since the directory name is
 // only "<id>-<version>" by convention and its case differs between editors.
-// Ids compare case-insensitively, as the marketplace does. ok is true when an
-// extension is found, even if its package.json carries no version.
+// Ids compare case-insensitively, as the marketplace does. Directories VS Code
+// lists as obsolete are versions it has uninstalled or replaced, so they are
+// skipped: a downgrade leaves the newer version behind until VS Code restarts.
+// ok is true when an extension is found, even if its package.json carries no version.
 func findVSCodeExtension(afs *afero.Afero, homes []string, ids []string) (version string, ok bool, err error) {
 	want := make(map[string]struct{}, len(ids))
 	for _, id := range ids {
@@ -671,8 +673,9 @@ func findVSCodeExtension(afs *afero.Afero, homes []string, ids []string) (versio
 				}
 				return "", false, fmt.Errorf("cannot inspect VS Code extension directory %s: %w", extensionsDir, err)
 			}
+			obsolete := readVSCodeObsolete(afs, filepath.Join(extensionsDir, vscodeObsoleteFile))
 			for _, entry := range entries {
-				if !entry.IsDir() || !hasExtensionIDPrefix(entry.Name(), want) {
+				if !entry.IsDir() || !hasExtensionIDPrefix(entry.Name(), want) || skipVSCodeExtensionDir(entry.Name(), obsolete) {
 					continue
 				}
 				pkg, err := readVSCodePackageJSON(afs, filepath.Join(extensionsDir, entry.Name(), "package.json"))
