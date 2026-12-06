@@ -1,0 +1,3 @@
+startsrc -s lldpd			
+startsrc -s ecpvdpd 
+/usr/sbin/lldpsync
