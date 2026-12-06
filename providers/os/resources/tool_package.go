@@ -20,6 +20,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/core/resources/versions/semver"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/fsutil"
 	"go.mondoo.com/mql/providers/os/resources/packages"
 	"go.mondoo.com/mql/providers/os/resources/purl"
 )
@@ -325,7 +326,7 @@ func resolveToolPackage(runtime *plugin.Runtime, configPath string, spec toolPac
 		installed = findHomeBinary(connectionAfs(runtime), dirs, spec.homeBinaries) != ""
 	}
 	if (installed || configFound) && version == "" && spec.npmPackage != "" {
-		if v := npmGlobalVersion(connectionAfs(runtime), spec.npmPackage); v != "" {
+		if v := npmGlobalVersion(connectionAfs(runtime), isWindowsAsset(runtime.Connection.(shared.Connection)), spec.npmPackage); v != "" {
 			version = v
 			installed = true
 		}
@@ -536,20 +537,22 @@ func versionedPackageMatch(byName map[string]*mqlPackage, name string) *mqlPacka
 }
 
 // npmGlobalVersion returns the highest version of the npm package pkgName
-// installed under any of the global npm locations in unixNpmPaths and windowsNpmPaths, read
-// from its package.json without running anything. Empty when none is found.
+// installed under any of the asset's global npm locations (npmSearchPaths),
+// read from its package.json without running anything. Empty when none is
+// found.
 //
 // ponytail: the highest across every user's npm prefix, not only the one in
 // the home that owns the tool's configPath; scope it per home if users on one
 // machine running different versions turns out to matter.
-func npmGlobalVersion(afs *afero.Afero, pkgName string) string {
+func npmGlobalVersion(afs *afero.Afero, windows bool, pkgName string) string {
 	version := ""
-	for _, prefix := range slices.Concat(unixNpmPaths, windowsNpmPaths) {
-		modules := filepath.Join(prefix, "node_modules")
+	for _, prefix := range npmSearchPaths(windows) {
+		modules := prefix + "/node_modules"
 		if isNodeModuleRootPath(prefix) {
 			modules = prefix
 		}
-		matches, err := afero.Glob(afs.Fs, filepath.Join(modules, filepath.FromSlash(pkgName), "package.json"))
+		// fsutil.Glob splits a Windows pattern on / as well as \
+		matches, err := fsutil.Glob(afs.Fs, modules+"/"+pkgName+"/package.json")
 		if err != nil {
 			continue
 		}
