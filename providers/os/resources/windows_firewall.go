@@ -5,9 +5,12 @@ package resources
 
 import (
 	"errors"
+	"fmt"
 	"io"
+	"strings"
 
 	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/util/convert"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/powershell"
@@ -149,6 +152,32 @@ func stringData(value string, present bool) *llx.RawData {
 	return llx.StringData(value)
 }
 
+// firewallFilterError turns a filter collection the host failed to return
+// into the error its conditions report. A refusal (a standard user on
+// Windows Server reading the port, address or interface type filters) is
+// Forbidden; any other failure is returned unclassified. Without structured
+// errors the conditions stay null, as they always have.
+func firewallFilterError(failed map[string]windows.WindowsFirewallFilterError, filter string) error {
+	f, ok := failed[filter]
+	if !ok || !plugin.StructuredErrors() {
+		return nil
+	}
+	err := fmt.Errorf("could not read the firewall rule %s filters: %s", filter, strings.TrimSpace(string(f.Message)))
+	if f.Denied {
+		return llx.Forbidden(err)
+	}
+	return err
+}
+
+// orFilterError reports a condition as the error of its filter collection
+// when that collection could not be read.
+func orFilterError(data *llx.RawData, typ types.Type, err error) *llx.RawData {
+	if err != nil {
+		return &llx.RawData{Type: typ, Error: err}
+	}
+	return data
+}
+
 func (w *mqlWindowsFirewall) rules() ([]any, error) {
 	conn := w.MqlRuntime.Connection.(shared.Connection)
 
@@ -173,10 +202,17 @@ func (w *mqlWindowsFirewall) rules() ([]any, error) {
 		return nil, err
 	}
 
-	fwFilters, err := windows.ParseWindowsFirewallRuleFilters(stdout)
+	fwFilters, failedFilters, err := windows.ParseWindowsFirewallRuleFilters(stdout)
 	if err != nil {
 		return nil, err
 	}
+	portErr := firewallFilterError(failedFilters, windows.FirewallPortFilter)
+	addressErr := firewallFilterError(failedFilters, windows.FirewallAddressFilter)
+	applicationErr := firewallFilterError(failedFilters, windows.FirewallApplicationFilter)
+	serviceErr := firewallFilterError(failedFilters, windows.FirewallServiceFilter)
+	interfaceTypeErr := firewallFilterError(failedFilters, windows.FirewallInterfaceTypeFilter)
+	securityErr := firewallFilterError(failedFilters, windows.FirewallSecurityFilter)
+	strList := types.Array(types.String)
 
 	// convert firewall rules to MQL resource
 	mqlFwRules := make([]any, len(fwRules))
@@ -241,17 +277,17 @@ func (w *mqlWindowsFirewall) rules() ([]any, error) {
 			"policyStoreSource":     llx.StringData(r.PolicyStoreSource),
 			"policyStoreSourceType": llx.IntData(r.PolicyStoreSourceType),
 			"profiles":              stringListData(r.Profiles, len(r.Profiles) > 0),
-			"protocol":              stringData(protocol, f.Port != nil),
-			"localPorts":            stringListData(localPorts, f.Port != nil),
-			"remotePorts":           stringListData(remotePorts, f.Port != nil),
-			"icmpTypes":             stringListData(icmpTypes, f.Port != nil),
-			"localAddresses":        stringListData(localAddresses, f.Address != nil),
-			"remoteAddresses":       stringListData(remoteAddresses, f.Address != nil),
-			"program":               stringData(program, f.Application != nil),
-			"serviceName":           stringData(serviceName, f.Service != nil),
-			"interfaceTypes":        stringListData(interfaceTypes, f.InterfaceType != nil),
-			"authorizedUsers":       stringData(authorizedUsers, f.Security != nil),
-			"authorizedComputers":   stringData(authorizedComputers, f.Security != nil),
+			"protocol":              orFilterError(stringData(protocol, f.Port != nil), types.String, portErr),
+			"localPorts":            orFilterError(stringListData(localPorts, f.Port != nil), strList, portErr),
+			"remotePorts":           orFilterError(stringListData(remotePorts, f.Port != nil), strList, portErr),
+			"icmpTypes":             orFilterError(stringListData(icmpTypes, f.Port != nil), strList, portErr),
+			"localAddresses":        orFilterError(stringListData(localAddresses, f.Address != nil), strList, addressErr),
+			"remoteAddresses":       orFilterError(stringListData(remoteAddresses, f.Address != nil), strList, addressErr),
+			"program":               orFilterError(stringData(program, f.Application != nil), types.String, applicationErr),
+			"serviceName":           orFilterError(stringData(serviceName, f.Service != nil), types.String, serviceErr),
+			"interfaceTypes":        orFilterError(stringListData(interfaceTypes, f.InterfaceType != nil), strList, interfaceTypeErr),
+			"authorizedUsers":       orFilterError(stringData(authorizedUsers, f.Security != nil), types.String, securityErr),
+			"authorizedComputers":   orFilterError(stringData(authorizedComputers, f.Security != nil), types.String, securityErr),
 		})
 		if err != nil {
 			return nil, err
