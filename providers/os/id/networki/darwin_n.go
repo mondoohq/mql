@@ -263,7 +263,11 @@ func (n *neti) getMacIfconfigInterfaces() (interfaces []Interface, err error) {
 			if strings.Contains(line, "ether") {
 				fields := strings.Fields(line)
 				if len(fields) > 1 {
-					currentInterface.SetMAC(fields[1])
+					if isRedactedMAC(fields[1]) {
+						currentInterface.MACErr = ErrLinkLayerRedacted
+					} else {
+						currentInterface.SetMAC(fields[1])
+					}
 				}
 			}
 
