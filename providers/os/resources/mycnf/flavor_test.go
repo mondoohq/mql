@@ -38,3 +38,11 @@ func TestDetectFlavorUsrBin(t *testing.T) {
 	// Synthetic: client tools in /usr/bin are not a server.
 	assert.Equal(t, "", DetectFlavor(&Conf{}, probeFiles("/usr/bin/mariadb", "/usr/bin/mysql"), banner("")))
 }
+
+// Measured: Solaris 11.4.86, database/mysql-80 8.0.43 and database/mysql-84
+// 8.4.6 from IPS, 2026-12-05: each server under /usr/mysql/<version>/bin.
+func TestDetectFlavorSolaris(t *testing.T) {
+	for _, bin := range []string{"/usr/mysql/8.0/bin/mysqld", "/usr/mysql/8.4/bin/mysqld"} {
+		assert.Equal(t, FlavorMySQL, DetectFlavor(&Conf{}, probeFiles(bin), banner(FlavorMySQL)), bin)
+	}
+}

@@ -1031,11 +1031,19 @@ func detectServer(runtime *plugin.Runtime) (version string, flavor string, bin s
 	// A server binary at a known path is run only when the scan may run it
 	// (see runnableServerBinary): Homebrew's belongs to the admin who
 	// installed it, and the AIX Toolbox's /opt/freeware/libexec/mysqld is
-	// root's but not on the PATH.
-	bins := []string{"mariadbd", "mysqld"}
+	// root's but not on the PATH. The running server's binary goes first, so
+	// with MySQL 8.0 and 8.4 side by side on Solaris the version is the
+	// running one's.
 	afs := &afero.Afero{Fs: conn.FileSystem()}
+	var installed []string
 	for _, path := range mycnf.ServerBinaries() {
 		if ok, err := afs.Exists(path); err == nil && ok && runnableServerBinary(runtime, conn, path) {
+			installed = append(installed, path)
+		}
+	}
+	bins := append(runningServerBinaries(runtime, conn, installed), "mariadbd", "mysqld")
+	for _, path := range installed {
+		if !slices.Contains(bins, path) {
 			bins = append(bins, path)
 		}
 	}
@@ -1055,6 +1063,30 @@ func detectServer(runtime *plugin.Runtime) (version string, flavor string, bin s
 	}
 
 	return "", "", ""
+}
+
+// runningServerBinaries returns those of installed that a running process
+// was started from. It matters only where several are installed: Solaris
+// installs MySQL 8.0 and 8.4 side by side, and without it the version of
+// whichever comes first in mysqldBinaries is reported, not the one running.
+// A process only picks among installed, binaries that are known server paths
+// and runnable (see runnableServerBinary); the path a process names is
+// never run itself, since any user can start a process with any argv[0].
+func runningServerBinaries(runtime *plugin.Runtime, conn shared.Connection, installed []string) []string {
+	if len(installed) < 2 {
+		return nil
+	}
+	var out []string
+	for _, p := range psProcesses(runtime, conn) {
+		if len(p.Argv) == 0 {
+			continue
+		}
+		bin := p.Argv[0]
+		if slices.Contains(installed, bin) && !slices.Contains(out, bin) {
+			out = append(out, bin)
+		}
+	}
+	return out
 }
 
 // ---------------------------------------------------------------------------

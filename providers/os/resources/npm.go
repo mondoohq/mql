@@ -49,6 +49,9 @@ var defaultNpmPaths = []string{
 	"/usr/lib/nodejs",
 	"/usr/lib/*/nodejs",
 	"/home/*/.npm-global/lib",
+	// Solaris 11 Node streams (runtime/nodejs/nodejs-22): `npm root -g` is
+	// /usr/nodejs/22/lib/node_modules
+	"/usr/nodejs/*/lib",
 	// Windows
 	"C:\\Users\\*\\AppData\\Roaming\\npm",
 	"C:\\Program Files\\nodejs\\node_modules\\npm",
