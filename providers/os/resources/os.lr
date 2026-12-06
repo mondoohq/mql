@@ -1080,8 +1080,16 @@ file @defaults("path size permissions.string") {
   // Size of this file on disk in bytes
   size(path) int
   // Ownership information about the user
+  //
+  // On Windows, the owner of the security descriptor, matched on `sid`. Null
+  // when the owner is not an account in `users`: SYSTEM, TrustedInstaller, a
+  // group such as Administrators, or a domain account. `acl.owner` and
+  // `acl.ownerSid` name every owner.
   user() user
   // Ownership information about the group
+  //
+  // On Windows, the primary group of the security descriptor, matched on
+  // `sid`. Null when it is not a group in `groups`, such as SYSTEM.
   group() group
   // Whether the path is empty
   empty(path) bool

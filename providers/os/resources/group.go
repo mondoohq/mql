@@ -279,6 +279,18 @@ func (x *mqlGroups) refreshCache(all []any) error {
 	return nil
 }
 
+// findSid returns the group with the SID, or nil when no group has it or the
+// SID is empty.
+func (x *mqlGroups) findSid(sid string) (*mqlGroup, error) {
+	if x := x.GetList(); x.Error != nil {
+		return nil, x.Error
+	}
+	if sid == "" {
+		return nil, nil
+	}
+	return x.groupsBySid[sid], nil
+}
+
 func (x *mqlGroups) findID(id int64) (*mqlGroup, error) {
 	if x := x.GetList(); x.Error != nil {
 		return nil, x.Error
