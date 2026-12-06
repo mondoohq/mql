@@ -361,7 +361,8 @@ func TestSecbootImagesDir(t *testing.T) {
 }
 
 // secboot is a Linux tool. On another platform its defaults would describe a
-// configuration the host cannot have, so the settings are not applicable.
+// configuration the host cannot have, so the settings are null, or not
+// applicable with structured errors.
 func TestSecbootConfigByPlatform(t *testing.T) {
 	newConfig := func(t *testing.T, pf *inventory.Platform) *mqlSecbootConfig {
 		t.Helper()
@@ -375,9 +376,26 @@ func TestSecbootConfigByPlatform(t *testing.T) {
 
 	// Measured: macOS 27.2 and 26.6.2, 2026-12-05: no /etc/secboot, and the
 	// audit build reported the tool's defaults.
+	macos := &inventory.Platform{Name: "macos", Family: []string{"darwin", "bsd", "unix", "os"}}
 	t.Run("macos", func(t *testing.T) {
-		c := newConfig(t, &inventory.Platform{Name: "macos", Family: []string{"darwin", "bsd", "unix", "os"}})
+		withStructuredErrors(t, false)
+		c := newConfig(t, macos)
+		efiSubdir := c.GetEfiSubdir()
+		require.NoError(t, efiSubdir.Error)
+		assert.True(t, efiSubdir.IsNull())
+		tpmPcrs := c.GetTpmPcrs()
+		require.NoError(t, tpmPcrs.Error)
+		assert.True(t, tpmPcrs.IsNull())
+		images := c.GetImages()
+		require.NoError(t, images.Error)
+		assert.True(t, images.IsNull())
+	})
+
+	t.Run("macos with structured errors", func(t *testing.T) {
+		withStructuredErrors(t, true)
+		c := newConfig(t, macos)
 		assert.ErrorIs(t, c.GetEfiSubdir().Error, llx.ErrNotApplicable)
+		assert.ErrorIs(t, c.GetTpmPcrs().Error, llx.ErrNotApplicable)
 		assert.ErrorIs(t, c.GetImages().Error, llx.ErrNotApplicable)
 	})
 

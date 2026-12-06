@@ -192,6 +192,7 @@ type mqlSecbootConfigInternal struct {
 	imagesFetched  atomic.Bool
 	cachedImages   []UnifiedKernelImage
 	cachedImagesOK bool
+	fetchErr       error
 }
 
 func initSecbootConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -211,12 +212,12 @@ func (s *mqlSecbootConfig) id() (string, error) {
 // fetch reads config.json once, so every setting shares a single read.
 func (s *mqlSecbootConfig) fetch() error {
 	if s.fetched.Load() {
-		return nil
+		return s.fetchErr
 	}
 	s.lock.Lock()
 	defer s.lock.Unlock()
 	if s.fetched.Load() {
-		return nil
+		return s.fetchErr
 	}
 
 	conn, ok := s.MqlRuntime.Connection.(shared.Connection)
@@ -225,8 +226,16 @@ func (s *mqlSecbootConfig) fetch() error {
 	}
 	// secboot builds Linux unified kernel images. Elsewhere the tool's
 	// defaults would describe a configuration the host cannot have.
+	// Without structured errors every setting is null, which is what v13
+	// policies see for any absent value; with them the reason is an error.
 	if pf := conn.Asset().GetPlatform(); pf != nil && !pf.IsFamily("linux") {
-		return llx.NotApplicable(fmt.Errorf("secboot.config is only available on Linux, not on %s", pf.Name))
+		if plugin.StructuredErrors() {
+			s.fetchErr = llx.NotApplicable(fmt.Errorf("secboot.config is only available on Linux, not on %s", pf.Name))
+		} else {
+			s.setAllNull()
+		}
+		s.fetched.Store(true)
+		return s.fetchErr
 	}
 	fs := conn.FileSystem()
 	if fs == nil {
@@ -240,6 +249,31 @@ func (s *mqlSecbootConfig) fetch() error {
 	s.cachedConfig = cfg
 	s.fetched.Store(true)
 	return nil
+}
+
+// setAllNull resolves every setting to null. A getter whose compute leaves
+// its field already set returns that field, so callers see null rather than
+// the zero value.
+func (s *mqlSecbootConfig) setAllNull() {
+	null := plugin.StateIsSet | plugin.StateIsNull
+	s.KernelParams.State = null
+	s.Parameters.State = null
+	s.Flags.State = null
+	s.EfiPartition.State = null
+	s.EfiMountpoint.State = null
+	s.EfiSubdir.State = null
+	s.LuksPartition.State = null
+	s.EfiStub.State = null
+	s.CertificateStorage.State = null
+	s.MachineIdPath.State = null
+	s.InitramfsCompression.State = null
+	s.DracutParams.State = null
+	s.KernelPriority.State = null
+	s.DkmsFiles.State = null
+	s.TpmDevice.State = null
+	s.TpmPcrs.State = null
+	s.FwupdBinary.State = null
+	s.Images.State = null
 }
 
 // readSecbootConfig reads the configuration at p. A host that does not run
