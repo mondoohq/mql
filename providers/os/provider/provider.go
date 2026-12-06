@@ -177,6 +177,26 @@ func parseDiscover(flags map[string]*llx.Primitive) *inventory.Discovery {
 	return discovery
 }
 
+// escapeUserinfoBackslash percent-encodes backslashes in the user part of a
+// connection target. A Windows down-level logon name (DOMAIN\user@host) is a
+// valid user for WinRM and SSH, but url.Parse rejects a raw backslash in the
+// userinfo. url.User.Username() decodes the escape back to DOMAIN\user.
+func escapeUserinfoBackslash(target string) string {
+	scheme, rest, ok := strings.Cut(target, "://")
+	if !ok {
+		return target
+	}
+	authority := rest
+	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
+		authority = rest[:i]
+	}
+	at := strings.LastIndex(authority, "@")
+	if at < 0 {
+		return target
+	}
+	return scheme + "://" + strings.ReplaceAll(authority[:at], `\`, "%5C") + rest[at:]
+}
+
 func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error) {
 	flags := req.Flags
 	if flags == nil {
@@ -254,7 +274,7 @@ func (s *Service) ParseCLI(req *plugin.ParseCLIReq) (*plugin.ParseCLIRes, error)
 			target = "ssh://" + target
 		}
 
-		x, err := url.Parse(target)
+		x, err := url.Parse(escapeUserinfoBackslash(target))
 		if err != nil {
 			return nil, errors.New("incorrect format of target, please use user@host:port")
 		}

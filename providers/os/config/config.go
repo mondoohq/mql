@@ -151,6 +151,10 @@ Examples:
 Examples:
   cnspec scan winrm USER@HOST --ask-pass
   cnspec shell winrm USER@HOST --ask-pass
+
+Domain accounts use the down-level logon name or the user principal name:
+  cnspec scan winrm 'DOMAIN\USER@HOST' --ask-pass
+  cnspec scan winrm USER@DOMAIN.EXAMPLE@HOST --ask-pass
 `,
 			MinArgs: 1,
 			MaxArgs: 1,
