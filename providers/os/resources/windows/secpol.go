@@ -206,7 +206,8 @@ func isSecurityIdentifier(value string) bool {
 
 // SecpolScript exports the local security policy to a temporary file and prints
 // it. A failing secedit ends the script with secedit's exit code (740,
-// ERROR_ELEVATION_REQUIRED, for a user who is not an administrator). Account name resolution runs as a separate command (see SidLookupScript):
+// ERROR_ELEVATION_REQUIRED, for a user who is not an administrator).
+// Account name resolution runs as a separate command (see SidLookupScript):
 // combining the export with SID enumeration in one encoded command trips
 // Defender's Trojan:Win32/Commando.A!ml heuristic.
 // Output crosses a pipe, so pin UTF-8 instead of inheriting it: under a legacy
