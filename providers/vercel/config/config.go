@@ -51,6 +51,12 @@ Notes:
 					Desc:    "Vercel API token for authentication",
 				},
 				{
+					Long:    "elevated-token",
+					Type:    plugin.FlagType_String,
+					Default: "",
+					Desc:    "Vercel API token used only to read the firewall and environment variables",
+				},
+				{
 					Long:    "team",
 					Type:    plugin.FlagType_String,
 					Default: "",

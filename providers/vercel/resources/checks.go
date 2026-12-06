@@ -92,6 +92,9 @@ func (c *integrationConfigCache) get(runtime *plugin.Runtime) ([]integrationConf
 	if err := conn.Get(context.Background(), "/v1/integrations/configurations", query, &records); err != nil {
 		// A refused or absent read cannot name the installation; the reference
 		// resolves to null rather than to a resource built from the raw id.
+		if connection.IsForbidden(err) && conn.StructuredErrors() {
+			return nil, conn.Classify(err)
+		}
 		if connection.IsForbidden(err) || connection.IsNotFound(err) {
 			// a refusal is a definitive answer, so it is cached like a success
 			c.fetched = true
@@ -127,6 +130,9 @@ func (c *mqlVercelProject) checks() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			c.Checks.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
