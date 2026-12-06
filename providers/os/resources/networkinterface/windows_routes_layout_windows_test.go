@@ -6,6 +6,7 @@
 package networkinterface
 
 import (
+	"fmt"
 	"sort"
 	"testing"
 	"unsafe"
@@ -80,7 +81,7 @@ func TestListUsesNativeRoutesOnlyLocally(t *testing.T) {
 }
 
 // On a real Windows host the native reader and Get-NetRoute must report the
-// same routes.
+// same routes, with the same metrics.
 func TestNativeRoutesMatchGetNetRoute(t *testing.T) {
 	conn := local.NewConnection(0, &inventory.Config{}, &inventory.Asset{})
 	w := &windowsRouteDetector{conn: conn, platform: windowsPlatform}
@@ -96,7 +97,7 @@ func TestNativeRoutesMatchGetNetRoute(t *testing.T) {
 	key := func(rs []Route) []string {
 		out := make([]string, 0, len(rs))
 		for _, r := range rs {
-			out = append(out, r.Destination+" via "+r.Gateway)
+			out = append(out, fmt.Sprintf("%s via %s metric %d", r.Destination, r.Gateway, r.Metric))
 		}
 		sort.Strings(out)
 		return out
