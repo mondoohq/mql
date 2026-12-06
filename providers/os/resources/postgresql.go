@@ -272,7 +272,8 @@ const postgresqlPidsCmd = "pgrep -x 'postgres|postmaster'"
 // /proc. Where commands run, pgrep narrows the processes to read; otherwise
 // every /proc entry is read. A process whose command line cannot be read is
 // skipped: it may be gone by now, and postmasters do not hide their command
-// line.
+// line. macOS ships pgrep but has no /proc, so there the pids pgrep lists
+// are read from ps.
 func runningPostmasters(runtime *plugin.Runtime) []postgresql.Instance {
 	conn := runtime.Connection.(shared.Connection)
 	afs := &afero.Afero{Fs: conn.FileSystem()}
@@ -328,6 +329,31 @@ func runningPostmasters(runtime *plugin.Runtime) []postgresql.Instance {
 				inst.ApplyEnv(serverlaunch.ParseEnviron(env))
 			}
 		}
+		out = append(out, inst)
+	}
+	if len(out) == 0 && listed && len(pids) > 0 && !hasProcfsCmdlines(afs) {
+		// A command line from ps is the process owner's to choose: -D must
+		// not point the scan at another account's files.
+		return psPostmasters(listedPsProcesses(psProcesses(runtime, conn), pids), func(p serverlaunch.Process) bool {
+			uid, ok := processUID(runtime, afs, p.Pid)
+			return ok && trustedServerProcess(runtime, conn, uid, p.Argv[0])
+		})
+	}
+	return out
+}
+
+// psPostmasters returns the postmasters among procs, as ps lists them, that
+// trusted admits. The environment is not readable this way, so a postmaster
+// started without -D is tied to its data directory by postmaster.pid (see
+// instanceFor).
+func psPostmasters(procs []serverlaunch.Process, trusted func(serverlaunch.Process) bool) []postgresql.Instance {
+	var out []postgresql.Instance
+	for _, p := range procs {
+		inst, ok := postgresql.ParsePostmasterArgs(p.Argv)
+		if !ok || !trusted(p) {
+			continue
+		}
+		inst.Pid = p.Pid
 		out = append(out, inst)
 	}
 	return out

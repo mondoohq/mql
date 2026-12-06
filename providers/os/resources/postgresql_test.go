@@ -19,6 +19,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/resources/postgresql"
+	"go.mondoo.com/mql/providers/os/resources/serverlaunch"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -799,4 +800,60 @@ func TestPostgresqlStoppedSuseClusterOnSystemd228(t *testing.T) {
 	conf := raw.(*mqlPostgresqlConf)
 	assert.Equal(t, "/var/lib/pgsql/reloc/data/postgresql.conf", conf.GetFile().Data.Path.Data)
 	assert.Equal(t, int64(5433), conf.GetPort().Data, "POSTGRES_OPTIONS applies")
+}
+
+// Homebrew's postgresql@17 keeps its cluster in /opt/homebrew/var/postgresql@17,
+// which no search path lists; the running postmaster names it with -D. macOS
+// has no /proc, so the postmaster is read from ps.
+// Measured: macOS 27.2 VM, postgresql@17 started with `brew services`,
+// 2026-12-05 (pg_hba.conf is Homebrew initdb's, trimmed to two rules).
+// Fails if runningPostmasters reads /proc on a system without it.
+func TestPostgresqlRunningPostmasterMacos(t *testing.T) {
+	files := map[string]string{
+		"/opt/homebrew/var/postgresql@17/PG_VERSION":      "17\n",
+		"/opt/homebrew/var/postgresql@17/postgresql.conf": "#ssl = off\n",
+		"/opt/homebrew/var/postgresql@17/pg_hba.conf":     "local   all             all                                     trust\nhost    all             all             127.0.0.1/32            trust\n",
+		"/opt/homebrew/var/postgresql@17/pg_ident.conf":   "",
+	}
+	rt, _ := macosRuntime(t, files, nil, map[string]string{
+		postgresqlPidsCmd:      "3329\n",
+		serverlaunch.PsCommand: macosPs,
+	})
+	assert.Equal(t, "/opt/homebrew/var/postgresql@17/pg_hba.conf", pgHbaPath(t, rt))
+
+	raw, err := CreateResource(rt, "postgresql.conf", nil)
+	require.NoError(t, err)
+	file := raw.(*mqlPostgresqlConf).GetFile()
+	require.NoError(t, file.Error)
+	require.NotNil(t, file.Data)
+	assert.Equal(t, "/opt/homebrew/var/postgresql@17/postgresql.conf", file.Data.Path.Data)
+}
+
+// Synthetic: the backends rewrite argv[0] and are not postmasters; a
+// postmaster trusted refuses is left out.
+func TestPsPostmasters(t *testing.T) {
+	all := func(serverlaunch.Process) bool { return true }
+	got := psPostmasters(serverlaunch.ParsePs(macosPs), all)
+	require.Len(t, got, 1)
+	assert.Equal(t, 3329, got[0].Pid)
+	assert.Equal(t, "/opt/homebrew/var/postgresql@17", got[0].DataDir)
+	assert.Empty(t, psPostmasters(nil, all))
+	assert.Empty(t, psPostmasters(serverlaunch.ParsePs(macosPs), func(serverlaunch.Process) bool { return false }))
+}
+
+// Synthetic: another user (uid 502) runs a postmaster pointing at its own
+// data directory. Fails if the ps fallback reads -D without trusting the
+// process.
+func TestPostgresqlDecoyPostmasterMacos(t *testing.T) {
+	files := map[string]string{"/tmp/x/data/postgresql.conf": "ssl = on\n", "/tmp/x/postgres": ""}
+	rt, _ := macosRuntime(t, files, map[string]mock.FileInfo{"/tmp/x/postgres": {Uid: 502, Mode: 0o755}}, map[string]string{
+		postgresqlPidsCmd:      "4000\n",
+		serverlaunch.PsCommand: " 4000     1 /tmp/x/postgres -D /tmp/x/data\n",
+		"ps -o uid= -p 4000":   "  502\n",
+	})
+	raw, err := CreateResource(rt, "postgresql.conf", nil)
+	require.NoError(t, err)
+	file := raw.(*mqlPostgresqlConf).GetFile()
+	require.NoError(t, file.Error)
+	assert.Nil(t, file.Data)
 }
