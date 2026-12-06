@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 
 	"github.com/cockroachdb/errors"
@@ -36,11 +37,16 @@ func (w *windowsRouteDetector) listViaCommands() ([]Route, error) {
 // slower on a host with 26 routes. The list is passed with -InputObject so a
 // host with one route still gets an array. Both cmdlets key the table with
 // [int]$_.AddressFamily, so the keys match whether a PowerShell version
-// returns the family as the CIM enum or as its number.
+// returns the family as the CIM enum or as its number. The interface metrics
+// are read into a table the same way, from one Get-NetIPInterface.
 const getNetRouteScript = `$addrs = @{}
 Get-NetIPAddress -ErrorAction SilentlyContinue | ForEach-Object {
 	$key = "$($_.InterfaceIndex)|$([int]$_.AddressFamily)"
 	if (-not $addrs.ContainsKey($key)) { $addrs[$key] = $_.IPAddress }
+}
+$ifMetrics = @{}
+Get-NetIPInterface -ErrorAction SilentlyContinue | ForEach-Object {
+	$ifMetrics["$($_.InterfaceIndex)|$([int]$_.AddressFamily)"] = $_.InterfaceMetric
 }
 $routes = @(Get-NetRoute | ForEach-Object {
 	[PSCustomObject]@{
@@ -51,6 +57,7 @@ $routes = @(Get-NetRoute | ForEach-Object {
 		RouteMetric = $_.RouteMetric
 		AddressFamily = [int]$_.AddressFamily
 		InterfaceIP = $addrs["$($_.InterfaceIndex)|$([int]$_.AddressFamily)"]
+		InterfaceMetric = $ifMetrics["$($_.InterfaceIndex)|$([int]$_.AddressFamily)"]
 	}
 })
 ConvertTo-Json -InputObject $routes`
@@ -78,6 +85,20 @@ type WindowsNetRoute struct {
 	RouteMetric       int    `json:"RouteMetric"`
 	AddressFamily     int    `json:"AddressFamily"`
 	InterfaceIP       string `json:"InterfaceIP"`
+	// InterfaceMetric is null when Get-NetIPInterface did not report the
+	// route's interface.
+	InterfaceMetric *int `json:"InterfaceMetric"`
+}
+
+// effectiveRouteMetric is the metric Windows compares to choose between
+// routes: the route's own metric plus the metric of its interface, the value
+// that route print and netstat -rn show. When the interface metric is
+// unknown, it is the route's own metric.
+func effectiveRouteMetric(routeMetric int, interfaceMetric *int) int64 {
+	if interfaceMetric == nil {
+		return int64(routeMetric)
+	}
+	return int64(routeMetric) + int64(*interfaceMetric)
 }
 
 // parsePowerShellGetNetRouteOutput parses JSON output from Get-NetRoute PowerShell command
@@ -132,6 +153,7 @@ func (w *windowsRouteDetector) parsePowerShellGetNetRouteOutput(output string) (
 			Gateway:     gateway,
 			Flags:       []string{},
 			Interface:   iface,
+			Metric:      effectiveRouteMetric(netRoute.RouteMetric, netRoute.InterfaceMetric),
 		})
 	}
 
@@ -417,7 +439,19 @@ func (w *windowsRouteDetector) parseIPv4NetstatRoute(route NetstatRoute, ipToNam
 		Gateway:     gateway,
 		Flags:       []string{},
 		Interface:   iface,
+		Metric:      parseNetstatMetric(route.P6),
 	}
+}
+
+// parseNetstatMetric reads the Metric column of netstat -rn, which already
+// holds the route metric plus the interface metric. A value that is not a
+// number reads as 0.
+func parseNetstatMetric(s string) int64 {
+	metric, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+	if err != nil {
+		return 0
+	}
+	return metric
 }
 
 // parseIPv6NetstatRoute parses an IPv6 route from netstat output
@@ -448,5 +482,6 @@ func (w *windowsRouteDetector) parseIPv6NetstatRoute(route NetstatRoute) *Route 
 		Gateway:     gateway,
 		Flags:       []string{},
 		Interface:   "",
+		Metric:      parseNetstatMetric(route.P3),
 	}
 }
