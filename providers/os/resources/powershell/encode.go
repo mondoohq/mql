@@ -102,19 +102,49 @@ func SplitInvocation(cmd string) (argv []string, ok bool) {
 // escapes the next character of the JSON string the name sits in, so the
 // whole ConvertTo-Json output can fail to parse.
 //
-// WinRM does not need it: its shell already runs in code page 65001.
+// WinRM does not need it: its shell already runs in code page 65001. The
+// local connection uses UTF8Stream instead, which leaves the console code
+// page alone.
 const UTF8Output = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+
+// UTF8Stream makes Windows PowerShell write stdout and stderr as UTF-8 the
+// way UTF8Output does, but without changing the console's code page: it
+// replaces the console writers with UTF-8 StreamWriters on the same handles
+// (a StreamWriter on a stream defaults to UTF-8 without a BOM).
+//
+// That matters because setting [Console]::OutputEncoding calls
+// SetConsoleOutputCP(65001), and on a Japanese, Chinese or Korean system a
+// console code page that can't show the UI language makes Windows fall back
+// to English for the rest of the process: Get-NetFirewallRule then returns
+// "Core Networking" where a fresh PowerShell says "コア ネットワーク", and
+// scheduled task descriptions switch language the same way. With UTF8Stream
+// the console keeps the system's OEM code page, so localized text is the
+// same as what Windows shows, and native tools run from the script write in
+// that code page, which is also what PowerShell decodes their output with.
+//
+// The variables live in a script block, so they can't clash with the script.
+const UTF8Stream = "&{$o=New-Object IO.StreamWriter([Console]::OpenStandardOutput());$o.AutoFlush=1;[Console]::SetOut($o);$e=New-Object IO.StreamWriter([Console]::OpenStandardError());$e.AutoFlush=1;[Console]::SetError($e)}; "
 
 // WithUTF8Output rewrites a Windows PowerShell invocation built by Encode or
 // Wrap so its script starts with UTF8Output. Transports whose PowerShell
-// writes in the OEM code page (local and SSH) run the rewritten command;
-// callers keep building and recording the command without it.
+// writes in the OEM code page (SSH) run the rewritten command; callers keep
+// building and recording the command without it.
 //
 // ok is false for anything else: a command that is not a powershell.exe
 // invocation (pwsh from EncodeUnix runs on Unix, where output is UTF-8
 // already), and one that would no longer fit a Windows command line, which
 // then runs as it is rather than not at all.
 func WithUTF8Output(command string) (string, bool) {
+	return withPrefix(command, UTF8Output)
+}
+
+// WithUTF8Stream is WithUTF8Output with UTF8Stream: the script writes UTF-8
+// and leaves the console code page alone. The local connection uses it.
+func WithUTF8Stream(command string) (string, bool) {
+	return withPrefix(command, UTF8Stream)
+}
+
+func withPrefix(command string, statement string) (string, bool) {
 	argv, ok := SplitInvocation(command)
 	if !ok {
 		return "", false
@@ -132,14 +162,14 @@ func WithUTF8Output(command string) (string, bool) {
 		if err != nil || len(script)%2 != 0 {
 			return "", false
 		}
-		prefix, err := unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM).NewEncoder().Bytes([]byte(UTF8Output))
+		prefix, err := unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM).NewEncoder().Bytes([]byte(statement))
 		if err != nil {
 			return "", false
 		}
 		// both halves are UTF-16LE, so the bytes join into one script
 		res = argv[0] + " -NoProfile -EncodedCommand " + base64.StdEncoding.EncodeToString(append(prefix, script...))
 	case len(argv) == 3 && argv[1] == "-c":
-		res = argv[0] + " -c \"" + UTF8Output + argv[2] + "\""
+		res = argv[0] + " -c \"" + statement + argv[2] + "\""
 	default:
 		return "", false
 	}
