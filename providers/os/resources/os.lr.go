@@ -16931,6 +16931,12 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"windows.scheduledTask.principal.groupId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWindowsScheduledTaskPrincipal).GetGroupId()).ToDataRes(types.String)
 	},
+	"windows.scheduledTask.principal.userSid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWindowsScheduledTaskPrincipal).GetUserSid()).ToDataRes(types.String)
+	},
+	"windows.scheduledTask.principal.groupSid": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWindowsScheduledTaskPrincipal).GetGroupSid()).ToDataRes(types.String)
+	},
 	"windows.scheduledTask.principal.displayName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWindowsScheduledTaskPrincipal).GetDisplayName()).ToDataRes(types.String)
 	},
@@ -44351,6 +44357,14 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"windows.scheduledTask.principal.groupId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWindowsScheduledTaskPrincipal).GroupId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"windows.scheduledTask.principal.userSid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWindowsScheduledTaskPrincipal).UserSid, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"windows.scheduledTask.principal.groupSid": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWindowsScheduledTaskPrincipal).GroupSid, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
 	"windows.scheduledTask.principal.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -111978,6 +111992,8 @@ type mqlWindowsScheduledTaskPrincipal struct {
 	// optional: if you define mqlWindowsScheduledTaskPrincipalInternal it will be used here
 	UserId      plugin.TValue[string]
 	GroupId     plugin.TValue[string]
+	UserSid     plugin.TValue[string]
+	GroupSid    plugin.TValue[string]
 	DisplayName plugin.TValue[string]
 	LogonType   plugin.TValue[string]
 	RunLevel    plugin.TValue[string]
@@ -112021,6 +112037,14 @@ func (c *mqlWindowsScheduledTaskPrincipal) GetUserId() *plugin.TValue[string] {
 
 func (c *mqlWindowsScheduledTaskPrincipal) GetGroupId() *plugin.TValue[string] {
 	return &c.GroupId
+}
+
+func (c *mqlWindowsScheduledTaskPrincipal) GetUserSid() *plugin.TValue[string] {
+	return &c.UserSid
+}
+
+func (c *mqlWindowsScheduledTaskPrincipal) GetGroupSid() *plugin.TValue[string] {
+	return &c.GroupSid
 }
 
 func (c *mqlWindowsScheduledTaskPrincipal) GetDisplayName() *plugin.TValue[string] {

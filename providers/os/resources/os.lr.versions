@@ -7400,9 +7400,11 @@ windows.scheduledTask.path 13.25.1
 windows.scheduledTask.principal 13.25.1
 windows.scheduledTask.principal.displayName 13.25.1
 windows.scheduledTask.principal.groupId 13.25.1
+windows.scheduledTask.principal.groupSid 14.59.1
 windows.scheduledTask.principal.logonType 13.25.1
 windows.scheduledTask.principal.runLevel 13.25.1
 windows.scheduledTask.principal.userId 13.25.1
+windows.scheduledTask.principal.userSid 14.59.1
 windows.scheduledTask.securityDescriptor 13.25.1
 windows.scheduledTask.settings 13.25.1
 windows.scheduledTask.settings.allowDemandStart 13.25.1
