@@ -154,3 +154,42 @@ func TestWithUTF8Output(t *testing.T) {
 		assert.True(t, ok)
 	})
 }
+
+func TestWithUTF8Stream(t *testing.T) {
+	// Synthetic: the statement writes UTF-8 without setting
+	// [Console]::OutputEncoding, which would call SetConsoleOutputCP(65001) and
+	// make Windows fall back to English on a Japanese system.
+	assert.NotContains(t, powershell.UTF8Stream, "OutputEncoding")
+	assert.Contains(t, powershell.UTF8Stream, "[Console]::SetOut(")
+	assert.Contains(t, powershell.UTF8Stream, "[Console]::SetError(")
+
+	t.Run("Encode form", func(t *testing.T) {
+		got, ok := powershell.WithUTF8Stream(powershell.Encode("Get-LocalUser -Name 'ソ表'"))
+		require.True(t, ok)
+		argv, ok := powershell.SplitInvocation(got)
+		require.True(t, ok, got)
+		raw, err := base64.StdEncoding.DecodeString(argv[3])
+		require.NoError(t, err)
+		text, err := unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM).NewDecoder().Bytes(raw)
+		require.NoError(t, err)
+		assert.Equal(t, powershell.UTF8Stream+"$ProgressPreference='SilentlyContinue';Get-LocalUser -Name 'ソ表'", string(text))
+	})
+
+	t.Run("Wrap form", func(t *testing.T) {
+		got, ok := powershell.WithUTF8Stream(powershell.Wrap("Get-NetAdapter | ConvertTo-Json"))
+		require.True(t, ok)
+		assert.Equal(t, `powershell -c "`+powershell.UTF8Stream+`Get-NetAdapter | ConvertTo-Json"`, got)
+	})
+
+	// Synthetic: UTF8Stream is longer than UTF8Output, so a script that still
+	// takes UTF8Output can be too long for it.
+	t.Run("too long", func(t *testing.T) {
+		_, ok := powershell.WithUTF8Stream(powershell.Encode(strings.Repeat("a", 2900)))
+		assert.False(t, ok)
+	})
+
+	t.Run("plain command", func(t *testing.T) {
+		_, ok := powershell.WithUTF8Stream("ipconfig /all")
+		assert.False(t, ok)
+	})
+}
