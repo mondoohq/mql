@@ -162,12 +162,12 @@ func notFiletimeEpoch(t *time.Time) *time.Time {
 const defenderUnsetAge = 4294967295
 
 // DefenderAge returns an age in days reported by Get-MpComputerStatus, or nil
-// when Defender reports it as unset.
-func DefenderAge(v int64) *int64 {
-	if v < 0 || v >= defenderUnsetAge {
+// when Defender does not report it or reports it as unset.
+func DefenderAge(v *int64) *int64 {
+	if v == nil || *v < 0 || *v >= defenderUnsetAge {
 		return nil
 	}
-	return &v
+	return v
 }
 
 // flexStrings unmarshals a JSON value that PowerShell may emit either as a
@@ -367,56 +367,63 @@ func formatTimeOfDay(d time.Duration) string {
 }
 
 // MpComputerStatus mirrors the relevant fields of Get-MpComputerStatus.
+//
+// The set of properties depends on the Defender platform version: a stock
+// Windows 10 LTSC 2021 platform (4.18.1909) reports 34 of them and lacks, among
+// others, DefenderSignaturesOutOfDate, ProductStatus and AMRunningMode. Every
+// scalar is a pointer so an absent property decodes to nil and reads null,
+// instead of a false, "" or 0 the platform never reported. The timestamps stay
+// strings because DefenderTime already resolves "" to nil.
 type MpComputerStatus struct {
-	AMEngineVersion                  string
-	AMProductVersion                 string
-	AMRunningMode                    string
-	AMServiceEnabled                 bool
-	AMServiceVersion                 string
-	AntispywareEnabled               bool
-	AntispywareSignatureAge          int64
+	AMEngineVersion                  *string
+	AMProductVersion                 *string
+	AMRunningMode                    *string
+	AMServiceEnabled                 *bool
+	AMServiceVersion                 *string
+	AntispywareEnabled               *bool
+	AntispywareSignatureAge          *int64
 	AntispywareSignatureLastUpdated  string
-	AntispywareSignatureVersion      string
-	AntivirusEnabled                 bool
-	AntivirusSignatureAge            int64
+	AntispywareSignatureVersion      *string
+	AntivirusEnabled                 *bool
+	AntivirusSignatureAge            *int64
 	AntivirusSignatureLastUpdated    string
-	AntivirusSignatureVersion        string
-	BehaviorMonitorEnabled           bool
-	ComputerID                       string
-	ComputerState                    int64
-	DefenderSignaturesOutOfDate      bool
+	AntivirusSignatureVersion        *string
+	BehaviorMonitorEnabled           *bool
+	ComputerID                       *string
+	ComputerState                    *int64
+	DefenderSignaturesOutOfDate      *bool
 	DeviceControlDefaultEnforcement  *string
 	DeviceControlPoliciesLastUpdated string
-	DeviceControlState               string
-	FullScanAge                      int64
+	DeviceControlState               *string
+	FullScanAge                      *int64
 	FullScanStartTime                string
 	FullScanEndTime                  string
-	FullScanOverdue                  bool
-	FullScanRequired                 bool
-	FullScanSignatureVersion         string
-	IoavProtectionEnabled            bool
-	IsTamperProtected                bool
-	IsVirtualMachine                 bool
-	LastFullScanSource               int64
-	LastQuickScanSource              int64
-	NISEnabled                       bool
-	NISEngineVersion                 string
-	NISSignatureAge                  int64
+	FullScanOverdue                  *bool
+	FullScanRequired                 *bool
+	FullScanSignatureVersion         *string
+	IoavProtectionEnabled            *bool
+	IsTamperProtected                *bool
+	IsVirtualMachine                 *bool
+	LastFullScanSource               *int64
+	LastQuickScanSource              *int64
+	NISEnabled                       *bool
+	NISEngineVersion                 *string
+	NISSignatureAge                  *int64
 	NISSignatureLastUpdated          string
-	NISSignatureVersion              string
-	OnAccessProtectionEnabled        bool
-	ProductStatus                    int64
-	QuickScanAge                     int64
+	NISSignatureVersion              *string
+	OnAccessProtectionEnabled        *bool
+	ProductStatus                    *int64
+	QuickScanAge                     *int64
 	QuickScanStartTime               string
 	QuickScanEndTime                 string
-	QuickScanOverdue                 bool
-	QuickScanSignatureVersion        string
-	RealTimeProtectionEnabled        bool
-	RealTimeScanDirection            int64
-	RebootRequired                   bool
-	SmartAppControlState             string
+	QuickScanOverdue                 *bool
+	QuickScanSignatureVersion        *string
+	RealTimeProtectionEnabled        *bool
+	RealTimeScanDirection            *int64
+	RebootRequired                   *bool
+	SmartAppControlState             *string
 	SmartAppControlExpiration        string
-	TamperProtectionSource           string
+	TamperProtectionSource           *string
 }
 
 // MpPreference mirrors the relevant fields of Get-MpPreference.
@@ -426,7 +433,7 @@ type MpPreference struct {
 	ScanScheduleDay                               int64
 	ScanScheduleTime                              json.RawMessage
 	ScanScheduleQuickScanTime                     json.RawMessage
-	ScanScheduleOffset                            int64
+	ScanScheduleOffset                            *int64
 	ScanAvgCPULoadFactor                          int64
 	ScanOnlyIfIdleEnabled                         bool
 	CheckForSignaturesBeforeRunningScan           bool
@@ -437,8 +444,8 @@ type MpPreference struct {
 	DisableScanningNetworkFiles                   bool
 	DisableCatchupFullScan                        bool
 	DisableCatchupQuickScan                       bool
-	DisableCpuThrottleOnIdleScans                 bool
-	EnableFullScanOnBatteryPower                  bool
+	DisableCpuThrottleOnIdleScans                 *bool
+	EnableFullScanOnBatteryPower                  *bool
 	EnableLowCpuPriority                          bool
 	QuickScanIncludeExclusions                    *int64
 
@@ -469,10 +476,10 @@ type MpPreference struct {
 	SignatureDisableUpdateOnStartupWithoutEngine bool
 	SignatureFirstAuGracePeriod                  int64
 	SignatureAuGracePeriod                       int64
-	DefinitionUpdatesChannel                     int64
-	EngineUpdatesChannel                         int64
-	PlatformUpdatesChannel                       int64
-	MeteredConnectionUpdates                     bool
+	DefinitionUpdatesChannel                     *int64
+	EngineUpdatesChannel                         *int64
+	PlatformUpdatesChannel                       *int64
+	MeteredConnectionUpdates                     *bool
 	ReportDynamicSignatureDroppedEvent           *bool
 
 	// threat actions
@@ -491,19 +498,19 @@ type MpPreference struct {
 
 	// network protection
 	EnableNetworkProtection            int64
-	AllowNetworkProtectionOnWinServer  bool
-	AllowNetworkProtectionDownLevel    bool
-	AllowDatagramProcessingOnWinServer bool
-	EnableDnsSinkhole                  bool
+	AllowNetworkProtectionOnWinServer  *bool
+	AllowNetworkProtectionDownLevel    *bool
+	AllowDatagramProcessingOnWinServer *bool
+	EnableDnsSinkhole                  *bool
 	EnableConvertWarnToBlock           *bool
 
 	// behavioral network blocks (brute-force and remote-encryption protection)
-	BruteForceProtectionConfiguredState       int64
-	BruteForceProtectionAggressiveness        int64
-	BruteForceProtectionMaxBlockTime          int64
-	RemoteEncryptionProtectionConfiguredState int64
-	RemoteEncryptionProtectionAggressiveness  int64
-	RemoteEncryptionProtectionMaxBlockTime    int64
+	BruteForceProtectionConfiguredState       *int64
+	BruteForceProtectionAggressiveness        *int64
+	BruteForceProtectionMaxBlockTime          *int64
+	RemoteEncryptionProtectionConfiguredState *int64
+	RemoteEncryptionProtectionAggressiveness  *int64
+	RemoteEncryptionProtectionMaxBlockTime    *int64
 
 	// local setting overrides (whether a local preference may override policy)
 	LocalSettingOverrideSpynetReporting                  *bool
