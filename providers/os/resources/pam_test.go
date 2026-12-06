@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1093,4 +1094,234 @@ func TestPamConfLinkTargetLookups(t *testing.T) {
 	require.NoError(t, entries.Error)
 	require.Len(t, entries.Data, 1)
 	assert.Equal(t, "/etc/pam.d/common-session", entries.Data[0].(*mqlPamConfServiceEntry).Service.Data)
+}
+
+// newSolarisPamRuntime builds a Solaris runtime with the given files (path ->
+// content). The find listing of /etc/pam.d is recorded when any key is in it.
+func newSolarisPamRuntime(t *testing.T, contents map[string]string) *plugin.Runtime {
+	t.Helper()
+
+	files := map[string]*mock.MockFileData{}
+	var pamd []string
+	for path, content := range contents {
+		files[path] = &mock.MockFileData{Path: path, Content: content}
+		if filepath.Dir(path) == defaultPamDir {
+			pamd = append(pamd, path)
+		}
+	}
+	commands := map[string]*mock.Command{
+		"find --version": {Stderr: "find: bad option --version", ExitStatus: 1},
+	}
+	if len(pamd) > 0 {
+		files[defaultPamDir] = &mock.MockFileData{Path: defaultPamDir, StatData: mock.FileInfo{Mode: os.ModeDir | 0o755}}
+		findCmd := filesfind.BuildFilesFindCmd(defaultPamDir, false, "file", "", 0, "", nil, filesfind.FindFlavor{NoMaxDepth: true})
+		commands[findCmd] = &mock.Command{Stdout: strings.Join(pamd, "\n") + "\n"}
+	}
+
+	conn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "solaris", Family: []string{"unix", "os"}},
+	}, mock.WithData(&mock.TomlData{Files: files, Commands: commands}))
+	require.NoError(t, err)
+
+	return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+}
+
+// Measured: Oracle Solaris 11.4.86 and 11.4.81, 2026-12-05 (comments
+// trimmed). /etc/pam.d/other includes pam_authtok_common, which lives in
+// /usr/lib/security and has the /etc/pam.conf layout.
+var solarisPamFiles = map[string]string{
+	"/etc/pam.conf": `# Any modifications to this file will be preserved on system update and
+# will be referenced before the per-service files in /etc/pam.d.
+`,
+	"/etc/pam.d/login": `auth definitive		pam_user_policy.so.1
+auth requisite		pam_authtok_get.so.1
+auth required		pam_unix_auth.so.1
+auth required		pam_unix_cred.so.1
+`,
+	"/etc/pam.d/other": `auth definitive		pam_user_policy.so.1
+auth requisite		pam_authtok_get.so.1
+auth required		pam_unix_auth.so.1
+auth required		pam_unix_cred.so.1
+account requisite	pam_roles.so.1
+account definitive	pam_user_policy.so.1
+account required	pam_unix_account.so.1
+account required	pam_tsol_account.so.1
+session definitive	pam_user_policy.so.1
+session required	pam_unix_session.so.1
+session optional	pam_fm_notify.so.1
+password definitive	pam_user_policy.so.1
+password include	pam_authtok_common
+password required	pam_authtok_store.so.1
+`,
+	"/usr/lib/security/pam_authtok_common": `other	password requisite	pam_authtok_get.so.1
+other	password requisite	pam_authtok_check.so.1 force_check
+`,
+}
+
+func solarisPamRuntimeWith(t *testing.T, extra map[string]string) *plugin.Runtime {
+	t.Helper()
+	files := maps.Clone(solarisPamFiles)
+	maps.Copy(files, extra)
+	return newSolarisPamRuntime(t, files)
+}
+
+// stackLines returns "<file> <type> <module>" for every entry of a service's
+// stack.
+func stackLines(t *testing.T, rt *plugin.Runtime, name string) []string {
+	t.Helper()
+	res, err := NewResource(rt, "pam.conf.service", map[string]*llx.RawData{"name": llx.StringData(name)})
+	require.NoError(t, err)
+	stack := res.(*mqlPamConfService).GetStack()
+	require.NoError(t, stack.Error)
+	out := []string{}
+	for _, e := range stack.Data {
+		entry := e.(*mqlPamConfServiceEntry)
+		out = append(out, entry.Service.Data+" "+entry.PamType.Data+" "+entry.Module.Data)
+	}
+	return out
+}
+
+// Solaris resolves a relative include in /usr/lib/security and reads an
+// included file in the /etc/pam.conf layout for the lines of the service,
+// else those of "other". Every service without password lines of its own
+// gets pam_authtok_check this way.
+func TestPamConfSolarisInclude(t *testing.T) {
+	rt := newSolarisPamRuntime(t, solarisPamFiles)
+
+	assert.Equal(t, []string{
+		"/etc/pam.d/login auth pam_user_policy.so.1",
+		"/etc/pam.d/login auth pam_authtok_get.so.1",
+		"/etc/pam.d/login auth pam_unix_auth.so.1",
+		"/etc/pam.d/login auth pam_unix_cred.so.1",
+		"/etc/pam.d/other account pam_roles.so.1",
+		"/etc/pam.d/other account pam_user_policy.so.1",
+		"/etc/pam.d/other account pam_unix_account.so.1",
+		"/etc/pam.d/other account pam_tsol_account.so.1",
+		"/etc/pam.d/other session pam_user_policy.so.1",
+		"/etc/pam.d/other session pam_unix_session.so.1",
+		"/etc/pam.d/other session pam_fm_notify.so.1",
+		"/etc/pam.d/other password pam_user_policy.so.1",
+		"/usr/lib/security/pam_authtok_common password pam_authtok_get.so.1",
+		"/usr/lib/security/pam_authtok_common password pam_authtok_check.so.1",
+		"/etc/pam.d/other password pam_authtok_store.so.1",
+	}, stackLines(t, rt, "login"))
+
+	conf, err := NewResource(rt, "pam.conf", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"/etc/pam.conf",
+		"/etc/pam.d/login",
+		"/etc/pam.d/other",
+		"/usr/lib/security/pam_authtok_common",
+	}, pamPaths(t, conf))
+
+	mods := conf.(*mqlPamConf).GetModules()
+	require.NoError(t, mods.Error)
+	var check *mqlPamModule
+	for _, m := range mods.Data {
+		if m.(*mqlPamModule).Name.Data == "pam_authtok_check.so.1" {
+			check = m.(*mqlPamModule)
+		}
+	}
+	require.NotNil(t, check, "pam_authtok_check from the included file is a module")
+	assert.True(t, check.Enabled.Data)
+	assert.Equal(t, map[string]any{"force_check": ""}, check.Params.Data)
+
+	entries := conf.(*mqlPamConf).GetEntries()
+	require.NoError(t, entries.Error)
+	assert.Len(t, entries.Data["/usr/lib/security/pam_authtok_common"], 2,
+		"an included file in the pam.conf layout is keyed by its path")
+	assert.NotContains(t, entries.Data, "other",
+		"its lines are not those of an /etc/pam.conf service")
+}
+
+// Solaris reads /etc/pam.conf before /etc/pam.d, one module type at a time.
+// Measured with pam_start("mqltest") and pam_acct_mgmt on Solaris 11.4.86,
+// 2026-12-05: "mqltest account required pam_deny.so.1" in /etc/pam.conf
+// failed the account check although /etc/pam.d/mqltest allowed it, and with
+// only an auth line for mqltest in /etc/pam.conf the account lines of
+// /etc/pam.d/mqltest were used.
+func TestPamConfSolarisPamConfFirst(t *testing.T) {
+	rt := solarisPamRuntimeWith(t, map[string]string{
+		"/etc/pam.conf": solarisPamFiles["/etc/pam.conf"] + `login	account required	pam_deny.so.1
+mqlsvc	auth required	pam_deny.so.1
+mqlsvc	password requisite	pam_authtok_check.so.1 force_check
+`,
+	})
+
+	conf, err := NewResource(rt, "pam.conf", map[string]*llx.RawData{})
+	require.NoError(t, err)
+	entries := conf.(*mqlPamConf).GetEntries()
+	require.NoError(t, entries.Error)
+	assert.Len(t, entries.Data["mqlsvc"], 2, "/etc/pam.conf is read although /etc/pam.d exists")
+
+	res, err := NewResource(rt, "pam.conf.service", map[string]*llx.RawData{"name": llx.StringData("mqlsvc")})
+	require.NoError(t, err)
+	svc := res.(*mqlPamConfService)
+	assert.Equal(t, "/etc/pam.conf", svc.Path.Data)
+	assert.Len(t, svc.Entries.Data, 2)
+	assert.Equal(t, []string{
+		"mqlsvc auth pam_deny.so.1",
+		"/etc/pam.d/other account pam_roles.so.1",
+		"/etc/pam.d/other account pam_user_policy.so.1",
+		"/etc/pam.d/other account pam_unix_account.so.1",
+		"/etc/pam.d/other account pam_tsol_account.so.1",
+		"/etc/pam.d/other session pam_user_policy.so.1",
+		"/etc/pam.d/other session pam_unix_session.so.1",
+		"/etc/pam.d/other session pam_fm_notify.so.1",
+		"mqlsvc password pam_authtok_check.so.1",
+	}, stackLines(t, rt, "mqlsvc"))
+
+	// login: auth from /etc/pam.d/login, account from /etc/pam.conf
+	res, err = NewResource(rt, "pam.conf.service", map[string]*llx.RawData{"name": llx.StringData("login")})
+	require.NoError(t, err)
+	login := res.(*mqlPamConfService)
+	assert.Equal(t, "/etc/pam.conf", login.Path.Data)
+	assert.Len(t, login.Entries.Data, 5)
+	stack := stackLines(t, rt, "login")
+	assert.Equal(t, "/etc/pam.d/login auth pam_user_policy.so.1", stack[0])
+	assert.Contains(t, stack, "login account pam_deny.so.1")
+	assert.NotContains(t, stack, "/etc/pam.d/other account pam_roles.so.1")
+}
+
+// Measured with pam_start("mqltest") and pam_acct_mgmt on Solaris 11.4.86,
+// 2026-12-05, /etc/pam.d/mqltest holding "account include mqlinc": the
+// lines of /usr/lib/security/mqlinc naming mqltest decided when there were
+// any for the type, else those naming other; a file in the pam.d layout
+// was used as it is.
+func TestPamConfSolarisIncludeSelection(t *testing.T) {
+	cases := []struct {
+		name   string
+		mqlinc string
+		want   string
+	}{
+		{"own service", "mqltest account required pam_allow.so.1\nother account required pam_deny.so.1\n", "pam_allow.so.1"},
+		{"other", "other account required pam_deny.so.1\n", "pam_deny.so.1"},
+		{"pam.d layout", "account required pam_deny.so.1\n", "pam_deny.so.1"},
+		{"own service for another type", "mqltest auth required pam_allow.so.1\nother account required pam_deny.so.1\n", "pam_deny.so.1"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rt := solarisPamRuntimeWith(t, map[string]string{
+				"/etc/pam.d/mqltest":       "account include mqlinc\n",
+				"/usr/lib/security/mqlinc": c.mqlinc,
+			})
+			stack := stackLines(t, rt, "mqltest")
+			assert.Contains(t, stack, "/usr/lib/security/mqlinc account "+c.want)
+			for _, l := range stack {
+				if strings.Contains(l, " account ") {
+					assert.Equal(t, "/usr/lib/security/mqlinc account "+c.want, l)
+				}
+			}
+		})
+	}
+
+	t.Run("missing include", func(t *testing.T) {
+		rt := solarisPamRuntimeWith(t, map[string]string{"/etc/pam.d/mqltest": "account include nope\n"})
+		res, err := NewResource(rt, "pam.conf.service", map[string]*llx.RawData{"name": llx.StringData("mqltest")})
+		require.NoError(t, err)
+		stack := res.(*mqlPamConfService).GetStack()
+		assert.ErrorIs(t, stack.Error, llx.ErrNotFound)
+		assert.ErrorContains(t, stack.Error, "/etc/pam.d/mqltest:1: included PAM file /usr/lib/security/nope not found")
+	})
 }
