@@ -160,6 +160,47 @@ func TestApacheVersionFromBinary(t *testing.T) {
 	})
 }
 
+// Measured: Solaris 11.4.86, web/server/apache-24 2.4.65 from IPS, 2026-12-05.
+// `strings /usr/apache2/2.4/bin/httpd` and `httpd -V` give the literals below;
+// /etc/apache2/2.4/httpd.conf is the shipped file (directives trimmed to the
+// ones read here). apachectl and httpd are not on PATH, so only the binary at
+// its package path answers. Fails without the Solaris entries in
+// apacheBinaries, apacheConfByFamily and apacheServerRootByFamily.
+func TestApache2Solaris(t *testing.T) {
+	solaris := &inventory.Platform{Name: "solaris", Version: "11.4", Family: []string{"unix", "os"}}
+	const binary = "\x7fELF\x00Apache/2\x00Apache/2.4\x00Apache/2.4.65 (Unix)\x00Apache/2.4.65\x00" +
+		` -D HTTPD_ROOT="/usr/apache2/2.4"` + "\x00" +
+		` -D SERVER_CONFIG_FILE="/etc/apache2/2.4/httpd.conf"` + "\x00"
+	const conf = "ServerRoot \"/usr/apache2/2.4\"\nListen 80\nLoadModule authz_core_module libexec/mod_authz_core.so\nIncludeOptional /etc/apache2/2.4/conf.d/*.conf\n"
+
+	t.Run("version from the package binary", func(t *testing.T) {
+		conn, err := mock.New(0, &inventory.Asset{Platform: solaris}, mock.WithData(&mock.TomlData{Files: map[string]*mock.MockFileData{
+			"/usr/apache2/2.4/bin/httpd": {Path: "/usr/apache2/2.4/bin/httpd", Content: binary},
+		}}))
+		require.NoError(t, err)
+		assert.Equal(t, "2.4.65", apacheInstalledVersion(conn))
+	})
+
+	t.Run("the packaged configuration", func(t *testing.T) {
+		conf := newApache2Conf(t, solaris, map[string]string{"/etc/apache2/2.4/httpd.conf": conf})
+		file := conf.GetFile()
+		require.NoError(t, file.Error)
+		require.NotNil(t, file.Data)
+		assert.Equal(t, "/etc/apache2/2.4/httpd.conf", file.Data.Path.Data)
+		listen := conf.GetListenAddresses()
+		require.NoError(t, listen.Error)
+		assert.Equal(t, []any{"80"}, listen.Data)
+	})
+
+	// Synthetic: a configuration without a ServerRoot directive; no target
+	// showed this. Relative paths resolve against the package's HTTPD_ROOT.
+	t.Run("relative paths resolve against the package root", func(t *testing.T) {
+		conf := newApache2Conf(t, solaris, map[string]string{"/etc/apache2/2.4/httpd.conf": "Listen 80\n"})
+		require.NoError(t, conf.GetFile().Error)
+		assert.Equal(t, "/usr/apache2/2.4/libexec/mod_ssl.so", conf.resolvePath("libexec/mod_ssl.so"))
+	})
+}
+
 func newApache2Conf(t *testing.T, platform *inventory.Platform, files map[string]string) *mqlApache2Conf {
 	t.Helper()
 	mockFiles := map[string]*mock.MockFileData{}
