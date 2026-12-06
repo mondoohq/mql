@@ -87,7 +87,7 @@ func (m *mqlMysql) serverDefaults() (mycnf.ServerDefaults, bool) {
 	}
 	// The header lines are printed by --verbose --help only. The server
 	// prints them and exits without touching its data directory.
-	res, err := conn.RunCommand(m.bannerBin + " --verbose --help")
+	res, err := conn.RunCommand(shellQuote(m.bannerBin) + " --verbose --help")
 	if err != nil || res.ExitStatus != 0 {
 		return m.defaults, false
 	}

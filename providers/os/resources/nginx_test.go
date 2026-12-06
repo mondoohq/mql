@@ -929,3 +929,28 @@ func TestNginxConfPathHomebrew(t *testing.T) {
 	rt, _ = mockRuntime(t, debianPlatform, map[string]string{"/opt/homebrew/etc/nginx/nginx.conf": "events {}\n"}, nil)
 	assert.Equal(t, "/etc/nginx/nginx.conf", nginxConfPath(rt.Connection.(shared.Connection)))
 }
+
+// aixNginxBuild is `/opt/freeware/sbin/nginx -V` of the AIX Toolbox's nginx,
+// cut after its first modules.
+// Measured: AIX 7.3 TL4 SP2 (7300-04-02-2633), nginx 1.29.7, 2026-12-05.
+const aixNginxBuild = "nginx version: nginx/1.29.7\nbuilt by gcc 10.3.0 (GCC) \n" +
+	"configure arguments: --prefix=/opt/freeware/share/nginx --sbin-path=/opt/freeware/sbin/nginx --conf-path=/etc/nginx/nginx.conf " +
+	"--pid-path=/var/run/nginx.pid --with-http_ssl_module --with-http_v2_module --with-mail\n"
+
+// The Toolbox's nginx is not on the PATH of a scan, so `nginx -V` is not
+// found; the binary at its known path answers when the scan may run it.
+// Fails if installedNginxBuildOutput only runs nginx by bare name, or runs a
+// binary runnable refuses.
+func TestInstalledNginxBuildOutputAix(t *testing.T) {
+	rt := aixRuntime(t, nil, nil, map[string]string{"/opt/freeware/sbin/nginx -V 2>&1": aixNginxBuild})
+	conn := rt.Connection.(shared.Connection)
+	assert.Equal(t, aixNginxBuild, installedNginxBuildOutput(conn, func(string) bool { return true }))
+	assert.Empty(t, installedNginxBuildOutput(conn, func(string) bool { return false }), "a binary the scan may not run")
+
+	modules, _ := parseNginxConfigureModules(installedNginxBuildOutput(conn, func(string) bool { return true }))
+	names := []string{}
+	for _, m := range modules {
+		names = append(names, m.name)
+	}
+	assert.Contains(t, names, "http_ssl_module")
+}
