@@ -4,10 +4,13 @@
 package resources
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
+	"go.mondoo.com/mql/providers/os/resources/windows"
 )
 
 func TestWinRMBool(t *testing.T) {
@@ -116,4 +119,17 @@ func TestWindowsWinrmSingletonsAreReachableByTheirOwnPath(t *testing.T) {
 				"%s resolves to the resource, not the field, so without an Init every field reads null", path)
 		})
 	}
+}
+
+// A refused WS-Management read is forbidden, so a standard user's scan says why
+// the WinRM settings are missing; any other failure stays unclassified.
+func TestClassifyWinRMError(t *testing.T) {
+	err := classifyWinRMError(&windows.WinRMRefusedError{Message: "Access is denied."}, "read the WinRM configuration")
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+	assert.Contains(t, err.Error(), "Access is denied.")
+
+	// Synthetic: the WinRM service is stopped
+	other := errors.New("The client cannot connect to the destination specified in the request")
+	err = classifyWinRMError(other, "read the WinRM configuration")
+	assert.Same(t, other, err)
 }

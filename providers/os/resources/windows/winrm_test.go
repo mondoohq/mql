@@ -4,6 +4,7 @@
 package windows
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -184,6 +185,31 @@ func TestParseWinRMConfig(t *testing.T) {
 		_, err := ParseWinRMConfig(strings.NewReader(`{"Client":`))
 		assert.Error(t, err)
 	})
+
+	// Measured: PSGetWinRMConfig run as a standard user (not an
+	// administrator) on Windows Server 2025, 2026-12-05.
+	t.Run("a refused read is a WinRMRefusedError", func(t *testing.T) {
+		_, err := ParseWinRMConfig(strings.NewReader(`{"Refused":"Access is denied."}`))
+		var refused *WinRMRefusedError
+		require.ErrorAs(t, err, &refused)
+		assert.Equal(t, "Access is denied.", refused.Message)
+	})
+}
+
+// Measured: PSGetWinRMListeners run as a standard user on Windows Server 2025,
+// 2026-12-05. The WSMan: drive answered "Cannot find path
+// 'localhost\Listener'" although the host has a listener.
+func TestParseWinRMListenersRefused(t *testing.T) {
+	list, err := ParseWinRMListeners(strings.NewReader(`{"Refused":"Access is denied."}`))
+	var refused *WinRMRefusedError
+	require.ErrorAs(t, err, &refused)
+	assert.Nil(t, list)
+
+	// Synthetic: a single flattened listener is still a listener, not a
+	// refusal.
+	list, err = ParseWinRMListeners(strings.NewReader(`{"Address":"*","Transport":"HTTP","Port":"5985","Enabled":"true"}`))
+	require.NoError(t, err)
+	require.Len(t, list, 1)
 }
 
 // The scripts are passed to the target base64 encoded as UTF-16, which roughly
@@ -193,6 +219,17 @@ func TestParseWinRMConfig(t *testing.T) {
 func TestWinRMScriptsFitCommandLine(t *testing.T) {
 	assert.LessOrEqual(t, len(PSGetWinRMListeners), PSMaxScriptLength)
 	assert.LessOrEqual(t, len(PSGetWinRMConfig), PSMaxScriptLength)
+}
+
+// PowerShell resolves an alias before a function, so a short helper name such
+// as R runs the built-in alias (Invoke-History) instead of the helper.
+// Measured: Windows Server 2022, 2026-12-05.
+func TestWinRMRefusalHelperIsNotAnAlias(t *testing.T) {
+	m := regexp.MustCompile(`function ([^{\s]+)\{`).FindStringSubmatch(psWinRMRefused)
+	require.Len(t, m, 2)
+	assert.Contains(t, m[1], "-", "use a Verb-Noun name, which no built-in alias takes")
+	assert.Contains(t, PSGetWinRMConfig, "$r="+m[1]+";")
+	assert.Contains(t, PSGetWinRMListeners, "$r="+m[1]+";")
 }
 
 // The WS-Management provider reports every setting as a string, so a boolean
