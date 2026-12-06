@@ -63,6 +63,34 @@ func serviceNotFound(name string) error {
 	return fmt.Errorf("%w: %s", ErrServiceNotFound, name)
 }
 
+// ServiceFinder returns the service that name refers to in services, which a
+// manager's List returned, or an error wrapping ErrServiceNotFound.
+type ServiceFinder func(services []*Service, name string) (*Service, error)
+
+// ListFinder returns how to find one service in osm's List when osm's Get
+// lists every service to answer, so that a caller looking up several services
+// lists them once rather than once per name. It returns nil for a manager that
+// looks a single service up on its own: systemd when it is the running init,
+// and Windows, whose callers search the list themselves.
+func ListFinder(osm OSServiceManager) ServiceFinder {
+	switch m := osm.(type) {
+	case *SystemDServiceManager:
+		// When systemd does not answer show (installed but not the running
+		// init, as in a container), Get lists the unit files instead.
+		if m.systemdAnswering() {
+			return nil
+		}
+		return FindService
+	case *SolarisSmfServiceManager:
+		return FindSmfService
+	case *SystemdFSServiceManager, *SysVServiceManager, *UpstartServiceManager,
+		*LaunchDServiceManager, *BsdInitServiceManager, *OpenBsdRcctlServiceManager,
+		*NetBsdServiceManager, *AixServiceManager, *OpenrcServiceManager:
+		return FindService
+	}
+	return nil
+}
+
 func getServiceFromList(name string, load serviceListLoader) (*Service, error) {
 	services, err := load()
 	if err != nil {
