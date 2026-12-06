@@ -4,6 +4,9 @@
 package resources
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/llx"
@@ -24,6 +27,7 @@ type agentInventory struct {
 	services  []any
 	processes []any
 	sysExts   []any
+	failures  []error
 }
 
 // agentPlatform maps the asset's platform onto the catalog's platform keys. An
@@ -53,36 +57,62 @@ func agentPlatform(runtime *plugin.Runtime) string {
 // runtime, so the edr and rmm resources share one read. A source that cannot
 // be read leaves its slice empty rather than failing the resource: a missing
 // service manager must not hide the agents that packages and paths still prove
-// are installed.
-func readAgentInventory(runtime *plugin.Runtime, platform string, catalog []edr.Product) agentInventory {
-	inv := agentInventory{Inventory: edr.Inventory{
-		Platform:   platform,
-		PathExists: pathExistsFunc(runtime),
-	}}
-	inv.Packages, inv.packages = readAgentPackages(runtime)
-	inv.Services, inv.services = readAgentServices(runtime)
+// are installed. The failures are recorded on the inventory, see detectAgents.
+func readAgentInventory(runtime *plugin.Runtime, platform string, catalog []edr.Product) *agentInventory {
+	inv := &agentInventory{Inventory: edr.Inventory{Platform: platform}}
+	inv.PathExists = pathExistsFunc(runtime, inv.fail)
+
+	var err error
+	inv.Packages, inv.packages, err = readAgentPackages(runtime)
+	inv.fail(err)
+	inv.Services, inv.services, err = readAgentServices(runtime)
+	inv.fail(err)
 
 	// Processes and system extensions are only read when a catalog entry for
 	// this platform asks for them, since listing processes is not free.
 	if catalogNeedsProcesses(catalog, platform) {
-		inv.Processes, inv.processes = readAgentProcesses(runtime)
+		inv.Processes, inv.processes, err = readAgentProcesses(runtime)
+		inv.fail(err)
 	}
 	if catalogNeedsSystemExtensions(catalog, platform) {
-		inv.SystemExtensions, inv.sysExts = readAgentSystemExtensions(runtime)
+		inv.SystemExtensions, inv.sysExts, err = readAgentSystemExtensions(runtime)
+		inv.fail(err)
 	}
 	return inv
 }
 
-func readAgentPackages(runtime *plugin.Runtime) ([]edr.Package, []any) {
+// fail records a source that could not be read.
+func (inv *agentInventory) fail(err error) {
+	if err == nil {
+		return
+	}
+	log.Debug().Err(err).Msg("mql[agents]> could not read agent inventory source")
+	inv.failures = append(inv.failures, err)
+}
+
+// detectAgents runs a catalog's detection over the inventory. Products found
+// are returned even when a source failed, since what was read still proves
+// them. Finding nothing while a source failed is not an answer: the agent may
+// be exactly what the unread source would have shown, and an empty list passes
+// every `none` and `all` check. That case returns the source errors, which
+// keep their classification. Before structured errors it reported nothing
+// detected, as v13 did.
+func detectAgents(inv *agentInventory, detect func(edr.Inventory) []edr.Detection) ([]edr.Detection, error) {
+	detections := detect(inv.Inventory)
+	if len(detections) > 0 || len(inv.failures) == 0 || !plugin.StructuredErrors() {
+		return detections, nil
+	}
+	return nil, errors.Join(inv.failures...)
+}
+
+func readAgentPackages(runtime *plugin.Runtime) ([]edr.Package, []any, error) {
 	raw, err := CreateResource(runtime, "packages", map[string]*llx.RawData{})
 	if err != nil {
-		log.Debug().Err(err).Msg("mql[agents]> could not read packages")
-		return nil, nil
+		return nil, nil, fmt.Errorf("could not read packages: %w", err)
 	}
 	list := raw.(*mqlPackages).GetList()
 	if list.Error != nil {
-		log.Debug().Err(list.Error).Msg("mql[agents]> could not read package list")
-		return nil, nil
+		return nil, nil, fmt.Errorf("could not read package list: %w", list.Error)
 	}
 
 	packages := make([]edr.Package, 0, len(list.Data))
@@ -98,19 +128,17 @@ func readAgentPackages(runtime *plugin.Runtime) ([]edr.Package, []any) {
 		})
 		resources = append(resources, pkg)
 	}
-	return packages, resources
+	return packages, resources, nil
 }
 
-func readAgentServices(runtime *plugin.Runtime) ([]edr.Service, []any) {
+func readAgentServices(runtime *plugin.Runtime) ([]edr.Service, []any, error) {
 	raw, err := CreateResource(runtime, "services", map[string]*llx.RawData{})
 	if err != nil {
-		log.Debug().Err(err).Msg("mql[agents]> could not read services")
-		return nil, nil
+		return nil, nil, fmt.Errorf("could not read services: %w", err)
 	}
 	list := raw.(*mqlServices).GetList()
 	if list.Error != nil {
-		log.Debug().Err(list.Error).Msg("mql[agents]> could not read service list")
-		return nil, nil
+		return nil, nil, fmt.Errorf("could not read service list: %w", list.Error)
 	}
 
 	services := make([]edr.Service, 0, len(list.Data))
@@ -128,19 +156,17 @@ func readAgentServices(runtime *plugin.Runtime) ([]edr.Service, []any) {
 		})
 		resources = append(resources, svc)
 	}
-	return services, resources
+	return services, resources, nil
 }
 
-func readAgentProcesses(runtime *plugin.Runtime) ([]edr.Process, []any) {
+func readAgentProcesses(runtime *plugin.Runtime) ([]edr.Process, []any, error) {
 	raw, err := CreateResource(runtime, "processes", map[string]*llx.RawData{})
 	if err != nil {
-		log.Debug().Err(err).Msg("mql[agents]> could not read processes")
-		return nil, nil
+		return nil, nil, fmt.Errorf("could not read processes: %w", err)
 	}
 	list := raw.(*mqlProcesses).GetList()
 	if list.Error != nil {
-		log.Debug().Err(list.Error).Msg("mql[agents]> could not read process list")
-		return nil, nil
+		return nil, nil, fmt.Errorf("could not read process list: %w", list.Error)
 	}
 
 	processes := make([]edr.Process, 0, len(list.Data))
@@ -156,19 +182,17 @@ func readAgentProcesses(runtime *plugin.Runtime) ([]edr.Process, []any) {
 		})
 		resources = append(resources, proc)
 	}
-	return processes, resources
+	return processes, resources, nil
 }
 
-func readAgentSystemExtensions(runtime *plugin.Runtime) ([]edr.SystemExtension, []any) {
+func readAgentSystemExtensions(runtime *plugin.Runtime) ([]edr.SystemExtension, []any, error) {
 	raw, err := CreateResource(runtime, "macos", map[string]*llx.RawData{})
 	if err != nil {
-		log.Debug().Err(err).Msg("mql[agents]> could not read macos")
-		return nil, nil
+		return nil, nil, fmt.Errorf("could not read macos: %w", err)
 	}
 	list := raw.(*mqlMacos).GetSystemExtensions()
 	if list.Error != nil {
-		log.Debug().Err(list.Error).Msg("mql[agents]> could not read system extensions")
-		return nil, nil
+		return nil, nil, fmt.Errorf("could not read system extensions: %w", list.Error)
 	}
 
 	extensions := make([]edr.SystemExtension, 0, len(list.Data))
@@ -186,10 +210,13 @@ func readAgentSystemExtensions(runtime *plugin.Runtime) ([]edr.SystemExtension, 
 		})
 		resources = append(resources, ext)
 	}
-	return extensions, resources
+	return extensions, resources, nil
 }
 
-func pathExistsFunc(runtime *plugin.Runtime) func(string) bool {
+// pathExistsFunc reports whether a catalog path exists. A path that is absent
+// is false; a stat that fails otherwise (a refused directory) is handed to
+// fail, since the path was never checked.
+func pathExistsFunc(runtime *plugin.Runtime, fail func(error)) func(string) bool {
 	conn, ok := runtime.Connection.(shared.Connection)
 	if !ok {
 		return func(string) bool { return false }
@@ -198,7 +225,7 @@ func pathExistsFunc(runtime *plugin.Runtime) func(string) bool {
 	return func(path string) bool {
 		exists, err := afs.Exists(path)
 		if err != nil {
-			log.Debug().Err(err).Str("path", path).Msg("mql[agents]> could not stat path")
+			fail(fmt.Errorf("could not stat %s: %w", path, err))
 			return false
 		}
 		return exists
