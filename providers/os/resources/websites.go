@@ -505,7 +505,7 @@ func anyPathExists(afs *afero.Afero, paths []string) bool {
 
 // nginxInstallPaths are where nginx's binary lives when a distribution
 // package or Homebrew installs it.
-var nginxInstallPaths = append(slices.Clone(nginxVersionBinaries), "/opt/homebrew/bin/nginx")
+var nginxInstallPaths = slices.Clone(nginxVersionBinaries)
 
 // nginxInstalled reports whether nginx is on the host: its configuration at
 // the platform's default location, its binary at a well-known path, or a pid

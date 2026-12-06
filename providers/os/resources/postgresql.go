@@ -54,10 +54,30 @@ func postgresqlConfigSearchPaths(fs afero.Fs, name string) []string {
 	paths = append(paths, versionedPostgresqlPaths(fs, "/var/lib/postgresql", "docker", name)...)
 	paths = append(paths, versionedPostgresqlPaths(fs, "/var/lib/pgsql", "data", name)...)
 	paths = append(paths, freebsdPostgresqlPaths(fs, name)...)
+	paths = append(paths, homebrewPostgresqlPaths(fs, name)...)
 	return append(paths,
+		"/opt/homebrew/var/postgres/"+name,
 		"/usr/local/var/postgres/"+name,
 		"/usr/local/pgsql/data/"+name,
 	)
+}
+
+// homebrewPostgresqlPaths expands the data directories Homebrew's versioned
+// formulae initialize: postgresql@17 runs initdb on
+// <prefix>/var/postgresql@17, under /opt/homebrew on Apple Silicon and
+// /usr/local on Intel. Each prefix is ranked highest version first.
+func homebrewPostgresqlPaths(fs afero.Fs, name string) []string {
+	var out []string
+	for _, prefix := range homebrewPrefixes {
+		out = append(out, postgresqlPathsByMajor(fs, prefix+"/var/postgresql@*/"+name, func(match string) (int, bool) {
+			_, version, ok := strings.Cut(path.Base(path.Dir(match)), "@")
+			if !ok {
+				return 0, false
+			}
+			return postgresqlVersionRank(version)
+		})...)
+	}
+	return out
 }
 
 // versionedPostgresqlPaths expands <root>/*/<cluster>/<name> and returns the

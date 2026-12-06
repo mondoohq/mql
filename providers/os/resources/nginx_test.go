@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/nginx"
 	"go.mondoo.com/mql/utils/syncx"
 )
@@ -914,4 +915,17 @@ stream {
 	assert.Equal(t, map[string]any{"Groups": "X25519MLKEM768"}, w.streamServers[0].SSLConfCommands)
 	assert.Equal(t, "secp384r1", w.streamServers[1].SSLEcdhCurve)
 	assert.Equal(t, map[string]any{"Options": "ServerPreference"}, w.streamServers[1].SSLConfCommands)
+}
+
+// Homebrew's nginx is built with --conf-path=<prefix>/etc/nginx/nginx.conf
+// and is not on the PATH of an SSH or sudo scan. Measured: nginx 1.31.8 on
+// macOS 27.2 and 26.6.2 VMs, 2026-12-05. Synthetic: a Linux host keeps its
+// default. Fails if nginxConfPath does not look in the Homebrew prefix on a
+// Mac.
+func TestNginxConfPathHomebrew(t *testing.T) {
+	rt, _ := mockRuntime(t, macosPlatform, map[string]string{"/opt/homebrew/etc/nginx/nginx.conf": "events {}\n"}, nil)
+	assert.Equal(t, "/opt/homebrew/etc/nginx/nginx.conf", nginxConfPath(rt.Connection.(shared.Connection)))
+
+	rt, _ = mockRuntime(t, debianPlatform, map[string]string{"/opt/homebrew/etc/nginx/nginx.conf": "events {}\n"}, nil)
+	assert.Equal(t, "/etc/nginx/nginx.conf", nginxConfPath(rt.Connection.(shared.Connection)))
 }

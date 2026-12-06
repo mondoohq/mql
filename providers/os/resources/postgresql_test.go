@@ -412,6 +412,7 @@ func TestPostgresqlSearchOrderIsPreserved(t *testing.T) {
 		"/var/lib/pgsql/data/postgresql.conf",
 		"/var/lib/postgresql/18/docker/postgresql.conf",
 		"/var/lib/pgsql/18/data/postgresql.conf",
+		"/opt/homebrew/var/postgres/postgresql.conf",
 		"/usr/local/var/postgres/postgresql.conf",
 		"/usr/local/pgsql/data/postgresql.conf",
 	}, postgresqlConfigSearchPaths(fs, "postgresql.conf"))
@@ -423,9 +424,33 @@ func TestPostgresqlNilFilesystemDoesNotPanic(t *testing.T) {
 	assert.Equal(t, []string{
 		"/var/lib/postgresql/data/postgresql.conf",
 		"/var/lib/pgsql/data/postgresql.conf",
+		"/opt/homebrew/var/postgres/postgresql.conf",
 		"/usr/local/var/postgres/postgresql.conf",
 		"/usr/local/pgsql/data/postgresql.conf",
 	}, postgresqlConfigSearchPaths(nil, "postgresql.conf"))
+}
+
+// Homebrew's versioned formulae initialize <prefix>/var/postgresql@<N>.
+// Measured: postgresql@17 on macOS 26.6.2 and 27.2 VMs, 2026-12-05.
+// Synthetic: a second major and the Intel prefix, ranked highest first per
+// prefix, and a directory whose suffix is not a version. Fails if
+// homebrewPostgresqlPaths is not consulted.
+func TestPostgresqlHomebrewSearchPaths(t *testing.T) {
+	fs := pgFs(t,
+		"/opt/homebrew/var/postgresql@17/pg_hba.conf",
+		"/opt/homebrew/var/postgresql@18/pg_hba.conf",
+		"/opt/homebrew/var/postgresql@backup/pg_hba.conf",
+		"/usr/local/var/postgresql@16/pg_hba.conf",
+	)
+	assert.Equal(t, []string{
+		"/opt/homebrew/var/postgresql@18/pg_hba.conf",
+		"/opt/homebrew/var/postgresql@17/pg_hba.conf",
+		"/usr/local/var/postgresql@16/pg_hba.conf",
+	}, homebrewPostgresqlPaths(fs, "pg_hba.conf"))
+
+	path, err := findPostgresqlConfigFile(pgFs(t, "/opt/homebrew/var/postgresql@17/pg_hba.conf"), "pg_hba.conf")
+	require.NoError(t, err)
+	assert.Equal(t, "/opt/homebrew/var/postgresql@17/pg_hba.conf", path)
 }
 
 // Ubuntu 16.04 ships PostgreSQL 9.5 in /etc/postgresql/9.5/main. Before
