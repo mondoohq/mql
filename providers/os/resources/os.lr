@@ -13679,6 +13679,9 @@ pwquality {
   // assignment of a setting wins.
   files() []file
   // Settings from the configuration files, with libpwquality's defaults for the rest
+  //
+  // Null when libpwquality is not installed: no configuration file, no PAM
+  // service loads pam_pwquality, and no libpwquality package is installed.
   settings(files) pwquality.settings
   // pam_pwquality lines in the PAM configuration, with the settings each applies
   //
