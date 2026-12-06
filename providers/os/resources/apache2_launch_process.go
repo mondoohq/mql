@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -77,7 +78,7 @@ func apacheRunningBinary(launches []serverLaunch) string {
 		return ""
 	}
 	bin := launches[0].Argv[0]
-	if !filepath.IsAbs(bin) {
+	if !path.IsAbs(bin) {
 		return ""
 	}
 	return bin

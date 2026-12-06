@@ -142,7 +142,7 @@ func runningServerLaunches(runtime *plugin.Runtime, conn shared.Connection, afs 
 		// ps prints a command line any user can set, and on macOS pgrep
 		// matches it too, so a process found this way must be trusted
 		// before anything acts on it.
-		if fromPs && listed && !trustedLaunch(runtime, conn, l) {
+		if fromPs && !trustedLaunch(runtime, conn, l) {
 			continue
 		}
 		if fromPs {

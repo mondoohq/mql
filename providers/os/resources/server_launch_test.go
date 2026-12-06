@@ -244,11 +244,15 @@ func TestFindServerLaunchesAix(t *testing.T) {
 	conn, err := mock.New(0, &inventory.Asset{Platform: &inventory.Platform{Name: "aix", Family: []string{"unix", "os"}}},
 		mock.WithData(&mock.TomlData{
 			Files: map[string]*mock.MockFileData{
-				"/proc/1/psinfo": {Path: "/proc/1/psinfo", Content: "x"},
+				"/proc/1/psinfo":           {Path: "/proc/1/psinfo", Content: "x"},
+				"/opt/freeware/sbin/httpd": {Path: "/opt/freeware/sbin/httpd", StatData: mock.FileInfo{Mode: 0o755}},
 			},
 			Commands: map[string]*mock.Command{
 				"pgrep -x 'httpd'":     {Stderr: "ksh: pgrep:  not found", ExitStatus: 127},
 				serverlaunch.PsCommand: {Stdout: aixPsWithHttpd},
+				// a root scan of the root-owned Toolbox httpd run by root
+				"id -u":                  {Stdout: "0\n"},
+				"ps -o uid= -p 23658780": {Stdout: "    0\n"},
 			},
 		}))
 	require.NoError(t, err)
