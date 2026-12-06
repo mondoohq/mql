@@ -710,10 +710,13 @@ func TestComponentScriptsFitOrAreStaged(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, cmd)
 
-		path := powershell.StagedWindowsPath("components", script)
 		require.NotEmpty(t, conn.commands)
 		run := conn.commands[len(conn.commands)-1]
-		assert.Equal(t, powershell.StagedCommand(path), run)
+		path, ok := strings.CutPrefix(run, powershell.StagedCommand(""))
+		require.True(t, ok, "the script runs with -File: %s", run)
+		// the content-addressed name plus this run's suffix
+		assert.True(t, strings.HasPrefix(path,
+			strings.TrimSuffix(powershell.StagedWindowsPath("components", script), ".ps1")+"-"), path)
 		assert.NotContains(t, run, "EncodedCommand")
 		assert.Equal(t, "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "+script, conn.seen[path], "the file holds the script, writing UTF-8, when the command runs")
 		for _, c := range conn.commands {
