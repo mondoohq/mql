@@ -83,6 +83,22 @@ func TestParsePrinterDriversHandlesAnEmptyMachine(t *testing.T) {
 	}
 }
 
+// TestParsePrinterDriversSingle: piping a one-element list into
+// ConvertTo-Json unrolls it, so a machine with exactly one driver reports a
+// bare object.
+//
+// Synthetic: the first record of printerDriverJSON on its own; no target
+// with a single driver was measured.
+func TestParsePrinterDriversSingle(t *testing.T) {
+	one := `{"Name":"Microsoft Print To PDF","PrinterEnvironment":"Windows x64","Manufacturer":"Microsoft","DriverVersion":1688862492857958400,"MajorVersion":4}`
+	drivers, err := ParsePrinterDrivers(strings.NewReader(one))
+	require.NoError(t, err)
+	require.Len(t, drivers, 1)
+	assert.Equal(t, "Microsoft Print To PDF", drivers[0].Name)
+	assert.Equal(t, uint64(1688862492857958400), drivers[0].DriverVersion)
+	assert.Equal(t, int64(4), drivers[0].MajorVersion)
+}
+
 // TestParsePrinterDriversAcceptsAStringVersion: PowerShell sometimes serializes
 // a large integer as a string. Both must decode to the same value.
 func TestParsePrinterDriversAcceptsAStringVersion(t *testing.T) {
