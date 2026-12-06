@@ -443,3 +443,33 @@ func TestArchFromPENotAPE(t *testing.T) {
 	require.NoError(t, afero.WriteFile(fs, "x.exe", []byte("#!/bin/sh\n"), 0o644))
 	assert.Equal(t, "", archFromPE(fs, "x.exe"))
 }
+
+func TestCorrectForWindowsServer23H2(t *testing.T) {
+	cases := []struct {
+		name        string
+		title       string
+		version     string
+		productType string
+		want        string
+	}{
+		// Measured: WMI Caption of Windows Server 23H2 Datacenter Core, build 25398, 2026-12-05.
+		{"23H2 WMI caption", "Microsoft Windows Server 2022 Datacenter", "25398", "3", "Microsoft Windows Server 23H2 Datacenter"},
+		// Synthetic: a 23H2 domain controller; no target showed this.
+		{"23H2 domain controller", "Windows Server 2022 Standard", "25398", "2", "Windows Server 23H2 Standard"},
+		// Measured: Windows Server 2022 Datacenter, build 20348, 2026-12-05.
+		{"Server 2022 unchanged", "Windows Server 2022 Datacenter", "20348", "3", "Windows Server 2022 Datacenter"},
+		// Synthetic: a client title on build 25398 is left alone.
+		{"client unchanged", "Windows 11 Enterprise", "25398", "1", "Windows 11 Enterprise"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pf := &inventory.Platform{
+				Title:   tc.title,
+				Version: tc.version,
+				Labels:  map[string]string{"windows.mondoo.com/product-type": tc.productType},
+			}
+			correctForWindowsServer23H2(pf)
+			assert.Equal(t, tc.want, pf.Title)
+		})
+	}
+}
