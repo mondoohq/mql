@@ -27436,12 +27436,14 @@ orca @defaults("configPath") @maturity("preview") {
   //
   // When true (the default), Orca adds hook entries to each agent's global
   // configuration (for example Claude Code's settings.json and Codex's
-  // hooks), pointing at scripts under ~/.orca/agent-hooks.
+  // hooks), pointing at scripts under ~/.orca/agent-hooks. Null when
+  // configPath does not exist.
   agentHooks() bool
   // Whether coordinator agents may approve other agents' permission prompts
   //
   // When true, an orchestrating agent can answer the permission prompts of
-  // the worker agents it starts on this machine. Off by default.
+  // the worker agents it starts on this machine. Off by default. Null when
+  // configPath does not exist.
   coordinatorApprovals() bool
   // Git repositories added to Orca
   repos() []orca.repo
@@ -27461,19 +27463,22 @@ orca @defaults("configPath") @maturity("preview") {
   // Claude Code, when Orca can launch it
   //
   // The claude.code resource, or null when Claude Code is turned off in
-  // Orca. Read its package to see whether Claude Code is installed.
+  // Orca or configPath does not exist. Read its package to see whether Claude Code is installed.
   claudeCode() claude.code
   // Codex, when Orca can launch it
   //
-  // The openai.codex resource, or null when Codex is turned off in Orca.
+  // The openai.codex resource, or null when Codex is turned off in Orca or
+  // configPath does not exist.
   openaiCodex() openai.codex
   // OpenCode, when Orca can launch it
   //
-  // The opencode resource, or null when OpenCode is turned off in Orca.
+  // The opencode resource, or null when OpenCode is turned off in Orca or
+  // configPath does not exist.
   opencode() opencode
   // Pi, when Orca can launch it
   //
-  // The pi resource, or null when Pi is turned off in Orca.
+  // The pi resource, or null when Pi is turned off in Orca or configPath
+  // does not exist.
   pi() pi
 }
 
@@ -29464,21 +29469,23 @@ t3code @defaults("configPath") @maturity("preview") {
   // How much the driven agent may do without asking: approval-required
   // (Supervised), auto-accept-edits, auto, or full-access. Taken from
   // defaultRuntimeMode in settings.json; full-access, the app's own default,
-  // when unset.
+  // when unset. Null when configPath does not exist.
   defaultRuntimeMode() string
   // Whether agents may drive the built-in browser
   //
   // enableAgentBrowserAccess in settings.json; true, the app's default, when
-  // unset.
+  // unset. Null when configPath does not exist.
   agentBrowserAccess() bool
   // Whether clients may reach this machine's loopback ports through the app
   //
   // enablePreviewTunnel in settings.json, which serves local ports over
-  // /api/preview/tunnel; true, the app's default, when unset.
+  // /api/preview/tunnel; true, the app's default, when unset. Null when
+  // configPath does not exist.
   previewTunnel() bool
   // Whether threads can be shared with guests
   //
-  // guestSharingEnabled in settings.json; false when unset.
+  // guestSharingEnabled in settings.json; false when unset. Null when
+  // configPath does not exist.
   guestSharing() bool
   // Agents T3 Code is set up to drive
   //

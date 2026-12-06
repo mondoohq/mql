@@ -48,6 +48,9 @@ type orcaProfileState struct {
 	settings   map[string]any
 	repos      []map[string]any
 	sshTargets []map[string]any
+	// absent is set when the user data directory does not exist: Orca never
+	// ran for this user, so no setting applies, not even a default.
+	absent bool
 }
 
 type mqlOrcaInternal struct {
@@ -76,7 +79,7 @@ func (r *mqlOrca) profileState() (orcaProfileState, error) {
 // profile in profiles/<id>/profile-state.db (SQLite), naming the active one in
 // orca-profile-index.json. Older releases wrote profiles/<id>/orca-data.json,
 // and the oldest a single orca-data.json at the top. A directory with none of
-// them is an empty profile, not an error.
+// them is an empty profile, not an error; a missing directory is absent.
 func readOrcaProfileState(afs *afero.Afero, configPath string) (orcaProfileState, error) {
 	var index struct {
 		ActiveProfileID string `json:"activeProfileId"`
@@ -112,6 +115,12 @@ func readOrcaProfileState(afs *afero.Afero, configPath string) (orcaProfileState
 			return orcaProfileState{}, fmt.Errorf("cannot parse %s: %w", p, err)
 		}
 		return orcaStateFromDomains(root), nil
+	}
+	if _, err := afs.Stat(configPath); err != nil {
+		if isAbsentPath(err) {
+			return orcaProfileState{absent: true}, nil
+		}
+		return orcaProfileState{}, classifyFsError(err)
 	}
 	return orcaProfileState{}, nil
 }
@@ -374,6 +383,10 @@ func (r *mqlOrca) agentHooks() (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if state.absent {
+		r.AgentHooks.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
 	// On unless turned off, as Orca reads it.
 	v, ok := state.settings["agentStatusHooksEnabled"].(bool)
 	return !ok || v, nil
@@ -383,6 +396,10 @@ func (r *mqlOrca) coordinatorApprovals() (bool, error) {
 	state, err := r.profileState()
 	if err != nil {
 		return false, err
+	}
+	if state.absent {
+		r.CoordinatorApprovals.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
 	}
 	v, _ := state.settings["orchestrationCoordinatorApprovalsEnabled"].(bool)
 	return v, nil
@@ -521,11 +538,14 @@ func (r *mqlOrca) pairedMobileDevices() (int64, error) {
 
 // orcaAgentEnabled reports whether at least one of the given Orca agent ids
 // is enabled. Claude Code has two: "claude" and Agent Teams,
-// "claude-agent-teams".
+// "claude-agent-teams". None is when Orca is absent.
 func (r *mqlOrca) orcaAgentEnabled(ids ...string) (bool, error) {
 	state, err := r.profileState()
 	if err != nil {
 		return false, err
+	}
+	if state.absent {
+		return false, nil
 	}
 	disabled := orcaDisabledAgents(state.settings)
 	for _, id := range ids {

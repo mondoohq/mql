@@ -137,8 +137,10 @@ func t3CodeResource(t *testing.T, mockFS afero.Fs) *mqlT3code {
 }
 
 func TestT3CodeSettingsDefaults(t *testing.T) {
-	// No settings.json: the app's own defaults apply.
-	r := t3CodeResource(t, afero.NewMemMapFs())
+	// No settings.json in an existing home: the app's own defaults apply.
+	mockFS := afero.NewMemMapFs()
+	require.NoError(t, mockFS.MkdirAll("/home/alice/.t3/userdata", 0o755))
+	r := t3CodeResource(t, mockFS)
 
 	mode, err := r.defaultRuntimeMode()
 	require.NoError(t, err)
@@ -297,4 +299,24 @@ func TestT3CodeAgentsPerUser(t *testing.T) {
 		}
 	}
 	assert.Equal(t, map[string]string{"alice": "Claude (alice)", "bob": "Claude (bob)"}, displayNames)
+}
+
+// t3code read full-access, agent browser access and the preview tunnel on, on a
+// Mac with no T3 Code at all: a missing home read as unset settings.
+func TestT3CodeSettingsAbsent(t *testing.T) {
+	// Synthetic: no ~/.t3; macOS 26/27 VMs had none.
+	r := t3CodeResource(t, afero.NewMemMapFs())
+
+	_, err := r.defaultRuntimeMode()
+	require.NoError(t, err)
+	assert.True(t, r.DefaultRuntimeMode.IsNull())
+	_, err = r.agentBrowserAccess()
+	require.NoError(t, err)
+	assert.True(t, r.AgentBrowserAccess.IsNull())
+	_, err = r.previewTunnel()
+	require.NoError(t, err)
+	assert.True(t, r.PreviewTunnel.IsNull())
+	_, err = r.guestSharing()
+	require.NoError(t, err)
+	assert.True(t, r.GuestSharing.IsNull())
 }

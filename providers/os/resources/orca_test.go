@@ -11,8 +11,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 )
 
 // The fixtures below follow the layout of Orca's user data directory as its
@@ -260,4 +262,47 @@ func TestReadOrcaProfileStateOversizedPayloadFails(t *testing.T) {
 	assert.Contains(t, err.Error(), "settings state")
 	assert.Nil(t, state.settings)
 	assert.Nil(t, state.repos)
+}
+
+// orca.agentHooks read true, the insecure setting, on a Mac with no Orca at
+// all: a missing user data directory read as an empty profile.
+func TestOrcaAbsent(t *testing.T) {
+	// Synthetic: no Orca user data directory; macOS 26/27 VMs had none.
+	state, err := readOrcaProfileState(testAfero(), filepath.Join(t.TempDir(), "Orca"))
+	require.NoError(t, err)
+	assert.True(t, state.absent)
+
+	// Synthetic: the directory exists but holds no profile yet; Orca's
+	// defaults apply.
+	state, err = readOrcaProfileState(testAfero(), t.TempDir())
+	require.NoError(t, err)
+	assert.False(t, state.absent)
+
+	r := &mqlOrca{
+		MqlRuntime: memFSRuntime(t, afero.NewMemMapFs()),
+		ConfigPath: plugin.TValue[string]{Data: "/Users/alice/Library/Application Support/Orca", State: plugin.StateIsSet},
+	}
+	_, err = r.agentHooks()
+	require.NoError(t, err)
+	assert.True(t, r.AgentHooks.IsNull())
+	_, err = r.coordinatorApprovals()
+	require.NoError(t, err)
+	assert.True(t, r.CoordinatorApprovals.IsNull())
+	_, err = r.claudeCode()
+	require.NoError(t, err)
+	assert.True(t, r.ClaudeCode.IsNull())
+}
+
+func TestOrcaAgentHooksDefaultWhenPresent(t *testing.T) {
+	// Synthetic: Orca's directory exists without settings: hooks are on.
+	mem := afero.NewMemMapFs()
+	require.NoError(t, mem.MkdirAll("/Users/alice/Library/Application Support/Orca", 0o755))
+	r := &mqlOrca{
+		MqlRuntime: memFSRuntime(t, mem),
+		ConfigPath: plugin.TValue[string]{Data: "/Users/alice/Library/Application Support/Orca", State: plugin.StateIsSet},
+	}
+	hooks, err := r.agentHooks()
+	require.NoError(t, err)
+	assert.True(t, hooks)
+	assert.False(t, r.AgentHooks.IsNull())
 }
