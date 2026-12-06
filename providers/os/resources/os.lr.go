@@ -5210,6 +5210,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"user.enabled": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUser).GetEnabled()).ToDataRes(types.Bool)
 	},
+	"user.local": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlUser).GetLocal()).ToDataRes(types.Bool)
+	},
 	"user.authorizedkeys": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlUser).GetAuthorizedkeys()).ToDataRes(types.Resource("authorizedkeys"))
 	},
@@ -27749,6 +27752,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"user.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlUser).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"user.local": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlUser).Local, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
 	"user.authorizedkeys": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -63564,6 +63571,7 @@ type mqlUser struct {
 	Home           plugin.TValue[string]
 	Shell          plugin.TValue[string]
 	Enabled        plugin.TValue[bool]
+	Local          plugin.TValue[bool]
 	Authorizedkeys plugin.TValue[*mqlAuthorizedkeys]
 	Sshkeys        plugin.TValue[[]any]
 	Group          plugin.TValue[*mqlGroup]
@@ -63636,6 +63644,12 @@ func (c *mqlUser) GetShell() *plugin.TValue[string] {
 
 func (c *mqlUser) GetEnabled() *plugin.TValue[bool] {
 	return &c.Enabled
+}
+
+func (c *mqlUser) GetLocal() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.Local, func() (bool, error) {
+		return c.local()
+	})
 }
 
 func (c *mqlUser) GetAuthorizedkeys() *plugin.TValue[*mqlAuthorizedkeys] {

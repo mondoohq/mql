@@ -1370,6 +1370,16 @@ user @defaults("name uid gid") {
   shell string
   // Whether the account is enabled (not locked or disabled)
   enabled bool
+  // Whether the account belongs to this machine's own account database (Windows)
+  //
+  // True for accounts in the machine's SAM, such as the built-in
+  // Administrator and Guest. False for Active Directory and Entra ID accounts
+  // that are listed because they have a profile on the machine, and for every
+  // account on a domain controller, which has no account database of its own.
+  // Null on other platforms and for group members that are not listed users.
+  // Scope local-account checks with it, for example
+  // `users.where(local && sid == /^S-1-5-21-.+-500$/).all(enabled == false)`.
+  local() bool
   // Parsed ~/.ssh/authorized_keys for this user
   authorizedkeys(home) authorizedkeys
   // Private SSH keys discovered in the user's home directory
