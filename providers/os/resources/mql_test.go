@@ -1292,7 +1292,8 @@ func TestResource_Auditpol(t *testing.T) {
 
 // TestResource_AuditpolGerman exercises success/failure end-to-end against a
 // recording of a German-localized `auditpol /r`, where both the subcategory
-// names and the inclusion settings are localized ("Erfolg und Fehler" etc.).
+// names and the inclusion settings are localized ("Erfolg und Fehler" etc.),
+// and the resource reports both in English.
 // It proves the parse -> resource -> locale-table chain on non-English output
 // and that the cnspec audit-policy queries — which select by locale-independent
 // GUID and assert on the success/failure booleans — hold on a German system.
@@ -1326,12 +1327,14 @@ func TestResource_AuditpolGerman(t *testing.T) {
 		})
 	}
 
-	// setting is the same in every language; inclusionsetting stays localized
-	settingCases := []struct{ guid, setting, inclusion string }{
-		{"0CCE9239-69AE-11D9-BED3-505054503030", "Success and Failure", "Erfolg und Fehler"},
-		{"0CCE922F-69AE-11D9-BED3-505054503030", "Success", "Erfolg"},
-		{"0CCE9234-69AE-11D9-BED3-505054503030", "Failure", "Fehler"},
-		{"0CCE9211-69AE-11D9-BED3-505054503030", "No Auditing", "Keine Überwachung"},
+	// setting and inclusionsetting are English in every language, and so is
+	// the subcategory name (the recording has "Anwendungsgruppenverwaltung",
+	// "Überwachungsrichtlinienänderung", ...)
+	settingCases := []struct{ guid, setting, subcategory string }{
+		{"0CCE9239-69AE-11D9-BED3-505054503030", "Success and Failure", "Application Group Management"},
+		{"0CCE922F-69AE-11D9-BED3-505054503030", "Success", "Audit Policy Change"},
+		{"0CCE9234-69AE-11D9-BED3-505054503030", "Failure", "Other Policy Change Events"},
+		{"0CCE9211-69AE-11D9-BED3-505054503030", "No Auditing", "Security System Extension"},
 	}
 	for _, tc := range settingCases {
 		t.Run("setting "+tc.setting, func(t *testing.T) {
@@ -1343,7 +1346,12 @@ func TestResource_AuditpolGerman(t *testing.T) {
 			res = de.TestQuery(t, "auditpol.where(subcategoryguid == '"+tc.guid+"')[0].inclusionsetting")
 			require.NotEmpty(t, res)
 			assert.Empty(t, res[0].Result().Error)
-			assert.Equal(t, tc.inclusion, res[0].Data.Value)
+			assert.Equal(t, tc.setting, res[0].Data.Value)
+
+			res = de.TestQuery(t, "auditpol.where(subcategoryguid == '"+tc.guid+"')[0].subcategory")
+			require.NotEmpty(t, res)
+			assert.Empty(t, res[0].Result().Error)
+			assert.Equal(t, tc.subcategory, res[0].Data.Value)
 		})
 	}
 
@@ -1351,12 +1359,17 @@ func TestResource_AuditpolGerman(t *testing.T) {
 	// use, verified against the German recording (props removed in cnspec#2744).
 	patternCases := []struct {
 		query string
-		want  bool
+		want  any
 	}{
 		{"auditpol.where(subcategoryguid == '0CCE9217-69AE-11D9-BED3-505054503030').all(failure)", true},
 		{"auditpol.where(subcategoryguid == '0CCE922F-69AE-11D9-BED3-505054503030').all(success)", true},
 		{"auditpol.where(subcategoryguid == '0CCE9239-69AE-11D9-BED3-505054503030').all(success && failure)", true},
 		{"auditpol.where(subcategoryguid == '0CCE9234-69AE-11D9-BED3-505054503030').all(failure && success == false)", true},
+		// checks written against the English names select the entry too:
+		// Credential Validation audits success only in the recording
+		{"auditpol.where(subcategory == 'Credential Validation').length", int64(1)},
+		{"auditpol.where(subcategory == 'Credential Validation').all(inclusionsetting == 'Success')", true},
+		{"auditpol.where(subcategory == 'Credential Validation').all(inclusionsetting == 'Success and Failure')", false},
 	}
 	for _, tc := range patternCases {
 		t.Run(tc.query, func(t *testing.T) {
