@@ -1,0 +1,518 @@
+[
+  {
+    "Name": "Server-Operatoren",
+    "Description": "Mitglieder dieser Gruppe können Domänenserver verwalten.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-549"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Konten-Operatoren",
+    "Description": "Mitglieder dieser Gruppe können Domänenbenutzer und -gruppen verwalten.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-548"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Prä-Windows 2000 kompatibler Zugriff",
+    "Description": "Eine mit Vorgängerversionen kompatible Gruppe, die allen Benutzern und Gruppen in der Domäne Lesezugriff gewährt.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-554"
+    },
+    "Members": [
+      {
+        "Sid": "S-1-5-11",
+        "Name": "NT-AUTORITÄT\\Authentifizierte Benutzer"
+      }
+    ],
+    "MembersError": false
+  },
+  {
+    "Name": "Erstellungen eingehender Gesamtstrukturvertrauensstellung",
+    "Description": "Mitglieder dieser Gruppe können eingehende unidirektionale Vertrauensstellungen zu dieser Gesamtstruktur erstellen.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-557"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Windows-Autorisierungszugriffsgruppe",
+    "Description": "Mitglieder dieser Gruppe haben Zugriff auf das berechnete Attribut \"tokenGroupsGlobalAndUniversal\" für Benutzerobjekte.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-560"
+    },
+    "Members": [
+      {
+        "Sid": "S-1-5-9",
+        "Name": "NT-AUTORITÄT\\DOMÄNENCONTROLLER DER ORGANISATION"
+      }
+    ],
+    "MembersError": false
+  },
+  {
+    "Name": "Terminalserver-Lizenzserver",
+    "Description": "Mitglieder dieser Gruppe können Benutzerkonten in Active Directory für Nachverfolgungs- und Berichtszwecke mit Informationen zur Lizenzausstellung aktualisieren.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-561"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Administratoren",
+    "Description": "Administratoren haben uneingeschränkten Vollzugriff auf den Computer bzw. die Domäne.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-544"
+    },
+    "Members": [
+      {
+        "Sid": "S-1-5-21-1111111111-2222222222-3333333333-500",
+        "Name": "CORP\\Administrator"
+      },
+      {
+        "Sid": "S-1-5-21-1111111111-2222222222-3333333333-519",
+        "Name": "CORP\\Organisations-Admins"
+      },
+      {
+        "Sid": "S-1-5-21-1111111111-2222222222-3333333333-512",
+        "Name": "CORP\\Domänen-Admins"
+      }
+    ],
+    "MembersError": false
+  },
+  {
+    "Name": "Benutzer",
+    "Description": "Benutzer können keine zufälligen oder beabsichtigten Änderungen am System durchführen und dürfen die meisten herkömmlichen Anwendungen ausführen.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-545"
+    },
+    "Members": [
+      {
+        "Sid": "S-1-5-21-1111111111-2222222222-3333333333-1000",
+        "Name": "CORP\\mqluser"
+      },
+      {
+        "Sid": "S-1-5-4",
+        "Name": "NT-AUTORITÄT\\INTERAKTIV"
+      },
+      {
+        "Sid": "S-1-5-11",
+        "Name": "NT-AUTORITÄT\\Authentifizierte Benutzer"
+      },
+      {
+        "Sid": "S-1-5-21-1111111111-2222222222-3333333333-513",
+        "Name": "CORP\\Domänen-Benutzer"
+      }
+    ],
+    "MembersError": false
+  },
+  {
+    "Name": "Gäste",
+    "Description": "Gäste besitzen standardmäßig die selben Zugriffsrechte wie Mitglieder der Benutzergruppe. Das Gastkonto ist jedoch zusätzlich eingeschränkt.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-546"
+    },
+    "Members": [
+      {
+        "Sid": "S-1-5-21-1111111111-2222222222-3333333333-501",
+        "Name": "CORP\\Gast"
+      },
+      {
+        "Sid": "S-1-5-21-1111111111-2222222222-3333333333-514",
+        "Name": "CORP\\Domänen-Gäste"
+      }
+    ],
+    "MembersError": false
+  },
+  {
+    "Name": "Druck-Operatoren",
+    "Description": "Mitglieder können auf Domänencontrollern installierte Drucker verwalten.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-550"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Sicherungs-Operatoren",
+    "Description": "Sicherungs-Operatoren können Sicherheitseinschränkungen lediglich zum Sichern oder Wiederherstellen von Dateien außer Kraft setzen.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-551"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Replikations-Operator",
+    "Description": "Unterstützt Dateireplikation in Domänen.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-552"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Remotedesktopbenutzer",
+    "Description": "Mitglieder dieser Gruppe haben die Berechtigung, sich remote anzumelden.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-555"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Netzwerkkonfigurations-Operatoren",
+    "Description": "Mitglieder dieser Gruppe verfügen über einige Administratorrechte zum Verwalten der Konfiguration von Netzwerkfeatures.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-556"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Leistungsüberwachungsbenutzer",
+    "Description": "Mitglieder dieser Gruppe können lokal und remote auf Leistungszählerdaten zugreifen",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-558"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Leistungsprotokollbenutzer",
+    "Description": "Mitglieder dieser Gruppe können die Protokollierung von Leistungsindikatoren planen, Traceanbieter aktivieren und Ereignistraces sammeln, sowohl lokal als auch über Remotezugriff auf diesen Computer.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-559"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Distributed COM-Benutzer",
+    "Description": "Mitglieder dieser Gruppe können Distributed-COM-Objekte auf diesem Computer starten, aktivieren und verwenden.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-562"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "IIS_IUSRS",
+    "Description": "Von Internetinformationsdiensten verwendete integrierte Gruppe.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-568"
+    },
+    "Members": [
+      {
+        "Sid": "S-1-5-17",
+        "Name": "NT-AUTORITÄT\\IUSR"
+      }
+    ],
+    "MembersError": false
+  },
+  {
+    "Name": "Kryptografie-Operatoren",
+    "Description": "Die Mitglieder sind berechtigt, kryptographische Vorgänge durchzuführen.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-569"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Ereignisprotokollleser",
+    "Description": "Mitglieder dieser Gruppe dürfen Ereignisprotokolle des lokalen Computers lesen",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-573"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Zertifikatdienst-DCOM-Zugriff",
+    "Description": "Mitglieder dieser Gruppe sind berechtigt, eine Verbindung mit den Zertifizierungsstellen im Unternehmen herzustellen",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-574"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "RDS-Remotezugriffsserver",
+    "Description": "Die Server dieser Gruppe bieten Benutzern von RemoteApp-Programmen und persönlichen virtuellen Desktops Zugriff auf diese Ressourcen. Bei Bereitstellungen mit Internetzugriff werden sie in der Regel einem Umkreisnetzwerk zugeordnet. Die Gruppe muss auf denjenigen Servern aufgefüllt werden, die den RD-Verbindungsbroker ausführen. Bei der Bereitstellung verwendete RD-Gatewayserver und Server mit RD-Web Access müssen dieser Gruppe angehören.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-575"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "RDS-Endpunktserver",
+    "Description": "Auf den Servern dieser Gruppe werden virtuelle Computer ausgeführt und Sitzungen für RemoteApp-Programme und persönliche virtuelle Desktops der Benutzer gehostet. Die Gruppe muss auf denjenigen Servern aufgefüllt werden, die den RD-Verbindungsbroker ausführen. Bei der Bereitstellung verwendete RD-Sitzungshostserver und RD-Virtualisierungshostserver müssen dieser Gruppe angehören.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-576"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "RDS-Verwaltungsserver",
+    "Description": "Auf den Servern dieser Gruppe werden administrative Routineaktionen für Server ausgeführt, auf denen die Remotedesktopdienste (RDS) installiert sind. Die Gruppe muss auf allen Servern aufgefüllt werden, die Teil der RDS-Bereitstellung sind. Server, auf denen der zentrale RDS-Verwaltungsdienst ausgeführt wird, müssen dieser Gruppe angehören.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-577"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Hyper-V-Administratoren",
+    "Description": "Die Mitglieder dieser Gruppe erhalten uneingeschränkten Zugriff auf sämtliche Features von Hyper-V.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-578"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Zugriffssteuerungs-Unterstützungsoperatoren",
+    "Description": "Mitglieder dieser Gruppe können remote Autorisierungsattribute und -berechtigungen für Ressourcen auf dem Computer abfragen.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-579"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Remoteverwaltungsbenutzer",
+    "Description": "Mitglieder dieser Gruppe können über Verwaltungsprotokolle auf WMI-Ressourcen zugreifen (z. B. WS-Verwaltung über den Windows-Remoteverwaltungsdienst). Dies gilt nur für WMI-Namespaces, die dem Benutzer Zugriff gewähren.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-580"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Storage Repl. Admin",
+    "Description": "Die Mitglieder dieser Gruppe haben vollständigen und uneingeschränkten Zugriff auf alle Funktionen von Speicherreplikaten.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 16,
+      "AccountDomainSid": null,
+      "Value": "S-1-5-32-582"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Zertifikatherausgeber",
+    "Description": "Mitglieder dieser Gruppe dürfen Zertifikate im Verzeichnis veröffentlichen.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 28,
+      "AccountDomainSid": "S-1-5-21-1111111111-2222222222-3333333333",
+      "Value": "S-1-5-21-1111111111-2222222222-3333333333-517"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "RAS- und IAS-Server",
+    "Description": "Server in dieser Gruppe können auf die RAS-Eigenschaften von Benutzern zugreifen.",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 28,
+      "AccountDomainSid": "S-1-5-21-1111111111-2222222222-3333333333",
+      "Value": "S-1-5-21-1111111111-2222222222-3333333333-553"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Zulässige RODC-Kennwortreplikationsgruppe",
+    "Description": "Mitglieder dieser Gruppe können Kennwörter auf alle schreibgeschützte Domänencontroller replizieren",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 28,
+      "AccountDomainSid": "S-1-5-21-1111111111-2222222222-3333333333",
+      "Value": "S-1-5-21-1111111111-2222222222-3333333333-571"
+    },
+    "Members": [],
+    "MembersError": false
+  },
+  {
+    "Name": "Abgelehnte RODC-Kennwortreplikationsgruppe",
+    "Description": "Mitglieder dieser Gruppe können Kennwörter nicht auf schreibgeschützte Domänencontroller replizieren",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 28,
+      "AccountDomainSid": "S-1-5-21-1111111111-2222222222-3333333333",
+      "Value": "S-1-5-21-1111111111-2222222222-3333333333-572"
+    },
+    "Members": [
+      {
+        "Sid": "S-1-5-21-1111111111-2222222222-3333333333-502",
+        "Name": "CORP\\krbtgt"
+      },
+      {
+        "Sid": "S-1-5-21-1111111111-2222222222-3333333333-516",
+        "Name": "CORP\\Domänencontroller"
+      },
+      {
+        "Sid": "S-1-5-21-1111111111-2222222222-3333333333-518",
+        "Name": "CORP\\Schema-Admins"
+      },
+      {
+        "Sid": "S-1-5-21-1111111111-2222222222-3333333333-519",
+        "Name": "CORP\\Organisations-Admins"
+      },
+      {
+        "Sid": "S-1-5-21-1111111111-2222222222-3333333333-517",
+        "Name": "CORP\\Zertifikatherausgeber"
+      },
+      {
+        "Sid": "S-1-5-21-1111111111-2222222222-3333333333-512",
+        "Name": "CORP\\Domänen-Admins"
+      },
+      {
+        "Sid": "S-1-5-21-1111111111-2222222222-3333333333-520",
+        "Name": "CORP\\Richtlinien-Ersteller-Besitzer"
+      },
+      {
+        "Sid": "S-1-5-21-1111111111-2222222222-3333333333-521",
+        "Name": "CORP\\Schreibgeschützte Domänencontroller"
+      }
+    ],
+    "MembersError": false
+  },
+  {
+    "Name": "DnsAdmins",
+    "Description": "Gruppe \"DNS-Administratoren\"",
+    "PrincipalSource": 1,
+    "ObjectClass": "Group",
+    "SID": {
+      "BinaryLength": 28,
+      "AccountDomainSid": "S-1-5-21-1111111111-2222222222-3333333333",
+      "Value": "S-1-5-21-1111111111-2222222222-3333333333-1102"
+    },
+    "Members": [],
+    "MembersError": false
+  }
+]
