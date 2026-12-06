@@ -4,11 +4,13 @@
 package windows
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 )
 
 // driversJSON is the shape ConvertTo-Json produces for DriversScript. Written
@@ -190,4 +192,31 @@ func TestDriverPurlNamespaceMatchesPrinterDriver(t *testing.T) {
 
 	assert.True(t, strings.HasPrefix(sys.Purl(), "pkg:windows-driver/ricoh/"))
 	assert.True(t, strings.HasPrefix(printer.Purl(), "pkg:windows-driver/ricoh/"))
+}
+
+func TestDriversError(t *testing.T) {
+	// Measured: Windows Server 2016 en-US, 2026-12-05, a batch-logon standard
+	// user. Win32_SystemDriver fails with this while an administrator lists
+	// 310 drivers. WMI does not say the failure is a refusal, so it stays
+	// unclassified.
+	err := DriversError("HRESULT 0x80041001: could not read Win32_SystemDriver: Generic failure \r\n")
+	assert.Equal(t, llx.ErrorKind_ERROR_KIND_UNSPECIFIED, llx.KindOf(err))
+	assert.Equal(t, "failed to retrieve drivers: HRESULT 0x80041001: could not read Win32_SystemDriver: Generic failure", err.Error())
+
+	// Synthetic: WMI's access denied on a localized host; no target showed
+	// this for Win32_SystemDriver.
+	err = DriversError("HRESULT 0x80041003: could not read Win32_SystemDriver: Zugriff verweigert \r\n")
+	assert.True(t, errors.Is(err, llx.ErrForbidden))
+}
+
+// The enumeration must fail the script, not fall into SilentlyContinue: with
+// errors suppressed a failed query emitted nothing and parsed as no drivers.
+func TestDriversScriptFailsOnAFailedQuery(t *testing.T) {
+	query := strings.Index(DriversScript, "Get-CimInstance -ClassName Win32_SystemDriver -ErrorAction Stop")
+	silent := strings.Index(DriversScript, "SilentlyContinue")
+	require.GreaterOrEqual(t, query, 0)
+	assert.Less(t, query, silent, "the query runs before errors are suppressed")
+	assert.Contains(t, DriversScript, "exit 2")
+	assert.Equal(t, 2, DriversQueryFailed)
+	assert.LessOrEqual(t, len(DriversScript), PSMaxScriptLength)
 }
