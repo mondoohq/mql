@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"go.mondoo.com/mql/llx"
 )
 
 // APIError captures a non-2xx response from the Vercel API.
@@ -67,6 +69,56 @@ func asAPIError(err error, target **APIError) bool {
 	return errors.As(err, target)
 }
 
+// elevatedRead names what a request reads when a Vercel integration's own
+// permissions do not cover it, and is empty otherwise. An integration can be
+// granted no firewall scope, and the only scope that reads every environment
+// variable also writes them, so these reads go out with the elevated token
+// when the scan has one.
+func elevatedRead(path string) string {
+	switch {
+	case strings.HasPrefix(path, "/v1/security/"):
+		return "firewall"
+	case path == "/v1/env",
+		strings.HasPrefix(path, "/v10/projects/") && strings.HasSuffix(path, "/env"):
+		return "environment variables"
+	}
+	return ""
+}
+
+func (c *VercelConnection) tokenFor(path string) string {
+	if c.elevatedToken != "" && elevatedRead(path) != "" {
+		return c.elevatedToken
+	}
+	return c.token
+}
+
+// Classify wraps a refused API call in the matching error kind and returns any
+// other error unchanged: 401 is Unauthenticated, 403 Forbidden and 429
+// TooManyRequests. A read that needs an elevated token the scan does not have
+// says so, so that the report can tell the user what to add.
+func (c *VercelConnection) Classify(err error) error {
+	var apiErr *APIError
+	if !asAPIError(err, &apiErr) {
+		return err
+	}
+	switch apiErr.StatusCode {
+	case http.StatusUnauthorized:
+		return llx.Unauthenticated(err)
+	case http.StatusForbidden:
+		what := elevatedRead(apiErr.Path)
+		if what == "" {
+			return llx.Forbidden(err)
+		}
+		if c.integration && c.elevatedToken == "" {
+			err = fmt.Errorf("a Vercel integration cannot read the %s; add an elevated token to scan it: %w", what, err)
+		}
+		return llx.Forbidden(err, llx.WithPermissions(what+":read"))
+	case http.StatusTooManyRequests:
+		return llx.TooManyRequests(err)
+	}
+	return err
+}
+
 // Get performs a GET against the Vercel API and decodes the JSON body into out.
 func (c *VercelConnection) Get(ctx context.Context, path string, query url.Values, out any) error {
 	body, err := c.do(ctx, path, query)
@@ -92,7 +144,7 @@ func (c *VercelConnection) do(ctx context.Context, path string, query url.Values
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Authorization", "Bearer "+c.tokenFor(path))
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := c.client.Do(req)

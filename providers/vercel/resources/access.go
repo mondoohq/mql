@@ -45,6 +45,9 @@ func (p *mqlVercelProject) members() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			p.Members.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -92,6 +95,9 @@ func (g *mqlVercelAccessGroup) members() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			g.Members.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -143,6 +149,9 @@ func (g *mqlVercelAccessGroup) projects() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			g.Projects.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -194,6 +203,9 @@ func (p *mqlVercelAccessGroupProject) project() (*mqlVercelProject, error) {
 	conn := p.MqlRuntime.Connection.(*connection.VercelConnection)
 	var rec projectRecord
 	if err := conn.Get(context.Background(), "/v9/projects/"+p.projectID, connection.TeamQuery(p.teamID), &rec); err != nil {
+		if connection.IsForbidden(err) && conn.StructuredErrors() {
+			return nil, conn.Classify(err)
+		}
 		if connection.IsForbidden(err) || connection.IsNotFound(err) {
 			p.Project.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil

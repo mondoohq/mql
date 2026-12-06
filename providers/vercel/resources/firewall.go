@@ -206,6 +206,9 @@ func (p *mqlVercelProject) firewall() (*mqlVercelFirewall, error) {
 	if err := conn.Get(context.Background(), "/v1/security/firewall/config/active", query, &cfg); err != nil {
 		// The configurable WAF is an Enterprise feature; treat an absent or
 		// forbidden configuration as null rather than failing the scan.
+		if connection.IsForbidden(err) && conn.StructuredErrors() {
+			return nil, conn.Classify(err)
+		}
 		if connection.IsForbidden(err) || connection.IsNotFound(err) {
 			p.Firewall.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
@@ -347,6 +350,9 @@ func (f *mqlVercelFirewall) bypassRules() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			f.BypassRules.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
@@ -432,6 +438,9 @@ func (f *mqlVercelFirewall) attackAnomalies() ([]any, error) {
 		// is reported null rather than as an empty list that would assert
 		// there is none.
 		if connection.IsForbidden(err) {
+			if conn.StructuredErrors() {
+				return nil, conn.Classify(err)
+			}
 			f.AttackAnomalies.State = plugin.StateIsSet | plugin.StateIsNull
 			return nil, nil
 		}
