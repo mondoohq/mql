@@ -45,35 +45,35 @@ func TestMpComputerStatusLiveDecodes(t *testing.T) {
 			status, err := ParseMpComputerStatus(readFixture(t, "defender_computer_status_win"+v+".json"))
 			require.NoError(t, err)
 
-			assert.True(t, status.AMServiceEnabled)
-			assert.True(t, status.AntivirusEnabled)
-			assert.True(t, status.AntispywareEnabled)
-			assert.True(t, status.RealTimeProtectionEnabled)
-			assert.True(t, status.BehaviorMonitorEnabled)
-			assert.True(t, status.NISEnabled)
-			assert.True(t, status.OnAccessProtectionEnabled)
-			assert.True(t, status.IoavProtectionEnabled)
-			assert.True(t, status.IsVirtualMachine)
-			assert.False(t, status.IsTamperProtected)
-			assert.False(t, status.RebootRequired)
-			assert.Equal(t, "4.18.26070.9", status.AMProductVersion)
+			assert.True(t, deref(t, status.AMServiceEnabled))
+			assert.True(t, deref(t, status.AntivirusEnabled))
+			assert.True(t, deref(t, status.AntispywareEnabled))
+			assert.True(t, deref(t, status.RealTimeProtectionEnabled))
+			assert.True(t, deref(t, status.BehaviorMonitorEnabled))
+			assert.True(t, deref(t, status.NISEnabled))
+			assert.True(t, deref(t, status.OnAccessProtectionEnabled))
+			assert.True(t, deref(t, status.IoavProtectionEnabled))
+			assert.True(t, deref(t, status.IsVirtualMachine))
+			assert.False(t, deref(t, status.IsTamperProtected))
+			assert.False(t, deref(t, status.RebootRequired))
+			assert.Equal(t, "4.18.26070.9", deref(t, status.AMProductVersion))
 
 			// "Normal" means Defender is the active antivirus. A passive-mode
 			// host still reports amServiceEnabled and antivirusEnabled true, so
 			// this is what separates "protected" from "installed".
-			assert.Equal(t, "Normal", status.AMRunningMode)
-			assert.Equal(t, "Off", status.SmartAppControlState)
+			assert.Equal(t, "Normal", deref(t, status.AMRunningMode))
+			assert.Equal(t, "Off", deref(t, status.SmartAppControlState))
 
 			// Device control reports names, not numbers. Defender leaves the
 			// default enforcement unset on a host with no device-control
 			// policy, so it must not read as a number either.
-			assert.Equal(t, "Disabled", status.DeviceControlState)
+			assert.Equal(t, "Disabled", deref(t, status.DeviceControlState))
 			assert.Nil(t, status.DeviceControlDefaultEnforcement)
 
 			// A host that has never run a scan reports uint32 max for the scan
 			// age and leaves the scan times null. The age must read as null,
 			// not as 11.7 million days.
-			assert.Equal(t, int64(4294967295), status.FullScanAge)
+			assert.Equal(t, int64(4294967295), deref(t, status.FullScanAge))
 			assert.Nil(t, DefenderAge(status.FullScanAge))
 			assert.Nil(t, DefenderAge(status.QuickScanAge))
 			assert.Nil(t, DefenderTime(status.FullScanStartTime))
@@ -104,7 +104,7 @@ func TestMpPreferenceLiveDecodes(t *testing.T) {
 			assert.Equal(t, int64(1), pref.SubmitSamplesConsent)
 			assert.Equal(t, int64(90), pref.QuarantinePurgeItemsAfterDelay)
 			assert.Equal(t, "MicrosoftUpdateServer|MMPC", pref.SignatureFallbackOrder)
-			assert.True(t, pref.EnableDnsSinkhole)
+			assert.True(t, deref(t, pref.EnableDnsSinkhole))
 			assert.True(t, pref.DisableEmailScanning)
 			assert.False(t, pref.DisableRealtimeMonitoring)
 

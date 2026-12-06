@@ -5,6 +5,7 @@ package windows
 
 import (
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -19,15 +20,15 @@ func TestParseMpComputerStatus(t *testing.T) {
 	status, err := ParseMpComputerStatus(data)
 	require.NoError(t, err)
 
-	assert.True(t, status.AMServiceEnabled)
-	assert.True(t, status.AntivirusEnabled)
-	assert.True(t, status.AntispywareEnabled)
-	assert.True(t, status.RealTimeProtectionEnabled)
-	assert.True(t, status.BehaviorMonitorEnabled)
-	assert.True(t, status.IsTamperProtected)
-	assert.Equal(t, "Signatures", status.TamperProtectionSource)
-	assert.Equal(t, "1.405.319.0", status.AntivirusSignatureVersion)
-	assert.Equal(t, "Off", status.SmartAppControlState)
+	assert.True(t, deref(t, status.AMServiceEnabled))
+	assert.True(t, deref(t, status.AntivirusEnabled))
+	assert.True(t, deref(t, status.AntispywareEnabled))
+	assert.True(t, deref(t, status.RealTimeProtectionEnabled))
+	assert.True(t, deref(t, status.BehaviorMonitorEnabled))
+	assert.True(t, deref(t, status.IsTamperProtected))
+	assert.Equal(t, "Signatures", deref(t, status.TamperProtectionSource))
+	assert.Equal(t, "1.405.319.0", deref(t, status.AntivirusSignatureVersion))
+	assert.Equal(t, "Off", deref(t, status.SmartAppControlState))
 
 	// time parsing of the "/Date(ms)/" form
 	ts := DefenderTime(status.AntivirusSignatureLastUpdated)
@@ -37,6 +38,81 @@ func TestParseMpComputerStatus(t *testing.T) {
 	// null time fields resolve to nil
 	assert.Nil(t, DefenderTime(status.FullScanStartTime))
 	assert.Nil(t, DefenderTime(status.SmartAppControlExpiration))
+}
+
+// Measured: Windows 10 Enterprise LTSC 2021 (19044.7850), stock Defender
+// platform 4.18.1909.6, `Get-MpComputerStatus | ConvertTo-Json -Compress` run as
+// administrator, 2026-12-06. The platform reports 34 properties. Only
+// ComputerID was replaced and the CIM wrappers removed.
+//
+// Signatures are 2629 days old, yet the platform has no
+// DefenderSignaturesOutOfDate property. Every property it lacks must decode to
+// nil so windows.defender.status reads null, never false: a false
+// defenderSignaturesOutOfDate passes an "up to date" check on this host.
+func TestParseMpComputerStatus_StockLTSC2021Platform(t *testing.T) {
+	status, err := ParseMpComputerStatus(readFixture(t, "defender_computer_status_win10ltsc2021.json"))
+	require.NoError(t, err)
+
+	assert.Nil(t, status.AMRunningMode)
+	assert.Nil(t, status.DefenderSignaturesOutOfDate)
+	assert.Nil(t, status.DeviceControlDefaultEnforcement)
+	assert.Nil(t, status.DeviceControlState)
+	assert.Nil(t, status.FullScanOverdue)
+	assert.Nil(t, status.FullScanRequired)
+	assert.Nil(t, status.FullScanSignatureVersion)
+	assert.Nil(t, status.ProductStatus)
+	assert.Nil(t, status.QuickScanOverdue)
+	assert.Nil(t, status.QuickScanSignatureVersion)
+	assert.Nil(t, status.RebootRequired)
+	assert.Nil(t, status.SmartAppControlState)
+	assert.Nil(t, status.TamperProtectionSource)
+	assert.Nil(t, DefenderTime(status.DeviceControlPoliciesLastUpdated))
+	assert.Nil(t, DefenderTime(status.SmartAppControlExpiration))
+
+	// Properties the platform does report keep their values, including a
+	// reported false.
+	assert.Equal(t, "4.18.1909.6", deref(t, status.AMProductVersion))
+	assert.Equal(t, int64(2629), deref(t, DefenderAge(status.AntivirusSignatureAge)))
+	assert.True(t, deref(t, status.AntivirusEnabled))
+	assert.False(t, deref(t, status.IsTamperProtected))
+	assert.Equal(t, int64(0), deref(t, status.ComputerState))
+	assert.Nil(t, DefenderAge(status.FullScanAge))
+}
+
+// Measured: Windows 11 Pro 24H2 (26100.9711), Defender platform 4.18.25080.5,
+// `Get-MpComputerStatus | ConvertTo-Json -Compress` run as administrator,
+// 2026-12-06. Only ComputerID was replaced and the CIM wrappers removed. This
+// platform reports every property MpComputerStatus models; each must decode to
+// a value, and a reported false or 0 must stay false or 0.
+func TestParseMpComputerStatus_CurrentPlatform(t *testing.T) {
+	status, err := ParseMpComputerStatus(readFixture(t, "defender_computer_status_win11_24h2.json"))
+	require.NoError(t, err)
+
+	v := reflect.ValueOf(*status)
+	for i := 0; i < v.NumField(); i++ {
+		name := v.Type().Field(i).Name
+		f := v.Field(i)
+		if f.Kind() != reflect.Pointer {
+			continue
+		}
+		// Defender reports this one as null on a host with no device-control
+		// policy.
+		if name == "DeviceControlDefaultEnforcement" {
+			assert.True(t, f.IsNil(), name)
+			continue
+		}
+		assert.False(t, f.IsNil(), "%s must decode from the current platform", name)
+	}
+
+	assert.True(t, deref(t, status.DefenderSignaturesOutOfDate))
+	assert.Equal(t, "Normal", deref(t, status.AMRunningMode))
+	assert.Equal(t, int64(524384), deref(t, status.ProductStatus))
+	assert.False(t, deref(t, status.RebootRequired))
+	assert.False(t, deref(t, status.FullScanOverdue))
+	assert.Equal(t, "Eval", deref(t, status.SmartAppControlState))
+	assert.Equal(t, "Signatures", deref(t, status.TamperProtectionSource))
+	assert.Equal(t, "Disabled", deref(t, status.DeviceControlState))
+	assert.Equal(t, int64(0), deref(t, DefenderAge(status.QuickScanAge)))
 }
 
 func TestParseMpPreference(t *testing.T) {
@@ -71,7 +147,7 @@ func TestParseMpPreference(t *testing.T) {
 
 	// network protection
 	assert.Equal(t, int64(1), pref.EnableNetworkProtection)
-	assert.True(t, pref.AllowNetworkProtectionOnWinServer)
+	assert.True(t, deref(t, pref.AllowNetworkProtectionOnWinServer))
 
 	// exclusions: array form
 	require.Len(t, pref.ExclusionPath, 2)
@@ -96,9 +172,9 @@ func TestParseMpPreference(t *testing.T) {
 	assert.NotEmpty(t, pref.ScanScheduleTimeString())
 
 	// behavioral network blocks
-	assert.Equal(t, int64(1), pref.BruteForceProtectionConfiguredState)
-	assert.Equal(t, int64(2), pref.BruteForceProtectionAggressiveness)
-	assert.Equal(t, int64(1), pref.RemoteEncryptionProtectionConfiguredState)
+	assert.Equal(t, int64(1), deref(t, pref.BruteForceProtectionConfiguredState))
+	assert.Equal(t, int64(2), deref(t, pref.BruteForceProtectionAggressiveness))
+	assert.Equal(t, int64(1), deref(t, pref.RemoteEncryptionProtectionConfiguredState))
 
 	// local setting overrides
 	require.NotNil(t, pref.LocalSettingOverrideSpynetReporting)
@@ -136,6 +212,39 @@ func TestParseMpPreference_AbsentPreferencesAreNil(t *testing.T) {
 	assert.Nil(t, pref.ReportDynamicSignatureDroppedEvent)
 	assert.Nil(t, pref.EnableConvertWarnToBlock)
 	assert.Nil(t, pref.HideExclusionsFromLocalUsers)
+}
+
+// Measured: Windows 10 Enterprise LTSC 2021 (19044.7850), stock Defender
+// platform 4.18.1909.6, `Get-MpPreference | ConvertTo-Json -Compress -Depth 3`
+// run as administrator, 2026-12-06. Only ComputerID was replaced and the CIM
+// wrappers removed. The platform predates every preference below and does not
+// report them; each must decode to nil, not to false or 0.
+func TestParseMpPreference_StockLTSC2021Platform(t *testing.T) {
+	pref, err := ParseMpPreference(readFixture(t, "defender_preference_win10ltsc2021.json"))
+	require.NoError(t, err)
+
+	assert.Nil(t, pref.ScanScheduleOffset)
+	assert.Nil(t, pref.DisableCpuThrottleOnIdleScans)
+	assert.Nil(t, pref.EnableFullScanOnBatteryPower)
+	assert.Nil(t, pref.DefinitionUpdatesChannel)
+	assert.Nil(t, pref.EngineUpdatesChannel)
+	assert.Nil(t, pref.PlatformUpdatesChannel)
+	assert.Nil(t, pref.MeteredConnectionUpdates)
+	assert.Nil(t, pref.AllowNetworkProtectionOnWinServer)
+	assert.Nil(t, pref.AllowNetworkProtectionDownLevel)
+	assert.Nil(t, pref.AllowDatagramProcessingOnWinServer)
+	assert.Nil(t, pref.EnableDnsSinkhole)
+	assert.Nil(t, pref.BruteForceProtectionConfiguredState)
+	assert.Nil(t, pref.BruteForceProtectionAggressiveness)
+	assert.Nil(t, pref.BruteForceProtectionMaxBlockTime)
+	assert.Nil(t, pref.RemoteEncryptionProtectionConfiguredState)
+	assert.Nil(t, pref.RemoteEncryptionProtectionAggressiveness)
+	assert.Nil(t, pref.RemoteEncryptionProtectionMaxBlockTime)
+
+	// Preferences the platform does report still decode.
+	assert.Equal(t, int64(2), pref.MAPSReporting)
+	assert.True(t, pref.DisableEmailScanning)
+	assert.Equal(t, "02:00:00", pref.ScanScheduleTimeString())
 }
 
 func TestParseMpThreats(t *testing.T) {
@@ -272,12 +381,23 @@ func TestDefenderTime(t *testing.T) {
 func TestDefenderAge(t *testing.T) {
 	// Get-MpComputerStatus reports FullScanAge and QuickScanAge as the UINT32
 	// maximum on a host that has never completed a scan.
-	assert.Nil(t, DefenderAge(4294967295))
-	assert.Nil(t, DefenderAge(-1))
+	assert.Nil(t, DefenderAge(ptr(int64(4294967295))))
+	assert.Nil(t, DefenderAge(ptr(int64(-1))))
+	// A platform that does not report the age at all.
+	assert.Nil(t, DefenderAge(nil))
 
 	for _, v := range []int64{0, 1, 392, 65535} {
-		got := DefenderAge(v)
+		got := DefenderAge(ptr(v))
 		require.NotNil(t, got, "age %d", v)
 		assert.Equal(t, v, *got)
 	}
+}
+
+func ptr[T any](v T) *T { return &v }
+
+// deref fails the test when a field the fixture reports decoded to nil.
+func deref[T any](t *testing.T, p *T) T {
+	t.Helper()
+	require.NotNil(t, p)
+	return *p
 }
