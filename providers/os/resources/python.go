@@ -6,7 +6,6 @@ package resources
 import (
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -300,22 +299,11 @@ func resolvePythonDirs(runtime *plugin.Runtime, fs afero.Fs, dirs []string) map[
 	if !ok || !conn.Capabilities().Has(shared.Capability_RunCommand) {
 		return real
 	}
-	// Directory names come from the target, so each is shell-quoted.
-	var script strings.Builder
-	script.WriteString("for p in")
-	for _, p := range dirs {
-		script.WriteString(" " + shellQuote(p))
-	}
-	script.WriteString(`; do printf '%s\t%s\n' "$p" "$(cd "$p" 2>/dev/null && pwd -P)"; done`)
-	cmd, err := conn.RunCommand("sh -c " + shellQuote(script.String()))
-	if err != nil || cmd.ExitStatus != 0 {
-		return real
-	}
-	data, err := io.ReadAll(cmd.Stdout)
+	res, err := runPathLoop(conn, dirs, `cd "$p" 2>/dev/null && pwd -P`)
 	if err != nil {
 		return real
 	}
-	return parseReadlinkOutput(string(data))
+	return res
 }
 
 // dedupePythonDirs keeps one name per package directory, in the order

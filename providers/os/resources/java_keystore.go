@@ -522,43 +522,64 @@ func resolveTruststorePaths(conn shared.Connection, candidates []string) map[str
 		return real
 	}
 	// Candidate names include directory entries read from the target (the
-	// JVM directories under each javaHomeRoots entry), so every name is
-	// shell-quoted rather than trusted.
-	var script strings.Builder
-	script.WriteString("for p in")
-	for _, p := range candidates {
-		script.WriteString(" " + shellQuote(p))
-	}
-	script.WriteString(`; do printf '%s\t%s\n' "$p" "$(readlink -f "$p" 2>/dev/null)"; done`)
-	// Run through sh -c so that --sudo elevates the loop as one command rather
-	// than prefixing only its first word.
-	cmd, err := conn.RunCommand("sh -c " + shellQuote(script.String()))
-	if err != nil || cmd.ExitStatus != 0 {
-		return real
-	}
-	data, err := io.ReadAll(cmd.Stdout)
+	// JVM directories under each javaHomeRoots entry).
+	res, err := runPathLoop(conn, candidates, `readlink -f "$p" 2>/dev/null`)
 	if err != nil {
 		return real
 	}
-	return parseReadlinkOutput(string(data))
+	return res
 }
 
-// parseReadlinkOutput reads the "<path>\t<target>" lines a readlink loop
-// prints. An empty target (not a link, a dangling link under readlink -f, or
-// no readlink -f) is skipped. A relative target is kept as printed: plain
-// readlink prints a link's target as written (pam-config writes
-// common-session -> common-session-pc), and callers resolve it against the
-// link's directory where they need a path. readlink -f prints absolute paths.
-func parseReadlinkOutput(out string) map[string]string {
-	res := map[string]string{}
-	for line := range strings.SplitSeq(out, "\n") {
-		p, r, ok := strings.Cut(line, "\t")
-		if !ok || p == "" || r == "" {
-			continue
-		}
-		res[p] = r
+// runPathLoop runs fragment for every path in one shell loop and returns
+// each path's output, leaving out the paths whose output is empty. fragment
+// reads the path from $p and prints one line.
+//
+// Path names come from the target, so each is shell-quoted, and the loop
+// prints only the result: line i belongs to paths[i]. Printing the name
+// beside its result would let a name holding a tab and a newline (any user
+// can create one under a directory a glob reaches) add a line claiming
+// another path's result. A name or result holding a newline shifts the
+// lines, so output with any other number of lines than paths is refused.
+// The loop runs through sh -c so that --sudo elevates it as one command
+// rather than prefixing only its first word.
+func runPathLoop(conn shared.Connection, paths []string, fragment string) (map[string]string, error) {
+	if len(paths) == 0 {
+		return map[string]string{}, nil
 	}
-	return res
+	var script strings.Builder
+	script.WriteString("for p in")
+	for _, p := range paths {
+		script.WriteString(" " + shellQuote(p))
+	}
+	script.WriteString(`; do printf '%s\n' "$(` + fragment + `)"; done`)
+	cmd, err := conn.RunCommand("sh -c " + shellQuote(script.String()))
+	if err != nil {
+		return nil, err
+	}
+	if cmd.ExitStatus != 0 {
+		return nil, fmt.Errorf("resolving paths failed with exit status %d", cmd.ExitStatus)
+	}
+	data, err := io.ReadAll(cmd.Stdout)
+	if err != nil {
+		return nil, err
+	}
+	return parsePathLoopOutput(paths, string(data))
+}
+
+// parsePathLoopOutput matches the lines runPathLoop's loop printed to the
+// paths by position.
+func parsePathLoopOutput(paths []string, out string) (map[string]string, error) {
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	if len(lines) != len(paths) {
+		return nil, fmt.Errorf("resolving %d paths printed %d lines", len(paths), len(lines))
+	}
+	res := make(map[string]string, len(paths))
+	for i, p := range paths {
+		if lines[i] != "" {
+			res[p] = lines[i]
+		}
+	}
+	return res, nil
 }
 
 // resolveSymlinks is filepath.EvalSymlinks over a connection's filesystem: it

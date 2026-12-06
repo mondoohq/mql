@@ -204,13 +204,16 @@ func TestDedupeTruststoresByRealPath(t *testing.T) {
 	}, got)
 }
 
-// The SSH path resolves every candidate in one shell loop. Fails if a line
-// whose readlink printed nothing (a dangling link) is taken as a resolution,
-// or if lines are matched up by position rather than by the path they name.
-func TestParseReadlinkOutput(t *testing.T) {
-	got := parseReadlinkOutput("/etc/pki/java/cacerts\t/etc/pki/ca-trust/extracted/java/cacerts\n" +
-		"/usr/lib/jvm/broken/lib/security/cacerts\t\n" +
-		"/usr/lib/jvm/java/lib/security/cacerts\t/etc/pki/ca-trust/extracted/java/cacerts\n")
+// The SSH path resolves every candidate in one shell loop that prints one
+// line per path. Fails if an empty line (a dangling link) is taken as a
+// resolution, or if lines are not matched to paths by position.
+func TestParsePathLoopOutput(t *testing.T) {
+	got, err := parsePathLoopOutput([]string{
+		"/etc/pki/java/cacerts",
+		"/usr/lib/jvm/broken/lib/security/cacerts",
+		"/usr/lib/jvm/java/lib/security/cacerts",
+	}, "/etc/pki/ca-trust/extracted/java/cacerts\n\n/etc/pki/ca-trust/extracted/java/cacerts\n")
+	require.NoError(t, err)
 	assert.Equal(t, map[string]string{
 		"/etc/pki/java/cacerts":                  "/etc/pki/ca-trust/extracted/java/cacerts",
 		"/usr/lib/jvm/java/lib/security/cacerts": "/etc/pki/ca-trust/extracted/java/cacerts",
@@ -220,13 +223,37 @@ func TestParseReadlinkOutput(t *testing.T) {
 	// links pam-config writes. Fails if a relative target is dropped: the
 	// PAM views then cannot tell common-session is common-session-pc and
 	// report its lines twice.
-	got = parseReadlinkOutput("/etc/pam.d/common-session\tcommon-session-pc\n" +
-		"/etc/pam.d/common-auth\tcommon-auth-pc\n" +
-		"/etc/pam.d/sshd\t\n")
+	got, err = parsePathLoopOutput([]string{
+		"/etc/pam.d/common-session",
+		"/etc/pam.d/common-auth",
+		"/etc/pam.d/sshd",
+	}, "common-session-pc\ncommon-auth-pc\n\n")
+	require.NoError(t, err)
 	assert.Equal(t, map[string]string{
 		"/etc/pam.d/common-session": "common-session-pc",
 		"/etc/pam.d/common-auth":    "common-auth-pc",
 	}, got)
+
+	// Synthetic: no path resolves.
+	got, err = parsePathLoopOutput([]string{"/a", "/b"}, "\n\n")
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	// Synthetic: a user names a directory "x\n/usr/lib/python3/dist-packages"
+	// under a path a glob reaches; resolving it prints a second line that,
+	// read by name, would claim the system directory resolves to the user's.
+	// The line count no longer matches, so nothing is taken from the output.
+	_, err = parsePathLoopOutput([]string{
+		"/usr/lib/python3/dist-packages",
+		"/home/eve/x\n/usr/lib/python3/dist-packages",
+	}, "/usr/lib/python3/dist-packages\n/home/eve/x\n/usr/lib/python3/dist-packages\n")
+	assert.Error(t, err)
+
+	// Synthetic: the loop printed nothing (output lost).
+	_, err = parsePathLoopOutput([]string{"/a"}, "")
+	require.NoError(t, err, "one empty line is the one path unresolved")
+	_, err = parsePathLoopOutput([]string{"/a", "/b"}, "")
+	assert.Error(t, err)
 }
 
 // suse15Links is the link layout of a SLES 15 SP7 host with OpenJDK 21 and 25,
