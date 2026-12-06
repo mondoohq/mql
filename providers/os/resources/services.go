@@ -4,6 +4,7 @@
 package resources
 
 import (
+	"strings"
 	"sync"
 
 	"github.com/cockroachdb/errors"
@@ -135,6 +136,9 @@ type mqlServicesInternal struct {
 }
 
 // byName returns the listed service with that name, nil when there is none.
+// It serves the Windows lookup (initServiceFromList), where service names are
+// case-insensitive: `service('winrm')` is the WinRM service. An exact match
+// wins, and the service returned keeps its canonical name.
 func (x *mqlServices) byName(name string) (*mqlService, error) {
 	x.lookupLock.Lock()
 	defer x.lookupLock.Unlock()
@@ -155,7 +159,15 @@ func (x *mqlServices) byName(name string) (*mqlService, error) {
 			}
 		}
 	}
-	return x.namedServices[name], nil
+	if svc, ok := x.namedServices[name]; ok {
+		return svc, nil
+	}
+	for i := range list.Data {
+		if svc, ok := list.Data[i].(*mqlService); ok && strings.EqualFold(svc.Name.Data, name) {
+			return svc, nil
+		}
+	}
+	return nil, nil
 }
 
 func (x *mqlServices) list() ([]any, error) {

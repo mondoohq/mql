@@ -277,3 +277,20 @@ func FindService(services []*Service, name string) (*Service, error) {
 
 	return nil, serviceNotFound(name)
 }
+
+// FindWindowsService is FindService for Windows, where the service control
+// manager treats service names case-insensitively: `winrm` is the WinRM
+// service. An exact match wins; otherwise the first case-insensitive match is
+// returned, under its canonical name.
+func FindWindowsService(services []*Service, name string) (*Service, error) {
+	if svc, err := FindService(services, name); err == nil {
+		return svc, nil
+	}
+	lookupName := NormalizeServiceLookupName(name)
+	for i := range services {
+		if strings.EqualFold(services[i].Name, lookupName) {
+			return services[i], nil
+		}
+	}
+	return nil, serviceNotFound(name)
+}

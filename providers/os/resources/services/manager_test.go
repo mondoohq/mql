@@ -576,3 +576,28 @@ func TestManagerDebianSid(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "systemd Service Manager", mm.Name())
 }
+
+// Synthetic: the Windows service control manager matches names without
+// regard to case, so `winrm` is the WinRM service and keeps its canonical
+// name. systemd unit names are case-sensitive, so FindService must stay exact.
+func TestFindWindowsServiceIgnoresCase(t *testing.T) {
+	list := []*services.Service{
+		{Name: "WinRM", Installed: true, Running: true},
+		{Name: "RemoteRegistry", Installed: true},
+	}
+
+	svc, err := services.FindWindowsService(list, "winrm")
+	require.NoError(t, err)
+	assert.Equal(t, "WinRM", svc.Name)
+	assert.True(t, svc.Running)
+
+	svc, err = services.FindWindowsService(list, "REMOTEREGISTRY")
+	require.NoError(t, err)
+	assert.Equal(t, "RemoteRegistry", svc.Name)
+
+	_, err = services.FindWindowsService(list, "sshd")
+	assert.ErrorIs(t, err, services.ErrServiceNotFound)
+
+	_, err = services.FindService([]*services.Service{{Name: "dbus"}}, "DBus")
+	assert.ErrorIs(t, err, services.ErrServiceNotFound, "systemd unit names are case-sensitive")
+}
