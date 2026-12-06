@@ -4,6 +4,7 @@
 package powershell
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -67,6 +68,13 @@ type StagedScript struct {
 	// Command is the command line that runs it. Pass this where you would
 	// otherwise have passed Encode(script).
 	Command string
+	// Key is the command line for the script's content-addressed path,
+	// StagedCommand(StagedWindowsPath(name, script)) on Windows. It is the
+	// same on every run and every host, unlike Path and Command, which carry
+	// a per-run suffix. Use it as the id of a `command` resource that runs
+	// Command, so recordings stay filed under one key. On a mock connection
+	// Command equals Key.
+	Key string
 
 	conn    shared.Connection
 	written bool
@@ -100,8 +108,29 @@ func StagedName(name, script string) string {
 	return fmt.Sprintf("%s-%s.ps1", name, hex.EncodeToString(sum[:])[:12])
 }
 
-// StagedWindowsPath returns the path a script staged under name takes on a
-// Windows target.
+// uniqueStagedName is the name a script is written under on a live target:
+// StagedName with a random suffix before `.ps1`, `users-<sha12>-<rand16>.ps1`.
+//
+// The content-addressed name alone is shared by every scanner on the host.
+// Two mql processes staging the same script (an agent scan overlapping an
+// ad-hoc one) both wrote, ran and deleted one file, so one process removed
+// or replaced the file while the other was about to run it with -File.
+// powershell.exe then printed its banner instead of the script's JSON. A
+// per-run name gives each process a file nobody else touches, and makes the
+// name unguessable, so nobody can plant a file at it before the scan.
+func uniqueStagedName(name, script string) (string, error) {
+	var suffix [8]byte
+	if _, err := rand.Read(suffix[:]); err != nil {
+		return "", err
+	}
+	base := strings.TrimSuffix(StagedName(name, script), ".ps1")
+	return base + "-" + hex.EncodeToString(suffix[:]) + ".ps1", nil
+}
+
+// StagedWindowsPath returns the content-addressed path of a script staged
+// under name on a Windows target: the path a mock connection stages to, and
+// the path in StagedScript.Key. A live target gets this name plus a per-run
+// suffix (uniqueStagedName).
 //
 // Exported for tests that have to derive the command a staged resource will
 // issue — it is the identity of the `command` resource, so it is the key a
@@ -144,20 +173,31 @@ func StagedCommand(path string) string {
 // of which the recording carries, so the recorded output is found without the
 // target ever having existed.
 //
+// On a live target the file name also carries a random per-run suffix, so
+// concurrent scans never share a file; Key keeps the content-addressed
+// command for anything that files results by command string.
+//
 // The caller must call Remove when it is done, on the error path too.
 func Stage(conn shared.Connection, name, script string) (*StagedScript, error) {
 	if conn == nil {
 		return nil, errors.New("cannot stage a script without a connection")
 	}
 	dir := stagedDir(conn)
-	path := dir + pathSeparator(dir) + StagedName(name, script)
-	staged := &StagedScript{Path: path, Command: StagedCommand(path), conn: conn}
+	keyPath := dir + pathSeparator(dir) + StagedName(name, script)
+	key := StagedCommand(keyPath)
 
 	// Replay: the file is not needed and cannot be written. Returning the
 	// command unwritten is the whole point — it is the recording's key.
 	if conn.Type() == mockConnectionType {
-		return staged, nil
+		return &StagedScript{Path: keyPath, Command: key, Key: key, conn: conn}, nil
 	}
+
+	unique, err := uniqueStagedName(name, script)
+	if err != nil {
+		return nil, fmt.Errorf("could not name the staged powershell script: %w", err)
+	}
+	path := dir + pathSeparator(dir) + unique
+	staged := &StagedScript{Path: path, Command: StagedCommand(path), Key: key, conn: conn}
 
 	// No transport rewrites a -File command to write UTF-8
 	// (WithUTF8Output), so the file does it itself. The name stays the hash
@@ -201,33 +241,14 @@ func writeViaFileSystem(conn shared.Connection, path, script string) error {
 		return errors.New("connection has no filesystem")
 	}
 	// Create the file rather than open whatever is at the path. The staging
-	// directory is writable by every local user and the name is derived from the
-	// script, so the path is knowable before a scan runs; O_EXCL makes a file
-	// that is already there a failure instead of something this write goes
-	// through. Nothing is lost by failing: the caller falls back to the chunked
-	// write, which creates the file the same way.
+	// directory is writable by every local user; O_EXCL makes a file that is
+	// already there a failure instead of something this write goes through.
 	//
-	// The create comes first and the delete only after it fails, rather than the
-	// other way around, because the path is free on every scan that was not
-	// interrupted. Over sftp clearing it first would spend two round trips
-	// deleting nothing: pkg/sftp's Remove tries the file, then the directory,
-	// before it can say the path does not exist.
-	//
-	// The retry is deliberately not gated on the error meaning "already exists".
-	// Over sftp that gate would never open: SFTP v3 has no status code for it,
-	// so a server answers EEXIST with SSH_FX_FAILURE and pkg/sftp passes it
-	// through untranslated, leaving os.IsExist false on the one transport this
-	// matters for. A failure that deleting cannot fix simply fails the second
-	// create too. Re-planting the path between the two is not a way in
-	// either — that is what the second O_EXCL is for.
+	// A file that is already there is never deleted. The name carries a
+	// random per-run suffix, so it is not one this process wrote, and before
+	// the suffix existed, deleting it was how one scan pulled the script out
+	// from under another scan running the same script at the same time.
 	f, err := fs.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		if rmErr := fs.Remove(path); rmErr != nil {
-			// Report why the create failed, not why the speculative delete did.
-			return err
-		}
-		f, err = fs.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	}
 	if err != nil {
 		return err
 	}
@@ -260,15 +281,15 @@ func writeViaCommand(conn shared.Connection, path, script string) error {
 	encoded := base64.StdEncoding.EncodeToString([]byte(script))
 	tmp := path + ".b64"
 
-	// Fresh file per run: an interrupted earlier scan could otherwise leave a
-	// partial payload that this one silently appends to. New-Item without
-	// -Force is the exclusive create - it fails rather than reusing whatever is
-	// at the path, which matters because the staging directory is writable by
-	// every local user and the name is derived from the script. The attribute
+	// Fresh file per run. New-Item without -Force is the exclusive create - it
+	// fails rather than reusing whatever is at the path, which matters because
+	// the staging directory is writable by every local user. Nothing at the
+	// path is deleted first: the name has a per-run random suffix, so anything
+	// there belongs to someone else (see writeViaFileSystem). The attribute
 	// test is 0x400, FILE_ATTRIBUTE_REPARSE_POINT: a link at the path would
 	// otherwise send the chunks somewhere else entirely.
 	if err := runOne(conn, psCommand(
-		fmt.Sprintf("Remove-Item -Force -ErrorAction SilentlyContinue '%s','%s'; New-Item -ItemType File -Path '%s' -ErrorAction Stop | Out-Null", tmp, path, tmp),
+		fmt.Sprintf("New-Item -ItemType File -Path '%s' -ErrorAction Stop | Out-Null", tmp),
 		// Success is an empty file this command created, and no final file yet.
 		fmt.Sprintf("(Test-Path '%s') -and -not (Test-Path '%s') -and (((Get-Item '%s' -Force -ErrorAction Stop).Attributes -band 1024) -eq 0)", tmp, path, tmp))); err != nil {
 		return err
@@ -347,6 +368,10 @@ func runOne(conn shared.Connection, cmd string) error {
 
 // Remove deletes the staged file. It is safe to call more than once, and safe
 // to call on a script that was never written.
+//
+// It only ever deletes the file this StagedScript wrote: the path is unique
+// to this run, so another process's staged copy of the same script is never
+// touched.
 //
 // Call it on the error path too. A scan that dies between the write and the run
 // leaves the file behind; the hashed name at least makes it identifiable.
