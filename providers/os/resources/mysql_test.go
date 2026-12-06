@@ -21,6 +21,7 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/resources/mycnf"
+	"go.mondoo.com/mql/providers/os/resources/serverlaunch"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -714,6 +715,7 @@ func versionRuntime(t *testing.T, binary, command, banner string) *plugin.Runtim
 		},
 		Commands: map[string]*mock.Command{
 			command: {Command: command, Stdout: banner + "\n"},
+			"id -u": {Command: "id -u", Stdout: "0\n"},
 		},
 	}))
 	require.NoError(t, err)
@@ -786,34 +788,96 @@ func TestMysql_VersionSolaris(t *testing.T) {
 	assert.Equal(t, mycnf.FlavorMySQL, installedServerFlavor(runtime))
 }
 
-// Measured: Solaris 11.4.86, database/mysql-80 8.0.43 and database/mysql-84
-// 8.4.6 both installed, mysql:version_80 online, 2026-12-05. `ps -o comm=`
-// prints the running server's full path. Fails if detectServer stops trying
-// the running binary first: 8.4.6 is reported for the 8.0.43 server.
-func TestMysql_VersionPrefersRunningServer(t *testing.T) {
+// solarisSideBySideRuntime mocks a Solaris host with MySQL 8.0 and 8.4
+// installed and the processes ps lists. stat overrides the stat data of a
+// binary, and extra adds files with the banners they print if run.
+func solarisSideBySideRuntime(t *testing.T, ps string, stat map[string]mock.FileInfo, extra map[string]string) *plugin.Runtime {
+	t.Helper()
+	banners := map[string]string{
+		"/usr/mysql/8.0/bin/mysqld": "/usr/mysql/8.0/bin/mysqld  Ver 8.0.43 for solaris11 on i386 (MySQL Community Server (GPL))",
+		"/usr/mysql/8.4/bin/mysqld": "/usr/mysql/8.4/bin/mysqld  Ver 8.4.6 for solaris11 on i386 (MySQL Community Server (GPL))",
+	}
+	for bin, banner := range extra {
+		banners[bin] = banner
+	}
+	files := map[string]*mock.MockFileData{}
+	commands := map[string]*mock.Command{
+		"id -u":                {Command: "id -u", Stdout: "0\n"},
+		serverlaunch.PsCommand: {Command: serverlaunch.PsCommand, Stdout: ps},
+	}
+	for bin, banner := range banners {
+		files[bin] = &mock.MockFileData{Path: bin, Content: binaryStrings(banner), StatData: stat[bin]}
+		cmd := bin + " --version"
+		commands[cmd] = &mock.Command{Command: cmd, Stdout: banner + "\n"}
+	}
 	asset := &inventory.Asset{
 		Platform: &inventory.Platform{Name: "solaris", Family: []string{"solaris", "unix"}},
 	}
-	b80 := "/usr/mysql/8.0/bin/mysqld  Ver 8.0.43 for solaris11 on i386 (MySQL Community Server (GPL))"
-	b84 := "/usr/mysql/8.4/bin/mysqld  Ver 8.4.6 for solaris11 on i386 (MySQL Community Server (GPL))"
-	conn, err := mock.New(0, asset, mock.WithData(&mock.TomlData{
-		Files: map[string]*mock.MockFileData{
-			"/usr/mysql/8.0/bin/mysqld": {Path: "/usr/mysql/8.0/bin/mysqld", Content: binaryStrings(b80)},
-			"/usr/mysql/8.4/bin/mysqld": {Path: "/usr/mysql/8.4/bin/mysqld", Content: binaryStrings(b84)},
-		},
-		Commands: map[string]*mock.Command{
-			mysqlServerPidsCmd:                    {Command: mysqlServerPidsCmd, Stdout: "12928\n"},
-			"ps -o comm= -p 12928":                {Command: "ps -o comm= -p 12928", Stdout: "/usr/mysql/8.0/bin/mysqld\n"},
-			"/usr/mysql/8.0/bin/mysqld --version": {Command: "/usr/mysql/8.0/bin/mysqld --version", Stdout: b80 + "\n"},
-			"/usr/mysql/8.4/bin/mysqld --version": {Command: "/usr/mysql/8.4/bin/mysqld --version", Stdout: b84 + "\n"},
-		},
-	}))
+	conn, err := mock.New(0, asset, mock.WithData(&mock.TomlData{Files: files, Commands: commands}))
 	require.NoError(t, err)
-	runtime := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+	return &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+}
 
-	version := mysqlResource(t, runtime).GetVersion()
-	require.NoError(t, version.Error)
-	assert.Equal(t, "8.0.43", version.Data)
+// With MySQL 8.0 and 8.4 installed side by side, the version is the running
+// server's, and a process only picks among the known, runnable server
+// binaries: the path a process names is never run itself.
+func TestMysql_VersionPrefersRunningServer(t *testing.T) {
+	// Measured: Solaris 11.4.86, database/mysql-80 8.0.43 and
+	// database/mysql-84 8.4.6 both installed, mysql:version_80 online,
+	// 2026-12-05. Fails without runningServerBinaries: 8.4.6 is reported.
+	running80 := "    1     0 /sbin/init\n12928     1 /usr/mysql/8.0/bin/mysqld --defaults-file=/etc/mysql/8.0/my.cnf --basedir=/usr/mysql/8.0\n"
+	// Synthetic: a decoy reports 6.6.6 if the scan runs it; no target
+	// showed this.
+	const decoy = "mysqld  Ver 6.6.6 for solaris11 on i386 (MySQL Community Server (GPL))"
+
+	for _, tc := range []struct {
+		name  string
+		ps    string
+		stat  map[string]mock.FileInfo
+		extra map[string]string
+		want  string
+	}{
+		{name: "running 8.0", ps: running80, want: "8.0.43"},
+		{name: "nothing running takes the first installed", ps: "    1     0 /sbin/init\n", want: "8.4.6"},
+		{
+			name:  "argv[0] in /tmp owned by another user is never run",
+			ps:    "  666     1 /tmp/x/mysqld\n",
+			stat:  map[string]mock.FileInfo{"/tmp/x/mysqld": {Mode: 0o755, Uid: 1001}},
+			extra: map[string]string{"/tmp/x/mysqld": decoy},
+			want:  "8.4.6",
+		},
+		{
+			name:  "argv[0] naming a root-owned binary off the known server paths is never run",
+			ps:    "  666     1 /usr/local/bin/mysqld\n",
+			extra: map[string]string{"/usr/local/bin/mysqld": decoy},
+			want:  "8.4.6",
+		},
+		{
+			name:  "argv[0] naming a binary that is not a server is never run",
+			ps:    "  666     1 /usr/bin/python3 /usr/mysql/8.0/bin/mysqld\n",
+			extra: map[string]string{"/usr/bin/python3": decoy},
+			want:  "8.4.6",
+		},
+		{
+			name: "a group-writable server binary is never run",
+			ps:   running80,
+			stat: map[string]mock.FileInfo{"/usr/mysql/8.0/bin/mysqld": {Mode: 0o775}},
+			want: "8.4.6",
+		},
+		{
+			name: "a server binary owned by another user is never run",
+			ps:   running80,
+			stat: map[string]mock.FileInfo{"/usr/mysql/8.0/bin/mysqld": {Mode: 0o755, Uid: 1001}},
+			want: "8.4.6",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			runtime := solarisSideBySideRuntime(t, tc.ps, tc.stat, tc.extra)
+			version := mysqlResource(t, runtime).GetVersion()
+			require.NoError(t, version.Error)
+			assert.Equal(t, tc.want, version.Data)
+		})
+	}
 }
 
 func TestMariadb_Version(t *testing.T) {
