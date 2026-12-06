@@ -73,3 +73,49 @@ func TestUnnestPowershellWritesUTF8(t *testing.T) {
 	_, ok = unnestPowershell([]string{"sh", "-c"}, powershell.Encode("Get-LocalUser"))
 	assert.False(t, ok)
 }
+
+// Measured: the keys go-plugin set on the os provider process, as os.env
+// reported them on macOS 27 (mql 14.17.0) and Windows Server 2025 (mql local
+// scan, 2026-12-05). The certificate value is synthetic.
+func TestCommandEnvDropsPluginHandshake(t *testing.T) {
+	got := commandEnv([]string{
+		"PATH=/usr/bin:/bin",
+		"BASIC_PLUGIN=cookie",
+		"PLUGIN_MIN_PORT=10000",
+		"PLUGIN_MAX_PORT=25000",
+		"PLUGIN_PROTOCOL_VERSIONS=1",
+		"PLUGIN_CLIENT_CERT=-----BEGIN CERTIFICATE-----\nnot-a-cert\n-----END CERTIFICATE-----",
+		"PLUGIN_MULTIPLEX_GRPC=true",
+		"PLUGIN_UNIX_SOCKET_DIR=/tmp/x",
+		"PLUGIN_UNIX_SOCKET_GROUP=staff",
+		"HOME=/home/user",
+		// Synthetic: a user variable that only shares the prefix stays.
+		"PLUGIN_PATH=/opt/plugins",
+		"EMPTY=",
+	})
+	assert.Equal(t, []string{"PATH=/usr/bin:/bin", "HOME=/home/user", "PLUGIN_PATH=/opt/plugins", "EMPTY="}, got)
+}
+
+// Commands run on the local connection don't inherit the handshake variables
+// of the provider process, so `env` (and os.env) doesn't list them.
+func TestRunCommandOmitsPluginHandshakeEnv(t *testing.T) {
+	t.Setenv("PLUGIN_CLIENT_CERT", "synthetic")
+	t.Setenv("BASIC_PLUGIN", "synthetic")
+	t.Setenv("MQL_TEST_KEEP", "kept")
+	res, err := NewConnection(0, nil, &inventory.Asset{}).RunCommand("env")
+	require.NoError(t, err)
+	b, err := io.ReadAll(res.Stdout)
+	require.NoError(t, err)
+	// Compare keys only, so a failure doesn't print the test environment.
+	got := map[string]string{}
+	for _, line := range strings.Split(string(b), "\n") {
+		if k, v, ok := strings.Cut(line, "="); ok {
+			got[k] = v
+		}
+	}
+	assert.Equal(t, "kept", got["MQL_TEST_KEEP"])
+	_, ok := got["PLUGIN_CLIENT_CERT"]
+	assert.False(t, ok, "PLUGIN_CLIENT_CERT reached the command")
+	_, ok = got["BASIC_PLUGIN"]
+	assert.False(t, ok, "BASIC_PLUGIN reached the command")
+}
