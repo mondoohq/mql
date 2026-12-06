@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/spf13/afero"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -35,6 +36,10 @@ type mqlMachineSecurebootInternal struct {
 	cacheEnabled   *bool
 	cacheSetupMode *bool
 	fetchErr       error
+	// Per-field errors, for a platform that refuses some values but not all.
+	cacheEfiErr       error
+	cacheEnabledErr   error
+	cacheSetupModeErr error
 }
 
 func (s *mqlMachineSecureboot) id() (string, error) {
@@ -195,9 +200,9 @@ func runSecurebootCmd(conn shared.Connection, command string) (string, error) {
 	return string(stdout), err
 }
 
-// fetchWindowsStatus queries the UEFI firmware through PowerShell. A non-UEFI
-// (legacy BIOS) host yields efi=false and enabled=false rather than an error,
-// because Confirm-SecureBootUEFI throws on such systems.
+// fetchWindowsStatus queries the UEFI firmware through PowerShell. A legacy
+// BIOS host yields efi=false and enabled=false rather than an error. A value
+// the caller is not allowed to read is a refusal (llx.Forbidden) on that field.
 func (s *mqlMachineSecureboot) fetchWindowsStatus(conn shared.Connection) error {
 	executedCmd, err := conn.RunCommand(powershell.Encode(windows.PSConfirmSecureBoot))
 	if err != nil {
@@ -212,10 +217,35 @@ func (s *mqlMachineSecureboot) fetchWindowsStatus(conn shared.Connection) error 
 	if err != nil {
 		return err
 	}
+	return s.setWindowsStatus(status)
+}
 
-	s.cacheEfi = &status.Efi
-	s.cacheEnabled = &status.Enabled
-	s.cacheSetupMode = &status.SetupMode
+// errSecureBootRefused is the refusal for a Secure Boot value that only an
+// administrator can read on Windows.
+var errSecureBootRefused = errors.New("reading the UEFI Secure Boot variables requires administrator rights: Confirm-SecureBootUEFI was refused")
+
+// setWindowsStatus caches a parsed Windows reading. A value the script could
+// not read stays nil and reads null, or, when the caller was refused, carries
+// a Forbidden error.
+func (s *mqlMachineSecureboot) setWindowsStatus(status *windows.SecureBootStatus) error {
+	if status.Error != "" {
+		return errors.New("failed to determine Secure Boot state: " + status.Error)
+	}
+	s.cacheEfi = status.Efi
+	s.cacheEnabled = status.Enabled
+	s.cacheSetupMode = status.SetupMode
+	if status.Refused {
+		refused := llx.Forbidden(errSecureBootRefused)
+		if status.Efi == nil {
+			s.cacheEfiErr = refused
+		}
+		if status.Enabled == nil {
+			s.cacheEnabledErr = refused
+		}
+		if status.SetupMode == nil {
+			s.cacheSetupModeErr = refused
+		}
+	}
 	return nil
 }
 
@@ -333,6 +363,9 @@ func (s *mqlMachineSecureboot) efi() (bool, error) {
 	if err := s.fetchStatus(); err != nil {
 		return false, err
 	}
+	if s.cacheEfiErr != nil {
+		return false, s.cacheEfiErr
+	}
 	return securebootValue(s.cacheEfi, &s.Efi)
 }
 
@@ -340,12 +373,18 @@ func (s *mqlMachineSecureboot) enabled() (bool, error) {
 	if err := s.fetchStatus(); err != nil {
 		return false, err
 	}
+	if s.cacheEnabledErr != nil {
+		return false, s.cacheEnabledErr
+	}
 	return securebootValue(s.cacheEnabled, &s.Enabled)
 }
 
 func (s *mqlMachineSecureboot) setupMode() (bool, error) {
 	if err := s.fetchStatus(); err != nil {
 		return false, err
+	}
+	if s.cacheSetupModeErr != nil {
+		return false, s.cacheSetupModeErr
 	}
 	return securebootValue(s.cacheSetupMode, &s.SetupMode)
 }

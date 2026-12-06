@@ -10,9 +10,12 @@ import (
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
+	"go.mondoo.com/mql/providers/os/resources/powershell"
+	"go.mondoo.com/mql/providers/os/resources/windows"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -244,6 +247,49 @@ func TestMachineSecurebootByPlatform(t *testing.T) {
 		assert.Equal(t, new(true), efi)
 		assert.Nil(t, enabled, "Solaris reports no Secure Boot state")
 		assert.Nil(t, setupMode)
+	})
+
+	windowsRuntime := func(t *testing.T, fixture string) *plugin.Runtime {
+		stdout, err := os.ReadFile("windows/testdata/" + fixture)
+		require.NoError(t, err)
+		return newSecurebootRuntime(t,
+			&inventory.Platform{Name: "windows", Family: []string{"windows", "os"}},
+			&mock.TomlData{Commands: map[string]*mock.Command{
+				powershell.Encode(windows.PSConfirmSecureBoot): {Stdout: string(stdout)},
+			}})
+	}
+
+	// Measured: the output a standard user gets on a UEFI host with Secure
+	// Boot on (see windows.TestParseSecureBootRefusedOnUefi). efi is known;
+	// enabled and setupMode were refused and must be Forbidden errors, never
+	// false.
+	t.Run("windows standard user on uefi", func(t *testing.T) {
+		s := &mqlMachineSecureboot{MqlRuntime: windowsRuntime(t, "secureboot_refused_uefi.json")}
+
+		efi := s.GetEfi()
+		require.NoError(t, efi.Error)
+		assert.True(t, efi.Data)
+
+		for name, v := range map[string]*plugin.TValue[bool]{"enabled": s.GetEnabled(), "setupMode": s.GetSetupMode()} {
+			require.Error(t, v.Error, name)
+			assert.Equal(t, llx.ErrorKind_ERROR_KIND_FORBIDDEN, llx.KindOf(v.Error), name)
+		}
+	})
+
+	// Measured: a standard user on a legacy BIOS host (see
+	// windows.TestParseSecureBootRefusedOnLegacyBios). Everything is known.
+	t.Run("windows standard user on legacy bios", func(t *testing.T) {
+		efi, enabled, setupMode := securebootFields(t, &mqlMachineSecureboot{MqlRuntime: windowsRuntime(t, "secureboot_refused_legacy_bios.json")})
+		assert.Equal(t, new(false), efi)
+		assert.Equal(t, new(false), enabled)
+		assert.Equal(t, new(false), setupMode)
+	})
+
+	t.Run("windows administrator on uefi in setup mode", func(t *testing.T) {
+		efi, enabled, setupMode := securebootFields(t, &mqlMachineSecureboot{MqlRuntime: windowsRuntime(t, "secureboot_uefi_setupmode.json")})
+		assert.Equal(t, new(true), efi)
+		assert.Equal(t, new(false), enabled)
+		assert.Equal(t, new(true), setupMode)
 	})
 
 	t.Run("aix reports nothing", func(t *testing.T) {
