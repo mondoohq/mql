@@ -18479,6 +18479,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"windows.acl.allowedWritePrincipals": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWindowsAcl).GetAllowedWritePrincipals()).ToDataRes(types.Array(types.String))
 	},
+	"windows.acl.allowedWritePrincipalSids": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlWindowsAcl).GetAllowedWritePrincipalSids()).ToDataRes(types.Array(types.String))
+	},
 	"windows.acl.entry.identity": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlWindowsAclEntry).GetIdentity()).ToDataRes(types.String)
 	},
@@ -46653,6 +46656,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"windows.acl.allowedWritePrincipals": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlWindowsAcl).AllowedWritePrincipals, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"windows.acl.allowedWritePrincipalSids": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlWindowsAcl).AllowedWritePrincipalSids, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"windows.acl.entry.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -117711,15 +117718,16 @@ type mqlWindowsAcl struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	mqlWindowsAclInternal
-	Path                   plugin.TValue[string]
-	Owner                  plugin.TValue[string]
-	OwnerSid               plugin.TValue[string]
-	Group                  plugin.TValue[string]
-	InheritanceEnabled     plugin.TValue[bool]
-	Sddl                   plugin.TValue[string]
-	Entries                plugin.TValue[[]any]
-	AuditEntries           plugin.TValue[[]any]
-	AllowedWritePrincipals plugin.TValue[[]any]
+	Path                      plugin.TValue[string]
+	Owner                     plugin.TValue[string]
+	OwnerSid                  plugin.TValue[string]
+	Group                     plugin.TValue[string]
+	InheritanceEnabled        plugin.TValue[bool]
+	Sddl                      plugin.TValue[string]
+	Entries                   plugin.TValue[[]any]
+	AuditEntries              plugin.TValue[[]any]
+	AllowedWritePrincipals    plugin.TValue[[]any]
+	AllowedWritePrincipalSids plugin.TValue[[]any]
 }
 
 // createWindowsAcl creates a new instance of this resource
@@ -117828,6 +117836,12 @@ func (c *mqlWindowsAcl) GetAuditEntries() *plugin.TValue[[]any] {
 func (c *mqlWindowsAcl) GetAllowedWritePrincipals() *plugin.TValue[[]any] {
 	return plugin.GetOrCompute[[]any](&c.AllowedWritePrincipals, func() ([]any, error) {
 		return c.allowedWritePrincipals()
+	})
+}
+
+func (c *mqlWindowsAcl) GetAllowedWritePrincipalSids() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AllowedWritePrincipalSids, func() ([]any, error) {
+		return c.allowedWritePrincipalSids()
 	})
 }
 
