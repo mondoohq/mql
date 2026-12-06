@@ -29,15 +29,16 @@ import (
 	"go.mondoo.com/mql/types"
 )
 
-// defaultPythonPaths lists the directories that *contain* a site-packages,
-// dist-packages or vendor-packages directory; collectPythonPackagesInPaths
-// appends those names (see pythonPackageDirs).
+// unixPythonPaths and windowsPythonPaths list the directories that *contain* a
+// site-packages, dist-packages or vendor-packages directory;
+// collectPythonPackagesInPaths appends those names (see pythonPackageDirs).
+// pythonSearchPaths picks the list for the scanned asset.
 //
-// These are glob patterns evaluated by afero.Glob, which supports "*" but not
+// These are glob patterns evaluated by fsutil.Glob, which supports "*" but not
 // "**", so every directory level has to be spelled out. Note that, unlike shell
 // globbing, "*" here does match dot-directories, so "/app/*/lib/python*" picks
 // up "/app/.venv/lib/python3.13".
-var defaultPythonPaths = []string{
+var unixPythonPaths = []string{
 	// Linux
 	"/usr/local/lib/python*",
 	"/usr/local/lib64/python*",
@@ -74,7 +75,16 @@ var defaultPythonPaths = []string{
 	"/root/.virtualenvs/*/lib/python*",
 	"/home/*/*/lib/python*",
 	"/home/*/.virtualenvs/*/lib/python*",
-	// Windows
+	// macOS
+	"/opt/homebrew/lib/python*",
+	"/System/Library/Frameworks/Python.framework/Versions/*/lib/python*",
+	// we use 3.x to exclude the macOS 'Current' symlink
+	"/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.*/lib/python*",
+	"/Users/*/*/lib/python*",
+	"/Users/*/.virtualenvs/*/lib/python*",
+}
+
+var windowsPythonPaths = []string{
 	"C:\\Python*\\Lib",
 	"C:\\Program Files\\Python*\\Lib",
 	// per-user installs across all profiles
@@ -84,13 +94,17 @@ var defaultPythonPaths = []string{
 	"C:\\.venv\\Lib",
 	"C:\\Users\\*\\.venv\\Lib",
 	"C:\\Users\\*\\*\\.venv\\Lib",
-	// macOS
-	"/opt/homebrew/lib/python*",
-	"/System/Library/Frameworks/Python.framework/Versions/*/lib/python*",
-	// we use 3.x to exclude the macOS 'Current' symlink
-	"/Library/Developer/CommandLineTools/Library/Frameworks/Python3.framework/Versions/3.*/lib/python*",
-	"/Users/*/*/lib/python*",
-	"/Users/*/.virtualenvs/*/lib/python*",
+}
+
+// pythonSearchPaths returns the default search paths for the scanned asset.
+// The Unix paths must not be searched on Windows: the target resolves
+// /Users/*/*/lib/python* to C:\Users and lists every profile directory, one
+// round trip each over WinRM, without ever finding a package.
+func pythonSearchPaths(windows bool) []string {
+	if windows {
+		return windowsPythonPaths
+	}
+	return unixPythonPaths
 }
 
 func initPython(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {
@@ -193,7 +207,7 @@ func (r *mqlPython) getAllPackages() ([]python.PackageDetails, error) {
 
 		return allResults, nil
 	} else {
-		return collectPythonPackagesInPaths(r.MqlRuntime, fs, defaultPythonPaths)
+		return collectPythonPackagesInPaths(r.MqlRuntime, fs, pythonSearchPaths(isWindowsAsset(conn)))
 	}
 }
 

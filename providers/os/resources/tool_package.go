@@ -536,7 +536,7 @@ func versionedPackageMatch(byName map[string]*mqlPackage, name string) *mqlPacka
 }
 
 // npmGlobalVersion returns the highest version of the npm package pkgName
-// installed under any of the global npm locations in defaultNpmPaths, read
+// installed under any of the global npm locations in unixNpmPaths and windowsNpmPaths, read
 // from its package.json without running anything. Empty when none is found.
 //
 // ponytail: the highest across every user's npm prefix, not only the one in
@@ -544,7 +544,7 @@ func versionedPackageMatch(byName map[string]*mqlPackage, name string) *mqlPacka
 // machine running different versions turns out to matter.
 func npmGlobalVersion(afs *afero.Afero, pkgName string) string {
 	version := ""
-	for _, prefix := range defaultNpmPaths {
+	for _, prefix := range slices.Concat(unixNpmPaths, windowsNpmPaths) {
 		modules := filepath.Join(prefix, "node_modules")
 		if isNodeModuleRootPath(prefix) {
 			modules = prefix
