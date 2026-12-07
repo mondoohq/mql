@@ -58,6 +58,12 @@ func TestSystemdFSTimerManagerGet(t *testing.T) {
 	assert.Equal(t, "logrotate", timer.Name)
 	assert.Equal(t, "Daily rotation of log files", timer.Description)
 	assert.True(t, timer.Enabled)
+
+	// systemctl show resolves the unit name with its suffix too; off disk
+	// that name read as a missing timer
+	timer, err = mgr.Get("logrotate.timer")
+	require.NoError(t, err)
+	assert.Equal(t, "logrotate", timer.Name)
 }
 
 func TestSystemdFSTimerManagerGetNotFound(t *testing.T) {
