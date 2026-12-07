@@ -4,7 +4,9 @@
 package providers
 
 import (
+	"maps"
 	"reflect"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -23,7 +25,8 @@ type extensibleSchema struct {
 	roAggregate resources.Schema
 	// These are all individual schemas that have been added (not their aggregate)
 	loaded map[string]resources.ResourcesSchema
-	// Optional prioritization order of select schemas in aggregation.
+	// The schemas that go into the aggregate first, in this order. Every
+	// other schema follows, sorted by its name (see unsafeRefresh).
 	prioritization []string
 	lastRefreshed  int64
 	// checkedInstall is the LastProviderInstall generation at which the loaded
@@ -49,8 +52,13 @@ func newExtensibleSchema() extensibleSchema {
 			Resources:        map[string]*resources.ResourceInfo{},
 			ProviderVersions: map[string]string{},
 		},
-		loaded:         map[string]resources.ResourcesSchema{},
-		prioritization: []string{BuiltinCoreID},
+		loaded: map[string]resources.ResourcesSchema{},
+		// Core first, then the os provider: it is the provider that most
+		// assets have, so a name that os and another provider both define
+		// resolves to os. DefaultOsIDs also has the IDs of os provider
+		// binaries from before the ID change. An engine can still meet one,
+		// and it defines the same shared names, so it keeps the priority.
+		prioritization: append([]string{BuiltinCoreID}, DefaultOsIDs...),
 		checkedInstall: LastProviderInstall,
 	}
 }
@@ -305,8 +313,24 @@ func (x *extensibleSchema) unsafeRefresh() {
 		ProviderRoots:    map[string]string{},
 	}
 
-	for _, schema := range x.loaded {
-		res.Add(schema)
+	// The order decides which provider owns a name that several providers
+	// define: Add makes the first provider the primary of such a resource or
+	// field and keeps the later ones as its others. The loaded schemas are a
+	// map, so without a fixed order the primary changed from run to run. That
+	// showed in everything that reads the primary: the provider that a
+	// compiled code bundle records for the name, and the provider that runs
+	// the name on an asset whose own provider does not define it.
+	//
+	// The prioritized schemas go first, then the others sorted by name.
+	for _, name := range x.prioritization {
+		if schema, ok := x.loaded[name]; ok {
+			res.Add(schema)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(x.loaded)) {
+		if !slices.Contains(x.prioritization, name) {
+			res.Add(x.loaded[name])
+		}
 	}
 
 	// Note: This object is read-only and thus must be re-created to
