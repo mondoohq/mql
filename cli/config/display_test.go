@@ -27,3 +27,9 @@ func TestDisplayUsedConfig_MissingFile(t *testing.T) {
 	assert.Contains(t, buf.String(), `"level":"warn"`)
 	assert.Contains(t, buf.String(), "could not load configuration file /tmp/does-not-exist/mondoo.yml")
 }
+
+func TestDescribeSource(t *testing.T) {
+	assert.Equal(t, "(set by --config)", describeSource("--config"))
+	assert.Equal(t, "(set by $MONDOO_CONFIG_PATH)", describeSource("$MONDOO_CONFIG_PATH"))
+	assert.Equal(t, "(default location)", describeSource("default"))
+}
