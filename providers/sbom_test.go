@@ -12,8 +12,8 @@ import (
 	"go.mondoo.com/mql/sbom"
 )
 
-// Imported Windows SBOMs need windows/app, windows/appx and windows/hotfix
-// packages in the recording, otherwise packages.list comes back empty and
+// Imported Windows SBOMs need windows/app, windows/appx, windows/hotfix and
+// web-app packages in the recording, otherwise packages.list comes back empty and
 // vulnerability matching has nothing to chew on. Hotfix entries also carry
 // no purl, so the recording ID must fall back to the package name.
 func TestNewRecording_WindowsPackages(t *testing.T) {
@@ -46,6 +46,7 @@ func TestNewRecording_WindowsPackages(t *testing.T) {
 			{Name: "Microsoft.UI.Xaml.2.4", Version: "2.42007.9001.0", Purl: "pkg:windows/windows/Microsoft.UI.Xaml.2.4@2.42007.9001.0", Type: "windows/appx"},
 			{Name: "KB2919355", Type: "windows/hotfix"},
 			{Name: "KB2999226", Type: "windows/hotfix"},
+			{Name: "Adobe Acrobat", Version: "1.0", Purl: "pkg:web-app/chrome/Adobe%20Acrobat@1.0?app_id=dadckofbdkccdemmkofcgkcbpjbnafgf&arch=AMD64&install-scope=user", Type: "web-app"},
 		},
 	}
 
@@ -60,7 +61,7 @@ func TestNewRecording_WindowsPackages(t *testing.T) {
 
 	refs, ok := list.Value.([]any)
 	require.True(t, ok, "packages.list must be an array")
-	assert.Len(t, refs, 6, "every supported os package type must show up in packages.list")
+	assert.Len(t, refs, 7, "every supported os package type must show up in packages.list")
 
 	seenIDs := map[string]bool{}
 	for i, pkg := range doc.Packages {
