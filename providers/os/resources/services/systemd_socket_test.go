@@ -389,3 +389,30 @@ func TestSystemdSocketManagerListAddsTemplateInstances(t *testing.T) {
 	// an instance that does not load is not a socket on this host
 	assert.Nil(t, byName["gone@b"])
 }
+
+// Synthetic: lookups on a target where systemctl cannot reach systemd, with
+// systemdFallbackConn's unit files. The first failed show finds systemd not
+// running; later lookups skip show and are answered from unit files read
+// once, so one that comes after the file is gone still finds the socket.
+func TestSystemdSocketManagerGetWithoutRunningSystemd(t *testing.T) {
+	show := buildSystemdShowCommand([]string{"dbus.socket"})
+	conn := &commandLog{Connection: systemdFallbackConn(t, map[string]*mock.Command{
+		show:                                {Stderr: bootedElsewhere, ExitStatus: 1},
+		"systemctl show --property=Version": {Stderr: bootedElsewhere, ExitStatus: 1},
+	})}
+	mgr := NewSystemdSocketManager(conn)
+
+	socket, err := mgr.Get("dbus")
+	require.NoError(t, err)
+	assert.Equal(t, "D-Bus System Message Bus Socket", socket.Description)
+
+	require.NoError(t, conn.FileSystem().Remove("/usr/lib/systemd/system/dbus.socket"))
+	socket, err = mgr.Get("dbus")
+	require.NoError(t, err)
+	assert.Equal(t, "dbus", socket.Name)
+
+	_, err = mgr.Get("telnet")
+	require.ErrorIs(t, err, ErrServiceNotFound)
+
+	assert.Equal(t, []string{show, "systemctl show --property=Version"}, conn.commands)
+}

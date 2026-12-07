@@ -17,9 +17,17 @@ import (
 // Running state is not available from the filesystem and defaults to false.
 type SystemdFSSocketManager struct {
 	Fs afero.Fs
+
+	listing unitListing[*SystemdSocket]
 }
 
+// List reads the socket unit files once; Get answers every lookup from that
+// listing.
 func (m *SystemdFSSocketManager) List() ([]*SystemdSocket, error) {
+	return m.listing.get(m.listSockets)
+}
+
+func (m *SystemdFSSocketManager) listSockets() ([]*SystemdSocket, error) {
 	units, err := readSystemdUnitFiles(m.Fs, ".socket")
 	if err != nil {
 		return nil, err

@@ -44,8 +44,7 @@ func initService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 			return nil, res, nil
 		}
 	}
-	conn := runtime.Connection.(shared.Connection)
-	osm, err := services.ResolveManager(conn)
+	osm, err := serviceManager(runtime)
 	if osm == nil || err != nil {
 		log.Debug().Err(err).Msg("mql[service]> could not resolve service manager")
 		return nil, nil, errors.New("cannot find service manager")
@@ -78,14 +77,34 @@ func initService(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[str
 // each build, and each enumerate, their own.
 var servicesCreateLock sync.Mutex
 
-func initServiceFromList(runtime *plugin.Runtime, lookupName string) (map[string]*llx.RawData, plugin.Resource, error) {
+// servicesResource returns the runtime's services resource, which keeps the
+// service list and the service manager that every lookup shares.
+func servicesResource(runtime *plugin.Runtime) (*mqlServices, error) {
 	servicesCreateLock.Lock()
 	obj, err := CreateResource(runtime, "services", nil)
 	servicesCreateLock.Unlock()
 	if err != nil {
+		return nil, err
+	}
+	return obj.(*mqlServices), nil
+}
+
+// serviceManager returns the asset's service manager, resolved once per
+// runtime, see mqlServices.manager.
+func serviceManager(runtime *plugin.Runtime) (services.OSServiceManager, error) {
+	x, err := servicesResource(runtime)
+	if err != nil {
+		return nil, err
+	}
+	return x.manager()
+}
+
+func initServiceFromList(runtime *plugin.Runtime, lookupName string) (map[string]*llx.RawData, plugin.Resource, error) {
+	x, err := servicesResource(runtime)
+	if err != nil {
 		return nil, nil, err
 	}
-	svc, err := obj.(*mqlServices).byName(lookupName)
+	svc, err := x.byName(lookupName)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -132,6 +151,25 @@ type mqlServicesInternal struct {
 	// lookupLock serializes byName, which cannot hold lock across GetList
 	// because list takes lock itself.
 	lookupLock sync.Mutex
+
+	osmOnce sync.Once
+	osm     services.OSServiceManager
+	osmErr  error
+}
+
+// manager returns the asset's service manager, resolved once per runtime.
+//
+// Resolving probes the file system for an init system, and over docker exec
+// or SSH every probe is a remote command. Sharing the instance also shares
+// what it learns about the target: in a container that has systemd installed
+// but not running, systemctl cannot answer a lookup, and every service() used
+// to read all unit files again, with one remote command per file.
+func (x *mqlServices) manager() (services.OSServiceManager, error) {
+	x.osmOnce.Do(func() {
+		conn := x.MqlRuntime.Connection.(shared.Connection)
+		x.osm, x.osmErr = services.ResolveManager(conn)
+	})
+	return x.osm, x.osmErr
 }
 
 // byName returns the listed service with that name, nil when there is none.
@@ -163,8 +201,7 @@ func (x *mqlServices) list() ([]any, error) {
 	defer x.lock.Unlock()
 
 	// find suitable service manager
-	conn := x.MqlRuntime.Connection.(shared.Connection)
-	osm, err := services.ResolveManager(conn)
+	osm, err := x.manager()
 	if osm == nil || err != nil {
 		// there are valid cases where this error is happening, eg. you run a service query in
 		// asset filters for non-supported providers

@@ -67,6 +67,17 @@ WantedBy=sockets.target
 	return &fsConn{Connection: conn, fs: fs}
 }
 
+// commandLog records the commands run on a connection.
+type commandLog struct {
+	shared.Connection
+	commands []string
+}
+
+func (c *commandLog) RunCommand(command string) (*shared.Command, error) {
+	c.commands = append(c.commands, command)
+	return c.Connection.RunCommand(command)
+}
+
 // `systemctl list-unit-files` names the timers without a running systemd, but
 // `list-units` needs the bus and exits non-zero with nothing on stdout. That
 // parses into "no running state", so the merge left every timer with a blank

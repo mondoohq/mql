@@ -612,6 +612,107 @@ func TestSystemDServiceManagerGetWithoutRunningSystemd(t *testing.T) {
 	assert.True(t, sshd.Enabled)
 }
 
+// Measured: the same debian:12 container. A policy names dozens of services,
+// and every lookup used to run show, list-unit-files and list-units and read
+// all unit files again, one remote command per file over docker exec. The
+// first failed show finds systemd not running; from then on every lookup is
+// answered from one listing, and the services list shares it.
+func TestSystemDServiceManagerGetListsOnceWithoutRunningSystemd(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("testdata needs Unix symlinks")
+	}
+	unitFiles, err := os.ReadFile("testdata/systemctl-list-unit-files-debian12-container.txt")
+	require.NoError(t, err)
+
+	showSSH := buildSystemdServiceShowCommand([]string{"ssh.service"})
+	mockConn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "debian", Version: "12", Family: []string{"debian", "linux"}},
+	}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			showSSH:                             {Stderr: systemdNotBooted, ExitStatus: 1},
+			"systemctl show --property=Version": {Stderr: systemdNotBooted, ExitStatus: 1},
+			"systemctl list-unit-files --type service --all": {Stdout: string(unitFiles)},
+			"systemctl list-units --type service --all":      {Stderr: systemdNotBooted, ExitStatus: 1},
+		},
+	}))
+	require.NoError(t, err)
+	conn := &fsMockConn{Connection: mockConn, fs: mountedfs.NewMountedFs("testdata/systemd-debian12-container")}
+	mgr := &SystemDServiceManager{conn: conn}
+
+	for _, name := range []string{"ssh", "cron", "sshd", "nginx", "ssh"} {
+		svc, err := mgr.Get(name)
+		require.NoError(t, err, name)
+		assert.True(t, svc.Installed, name)
+		assert.True(t, svc.Enabled, name)
+		assert.False(t, svc.Running, name)
+	}
+	sudo, err := mgr.Get("sudo")
+	require.NoError(t, err)
+	assert.True(t, sudo.Masked)
+	_, err = mgr.Get("missing")
+	require.ErrorIs(t, err, ErrServiceNotFound)
+
+	listed, err := mgr.List()
+	require.NoError(t, err)
+	assert.NotEmpty(t, listed)
+
+	assert.Equal(t, []string{
+		showSSH,
+		"systemctl show --property=Version",
+		"systemctl list-unit-files --type service --all",
+		"systemctl list-units --type service --all",
+	}, conn.commands)
+}
+
+// Synthetic: systemd runs but gives no record for a name it rejects; no target
+// showed this. That lookup reads the list, as before, and the next one still
+// asks show.
+func TestSystemDServiceManagerGetKeepsShowWhileSystemdAnswers(t *testing.T) {
+	showBad := buildSystemdServiceShowCommand([]string{"bad name.service"})
+	showDbus := buildSystemdServiceShowCommand([]string{"dbus.service"})
+	mockConn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "debian", Version: "12", Family: []string{"debian", "linux"}},
+	}, mock.WithData(&mock.TomlData{
+		Commands: map[string]*mock.Command{
+			showBad:                             {Stderr: "Unit name bad name.service is not valid.\n", ExitStatus: 1},
+			"systemctl show --property=Version": {Stdout: "Version=252.39-1~deb12u1\n"},
+			"systemctl list-unit-files --type service --all": {Stdout: strings.Join([]string{
+				"UNIT FILE    STATE  PRESET",
+				"dbus.service static -",
+				"",
+				"1 unit files listed.",
+				"",
+			}, "\n")},
+			"systemctl list-units --type service --all": {Stdout: strings.Join([]string{
+				"  UNIT         LOAD   ACTIVE SUB     DESCRIPTION",
+				"  dbus.service loaded active running D-Bus System Message Bus",
+				"",
+			}, "\n")},
+			showDbus: {Stdout: strings.Join([]string{
+				"Id=dbus.service",
+				"Names=dbus.service",
+				"Description=D-Bus System Message Bus",
+				"LoadState=loaded",
+				"ActiveState=active",
+				"UnitFileState=static",
+				"",
+			}, "\n")},
+		},
+	}))
+	require.NoError(t, err)
+	conn := &fsMockConn{Connection: mockConn, fs: afero.NewMemMapFs()}
+	mgr := &SystemDServiceManager{conn: conn}
+
+	_, err = mgr.Get("bad name")
+	require.ErrorIs(t, err, ErrServiceNotFound)
+
+	dbus, err := mgr.Get("dbus")
+	require.NoError(t, err)
+	assert.True(t, dbus.Running)
+	assert.True(t, dbus.Static)
+	assert.Equal(t, showDbus, conn.commands[len(conn.commands)-1])
+}
+
 // The unit tree of the same container before systemd was installed: no
 // default.target, so walking from it found nothing, and every service read
 // as not installed.

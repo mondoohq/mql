@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -26,6 +27,12 @@ type SystemdSocket struct {
 // SystemdSocketManager queries systemd for socket units via systemctl commands.
 type SystemdSocketManager struct {
 	conn shared.Connection
+
+	reach systemdReach
+	// fs is the unit-file reader for when systemctl cannot answer, kept so
+	// that the unit files are read once
+	fsOnce sync.Once
+	fs     *SystemdFSSocketManager
 }
 
 func NewSystemdSocketManager(conn shared.Connection) *SystemdSocketManager {
@@ -35,7 +42,10 @@ func NewSystemdSocketManager(conn shared.Connection) *SystemdSocketManager {
 // fsFallback reads the socket unit files off disk, for the same reason
 // SystemdTimerManager.fsFallback does.
 func (m *SystemdSocketManager) fsFallback() *SystemdFSSocketManager {
-	return &SystemdFSSocketManager{Fs: m.conn.FileSystem()}
+	m.fsOnce.Do(func() {
+		m.fs = &SystemdFSSocketManager{Fs: m.conn.FileSystem()}
+	})
+	return m.fs
 }
 
 func (m *SystemdSocketManager) List() ([]*SystemdSocket, error) {
@@ -121,6 +131,12 @@ func (m *SystemdSocketManager) listViaSystemctl() ([]*SystemdSocket, error) {
 }
 
 func (m *SystemdSocketManager) Get(name string) (*SystemdSocket, error) {
+	// Once a show has found no systemd running, none will answer: the
+	// lookup goes straight to the unit files, which are read only once.
+	if m.reach.isDown() {
+		return m.fsFallback().Get(name)
+	}
+
 	unit := ensureSystemdSocketUnit(name)
 	cmd, err := m.conn.RunCommand(buildSystemdShowCommand([]string{unit}))
 	if err != nil {
@@ -131,6 +147,7 @@ func (m *SystemdSocketManager) Get(name string) (*SystemdSocket, error) {
 		// "there is no such socket"
 		log.Debug().Err(systemctlError("systemctl show", cmd)).Str("unit", unit).
 			Msg("mql[systemd]> could not read socket through systemctl, reading the unit file instead")
+		m.reach.showFailed(m.conn)
 		return m.fsFallback().Get(name)
 	}
 
@@ -158,6 +175,10 @@ func (m *SystemdSocketManager) Get(name string) (*SystemdSocket, error) {
 // ShowSocketProperties runs systemctl show for socket-specific properties
 // including Listen for addresses, Triggers for the activated unit, and Accept.
 func (m *SystemdSocketManager) ShowSocketProperties(name string) (map[string]string, error) {
+	// no systemd runs, so show cannot answer; see Get
+	if m.reach.isDown() {
+		return m.fsFallback().ShowSocketProperties(name)
+	}
 	unit := ensureSystemdSocketUnit(name)
 	cmd, err := m.conn.RunCommand(buildShowPropertyCommand("Triggers,Accept,Listen", unit))
 	if err != nil {

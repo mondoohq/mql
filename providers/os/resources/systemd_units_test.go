@@ -133,3 +133,41 @@ func TestSystemdSocketAcceptBooleanForms(t *testing.T) {
 		assert.False(t, got, "Accept=%q should be false", v)
 	}
 }
+
+// Measured: the socket and timer units of the same debian:12 container. Each
+// systemd.socket() and systemd.timer() resolved a manager of its own, ran a
+// show that cannot answer there, and read every unit file. The runtime keeps
+// one manager per kind: one failed show and one probe each, and the unit
+// files answer every later lookup.
+func TestInitSystemdSocketAndTimerWithoutRunningSystemd(t *testing.T) {
+	const (
+		showSocket = "systemctl show --property=Id,LoadState,ActiveState,UnitFileState,Description ssh.socket"
+		showTimer  = "systemctl show --property=Id,LoadState,ActiveState,UnitFileState,Description fstrim.timer"
+		probe      = "systemctl show --property=Version"
+	)
+	runtime, conn := newSystemdContainerRuntime(t, map[string]*mock.Command{
+		showSocket: {Stderr: systemdNotBooted, ExitStatus: 1},
+		showTimer:  {Stderr: systemdNotBooted, ExitStatus: 1},
+		probe:      {Stderr: systemdNotBooted, ExitStatus: 1},
+	})
+
+	for range 2 {
+		_, res, err := initSystemdSocket(runtime, map[string]*llx.RawData{"name": llx.StringData("ssh")})
+		require.NoError(t, err)
+		socket := res.(*mqlSystemdSocket)
+		assert.True(t, socket.Installed.Data)
+		assert.Equal(t, "OpenBSD Secure Shell server socket", socket.Description.Data)
+
+		_, res, err = initSystemdTimer(runtime, map[string]*llx.RawData{"name": llx.StringData("fstrim")})
+		require.NoError(t, err)
+		timer := res.(*mqlSystemdTimer)
+		assert.True(t, timer.Installed.Data)
+		assert.True(t, timer.Enabled.Data)
+		assert.Equal(t, "Discard unused blocks once a week", timer.Description.Data)
+	}
+	_, res, err := initSystemdSocket(runtime, map[string]*llx.RawData{"name": llx.StringData("telnet")})
+	require.NoError(t, err)
+	assert.False(t, res.(*mqlSystemdSocket).Installed.Data)
+
+	assert.Equal(t, []string{showSocket, probe, showTimer, probe}, conn.commands)
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 
 	"github.com/rs/zerolog/log"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -26,6 +27,12 @@ type SystemdTimer struct {
 // SystemdTimerManager queries systemd for timer units via systemctl commands.
 type SystemdTimerManager struct {
 	conn shared.Connection
+
+	reach systemdReach
+	// fs is the unit-file reader for when systemctl cannot answer, kept so
+	// that the unit files are read once
+	fsOnce sync.Once
+	fs     *SystemdFSTimerManager
 }
 
 func NewSystemdTimerManager(conn shared.Connection) *SystemdTimerManager {
@@ -39,7 +46,10 @@ func NewSystemdTimerManager(conn shared.Connection) *SystemdTimerManager {
 // nothing on stdout, which parses into "no properties" rather than a failure,
 // and every timer then reads back with a blank description and no schedule.
 func (m *SystemdTimerManager) fsFallback() *SystemdFSTimerManager {
-	return &SystemdFSTimerManager{Fs: m.conn.FileSystem()}
+	m.fsOnce.Do(func() {
+		m.fs = &SystemdFSTimerManager{Fs: m.conn.FileSystem()}
+	})
+	return m.fs
 }
 
 func (m *SystemdTimerManager) List() ([]*SystemdTimer, error) {
@@ -125,6 +135,12 @@ func (m *SystemdTimerManager) listViaSystemctl() ([]*SystemdTimer, error) {
 }
 
 func (m *SystemdTimerManager) Get(name string) (*SystemdTimer, error) {
+	// Once a show has found no systemd running, none will answer: the
+	// lookup goes straight to the unit files, which are read only once.
+	if m.reach.isDown() {
+		return m.fsFallback().Get(name)
+	}
+
 	unit := ensureSystemdTimerUnit(name)
 	cmd, err := m.conn.RunCommand(buildSystemdShowCommand([]string{unit}))
 	if err != nil {
@@ -135,6 +151,7 @@ func (m *SystemdTimerManager) Get(name string) (*SystemdTimer, error) {
 		// "there is no such timer"
 		log.Debug().Err(systemctlError("systemctl show", cmd)).Str("unit", unit).
 			Msg("mql[systemd]> could not read timer through systemctl, reading the unit file instead")
+		m.reach.showFailed(m.conn)
 		return m.fsFallback().Get(name)
 	}
 
@@ -163,6 +180,10 @@ func (m *SystemdTimerManager) Get(name string) (*SystemdTimer, error) {
 // returns Unit, Persistent and OnCalendar; OnCalendar is absent for a timer
 // with no calendar trigger.
 func (m *SystemdTimerManager) ShowTimerProperties(name string) (map[string]string, error) {
+	// no systemd runs, so show cannot answer; see Get
+	if m.reach.isDown() {
+		return m.fsFallback().ShowTimerProperties(name)
+	}
 	unit := ensureSystemdTimerUnit(name)
 	cmd, err := m.conn.RunCommand(buildShowPropertyCommand("Unit,TimersCalendar,Persistent", unit))
 	if err != nil {

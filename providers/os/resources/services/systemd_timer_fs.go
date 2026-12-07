@@ -17,9 +17,17 @@ import (
 // Running state is not available from the filesystem and defaults to false.
 type SystemdFSTimerManager struct {
 	Fs afero.Fs
+
+	listing unitListing[*SystemdTimer]
 }
 
+// List reads the timer unit files once; Get answers every lookup from that
+// listing.
 func (m *SystemdFSTimerManager) List() ([]*SystemdTimer, error) {
+	return m.listing.get(m.listTimers)
+}
+
+func (m *SystemdFSTimerManager) listTimers() ([]*SystemdTimer, error) {
 	units, err := readSystemdUnitFiles(m.Fs, ".timer")
 	if err != nil {
 		return nil, err

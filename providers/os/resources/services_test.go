@@ -6,11 +6,13 @@ package resources
 import (
 	"bytes"
 	"os"
+	goruntime "runtime"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/cockroachdb/errors"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.mondoo.com/mql/llx"
@@ -18,6 +20,7 @@ import (
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/connection/shared"
+	"go.mondoo.com/mql/providers/os/mountedfs"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -207,4 +210,90 @@ func TestInitServiceUsesTargetedLookup(t *testing.T) {
 	assert.True(t, svc.Running.Data)
 	assert.True(t, svc.Enabled.Data)
 	assert.Equal(t, []string{showCmd}, conn.commands)
+}
+
+// systemdNotBooted is what systemctl prints, exiting 1, where systemd is
+// installed but not PID 1.
+const systemdNotBooted = "System has not been booted with systemd as init system (PID 1). Can't operate.\nFailed to connect to bus: Host is down\n"
+
+// systemdContainerConnection records the commands run on it and reads the
+// unit tree of a debian:12 container that has systemd 252 installed but not
+// as its init (services/testdata/systemd-debian12-container).
+type systemdContainerConnection struct {
+	serviceRecordingConnection
+	fs afero.Fs
+}
+
+func (c *systemdContainerConnection) FileSystem() afero.Fs { return c.fs }
+
+func newSystemdContainerRuntime(t *testing.T, commands map[string]*mock.Command) (*plugin.Runtime, *systemdContainerConnection) {
+	t.Helper()
+	if goruntime.GOOS == "windows" {
+		t.Skip("testdata needs Unix symlinks")
+	}
+	mockConn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{
+			Name:    "debian",
+			Version: "12",
+			Family:  []string{"debian", "linux"},
+		},
+	}, mock.WithData(&mock.TomlData{
+		Commands: commands,
+		Files: map[string]*mock.MockFileData{
+			"/usr/lib/systemd/systemd": {
+				Path:     "/usr/lib/systemd/systemd",
+				StatData: mock.FileInfo{Mode: 0o755, Size: 1},
+			},
+		},
+	}))
+	require.NoError(t, err)
+
+	conn := &systemdContainerConnection{
+		serviceRecordingConnection: serviceRecordingConnection{Connection: mockConn},
+		fs:                         mountedfs.NewMountedFs("services/testdata/systemd-debian12-container"),
+	}
+	return &plugin.Runtime{
+		Connection: conn,
+		Resources:  &syncx.Map[plugin.Resource]{},
+	}, conn
+}
+
+// Measured: the debian:12 container with systemd installed but not running.
+// Every service() resolved a manager of its own, whose show could not answer,
+// so each lookup listed every unit file again. The runtime keeps one manager:
+// one failed show, one probe and one listing serve every lookup and the
+// services list.
+func TestInitServiceWithoutRunningSystemdListsOnce(t *testing.T) {
+	unitFiles, err := os.ReadFile("services/testdata/systemctl-list-unit-files-debian12-container.txt")
+	require.NoError(t, err)
+	const showSSH = "systemctl show --property=Id,Names,LoadState,ActiveState,UnitFileState,Description ssh.service"
+	runtime, conn := newSystemdContainerRuntime(t, map[string]*mock.Command{
+		showSSH:                             {Stderr: systemdNotBooted, ExitStatus: 1},
+		"systemctl show --property=Version": {Stderr: systemdNotBooted, ExitStatus: 1},
+		"systemctl list-unit-files --type service --all": {Stdout: string(unitFiles)},
+		"systemctl list-units --type service --all":      {Stderr: systemdNotBooted, ExitStatus: 1},
+	})
+
+	for _, name := range []string{"ssh", "cron", "nginx", "ssh"} {
+		svc := lookupService(t, runtime, name)
+		assert.Equal(t, name, svc.Name.Data)
+		assert.True(t, svc.Installed.Data, name)
+		assert.True(t, svc.Enabled.Data, name)
+		assert.False(t, svc.Running.Data, name)
+	}
+	missing := lookupService(t, runtime, "missing")
+	assert.False(t, missing.Installed.Data)
+
+	x, err := servicesResource(runtime)
+	require.NoError(t, err)
+	list := x.GetList()
+	require.NoError(t, list.Error)
+	assert.NotEmpty(t, list.Data)
+
+	assert.Equal(t, []string{
+		showSSH,
+		"systemctl show --property=Version",
+		"systemctl list-unit-files --type service --all",
+		"systemctl list-units --type service --all",
+	}, conn.commands)
 }

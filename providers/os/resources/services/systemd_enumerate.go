@@ -8,6 +8,8 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/spf13/afero"
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -101,6 +103,65 @@ func systemdAnswering(conn shared.Connection) bool {
 		return false
 	}
 	return strings.HasPrefix(strings.TrimSpace(string(out)), "Version=")
+}
+
+// systemdReach remembers, for one target, whether systemctl reaches a running
+// systemd. It asks once, and only after a show failed: where systemd runs,
+// show answers and the question never comes up.
+type systemdReach struct {
+	once      sync.Once
+	answering bool
+	// down is set once a failed show turned out to mean that no systemd runs
+	// there, as in a container that has systemd installed but not as its
+	// init. show then cannot answer for any unit, and lookups skip it.
+	down atomic.Bool
+}
+
+// reaches reports whether systemctl reaches a running systemd on conn.
+func (r *systemdReach) reaches(conn shared.Connection) bool {
+	r.once.Do(func() {
+		r.answering = systemdAnswering(conn)
+	})
+	return r.answering
+}
+
+// showFailed is told about a systemctl show that gave no answer, and marks
+// systemd down when it is not running. While systemd runs, a show can still
+// fail for one unit (a name systemd rejects), which says nothing about the
+// next one.
+func (r *systemdReach) showFailed(conn shared.Connection) {
+	if !r.reaches(conn) {
+		r.down.Store(true)
+	}
+}
+
+// isDown reports whether a failed show already showed that no systemd runs.
+func (r *systemdReach) isDown() bool {
+	return r.down.Load()
+}
+
+// unitListing keeps a listing of units once it succeeded, for a manager that
+// answers lookups from its listing. Every caller gets the same units and must
+// not change them. A failed listing is not kept, so the next caller tries
+// again.
+type unitListing[T any] struct {
+	mu    sync.Mutex
+	done  bool
+	units []T
+}
+
+func (l *unitListing[T]) get(list func() ([]T, error)) ([]T, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.done {
+		return l.units, nil
+	}
+	units, err := list()
+	if err != nil {
+		return nil, err
+	}
+	l.units, l.done = units, true
+	return units, nil
 }
 
 // bisectSystemdShow runs show over units and, when the batch fails while

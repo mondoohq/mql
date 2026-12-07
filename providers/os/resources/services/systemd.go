@@ -46,8 +46,10 @@ type SystemDServiceManager struct {
 	versionOnce sync.Once
 	version     int
 
-	answeringOnce sync.Once
-	answering     bool
+	reach systemdReach
+	// listing is the service list, read once. Without a running systemd,
+	// every lookup is answered from it.
+	listing unitListing[*Service]
 }
 
 // systemdVersion is the release of the systemd on the host, or 0 when
@@ -70,10 +72,7 @@ func (s *SystemDServiceManager) systemdVersion() int {
 // systemdAnswering reports whether systemctl reaches a running systemd. It
 // is asked once, and only after a batch failed.
 func (s *SystemDServiceManager) systemdAnswering() bool {
-	s.answeringOnce.Do(func() {
-		s.answering = systemdAnswering(s.conn)
-	})
-	return s.answering
+	return s.reach.reaches(s.conn)
 }
 
 func (s *SystemDServiceManager) Name() string {
@@ -419,6 +418,12 @@ func (s *SystemDServiceManager) showRecords(units []string) (map[string]*Service
 }
 
 func (s *SystemDServiceManager) Get(name string) (*Service, error) {
+	// Once a show has found no systemd running, none will answer: the
+	// lookup goes straight to the service list, which is read only once.
+	if s.reach.isDown() {
+		return getServiceFromList(name, s.List)
+	}
+
 	services, err := s.showUnits([]string{ensureSystemdServiceUnit(name)})
 	if err != nil {
 		return nil, err
@@ -431,6 +436,7 @@ func (s *SystemDServiceManager) Get(name string) (*Service, error) {
 		// included. No record at all means it did not answer: systemctl is
 		// installed but systemd is not the running init, as in a container.
 		// List reads the unit files without it.
+		s.reach.showFailed(s.conn)
 		return getServiceFromList(name, s.List)
 	}
 	if !ok || !service.Installed {
@@ -470,7 +476,16 @@ func systemctlNotBooted(cmd *shared.Command) bool {
 // list-units for running state. This avoids batched "systemctl show" which fails
 // on template units (name@.service), causing missing blank-line separators that
 // merge adjacent records and silently lose service data.
+//
+// A manager lists once and hands every later caller the same services. Where
+// systemd is not running, a lookup has to read the whole list, and reading it
+// again for each one cost a scan of a container about fifty remote commands
+// for every service a policy checked.
 func (s *SystemDServiceManager) List() ([]*Service, error) {
+	return s.listing.get(s.listServices)
+}
+
+func (s *SystemDServiceManager) listServices() ([]*Service, error) {
 	// Step 1: Get all service unit files (provides Enabled/Masked/Static/Installed)
 	cmdList, err := s.conn.RunCommand("systemctl list-unit-files --type service --all")
 	if err != nil {
@@ -696,6 +711,8 @@ func (s *SystemDServiceManager) instanceUnits(unitStates map[string]*Service, kn
 
 type SystemdFSServiceManager struct {
 	Fs afero.Fs
+
+	listing unitListing[*Service]
 }
 
 // systemdUnitSearchPath is the order in which systemd looks up unit files
@@ -731,7 +748,13 @@ func (s *SystemdFSServiceManager) Name() string {
 // in (dbus.service) read as enabled where systemctl reports it static, a
 // template enabled for its default instance (getty@.service) read as
 // disabled, and its enabled instance (getty@tty1) as not installed.
+//
+// The unit files are read once; Get answers every lookup from that listing.
 func (s *SystemdFSServiceManager) List() ([]*Service, error) {
+	return s.listing.get(s.listServices)
+}
+
+func (s *SystemdFSServiceManager) listServices() ([]*Service, error) {
 	units, err := readSystemdUnitFiles(s.Fs, ".service")
 	if err != nil {
 		return nil, err

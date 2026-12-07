@@ -80538,7 +80538,7 @@ func (c *mqlSystemdTimer) GetPersistent() *plugin.TValue[bool] {
 type mqlSystemdTimers struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlSystemdTimersInternal it will be used here
+	mqlSystemdTimersInternal
 	List plugin.TValue[[]any]
 }
 
@@ -80699,7 +80699,7 @@ func (c *mqlSystemdSocket) GetAccept() *plugin.TValue[bool] {
 type mqlSystemdSockets struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlSystemdSocketsInternal it will be used here
+	mqlSystemdSocketsInternal
 	List plugin.TValue[[]any]
 }
 

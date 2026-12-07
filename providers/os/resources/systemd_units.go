@@ -15,6 +15,10 @@ import (
 	"go.mondoo.com/mql/providers/os/resources/services"
 )
 
+// systemdUnitListsCreateLock makes concurrent lookups share one systemd.timers
+// and one systemd.sockets resource, as servicesCreateLock does for services.
+var systemdUnitListsCreateLock sync.Mutex
+
 // =============================================================================
 // systemd.timer
 // =============================================================================
@@ -44,8 +48,10 @@ func initSystemdTimer(runtime *plugin.Runtime, args map[string]*llx.RawData) (ma
 		return nil, nil, errors.New("cannot look for a timer with an empty name")
 	}
 
-	conn := runtime.Connection.(shared.Connection)
-	mgr := services.ResolveSystemdTimerManager(conn)
+	mgr, err := systemdTimerManager(runtime)
+	if err != nil {
+		return nil, nil, err
+	}
 	timer, err := mgr.Get(name)
 	if err != nil {
 		if errors.Is(err, services.ErrServiceNotFound) {
@@ -105,8 +111,10 @@ func (t *mqlSystemdTimer) fetchProperties() (map[string]string, error) {
 		return t.props, nil
 	}
 
-	conn := t.MqlRuntime.Connection.(shared.Connection)
-	mgr := services.ResolveSystemdTimerManager(conn)
+	mgr, err := systemdTimerManager(t.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
 	props, err := mgr.ShowTimerProperties(t.Name.Data)
 	if err != nil {
 		return nil, err
@@ -146,13 +154,39 @@ func (t *mqlSystemdTimer) persistent() (bool, error) {
 // systemd.timers
 // =============================================================================
 
+type mqlSystemdTimersInternal struct {
+	mgrOnce sync.Once
+	mgr     services.SystemdTimerLister
+}
+
 func (x *mqlSystemdTimers) id() (string, error) {
 	return "systemd.timers", nil
 }
 
+// manager returns the timer manager, resolved once per runtime so that
+// what it learns about the target serves every lookup: whether systemctl
+// answers, and the unit files it read when it does not.
+func (x *mqlSystemdTimers) manager() services.SystemdTimerLister {
+	x.mgrOnce.Do(func() {
+		x.mgr = services.ResolveSystemdTimerManager(x.MqlRuntime.Connection.(shared.Connection))
+	})
+	return x.mgr
+}
+
+// systemdTimerManager returns the runtime's timer manager, see
+// mqlSystemdTimers.manager.
+func systemdTimerManager(runtime *plugin.Runtime) (services.SystemdTimerLister, error) {
+	systemdUnitListsCreateLock.Lock()
+	obj, err := CreateResource(runtime, "systemd.timers", nil)
+	systemdUnitListsCreateLock.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	return obj.(*mqlSystemdTimers).manager(), nil
+}
+
 func (x *mqlSystemdTimers) list() ([]any, error) {
-	conn := x.MqlRuntime.Connection.(shared.Connection)
-	mgr := services.ResolveSystemdTimerManager(conn)
+	mgr := x.manager()
 	timers, err := mgr.List()
 	if err != nil {
 		log.Debug().Err(err).Msg("mql[systemd.timers]> could not retrieve timer list")
@@ -201,8 +235,10 @@ func initSystemdSocket(runtime *plugin.Runtime, args map[string]*llx.RawData) (m
 		return nil, nil, errors.New("cannot look for a socket with an empty name")
 	}
 
-	conn := runtime.Connection.(shared.Connection)
-	mgr := services.ResolveSystemdSocketManager(conn)
+	mgr, err := systemdSocketManager(runtime)
+	if err != nil {
+		return nil, nil, err
+	}
 	socket, err := mgr.Get(name)
 	if err != nil {
 		if errors.Is(err, services.ErrServiceNotFound) {
@@ -258,8 +294,10 @@ func (s *mqlSystemdSocket) fetchProperties() (map[string]string, error) {
 		return s.props, nil
 	}
 
-	conn := s.MqlRuntime.Connection.(shared.Connection)
-	mgr := services.ResolveSystemdSocketManager(conn)
+	mgr, err := systemdSocketManager(s.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
 	props, err := mgr.ShowSocketProperties(s.Name.Data)
 	if err != nil {
 		return nil, err
@@ -305,13 +343,39 @@ func (s *mqlSystemdSocket) listenAddresses() ([]any, error) {
 // systemd.sockets
 // =============================================================================
 
+type mqlSystemdSocketsInternal struct {
+	mgrOnce sync.Once
+	mgr     services.SystemdSocketLister
+}
+
 func (x *mqlSystemdSockets) id() (string, error) {
 	return "systemd.sockets", nil
 }
 
+// manager returns the socket manager, resolved once per runtime so that
+// what it learns about the target serves every lookup: whether systemctl
+// answers, and the unit files it read when it does not.
+func (x *mqlSystemdSockets) manager() services.SystemdSocketLister {
+	x.mgrOnce.Do(func() {
+		x.mgr = services.ResolveSystemdSocketManager(x.MqlRuntime.Connection.(shared.Connection))
+	})
+	return x.mgr
+}
+
+// systemdSocketManager returns the runtime's socket manager, see
+// mqlSystemdSockets.manager.
+func systemdSocketManager(runtime *plugin.Runtime) (services.SystemdSocketLister, error) {
+	systemdUnitListsCreateLock.Lock()
+	obj, err := CreateResource(runtime, "systemd.sockets", nil)
+	systemdUnitListsCreateLock.Unlock()
+	if err != nil {
+		return nil, err
+	}
+	return obj.(*mqlSystemdSockets).manager(), nil
+}
+
 func (x *mqlSystemdSockets) list() ([]any, error) {
-	conn := x.MqlRuntime.Connection.(shared.Connection)
-	mgr := services.ResolveSystemdSocketManager(conn)
+	mgr := x.manager()
 	sockets, err := mgr.List()
 	if err != nil {
 		log.Debug().Err(err).Msg("mql[systemd.sockets]> could not retrieve socket list")

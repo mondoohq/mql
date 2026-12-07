@@ -483,3 +483,30 @@ func TestSystemdTimerManagerListKeepsInstanceWhenShowFails(t *testing.T) {
 	assert.True(t, ens5.Installed)
 	assert.True(t, ens5.Running)
 }
+
+// Synthetic: lookups on a target where systemctl cannot reach systemd, with
+// systemdFallbackConn's unit files. The first failed show finds systemd not
+// running; later lookups skip show and are answered from unit files read
+// once, so one that comes after the file is gone still finds the timer.
+func TestSystemdTimerManagerGetWithoutRunningSystemd(t *testing.T) {
+	show := buildSystemdShowCommand([]string{"dnf-makecache.timer"})
+	conn := &commandLog{Connection: systemdFallbackConn(t, map[string]*mock.Command{
+		show:                                {Stderr: bootedElsewhere, ExitStatus: 1},
+		"systemctl show --property=Version": {Stderr: bootedElsewhere, ExitStatus: 1},
+	})}
+	mgr := NewSystemdTimerManager(conn)
+
+	timer, err := mgr.Get("dnf-makecache")
+	require.NoError(t, err)
+	assert.Equal(t, "dnf makecache --timer", timer.Description)
+
+	require.NoError(t, conn.FileSystem().Remove("/usr/lib/systemd/system/dnf-makecache.timer"))
+	timer, err = mgr.Get("dnf-makecache")
+	require.NoError(t, err)
+	assert.Equal(t, "dnf-makecache", timer.Name)
+
+	_, err = mgr.Get("telnet")
+	require.ErrorIs(t, err, ErrServiceNotFound)
+
+	assert.Equal(t, []string{show, "systemctl show --property=Version"}, conn.commands)
+}
