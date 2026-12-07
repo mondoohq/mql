@@ -1068,6 +1068,14 @@ func TestTime(t *testing.T) {
 			Code:        "time.now.inRange(time.tomorrow, time.tomorrow)",
 			ResultIndex: 1, Expectation: false,
 		},
+		{
+			Code:        "time.now.inRange(time.today, Never)",
+			ResultIndex: 1, Expectation: true,
+		},
+		{
+			Code:        "Never.inRange(time.today, Never)",
+			ResultIndex: 1, Expectation: true,
+		},
 	})
 }
 
