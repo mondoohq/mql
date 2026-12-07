@@ -97,12 +97,6 @@ func schemaWithSharedNames() *extensibleSchema {
 // The aggregate must not depend on that order.
 const refreshRounds = 50
 
-func TestExtensibleSchema_AggregationOrder(t *testing.T) {
-	s := schemaWithSharedNames()
-
-	assert.Equal(t, []string{BuiltinCoreID, testOsID, testAoscxID, testVsphereID}, s.unsafeAggregationOrder())
-}
-
 func TestExtensibleSchema_OwnerOfASharedNameIsStable(t *testing.T) {
 	s := schemaWithSharedNames()
 

@@ -26,7 +26,7 @@ type extensibleSchema struct {
 	// These are all individual schemas that have been added (not their aggregate)
 	loaded map[string]resources.ResourcesSchema
 	// The schemas that go into the aggregate first, in this order. Every
-	// other schema follows, sorted by its name (see unsafeAggregationOrder).
+	// other schema follows, sorted by its name (see unsafeRefresh).
 	prioritization []string
 	lastRefreshed  int64
 	// checkedInstall is the LastProviderInstall generation at which the loaded
@@ -311,8 +311,24 @@ func (x *extensibleSchema) unsafeRefresh() {
 		ProviderRoots:    map[string]string{},
 	}
 
-	for _, name := range x.unsafeAggregationOrder() {
-		res.Add(x.loaded[name])
+	// The order decides which provider owns a name that several providers
+	// define: Add makes the first provider the primary of such a resource or
+	// field and keeps the later ones as its others. The loaded schemas are a
+	// map, so without a fixed order the primary changed from run to run. That
+	// showed in everything that reads the primary: the provider that a
+	// compiled code bundle records for the name, and the provider that runs
+	// the name on an asset whose own provider does not define it.
+	//
+	// The prioritized schemas go first, then the others sorted by name.
+	for _, name := range x.prioritization {
+		if schema, ok := x.loaded[name]; ok {
+			res.Add(schema)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(x.loaded)) {
+		if !slices.Contains(x.prioritization, name) {
+			res.Add(x.loaded[name])
+		}
 	}
 
 	// Note: This object is read-only and thus must be re-created to
@@ -325,30 +341,4 @@ func (x *extensibleSchema) unsafeRefresh() {
 		// aggregate can tell what hangs off an asset's tree (ADR 031).
 		ProviderRoots: res.ProviderRoots,
 	}
-}
-
-// unsafeAggregationOrder returns the names of the loaded schemas in the order
-// in which they go into the aggregate: the prioritized ones first, then the
-// others sorted by name.
-//
-// The order decides which provider owns a name that several providers define.
-// resources.Schema.Add makes the first provider the primary of such a resource
-// or field and keeps the later ones as its others. The loaded schemas are a
-// map, so without a fixed order the primary changed from run to run. That
-// showed in everything that reads the primary: the provider that a compiled
-// code bundle records for the name, and the provider that runs the name on an
-// asset whose own provider does not define it.
-func (x *extensibleSchema) unsafeAggregationOrder() []string {
-	order := make([]string, 0, len(x.loaded))
-	for _, name := range x.prioritization {
-		if _, ok := x.loaded[name]; ok {
-			order = append(order, name)
-		}
-	}
-	for _, name := range slices.Sorted(maps.Keys(x.loaded)) {
-		if !slices.Contains(x.prioritization, name) {
-			order = append(order, name)
-		}
-	}
-	return order
 }
