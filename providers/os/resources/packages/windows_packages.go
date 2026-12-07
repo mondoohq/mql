@@ -1554,6 +1554,7 @@ func getPackageFromRegistryKeyItems(children []registry.RegistryKeyItem, platfor
 	arch = resolveWindowsAppArch(arch, platform.Arch, displayName, installLocation, uninstallString, displayIcon)
 
 	pkg := createPackage(displayName, displayVersion, "windows/app", arch, publisher, installLocation, platform)
+	classifyChromiumWebApp(pkg, uninstallString, platform)
 	pkg.InstallDate = parseWinInstallDate(installDate)
 
 	return pkg, uninstallString
@@ -2041,6 +2042,7 @@ func parseWindowsAppPackages(platform *inventory.Platform, input io.Reader) ([]P
 		arch := resolveWindowsAppArch(archForRegistryPath(entry.PSPath, platform.Arch), platform.Arch,
 			entry.DisplayName, entry.InstallLocation, entry.UninstallString, entry.DisplayIcon)
 		pkg := createPackage(entry.DisplayName, entry.DisplayVersion, "windows/app", arch, entry.Publisher, entry.InstallLocation, platform)
+		classifyChromiumWebApp(pkg, entry.UninstallString, platform)
 		pkg.InstallDate = parseWinInstallDate(entry.InstallDate)
 		pkg.InstallScope = entry.InstallScope
 		pkg.InstallUser = entry.InstallUser

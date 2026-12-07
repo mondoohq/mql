@@ -15,6 +15,14 @@ var (
 	TypeWindows Type = "windows"
 	// TypeAppx is a pkg:appx purl.
 	TypeAppx Type = "appx"
+	// TypeWebApp is a pkg:web-app purl: a web app (PWA) a Chromium-based
+	// browser installed and registered with the operating system, such as a
+	// Chrome or Edge "Install app". The namespace is the browser (chrome,
+	// edge, brave, ...), the name is the app's own name, and app_id is the
+	// browser's id for it. Like pkg:windows it is not registered in purl-spec.
+	// It is its own type because a web app is not the desktop product of the
+	// same name: it must never match that product's advisories.
+	TypeWebApp Type = "web-app"
 	// TypeMacos is a pkg:macos purl.
 	TypeMacos Type = "macos"
 	// TypeWindowsDriver is a pkg:windows-driver purl.
@@ -79,6 +87,7 @@ var (
 		TypeAppx:          {},
 		TypeWindows:       {},
 		TypeWindowsDriver: {},
+		TypeWebApp:        {},
 		TypeMacos:         {},
 		TypeFlatpak:       {},
 		Type_X_Platform:   {},
