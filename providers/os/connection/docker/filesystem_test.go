@@ -4,10 +4,12 @@
 package docker
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/providers/os/connection/shared"
 )
 
 // The links in /proc/<pid>/fd name the sockets a process holds; without them
@@ -33,4 +35,42 @@ func TestIsDockerClientSupported(t *testing.T) {
 	assert.True(t, isDockerClientSupported("/devops/config.yaml"))
 	assert.True(t, isDockerClientSupported("/system/app"))
 	assert.True(t, isDockerClientSupported("/etc/os-release"))
+}
+
+// readlinkCountingContainer is fakeContainer with one more link outside /proc, and a
+// count of the commands run.
+type readlinkCountingContainer struct {
+	fakeContainer
+	commands int
+}
+
+func (c *readlinkCountingContainer) RunCommand(command string) (*shared.Command, error) {
+	c.commands++
+	if command == "readlink /etc/alternatives/awk" {
+		return &shared.Command{Command: command, Stdout: bytes.NewBufferString("/usr/bin/mawk\n"), Stderr: &bytes.Buffer{}}, nil
+	}
+	return c.fakeContainer.RunCommand(command)
+}
+
+// Synthetic: a link, and a path that is not one, are read once; the links in
+// /proc are read every time, because a process's open files change.
+func TestReadlinkIfPossibleKeepsAnswers(t *testing.T) {
+	runner := &readlinkCountingContainer{}
+	fs := &FS{runner: runner}
+
+	for range 3 {
+		target, err := fs.ReadlinkIfPossible("/etc/alternatives/awk")
+		require.NoError(t, err)
+		assert.Equal(t, "/usr/bin/mawk", target)
+		_, err = fs.ReadlinkIfPossible("/etc/passwd")
+		assert.Error(t, err)
+	}
+	assert.Equal(t, 2, runner.commands)
+
+	for range 3 {
+		target, err := fs.ReadlinkIfPossible("/proc/71/fd/6")
+		require.NoError(t, err)
+		assert.Equal(t, "socket:[20845]", target)
+	}
+	assert.Equal(t, 5, runner.commands)
 }

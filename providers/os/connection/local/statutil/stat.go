@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -46,15 +47,80 @@ const bsdStatScript = `sh -c '` +
 	`|| stat -f "$SL:%z:%p:%u:%g:%a:%m" "$1"` +
 	`' _ `
 
-// statParser stats name the way the dialect's script does. linkOnly is set
-// when name is a symlink whose target could not be stat'ed, so the result
-// describes the link itself.
-type statParser func(name string) (fi os.FileInfo, linkOnly bool, err error)
+// statParser stats name with run the way the dialect's script does. linkOnly
+// is set when name is a symlink whose target could not be stat'ed, so the
+// result describes the link itself.
+type statParser func(run CommandRunner, name string) (fi os.FileInfo, linkOnly bool, err error)
 
 func New(cmdRunner CommandRunner) *statHelper {
 	return &statHelper{
 		commandRunner: cmdRunner,
 	}
+}
+
+// NewCached is New for a connection that lives for one scan, such as a
+// container's, where every stat is a remote command and the same paths are
+// asked about many times. It keeps what each path's stat answered, that it
+// exists or that it does not, for the life of the helper. An answer from a
+// command that failed to run is not kept, nor one for a path under /proc,
+// /sys or /dev, whose entries come and go while the scan runs.
+func NewCached(cmdRunner CommandRunner) *statHelper {
+	s := New(cmdRunner)
+	s.cache = &statCache{entries: map[string]statResult{}}
+	return s
+}
+
+type statResult struct {
+	fi       os.FileInfo
+	linkOnly bool
+	err      error
+}
+
+type statCache struct {
+	mu      sync.Mutex
+	entries map[string]statResult
+}
+
+func (c *statCache) get(name string) (statResult, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	r, ok := c.entries[name]
+	return r, ok
+}
+
+func (c *statCache) set(name string, r statResult) {
+	if IsVolatilePath(name) {
+		return
+	}
+	c.mu.Lock()
+	c.entries[name] = r
+	c.mu.Unlock()
+}
+
+// IsVolatilePath reports whether path is in a kernel file system whose
+// entries change on their own, such as a process's open files in /proc.
+func IsVolatilePath(path string) bool {
+	for _, v := range []string{"/proc", "/sys", "/dev"} {
+		if path == v || strings.HasPrefix(path, v+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// failureRecorder is the runner of one stat, which remembers whether a
+// command failed to run.
+type failureRecorder struct {
+	CommandRunner
+	failed bool
+}
+
+func (r *failureRecorder) RunCommand(command string) (*shared.Command, error) {
+	cmd, err := r.CommandRunner.RunCommand(command)
+	if err != nil || cmd == nil {
+		r.failed = true
+	}
+	return cmd, err
 }
 
 // Stat helper implements the stat command for various unix systems
@@ -67,6 +133,8 @@ type statHelper struct {
 	statParser    statParser
 	// isLinux is set when the target's stat prints the Linux format
 	isLinux bool
+	// cache is set by NewCached
+	cache *statCache
 }
 
 var bsdunix = map[string]bool{
@@ -104,7 +172,18 @@ func (s *statHelper) stat(name string) (os.FileInfo, bool, error) {
 		log.Debug().Err(err).Str("file", name).Msg("could not detect platform for file stat")
 		return nil, false, err
 	}
-	return s.statParser(name)
+	if s.cache == nil {
+		return s.statParser(s.commandRunner, name)
+	}
+	if r, ok := s.cache.get(name); ok {
+		return r.fi, r.linkOnly, r.err
+	}
+	run := &failureRecorder{CommandRunner: s.commandRunner}
+	fi, linkOnly, err := s.statParser(run, name)
+	if !run.failed && (err == nil || errors.Is(err, fs.ErrNotExist)) {
+		s.cache.set(name, statResult{fi: fi, linkOnly: linkOnly, err: err})
+	}
+	return fi, linkOnly, err
 }
 
 // detect picks the stat dialect of the target, once.
@@ -138,12 +217,12 @@ func (s *statHelper) detect() error {
 	return nil
 }
 
-func (s *statHelper) linux(name string) (os.FileInfo, bool, error) {
+func (s *statHelper) linux(run CommandRunner, name string) (os.FileInfo, bool, error) {
 	path := shared.ShellEscape(name)
 
 	command := linuxStatScript + path
 
-	cmd, err := s.commandRunner.RunCommand(command)
+	cmd, err := run.RunCommand(command)
 	if err != nil {
 		log.Debug().Str("path", path).Str("command", command).Err(err).Send()
 	}
@@ -286,20 +365,24 @@ func (s *statHelper) StatDir(dir string, names []string) (map[string]os.FileInfo
 			if !ok || name == "" {
 				continue
 			}
-			fi, _, err := parseLinuxStat(filepath.Join(dir, name), fields)
+			p := filepath.Join(dir, name)
+			fi, linkOnly, err := parseLinuxStat(p, fields)
 			if err != nil {
 				continue
 			}
 			res[name] = fi
+			if s.cache != nil {
+				s.cache.set(p, statResult{fi: fi, linkOnly: linkOnly})
+			}
 		}
 	}
 	return res, true
 }
 
-func (s *statHelper) unix(name string) (os.FileInfo, bool, error) {
+func (s *statHelper) unix(run CommandRunner, name string) (os.FileInfo, bool, error) {
 	path := shared.ShellEscape(name)
 
-	cmd, err := s.commandRunner.RunCommand(bsdStatScript + path)
+	cmd, err := run.RunCommand(bsdStatScript + path)
 	if err != nil {
 		log.Debug().Err(err).Send()
 	}
@@ -360,7 +443,7 @@ func (s *statHelper) unix(name string) (os.FileInfo, bool, error) {
 	}, mask&S_IFMT == syscall.S_IFLNK, nil
 }
 
-func (s *statHelper) aix(name string) (os.FileInfo, bool, error) {
+func (s *statHelper) aix(run CommandRunner, name string) (os.FileInfo, bool, error) {
 	path := shared.ShellEscape(name)
 	var sb strings.Builder
 
@@ -386,7 +469,7 @@ func (s *statHelper) aix(name string) (os.FileInfo, bool, error) {
 	sb.WriteString(" ")
 	sb.WriteString(path)
 
-	cmd, err := s.commandRunner.RunCommand(sb.String())
+	cmd, err := run.RunCommand(sb.String())
 	if err != nil {
 		return nil, false, errors.Wrap(err, "could not stat "+name)
 	}

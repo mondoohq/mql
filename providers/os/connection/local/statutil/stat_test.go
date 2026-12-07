@@ -357,3 +357,114 @@ func TestStatReportsDevice(t *testing.T) {
 		})
 	}
 }
+
+// scriptedStatRunner answers the Linux stat script per path, from what
+// alpine:3.22 prints, and counts the commands run. A path in fail makes the
+// command fail to run, once.
+type scriptedStatRunner struct {
+	stats    map[string]string
+	fail     map[string]bool
+	commands int
+}
+
+func (r *scriptedStatRunner) RunCommand(command string) (*shared.Command, error) {
+	if command == "uname -s" {
+		return &shared.Command{Command: command, Stdout: bytes.NewBufferString("Linux\n"), Stderr: &bytes.Buffer{}}, nil
+	}
+	r.commands++
+	if strings.HasPrefix(command, linuxStatDirScript) {
+		out := "0.0.81a4.0.0.1792025285.1792025285.2049.C/a b\n" +
+			"1.7.a1ff.0.0.1792025285.1792025285.2049.C/dangling\n"
+		return &shared.Command{Command: command, Stdout: bytes.NewBufferString(out), Stderr: &bytes.Buffer{}}, nil
+	}
+	path := command[strings.LastIndex(command, " ")+1:]
+	if r.fail[path] {
+		delete(r.fail, path)
+		return nil, errors.New("exec failed")
+	}
+	res := &shared.Command{Command: command, Stdout: bytes.NewBufferString(r.stats[path]), Stderr: &bytes.Buffer{}}
+	if r.stats[path] == "" {
+		res.ExitStatus = 1
+	}
+	return res, nil
+}
+
+const alpineFileStat = "0.3.81a4.0.0.1700000000.1700000000.2049.?\n"
+
+func TestNewCachedStatsEachPathOnce(t *testing.T) {
+	// Synthetic: a file that exists and one that does not are each stat'ed
+	// once, however often Stat and Lstat ask.
+	r := &scriptedStatRunner{stats: map[string]string{"/etc/present": alpineFileStat}}
+	s := NewCached(r)
+	for range 3 {
+		fi, err := s.Stat("/etc/present")
+		require.NoError(t, err)
+		assert.Equal(t, int64(3), fi.Size())
+		_, err = s.Lstat("/etc/present")
+		require.NoError(t, err)
+		_, err = s.Stat("/etc/absent")
+		assert.True(t, errors.Is(err, fs.ErrNotExist))
+		assert.True(t, os.IsNotExist(err))
+	}
+	assert.Equal(t, 2, r.commands)
+
+	// without the cache, every call is a command
+	r = &scriptedStatRunner{stats: map[string]string{"/etc/present": alpineFileStat}}
+	s = New(r)
+	for range 3 {
+		_, _ = s.Stat("/etc/present")
+		_, _ = s.Stat("/etc/absent")
+	}
+	assert.Equal(t, 6, r.commands)
+}
+
+func TestNewCachedSkipsFailedCommandsAndVolatilePaths(t *testing.T) {
+	// Synthetic: a command that failed to run says nothing about the file, and
+	// /proc changes during a scan, so neither answer is kept.
+	r := &scriptedStatRunner{
+		stats: map[string]string{"/etc/present": alpineFileStat, "/proc/1/status": alpineFileStat},
+		fail:  map[string]bool{"/etc/present": true},
+	}
+	s := NewCached(r)
+
+	_, err := s.Stat("/etc/present")
+	assert.Error(t, err)
+	fi, err := s.Stat("/etc/present")
+	require.NoError(t, err, "the failed command was not kept")
+	assert.Equal(t, int64(3), fi.Size())
+
+	_, err = s.Stat("/proc/1/status")
+	require.NoError(t, err)
+	_, err = s.Stat("/proc/1/status")
+	require.NoError(t, err)
+	assert.Equal(t, 4, r.commands)
+}
+
+func TestNewCachedKeepsStatDirEntries(t *testing.T) {
+	// Synthetic: entries of a batch directory stat are answered without
+	// another command, a dangling link as Stat and Lstat each see it.
+	r := &scriptedStatRunner{}
+	s := NewCached(r)
+	_, ok := s.StatDir("/t", []string{"a b", "dangling"})
+	require.True(t, ok)
+
+	fi, err := s.Stat("/t/a b")
+	require.NoError(t, err)
+	assert.Equal(t, "a b", fi.Name())
+	_, err = s.Stat("/t/dangling")
+	assert.True(t, os.IsNotExist(err))
+	fi, err = s.Lstat("/t/dangling")
+	require.NoError(t, err)
+	assert.True(t, fi.Mode()&fs.ModeSymlink != 0)
+	assert.Equal(t, 1, r.commands)
+}
+
+func TestIsVolatilePath(t *testing.T) {
+	assert.True(t, IsVolatilePath("/proc"))
+	assert.True(t, IsVolatilePath("/proc/71/fd/6"))
+	assert.True(t, IsVolatilePath("/sys/class/net"))
+	assert.True(t, IsVolatilePath("/dev/null"))
+	assert.False(t, IsVolatilePath("/devops/config.yaml"))
+	assert.False(t, IsVolatilePath("/system/app"))
+	assert.False(t, IsVolatilePath("/etc/passwd"))
+}

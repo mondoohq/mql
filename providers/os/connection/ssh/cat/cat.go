@@ -25,6 +25,15 @@ func New(cmdRunner CommandRunner) *Fs {
 	}
 }
 
+// NewCached is New with stats kept for the life of the file system (see
+// statutil.NewCached), for a connection that lives for one scan.
+func NewCached(cmdRunner CommandRunner) *Fs {
+	return &Fs{
+		commandRunner: cmdRunner,
+		statter:       statutil.NewCached(cmdRunner),
+	}
+}
+
 type statter interface {
 	Stat(name string) (os.FileInfo, error)
 }

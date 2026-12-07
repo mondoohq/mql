@@ -91,7 +91,7 @@ func NewContainerConnection(id uint32, conf *inventory.Config, asset *inventory.
 		dockerClient: conn.Client,
 		Container:    conn.container,
 		Connection:   conn,
-		catFS:        cat.New(conn),
+		catFS:        cat.NewCached(conn),
 		runner:       conn,
 	}
 	return conn, nil
