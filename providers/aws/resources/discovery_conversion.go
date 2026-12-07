@@ -570,8 +570,12 @@ type ec2ConnectionTarget struct {
 // agent is tried next, which is what a plain ssh login would use. It is
 // opt-in: discovered hosts are connected without verifying their host key,
 // and agent keys are long-lived, unlike the one-time Instance Connect key.
-// When SSM is online, an SSM session is added as the last credential, or as
-// the only connection when there is no public IP.
+// When SSM is online, an SSM session is added to the same connection, or is
+// the only connection when there is no public IP. Every credential is set up
+// before the login, so SSM is not a fallback: when its session opens, all keys
+// are tried through it rather than on the public IP. When it cannot be opened
+// (no session-manager-plugin, no permission), the other credentials log in on
+// the public IP.
 func ec2InstanceConnections(t ec2ConnectionTarget) []*inventory.Config {
 	var conns []*inventory.Config
 	if t.publicIp != "" && t.running {

@@ -145,7 +145,7 @@ func TestEc2InstanceConnections(t *testing.T) {
 		}
 	})
 
-	t.Run("public ip and ssm online: ssm comes last", func(t *testing.T) {
+	t.Run("public ip and ssm online: ssm joins the ssh connection", func(t *testing.T) {
 		target := base
 		target.publicIp = "203.0.113.10"
 		target.running = true
