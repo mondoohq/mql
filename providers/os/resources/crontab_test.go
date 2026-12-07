@@ -250,6 +250,27 @@ func TestCronFlavorOf(t *testing.T) {
 	assert.Equal(t, cronFlavorSolaris, cronFlavorOf(solaris))
 }
 
+// Synthetic: a Linux asset probes only the directories a Linux cron reads;
+// other platforms, and an unknown one, keep every directory.
+func TestCronSearchDirs(t *testing.T) {
+	asset := func(family ...string) *inventory.Asset {
+		return &inventory.Asset{Platform: &inventory.Platform{Family: family}}
+	}
+
+	system, user := cronSearchDirs(asset("debian", "linux", "unix", "os"))
+	assert.Equal(t, []string{"/etc/cron.d"}, system)
+	assert.Equal(t, []string{"/var/spool/cron/crontabs", "/var/spool/cron/tabs", "/var/spool/cron"}, user)
+
+	for _, a := range []*inventory.Asset{asset("bsd", "unix", "os"), asset("darwin", "bsd", "unix", "os"), asset(), nil} {
+		system, user := cronSearchDirs(a)
+		assert.Equal(t, []string{"/etc/cron.d", "/usr/local/etc/cron.d"}, system)
+		assert.Equal(t, []string{
+			"/var/spool/cron/crontabs", "/var/spool/cron/tabs", "/var/spool/cron",
+			"/usr/lib/cron/tabs", "/var/cron/tabs",
+		}, user)
+	}
+}
+
 // A non-root scan on RHEL cannot list /var/spool/cron (0700). With structured
 // errors that is a refusal, not a host without user crontabs; without them it
 // keeps the v13 skip.

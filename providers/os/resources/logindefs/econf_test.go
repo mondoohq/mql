@@ -5,6 +5,9 @@ package logindefs
 
 import (
 	"errors"
+	"os"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -246,6 +249,55 @@ func TestPamVendorDir(t *testing.T) {
 		assert.Equal(t, [2]any{"", false}, probe(afero.NewMemMapFs()))
 		assert.Equal(t, [2]any{"", false}, probe(nil))
 	})
+}
+
+// openCountingFs counts the opens of files whose name ends in suffix, and
+// refuses to open the directories in unlistable.
+type openCountingFs struct {
+	afero.Fs
+	suffix     string
+	unlistable []string
+	opens      int
+}
+
+func (c *openCountingFs) Open(name string) (afero.File, error) {
+	if slices.Contains(c.unlistable, name) {
+		return nil, os.ErrPermission
+	}
+	if strings.HasSuffix(name, c.suffix) {
+		c.opens++
+	}
+	return c.Fs.Open(name)
+}
+
+func TestPamLibDirSearchSkipsMissingMultiarchDirs(t *testing.T) {
+	// Synthetic: a system without Linux-PAM and without multiarch
+	// directories, such as a musl image. Only the four base directories can
+	// hold libpam, so only they are probed, not the 14 multiarch ones.
+	base := afero.NewMemMapFs()
+	require.NoError(t, base.MkdirAll("/usr/lib/apk", 0o755))
+	require.NoError(t, base.MkdirAll("/lib/apk", 0o755))
+
+	libpam := &openCountingFs{Fs: base, suffix: "/libpam.so.0"}
+	dir, found := PamVendorDir(libpam)
+	assert.Equal(t, [2]any{"", false}, [2]any{dir, found})
+	assert.Equal(t, 4, libpam.opens)
+
+	umask := &openCountingFs{Fs: base, suffix: "/security/pam_umask.so"}
+	assert.Equal(t, PamUmask{}, ProbePamUmask(umask))
+	assert.Equal(t, 4, umask.opens)
+}
+
+func TestPamLibDirSearchProbesUnderUnlistableRoot(t *testing.T) {
+	// Synthetic: /usr/lib and /lib cannot be listed, so their multiarch
+	// directories are probed one by one, and libpam in one of them is found.
+	base := afero.NewMemMapFs()
+	lib := elftest.BuildFile(t, elftest.File{Needed: []string{"libc.so.6"}, Rodata: []string{"/etc/pam.d/%s", "/usr/lib/pam.d/%s"}})
+	require.NoError(t, afero.WriteFile(base, "/usr/lib/aarch64-linux-gnu/libpam.so.0", lib, 0o755))
+
+	fs := &openCountingFs{Fs: base, unlistable: []string{"/usr/lib", "/lib"}}
+	dir, found := PamVendorDir(fs)
+	assert.Equal(t, [2]any{"", true}, [2]any{dir, found})
 }
 
 // streamOnlyFs serves files whose ReadAt fails, like the cat file system.

@@ -100,6 +100,21 @@ func TestPamConfExists(t *testing.T) {
 	})
 }
 
+// Synthetic: /etc/pam.d answers exists, so libpam, which is read only to
+// find the vendor directories, is not opened.
+func TestPamConfExistsSkipsLibpamWhenPamDExists(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	require.NoError(t, mem.MkdirAll(defaultPamDir, 0o755))
+	writeMemFSFile(t, mem, "/usr/lib64/libpam.so.0", []byte("not read"))
+	counting := &pathCountingFs{Fs: mem, path: "/usr/lib64/libpam.so.0"}
+
+	pam := &mqlPamConf{MqlRuntime: memFSRuntime(t, counting)}
+	got, err := pam.exists()
+	require.NoError(t, err)
+	assert.True(t, got)
+	assert.Equal(t, int32(0), counting.opens.Load())
+}
+
 func TestPamConfPrefersPamDirOverPamConf(t *testing.T) {
 	// When /etc/pam.d exists, Linux-PAM ignores /etc/pam.conf entirely. Our
 	// parsing must do the same: only the pam.d files are read, and a service

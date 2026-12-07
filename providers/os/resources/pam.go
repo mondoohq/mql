@@ -157,7 +157,25 @@ func (se *mqlPamConfServiceEntry) id() (string, error) {
 // between them. Unlike files() it never errors when nothing is found, so
 // audits can guard PAM checks on hosts that ship no PAM configuration.
 func (s *mqlPamConf) exists() (bool, error) {
-	for _, path := range append(s.serviceDirs(), defaultPamConf) {
+	// The directories every Linux-PAM build reads, and pam.conf, come first:
+	// on most systems one of them answers, and the vendor directories need
+	// libpam read from the target to be known.
+	fixed := append(pamServiceDirs(nil), defaultPamConf)
+	found, err := s.anyPathExists(fixed)
+	if err != nil || found {
+		return found, err
+	}
+	var vendor []string
+	for _, dir := range s.serviceDirs() {
+		if !slices.Contains(fixed, dir) {
+			vendor = append(vendor, dir)
+		}
+	}
+	return s.anyPathExists(vendor)
+}
+
+func (s *mqlPamConf) anyPathExists(paths []string) (bool, error) {
+	for _, path := range paths {
 		exist, err := pamPathExists(s.MqlRuntime, path)
 		if err != nil {
 			return false, err

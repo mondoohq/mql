@@ -5,9 +5,12 @@ package resources
 
 import (
 	"os"
+	"sync/atomic"
 	"testing"
 
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/inventory"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/mock"
@@ -60,6 +63,50 @@ URL=https://dropin.example.test
 	params := config.GetParams()
 	require.NoError(t, params.Error)
 	require.Equal(t, "yes", params.Data["ForwardToSyslog"])
+}
+
+// pathCountingFs counts the Stat and Open calls made for one path.
+type pathCountingFs struct {
+	afero.Fs
+	path  string
+	stats atomic.Int32
+	opens atomic.Int32
+}
+
+func (f *pathCountingFs) Stat(name string) (os.FileInfo, error) {
+	if name == f.path {
+		f.stats.Add(1)
+	}
+	return f.Fs.Stat(name)
+}
+
+func (f *pathCountingFs) Open(name string) (afero.File, error) {
+	if name == f.path {
+		f.opens.Add(1)
+	}
+	return f.Fs.Open(name)
+}
+
+// Synthetic: three checks each create journald.config without a path; the
+// search for the main file must run once, not once per check.
+func TestJournaldConfigResolvesDefaultFileOnce(t *testing.T) {
+	mem := afero.NewMemMapFs()
+	writeMemFSFile(t, mem, "/usr/lib/systemd/journald.conf", []byte("[Journal]\nStorage=auto\n"))
+	counting := &pathCountingFs{Fs: mem, path: "/etc/systemd/journald.conf"}
+	runtime := memFSRuntime(t, counting)
+
+	first, err := NewResource(runtime, ResourceJournaldConfig, map[string]*llx.RawData{})
+	require.NoError(t, err)
+	for range 2 {
+		again, err := NewResource(runtime, ResourceJournaldConfig, map[string]*llx.RawData{})
+		require.NoError(t, err)
+		require.Same(t, first, again)
+	}
+
+	require.Equal(t, int32(1), counting.stats.Load())
+	file := first.(*mqlJournaldConfig).GetFile()
+	require.NoError(t, file.Error)
+	require.Equal(t, "/usr/lib/systemd/journald.conf", file.Data.Path.Data)
 }
 
 func TestJournaldConfigUsesSystemdConfigSearchPath(t *testing.T) {
