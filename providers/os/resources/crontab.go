@@ -32,6 +32,9 @@ var systemCronDirs = []string{
 	"/usr/local/etc/cron.d", // FreeBSD, crontabs installed by packages
 }
 
+// linuxCronDirs are the systemCronDirs a Linux cron reads.
+var linuxCronDirs = []string{"/etc/cron.d"}
+
 // User crontab directories (without user field, filename is the user)
 //
 // SUSE keeps per-user crontabs one level below the RHEL location, in
@@ -44,6 +47,25 @@ var userCrontabDirs = []string{
 	"/var/spool/cron",          // RHEL/CentOS/Fedora
 	"/usr/lib/cron/tabs",       // macOS
 	"/var/cron/tabs",           // FreeBSD, OpenBSD, NetBSD
+}
+
+// linuxUserCrontabDirs are the userCrontabDirs a Linux cron reads.
+var linuxUserCrontabDirs = []string{
+	"/var/spool/cron/crontabs",
+	"/var/spool/cron/tabs",
+	"/var/spool/cron",
+}
+
+// cronSearchDirs returns the cron.d and user crontab directories to read on
+// the asset. On Linux the macOS and BSD locations are left out: every path is
+// a probe of the target, a remote call on a container or SSH connection, and
+// no Linux cron reads them. Other platforms, and an asset whose platform is
+// not known, get every directory.
+func cronSearchDirs(asset *inventory.Asset) (systemDirs []string, userDirs []string) {
+	if asset != nil && asset.Platform != nil && asset.Platform.IsFamily(inventory.FAMILY_LINUX) {
+		return linuxCronDirs, linuxUserCrontabDirs
+	}
+	return systemCronDirs, userCrontabDirs
 }
 
 func (c *mqlCrontab) id() (string, error) {
@@ -72,7 +94,8 @@ func (c *mqlCrontab) entries() ([]any, error) {
 
 	// BusyBox crond and Solaris cron read only the per-user crontabs in their
 	// spool directory
-	systemPaths, systemDirs := systemCrontabPaths, systemCronDirs
+	systemDirs, userDirs := cronSearchDirs(conn.Asset())
+	systemPaths := systemCrontabPaths
 	if flavor == cronFlavorBusybox || flavor == cronFlavorSolaris {
 		systemPaths, systemDirs = nil, nil
 	}
@@ -118,7 +141,7 @@ func (c *mqlCrontab) entries() ([]any, error) {
 
 	// Parse user crontabs. The filename is the user, so the entries carry
 	// that name as their default user.
-	userFiles, err := collectUserCrontabFiles(afs, userCrontabDirs, flavor)
+	userFiles, err := collectUserCrontabFiles(afs, userDirs, flavor)
 	if err != nil {
 		return nil, err
 	}

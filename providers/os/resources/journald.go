@@ -1,7 +1,5 @@
-// copyright: 2019, Dominik Richter and Christoph Hartmann
-// author: Dominik Richter
-// author: Christoph Hartmann
-// author: Tim Smith
+// Copyright Mondoo, Inc. 2024, 2026
+// SPDX-License-Identifier: BUSL-1.1
 
 package resources
 
@@ -46,10 +44,34 @@ func initJournaldConfig(runtime *plugin.Runtime, args map[string]*llx.RawData) (
 		args["file"] = llx.ResourceData(f, "file")
 
 		delete(args, "path")
+		return args, nil, nil
 	}
 
+	if _, ok := args["file"]; ok {
+		return args, nil, nil
+	}
+
+	// Without a path, the main file is the one systemd picks from its search
+	// directories. Resolve it once per asset: the resource cache is keyed by
+	// the file path, so every journald.config would otherwise repeat the
+	// lookup only to find the instance already cached.
+	if cached, ok := runtime.Resources.Get(journaldDefaultFileKey); ok {
+		args["file"] = llx.ResourceData(cached, "file")
+		return args, nil, nil
+	}
+	f, err := defaultJournaldFile(runtime)
+	if err != nil {
+		return nil, nil, err
+	}
+	runtime.Resources.Set(journaldDefaultFileKey, f)
+	args["file"] = llx.ResourceData(f, "file")
 	return args, nil, nil
 }
+
+// journaldDefaultFileKey caches the main journald.conf of an asset in the
+// runtime's resource cache. The double separator keeps it apart from every
+// "<resource>\x00<id>" key.
+const journaldDefaultFileKey = "journald.config\x00\x00defaultFile"
 
 const defaultJournaldConfig = "/etc/systemd/journald.conf"
 
@@ -69,8 +91,14 @@ func (s *mqlJournaldConfig) id() (string, error) {
 }
 
 func (s *mqlJournaldConfig) file() (*mqlFile, error) {
+	return defaultJournaldFile(s.MqlRuntime)
+}
+
+// defaultJournaldFile returns the main journald.conf systemd reads, or
+// /etc/systemd/journald.conf when no search directory has one.
+func defaultJournaldFile(runtime *plugin.Runtime) (*mqlFile, error) {
 	configPath := defaultJournaldConfig
-	conn, ok := s.MqlRuntime.Connection.(shared.Connection)
+	conn, ok := runtime.Connection.(shared.Connection)
 	if ok {
 		found, err := findSystemdMainConfig(conn.FileSystem(), "journald.conf")
 		if err != nil {
@@ -81,7 +109,7 @@ func (s *mqlJournaldConfig) file() (*mqlFile, error) {
 		}
 	}
 
-	return newFile(s.MqlRuntime, configPath)
+	return newFile(runtime, configPath)
 }
 
 // parses the journald config file and creates the resources

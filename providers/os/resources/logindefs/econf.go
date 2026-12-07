@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"debug/elf"
 	"io"
+	"path"
 	"strings"
 
 	"github.com/spf13/afero"
@@ -45,6 +46,42 @@ var pamLibDirs = func() []string {
 	}
 	return dirs
 }()
+
+// pamLibDirFilter tells which pamLibDirs can exist on fs. Every probe of a
+// file is a call to the target, a remote one on a container or SSH
+// connection, so the multiarch directories are taken from one listing of
+// /usr/lib or /lib, made the first time the search reaches them, instead of
+// probed one by one. A directory under a root that cannot be listed is
+// probed as before.
+type pamLibDirFilter struct {
+	fs     afero.Fs
+	listed map[string]map[string]bool
+}
+
+func newPamLibDirFilter(fs afero.Fs) *pamLibDirFilter {
+	return &pamLibDirFilter{fs: fs, listed: map[string]map[string]bool{}}
+}
+
+// mayExist reports whether dir is worth probing: false only when a listing of
+// its parent shows it is not there.
+func (f *pamLibDirFilter) mayExist(dir string) bool {
+	parent, name := path.Split(dir)
+	parent = strings.TrimSuffix(parent, "/")
+	if parent != "/usr/lib" && parent != "/lib" {
+		return true
+	}
+	names, ok := f.listed[parent]
+	if !ok {
+		if entries, err := afero.ReadDir(f.fs, parent); err == nil {
+			names = make(map[string]bool, len(entries))
+			for _, e := range entries {
+				names[e.Name()] = true
+			}
+		}
+		f.listed[parent] = names
+	}
+	return names == nil || names[name]
+}
 
 // PamUmask says which login.defs files pam_umask reads UMASK from.
 type PamUmask struct {
@@ -90,7 +127,11 @@ func ProbePamUmask(fs afero.Fs) PamUmask {
 	if fs == nil {
 		return PamUmask{}
 	}
+	dirs := newPamLibDirFilter(fs)
 	for _, dir := range pamLibDirs {
+		if !dirs.mayExist(dir) {
+			continue
+		}
 		mod, found := openELF(fs, dir+"/security/pam_umask.so")
 		if !found {
 			continue
@@ -116,7 +157,7 @@ func ProbePamUmask(fs afero.Fs) PamUmask {
 
 		res.DropIns = true
 		if res.VendorDir == "" {
-			if lib := openLibeconf(fs, dir); lib != nil {
+			if lib := openLibeconf(fs, dir, dirs); lib != nil {
 				res.DropIns = !libeconfSkipsDropInsWithoutVendorDir(lib.File)
 				lib.Close()
 			}
@@ -128,12 +169,12 @@ func ProbePamUmask(fs afero.Fs) PamUmask {
 
 // openLibeconf opens the libeconf.so.0 next to libpam in dir, else the first
 // one in the other library directories.
-func openLibeconf(fs afero.Fs, dir string) *elfFile {
+func openLibeconf(fs afero.Fs, dir string, dirs *pamLibDirFilter) *elfFile {
 	if f, _ := openELF(fs, dir+"/libeconf.so.0"); f != nil {
 		return f
 	}
 	for _, d := range pamLibDirs {
-		if d == dir {
+		if d == dir || !dirs.mayExist(d) {
 			continue
 		}
 		if f, _ := openELF(fs, d+"/libeconf.so.0"); f != nil {
@@ -200,7 +241,11 @@ func PamVendorDir(fs afero.Fs) (dir string, found bool) {
 	if fs == nil {
 		return "", false
 	}
+	dirs := newPamLibDirFilter(fs)
 	for _, d := range pamLibDirs {
+		if !dirs.mayExist(d) {
+			continue
+		}
 		f, ok := openELF(fs, d+"/libpam.so.0")
 		if !ok || f == nil {
 			continue
