@@ -88,10 +88,17 @@ func NewConnection(id uint32, asset *inventory.Asset, discoveryCache *resources.
 	// read the kubeconfig's cluster entry and credential plugin for the
 	// distribution detection before the helpers below replace the plugin
 	var kubeconfig *distro.Kubeconfig
+	kubelogin := false
+	if len(asset.Connections) > 0 {
+		kubelogin, _ = strconv.ParseBool(asset.Connections[0].Options[shared.OPTION_KUBELOGIN])
+	}
 	if !inCluster {
-		kubelogin, _ := strconv.ParseBool(asset.Connections[0].Options[shared.OPTION_KUBELOGIN])
 		kubeconfig = kubeconfigInfo(kubeConfig, contextName, config, kubelogin)
 	}
+
+	// Identify the cluster and credential before the helpers below replace a
+	// credential plugin with minted tokens, which differ on every mint.
+	cacheKey := resources.CredentialKey(config, "kubelogin="+strconv.FormatBool(kubelogin))
 
 	err = attemptKubeloginAuthFlow(asset, config)
 	if err != nil {
@@ -114,7 +121,7 @@ func NewConnection(id uint32, asset *inventory.Asset, discoveryCache *resources.
 	config.Burst = 1000
 
 	// initialize api
-	d, err := discoveryCache.Get(config)
+	d, err := discoveryCache.Get(cacheKey, config)
 	if err != nil {
 		return nil, err
 	}
