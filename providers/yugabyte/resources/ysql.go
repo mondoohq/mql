@@ -118,7 +118,7 @@ func (r *mqlYugabyteYsql) hbaRules() ([]any, error) {
 
 // hbaArgs builds the resource args for one host-based authentication rule.
 // ordinal is the rule's position in the result, used for the __id when
-// line_number is NULL (COALESCEd to 0 for file/global parse-error rows) so
+// line_number is NULL (COALESCE maps it to 0 for file/global parse-error rows) so
 // that several such error rows do not collide on a shared ".../0" key.
 func hbaArgs(row hbaRow, ordinal int) map[string]*llx.RawData {
 	key := strconv.FormatInt(row.lineNumber, 10)

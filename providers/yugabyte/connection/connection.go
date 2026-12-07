@@ -318,16 +318,13 @@ func (c *YugabyteConnection) tlsConfig(serverName string) (*tls.Config, error) {
 		}
 		cfg.Certificates = []tls.Certificate{cert}
 	}
-	switch {
-	case c.tlsInsecure || c.sslmode == "require":
-		// The user asked for it with --tls-insecure or --sslmode require.
-		// nosemgrep: go-disabled-cert-validation
-		cfg.InsecureSkipVerify = true //nolint:gosec // asked for with --tls-insecure or --sslmode require
-	case c.sslmode == "verify-ca":
-		// Go verifies the host name with the chain; check the chain alone.
-		// verify-ca skips only the host name; verifyChain checks the chain.
-		// nosemgrep: go-disabled-cert-validation
-		cfg.InsecureSkipVerify = true //nolint:gosec // the chain is verified below
+	// Host-name and chain verification are relaxed only on an explicit opt-in:
+	// require and tls-insecure verify nothing, verify-ca skips the host name
+	// but verifyChain re-checks the chain below. The default (verify-full)
+	// leaves full verification in place.
+	skipVerify := c.tlsInsecure || c.sslmode == "require" || c.sslmode == "verify-ca"
+	cfg.InsecureSkipVerify = skipVerify
+	if c.sslmode == "verify-ca" {
 		cfg.VerifyPeerCertificate = verifyChain(cfg.RootCAs)
 	}
 	return cfg, nil

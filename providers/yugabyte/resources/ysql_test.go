@@ -22,8 +22,8 @@ func TestParseHBAOptions(t *testing.T) {
 	}
 }
 
-// Synthetic: pg_hba_file_rules rows with a NULL line_number (COALESCEd to 0 for
-// file/global parse errors) must not collide on a shared __id.
+// Synthetic: pg_hba_file_rules rows with a NULL line_number (COALESCE maps it to
+// 0 for file/global parse errors) must not collide on a shared __id.
 func TestHbaArgsID(t *testing.T) {
 	id := func(row hbaRow, ordinal int) string {
 		return hbaArgs(row, ordinal)["__id"].Value.(string)
