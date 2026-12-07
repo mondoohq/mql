@@ -237,7 +237,8 @@ func isChromiumWebAppUninstall(uninstallString string) (appID string, ok bool) {
 // "\Application\", lower case, backslash separated) to the short id used as
 // the pkg:web-app namespace. The list mirrors browserConfigs in
 // providers/os/resources/chrome.go (a different package, so not imported). The
-// first matching entry wins. Edge detection relies on the same
+// first matching entry wins, so the generic "chromium" entry stays last, after
+// every named browser. Edge detection relies on the same
 // --uninstall-app-id switch and its registry values are not verified yet.
 var webAppBrowsers = []struct{ dir, id string }{
 	{`google\chrome`, "chrome"}, // also Chrome Beta, Dev, SxS
