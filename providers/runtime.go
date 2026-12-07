@@ -1604,7 +1604,7 @@ func (r *Runtime) lookupFieldProvider(resource string, field string) (*Connected
 	// When multiple providers define the same top-level resource (e.g. both
 	// `os` and `vsphere` declare a `vulnmgmt` resource), the primary of the
 	// aggregate is the first one in a fixed order (core, os, then by name;
-	// see extensibleSchema.unsafeAggregationOrder), which is not always the
+	// see extensibleSchema.unsafeRefresh), which is not always the
 	// one that fits this asset. If the wrong one
 	// gets picked here, Connect() below will be invoked on this runtime's
 	// asset with the wrong provider, which typically rejects with

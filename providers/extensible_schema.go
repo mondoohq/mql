@@ -55,7 +55,9 @@ func newExtensibleSchema() extensibleSchema {
 		loaded: map[string]resources.ResourcesSchema{},
 		// Core first, then the os provider: it is the provider that most
 		// assets have, so a name that os and another provider both define
-		// resolves to os.
+		// resolves to os. DefaultOsIDs also has the IDs of os provider
+		// binaries from before the ID change. An engine can still meet one,
+		// and it defines the same shared names, so it keeps the priority.
 		prioritization: append([]string{BuiltinCoreID}, DefaultOsIDs...),
 		checkedInstall: LastProviderInstall,
 	}
