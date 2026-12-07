@@ -265,3 +265,57 @@ func TestInitResource_AssetObject(t *testing.T) {
 		assert.Contains(t, err.Error(), `k8s.namespace with name "gone" not found`)
 	})
 }
+
+func namedPod(namespace, name string) *mqlK8sPod {
+	return &mqlK8sPod{
+		Name:      plugin.TValue[string]{Data: name, State: plugin.StateIsSet},
+		Namespace: plugin.TValue[string]{Data: namespace, State: plugin.StateIsSet},
+	}
+}
+
+// Synthetic: two pods share a namespace and name, as two manifest files
+// defining one object do.
+func TestObjectIndex(t *testing.T) {
+	first, dup, other := namedPod("prod", "web"), namedPod("prod", "web"), namedPod("staging", "web")
+	list := &plugin.TValue[[]any]{Data: []any{first, dup, other, "not a resource"}, State: plugin.StateIsSet}
+	keyOf := func(r plugin.Resource) (string, bool) {
+		p := r.(*mqlK8sPod)
+		return namespacedKey(p.Namespace.Data, p.Name.Data), true
+	}
+	k := &mqlK8s{}
+
+	idx := k.objectIndex(list, keyOf)
+	assert.Len(t, idx, 2)
+	assert.Same(t, first, idx["prod/web"], "the first object with a key wins, as a scan of the list finds it")
+	assert.Same(t, other, idx["staging/web"])
+
+	calls := 0
+	k.objectIndex(list, func(r plugin.Resource) (string, bool) { calls++; return keyOf(r) })
+	assert.Zero(t, calls, "the index is built once per list")
+
+	other2 := &plugin.TValue[[]any]{Data: []any{other}, State: plugin.StateIsSet}
+	assert.Len(t, k.objectIndex(other2, keyOf), 1, "each list has its own index")
+}
+
+// A namespaced lookup by name matches the namespace too.
+func TestInitNamespacedResourceLookup(t *testing.T) {
+	runtime := exposureRuntime(t)
+
+	pod, err := NewResource(runtime, "k8s.pod", map[string]*llx.RawData{
+		"name":      llx.StringData("web-staging"),
+		"namespace": llx.StringData("staging"),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "staging", pod.(*mqlK8sPod).Namespace.Data)
+
+	_, err = NewResource(runtime, "k8s.pod", map[string]*llx.RawData{
+		"name":      llx.StringData("web-1"),
+		"namespace": llx.StringData("staging"),
+	})
+	assert.ErrorIs(t, err, ErrResourceNotFound)
+
+	_, err = NewResource(runtime, "k8s.namespace", map[string]*llx.RawData{
+		"name": llx.StringData("does-not-exist"),
+	})
+	assert.ErrorIs(t, err, ErrResourceNotFound)
+}

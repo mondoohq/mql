@@ -67,30 +67,70 @@ func (k *mqlK8sPod) exposures() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	exps := cluster.GetNetworkExposures()
+	exps, byPod, err := cluster.exposurePositionsByPod()
+	if err != nil {
+		return nil, err
+	}
+	positions := byPod[k.MqlID()]
+	out := make([]any, 0, len(positions))
+	for _, i := range positions {
+		out = append(out, exps[i])
+	}
+	return out, nil
+}
+
+// exposurePositionsByPod returns the cluster's network exposures and, for
+// each pod id, the positions in that list of the exposures that route to the
+// pod, in ascending order. It is built once per cluster: pod.exposures and
+// the workload exposures accessors run for every pod and workload, and
+// resolving every exposure's pods for each of them would cost
+// O(pods x exposures) resolutions over a scan.
+func (k *mqlK8s) exposurePositionsByPod() ([]any, map[string][]int, error) {
+	exps := k.GetNetworkExposures()
 	if exps.Error != nil {
-		return nil, exps.Error
+		return nil, nil, exps.Error
 	}
 
-	podID := k.MqlID()
-	out := []any{}
+	k.lock.Lock()
+	cached := k.podExposures
+	k.lock.Unlock()
+	if cached != nil {
+		return exps.Data, cached, nil
+	}
+
+	index := map[string][]int{}
 	for i := range exps.Data {
 		exp, ok := exps.Data[i].(*mqlK8sNetworkExposure)
 		if !ok {
 			continue
 		}
-		pods, err := exp.pods()
-		if err != nil {
-			return nil, err
+		pods := exp.GetPods()
+		if pods.Error != nil {
+			return nil, nil, pods.Error
 		}
-		for _, p := range pods {
-			if mp, ok := p.(*mqlK8sPod); ok && mp.MqlID() == podID {
-				out = append(out, exp)
-				break
+		for _, p := range pods.Data {
+			mp, ok := p.(*mqlK8sPod)
+			if !ok {
+				continue
 			}
+			id := mp.MqlID()
+			// an exposure lists each pod once, but stay safe if it doesn't
+			if n := len(index[id]); n > 0 && index[id][n-1] == i {
+				continue
+			}
+			index[id] = append(index[id], i)
 		}
 	}
-	return out, nil
+
+	// another caller may have built the index while this one did; keep the
+	// first so every caller shares one map
+	k.lock.Lock()
+	if k.podExposures == nil {
+		k.podExposures = index
+	}
+	index = k.podExposures
+	k.lock.Unlock()
+	return exps.Data, index, nil
 }
 
 // exposuresForPods returns the network exposures that route to any of the
@@ -112,28 +152,21 @@ func exposuresForPods(runtime *plugin.Runtime, pods []any) ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	exps := cluster.GetNetworkExposures()
-	if exps.Error != nil {
-		return nil, exps.Error
+	exps, byPod, err := cluster.exposurePositionsByPod()
+	if err != nil {
+		return nil, err
 	}
 
+	hit := make([]bool, len(exps))
+	for id := range want {
+		for _, i := range byPod[id] {
+			hit[i] = true
+		}
+	}
 	out := []any{}
-	for i := range exps.Data {
-		exp, ok := exps.Data[i].(*mqlK8sNetworkExposure)
-		if !ok {
-			continue
-		}
-		expPods, err := exp.pods()
-		if err != nil {
-			return nil, err
-		}
-		for _, p := range expPods {
-			if mp, ok := p.(*mqlK8sPod); ok {
-				if _, hit := want[mp.MqlID()]; hit {
-					out = append(out, exp)
-					break
-				}
-			}
+	for i := range exps {
+		if hit[i] {
+			out = append(out, exps[i])
 		}
 	}
 	return out, nil
@@ -450,7 +483,8 @@ func (k *mqlK8sNetworkExposure) pods() ([]any, error) {
 				continue
 			}
 			if s.Namespace.Data == ns && s.Name.Data == name {
-				return s.pods()
+				pods := s.GetPods()
+				return pods.Data, pods.Error
 			}
 		}
 	case "Ingress":
@@ -464,7 +498,8 @@ func (k *mqlK8sNetworkExposure) pods() ([]any, error) {
 				continue
 			}
 			if ing.Namespace.Data == ns && ing.Name.Data == name {
-				return ing.pods()
+				pods := ing.GetPods()
+				return pods.Data, pods.Error
 			}
 		}
 	case "Gateway":
@@ -478,7 +513,8 @@ func (k *mqlK8sNetworkExposure) pods() ([]any, error) {
 				continue
 			}
 			if gw.Namespace.Data == ns && gw.Name.Data == name {
-				return gw.pods()
+				pods := gw.GetPods()
+				return pods.Data, pods.Error
 			}
 		}
 	case "Pod":

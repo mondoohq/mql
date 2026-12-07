@@ -711,3 +711,35 @@ func TestSecretCertificateExpiry(t *testing.T) {
 		assert.Nil(t, exp)
 	})
 }
+
+// pod.exposures and the workload accessors read a reverse index built once
+// per cluster. For every pod, it must list exactly the exposures whose own
+// pods include that pod, in the cluster's exposure order.
+func TestPodExposuresAgreeWithExposurePods(t *testing.T) {
+	runtime := exposureRuntime(t)
+	cluster, err := k8sCluster(runtime)
+	require.NoError(t, err)
+	exps := cluster.GetNetworkExposures()
+	require.NoError(t, exps.Error)
+	pods := cluster.GetPods()
+	require.NoError(t, pods.Error)
+	require.NotEmpty(t, exps.Data)
+
+	for _, p := range pods.Data {
+		pod := p.(*mqlK8sPod)
+		want := []any{}
+		for _, e := range exps.Data {
+			expPods := e.(*mqlK8sNetworkExposure).GetPods()
+			require.NoError(t, expPods.Error)
+			for _, ep := range expPods.Data {
+				if ep.(*mqlK8sPod).MqlID() == pod.MqlID() {
+					want = append(want, e)
+					break
+				}
+			}
+		}
+		got := pod.GetExposures()
+		require.NoError(t, got.Error)
+		assert.Equal(t, want, got.Data, "exposures of pod %s/%s", pod.Namespace.Data, pod.Name.Data)
+	}
+}
