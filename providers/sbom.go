@@ -315,9 +315,12 @@ func newRecording(asset *inventory.Asset, s *sbom.Sbom) (*recording.Asset, error
 		// (OS build + KB list + application packages). "yocto" is a Yocto /
 		// OpenEmbedded recipe output (pkg:yocto); like deb/rpm/apk it is an OS
 		// package and must be exposed here, or an uploaded Yocto SBOM reaches the
-		// vulnerability backend with no packages and matches nothing.
+		// vulnerability backend with no packages and matches nothing. "web-app" is
+		// a browser-installed web app (pkg:web-app) that a live Windows scan lists
+		// next to the applications; it is exposed so an uploaded SBOM keeps it.
 		if pkg.Type == "deb" || pkg.Type == "rpm" || pkg.Type == "apk" || pkg.Type == "yocto" ||
-			pkg.Type == "windows/app" || pkg.Type == "windows/appx" || pkg.Type == "windows/hotfix" {
+			pkg.Type == "windows/app" || pkg.Type == "windows/appx" || pkg.Type == "windows/hotfix" ||
+			pkg.Type == "web-app" {
 			pkgResource, otherResources := newOsPackage(pkg)
 			r.Resources = append(r.Resources, pkgResource)
 			r.Resources = append(r.Resources, otherResources...)

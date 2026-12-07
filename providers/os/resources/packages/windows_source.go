@@ -27,6 +27,9 @@ const (
 	WindowsAppPkgFormat    = "windows/app"
 	WindowsAppxPkgFormat   = "windows/appx"
 	WindowsHotfixPkgFormat = "windows/hotfix"
+	// WebAppPkgFormat is a web app (PWA) a Chromium-based browser registered in
+	// Add/Remove Programs. Reported as pkg:web-app, see classifyChromiumWebApp.
+	WebAppPkgFormat = "web-app"
 )
 
 // dotNetFrameworkName is the package the backend synthesizes for the .NET
