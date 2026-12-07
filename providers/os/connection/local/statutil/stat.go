@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -365,14 +366,14 @@ func (s *statHelper) StatDir(dir string, names []string) (map[string]os.FileInfo
 			if !ok || name == "" {
 				continue
 			}
-			p := filepath.Join(dir, name)
-			fi, linkOnly, err := parseLinuxStat(p, fields)
+			fi, linkOnly, err := parseLinuxStat(filepath.Join(dir, name), fields)
 			if err != nil {
 				continue
 			}
 			res[name] = fi
 			if s.cache != nil {
-				s.cache.set(p, statResult{fi: fi, linkOnly: linkOnly})
+				// the target's path, which is POSIX whatever the OS mql runs on
+				s.cache.set(path.Join(dir, name), statResult{fi: fi, linkOnly: linkOnly})
 			}
 		}
 	}
