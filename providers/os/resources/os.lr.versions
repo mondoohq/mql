@@ -1048,6 +1048,12 @@ cloud 11.3.32
 cloud.instance 11.3.32
 cloud.provider 11.3.32
 cloudInstance 11.3.32
+cloudInstance.imds 14.62.1
+cloudInstance.imdsProbe 14.62.1
+cloudInstance.imdsProbe.provider 14.62.1
+cloudInstance.imdsProbe.reachable 14.62.1
+cloudInstance.imdsProbe.tokenRequired 14.62.1
+cloudInstance.imdsProbe.version 14.62.1
 cloudInstance.metadata 11.3.32
 cloudInstance.privateHostname 11.3.32
 cloudInstance.privateIpv4 11.3.32
