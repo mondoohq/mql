@@ -103,12 +103,12 @@ func TestResolveDirCachesParents(t *testing.T) {
 	_, err := fs.Stat("/etc/absdir/in.conf")
 	require.NoError(t, err)
 
-	h, ok := fs.cache.get("/etc")
+	e, ok := fs.cache.get("/etc")
 	require.True(t, ok)
-	assert.Equal(t, filepath.Join(fs.prefix, "etc"), h)
-	h, ok = fs.cache.get("/etc/absdir")
+	assert.Equal(t, filepath.Join(fs.prefix, "etc"), e.host)
+	e, ok = fs.cache.get("/etc/absdir")
 	require.True(t, ok)
-	assert.Equal(t, filepath.Join(fs.prefix, "etc", "real"), h)
+	assert.Equal(t, filepath.Join(fs.prefix, "etc", "real"), e.host)
 	_, ok = fs.cache.get("/etc/absdir/in.conf")
 	assert.False(t, ok, "the leaf is not a directory and must not be cached")
 }
@@ -118,13 +118,13 @@ func TestDirCacheResetsWhenFull(t *testing.T) {
 	fs := NewMountedFs(root).(*MountedFs)
 
 	for i := 0; i < maxCachedDirs; i++ {
-		fs.cache.put("/d"+strconv.Itoa(i), "x")
+		fs.cache.put("/d"+strconv.Itoa(i), cachedDir{host: "x"})
 	}
 	assert.Equal(t, maxCachedDirs, fs.cache.len())
 	_, ok := fs.cache.get("/d0")
 	assert.True(t, ok)
 
-	fs.cache.put("/etc", filepath.Join(fs.prefix, "etc"))
+	fs.cache.put("/etc", cachedDir{host: filepath.Join(fs.prefix, "etc")})
 	assert.Equal(t, 1, fs.cache.len())
 	_, ok = fs.cache.get("/d0")
 	assert.False(t, ok)
@@ -134,5 +134,49 @@ func TestDirCacheResetsWhenFull(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "target", got)
 	_, err = fs.Stat("/hostdir/secret")
+	assert.True(t, os.IsNotExist(err), "want not-exist, got %v", err)
+}
+
+func TestResolveDirWithoutParentTerminates(t *testing.T) {
+	root, _ := newConfinementFixture(t)
+	fs := NewMountedFs(root).(*MountedFs)
+
+	// Split("etc") yields the parent ".", and Split(".") yields "." again:
+	// without a stop this recurses until the stack overflows.
+	h, err := fs.resolveDir("etc")
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(fs.prefix, "etc"), h)
+}
+
+func TestResolveDirRevalidatesSwappedDir(t *testing.T) {
+	root, host := newConfinementFixture(t)
+	fs := NewMountedFs(root)
+	require.NoError(t, os.WriteFile(filepath.Join(host, "in.conf"), []byte("host"), 0o644))
+
+	got, err := readString(t, fs, "/etc/real/in.conf")
+	require.NoError(t, err)
+	require.Equal(t, "target", got)
+
+	// a live tree swaps the cached directory for a link onto the host
+	require.NoError(t, os.Rename(filepath.Join(root, "etc", "real"), filepath.Join(root, "etc", "real.old")))
+	require.NoError(t, os.Symlink(host, filepath.Join(root, "etc", "real")))
+
+	got, err = readString(t, fs, "/etc/real/in.conf")
+	assert.NotEqual(t, "host", got)
+	assert.True(t, os.IsNotExist(err), "want not-exist, got %v", err)
+	_, err = fs.Stat("/etc/real/in.conf")
+	assert.True(t, os.IsNotExist(err), "want not-exist, got %v", err)
+
+	// and a swap of an ancestor of the cached directory
+	got, err = readString(t, fs, "/usr/bin/tool")
+	require.NoError(t, err)
+	require.Equal(t, "target", got)
+	require.NoError(t, os.MkdirAll(filepath.Join(host, "bin"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(host, "bin", "tool"), []byte("host"), 0o644))
+	require.NoError(t, os.Rename(filepath.Join(root, "usr"), filepath.Join(root, "usr.old")))
+	require.NoError(t, os.Symlink(host, filepath.Join(root, "usr")))
+
+	got, err = readString(t, fs, "/usr/bin/tool")
+	assert.NotEqual(t, "host", got)
 	assert.True(t, os.IsNotExist(err), "want not-exist, got %v", err)
 }

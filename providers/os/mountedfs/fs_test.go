@@ -21,7 +21,7 @@ import (
 // every file outside reads "host". The links mirror what a crafted image can
 // ship: absolute targets naming host paths, relative targets climbing out
 // with "..", directory links, and a loop.
-func newConfinementFixture(t *testing.T) (root string, host string) {
+func newConfinementFixture(t testing.TB) (root string, host string) {
 	t.Helper()
 	base := t.TempDir()
 	root = filepath.Join(base, "root")
@@ -206,16 +206,17 @@ func TestMountedFsFindStaysInsideRoot(t *testing.T) {
 	assert.Equal(t, []string{"/bin/tool"}, found)
 }
 
-// benchRoot returns the root filesystem named by MOUNTEDFS_BENCH_ROOT, for
-// example an exported container image:
+// benchRoot returns the root filesystem named by MOUNTEDFS_BENCH_ROOT, or the
+// small confinement fixture when it is unset. For numbers that mean
+// something, point it at an exported container image:
 //
 //	mkdir rootfs && docker export $(docker create python:3.12-bookworm) | tar -x -C rootfs
 //	MOUNTEDFS_BENCH_ROOT=$PWD/rootfs go test -run '^$' -bench . -benchmem ./providers/os/mountedfs/
 func benchRoot(b *testing.B) string {
-	root := os.Getenv("MOUNTEDFS_BENCH_ROOT")
-	if root == "" {
-		b.Skip("MOUNTEDFS_BENCH_ROOT is not set")
+	if root := os.Getenv("MOUNTEDFS_BENCH_ROOT"); root != "" {
+		return root
 	}
+	root, _ := newConfinementFixture(b)
 	return root
 }
 

@@ -18,27 +18,33 @@ import (
 const maxCachedDirs = 4096
 
 // dirCache maps a clean directory in the target ("/usr/lib") to the host
-// directory it resolves to, with every symlink on the way followed inside the
-// mount. The mount is a read-only snapshot or volume, so an entry does not go
-// stale while the scan runs.
+// directory it resolved to, with every symlink on the way followed inside the
+// mount.
 type dirCache struct {
 	mu   sync.RWMutex
-	dirs map[string]string
+	dirs map[string]cachedDir
 }
 
-func (c *dirCache) get(dir string) (string, bool) {
+// cachedDir is a resolved directory and the identity it had when it was
+// resolved. fi is nil when the directory did not exist.
+type cachedDir struct {
+	host string
+	fi   os.FileInfo
+}
+
+func (c *dirCache) get(dir string) (cachedDir, bool) {
 	c.mu.RLock()
-	h, ok := c.dirs[dir]
+	e, ok := c.dirs[dir]
 	c.mu.RUnlock()
-	return h, ok
+	return e, ok
 }
 
-func (c *dirCache) put(dir, host string) {
+func (c *dirCache) put(dir string, e cachedDir) {
 	c.mu.Lock()
 	if c.dirs == nil || len(c.dirs) >= maxCachedDirs {
-		c.dirs = make(map[string]string, 256)
+		c.dirs = make(map[string]cachedDir, 256)
 	}
-	c.dirs[dir] = host
+	c.dirs[dir] = e
 	c.mu.Unlock()
 }
 
@@ -46,6 +52,20 @@ func (c *dirCache) len() int {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return len(c.dirs)
+}
+
+// stillValid reports whether a cached host path still names the directory
+// it was resolved to. The filesystem connection can scan a live, writable
+// tree, where a component of a cached path can be replaced by a symlink
+// after it was resolved; the kernel would then follow that link out of the
+// mount. One Lstat per hit catches that: through a swapped component the
+// path names a different file, or a link, or nothing.
+func (e cachedDir) stillValid() bool {
+	fi, err := os.Lstat(e.host)
+	if e.fi == nil {
+		return err != nil
+	}
+	return err == nil && os.SameFile(e.fi, fi)
 }
 
 // resolveDir maps a clean, absolute directory in the target to a host path
@@ -57,28 +77,39 @@ func (t *MountedFs) resolveDir(dir string) (string, error) {
 	if dir == string(filepath.Separator) {
 		return t.prefix, nil
 	}
-	if h, ok := t.cache.get(dir); ok {
-		return h, nil
+	if e, ok := t.cache.get(dir); ok && e.stillValid() {
+		return e.host, nil
 	}
 	parent, base := filepath.Split(dir)
-	hp, err := t.resolveDir(filepath.Clean(parent))
+	parent = filepath.Clean(parent)
+	if parent == dir {
+		// Split made no progress (a volume name, a relative "."), so there
+		// is no parent to resolve first.
+		return securejoin.SecureJoin(t.prefix, dir)
+	}
+	hp, err := t.resolveDir(parent)
 	if err != nil {
 		return "", err
 	}
 	h := filepath.Join(hp, base)
-	if fi, err := os.Lstat(h); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+	fi, err := os.Lstat(h)
+	if err == nil && fi.Mode()&os.ModeSymlink != 0 {
 		if h, err = securejoin.SecureJoin(t.prefix, dir); err != nil {
 			return "", err
 		}
+		fi, err = os.Lstat(h)
 	}
-	t.cache.put(dir, h)
+	if err != nil {
+		fi = nil
+	}
+	t.cache.put(dir, cachedDir{host: h, fi: fi})
 	return h, nil
 }
 
 // leafPath maps a path in the target to a host path with every parent
 // directory resolved inside the mount and the last component left as is, so
 // the caller decides whether to follow it. ok is false when the fast path
-// cannot answer: for the root, and for paths with a ".." component, which
+// cannot answer: for the root, for paths with a volume name, and for paths with a ".." component, which
 // only SecureJoin resolves faithfully (".." after a symlink climbs from the
 // link's target, not lexically).
 func (t *MountedFs) leafPath(name string) (host string, ok bool, err error) {
@@ -90,7 +121,7 @@ func (t *MountedFs) leafPath(name string) (host string, ok bool, err error) {
 		p = string(filepath.Separator) + p
 	}
 	p = filepath.Clean(p)
-	if p == string(filepath.Separator) {
+	if p == string(filepath.Separator) || filepath.VolumeName(p) != "" {
 		return "", false, nil
 	}
 	dir, base := filepath.Split(p)
