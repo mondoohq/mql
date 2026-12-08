@@ -625,6 +625,35 @@ func TestPrinter_Blocks(t *testing.T) {
 				}, "\n"),
 			},
 		},
+		{
+			"sudo.validate { valid errors }",
+			"", // ignore
+			[]string{"sudo.validate: null"},
+		},
+		{
+			"file('/zzz') { user { name } }",
+			"", // ignore
+			[]string{
+				strings.Join([]string{
+					"file: {",
+					"  user: null",
+					"}",
+				}, "\n"),
+			},
+		},
+		{
+			"['/zzz'] { file(_).user { name } }",
+			"", // ignore
+			[]string{
+				strings.Join([]string{
+					"[",
+					"  0: {",
+					"    file.user: null",
+					"  }",
+					"]",
+				}, "\n"),
+			},
+		},
 	})
 }
 
