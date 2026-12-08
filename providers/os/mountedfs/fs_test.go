@@ -55,6 +55,8 @@ func newConfinementFixture(t *testing.T) (root string, host string) {
 	link("/etc/real", filepath.Join(root, "etc", "absdir"))
 	// directory link onto the host, used as an intermediate component
 	link(host, filepath.Join(root, "hostdir"))
+	// relative directory link climbing past the root, used as an intermediate component
+	link(strings.Repeat("../", 64)+host[1:], filepath.Join(root, "etc", "rel-hostdir"))
 	// directory link to "/", then climb with ".."
 	link("/", filepath.Join(root, "slash"))
 	// loop
@@ -102,6 +104,8 @@ func TestMountedFsNeverReadsTheScanningHost(t *testing.T) {
 		"/etc/abs-escape",
 		"/etc/rel-escape",
 		"/hostdir/secret",
+		"/etc/rel-hostdir/secret",
+		"/etc/rel-hostdir/etc/passwd",
 		"/slash/" + strings.Repeat("../", 64) + filepath.Join(host, "secret")[1:],
 		"/" + strings.Repeat("../", 64) + filepath.Join(host, "secret")[1:],
 		strings.Repeat("../", 64) + filepath.Join(host, "secret")[1:],
@@ -141,6 +145,17 @@ func TestMountedFsLstatAndReadlinkDoNotFollowTheLeaf(t *testing.T) {
 	fi, _, err = lfs.LstatIfPossible("/bin/tool")
 	require.NoError(t, err)
 	assert.True(t, fi.Mode().IsRegular())
+
+	// "/etc/absdir/" and "/etc/absdir/." name the directory the link points to
+	for _, name := range []string{"/etc/absdir", "/etc/absdir/", "/etc/absdir/."} {
+		fi, _, err = lfs.LstatIfPossible(name)
+		require.NoError(t, err)
+		if name == "/etc/absdir" {
+			assert.Equal(t, os.ModeSymlink, fi.Mode()&os.ModeSymlink, name)
+		} else {
+			assert.True(t, fi.IsDir(), name)
+		}
+	}
 
 	// a parent that links onto the host does not reach it
 	_, _, err = lfs.LstatIfPossible("/hostdir/secret")
@@ -189,4 +204,48 @@ func TestMountedFsFindStaysInsideRoot(t *testing.T) {
 	found, err = fs.Find("/bin", nil, "f", nil, nil)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"/bin/tool"}, found)
+}
+
+// benchRoot returns the root filesystem named by MOUNTEDFS_BENCH_ROOT, for
+// example an exported container image:
+//
+//	mkdir rootfs && docker export $(docker create python:3.12-bookworm) | tar -x -C rootfs
+//	MOUNTEDFS_BENCH_ROOT=$PWD/rootfs go test -run '^$' -bench . -benchmem ./providers/os/mountedfs/
+func benchRoot(b *testing.B) string {
+	root := os.Getenv("MOUNTEDFS_BENCH_ROOT")
+	if root == "" {
+		b.Skip("MOUNTEDFS_BENCH_ROOT is not set")
+	}
+	return root
+}
+
+// BenchmarkMountedFsFind runs files.find's default search (type file,
+// permissions 0o777), which stats every path.
+func BenchmarkMountedFsFind(b *testing.B) {
+	root := benchRoot(b)
+	perm := uint32(0o777)
+	b.ReportAllocs()
+	for b.Loop() {
+		fs := NewMountedFs(root).(*MountedFs)
+		if _, err := fs.Find("/", nil, "f", &perm, nil); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkMountedFsStat(b *testing.B) {
+	root := benchRoot(b)
+	var paths []string
+	require.NoError(b, filepath.WalkDir(root, func(p string, _ os.DirEntry, err error) error {
+		rel, _ := filepath.Rel(root, p)
+		paths = append(paths, "/"+rel)
+		return err
+	}))
+	b.ReportAllocs()
+	for b.Loop() {
+		fs := NewMountedFs(root)
+		for _, p := range paths {
+			_, _ = fs.Stat(p)
+		}
+	}
 }

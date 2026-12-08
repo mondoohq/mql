@@ -27,6 +27,7 @@ var errNotSupported = errors.New("not supported")
 // file on the scanning host.
 type MountedFs struct {
 	prefix string
+	cache  dirCache
 }
 
 func NewMountedFs(mountedDir string) afero.Fs {
@@ -85,20 +86,26 @@ func (t *MountedFs) MkdirAll(path string, perm os.FileMode) error {
 }
 
 func (t *MountedFs) Open(name string) (afero.File, error) {
-	mountedPath, err := t.getPath(name)
-	if err != nil {
-		return nil, err
-	}
-	f, e := os.Open(mountedPath)
-	if f == nil {
-		// while this looks strange, we need to return a bare nil (of type nil) not
-		// a nil value of type *os.File or nil won't be nil
-		return nil, e
-	}
-	return NewMountedFile(name, f), e
+	return t.OpenFile(name, os.O_RDONLY, 0)
 }
 
 func (t *MountedFs) OpenFile(name string, flag int, perm os.FileMode) (afero.File, error) {
+	// Fast path: the parents are resolved, the leaf is opened without
+	// following it. A leaf that is a symlink takes the SecureJoin path below.
+	leaf, ok, err := t.leafPath(name)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		f, err := openLeaf(leaf, flag, perm)
+		if err == nil {
+			return NewMountedFile(name, f), nil
+		}
+		if !isLinkRefused(err) {
+			return nil, err
+		}
+	}
+
 	mountedPath, err := t.getPath(name)
 	if err != nil {
 		return nil, err
@@ -125,6 +132,17 @@ func (t *MountedFs) Rename(oldname, newname string) error {
 }
 
 func (t *MountedFs) Stat(name string) (os.FileInfo, error) {
+	leaf, ok, err := t.leafPath(name)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		fi, err := os.Lstat(leaf)
+		if err != nil || fi.Mode()&os.ModeSymlink == 0 {
+			return fi, err
+		}
+	}
+
 	mountedPath, err := t.getPath(name)
 	if err != nil {
 		return nil, err
@@ -141,6 +159,16 @@ func (t *MountedFs) Chtimes(name string, atime time.Time, mtime time.Time) error
 }
 
 func (t *MountedFs) LstatIfPossible(name string) (os.FileInfo, bool, error) {
+	if namesLeaf(name) {
+		leaf, ok, err := t.leafPath(name)
+		if err != nil {
+			return nil, true, err
+		}
+		if ok {
+			fi, err := os.Lstat(leaf)
+			return fi, true, err
+		}
+	}
 	mountedPath, err := t.getLinkPath(name)
 	if err != nil {
 		return nil, true, err
@@ -150,6 +178,15 @@ func (t *MountedFs) LstatIfPossible(name string) (os.FileInfo, bool, error) {
 }
 
 func (t *MountedFs) ReadlinkIfPossible(name string) (string, error) {
+	if namesLeaf(name) {
+		leaf, ok, err := t.leafPath(name)
+		if err != nil {
+			return "", err
+		}
+		if ok {
+			return os.Readlink(leaf)
+		}
+	}
 	mountedPath, err := t.getLinkPath(name)
 	if err != nil {
 		return "", err
