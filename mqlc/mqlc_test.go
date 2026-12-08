@@ -2437,7 +2437,7 @@ func TestSuggestions(t *testing.T) {
 			// resource in the pool and a misspelled `sshd` started suggesting
 			// `os.base.apache2`.
 			"shd",
-			[]string{"macos.hardware", "shadow", "shadow.entry", "sshd", "sshd.config", "windows.defender.threatIdAction"},
+			[]string{"macos.authorizationdb", "macos.authorizationdb.right", "macos.hardware", "shadow", "shadow.entry", "sshd", "sshd.config", "windows.defender.threatIdAction"},
 			errors.New("cannot find resource for identifier 'shd'"),
 			nil,
 		},

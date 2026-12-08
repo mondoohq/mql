@@ -524,6 +524,8 @@ const (
 	ResourceMacosProfiles                                  string = "macos.profiles"
 	ResourceMacosProfile                                   string = "macos.profile"
 	ResourceMacosProfilePayload                            string = "macos.profile.payload"
+	ResourceMacosAuthorizationdb                           string = "macos.authorizationdb"
+	ResourceMacosAuthorizationdbRight                      string = "macos.authorizationdb.right"
 	ResourceMacosAppleIntelligence                         string = "macos.appleIntelligence"
 	ResourceMacosPreferences                               string = "macos.preferences"
 	ResourceMacosPreferencesUser                           string = "macos.preferences.user"
@@ -2914,6 +2916,14 @@ func init() {
 		"macos.profile.payload": {
 			// to override args, implement: initMacosProfilePayload(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createMacosProfilePayload,
+		},
+		"macos.authorizationdb": {
+			Init:   initMacosAuthorizationdb,
+			Create: createMacosAuthorizationdb,
+		},
+		"macos.authorizationdb.right": {
+			Init:   initMacosAuthorizationdbRight,
+			Create: createMacosAuthorizationdbRight,
 		},
 		"macos.appleIntelligence": {
 			// to override args, implement: initMacosAppleIntelligence(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -16616,6 +16626,75 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"macos.profile.payload.content": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMacosProfilePayload).GetContent()).ToDataRes(types.Dict)
+	},
+	"macos.authorizationdb.rights": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdb).GetRights()).ToDataRes(types.Array(types.Resource("macos.authorizationdb.right")))
+	},
+	"macos.authorizationdb.right.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetName()).ToDataRes(types.String)
+	},
+	"macos.authorizationdb.right.class": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetClass()).ToDataRes(types.String)
+	},
+	"macos.authorizationdb.right.rules": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetRules()).ToDataRes(types.Array(types.Resource("macos.authorizationdb.right")))
+	},
+	"macos.authorizationdb.right.kOfN": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetKOfN()).ToDataRes(types.Int)
+	},
+	"macos.authorizationdb.right.mechanisms": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetMechanisms()).ToDataRes(types.Array(types.String))
+	},
+	"macos.authorizationdb.right.group": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetGroup()).ToDataRes(types.String)
+	},
+	"macos.authorizationdb.right.shared": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetShared()).ToDataRes(types.Bool)
+	},
+	"macos.authorizationdb.right.authenticateUser": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetAuthenticateUser()).ToDataRes(types.Bool)
+	},
+	"macos.authorizationdb.right.allowRoot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetAllowRoot()).ToDataRes(types.Bool)
+	},
+	"macos.authorizationdb.right.sessionOwner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetSessionOwner()).ToDataRes(types.Bool)
+	},
+	"macos.authorizationdb.right.passwordOnly": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetPasswordOnly()).ToDataRes(types.Bool)
+	},
+	"macos.authorizationdb.right.extractPassword": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetExtractPassword()).ToDataRes(types.Bool)
+	},
+	"macos.authorizationdb.right.requireAppleSigned": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetRequireAppleSigned()).ToDataRes(types.Bool)
+	},
+	"macos.authorizationdb.right.entitled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetEntitled()).ToDataRes(types.Bool)
+	},
+	"macos.authorizationdb.right.entitledGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetEntitledGroup()).ToDataRes(types.Bool)
+	},
+	"macos.authorizationdb.right.vpnEntitledGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetVpnEntitledGroup()).ToDataRes(types.Bool)
+	},
+	"macos.authorizationdb.right.timeout": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetTimeout()).ToDataRes(types.Int)
+	},
+	"macos.authorizationdb.right.tries": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetTries()).ToDataRes(types.Int)
+	},
+	"macos.authorizationdb.right.comment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetComment()).ToDataRes(types.String)
+	},
+	"macos.authorizationdb.right.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetVersion()).ToDataRes(types.Int)
+	},
+	"macos.authorizationdb.right.created": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetCreated()).ToDataRes(types.Time)
+	},
+	"macos.authorizationdb.right.modified": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlMacosAuthorizationdbRight).GetModified()).ToDataRes(types.Time)
 	},
 	"macos.appleIntelligence.writingToolsAllowed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlMacosAppleIntelligence).GetWritingToolsAllowed()).ToDataRes(types.Bool)
@@ -44101,6 +44180,106 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"macos.profile.payload.content": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlMacosProfilePayload).Content, ok = plugin.RawToTValue[any](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdb).__id, ok = v.Value.(string)
+		return
+	},
+	"macos.authorizationdb.rights": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdb).Rights, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).__id, ok = v.Value.(string)
+		return
+	},
+	"macos.authorizationdb.right.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.class": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).Class, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.rules": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).Rules, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.kOfN": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).KOfN, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.mechanisms": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).Mechanisms, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.group": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).Group, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.shared": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).Shared, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.authenticateUser": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).AuthenticateUser, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.allowRoot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).AllowRoot, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.sessionOwner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).SessionOwner, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.passwordOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).PasswordOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.extractPassword": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).ExtractPassword, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.requireAppleSigned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).RequireAppleSigned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.entitled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).Entitled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.entitledGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).EntitledGroup, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.vpnEntitledGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).VpnEntitledGroup, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.timeout": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).Timeout, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.tries": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).Tries, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.comment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).Comment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).Version, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.created": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).Created, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"macos.authorizationdb.right.modified": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlMacosAuthorizationdbRight).Modified, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
 	"macos.appleIntelligence.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -110958,6 +111137,233 @@ func (c *mqlMacosProfilePayload) GetDisplayName() *plugin.TValue[string] {
 
 func (c *mqlMacosProfilePayload) GetContent() *plugin.TValue[any] {
 	return &c.Content
+}
+
+// mqlMacosAuthorizationdb for the macos.authorizationdb resource
+type mqlMacosAuthorizationdb struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlMacosAuthorizationdbInternal it will be used here
+	Rights plugin.TValue[[]any]
+}
+
+// createMacosAuthorizationdb creates a new instance of this resource
+func createMacosAuthorizationdb(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMacosAuthorizationdb{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("macos.authorizationdb", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMacosAuthorizationdb) MqlName() string {
+	return "macos.authorizationdb"
+}
+
+func (c *mqlMacosAuthorizationdb) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMacosAuthorizationdb) GetRights() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rights, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("macos.authorizationdb", c.__id, "rights")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rights()
+	})
+}
+
+// mqlMacosAuthorizationdbRight for the macos.authorizationdb.right resource
+type mqlMacosAuthorizationdbRight struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlMacosAuthorizationdbRightInternal
+	Name               plugin.TValue[string]
+	Class              plugin.TValue[string]
+	Rules              plugin.TValue[[]any]
+	KOfN               plugin.TValue[int64]
+	Mechanisms         plugin.TValue[[]any]
+	Group              plugin.TValue[string]
+	Shared             plugin.TValue[bool]
+	AuthenticateUser   plugin.TValue[bool]
+	AllowRoot          plugin.TValue[bool]
+	SessionOwner       plugin.TValue[bool]
+	PasswordOnly       plugin.TValue[bool]
+	ExtractPassword    plugin.TValue[bool]
+	RequireAppleSigned plugin.TValue[bool]
+	Entitled           plugin.TValue[bool]
+	EntitledGroup      plugin.TValue[bool]
+	VpnEntitledGroup   plugin.TValue[bool]
+	Timeout            plugin.TValue[int64]
+	Tries              plugin.TValue[int64]
+	Comment            plugin.TValue[string]
+	Version            plugin.TValue[int64]
+	Created            plugin.TValue[*time.Time]
+	Modified           plugin.TValue[*time.Time]
+}
+
+// createMacosAuthorizationdbRight creates a new instance of this resource
+func createMacosAuthorizationdbRight(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlMacosAuthorizationdbRight{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("macos.authorizationdb.right", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlMacosAuthorizationdbRight) MqlName() string {
+	return "macos.authorizationdb.right"
+}
+
+func (c *mqlMacosAuthorizationdbRight) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetClass() *plugin.TValue[string] {
+	return &c.Class
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetRules() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Rules, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("macos.authorizationdb.right", c.__id, "rules")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.rules()
+	})
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetKOfN() *plugin.TValue[int64] {
+	return &c.KOfN
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetMechanisms() *plugin.TValue[[]any] {
+	return &c.Mechanisms
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetGroup() *plugin.TValue[string] {
+	return &c.Group
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetShared() *plugin.TValue[bool] {
+	return &c.Shared
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetAuthenticateUser() *plugin.TValue[bool] {
+	return &c.AuthenticateUser
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetAllowRoot() *plugin.TValue[bool] {
+	return &c.AllowRoot
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetSessionOwner() *plugin.TValue[bool] {
+	return &c.SessionOwner
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetPasswordOnly() *plugin.TValue[bool] {
+	return &c.PasswordOnly
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetExtractPassword() *plugin.TValue[bool] {
+	return &c.ExtractPassword
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetRequireAppleSigned() *plugin.TValue[bool] {
+	return &c.RequireAppleSigned
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetEntitled() *plugin.TValue[bool] {
+	return &c.Entitled
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetEntitledGroup() *plugin.TValue[bool] {
+	return &c.EntitledGroup
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetVpnEntitledGroup() *plugin.TValue[bool] {
+	return &c.VpnEntitledGroup
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetTimeout() *plugin.TValue[int64] {
+	return &c.Timeout
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetTries() *plugin.TValue[int64] {
+	return &c.Tries
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetComment() *plugin.TValue[string] {
+	return &c.Comment
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetVersion() *plugin.TValue[int64] {
+	return &c.Version
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetCreated() *plugin.TValue[*time.Time] {
+	return &c.Created
+}
+
+func (c *mqlMacosAuthorizationdbRight) GetModified() *plugin.TValue[*time.Time] {
+	return &c.Modified
 }
 
 // mqlMacosAppleIntelligence for the macos.appleIntelligence resource
