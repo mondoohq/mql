@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
   "version": "14.16.2",
-  "generated_at": "2026-12-08T10:24:39-08:00",
+  "generated_at": "2026-12-08T10:48:50-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -57,8 +57,10 @@
     "aiplatform.tensorboards.list",
     "aiplatform.trainingPipelines.list",
     "aiplatform.tuningJobs.list",
+    "alloydb.backups.get",
     "alloydb.backups.list",
     "alloydb.clusters.list",
+    "alloydb.databases.list",
     "alloydb.instances.list",
     "alloydb.users.list",
     "apikeys.keys.list",
@@ -715,6 +717,12 @@
       "source_file": "vertexai.go"
     },
     {
+      "permission": "alloydb.backups.get",
+      "service": "alloydb",
+      "action": "GetBackup",
+      "source_file": "alloydb.go"
+    },
+    {
       "permission": "alloydb.backups.list",
       "service": "alloydb",
       "action": "ListBackups",
@@ -724,6 +732,12 @@
       "permission": "alloydb.clusters.list",
       "service": "alloydb",
       "action": "ListClusters",
+      "source_file": "alloydb.go"
+    },
+    {
+      "permission": "alloydb.databases.list",
+      "service": "alloydb",
+      "action": "ListDatabases",
       "source_file": "alloydb.go"
     },
     {

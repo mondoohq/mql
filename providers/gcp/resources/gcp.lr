@@ -4220,6 +4220,18 @@ private gcp.project.sqlService.instance @defaults("name") {
   // PostgreSQL, cloudsql_iam_authentication on MySQL, and
   // "cloudsql iam authentication" on SQL Server); all three are recognized.
   iamAuthenticationEnabled() bool
+  // Whether the PostgreSQL Vertex AI integration database flag is on
+  //
+  // Reads the `cloudsql.enable_google_ml_integration` flag, which PostgreSQL
+  // instances need alongside settings.enableGoogleMlIntegration before the
+  // `google_ml_integration` extension can call Vertex AI models. Off unless
+  // set.
+  googleMlIntegrationFlagEnabled() bool
+  // Whether vector search is enabled on a MySQL instance
+  //
+  // Reads the `cloudsql_vector` database flag, which turns on vector
+  // embeddings and vector indexes in Cloud SQL for MySQL. Off unless set.
+  vectorSearchEnabled() bool
   // Whether automated backups are enabled (flat hoist of settings.backupConfiguration.enabled)
   backupConfigurationEnabled() bool
   // Whether point-in-time recovery is enabled (flat hoist of settings.backupConfiguration.pointInTimeRecoveryEnabled)
@@ -11584,8 +11596,11 @@ private gcp.project.alloydbService {
 // resolves. Audit customer-managed encryption through `kmsKey`, the
 // automated and continuous backup policies, SSL enforcement, network
 // exposure, and maintenance windows. `instances` covers the primary and
-// read-pool members, `backups` the restore points, and `users` the
-// database roles.
+// read-pool members, `backups` the restore points, `users` the database
+// roles, and `databases` the databases in the cluster. A cluster restored
+// from a backup or created by migration reports its source through
+// `restoredFromBackup`, `restoredFromCloudSqlInstance`, and
+// `migrationSource`.
 private gcp.project.alloydbService.cluster @defaults("name") {
   // Project ID
   projectId string
@@ -11740,6 +11755,44 @@ private gcp.project.alloydbService.cluster @defaults("name") {
   // tools apply: "terraform", "config-connector", or "cloud-composer". Empty
   // when the resource carries no management signal.
   managedBy() string
+  // Resource Manager tags bound to the cluster
+  tags map[string]string
+  // Backup the cluster was restored from
+  //
+  // Null when the cluster was not restored from an AlloyDB backup, and when
+  // the backup was deleted or is in another project.
+  restoredFromBackup() gcp.project.alloydbService.backup
+  // Cloud SQL instance whose backup the cluster was restored from
+  //
+  // Null when the cluster was not restored from a Cloud SQL backup run, and
+  // when the instance no longer exists or is in another project.
+  restoredFromCloudSqlInstance() gcp.project.sqlService.instance
+  // ID of the Cloud SQL backup run the cluster was restored from (0 when not restored from Cloud SQL)
+  restoredFromCloudSqlBackupRunId int
+  // Database the cluster was migrated from
+  //
+  // Dict with `hostPort` (the source database's host and port),
+  // `referenceId` (the Database Migration Service migration job), and
+  // `sourceType` (DMS). Null for clusters not created by migration.
+  migrationSource dict
+  // Databases in the cluster
+  databases() []gcp.project.alloydbService.cluster.database
+}
+
+// Database in an AlloyDB cluster
+private gcp.project.alloydbService.cluster.database @defaults("name charset") {
+  // Resource name: projects/{project}/locations/{location}/clusters/{cluster}/databases/{database}
+  name string
+  // Character set of the database
+  charset string
+  // Collation of the database
+  collation string
+  // Character classification (LC_CTYPE) of the database
+  characterType string
+  // Whether the database is a template database
+  isTemplateDatabase bool
+  // Template the database was created from
+  databaseTemplate string
 }
 
 // Google Cloud (GCP) AlloyDB cluster user
@@ -11769,7 +11822,12 @@ private gcp.project.alloydbService.cluster.user @defaults("name userType") {
 // (`ZONAL` or `REGIONAL`), public-IP exposure, database flags, query
 // insights collection, and connection requirements. `activationPolicy`
 // reports whether the instance is running (`ALWAYS`) or stopped
-// (`NEVER`).
+// (`NEVER`). The AlloyDB AI fields read the instance's database flags:
+// `modelEndpointManagementEnabled` reports whether SQL can register and call
+// AI model endpoints (Vertex AI and third-party models),
+// `aiQueryEngineEnabled` whether AI operators such as `ai.if` and `ai.rank`
+// run in queries, and `naturalLanguageEnabled` whether AlloyDB AI natural
+// language to SQL is turned on.
 private gcp.project.alloydbService.instance @defaults("name") {
   // Project ID
   projectId string
@@ -11862,6 +11920,37 @@ private gcp.project.alloydbService.instance @defaults("name") {
   createdAt time
   // Last update time
   updatedAt time
+  // Deletion time (null unless the instance is being deleted)
+  deletedAt time
+  // Annotations set on the instance
+  annotations map[string]string
+  // Whether the instance satisfies zone separation
+  satisfiesPzs bool
+  // Enhanced query insights (observability) settings in effect
+  //
+  // Dict with `enabled`, `preserveComments`, `trackWaitEvents`,
+  // `trackWaitEventTypes`, `maxQueryStringLength`, `recordApplicationTags`,
+  // `queryPlansPerMinute`, and `trackActiveQueries`. Null when the instance
+  // reports no observability settings.
+  observabilityConfig dict
+  // Whether AI model endpoint management is enabled
+  //
+  // Reads the `google_ml_integration.enable_model_support` database flag,
+  // which lets SQL register and call Vertex AI and third-party model
+  // endpoints. Null when the flag is not set on the instance, since the
+  // AlloyDB default for it differs between database versions.
+  modelEndpointManagementEnabled() bool
+  // Whether the AI query engine is enabled
+  //
+  // Reads the `google_ml_integration.enable_ai_query_engine` database flag,
+  // which turns on AI operators in SQL. Null when the flag is not set on the
+  // instance, since the AlloyDB default for it differs between database
+  // versions.
+  aiQueryEngineEnabled() bool
+  // Whether AlloyDB AI natural language to SQL is enabled
+  //
+  // Reads the `alloydb_ai_nl.enabled` database flag, which is off unless set.
+  naturalLanguageEnabled() bool
 }
 
 // Google Cloud (GCP) AlloyDB backup
@@ -11933,6 +12022,18 @@ private gcp.project.alloydbService.backup @defaults("name") {
   updatedAt time
   // Customer-managed KMS key used for backup encryption (null when Google-managed)
   kmsKey() gcp.project.kmsService.keyring.cryptokey
+  // Deletion time (null unless the backup is being deleted)
+  deletedAt time
+  // Time the backup finished being created
+  createCompletionTime time
+  // UID of the cluster the backup was taken from
+  clusterUid string
+  // Annotations set on the backup
+  annotations map[string]string
+  // Whether the backup satisfies zone separation
+  satisfiesPzs bool
+  // Resource Manager tags bound to the backup
+  tags map[string]string
 }
 
 // Cloud Armor preconfigured WAF expression set
