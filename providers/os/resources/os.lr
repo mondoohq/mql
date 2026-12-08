@@ -25169,11 +25169,12 @@ private ai.model @defaults("name source") @maturity("preview") {
 // daemon starts, so the settings are reconstructed from the systemd unit that
 // starts the server, the drop-ins and environment files that override it (on
 // macOS, the launchd job that starts it, such as the one `brew services`
-// installs), and server.json in the server account's Ollama directory. Each
-// field reports the value the server would actually use, so a setting nothing
-// declares reads as Ollama's own default rather than as empty. That matters
-// most where the default is the safe one: an undeclared bind address is the
-// loopback interface, not nothing.
+// installs, or else the Ollama app's settings and the user's `launchctl
+// setenv` variables), and server.json in the server account's Ollama
+// directory. Each field reports the value the server would actually use, so a
+// setting nothing declares reads as Ollama's own default rather than as empty.
+// That matters most where the default is the safe one: an undeclared bind
+// address is the loopback interface, not nothing.
 //
 // bindAddress, listensOnAllInterfaces, origins, and authEnabled describe who
 // can reach the API. Ollama requires no authentication and serves plain HTTP
@@ -25219,9 +25220,11 @@ ollama.config @defaults("host listensOnAllInterfaces authEnabled") @maturity("pr
   // Files the configuration was read from, in the order they were applied
   //
   // The unit, then its drop-ins, then the environment files they name; on
-  // macOS the launchd job's property list. Empty when nothing on the host
-  // declares the server's environment, in which case every setting reported
-  // is Ollama's default.
+  // macOS the launchd job's property list or, where no job starts the server,
+  // the Ollama app's settings database
+  // (~/Library/Application Support/Ollama/db.sqlite). Empty when nothing on
+  // the host declares the server's environment, in which case every setting
+  // reported is Ollama's default.
   files() []string
   // Ollama settings as declared, before defaults are applied
   //
@@ -25238,7 +25241,15 @@ ollama.config @defaults("host listensOnAllInterfaces authEnabled") @maturity("pr
   // drop-in, an environment file, or a launchd job's property list. For a
   // server that runs, or is started by a scanned container image, the
   // environment is the server's own: `/proc/<pid>/environ` or
-  // `image configuration`.
+  // `image configuration`. For a server the Ollama app for macOS starts, a
+  // variable set with `launchctl setenv` reads `launchctl getenv (<user>)`,
+  // and one the app sets from its settings (OLLAMA_HOST for exposing the API
+  // to the network, OLLAMA_ORIGINS for browser requests, OLLAMA_MODELS,
+  // OLLAMA_CONTEXT_LENGTH) reads the settings database, which wins over the
+  // user's session. OLLAMA_NO_CLOUD reads server.json when the app sets it
+  // because server.json turns cloud features off. The user's session is read
+  // only by a scan that runs commands as that user or as root. A launchd job
+  // that starts the server takes precedence over the app.
   variableSources() map[string]string
 
   // Address the API is served on
