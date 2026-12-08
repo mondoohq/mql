@@ -97,9 +97,9 @@ func (c *mqlOllamaConfig) launchctlEnv(u targetUser) map[string]string {
 		return map[string]string{}
 	}
 	cmd := "/bin/sh -c '" + ollama.LaunchctlGetenvScript() + "'"
-	switch {
-	case uid == u.uid:
-	case uid == 0:
+	switch uid {
+	case u.uid:
+	case 0:
 		cmd = "launchctl asuser " + strconv.FormatInt(u.uid, 10) + " " + cmd
 	default:
 		return map[string]string{}
