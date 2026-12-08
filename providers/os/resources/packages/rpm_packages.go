@@ -371,8 +371,12 @@ func cleanupVendorName(vendor string) string {
 // filesystem to run a local rpm command to extract the data. The static analysis is always slower than using the running
 // one since more data need to copied. Therefore the runtime check should be preferred over the static analysis
 type RpmPkgManager struct {
-	conn          shared.Connection
-	platform      *inventory.Platform
+	conn     shared.Connection
+	platform *inventory.Platform
+	// purlPlatform, when set, names the packages' purls instead of platform.
+	// It is the distribution of a Bottlerocket host container, whose rpm
+	// database belongs to the container image, not to the host.
+	purlPlatform  *inventory.Platform
 	staticChecked bool
 	static        bool
 
@@ -388,6 +392,14 @@ type RpmPkgManager struct {
 	// needs no second parse. Nil until staticList has read a database.
 	staticOwnersMu sync.Mutex
 	staticOwners   *PythonOwnership
+}
+
+// purlPf is the platform that names this manager's packages in purls.
+func (rpm *RpmPkgManager) purlPf() *inventory.Platform {
+	if rpm.purlPlatform != nil {
+		return rpm.purlPlatform
+	}
+	return rpm.platform
 }
 
 func (rpm *RpmPkgManager) Name() string {
@@ -528,7 +540,7 @@ func (rpm *RpmPkgManager) runtimeList() ([]Package, error) {
 	if err != nil {
 		return nil, errors.Wrap(err, "could not read rpm package list")
 	}
-	return ParseRpmPackages(rpm.platform, cmd.Stdout), nil
+	return ParseRpmPackages(rpm.purlPf(), cmd.Stdout), nil
 }
 
 // fetch all available packages, is that working with centos 6?
@@ -638,7 +650,7 @@ func (rpm *RpmPkgManager) staticList() ([]Package, error) {
 		if f, err := fs.Open(rpmManifestPath); err == nil {
 			defer f.Close()
 			log.Debug().Str("path", rpmManifestPath).Msg("found rpm manifest")
-			return parseRpmManifest(rpm.platform, f)
+			return parseRpmManifest(rpm.purlPf(), f)
 		}
 		// err was nil here, so errors.Wrap returned nil and an image without
 		// an rpm database listed no packages and no error
@@ -722,7 +734,7 @@ func (rpm *RpmPkgManager) readRpmDB(path string) ([]Package, error) {
 	resultList := []Package{}
 	owners := NewPythonOwnership(OwnershipComplete)
 	for _, pkg := range pkgList {
-		resultList = append(resultList, newRpmPackageFromDB(rpm.platform, pkg, path))
+		resultList = append(resultList, newRpmPackageFromDB(rpm.purlPf(), pkg, path))
 		if !addRpmDBPythonOwners(owners, pkg) {
 			// a header whose file tables do not line up: its paths are
 			// unknown, so a missing path can no longer be called not owned
