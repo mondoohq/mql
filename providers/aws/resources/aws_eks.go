@@ -1732,6 +1732,56 @@ func (a *mqlAwsEksPodIdentityAssociation) ownerArn() (string, error) {
 	return convert.ToValue(assoc.OwnerArn), nil
 }
 
+func (a *mqlAwsEksPodIdentityAssociation) workloadIdentityEnabled() (bool, error) {
+	assoc, err := a.fetchDetails()
+	if err != nil {
+		return false, err
+	}
+	if assoc.WorkloadIdentityConfig == nil || assoc.WorkloadIdentityConfig.Enabled == nil {
+		a.WorkloadIdentityEnabled.State = plugin.StateIsSet | plugin.StateIsNull
+		return false, nil
+	}
+	return *assoc.WorkloadIdentityConfig.Enabled, nil
+}
+
+func (a *mqlAwsEksPodIdentityAssociation) workloadIdentityProvider() (*mqlAwsIamWorkloadIdentityProvider, error) {
+	assoc, err := a.fetchDetails()
+	if err != nil {
+		return nil, err
+	}
+	var providerArn *string
+	if assoc.WorkloadIdentityConfig != nil {
+		providerArn = assoc.WorkloadIdentityConfig.ProviderArn
+	}
+	res, err := workloadIdentityProviderByArn(a.MqlRuntime, providerArn)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.WorkloadIdentityProvider.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
+func (a *mqlAwsEksPodIdentityAssociation) workloadIdentityTemplate() (*mqlAwsIamWorkloadIdentityTemplate, error) {
+	assoc, err := a.fetchDetails()
+	if err != nil {
+		return nil, err
+	}
+	var templateArn *string
+	if assoc.WorkloadIdentityConfig != nil {
+		templateArn = assoc.WorkloadIdentityConfig.TemplateArn
+	}
+	res, err := workloadIdentityTemplateByArn(a.MqlRuntime, templateArn)
+	if err != nil {
+		return nil, err
+	}
+	if res == nil {
+		a.WorkloadIdentityTemplate.State = plugin.StateIsSet | plugin.StateIsNull
+	}
+	return res, nil
+}
+
 // OIDC Identity Provider Configs
 
 func (a *mqlAwsEksCluster) identityProviderConfigs() ([]any, error) {

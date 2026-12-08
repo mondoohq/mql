@@ -5,6 +5,9 @@ package resources
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -21,8 +24,9 @@ import (
 // --- Policy engines ---
 
 type mqlAwsBedrockAgentCorePolicyEngineInternal struct {
-	cacheRegion    string
-	cacheKmsKeyArn string
+	cacheRegion             string
+	cacheKmsKeyArn          string
+	cacheGuardrailProviders map[string]bacctypes.PolicyInformationProviderConfiguration
 }
 
 func (a *mqlAwsBedrockAgentCore) policyEngines() ([]any, error) {
@@ -55,6 +59,7 @@ func (a *mqlAwsBedrockAgentCore) policyEngines() ([]any, error) {
 				cast := mqlPe.(*mqlAwsBedrockAgentCorePolicyEngine)
 				cast.cacheRegion = region
 				cast.cacheKmsKeyArn = convert.ToValue(pe.EncryptionKeyArn)
+				cast.cacheGuardrailProviders = pe.PolicyInformationProviderConfiguration
 				res = append(res, cast)
 			}
 		}
@@ -72,6 +77,112 @@ func (a *mqlAwsBedrockAgentCorePolicyEngine) kmsKey() (*mqlAwsKmsKey, error) {
 		return nil, err
 	}
 	return res.(*mqlAwsKmsKey), nil
+}
+
+type mqlAwsBedrockAgentCorePolicyEngineGuardrailProviderInternal struct {
+	cacheApiKeyArn string
+}
+
+// guardrailProviderArgs turns one guardrail provider registered on a policy
+// engine into resource arguments, returning the ARN of its API-key credential
+// provider alongside (empty unless the credential type is apiKey).
+func guardrailProviderArgs(engineArn, providerId string, cfg bacctypes.PolicyInformationProviderConfiguration) (map[string]*llx.RawData, string, error) {
+	credentialType := llx.NilData
+	apiKeyArn := ""
+	switch c := cfg.CredentialProvider.(type) {
+	case *bacctypes.PolicyInformationProviderCredentialProviderMemberApiKey:
+		credentialType = llx.StringData("apiKey")
+		apiKeyArn = convert.ToValue(c.Value.Arn)
+	case *bacctypes.PolicyInformationProviderCredentialProviderMemberIam:
+		credentialType = llx.StringData("iam")
+	}
+
+	checks := make([]string, 0, len(cfg.ProviderCapabilities))
+	for name := range cfg.ProviderCapabilities {
+		checks = append(checks, name)
+	}
+	slices.Sort(checks)
+
+	settings := make(map[string]any, len(cfg.Settings))
+	for name, doc := range cfg.Settings {
+		v, err := decodeSmithyDocument(doc)
+		if err != nil {
+			return nil, "", llx.MalformedData(fmt.Errorf("guardrail provider %q setting %q: %w", providerId, name, err))
+		}
+		settings[name] = v
+	}
+
+	return map[string]*llx.RawData{
+		"__id":           llx.StringData(engineArn + "/guardrailProvider/" + providerId),
+		"providerId":     llx.StringData(providerId),
+		"url":            llx.StringDataPtr(cfg.Url),
+		"credentialType": credentialType,
+		"checks":         llx.ArrayData(stringsToArrayData(checks), types.String),
+		"settings":       llx.DictData(settings),
+	}, apiKeyArn, nil
+}
+
+// decodeSmithyDocument turns a document value into plain JSON values (maps,
+// slices, strings, bools, float64 numbers), the shapes a dict field carries.
+func decodeSmithyDocument(doc interface{ MarshalSmithyDocument() ([]byte, error) }) (any, error) {
+	if doc == nil {
+		return nil, nil
+	}
+	raw, err := doc.MarshalSmithyDocument()
+	if err != nil {
+		return nil, err
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+func (a *mqlAwsBedrockAgentCorePolicyEngine) guardrailProviders() ([]any, error) {
+	ids := make([]string, 0, len(a.cacheGuardrailProviders))
+	for id := range a.cacheGuardrailProviders {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+
+	res := make([]any, 0, len(ids))
+	for _, id := range ids {
+		args, apiKeyArn, err := guardrailProviderArgs(a.Arn.Data, id, a.cacheGuardrailProviders[id])
+		if err != nil {
+			return nil, err
+		}
+		r, err := CreateResource(a.MqlRuntime, ResourceAwsBedrockAgentCorePolicyEngineGuardrailProvider, args)
+		if err != nil {
+			return nil, err
+		}
+		gp := r.(*mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider)
+		gp.cacheApiKeyArn = apiKeyArn
+		res = append(res, gp)
+	}
+	return res, nil
+}
+
+func (a *mqlAwsBedrockAgentCorePolicyEngineGuardrailProvider) apiKeyCredentialProvider() (*mqlAwsBedrockAgentCoreApiKeyCredentialProvider, error) {
+	if a.cacheApiKeyArn == "" {
+		a.ApiKeyCredentialProvider.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	agentCore, err := harnessAgentCoreRoot(a.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	providers := agentCore.GetApiKeyCredentialProviders()
+	if providers.Error != nil {
+		return nil, providers.Error
+	}
+	for _, raw := range providers.Data {
+		if p, ok := raw.(*mqlAwsBedrockAgentCoreApiKeyCredentialProvider); ok && p.Arn.Data == a.cacheApiKeyArn {
+			return p, nil
+		}
+	}
+	a.ApiKeyCredentialProvider.State = plugin.StateIsSet | plugin.StateIsNull
+	return nil, nil
 }
 
 // policyDefinitionOf reports which form a policy definition takes and the

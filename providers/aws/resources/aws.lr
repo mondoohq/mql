@@ -2829,6 +2829,18 @@ aws.iam {
   //
   // Service-specific credentials for bedrock.amazonaws.com, across all users. An Active key with no expiration is a permanent bearer token for Bedrock.
   bedrockApiKeys() []aws.iam.user.serviceSpecificCredential
+  // IAM workload identity providers in the account
+  //
+  // Account-scoped providers that issue X.509 and JWT SPIFFE credentials to
+  // workloads. Each provider carries its outbound signers, resource policy, and
+  // the templates created under it.
+  workloadIdentityProviders() []aws.iam.workloadIdentityProvider
+  // IAM workload identity templates in the account
+  //
+  // Templates across every provider in workloadIdentityProviders. A template
+  // sets the identifier pattern workloads receive and the attestation policy
+  // that decides which service principals may render it.
+  workloadIdentityTemplates() []aws.iam.workloadIdentityTemplate
 }
 
 // AWS IAM account password policy
@@ -3575,6 +3587,157 @@ private aws.iam.oidcProvider @defaults("arn url") {
   //
   // Null when no Identity Center instance is associated.
   identityStoreArn() string
+}
+
+// AWS IAM workload identity provider
+//
+// Issuer of X.509 and JWT SPIFFE credentials for workloads. `scheme` and
+// `workloadIdentityDomain` set the naming root of the identifiers it mints,
+// `outboundSigners` lists the signing keys and certificate authorities it
+// issues credentials with, `policy` is the resource policy that controls who
+// may use it, and `templates` lists the workload identity templates created
+// under it. The `arn` field selects a provider.
+private aws.iam.workloadIdentityProvider @defaults("name scheme workloadIdentityDomain") {
+  // ARN of the provider
+  arn string
+  // Unique identifier of the provider
+  //
+  // IAM prefixes it with AWPA for an account-scoped provider and AWPO for an organization-scoped provider.
+  id string
+  // Name of the provider
+  name string
+  // Description of the provider
+  description string
+  // Scope the provider was created at
+  //
+  // One of ACCOUNT or ORGANIZATION.
+  resourceScope string
+  // Naming scheme of the identifiers minted under the provider
+  //
+  // One of SPIFFE, which roots every identifier at the provider's domain, or NONE, which renders the path alone.
+  scheme string
+  // Domain that roots the identifiers minted under the provider
+  //
+  // Null when no domain is claimed.
+  workloadIdentityDomain string
+  // Time the provider was created
+  createdAt time
+  // OpenID Connect issuer URI of the provider
+  //
+  // Matches the iss claim of the JWT credentials the provider issues and is the
+  // discovery root of its JSON Web Key Set. Null when the provider holds no
+  // signing material.
+  oidcIssuerUri() string
+  // SPIFFE trust bundle endpoint for the provider's trust domain
+  //
+  // Null when the provider holds no signing material.
+  bundleEndpointUrl() string
+  // Signers the provider issues credentials with, including retired ones
+  outboundSigners() []aws.iam.workloadIdentityProvider.outboundSigner
+  // Resource policy attached to the provider
+  //
+  // Null when the provider has no resource policy.
+  policy() dict
+  // Workload identity templates created under the provider
+  templates() []aws.iam.workloadIdentityTemplate
+  // Tags assigned to the provider
+  tags() map[string]string
+}
+
+// Outbound signer of an IAM workload identity provider
+//
+// One signing authority of a provider. JWT signers are keys IAM manages and
+// rotates itself; X.509 signers are AWS Private CA certificate authorities
+// attached to the provider, reachable through `certificateAuthority`.
+// `status` with the signing times says whether the signer is issuing
+// credentials.
+private aws.iam.workloadIdentityProvider.outboundSigner @defaults("type status") {
+  // Credential format the signer issues
+  //
+  // One of X509 or JWT.
+  type string
+  // Status of the signer
+  //
+  // One of IN_TRANSITION (attached, not yet signing), ACTIVE (signing new
+  // credentials), VALIDATING (no longer signing, trust material still
+  // published), or INACTIVE (retired). Null for JWT signers, which always sign.
+  status string
+  // Time the signer starts or started signing
+  startSigningTime time
+  // Time the signer stops or stopped signing
+  //
+  // Null while the signing window has no end. Always null for JWT signers.
+  endSigningTime time
+  // Time the signer's trust material stops being published
+  //
+  // Null while the trust material stays published. Always null for JWT signers.
+  discoveryExpirationTime time
+  // JSON Web Signature algorithm the signer uses
+  //
+  // Null for X.509 signers.
+  signingAlgorithm string
+  // Key algorithm of the IAM-managed signing key, for example ECC_NIST_P384
+  //
+  // Null for X.509 signers.
+  keyAlgorithm string
+  // AWS Private CA certificate authority of an X.509 signer
+  //
+  // Null for JWT signers, and when the certificate authority is not visible to
+  // this account, for example when another account owns it.
+  certificateAuthority() aws.privateca.certificateAuthority
+  // ID of the certificate authority of an X.509 signer
+  //
+  // Set also when certificateAuthority is null because the certificate
+  // authority is not visible to this account. Null for JWT signers.
+  certificateAuthorityId string
+  // Account that owns the certificate authority of an X.509 signer
+  //
+  // Null for JWT signers.
+  certificateAuthorityAccountId string
+}
+
+// AWS IAM workload identity template
+//
+// Template a workload identity provider renders identities from. `pathPattern`
+// under `pathPrefix` sets the identifier a workload receives, and
+// `attestationPolicy` decides which service principals may render the
+// template. EKS pod identity associations, AgentCore runtimes, and AgentCore
+// gateways reference a template through their `workloadIdentityTemplate`
+// field. The `arn` field selects a template.
+private aws.iam.workloadIdentityTemplate @defaults("name pathPattern") {
+  // ARN of the template
+  arn string
+  // Name of the template
+  name string
+  // Description of the template
+  description string
+  // Pattern that workload identifiers are rendered from
+  pathPattern string
+  // Namespace the pattern sits under
+  //
+  // Null when the template carries none.
+  pathPrefix string
+  // Scope the template is stored at
+  //
+  // One of ACCOUNT or ORGANIZATION.
+  resourceScope string
+  // Time the template was created
+  createdAt time
+  // Provider the template was created under
+  provider() aws.iam.workloadIdentityProvider
+  // Unique identifier of the template
+  //
+  // Distinct from the ARN: a template deleted and recreated under the same name
+  // keeps its ARN but gets a new identifier. IAM prefixes it with AWTA for an
+  // account-scoped template and AWTO for an organization-scoped template.
+  templateId() string
+  // Attestation policy of the template
+  //
+  // Decides which service principals may render the template. Null when the
+  // template holds no policy.
+  attestationPolicy() dict
+  // Tags assigned to the template
+  tags() map[string]string
 }
 
 // Trusted identity propagation context provider of an IAM identity provider
@@ -24759,6 +24922,20 @@ private aws.eks.podIdentityAssociation @defaults("associationId namespace servic
   modifiedAt() time
   // ARN of the owning add-on (if applicable)
   ownerArn() string
+  // Whether IAM workload identity is enabled for the association
+  //
+  // When false, workloadIdentityProvider and workloadIdentityTemplate are stored
+  // on the association but not in effect. Null when workload identity was never
+  // configured for the association.
+  workloadIdentityEnabled() bool
+  // IAM workload identity provider stored on the association
+  //
+  // Null when workload identity was never configured for the association.
+  workloadIdentityProvider() aws.iam.workloadIdentityProvider
+  // IAM workload identity template stored on the association
+  //
+  // Null when workload identity was never configured for the association.
+  workloadIdentityTemplate() aws.iam.workloadIdentityTemplate
 }
 
 // AWS EKS OIDC identity provider configuration
@@ -35080,6 +35257,39 @@ private aws.bedrock.agentCore.policyEngine @defaults("name status") {
   kmsKey() aws.kms.key
   // Policies the engine evaluates
   policies() []aws.bedrock.agentCore.policy
+  // Guardrail providers registered on the policy engine
+  //
+  // Includes the built-in BedrockGuardrails provider. Policies call the checks
+  // these providers offer in a guardrails condition block.
+  guardrailProviders() []aws.bedrock.agentCore.policyEngine.guardrailProvider
+}
+
+// Guardrail provider registered on an Amazon Bedrock AgentCore policy engine
+//
+// Service the policy engine calls to evaluate guardrail checks, such as prompt
+// attack detection. `url` is where the engine sends the content it checks,
+// `credentialType` with `apiKeyCredentialProvider` how it authenticates, and
+// `checks` the checks policies can call.
+private aws.bedrock.agentCore.policyEngine.guardrailProvider @defaults("providerId url") {
+  // ID the provider is registered under, for example BedrockGuardrails
+  providerId string
+  // URL through which the policy engine calls the provider
+  url string
+  // How the policy engine authenticates to the provider
+  //
+  // apiKey for a third-party provider, which authenticates with the API key in
+  // apiKeyCredentialProvider, or iam for the built-in BedrockGuardrails
+  // provider, which the engine calls with AWS credentials.
+  credentialType string
+  // API-key credential provider that stores the provider's API key
+  //
+  // Null when credentialType is iam, and when the credential provider is not
+  // visible to this account.
+  apiKeyCredentialProvider() aws.bedrock.agentCore.apiKeyCredentialProvider
+  // Names of the checks the provider offers, for example CheckPoint::PromptAttack
+  checks []string
+  // Provider settings, keyed by setting name, such as windowSize
+  settings dict
 }
 
 // Amazon Bedrock AgentCore policy
@@ -35302,6 +35512,11 @@ private aws.bedrock.agentCore.gateway @defaults("name status protocolType") {
   workloadIdentity() aws.bedrock.agentCore.workloadIdentity
   // ARN of the workload identity associated with the gateway
   workloadIdentityArn() string
+  // IAM workload identity template of the gateway
+  //
+  // Defines the workload identity format of the gateway and grants the gateway
+  // permission to render it. Null when the gateway uses no template.
+  workloadIdentityTemplate() aws.iam.workloadIdentityTemplate
   // Tool targets federated through the gateway
   targets() []aws.bedrock.agentCore.gatewayTarget
   // Rate limits that cap how fast callers may drive the gateway
@@ -35893,6 +36108,16 @@ private aws.bedrock.agentCore.runtime @defaults("name version status") {
   //
   // Null when the agent runtime has no workload identity.
   workloadIdentity() aws.bedrock.agentCore.workloadIdentity
+  // IAM workload identity template the agent runtime uses
+  //
+  // A runtime that uses a template has no AgentCore Identity workload identity,
+  // so workloadIdentity is null for it. Null when the runtime uses no template.
+  workloadIdentityTemplate() aws.iam.workloadIdentityTemplate
+  // Quarantine status of the agent runtime
+  //
+  // A quarantined agent runtime can't be invoked. One of QUARANTINING,
+  // QUARANTINED, or UNQUARANTINING. Null when the runtime is not quarantined.
+  quarantineStatus() string
   // Versions of the agent runtime
   //
   // Every version AgentCore keeps for the runtime, including versions no endpoint serves.
