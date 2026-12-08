@@ -486,6 +486,14 @@ const (
 	ResourceGcpProjectAgentRegistryServiceBinding                                      string = "gcp.project.agentRegistryService.binding"
 	ResourceGcpProjectAgentIdentityService                                             string = "gcp.project.agentIdentityService"
 	ResourceGcpProjectAgentIdentityServiceAuthProvider                                 string = "gcp.project.agentIdentityService.authProvider"
+	ResourceGcpProjectCesService                                                       string = "gcp.project.cesService"
+	ResourceGcpProjectCesServiceApp                                                    string = "gcp.project.cesService.app"
+	ResourceGcpProjectCesServiceAgent                                                  string = "gcp.project.cesService.agent"
+	ResourceGcpProjectCesServiceTool                                                   string = "gcp.project.cesService.tool"
+	ResourceGcpProjectCesServiceToolset                                                string = "gcp.project.cesService.toolset"
+	ResourceGcpProjectCesServiceGuardrail                                              string = "gcp.project.cesService.guardrail"
+	ResourceGcpProjectCesServiceDeployment                                             string = "gcp.project.cesService.deployment"
+	ResourceGcpProjectCesServiceVersion                                                string = "gcp.project.cesService.version"
 	ResourceGcpProjectModelArmorService                                                string = "gcp.project.modelArmorService"
 	ResourceGcpProjectModelArmorServiceTemplate                                        string = "gcp.project.modelArmorService.template"
 	ResourceGcpProjectModelArmorServiceTemplateRaiFilter                               string = "gcp.project.modelArmorService.template.raiFilter"
@@ -2504,6 +2512,38 @@ func init() {
 			// to override args, implement: initGcpProjectAgentIdentityServiceAuthProvider(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createGcpProjectAgentIdentityServiceAuthProvider,
 		},
+		"gcp.project.cesService": {
+			Init:   initGcpProjectCesService,
+			Create: createGcpProjectCesService,
+		},
+		"gcp.project.cesService.app": {
+			// to override args, implement: initGcpProjectCesServiceApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectCesServiceApp,
+		},
+		"gcp.project.cesService.agent": {
+			// to override args, implement: initGcpProjectCesServiceAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectCesServiceAgent,
+		},
+		"gcp.project.cesService.tool": {
+			// to override args, implement: initGcpProjectCesServiceTool(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectCesServiceTool,
+		},
+		"gcp.project.cesService.toolset": {
+			// to override args, implement: initGcpProjectCesServiceToolset(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectCesServiceToolset,
+		},
+		"gcp.project.cesService.guardrail": {
+			// to override args, implement: initGcpProjectCesServiceGuardrail(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectCesServiceGuardrail,
+		},
+		"gcp.project.cesService.deployment": {
+			// to override args, implement: initGcpProjectCesServiceDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectCesServiceDeployment,
+		},
+		"gcp.project.cesService.version": {
+			// to override args, implement: initGcpProjectCesServiceVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createGcpProjectCesServiceVersion,
+		},
 		"gcp.project.modelArmorService": {
 			Init:   initGcpProjectModelArmorService,
 			Create: createGcpProjectModelArmorService,
@@ -4236,6 +4276,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"gcp.project.modelArmor": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetModelArmor()).ToDataRes(types.Resource("gcp.project.modelArmorService"))
+	},
+	"gcp.project.ces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProject).GetCes()).ToDataRes(types.Resource("gcp.project.cesService"))
 	},
 	"gcp.project.agentRegistry": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProject).GetAgentRegistry()).ToDataRes(types.Resource("gcp.project.agentRegistryService"))
@@ -19303,6 +19346,429 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"gcp.project.agentIdentityService.authProvider.updatedAt": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).GetUpdatedAt()).ToDataRes(types.Time)
 	},
+	"gcp.project.cesService.projectId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesService).GetProjectId()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.apps": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesService).GetApps()).ToDataRes(types.Array(types.Resource("gcp.project.cesService.app")))
+	},
+	"gcp.project.cesService.app.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.app.location": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetLocation()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.app.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.app.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.app.locked": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetLocked()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.app.deploymentCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetDeploymentCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.cesService.app.toolExecutionMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetToolExecutionMode()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.app.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetModel()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.app.temperature": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetTemperature()).ToDataRes(types.Float)
+	},
+	"gcp.project.cesService.app.defaultLanguageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetDefaultLanguageCode()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.app.supportedLanguageCodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetSupportedLanguageCodes()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.cesService.app.multilingualSupport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetMultilingualSupport()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.app.timeZone": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetTimeZone()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.app.vpcScAllowedOrigins": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetVpcScAllowedOrigins()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.cesService.app.cloudLoggingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetCloudLoggingEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.app.conversationLoggingDisabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetConversationLoggingDisabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.app.conversationRetentionSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetConversationRetentionSeconds()).ToDataRes(types.Int)
+	},
+	"gcp.project.cesService.app.redactionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetRedactionEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.app.redactionInspectTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetRedactionInspectTemplate()).ToDataRes(types.Resource("gcp.project.dlpService.inspectTemplate"))
+	},
+	"gcp.project.cesService.app.redactionDeidentifyTemplate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetRedactionDeidentifyTemplate()).ToDataRes(types.Resource("gcp.project.dlpService.deidentifyTemplate"))
+	},
+	"gcp.project.cesService.app.audioRecordingUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetAudioRecordingUri()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.app.audioRecordingBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetAudioRecordingBucket()).ToDataRes(types.Resource("gcp.project.storageService.bucket"))
+	},
+	"gcp.project.cesService.app.unredactedAudioRecordingUri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetUnredactedAudioRecordingUri()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.app.unredactedAudioRecordingBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetUnredactedAudioRecordingBucket()).ToDataRes(types.Resource("gcp.project.storageService.bucket"))
+	},
+	"gcp.project.cesService.app.bigqueryExportEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetBigqueryExportEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.app.bigqueryExportDataset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetBigqueryExportDataset()).ToDataRes(types.Resource("gcp.project.bigqueryService.dataset"))
+	},
+	"gcp.project.cesService.app.unredactedBigqueryExportEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetUnredactedBigqueryExportEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.app.unredactedBigqueryExportDataset": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetUnredactedBigqueryExportDataset()).ToDataRes(types.Resource("gcp.project.bigqueryService.dataset"))
+	},
+	"gcp.project.cesService.app.requiredRecordingConsent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetRequiredRecordingConsent()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.app.llmMetricsOptedOut": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetLlmMetricsOptedOut()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.app.clientCertificateConfigured": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetClientCertificateConfigured()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.app.clientCertificatePrivateKeySecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetClientCertificatePrivateKeySecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
+	"gcp.project.cesService.app.clientCertificatePassphraseSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetClientCertificatePassphraseSecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
+	"gcp.project.cesService.app.pinned": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetPinned()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.app.metadata": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetMetadata()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.cesService.app.errorHandlingStrategy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetErrorHandlingStrategy()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.app.defaultChannelType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetDefaultChannelType()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.app.dataStoreEngines": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetDataStoreEngines()).ToDataRes(types.Array(types.Resource("gcp.project.discoveryEngineService.engine")))
+	},
+	"gcp.project.cesService.app.validationErrors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetValidationErrors()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.cesService.app.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.cesService.app.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.cesService.app.rootAgent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetRootAgent()).ToDataRes(types.Resource("gcp.project.cesService.agent"))
+	},
+	"gcp.project.cesService.app.appliedGuardrails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetAppliedGuardrails()).ToDataRes(types.Array(types.Resource("gcp.project.cesService.guardrail")))
+	},
+	"gcp.project.cesService.app.agents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetAgents()).ToDataRes(types.Array(types.Resource("gcp.project.cesService.agent")))
+	},
+	"gcp.project.cesService.app.tools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetTools()).ToDataRes(types.Array(types.Resource("gcp.project.cesService.tool")))
+	},
+	"gcp.project.cesService.app.toolsets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetToolsets()).ToDataRes(types.Array(types.Resource("gcp.project.cesService.toolset")))
+	},
+	"gcp.project.cesService.app.guardrails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetGuardrails()).ToDataRes(types.Array(types.Resource("gcp.project.cesService.guardrail")))
+	},
+	"gcp.project.cesService.app.deployments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetDeployments()).ToDataRes(types.Array(types.Resource("gcp.project.cesService.deployment")))
+	},
+	"gcp.project.cesService.app.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceApp).GetVersions()).ToDataRes(types.Array(types.Resource("gcp.project.cesService.version")))
+	},
+	"gcp.project.cesService.agent.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.agent.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.agent.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.agent.agentType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetAgentType()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.agent.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetModel()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.agent.temperature": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetTemperature()).ToDataRes(types.Float)
+	},
+	"gcp.project.cesService.agent.childAgents": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetChildAgents()).ToDataRes(types.Array(types.Resource("gcp.project.cesService.agent")))
+	},
+	"gcp.project.cesService.agent.tools": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetTools()).ToDataRes(types.Array(types.Resource("gcp.project.cesService.tool")))
+	},
+	"gcp.project.cesService.agent.toolsets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetToolsets()).ToDataRes(types.Array(types.Resource("gcp.project.cesService.toolset")))
+	},
+	"gcp.project.cesService.agent.guardrails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetGuardrails()).ToDataRes(types.Array(types.Resource("gcp.project.cesService.guardrail")))
+	},
+	"gcp.project.cesService.agent.remoteDialogflowAgent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetRemoteDialogflowAgent()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.agent.remoteDialogflowEnvironment": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetRemoteDialogflowEnvironment()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.agent.remoteA2aRegistryAgent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetRemoteA2aRegistryAgent()).ToDataRes(types.Resource("gcp.project.agentRegistryService.agent"))
+	},
+	"gcp.project.cesService.agent.remoteA2aAuthType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetRemoteA2aAuthType()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.agent.remoteA2aServiceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetRemoteA2aServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
+	},
+	"gcp.project.cesService.agent.remoteA2aSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetRemoteA2aSecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
+	"gcp.project.cesService.agent.remoteA2aStreamingEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetRemoteA2aStreamingEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.agent.enabledCallbackCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetEnabledCallbackCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.cesService.agent.transferRuleCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetTransferRuleCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.cesService.agent.validationErrors": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetValidationErrors()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.cesService.agent.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.cesService.agent.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceAgent).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.cesService.tool.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.tool.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.tool.toolType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetToolType()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.tool.executionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetExecutionType()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.tool.timeoutSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetTimeoutSeconds()).ToDataRes(types.Int)
+	},
+	"gcp.project.cesService.tool.readOnly": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetReadOnly()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.tool.endpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetEndpoint()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.tool.authType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetAuthType()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.tool.authServiceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetAuthServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
+	},
+	"gcp.project.cesService.tool.authSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetAuthSecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
+	"gcp.project.cesService.tool.authSecretVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetAuthSecretVersion()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.tool.oauthTokenEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetOauthTokenEndpoint()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.tool.oauthGrantType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetOauthGrantType()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.tool.serviceDirectoryService": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetServiceDirectoryService()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.tool.customCaCertCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetCustomCaCertCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.cesService.tool.connectorConnection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetConnectorConnection()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.tool.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.cesService.tool.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceTool).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.cesService.toolset.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.toolset.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.toolset.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.toolset.toolsetType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetToolsetType()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.toolset.executionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetExecutionType()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.toolset.timeoutSeconds": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetTimeoutSeconds()).ToDataRes(types.Int)
+	},
+	"gcp.project.cesService.toolset.endpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetEndpoint()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.toolset.authType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetAuthType()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.toolset.authServiceAccount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetAuthServiceAccount()).ToDataRes(types.Resource("gcp.project.iamService.serviceAccount"))
+	},
+	"gcp.project.cesService.toolset.authSecret": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetAuthSecret()).ToDataRes(types.Resource("gcp.project.secretmanagerService.secret"))
+	},
+	"gcp.project.cesService.toolset.authSecretVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetAuthSecretVersion()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.toolset.oauthTokenEndpoint": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetOauthTokenEndpoint()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.toolset.oauthGrantType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetOauthGrantType()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.toolset.serviceDirectoryService": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetServiceDirectoryService()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.toolset.customCaCertCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetCustomCaCertCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.cesService.toolset.connectorConnection": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetConnectorConnection()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.toolset.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.cesService.toolset.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceToolset).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.cesService.guardrail.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceGuardrail).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.guardrail.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceGuardrail).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.guardrail.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceGuardrail).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.guardrail.enabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceGuardrail).GetEnabled()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.guardrail.guardrailType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceGuardrail).GetGuardrailType()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.guardrail.failOpen": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceGuardrail).GetFailOpen()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.guardrail.policyScope": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceGuardrail).GetPolicyScope()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.guardrail.contentFilterMatchType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceGuardrail).GetContentFilterMatchType()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.guardrail.bannedContentCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceGuardrail).GetBannedContentCount()).ToDataRes(types.Int)
+	},
+	"gcp.project.cesService.guardrail.safetySettings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceGuardrail).GetSafetySettings()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"gcp.project.cesService.guardrail.actionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceGuardrail).GetActionType()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.guardrail.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceGuardrail).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.cesService.guardrail.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceGuardrail).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.cesService.deployment.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceDeployment).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.deployment.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceDeployment).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.deployment.appVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceDeployment).GetAppVersion()).ToDataRes(types.Resource("gcp.project.cesService.version"))
+	},
+	"gcp.project.cesService.deployment.modality": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceDeployment).GetModality()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.deployment.channelType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceDeployment).GetChannelType()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.deployment.webWidgetPublicAccess": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceDeployment).GetWebWidgetPublicAccess()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.deployment.webWidgetOriginCheck": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceDeployment).GetWebWidgetOriginCheck()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.deployment.webWidgetRecaptcha": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceDeployment).GetWebWidgetRecaptcha()).ToDataRes(types.Bool)
+	},
+	"gcp.project.cesService.deployment.webWidgetAllowedOrigins": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceDeployment).GetWebWidgetAllowedOrigins()).ToDataRes(types.Array(types.String))
+	},
+	"gcp.project.cesService.deployment.agentRegistryServiceName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceDeployment).GetAgentRegistryServiceName()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.deployment.model": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceDeployment).GetModel()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.deployment.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceDeployment).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.cesService.deployment.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceDeployment).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.cesService.version.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceVersion).GetName()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.version.displayName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceVersion).GetDisplayName()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.version.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceVersion).GetDescription()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.version.creator": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceVersion).GetCreator()).ToDataRes(types.String)
+	},
+	"gcp.project.cesService.version.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceVersion).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"gcp.project.cesService.version.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlGcpProjectCesServiceVersion).GetUpdatedAt()).ToDataRes(types.Time)
+	},
 	"gcp.project.modelArmorService.projectId": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlGcpProjectModelArmorService).GetProjectId()).ToDataRes(types.String)
 	},
@@ -24635,6 +25101,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"gcp.project.modelArmor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProject).ModelArmor, ok = plugin.RawToTValue[*mqlGcpProjectModelArmorService](v.Value, v.Error)
+		return
+	},
+	"gcp.project.ces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProject).Ces, ok = plugin.RawToTValue[*mqlGcpProjectCesService](v.Value, v.Error)
 		return
 	},
 	"gcp.project.agentRegistry": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -46497,6 +46967,602 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlGcpProjectAgentIdentityServiceAuthProvider).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
 		return
 	},
+	"gcp.project.cesService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesService).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.cesService.projectId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesService).ProjectId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.apps": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesService).Apps, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.cesService.app.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.location": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).Location, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.locked": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).Locked, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.deploymentCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).DeploymentCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.toolExecutionMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).ToolExecutionMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.temperature": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).Temperature, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.defaultLanguageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).DefaultLanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.supportedLanguageCodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).SupportedLanguageCodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.multilingualSupport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).MultilingualSupport, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.timeZone": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).TimeZone, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.vpcScAllowedOrigins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).VpcScAllowedOrigins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.cloudLoggingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).CloudLoggingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.conversationLoggingDisabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).ConversationLoggingDisabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.conversationRetentionSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).ConversationRetentionSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.redactionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).RedactionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.redactionInspectTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).RedactionInspectTemplate, ok = plugin.RawToTValue[*mqlGcpProjectDlpServiceInspectTemplate](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.redactionDeidentifyTemplate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).RedactionDeidentifyTemplate, ok = plugin.RawToTValue[*mqlGcpProjectDlpServiceDeidentifyTemplate](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.audioRecordingUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).AudioRecordingUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.audioRecordingBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).AudioRecordingBucket, ok = plugin.RawToTValue[*mqlGcpProjectStorageServiceBucket](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.unredactedAudioRecordingUri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).UnredactedAudioRecordingUri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.unredactedAudioRecordingBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).UnredactedAudioRecordingBucket, ok = plugin.RawToTValue[*mqlGcpProjectStorageServiceBucket](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.bigqueryExportEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).BigqueryExportEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.bigqueryExportDataset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).BigqueryExportDataset, ok = plugin.RawToTValue[*mqlGcpProjectBigqueryServiceDataset](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.unredactedBigqueryExportEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).UnredactedBigqueryExportEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.unredactedBigqueryExportDataset": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).UnredactedBigqueryExportDataset, ok = plugin.RawToTValue[*mqlGcpProjectBigqueryServiceDataset](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.requiredRecordingConsent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).RequiredRecordingConsent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.llmMetricsOptedOut": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).LlmMetricsOptedOut, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.clientCertificateConfigured": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).ClientCertificateConfigured, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.clientCertificatePrivateKeySecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).ClientCertificatePrivateKeySecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.clientCertificatePassphraseSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).ClientCertificatePassphraseSecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.pinned": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).Pinned, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.metadata": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).Metadata, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.errorHandlingStrategy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).ErrorHandlingStrategy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.defaultChannelType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).DefaultChannelType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.dataStoreEngines": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).DataStoreEngines, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.validationErrors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).ValidationErrors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.rootAgent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).RootAgent, ok = plugin.RawToTValue[*mqlGcpProjectCesServiceAgent](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.appliedGuardrails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).AppliedGuardrails, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.agents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).Agents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.tools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).Tools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.toolsets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).Toolsets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.guardrails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).Guardrails, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.deployments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).Deployments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.app.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceApp).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.cesService.agent.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.agentType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).AgentType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.temperature": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).Temperature, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.childAgents": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).ChildAgents, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.tools": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).Tools, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.toolsets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).Toolsets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.guardrails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).Guardrails, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.remoteDialogflowAgent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).RemoteDialogflowAgent, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.remoteDialogflowEnvironment": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).RemoteDialogflowEnvironment, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.remoteA2aRegistryAgent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).RemoteA2aRegistryAgent, ok = plugin.RawToTValue[*mqlGcpProjectAgentRegistryServiceAgent](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.remoteA2aAuthType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).RemoteA2aAuthType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.remoteA2aServiceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).RemoteA2aServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.remoteA2aSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).RemoteA2aSecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.remoteA2aStreamingEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).RemoteA2aStreamingEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.enabledCallbackCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).EnabledCallbackCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.transferRuleCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).TransferRuleCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.validationErrors": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).ValidationErrors, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.agent.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceAgent).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.cesService.tool.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.toolType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).ToolType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.executionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).ExecutionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.timeoutSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).TimeoutSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.readOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).ReadOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.endpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).Endpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.authType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).AuthType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.authServiceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).AuthServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.authSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).AuthSecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.authSecretVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).AuthSecretVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.oauthTokenEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).OauthTokenEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.oauthGrantType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).OauthGrantType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.serviceDirectoryService": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).ServiceDirectoryService, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.customCaCertCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).CustomCaCertCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.connectorConnection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).ConnectorConnection, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.tool.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceTool).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.cesService.toolset.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.toolsetType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).ToolsetType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.executionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).ExecutionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.timeoutSeconds": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).TimeoutSeconds, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.endpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).Endpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.authType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).AuthType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.authServiceAccount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).AuthServiceAccount, ok = plugin.RawToTValue[*mqlGcpProjectIamServiceServiceAccount](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.authSecret": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).AuthSecret, ok = plugin.RawToTValue[*mqlGcpProjectSecretmanagerServiceSecret](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.authSecretVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).AuthSecretVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.oauthTokenEndpoint": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).OauthTokenEndpoint, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.oauthGrantType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).OauthGrantType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.serviceDirectoryService": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).ServiceDirectoryService, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.customCaCertCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).CustomCaCertCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.connectorConnection": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).ConnectorConnection, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.toolset.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceToolset).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.guardrail.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceGuardrail).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.cesService.guardrail.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceGuardrail).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.guardrail.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceGuardrail).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.guardrail.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceGuardrail).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.guardrail.enabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceGuardrail).Enabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.guardrail.guardrailType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceGuardrail).GuardrailType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.guardrail.failOpen": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceGuardrail).FailOpen, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.guardrail.policyScope": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceGuardrail).PolicyScope, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.guardrail.contentFilterMatchType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceGuardrail).ContentFilterMatchType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.guardrail.bannedContentCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceGuardrail).BannedContentCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.guardrail.safetySettings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceGuardrail).SafetySettings, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.guardrail.actionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceGuardrail).ActionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.guardrail.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceGuardrail).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.guardrail.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceGuardrail).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.deployment.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceDeployment).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.cesService.deployment.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceDeployment).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.deployment.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceDeployment).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.deployment.appVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceDeployment).AppVersion, ok = plugin.RawToTValue[*mqlGcpProjectCesServiceVersion](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.deployment.modality": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceDeployment).Modality, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.deployment.channelType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceDeployment).ChannelType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.deployment.webWidgetPublicAccess": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceDeployment).WebWidgetPublicAccess, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.deployment.webWidgetOriginCheck": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceDeployment).WebWidgetOriginCheck, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.deployment.webWidgetRecaptcha": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceDeployment).WebWidgetRecaptcha, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.deployment.webWidgetAllowedOrigins": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceDeployment).WebWidgetAllowedOrigins, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.deployment.agentRegistryServiceName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceDeployment).AgentRegistryServiceName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.deployment.model": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceDeployment).Model, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.deployment.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceDeployment).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.deployment.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceDeployment).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.version.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"gcp.project.cesService.version.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceVersion).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.version.displayName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceVersion).DisplayName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.version.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceVersion).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.version.creator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceVersion).Creator, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.version.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceVersion).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"gcp.project.cesService.version.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlGcpProjectCesServiceVersion).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
 	"gcp.project.modelArmorService.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlGcpProjectModelArmorService).__id, ok = v.Value.(string)
 		return
@@ -55634,6 +56700,7 @@ type mqlGcpProject struct {
 	Vertexai                                plugin.TValue[*mqlGcpProjectVertexaiService]
 	ContactCenterInsights                   plugin.TValue[*mqlGcpProjectContactCenterInsightsService]
 	ModelArmor                              plugin.TValue[*mqlGcpProjectModelArmorService]
+	Ces                                     plugin.TValue[*mqlGcpProjectCesService]
 	AgentRegistry                           plugin.TValue[*mqlGcpProjectAgentRegistryService]
 	AgentIdentity                           plugin.TValue[*mqlGcpProjectAgentIdentityService]
 	Translation                             plugin.TValue[*mqlGcpProjectTranslationService]
@@ -56622,6 +57689,22 @@ func (c *mqlGcpProject) GetModelArmor() *plugin.TValue[*mqlGcpProjectModelArmorS
 		}
 
 		return c.modelArmor()
+	})
+}
+
+func (c *mqlGcpProject) GetCes() *plugin.TValue[*mqlGcpProjectCesService] {
+	return plugin.GetOrCompute[*mqlGcpProjectCesService](&c.Ces, func() (*mqlGcpProjectCesService, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project", c.__id, "ces")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCesService), nil
+			}
+		}
+
+		return c.ces()
 	})
 }
 
@@ -108952,6 +110035,1423 @@ func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) GetCreatedAt() *plugin.T
 }
 
 func (c *mqlGcpProjectAgentIdentityServiceAuthProvider) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectCesService for the gcp.project.cesService resource
+type mqlGcpProjectCesService struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectCesServiceInternal
+	ProjectId plugin.TValue[string]
+	Apps      plugin.TValue[[]any]
+}
+
+// createGcpProjectCesService creates a new instance of this resource
+func createGcpProjectCesService(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectCesService{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.cesService", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectCesService) MqlName() string {
+	return "gcp.project.cesService"
+}
+
+func (c *mqlGcpProjectCesService) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectCesService) GetProjectId() *plugin.TValue[string] {
+	return &c.ProjectId
+}
+
+func (c *mqlGcpProjectCesService) GetApps() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Apps, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService", c.__id, "apps")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.apps()
+	})
+}
+
+// mqlGcpProjectCesServiceApp for the gcp.project.cesService.app resource
+type mqlGcpProjectCesServiceApp struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectCesServiceAppInternal
+	Name                              plugin.TValue[string]
+	Location                          plugin.TValue[string]
+	DisplayName                       plugin.TValue[string]
+	Description                       plugin.TValue[string]
+	Locked                            plugin.TValue[bool]
+	DeploymentCount                   plugin.TValue[int64]
+	ToolExecutionMode                 plugin.TValue[string]
+	Model                             plugin.TValue[string]
+	Temperature                       plugin.TValue[float64]
+	DefaultLanguageCode               plugin.TValue[string]
+	SupportedLanguageCodes            plugin.TValue[[]any]
+	MultilingualSupport               plugin.TValue[bool]
+	TimeZone                          plugin.TValue[string]
+	VpcScAllowedOrigins               plugin.TValue[[]any]
+	CloudLoggingEnabled               plugin.TValue[bool]
+	ConversationLoggingDisabled       plugin.TValue[bool]
+	ConversationRetentionSeconds      plugin.TValue[int64]
+	RedactionEnabled                  plugin.TValue[bool]
+	RedactionInspectTemplate          plugin.TValue[*mqlGcpProjectDlpServiceInspectTemplate]
+	RedactionDeidentifyTemplate       plugin.TValue[*mqlGcpProjectDlpServiceDeidentifyTemplate]
+	AudioRecordingUri                 plugin.TValue[string]
+	AudioRecordingBucket              plugin.TValue[*mqlGcpProjectStorageServiceBucket]
+	UnredactedAudioRecordingUri       plugin.TValue[string]
+	UnredactedAudioRecordingBucket    plugin.TValue[*mqlGcpProjectStorageServiceBucket]
+	BigqueryExportEnabled             plugin.TValue[bool]
+	BigqueryExportDataset             plugin.TValue[*mqlGcpProjectBigqueryServiceDataset]
+	UnredactedBigqueryExportEnabled   plugin.TValue[bool]
+	UnredactedBigqueryExportDataset   plugin.TValue[*mqlGcpProjectBigqueryServiceDataset]
+	RequiredRecordingConsent          plugin.TValue[bool]
+	LlmMetricsOptedOut                plugin.TValue[bool]
+	ClientCertificateConfigured       plugin.TValue[bool]
+	ClientCertificatePrivateKeySecret plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
+	ClientCertificatePassphraseSecret plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
+	Pinned                            plugin.TValue[bool]
+	Metadata                          plugin.TValue[map[string]any]
+	ErrorHandlingStrategy             plugin.TValue[string]
+	DefaultChannelType                plugin.TValue[string]
+	DataStoreEngines                  plugin.TValue[[]any]
+	ValidationErrors                  plugin.TValue[[]any]
+	CreatedAt                         plugin.TValue[*time.Time]
+	UpdatedAt                         plugin.TValue[*time.Time]
+	RootAgent                         plugin.TValue[*mqlGcpProjectCesServiceAgent]
+	AppliedGuardrails                 plugin.TValue[[]any]
+	Agents                            plugin.TValue[[]any]
+	Tools                             plugin.TValue[[]any]
+	Toolsets                          plugin.TValue[[]any]
+	Guardrails                        plugin.TValue[[]any]
+	Deployments                       plugin.TValue[[]any]
+	Versions                          plugin.TValue[[]any]
+}
+
+// createGcpProjectCesServiceApp creates a new instance of this resource
+func createGcpProjectCesServiceApp(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectCesServiceApp{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.cesService.app", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectCesServiceApp) MqlName() string {
+	return "gcp.project.cesService.app"
+}
+
+func (c *mqlGcpProjectCesServiceApp) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetLocation() *plugin.TValue[string] {
+	return &c.Location
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetLocked() *plugin.TValue[bool] {
+	return &c.Locked
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetDeploymentCount() *plugin.TValue[int64] {
+	return &c.DeploymentCount
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetToolExecutionMode() *plugin.TValue[string] {
+	return &c.ToolExecutionMode
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetTemperature() *plugin.TValue[float64] {
+	return &c.Temperature
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetDefaultLanguageCode() *plugin.TValue[string] {
+	return &c.DefaultLanguageCode
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetSupportedLanguageCodes() *plugin.TValue[[]any] {
+	return &c.SupportedLanguageCodes
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetMultilingualSupport() *plugin.TValue[bool] {
+	return &c.MultilingualSupport
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetTimeZone() *plugin.TValue[string] {
+	return &c.TimeZone
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetVpcScAllowedOrigins() *plugin.TValue[[]any] {
+	return &c.VpcScAllowedOrigins
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetCloudLoggingEnabled() *plugin.TValue[bool] {
+	return &c.CloudLoggingEnabled
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetConversationLoggingDisabled() *plugin.TValue[bool] {
+	return &c.ConversationLoggingDisabled
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetConversationRetentionSeconds() *plugin.TValue[int64] {
+	return &c.ConversationRetentionSeconds
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetRedactionEnabled() *plugin.TValue[bool] {
+	return &c.RedactionEnabled
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetRedactionInspectTemplate() *plugin.TValue[*mqlGcpProjectDlpServiceInspectTemplate] {
+	return plugin.GetOrCompute[*mqlGcpProjectDlpServiceInspectTemplate](&c.RedactionInspectTemplate, func() (*mqlGcpProjectDlpServiceInspectTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "redactionInspectTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDlpServiceInspectTemplate), nil
+			}
+		}
+
+		return c.redactionInspectTemplate()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetRedactionDeidentifyTemplate() *plugin.TValue[*mqlGcpProjectDlpServiceDeidentifyTemplate] {
+	return plugin.GetOrCompute[*mqlGcpProjectDlpServiceDeidentifyTemplate](&c.RedactionDeidentifyTemplate, func() (*mqlGcpProjectDlpServiceDeidentifyTemplate, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "redactionDeidentifyTemplate")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectDlpServiceDeidentifyTemplate), nil
+			}
+		}
+
+		return c.redactionDeidentifyTemplate()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetAudioRecordingUri() *plugin.TValue[string] {
+	return &c.AudioRecordingUri
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetAudioRecordingBucket() *plugin.TValue[*mqlGcpProjectStorageServiceBucket] {
+	return plugin.GetOrCompute[*mqlGcpProjectStorageServiceBucket](&c.AudioRecordingBucket, func() (*mqlGcpProjectStorageServiceBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "audioRecordingBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectStorageServiceBucket), nil
+			}
+		}
+
+		return c.audioRecordingBucket()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetUnredactedAudioRecordingUri() *plugin.TValue[string] {
+	return &c.UnredactedAudioRecordingUri
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetUnredactedAudioRecordingBucket() *plugin.TValue[*mqlGcpProjectStorageServiceBucket] {
+	return plugin.GetOrCompute[*mqlGcpProjectStorageServiceBucket](&c.UnredactedAudioRecordingBucket, func() (*mqlGcpProjectStorageServiceBucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "unredactedAudioRecordingBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectStorageServiceBucket), nil
+			}
+		}
+
+		return c.unredactedAudioRecordingBucket()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetBigqueryExportEnabled() *plugin.TValue[bool] {
+	return &c.BigqueryExportEnabled
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetBigqueryExportDataset() *plugin.TValue[*mqlGcpProjectBigqueryServiceDataset] {
+	return plugin.GetOrCompute[*mqlGcpProjectBigqueryServiceDataset](&c.BigqueryExportDataset, func() (*mqlGcpProjectBigqueryServiceDataset, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "bigqueryExportDataset")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectBigqueryServiceDataset), nil
+			}
+		}
+
+		return c.bigqueryExportDataset()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetUnredactedBigqueryExportEnabled() *plugin.TValue[bool] {
+	return &c.UnredactedBigqueryExportEnabled
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetUnredactedBigqueryExportDataset() *plugin.TValue[*mqlGcpProjectBigqueryServiceDataset] {
+	return plugin.GetOrCompute[*mqlGcpProjectBigqueryServiceDataset](&c.UnredactedBigqueryExportDataset, func() (*mqlGcpProjectBigqueryServiceDataset, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "unredactedBigqueryExportDataset")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectBigqueryServiceDataset), nil
+			}
+		}
+
+		return c.unredactedBigqueryExportDataset()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetRequiredRecordingConsent() *plugin.TValue[bool] {
+	return &c.RequiredRecordingConsent
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetLlmMetricsOptedOut() *plugin.TValue[bool] {
+	return &c.LlmMetricsOptedOut
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetClientCertificateConfigured() *plugin.TValue[bool] {
+	return &c.ClientCertificateConfigured
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetClientCertificatePrivateKeySecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.ClientCertificatePrivateKeySecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "clientCertificatePrivateKeySecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.clientCertificatePrivateKeySecret()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetClientCertificatePassphraseSecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.ClientCertificatePassphraseSecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "clientCertificatePassphraseSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.clientCertificatePassphraseSecret()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetPinned() *plugin.TValue[bool] {
+	return &c.Pinned
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetMetadata() *plugin.TValue[map[string]any] {
+	return &c.Metadata
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetErrorHandlingStrategy() *plugin.TValue[string] {
+	return &c.ErrorHandlingStrategy
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetDefaultChannelType() *plugin.TValue[string] {
+	return &c.DefaultChannelType
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetDataStoreEngines() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DataStoreEngines, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "dataStoreEngines")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.dataStoreEngines()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetValidationErrors() *plugin.TValue[[]any] {
+	return &c.ValidationErrors
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetRootAgent() *plugin.TValue[*mqlGcpProjectCesServiceAgent] {
+	return plugin.GetOrCompute[*mqlGcpProjectCesServiceAgent](&c.RootAgent, func() (*mqlGcpProjectCesServiceAgent, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "rootAgent")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCesServiceAgent), nil
+			}
+		}
+
+		return c.rootAgent()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetAppliedGuardrails() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AppliedGuardrails, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "appliedGuardrails")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.appliedGuardrails()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetAgents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Agents, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "agents")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.agents()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetTools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "tools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tools()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetToolsets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Toolsets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "toolsets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.toolsets()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetGuardrails() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Guardrails, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "guardrails")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.guardrails()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetDeployments() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Deployments, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "deployments")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.deployments()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceApp) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.app", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
+// mqlGcpProjectCesServiceAgent for the gcp.project.cesService.agent resource
+type mqlGcpProjectCesServiceAgent struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectCesServiceAgentInternal
+	Name                        plugin.TValue[string]
+	DisplayName                 plugin.TValue[string]
+	Description                 plugin.TValue[string]
+	AgentType                   plugin.TValue[string]
+	Model                       plugin.TValue[string]
+	Temperature                 plugin.TValue[float64]
+	ChildAgents                 plugin.TValue[[]any]
+	Tools                       plugin.TValue[[]any]
+	Toolsets                    plugin.TValue[[]any]
+	Guardrails                  plugin.TValue[[]any]
+	RemoteDialogflowAgent       plugin.TValue[string]
+	RemoteDialogflowEnvironment plugin.TValue[string]
+	RemoteA2aRegistryAgent      plugin.TValue[*mqlGcpProjectAgentRegistryServiceAgent]
+	RemoteA2aAuthType           plugin.TValue[string]
+	RemoteA2aServiceAccount     plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	RemoteA2aSecret             plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
+	RemoteA2aStreamingEnabled   plugin.TValue[bool]
+	EnabledCallbackCount        plugin.TValue[int64]
+	TransferRuleCount           plugin.TValue[int64]
+	ValidationErrors            plugin.TValue[[]any]
+	CreatedAt                   plugin.TValue[*time.Time]
+	UpdatedAt                   plugin.TValue[*time.Time]
+}
+
+// createGcpProjectCesServiceAgent creates a new instance of this resource
+func createGcpProjectCesServiceAgent(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectCesServiceAgent{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.cesService.agent", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectCesServiceAgent) MqlName() string {
+	return "gcp.project.cesService.agent"
+}
+
+func (c *mqlGcpProjectCesServiceAgent) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetAgentType() *plugin.TValue[string] {
+	return &c.AgentType
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetTemperature() *plugin.TValue[float64] {
+	return &c.Temperature
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetChildAgents() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ChildAgents, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.agent", c.__id, "childAgents")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.childAgents()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetTools() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Tools, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.agent", c.__id, "tools")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.tools()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetToolsets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Toolsets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.agent", c.__id, "toolsets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.toolsets()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetGuardrails() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Guardrails, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.agent", c.__id, "guardrails")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.guardrails()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetRemoteDialogflowAgent() *plugin.TValue[string] {
+	return &c.RemoteDialogflowAgent
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetRemoteDialogflowEnvironment() *plugin.TValue[string] {
+	return &c.RemoteDialogflowEnvironment
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetRemoteA2aRegistryAgent() *plugin.TValue[*mqlGcpProjectAgentRegistryServiceAgent] {
+	return plugin.GetOrCompute[*mqlGcpProjectAgentRegistryServiceAgent](&c.RemoteA2aRegistryAgent, func() (*mqlGcpProjectAgentRegistryServiceAgent, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.agent", c.__id, "remoteA2aRegistryAgent")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectAgentRegistryServiceAgent), nil
+			}
+		}
+
+		return c.remoteA2aRegistryAgent()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetRemoteA2aAuthType() *plugin.TValue[string] {
+	return &c.RemoteA2aAuthType
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetRemoteA2aServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
+	return plugin.GetOrCompute[*mqlGcpProjectIamServiceServiceAccount](&c.RemoteA2aServiceAccount, func() (*mqlGcpProjectIamServiceServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.agent", c.__id, "remoteA2aServiceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectIamServiceServiceAccount), nil
+			}
+		}
+
+		return c.remoteA2aServiceAccount()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetRemoteA2aSecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.RemoteA2aSecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.agent", c.__id, "remoteA2aSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.remoteA2aSecret()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetRemoteA2aStreamingEnabled() *plugin.TValue[bool] {
+	return &c.RemoteA2aStreamingEnabled
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetEnabledCallbackCount() *plugin.TValue[int64] {
+	return &c.EnabledCallbackCount
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetTransferRuleCount() *plugin.TValue[int64] {
+	return &c.TransferRuleCount
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetValidationErrors() *plugin.TValue[[]any] {
+	return &c.ValidationErrors
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectCesServiceAgent) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectCesServiceTool for the gcp.project.cesService.tool resource
+type mqlGcpProjectCesServiceTool struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectCesServiceToolInternal
+	Name                    plugin.TValue[string]
+	DisplayName             plugin.TValue[string]
+	ToolType                plugin.TValue[string]
+	ExecutionType           plugin.TValue[string]
+	TimeoutSeconds          plugin.TValue[int64]
+	ReadOnly                plugin.TValue[bool]
+	Endpoint                plugin.TValue[string]
+	AuthType                plugin.TValue[string]
+	AuthServiceAccount      plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	AuthSecret              plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
+	AuthSecretVersion       plugin.TValue[string]
+	OauthTokenEndpoint      plugin.TValue[string]
+	OauthGrantType          plugin.TValue[string]
+	ServiceDirectoryService plugin.TValue[string]
+	CustomCaCertCount       plugin.TValue[int64]
+	ConnectorConnection     plugin.TValue[string]
+	CreatedAt               plugin.TValue[*time.Time]
+	UpdatedAt               plugin.TValue[*time.Time]
+}
+
+// createGcpProjectCesServiceTool creates a new instance of this resource
+func createGcpProjectCesServiceTool(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectCesServiceTool{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.cesService.tool", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectCesServiceTool) MqlName() string {
+	return "gcp.project.cesService.tool"
+}
+
+func (c *mqlGcpProjectCesServiceTool) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetToolType() *plugin.TValue[string] {
+	return &c.ToolType
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetExecutionType() *plugin.TValue[string] {
+	return &c.ExecutionType
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetTimeoutSeconds() *plugin.TValue[int64] {
+	return &c.TimeoutSeconds
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetReadOnly() *plugin.TValue[bool] {
+	return &c.ReadOnly
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetEndpoint() *plugin.TValue[string] {
+	return &c.Endpoint
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetAuthType() *plugin.TValue[string] {
+	return &c.AuthType
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetAuthServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
+	return plugin.GetOrCompute[*mqlGcpProjectIamServiceServiceAccount](&c.AuthServiceAccount, func() (*mqlGcpProjectIamServiceServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.tool", c.__id, "authServiceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectIamServiceServiceAccount), nil
+			}
+		}
+
+		return c.authServiceAccount()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetAuthSecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.AuthSecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.tool", c.__id, "authSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.authSecret()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetAuthSecretVersion() *plugin.TValue[string] {
+	return &c.AuthSecretVersion
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetOauthTokenEndpoint() *plugin.TValue[string] {
+	return &c.OauthTokenEndpoint
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetOauthGrantType() *plugin.TValue[string] {
+	return &c.OauthGrantType
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetServiceDirectoryService() *plugin.TValue[string] {
+	return &c.ServiceDirectoryService
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetCustomCaCertCount() *plugin.TValue[int64] {
+	return &c.CustomCaCertCount
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetConnectorConnection() *plugin.TValue[string] {
+	return &c.ConnectorConnection
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectCesServiceTool) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectCesServiceToolset for the gcp.project.cesService.toolset resource
+type mqlGcpProjectCesServiceToolset struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectCesServiceToolsetInternal
+	Name                    plugin.TValue[string]
+	DisplayName             plugin.TValue[string]
+	Description             plugin.TValue[string]
+	ToolsetType             plugin.TValue[string]
+	ExecutionType           plugin.TValue[string]
+	TimeoutSeconds          plugin.TValue[int64]
+	Endpoint                plugin.TValue[string]
+	AuthType                plugin.TValue[string]
+	AuthServiceAccount      plugin.TValue[*mqlGcpProjectIamServiceServiceAccount]
+	AuthSecret              plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret]
+	AuthSecretVersion       plugin.TValue[string]
+	OauthTokenEndpoint      plugin.TValue[string]
+	OauthGrantType          plugin.TValue[string]
+	ServiceDirectoryService plugin.TValue[string]
+	CustomCaCertCount       plugin.TValue[int64]
+	ConnectorConnection     plugin.TValue[string]
+	CreatedAt               plugin.TValue[*time.Time]
+	UpdatedAt               plugin.TValue[*time.Time]
+}
+
+// createGcpProjectCesServiceToolset creates a new instance of this resource
+func createGcpProjectCesServiceToolset(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectCesServiceToolset{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.cesService.toolset", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectCesServiceToolset) MqlName() string {
+	return "gcp.project.cesService.toolset"
+}
+
+func (c *mqlGcpProjectCesServiceToolset) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetToolsetType() *plugin.TValue[string] {
+	return &c.ToolsetType
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetExecutionType() *plugin.TValue[string] {
+	return &c.ExecutionType
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetTimeoutSeconds() *plugin.TValue[int64] {
+	return &c.TimeoutSeconds
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetEndpoint() *plugin.TValue[string] {
+	return &c.Endpoint
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetAuthType() *plugin.TValue[string] {
+	return &c.AuthType
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetAuthServiceAccount() *plugin.TValue[*mqlGcpProjectIamServiceServiceAccount] {
+	return plugin.GetOrCompute[*mqlGcpProjectIamServiceServiceAccount](&c.AuthServiceAccount, func() (*mqlGcpProjectIamServiceServiceAccount, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.toolset", c.__id, "authServiceAccount")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectIamServiceServiceAccount), nil
+			}
+		}
+
+		return c.authServiceAccount()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetAuthSecret() *plugin.TValue[*mqlGcpProjectSecretmanagerServiceSecret] {
+	return plugin.GetOrCompute[*mqlGcpProjectSecretmanagerServiceSecret](&c.AuthSecret, func() (*mqlGcpProjectSecretmanagerServiceSecret, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.toolset", c.__id, "authSecret")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectSecretmanagerServiceSecret), nil
+			}
+		}
+
+		return c.authSecret()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetAuthSecretVersion() *plugin.TValue[string] {
+	return &c.AuthSecretVersion
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetOauthTokenEndpoint() *plugin.TValue[string] {
+	return &c.OauthTokenEndpoint
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetOauthGrantType() *plugin.TValue[string] {
+	return &c.OauthGrantType
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetServiceDirectoryService() *plugin.TValue[string] {
+	return &c.ServiceDirectoryService
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetCustomCaCertCount() *plugin.TValue[int64] {
+	return &c.CustomCaCertCount
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetConnectorConnection() *plugin.TValue[string] {
+	return &c.ConnectorConnection
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectCesServiceToolset) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectCesServiceGuardrail for the gcp.project.cesService.guardrail resource
+type mqlGcpProjectCesServiceGuardrail struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectCesServiceGuardrailInternal it will be used here
+	Name                   plugin.TValue[string]
+	DisplayName            plugin.TValue[string]
+	Description            plugin.TValue[string]
+	Enabled                plugin.TValue[bool]
+	GuardrailType          plugin.TValue[string]
+	FailOpen               plugin.TValue[bool]
+	PolicyScope            plugin.TValue[string]
+	ContentFilterMatchType plugin.TValue[string]
+	BannedContentCount     plugin.TValue[int64]
+	SafetySettings         plugin.TValue[map[string]any]
+	ActionType             plugin.TValue[string]
+	CreatedAt              plugin.TValue[*time.Time]
+	UpdatedAt              plugin.TValue[*time.Time]
+}
+
+// createGcpProjectCesServiceGuardrail creates a new instance of this resource
+func createGcpProjectCesServiceGuardrail(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectCesServiceGuardrail{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.cesService.guardrail", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectCesServiceGuardrail) MqlName() string {
+	return "gcp.project.cesService.guardrail"
+}
+
+func (c *mqlGcpProjectCesServiceGuardrail) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectCesServiceGuardrail) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectCesServiceGuardrail) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectCesServiceGuardrail) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectCesServiceGuardrail) GetEnabled() *plugin.TValue[bool] {
+	return &c.Enabled
+}
+
+func (c *mqlGcpProjectCesServiceGuardrail) GetGuardrailType() *plugin.TValue[string] {
+	return &c.GuardrailType
+}
+
+func (c *mqlGcpProjectCesServiceGuardrail) GetFailOpen() *plugin.TValue[bool] {
+	return &c.FailOpen
+}
+
+func (c *mqlGcpProjectCesServiceGuardrail) GetPolicyScope() *plugin.TValue[string] {
+	return &c.PolicyScope
+}
+
+func (c *mqlGcpProjectCesServiceGuardrail) GetContentFilterMatchType() *plugin.TValue[string] {
+	return &c.ContentFilterMatchType
+}
+
+func (c *mqlGcpProjectCesServiceGuardrail) GetBannedContentCount() *plugin.TValue[int64] {
+	return &c.BannedContentCount
+}
+
+func (c *mqlGcpProjectCesServiceGuardrail) GetSafetySettings() *plugin.TValue[map[string]any] {
+	return &c.SafetySettings
+}
+
+func (c *mqlGcpProjectCesServiceGuardrail) GetActionType() *plugin.TValue[string] {
+	return &c.ActionType
+}
+
+func (c *mqlGcpProjectCesServiceGuardrail) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectCesServiceGuardrail) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectCesServiceDeployment for the gcp.project.cesService.deployment resource
+type mqlGcpProjectCesServiceDeployment struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlGcpProjectCesServiceDeploymentInternal
+	Name                     plugin.TValue[string]
+	DisplayName              plugin.TValue[string]
+	AppVersion               plugin.TValue[*mqlGcpProjectCesServiceVersion]
+	Modality                 plugin.TValue[string]
+	ChannelType              plugin.TValue[string]
+	WebWidgetPublicAccess    plugin.TValue[bool]
+	WebWidgetOriginCheck     plugin.TValue[bool]
+	WebWidgetRecaptcha       plugin.TValue[bool]
+	WebWidgetAllowedOrigins  plugin.TValue[[]any]
+	AgentRegistryServiceName plugin.TValue[string]
+	Model                    plugin.TValue[string]
+	CreatedAt                plugin.TValue[*time.Time]
+	UpdatedAt                plugin.TValue[*time.Time]
+}
+
+// createGcpProjectCesServiceDeployment creates a new instance of this resource
+func createGcpProjectCesServiceDeployment(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectCesServiceDeployment{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.cesService.deployment", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectCesServiceDeployment) MqlName() string {
+	return "gcp.project.cesService.deployment"
+}
+
+func (c *mqlGcpProjectCesServiceDeployment) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectCesServiceDeployment) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectCesServiceDeployment) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectCesServiceDeployment) GetAppVersion() *plugin.TValue[*mqlGcpProjectCesServiceVersion] {
+	return plugin.GetOrCompute[*mqlGcpProjectCesServiceVersion](&c.AppVersion, func() (*mqlGcpProjectCesServiceVersion, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("gcp.project.cesService.deployment", c.__id, "appVersion")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlGcpProjectCesServiceVersion), nil
+			}
+		}
+
+		return c.appVersion()
+	})
+}
+
+func (c *mqlGcpProjectCesServiceDeployment) GetModality() *plugin.TValue[string] {
+	return &c.Modality
+}
+
+func (c *mqlGcpProjectCesServiceDeployment) GetChannelType() *plugin.TValue[string] {
+	return &c.ChannelType
+}
+
+func (c *mqlGcpProjectCesServiceDeployment) GetWebWidgetPublicAccess() *plugin.TValue[bool] {
+	return &c.WebWidgetPublicAccess
+}
+
+func (c *mqlGcpProjectCesServiceDeployment) GetWebWidgetOriginCheck() *plugin.TValue[bool] {
+	return &c.WebWidgetOriginCheck
+}
+
+func (c *mqlGcpProjectCesServiceDeployment) GetWebWidgetRecaptcha() *plugin.TValue[bool] {
+	return &c.WebWidgetRecaptcha
+}
+
+func (c *mqlGcpProjectCesServiceDeployment) GetWebWidgetAllowedOrigins() *plugin.TValue[[]any] {
+	return &c.WebWidgetAllowedOrigins
+}
+
+func (c *mqlGcpProjectCesServiceDeployment) GetAgentRegistryServiceName() *plugin.TValue[string] {
+	return &c.AgentRegistryServiceName
+}
+
+func (c *mqlGcpProjectCesServiceDeployment) GetModel() *plugin.TValue[string] {
+	return &c.Model
+}
+
+func (c *mqlGcpProjectCesServiceDeployment) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectCesServiceDeployment) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+// mqlGcpProjectCesServiceVersion for the gcp.project.cesService.version resource
+type mqlGcpProjectCesServiceVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlGcpProjectCesServiceVersionInternal it will be used here
+	Name        plugin.TValue[string]
+	DisplayName plugin.TValue[string]
+	Description plugin.TValue[string]
+	Creator     plugin.TValue[string]
+	CreatedAt   plugin.TValue[*time.Time]
+	UpdatedAt   plugin.TValue[*time.Time]
+}
+
+// createGcpProjectCesServiceVersion creates a new instance of this resource
+func createGcpProjectCesServiceVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlGcpProjectCesServiceVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("gcp.project.cesService.version", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlGcpProjectCesServiceVersion) MqlName() string {
+	return "gcp.project.cesService.version"
+}
+
+func (c *mqlGcpProjectCesServiceVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlGcpProjectCesServiceVersion) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlGcpProjectCesServiceVersion) GetDisplayName() *plugin.TValue[string] {
+	return &c.DisplayName
+}
+
+func (c *mqlGcpProjectCesServiceVersion) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlGcpProjectCesServiceVersion) GetCreator() *plugin.TValue[string] {
+	return &c.Creator
+}
+
+func (c *mqlGcpProjectCesServiceVersion) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlGcpProjectCesServiceVersion) GetUpdatedAt() *plugin.TValue[*time.Time] {
 	return &c.UpdatedAt
 }
 
