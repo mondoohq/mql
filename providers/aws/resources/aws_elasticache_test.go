@@ -142,3 +142,20 @@ func TestServerlessCacheMigrationArgs(t *testing.T) {
 		assert.Equal(t, int64(6379), port.Value)
 	})
 }
+
+func TestElasticacheParameterMap(t *testing.T) {
+	// Measured: valkey8 engine defaults in us-east-1, 2026-12-08, list the
+	// search-* vector search settings. Synthetic: the values, the valueless
+	// parameter, and the nameless one.
+	got := elasticacheParameterMap([]elasticache_types.Parameter{
+		{ParameterName: aws.String("search-default-timeout-ms"), ParameterValue: aws.String("50000")},
+		{ParameterName: aws.String("maxmemory-policy"), ParameterValue: aws.String("volatile-lru")},
+		{ParameterName: aws.String("notify-keyspace-events"), ParameterValue: nil},
+		{ParameterName: nil, ParameterValue: aws.String("orphan")},
+	})
+	assert.Equal(t, map[string]any{
+		"search-default-timeout-ms": "50000",
+		"maxmemory-policy":          "volatile-lru",
+		"notify-keyspace-events":    "",
+	}, got)
+}

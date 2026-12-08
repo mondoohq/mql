@@ -629,16 +629,45 @@ func newMqlAwsRdsInstance(runtime *plugin.Runtime, region string, accountID stri
 }
 
 func (a *mqlAwsRdsDbinstance) associatedRoles() ([]any, error) {
-	res := make([]any, 0, len(a.cacheAssociatedRoles))
-	instanceArn := a.Arn.Data
-	for _, role := range a.cacheAssociatedRoles {
-		roleArn := convert.ToValue(role.RoleArn)
-		featureName := convert.ToValue(role.FeatureName)
-		mqlRole, err := CreateResource(a.MqlRuntime, ResourceAwsRdsDbinstanceAssociatedRole,
+	roles := make([]rdsAssociatedRole, 0, len(a.cacheAssociatedRoles))
+	for _, r := range a.cacheAssociatedRoles {
+		roles = append(roles, rdsAssociatedRole{roleArn: r.RoleArn, featureName: r.FeatureName, status: r.Status})
+	}
+	return newRdsAssociatedRoles(a.MqlRuntime, a.Arn.Data, roles)
+}
+
+func (a *mqlAwsRdsDbcluster) associatedRoles() ([]any, error) {
+	roles := make([]rdsAssociatedRole, 0, len(a.cacheAssociatedRoles))
+	for _, r := range a.cacheAssociatedRoles {
+		roles = append(roles, rdsAssociatedRole{roleArn: r.RoleArn, featureName: r.FeatureName, status: r.Status})
+	}
+	return newRdsAssociatedRoles(a.MqlRuntime, a.Arn.Data, roles)
+}
+
+// rdsAssociatedRole is the shape DB instances and DB clusters share for an
+// IAM role attached to them.
+type rdsAssociatedRole struct {
+	roleArn     *string
+	featureName *string
+	status      *string
+}
+
+// rdsAssociatedRoleID keys an associated role by its parent, role, and
+// feature: one role can be attached to the same parent for several features.
+func rdsAssociatedRoleID(parentArn, roleArn, featureName string) string {
+	return fmt.Sprintf("%s/role/%s/feature/%s", parentArn, roleArn, featureName)
+}
+
+func newRdsAssociatedRoles(runtime *plugin.Runtime, parentArn string, roles []rdsAssociatedRole) ([]any, error) {
+	res := make([]any, 0, len(roles))
+	for _, role := range roles {
+		roleArn := convert.ToValue(role.roleArn)
+		featureName := convert.ToValue(role.featureName)
+		mqlRole, err := CreateResource(runtime, ResourceAwsRdsDbinstanceAssociatedRole,
 			map[string]*llx.RawData{
-				"__id":        llx.StringData(fmt.Sprintf("%s/role/%s/feature/%s", instanceArn, roleArn, featureName)),
+				"__id":        llx.StringData(rdsAssociatedRoleID(parentArn, roleArn, featureName)),
 				"featureName": llx.StringData(featureName),
-				"status":      llx.StringDataPtr(role.Status),
+				"status":      llx.StringDataPtr(role.status),
 			})
 		if err != nil {
 			return nil, err
@@ -1434,6 +1463,7 @@ type mqlAwsRdsDbclusterInternal struct {
 	cacheMonitoringRoleArn      string
 	cacheParameterGroupName     string
 	cacheAccountID              string
+	cacheAssociatedRoles        []rds_types.DBClusterRole
 }
 
 const rdsClusterParameterGroupArnPattern = "arn:aws:rds:%s:%s:cluster-pg:%s"
@@ -1549,6 +1579,7 @@ func newMqlAwsRdsCluster(runtime *plugin.Runtime, region string, accountID strin
 	mqlDbCluster.cacheMonitoringRoleArn = convert.ToValue(cluster.MonitoringRoleArn)
 	mqlDbCluster.cacheParameterGroupName = convert.ToValue(cluster.DBClusterParameterGroup)
 	mqlDbCluster.cacheAccountID = accountID
+	mqlDbCluster.cacheAssociatedRoles = cluster.AssociatedRoles
 	mqlDbCluster.setSecurityGroupArns(sgsArns)
 	return mqlDbCluster, nil
 }

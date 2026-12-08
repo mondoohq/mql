@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.23.4",
-  "generated_at": "2026-12-08T10:24:50-08:00",
+  "generated_at": "2026-12-08T11:23:37-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -491,6 +491,7 @@
     "eks:ListPodIdentityAssociations",
     "elasticache:DescribeCacheClusters",
     "elasticache:DescribeCacheParameterGroups",
+    "elasticache:DescribeCacheParameters",
     "elasticache:DescribeCacheSubnetGroups",
     "elasticache:DescribeReplicationGroups",
     "elasticache:DescribeServerlessCaches",
@@ -817,6 +818,10 @@
     "macie2:ListMembers",
     "memorydb:DescribeAcls",
     "memorydb:DescribeClusters",
+    "memorydb:DescribeMultiRegionClusters",
+    "memorydb:DescribeParameterGroups",
+    "memorydb:DescribeParameters",
+    "memorydb:DescribeServiceUpdates",
     "memorydb:DescribeSnapshots",
     "memorydb:DescribeSubnetGroups",
     "memorydb:DescribeUsers",
@@ -4354,6 +4359,12 @@
       "source_file": "aws_elasticache.go"
     },
     {
+      "permission": "elasticache:DescribeCacheParameters",
+      "service": "elasticache",
+      "action": "DescribeCacheParameters",
+      "source_file": "aws_elasticache.go"
+    },
+    {
       "permission": "elasticache:DescribeCacheSubnetGroups",
       "service": "elasticache",
       "action": "DescribeCacheSubnetGroups",
@@ -6346,6 +6357,30 @@
       "source_file": "aws_memorydb.go"
     },
     {
+      "permission": "memorydb:DescribeMultiRegionClusters",
+      "service": "memorydb",
+      "action": "DescribeMultiRegionClusters",
+      "source_file": "aws_memorydb_parametergroup.go"
+    },
+    {
+      "permission": "memorydb:DescribeParameterGroups",
+      "service": "memorydb",
+      "action": "DescribeParameterGroups",
+      "source_file": "aws_memorydb_parametergroup.go"
+    },
+    {
+      "permission": "memorydb:DescribeParameters",
+      "service": "memorydb",
+      "action": "DescribeParameters",
+      "source_file": "aws_memorydb_parametergroup.go"
+    },
+    {
+      "permission": "memorydb:DescribeServiceUpdates",
+      "service": "memorydb",
+      "action": "DescribeServiceUpdates",
+      "source_file": "aws_memorydb_parametergroup.go"
+    },
+    {
       "permission": "memorydb:DescribeSnapshots",
       "service": "memorydb",
       "action": "DescribeSnapshots",
@@ -6847,6 +6882,12 @@
       "permission": "rds:DescribeDBClusterParameterGroups",
       "service": "rds",
       "action": "DescribeDBClusterParameterGroups",
+      "source_file": "aws_neptune_parametergroup.go"
+    },
+    {
+      "permission": "rds:DescribeDBClusterParameterGroups",
+      "service": "rds",
+      "action": "DescribeDBClusterParameterGroups",
       "source_file": "aws_rds.go"
     },
     {
@@ -6854,6 +6895,12 @@
       "service": "rds",
       "action": "DescribeDBClusterParameters",
       "source_file": "aws_documentdb.go"
+    },
+    {
+      "permission": "rds:DescribeDBClusterParameters",
+      "service": "rds",
+      "action": "DescribeDBClusterParameters",
+      "source_file": "aws_neptune_parametergroup.go"
     },
     {
       "permission": "rds:DescribeDBClusterParameters",
@@ -7022,6 +7069,12 @@
       "service": "rds",
       "action": "ListTagsForResource",
       "source_file": "aws_neptune.go"
+    },
+    {
+      "permission": "rds:ListTagsForResource",
+      "service": "rds",
+      "action": "ListTagsForResource",
+      "source_file": "aws_neptune_parametergroup.go"
     },
     {
       "permission": "rds:ListTagsForResource",

@@ -215,6 +215,44 @@ func TestRdsDbInstanceAssociatedRoleIamRole(t *testing.T) {
 	})
 }
 
+func TestNewRdsAssociatedRoles(t *testing.T) {
+	runtime := testRuntime()
+	clusterArn := "arn:aws:rds:us-east-1:123456789012:cluster:aurora-ml"
+	instanceArn := "arn:aws:rds:us-east-1:123456789012:db:aurora-ml-1"
+	bedrockRole := "arn:aws:iam::123456789012:role/aurora-bedrock"
+
+	// Synthetic: one role attached to a cluster for two features, plus a role
+	// attached without a feature.
+	clusterRoles, err := newRdsAssociatedRoles(runtime, clusterArn, []rdsAssociatedRole{
+		{roleArn: aws.String(bedrockRole), featureName: aws.String("Bedrock"), status: aws.String("ACTIVE")},
+		{roleArn: aws.String(bedrockRole), featureName: aws.String("SageMaker"), status: aws.String("PENDING")},
+		{roleArn: aws.String("arn:aws:iam::123456789012:role/s3"), featureName: nil, status: aws.String("ACTIVE")},
+	})
+	require.NoError(t, err)
+	require.Len(t, clusterRoles, 3)
+
+	first := clusterRoles[0].(*mqlAwsRdsDbinstanceAssociatedRole)
+	second := clusterRoles[1].(*mqlAwsRdsDbinstanceAssociatedRole)
+	third := clusterRoles[2].(*mqlAwsRdsDbinstanceAssociatedRole)
+	assert.Equal(t, "Bedrock", first.FeatureName.Data)
+	assert.Equal(t, "ACTIVE", first.Status.Data)
+	assert.Equal(t, "SageMaker", second.FeatureName.Data)
+	assert.Equal(t, "PENDING", second.Status.Data)
+	assert.Equal(t, bedrockRole, second.cacheRoleArn)
+	assert.Equal(t, "", third.FeatureName.Data)
+	assert.NotEqual(t, first.__id, second.__id)
+
+	// Synthetic: the same role and feature on a member instance is a separate
+	// association and must not be served from the cluster's cache entry.
+	instanceRoles, err := newRdsAssociatedRoles(runtime, instanceArn, []rdsAssociatedRole{
+		{roleArn: aws.String(bedrockRole), featureName: aws.String("Bedrock"), status: aws.String("INVALID")},
+	})
+	require.NoError(t, err)
+	inst := instanceRoles[0].(*mqlAwsRdsDbinstanceAssociatedRole)
+	assert.NotEqual(t, first.__id, inst.__id)
+	assert.Equal(t, "INVALID", inst.Status.Data)
+}
+
 func TestNewMqlAwsRdsRecommendation(t *testing.T) {
 	runtime := testRuntime()
 	createdAt := time.Date(2026, time.August, 5, 12, 0, 0, 0, time.UTC)

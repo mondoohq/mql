@@ -755,6 +755,7 @@ const (
 	ResourceAwsEksAddonVersion                                                  string = "aws.eks.addonVersion"
 	ResourceAwsNeptune                                                          string = "aws.neptune"
 	ResourceAwsNeptuneCluster                                                   string = "aws.neptune.cluster"
+	ResourceAwsNeptuneClusterParameterGroup                                     string = "aws.neptune.clusterParameterGroup"
 	ResourceAwsNeptuneEndpoint                                                  string = "aws.neptune.endpoint"
 	ResourceAwsNeptuneInstance                                                  string = "aws.neptune.instance"
 	ResourceAwsNeptuneSnapshot                                                  string = "aws.neptune.snapshot"
@@ -874,6 +875,9 @@ const (
 	ResourceAwsMemorydbUser                                                     string = "aws.memorydb.user"
 	ResourceAwsMemorydbSnapshot                                                 string = "aws.memorydb.snapshot"
 	ResourceAwsMemorydbSubnetGroup                                              string = "aws.memorydb.subnetGroup"
+	ResourceAwsMemorydbParameterGroup                                           string = "aws.memorydb.parameterGroup"
+	ResourceAwsMemorydbMultiRegionCluster                                       string = "aws.memorydb.multiRegionCluster"
+	ResourceAwsMemorydbServiceUpdate                                            string = "aws.memorydb.serviceUpdate"
 	ResourceAwsTimestreamInfluxdb                                               string = "aws.timestream.influxdb"
 	ResourceAwsTimestreamInfluxdbBackup                                         string = "aws.timestream.influxdb.backup"
 	ResourceAwsTimestreamInfluxdbInstance                                       string = "aws.timestream.influxdb.instance"
@@ -4167,6 +4171,10 @@ func init() {
 			Init:   initAwsNeptuneCluster,
 			Create: createAwsNeptuneCluster,
 		},
+		"aws.neptune.clusterParameterGroup": {
+			// to override args, implement: initAwsNeptuneClusterParameterGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsNeptuneClusterParameterGroup,
+		},
 		"aws.neptune.endpoint": {
 			// to override args, implement: initAwsNeptuneEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsNeptuneEndpoint,
@@ -4642,6 +4650,18 @@ func init() {
 		"aws.memorydb.subnetGroup": {
 			// to override args, implement: initAwsMemorydbSubnetGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsMemorydbSubnetGroup,
+		},
+		"aws.memorydb.parameterGroup": {
+			// to override args, implement: initAwsMemorydbParameterGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsMemorydbParameterGroup,
+		},
+		"aws.memorydb.multiRegionCluster": {
+			// to override args, implement: initAwsMemorydbMultiRegionCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsMemorydbMultiRegionCluster,
+		},
+		"aws.memorydb.serviceUpdate": {
+			// to override args, implement: initAwsMemorydbServiceUpdate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsMemorydbServiceUpdate,
 		},
 		"aws.timestream.influxdb": {
 			// to override args, implement: initAwsTimestreamInfluxdb(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -21908,6 +21928,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.rds.dbcluster.dataGroupDomainIdentifier": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsDbcluster).GetDataGroupDomainIdentifier()).ToDataRes(types.String)
 	},
+	"aws.rds.dbcluster.associatedRoles": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsRdsDbcluster).GetAssociatedRoles()).ToDataRes(types.Array(types.Resource("aws.rds.dbinstance.associatedRole")))
+	},
 	"aws.rds.snapshot.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsRdsSnapshot).GetArn()).ToDataRes(types.String)
 	},
@@ -22780,6 +22803,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.elasticache.parameterGroup.isGlobal": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsElasticacheParameterGroup).GetIsGlobal()).ToDataRes(types.Bool)
+	},
+	"aws.elasticache.parameterGroup.parameters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsElasticacheParameterGroup).GetParameters()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"aws.elasticache.parameterGroup.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsElasticacheParameterGroup).GetTags()).ToDataRes(types.Map(types.String, types.String))
@@ -30107,6 +30133,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.neptune.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsNeptune).GetInstances()).ToDataRes(types.Array(types.Resource("aws.neptune.instance")))
 	},
+	"aws.neptune.clusterParameterGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNeptune).GetClusterParameterGroups()).ToDataRes(types.Array(types.Resource("aws.neptune.clusterParameterGroup")))
+	},
 	"aws.neptune.cluster.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsNeptuneCluster).GetArn()).ToDataRes(types.String)
 	},
@@ -30241,6 +30270,36 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.neptune.cluster.readReplicas": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsNeptuneCluster).GetReadReplicas()).ToDataRes(types.Array(types.Resource("aws.neptune.cluster")))
+	},
+	"aws.neptune.cluster.parameterGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNeptuneCluster).GetParameterGroup()).ToDataRes(types.Resource("aws.neptune.clusterParameterGroup"))
+	},
+	"aws.neptune.cluster.mlIamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNeptuneCluster).GetMlIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.neptune.clusterParameterGroup.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNeptuneClusterParameterGroup).GetArn()).ToDataRes(types.String)
+	},
+	"aws.neptune.clusterParameterGroup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNeptuneClusterParameterGroup).GetName()).ToDataRes(types.String)
+	},
+	"aws.neptune.clusterParameterGroup.family": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNeptuneClusterParameterGroup).GetFamily()).ToDataRes(types.String)
+	},
+	"aws.neptune.clusterParameterGroup.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNeptuneClusterParameterGroup).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.neptune.clusterParameterGroup.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNeptuneClusterParameterGroup).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.neptune.clusterParameterGroup.parameters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNeptuneClusterParameterGroup).GetParameters()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.neptune.clusterParameterGroup.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNeptuneClusterParameterGroup).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.neptune.clusterParameterGroup.clusters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsNeptuneClusterParameterGroup).GetClusters()).ToDataRes(types.Array(types.Resource("aws.neptune.cluster")))
 	},
 	"aws.neptune.endpoint.address": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsNeptuneEndpoint).GetAddress()).ToDataRes(types.String)
@@ -34193,6 +34252,15 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.memorydb.clusters": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsMemorydb).GetClusters()).ToDataRes(types.Array(types.Resource("aws.memorydb.cluster")))
 	},
+	"aws.memorydb.parameterGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydb).GetParameterGroups()).ToDataRes(types.Array(types.Resource("aws.memorydb.parameterGroup")))
+	},
+	"aws.memorydb.multiRegionClusters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydb).GetMultiRegionClusters()).ToDataRes(types.Array(types.Resource("aws.memorydb.multiRegionCluster")))
+	},
+	"aws.memorydb.serviceUpdates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydb).GetServiceUpdates()).ToDataRes(types.Array(types.Resource("aws.memorydb.serviceUpdate")))
+	},
 	"aws.memorydb.acls": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsMemorydb).GetAcls()).ToDataRes(types.Array(types.Resource("aws.memorydb.acl")))
 	},
@@ -34307,6 +34375,18 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.memorydb.cluster.multiRegionClusterName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsMemorydbCluster).GetMultiRegionClusterName()).ToDataRes(types.String)
 	},
+	"aws.memorydb.cluster.parameterGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbCluster).GetParameterGroup()).ToDataRes(types.Resource("aws.memorydb.parameterGroup"))
+	},
+	"aws.memorydb.cluster.vectorSearchEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbCluster).GetVectorSearchEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.memorydb.cluster.multiRegionCluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbCluster).GetMultiRegionCluster()).ToDataRes(types.Resource("aws.memorydb.multiRegionCluster"))
+	},
+	"aws.memorydb.cluster.serviceUpdates": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbCluster).GetServiceUpdates()).ToDataRes(types.Array(types.Resource("aws.memorydb.serviceUpdate")))
+	},
 	"aws.memorydb.acl.arn": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsMemorydbAcl).GetArn()).ToDataRes(types.String)
 	},
@@ -34414,6 +34494,96 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.memorydb.subnetGroup.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsMemorydbSubnetGroup).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.memorydb.parameterGroup.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbParameterGroup).GetArn()).ToDataRes(types.String)
+	},
+	"aws.memorydb.parameterGroup.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbParameterGroup).GetName()).ToDataRes(types.String)
+	},
+	"aws.memorydb.parameterGroup.family": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbParameterGroup).GetFamily()).ToDataRes(types.String)
+	},
+	"aws.memorydb.parameterGroup.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbParameterGroup).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.memorydb.parameterGroup.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbParameterGroup).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.memorydb.parameterGroup.parameters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbParameterGroup).GetParameters()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.memorydb.parameterGroup.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbParameterGroup).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.memorydb.parameterGroup.clusters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbParameterGroup).GetClusters()).ToDataRes(types.Array(types.Resource("aws.memorydb.cluster")))
+	},
+	"aws.memorydb.multiRegionCluster.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbMultiRegionCluster).GetArn()).ToDataRes(types.String)
+	},
+	"aws.memorydb.multiRegionCluster.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbMultiRegionCluster).GetName()).ToDataRes(types.String)
+	},
+	"aws.memorydb.multiRegionCluster.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbMultiRegionCluster).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.memorydb.multiRegionCluster.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbMultiRegionCluster).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.memorydb.multiRegionCluster.engine": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbMultiRegionCluster).GetEngine()).ToDataRes(types.String)
+	},
+	"aws.memorydb.multiRegionCluster.engineVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbMultiRegionCluster).GetEngineVersion()).ToDataRes(types.String)
+	},
+	"aws.memorydb.multiRegionCluster.nodeType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbMultiRegionCluster).GetNodeType()).ToDataRes(types.String)
+	},
+	"aws.memorydb.multiRegionCluster.numberOfShards": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbMultiRegionCluster).GetNumberOfShards()).ToDataRes(types.Int)
+	},
+	"aws.memorydb.multiRegionCluster.tlsEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbMultiRegionCluster).GetTlsEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.memorydb.multiRegionCluster.multiRegionParameterGroupName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbMultiRegionCluster).GetMultiRegionParameterGroupName()).ToDataRes(types.String)
+	},
+	"aws.memorydb.multiRegionCluster.regions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbMultiRegionCluster).GetRegions()).ToDataRes(types.Array(types.String))
+	},
+	"aws.memorydb.multiRegionCluster.clusters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbMultiRegionCluster).GetClusters()).ToDataRes(types.Array(types.Resource("aws.memorydb.cluster")))
+	},
+	"aws.memorydb.serviceUpdate.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbServiceUpdate).GetName()).ToDataRes(types.String)
+	},
+	"aws.memorydb.serviceUpdate.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbServiceUpdate).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.memorydb.serviceUpdate.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbServiceUpdate).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.memorydb.serviceUpdate.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbServiceUpdate).GetType()).ToDataRes(types.String)
+	},
+	"aws.memorydb.serviceUpdate.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbServiceUpdate).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.memorydb.serviceUpdate.engine": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbServiceUpdate).GetEngine()).ToDataRes(types.String)
+	},
+	"aws.memorydb.serviceUpdate.nodesUpdated": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbServiceUpdate).GetNodesUpdated()).ToDataRes(types.String)
+	},
+	"aws.memorydb.serviceUpdate.releaseDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbServiceUpdate).GetReleaseDate()).ToDataRes(types.Time)
+	},
+	"aws.memorydb.serviceUpdate.autoUpdateStartDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbServiceUpdate).GetAutoUpdateStartDate()).ToDataRes(types.Time)
+	},
+	"aws.memorydb.serviceUpdate.cluster": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsMemorydbServiceUpdate).GetCluster()).ToDataRes(types.Resource("aws.memorydb.cluster"))
 	},
 	"aws.timestream.influxdb.instances": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsTimestreamInfluxdb).GetInstances()).ToDataRes(types.Array(types.Resource("aws.timestream.influxdb.instance")))
@@ -69466,6 +69636,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsRdsDbcluster).DataGroupDomainIdentifier, ok = plugin.RawToTValue[string](v.Value, v.Error)
 		return
 	},
+	"aws.rds.dbcluster.associatedRoles": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsRdsDbcluster).AssociatedRoles, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.rds.snapshot.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsRdsSnapshot).__id, ok = v.Value.(string)
 		return
@@ -70684,6 +70858,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.elasticache.parameterGroup.isGlobal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsElasticacheParameterGroup).IsGlobal, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.elasticache.parameterGroup.parameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsElasticacheParameterGroup).Parameters, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"aws.elasticache.parameterGroup.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -81270,6 +81448,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsNeptune).Instances, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.neptune.clusterParameterGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNeptune).ClusterParameterGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.neptune.cluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsNeptuneCluster).__id, ok = v.Value.(string)
 		return
@@ -81452,6 +81634,50 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.neptune.cluster.readReplicas": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsNeptuneCluster).ReadReplicas, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.neptune.cluster.parameterGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNeptuneCluster).ParameterGroup, ok = plugin.RawToTValue[*mqlAwsNeptuneClusterParameterGroup](v.Value, v.Error)
+		return
+	},
+	"aws.neptune.cluster.mlIamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNeptuneCluster).MlIamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.neptune.clusterParameterGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNeptuneClusterParameterGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.neptune.clusterParameterGroup.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNeptuneClusterParameterGroup).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.neptune.clusterParameterGroup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNeptuneClusterParameterGroup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.neptune.clusterParameterGroup.family": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNeptuneClusterParameterGroup).Family, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.neptune.clusterParameterGroup.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNeptuneClusterParameterGroup).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.neptune.clusterParameterGroup.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNeptuneClusterParameterGroup).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.neptune.clusterParameterGroup.parameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNeptuneClusterParameterGroup).Parameters, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.neptune.clusterParameterGroup.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNeptuneClusterParameterGroup).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.neptune.clusterParameterGroup.clusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsNeptuneClusterParameterGroup).Clusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.neptune.endpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -87174,6 +87400,18 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsMemorydb).Clusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
+	"aws.memorydb.parameterGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydb).ParameterGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.multiRegionClusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydb).MultiRegionClusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.serviceUpdates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydb).ServiceUpdates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.memorydb.acls": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsMemorydb).Acls, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
@@ -87328,6 +87566,22 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.memorydb.cluster.multiRegionClusterName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsMemorydbCluster).MultiRegionClusterName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.cluster.parameterGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbCluster).ParameterGroup, ok = plugin.RawToTValue[*mqlAwsMemorydbParameterGroup](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.cluster.vectorSearchEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbCluster).VectorSearchEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.cluster.multiRegionCluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbCluster).MultiRegionCluster, ok = plugin.RawToTValue[*mqlAwsMemorydbMultiRegionCluster](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.cluster.serviceUpdates": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbCluster).ServiceUpdates, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
 		return
 	},
 	"aws.memorydb.acl.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -87492,6 +87746,138 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.memorydb.subnetGroup.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsMemorydbSubnetGroup).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.parameterGroup.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbParameterGroup).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.memorydb.parameterGroup.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbParameterGroup).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.parameterGroup.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbParameterGroup).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.parameterGroup.family": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbParameterGroup).Family, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.parameterGroup.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbParameterGroup).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.parameterGroup.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbParameterGroup).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.parameterGroup.parameters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbParameterGroup).Parameters, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.parameterGroup.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbParameterGroup).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.parameterGroup.clusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbParameterGroup).Clusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.multiRegionCluster.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbMultiRegionCluster).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.memorydb.multiRegionCluster.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbMultiRegionCluster).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.multiRegionCluster.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbMultiRegionCluster).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.multiRegionCluster.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbMultiRegionCluster).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.multiRegionCluster.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbMultiRegionCluster).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.multiRegionCluster.engine": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbMultiRegionCluster).Engine, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.multiRegionCluster.engineVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbMultiRegionCluster).EngineVersion, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.multiRegionCluster.nodeType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbMultiRegionCluster).NodeType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.multiRegionCluster.numberOfShards": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbMultiRegionCluster).NumberOfShards, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.multiRegionCluster.tlsEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbMultiRegionCluster).TlsEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.multiRegionCluster.multiRegionParameterGroupName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbMultiRegionCluster).MultiRegionParameterGroupName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.multiRegionCluster.regions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbMultiRegionCluster).Regions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.multiRegionCluster.clusters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbMultiRegionCluster).Clusters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.serviceUpdate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbServiceUpdate).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.memorydb.serviceUpdate.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbServiceUpdate).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.serviceUpdate.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbServiceUpdate).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.serviceUpdate.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbServiceUpdate).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.serviceUpdate.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbServiceUpdate).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.serviceUpdate.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbServiceUpdate).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.serviceUpdate.engine": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbServiceUpdate).Engine, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.serviceUpdate.nodesUpdated": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbServiceUpdate).NodesUpdated, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.serviceUpdate.releaseDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbServiceUpdate).ReleaseDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.serviceUpdate.autoUpdateStartDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbServiceUpdate).AutoUpdateStartDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.memorydb.serviceUpdate.cluster": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsMemorydbServiceUpdate).Cluster, ok = plugin.RawToTValue[*mqlAwsMemorydbCluster](v.Value, v.Error)
 		return
 	},
 	"aws.timestream.influxdb.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -166433,6 +166819,7 @@ type mqlAwsRdsDbcluster struct {
 	DbClusterGroupIdentifier           plugin.TValue[string]
 	DbClusterGroupUpgradeWave          plugin.TValue[int64]
 	DataGroupDomainIdentifier          plugin.TValue[string]
+	AssociatedRoles                    plugin.TValue[[]any]
 }
 
 // createAwsRdsDbcluster creates a new instance of this resource
@@ -166942,6 +167329,22 @@ func (c *mqlAwsRdsDbcluster) GetDbClusterGroupUpgradeWave() *plugin.TValue[int64
 
 func (c *mqlAwsRdsDbcluster) GetDataGroupDomainIdentifier() *plugin.TValue[string] {
 	return &c.DataGroupDomainIdentifier
+}
+
+func (c *mqlAwsRdsDbcluster) GetAssociatedRoles() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AssociatedRoles, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.rds.dbcluster", c.__id, "associatedRoles")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.associatedRoles()
+	})
 }
 
 // mqlAwsRdsSnapshot for the aws.rds.snapshot resource
@@ -169541,6 +169944,7 @@ type mqlAwsElasticacheParameterGroup struct {
 	Family      plugin.TValue[string]
 	Description plugin.TValue[string]
 	IsGlobal    plugin.TValue[bool]
+	Parameters  plugin.TValue[map[string]any]
 	Tags        plugin.TValue[map[string]any]
 }
 
@@ -169603,6 +170007,12 @@ func (c *mqlAwsElasticacheParameterGroup) GetDescription() *plugin.TValue[string
 
 func (c *mqlAwsElasticacheParameterGroup) GetIsGlobal() *plugin.TValue[bool] {
 	return &c.IsGlobal
+}
+
+func (c *mqlAwsElasticacheParameterGroup) GetParameters() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Parameters, func() (map[string]any, error) {
+		return c.parameters()
+	})
 }
 
 func (c *mqlAwsElasticacheParameterGroup) GetTags() *plugin.TValue[map[string]any] {
@@ -195620,8 +196030,9 @@ type mqlAwsNeptune struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsNeptuneInternal it will be used here
-	Clusters  plugin.TValue[[]any]
-	Instances plugin.TValue[[]any]
+	Clusters               plugin.TValue[[]any]
+	Instances              plugin.TValue[[]any]
+	ClusterParameterGroups plugin.TValue[[]any]
 }
 
 // createAwsNeptune creates a new instance of this resource
@@ -195693,6 +196104,22 @@ func (c *mqlAwsNeptune) GetInstances() *plugin.TValue[[]any] {
 	})
 }
 
+func (c *mqlAwsNeptune) GetClusterParameterGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ClusterParameterGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.neptune", c.__id, "clusterParameterGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clusterParameterGroups()
+	})
+}
+
 // mqlAwsNeptuneCluster for the aws.neptune.cluster resource
 type mqlAwsNeptuneCluster struct {
 	MqlRuntime *plugin.Runtime
@@ -195743,6 +196170,8 @@ type mqlAwsNeptuneCluster struct {
 	ServerlessV2MaxCapacity          plugin.TValue[float64]
 	ServerlessV2PlatformVersion      plugin.TValue[string]
 	ReadReplicas                     plugin.TValue[[]any]
+	ParameterGroup                   plugin.TValue[*mqlAwsNeptuneClusterParameterGroup]
+	MlIamRole                        plugin.TValue[*mqlAwsIamRole]
 }
 
 // createAwsNeptuneCluster creates a new instance of this resource
@@ -196054,6 +196483,138 @@ func (c *mqlAwsNeptuneCluster) GetReadReplicas() *plugin.TValue[[]any] {
 		}
 
 		return c.readReplicas()
+	})
+}
+
+func (c *mqlAwsNeptuneCluster) GetParameterGroup() *plugin.TValue[*mqlAwsNeptuneClusterParameterGroup] {
+	return plugin.GetOrCompute[*mqlAwsNeptuneClusterParameterGroup](&c.ParameterGroup, func() (*mqlAwsNeptuneClusterParameterGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.neptune.cluster", c.__id, "parameterGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsNeptuneClusterParameterGroup), nil
+			}
+		}
+
+		return c.parameterGroup()
+	})
+}
+
+func (c *mqlAwsNeptuneCluster) GetMlIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.MlIamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.neptune.cluster", c.__id, "mlIamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.mlIamRole()
+	})
+}
+
+// mqlAwsNeptuneClusterParameterGroup for the aws.neptune.clusterParameterGroup resource
+type mqlAwsNeptuneClusterParameterGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsNeptuneClusterParameterGroupInternal
+	Arn         plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Family      plugin.TValue[string]
+	Description plugin.TValue[string]
+	Region      plugin.TValue[string]
+	Parameters  plugin.TValue[map[string]any]
+	Tags        plugin.TValue[map[string]any]
+	Clusters    plugin.TValue[[]any]
+}
+
+// createAwsNeptuneClusterParameterGroup creates a new instance of this resource
+func createAwsNeptuneClusterParameterGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsNeptuneClusterParameterGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.neptune.clusterParameterGroup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsNeptuneClusterParameterGroup) MqlName() string {
+	return "aws.neptune.clusterParameterGroup"
+}
+
+func (c *mqlAwsNeptuneClusterParameterGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsNeptuneClusterParameterGroup) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsNeptuneClusterParameterGroup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsNeptuneClusterParameterGroup) GetFamily() *plugin.TValue[string] {
+	return &c.Family
+}
+
+func (c *mqlAwsNeptuneClusterParameterGroup) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsNeptuneClusterParameterGroup) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsNeptuneClusterParameterGroup) GetParameters() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Parameters, func() (map[string]any, error) {
+		return c.parameters()
+	})
+}
+
+func (c *mqlAwsNeptuneClusterParameterGroup) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+func (c *mqlAwsNeptuneClusterParameterGroup) GetClusters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Clusters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.neptune.clusterParameterGroup", c.__id, "clusters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clusters()
 	})
 }
 
@@ -210534,11 +211095,14 @@ type mqlAwsMemorydb struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
 	// optional: if you define mqlAwsMemorydbInternal it will be used here
-	Clusters     plugin.TValue[[]any]
-	Acls         plugin.TValue[[]any]
-	Users        plugin.TValue[[]any]
-	Snapshots    plugin.TValue[[]any]
-	SubnetGroups plugin.TValue[[]any]
+	Clusters            plugin.TValue[[]any]
+	ParameterGroups     plugin.TValue[[]any]
+	MultiRegionClusters plugin.TValue[[]any]
+	ServiceUpdates      plugin.TValue[[]any]
+	Acls                plugin.TValue[[]any]
+	Users               plugin.TValue[[]any]
+	Snapshots           plugin.TValue[[]any]
+	SubnetGroups        plugin.TValue[[]any]
 }
 
 // createAwsMemorydb creates a new instance of this resource
@@ -210591,6 +211155,54 @@ func (c *mqlAwsMemorydb) GetClusters() *plugin.TValue[[]any] {
 		}
 
 		return c.clusters()
+	})
+}
+
+func (c *mqlAwsMemorydb) GetParameterGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ParameterGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.memorydb", c.__id, "parameterGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.parameterGroups()
+	})
+}
+
+func (c *mqlAwsMemorydb) GetMultiRegionClusters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.MultiRegionClusters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.memorydb", c.__id, "multiRegionClusters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.multiRegionClusters()
+	})
+}
+
+func (c *mqlAwsMemorydb) GetServiceUpdates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServiceUpdates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.memorydb", c.__id, "serviceUpdates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serviceUpdates()
 	})
 }
 
@@ -210697,6 +211309,10 @@ type mqlAwsMemorydbCluster struct {
 	AvailabilityMode        plugin.TValue[string]
 	ParameterGroupStatus    plugin.TValue[string]
 	MultiRegionClusterName  plugin.TValue[string]
+	ParameterGroup          plugin.TValue[*mqlAwsMemorydbParameterGroup]
+	VectorSearchEnabled     plugin.TValue[bool]
+	MultiRegionCluster      plugin.TValue[*mqlAwsMemorydbMultiRegionCluster]
+	ServiceUpdates          plugin.TValue[[]any]
 }
 
 // createAwsMemorydbCluster creates a new instance of this resource
@@ -210944,6 +211560,60 @@ func (c *mqlAwsMemorydbCluster) GetParameterGroupStatus() *plugin.TValue[string]
 
 func (c *mqlAwsMemorydbCluster) GetMultiRegionClusterName() *plugin.TValue[string] {
 	return &c.MultiRegionClusterName
+}
+
+func (c *mqlAwsMemorydbCluster) GetParameterGroup() *plugin.TValue[*mqlAwsMemorydbParameterGroup] {
+	return plugin.GetOrCompute[*mqlAwsMemorydbParameterGroup](&c.ParameterGroup, func() (*mqlAwsMemorydbParameterGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.memorydb.cluster", c.__id, "parameterGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsMemorydbParameterGroup), nil
+			}
+		}
+
+		return c.parameterGroup()
+	})
+}
+
+func (c *mqlAwsMemorydbCluster) GetVectorSearchEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.VectorSearchEnabled, func() (bool, error) {
+		return c.vectorSearchEnabled()
+	})
+}
+
+func (c *mqlAwsMemorydbCluster) GetMultiRegionCluster() *plugin.TValue[*mqlAwsMemorydbMultiRegionCluster] {
+	return plugin.GetOrCompute[*mqlAwsMemorydbMultiRegionCluster](&c.MultiRegionCluster, func() (*mqlAwsMemorydbMultiRegionCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.memorydb.cluster", c.__id, "multiRegionCluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsMemorydbMultiRegionCluster), nil
+			}
+		}
+
+		return c.multiRegionCluster()
+	})
+}
+
+func (c *mqlAwsMemorydbCluster) GetServiceUpdates() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ServiceUpdates, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.memorydb.cluster", c.__id, "serviceUpdates")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.serviceUpdates()
+	})
 }
 
 // mqlAwsMemorydbAcl for the aws.memorydb.acl resource
@@ -211362,6 +212032,328 @@ func (c *mqlAwsMemorydbSubnetGroup) GetRegion() *plugin.TValue[string] {
 func (c *mqlAwsMemorydbSubnetGroup) GetTags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
 		return c.tags()
+	})
+}
+
+// mqlAwsMemorydbParameterGroup for the aws.memorydb.parameterGroup resource
+type mqlAwsMemorydbParameterGroup struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsMemorydbParameterGroupInternal
+	Arn         plugin.TValue[string]
+	Name        plugin.TValue[string]
+	Family      plugin.TValue[string]
+	Description plugin.TValue[string]
+	Region      plugin.TValue[string]
+	Parameters  plugin.TValue[map[string]any]
+	Tags        plugin.TValue[map[string]any]
+	Clusters    plugin.TValue[[]any]
+}
+
+// createAwsMemorydbParameterGroup creates a new instance of this resource
+func createAwsMemorydbParameterGroup(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsMemorydbParameterGroup{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.memorydb.parameterGroup", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsMemorydbParameterGroup) MqlName() string {
+	return "aws.memorydb.parameterGroup"
+}
+
+func (c *mqlAwsMemorydbParameterGroup) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsMemorydbParameterGroup) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsMemorydbParameterGroup) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsMemorydbParameterGroup) GetFamily() *plugin.TValue[string] {
+	return &c.Family
+}
+
+func (c *mqlAwsMemorydbParameterGroup) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsMemorydbParameterGroup) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsMemorydbParameterGroup) GetParameters() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Parameters, func() (map[string]any, error) {
+		return c.parameters()
+	})
+}
+
+func (c *mqlAwsMemorydbParameterGroup) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+func (c *mqlAwsMemorydbParameterGroup) GetClusters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Clusters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.memorydb.parameterGroup", c.__id, "clusters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clusters()
+	})
+}
+
+// mqlAwsMemorydbMultiRegionCluster for the aws.memorydb.multiRegionCluster resource
+type mqlAwsMemorydbMultiRegionCluster struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsMemorydbMultiRegionClusterInternal
+	Arn                           plugin.TValue[string]
+	Name                          plugin.TValue[string]
+	Description                   plugin.TValue[string]
+	Status                        plugin.TValue[string]
+	Engine                        plugin.TValue[string]
+	EngineVersion                 plugin.TValue[string]
+	NodeType                      plugin.TValue[string]
+	NumberOfShards                plugin.TValue[int64]
+	TlsEnabled                    plugin.TValue[bool]
+	MultiRegionParameterGroupName plugin.TValue[string]
+	Regions                       plugin.TValue[[]any]
+	Clusters                      plugin.TValue[[]any]
+}
+
+// createAwsMemorydbMultiRegionCluster creates a new instance of this resource
+func createAwsMemorydbMultiRegionCluster(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsMemorydbMultiRegionCluster{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.memorydb.multiRegionCluster", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsMemorydbMultiRegionCluster) MqlName() string {
+	return "aws.memorydb.multiRegionCluster"
+}
+
+func (c *mqlAwsMemorydbMultiRegionCluster) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsMemorydbMultiRegionCluster) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsMemorydbMultiRegionCluster) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsMemorydbMultiRegionCluster) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsMemorydbMultiRegionCluster) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsMemorydbMultiRegionCluster) GetEngine() *plugin.TValue[string] {
+	return &c.Engine
+}
+
+func (c *mqlAwsMemorydbMultiRegionCluster) GetEngineVersion() *plugin.TValue[string] {
+	return &c.EngineVersion
+}
+
+func (c *mqlAwsMemorydbMultiRegionCluster) GetNodeType() *plugin.TValue[string] {
+	return &c.NodeType
+}
+
+func (c *mqlAwsMemorydbMultiRegionCluster) GetNumberOfShards() *plugin.TValue[int64] {
+	return &c.NumberOfShards
+}
+
+func (c *mqlAwsMemorydbMultiRegionCluster) GetTlsEnabled() *plugin.TValue[bool] {
+	return &c.TlsEnabled
+}
+
+func (c *mqlAwsMemorydbMultiRegionCluster) GetMultiRegionParameterGroupName() *plugin.TValue[string] {
+	return &c.MultiRegionParameterGroupName
+}
+
+func (c *mqlAwsMemorydbMultiRegionCluster) GetRegions() *plugin.TValue[[]any] {
+	return &c.Regions
+}
+
+func (c *mqlAwsMemorydbMultiRegionCluster) GetClusters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Clusters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.memorydb.multiRegionCluster", c.__id, "clusters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.clusters()
+	})
+}
+
+// mqlAwsMemorydbServiceUpdate for the aws.memorydb.serviceUpdate resource
+type mqlAwsMemorydbServiceUpdate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsMemorydbServiceUpdateInternal
+	Name                plugin.TValue[string]
+	Region              plugin.TValue[string]
+	Description         plugin.TValue[string]
+	Type                plugin.TValue[string]
+	Status              plugin.TValue[string]
+	Engine              plugin.TValue[string]
+	NodesUpdated        plugin.TValue[string]
+	ReleaseDate         plugin.TValue[*time.Time]
+	AutoUpdateStartDate plugin.TValue[*time.Time]
+	Cluster             plugin.TValue[*mqlAwsMemorydbCluster]
+}
+
+// createAwsMemorydbServiceUpdate creates a new instance of this resource
+func createAwsMemorydbServiceUpdate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsMemorydbServiceUpdate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.memorydb.serviceUpdate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsMemorydbServiceUpdate) MqlName() string {
+	return "aws.memorydb.serviceUpdate"
+}
+
+func (c *mqlAwsMemorydbServiceUpdate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsMemorydbServiceUpdate) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsMemorydbServiceUpdate) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsMemorydbServiceUpdate) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsMemorydbServiceUpdate) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsMemorydbServiceUpdate) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsMemorydbServiceUpdate) GetEngine() *plugin.TValue[string] {
+	return &c.Engine
+}
+
+func (c *mqlAwsMemorydbServiceUpdate) GetNodesUpdated() *plugin.TValue[string] {
+	return &c.NodesUpdated
+}
+
+func (c *mqlAwsMemorydbServiceUpdate) GetReleaseDate() *plugin.TValue[*time.Time] {
+	return &c.ReleaseDate
+}
+
+func (c *mqlAwsMemorydbServiceUpdate) GetAutoUpdateStartDate() *plugin.TValue[*time.Time] {
+	return &c.AutoUpdateStartDate
+}
+
+func (c *mqlAwsMemorydbServiceUpdate) GetCluster() *plugin.TValue[*mqlAwsMemorydbCluster] {
+	return plugin.GetOrCompute[*mqlAwsMemorydbCluster](&c.Cluster, func() (*mqlAwsMemorydbCluster, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.memorydb.serviceUpdate", c.__id, "cluster")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsMemorydbCluster), nil
+			}
+		}
+
+		return c.cluster()
 	})
 }
 
