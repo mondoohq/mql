@@ -683,6 +683,8 @@ const (
 	ResourceAwsEc2EgressOnlyInternetGateway                                     string = "aws.ec2.egressOnlyInternetGateway"
 	ResourceAwsEc2PlacementGroup                                                string = "aws.ec2.placementGroup"
 	ResourceAwsEc2CapacityReservation                                           string = "aws.ec2.capacityReservation"
+	ResourceAwsEc2InstanceType                                                  string = "aws.ec2.instanceType"
+	ResourceAwsEc2InstanceTypeAccelerator                                       string = "aws.ec2.instanceType.accelerator"
 	ResourceAwsEc2InstanceConnectEndpoint                                       string = "aws.ec2.instanceConnectEndpoint"
 	ResourceAwsEc2VpcEndpointServiceConfiguration                               string = "aws.ec2.vpcEndpointServiceConfiguration"
 	ResourceAwsEc2LaunchtemplateInstanceMetadataOptions                         string = "aws.ec2.launchtemplate.instanceMetadataOptions"
@@ -3837,6 +3839,14 @@ func init() {
 		"aws.ec2.capacityReservation": {
 			Init:   initAwsEc2CapacityReservation,
 			Create: createAwsEc2CapacityReservation,
+		},
+		"aws.ec2.instanceType": {
+			Init:   initAwsEc2InstanceType,
+			Create: createAwsEc2InstanceType,
+		},
+		"aws.ec2.instanceType.accelerator": {
+			// to override args, implement: initAwsEc2InstanceTypeAccelerator(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsEc2InstanceTypeAccelerator,
 		},
 		"aws.ec2.instanceConnectEndpoint": {
 			// to override args, implement: initAwsEc2InstanceConnectEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -27220,6 +27230,285 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"aws.ec2.capacityReservation.tags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2CapacityReservation).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
+	"aws.ec2.capacityReservation.reservationType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetReservationType()).ToDataRes(types.String)
+	},
+	"aws.ec2.capacityReservation.startDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetStartDate()).ToDataRes(types.Time)
+	},
+	"aws.ec2.capacityReservation.endDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetEndDate()).ToDataRes(types.Time)
+	},
+	"aws.ec2.capacityReservation.originalStartDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetOriginalStartDate()).ToDataRes(types.Time)
+	},
+	"aws.ec2.capacityReservation.availabilityZoneId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetAvailabilityZoneId()).ToDataRes(types.String)
+	},
+	"aws.ec2.capacityReservation.ownerId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetOwnerId()).ToDataRes(types.String)
+	},
+	"aws.ec2.capacityReservation.capacityReservationFleetId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetCapacityReservationFleetId()).ToDataRes(types.String)
+	},
+	"aws.ec2.capacityReservation.capacityBlockId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetCapacityBlockId()).ToDataRes(types.String)
+	},
+	"aws.ec2.capacityReservation.placementGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetPlacementGroup()).ToDataRes(types.Resource("aws.ec2.placementGroup"))
+	},
+	"aws.ec2.capacityReservation.outpostArn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetOutpostArn()).ToDataRes(types.String)
+	},
+	"aws.ec2.capacityReservation.unusedReservationBillingOwnerId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetUnusedReservationBillingOwnerId()).ToDataRes(types.String)
+	},
+	"aws.ec2.capacityReservation.deliveryPreference": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetDeliveryPreference()).ToDataRes(types.String)
+	},
+	"aws.ec2.capacityReservation.commitmentInstanceCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetCommitmentInstanceCount()).ToDataRes(types.Int)
+	},
+	"aws.ec2.capacityReservation.commitmentEndDate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetCommitmentEndDate()).ToDataRes(types.Time)
+	},
+	"aws.ec2.capacityReservation.capacityAllocations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetCapacityAllocations()).ToDataRes(types.Map(types.String, types.Int))
+	},
+	"aws.ec2.capacityReservation.interruptible": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetInterruptible()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.capacityReservation.interruptionType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetInterruptionType()).ToDataRes(types.String)
+	},
+	"aws.ec2.capacityReservation.sourceCapacityReservation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetSourceCapacityReservation()).ToDataRes(types.Resource("aws.ec2.capacityReservation"))
+	},
+	"aws.ec2.capacityReservation.interruptibleCapacityReservation": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetInterruptibleCapacityReservation()).ToDataRes(types.Resource("aws.ec2.capacityReservation"))
+	},
+	"aws.ec2.capacityReservation.interruptibleAllocationInstanceCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetInterruptibleAllocationInstanceCount()).ToDataRes(types.Int)
+	},
+	"aws.ec2.capacityReservation.interruptibleAllocationTargetInstanceCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetInterruptibleAllocationTargetInstanceCount()).ToDataRes(types.Int)
+	},
+	"aws.ec2.capacityReservation.interruptibleAllocationStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetInterruptibleAllocationStatus()).ToDataRes(types.String)
+	},
+	"aws.ec2.capacityReservation.instanceTypeDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2CapacityReservation).GetInstanceTypeDetails()).ToDataRes(types.Resource("aws.ec2.instanceType"))
+	},
+	"aws.ec2.instanceType.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetName()).ToDataRes(types.String)
+	},
+	"aws.ec2.instanceType.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.ec2.instanceType.currentGeneration": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetCurrentGeneration()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.freeTierEligible": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetFreeTierEligible()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.bareMetal": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetBareMetal()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.burstablePerformanceSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetBurstablePerformanceSupported()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.hibernationSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetHibernationSupported()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.autoRecoverySupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetAutoRecoverySupported()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.dedicatedHostsSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetDedicatedHostsSupported()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.hypervisor": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetHypervisor()).ToDataRes(types.String)
+	},
+	"aws.ec2.instanceType.supportedUsageClasses": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetSupportedUsageClasses()).ToDataRes(types.Array(types.String))
+	},
+	"aws.ec2.instanceType.supportedRootDeviceTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetSupportedRootDeviceTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.ec2.instanceType.supportedVirtualizationTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetSupportedVirtualizationTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.ec2.instanceType.supportedBootModes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetSupportedBootModes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.ec2.instanceType.supportedPlacementStrategies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetSupportedPlacementStrategies()).ToDataRes(types.Array(types.String))
+	},
+	"aws.ec2.instanceType.processorManufacturer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetProcessorManufacturer()).ToDataRes(types.String)
+	},
+	"aws.ec2.instanceType.supportedArchitectures": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetSupportedArchitectures()).ToDataRes(types.Array(types.String))
+	},
+	"aws.ec2.instanceType.supportedProcessorFeatures": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetSupportedProcessorFeatures()).ToDataRes(types.Array(types.String))
+	},
+	"aws.ec2.instanceType.sustainedClockSpeedInGhz": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetSustainedClockSpeedInGhz()).ToDataRes(types.Float)
+	},
+	"aws.ec2.instanceType.defaultVCpus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetDefaultVCpus()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.defaultCores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetDefaultCores()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.defaultThreadsPerCore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetDefaultThreadsPerCore()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.validCores": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetValidCores()).ToDataRes(types.Array(types.Int))
+	},
+	"aws.ec2.instanceType.validThreadsPerCore": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetValidThreadsPerCore()).ToDataRes(types.Array(types.Int))
+	},
+	"aws.ec2.instanceType.memorySizeInMiB": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetMemorySizeInMiB()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.nitroEnclavesSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetNitroEnclavesSupported()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.nitroTpmSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetNitroTpmSupported()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.nitroTpmSupportedVersions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetNitroTpmSupportedVersions()).ToDataRes(types.Array(types.String))
+	},
+	"aws.ec2.instanceType.phcSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetPhcSupported()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.rebootMigrationSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetRebootMigrationSupported()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.ebsOptimizedSupport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetEbsOptimizedSupport()).ToDataRes(types.String)
+	},
+	"aws.ec2.instanceType.ebsEncryptionSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetEbsEncryptionSupported()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.ebsNvmeSupport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetEbsNvmeSupport()).ToDataRes(types.String)
+	},
+	"aws.ec2.instanceType.maximumEbsAttachments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetMaximumEbsAttachments()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.instanceStorageSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetInstanceStorageSupported()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.instanceStorageTotalSizeInGB": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetInstanceStorageTotalSizeInGB()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.instanceStorageEncryptionSupport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetInstanceStorageEncryptionSupport()).ToDataRes(types.String)
+	},
+	"aws.ec2.instanceType.instanceStorageNvmeSupport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetInstanceStorageNvmeSupport()).ToDataRes(types.String)
+	},
+	"aws.ec2.instanceType.networkPerformance": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetNetworkPerformance()).ToDataRes(types.String)
+	},
+	"aws.ec2.instanceType.enaSupport": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetEnaSupport()).ToDataRes(types.String)
+	},
+	"aws.ec2.instanceType.enaSrdSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetEnaSrdSupported()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.efaSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetEfaSupported()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.maximumEfaInterfaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetMaximumEfaInterfaces()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.encryptionInTransitSupported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetEncryptionInTransitSupported()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.ipv6Supported": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetIpv6Supported()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.maximumNetworkInterfaces": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetMaximumNetworkInterfaces()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.maximumNetworkCards": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetMaximumNetworkCards()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.ipv4AddressesPerInterface": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetIpv4AddressesPerInterface()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.ipv6AddressesPerInterface": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetIpv6AddressesPerInterface()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.accelerators": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetAccelerators()).ToDataRes(types.Array(types.Resource("aws.ec2.instanceType.accelerator")))
+	},
+	"aws.ec2.instanceType.hasGpu": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetHasGpu()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.hasNeuronAccelerator": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetHasNeuronAccelerator()).ToDataRes(types.Bool)
+	},
+	"aws.ec2.instanceType.gpuCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetGpuCount()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.totalGpuMemoryInMiB": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetTotalGpuMemoryInMiB()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.neuronDeviceCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetNeuronDeviceCount()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.neuronCoreCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetNeuronCoreCount()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.totalNeuronDeviceMemoryInMiB": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetTotalNeuronDeviceMemoryInMiB()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.totalInferenceMemoryInMiB": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetTotalInferenceMemoryInMiB()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.totalFpgaMemoryInMiB": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetTotalFpgaMemoryInMiB()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.totalMediaMemoryInMiB": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceType).GetTotalMediaMemoryInMiB()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.accelerator.kind": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceTypeAccelerator).GetKind()).ToDataRes(types.String)
+	},
+	"aws.ec2.instanceType.accelerator.manufacturer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceTypeAccelerator).GetManufacturer()).ToDataRes(types.String)
+	},
+	"aws.ec2.instanceType.accelerator.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceTypeAccelerator).GetName()).ToDataRes(types.String)
+	},
+	"aws.ec2.instanceType.accelerator.count": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceTypeAccelerator).GetCount()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.accelerator.memorySizeInMiB": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceTypeAccelerator).GetMemorySizeInMiB()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.accelerator.coreCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceTypeAccelerator).GetCoreCount()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.accelerator.coreVersion": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceTypeAccelerator).GetCoreVersion()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.accelerator.logicalGpuCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceTypeAccelerator).GetLogicalGpuCount()).ToDataRes(types.Int)
+	},
+	"aws.ec2.instanceType.accelerator.gpuPartitionSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceTypeAccelerator).GetGpuPartitionSize()).ToDataRes(types.Float)
+	},
+	"aws.ec2.instanceType.accelerator.workloads": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2InstanceTypeAccelerator).GetWorkloads()).ToDataRes(types.Array(types.String))
+	},
 	"aws.ec2.instanceConnectEndpoint.id": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2InstanceConnectEndpoint).GetId()).ToDataRes(types.String)
 	},
@@ -28245,6 +28534,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.ec2.instance.capacityReservation": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2Instance).GetCapacityReservation()).ToDataRes(types.Resource("aws.ec2.capacityReservation"))
+	},
+	"aws.ec2.instance.instanceTypeDetails": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsEc2Instance).GetInstanceTypeDetails()).ToDataRes(types.Resource("aws.ec2.instanceType"))
 	},
 	"aws.ec2.instance.autoScalingGroup": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsEc2Instance).GetAutoScalingGroup()).ToDataRes(types.Resource("aws.autoscaling.group"))
@@ -75390,6 +75682,386 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlAwsEc2CapacityReservation).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
+	"aws.ec2.capacityReservation.reservationType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).ReservationType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.startDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).StartDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.endDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).EndDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.originalStartDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).OriginalStartDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.availabilityZoneId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).AvailabilityZoneId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.ownerId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).OwnerId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.capacityReservationFleetId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).CapacityReservationFleetId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.capacityBlockId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).CapacityBlockId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.placementGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).PlacementGroup, ok = plugin.RawToTValue[*mqlAwsEc2PlacementGroup](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.outpostArn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).OutpostArn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.unusedReservationBillingOwnerId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).UnusedReservationBillingOwnerId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.deliveryPreference": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).DeliveryPreference, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.commitmentInstanceCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).CommitmentInstanceCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.commitmentEndDate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).CommitmentEndDate, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.capacityAllocations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).CapacityAllocations, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.interruptible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).Interruptible, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.interruptionType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).InterruptionType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.sourceCapacityReservation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).SourceCapacityReservation, ok = plugin.RawToTValue[*mqlAwsEc2CapacityReservation](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.interruptibleCapacityReservation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).InterruptibleCapacityReservation, ok = plugin.RawToTValue[*mqlAwsEc2CapacityReservation](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.interruptibleAllocationInstanceCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).InterruptibleAllocationInstanceCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.interruptibleAllocationTargetInstanceCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).InterruptibleAllocationTargetInstanceCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.interruptibleAllocationStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).InterruptibleAllocationStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.capacityReservation.instanceTypeDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2CapacityReservation).InstanceTypeDetails, ok = plugin.RawToTValue[*mqlAwsEc2InstanceType](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.ec2.instanceType.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.currentGeneration": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).CurrentGeneration, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.freeTierEligible": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).FreeTierEligible, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.bareMetal": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).BareMetal, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.burstablePerformanceSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).BurstablePerformanceSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.hibernationSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).HibernationSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.autoRecoverySupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).AutoRecoverySupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.dedicatedHostsSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).DedicatedHostsSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.hypervisor": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).Hypervisor, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.supportedUsageClasses": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).SupportedUsageClasses, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.supportedRootDeviceTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).SupportedRootDeviceTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.supportedVirtualizationTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).SupportedVirtualizationTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.supportedBootModes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).SupportedBootModes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.supportedPlacementStrategies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).SupportedPlacementStrategies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.processorManufacturer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).ProcessorManufacturer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.supportedArchitectures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).SupportedArchitectures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.supportedProcessorFeatures": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).SupportedProcessorFeatures, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.sustainedClockSpeedInGhz": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).SustainedClockSpeedInGhz, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.defaultVCpus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).DefaultVCpus, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.defaultCores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).DefaultCores, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.defaultThreadsPerCore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).DefaultThreadsPerCore, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.validCores": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).ValidCores, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.validThreadsPerCore": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).ValidThreadsPerCore, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.memorySizeInMiB": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).MemorySizeInMiB, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.nitroEnclavesSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).NitroEnclavesSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.nitroTpmSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).NitroTpmSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.nitroTpmSupportedVersions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).NitroTpmSupportedVersions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.phcSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).PhcSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.rebootMigrationSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).RebootMigrationSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.ebsOptimizedSupport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).EbsOptimizedSupport, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.ebsEncryptionSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).EbsEncryptionSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.ebsNvmeSupport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).EbsNvmeSupport, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.maximumEbsAttachments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).MaximumEbsAttachments, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.instanceStorageSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).InstanceStorageSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.instanceStorageTotalSizeInGB": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).InstanceStorageTotalSizeInGB, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.instanceStorageEncryptionSupport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).InstanceStorageEncryptionSupport, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.instanceStorageNvmeSupport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).InstanceStorageNvmeSupport, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.networkPerformance": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).NetworkPerformance, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.enaSupport": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).EnaSupport, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.enaSrdSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).EnaSrdSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.efaSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).EfaSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.maximumEfaInterfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).MaximumEfaInterfaces, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.encryptionInTransitSupported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).EncryptionInTransitSupported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.ipv6Supported": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).Ipv6Supported, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.maximumNetworkInterfaces": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).MaximumNetworkInterfaces, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.maximumNetworkCards": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).MaximumNetworkCards, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.ipv4AddressesPerInterface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).Ipv4AddressesPerInterface, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.ipv6AddressesPerInterface": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).Ipv6AddressesPerInterface, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.accelerators": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).Accelerators, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.hasGpu": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).HasGpu, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.hasNeuronAccelerator": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).HasNeuronAccelerator, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.gpuCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).GpuCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.totalGpuMemoryInMiB": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).TotalGpuMemoryInMiB, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.neuronDeviceCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).NeuronDeviceCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.neuronCoreCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).NeuronCoreCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.totalNeuronDeviceMemoryInMiB": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).TotalNeuronDeviceMemoryInMiB, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.totalInferenceMemoryInMiB": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).TotalInferenceMemoryInMiB, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.totalFpgaMemoryInMiB": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).TotalFpgaMemoryInMiB, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.totalMediaMemoryInMiB": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceType).TotalMediaMemoryInMiB, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.accelerator.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceTypeAccelerator).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.ec2.instanceType.accelerator.kind": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceTypeAccelerator).Kind, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.accelerator.manufacturer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceTypeAccelerator).Manufacturer, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.accelerator.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceTypeAccelerator).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.accelerator.count": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceTypeAccelerator).Count, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.accelerator.memorySizeInMiB": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceTypeAccelerator).MemorySizeInMiB, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.accelerator.coreCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceTypeAccelerator).CoreCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.accelerator.coreVersion": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceTypeAccelerator).CoreVersion, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.accelerator.logicalGpuCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceTypeAccelerator).LogicalGpuCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.accelerator.gpuPartitionSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceTypeAccelerator).GpuPartitionSize, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instanceType.accelerator.workloads": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2InstanceTypeAccelerator).Workloads, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"aws.ec2.instanceConnectEndpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2InstanceConnectEndpoint).__id, ok = v.Value.(string)
 		return
@@ -76864,6 +77536,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.ec2.instance.capacityReservation": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsEc2Instance).CapacityReservation, ok = plugin.RawToTValue[*mqlAwsEc2CapacityReservation](v.Value, v.Error)
+		return
+	},
+	"aws.ec2.instance.instanceTypeDetails": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsEc2Instance).InstanceTypeDetails, ok = plugin.RawToTValue[*mqlAwsEc2InstanceType](v.Value, v.Error)
 		return
 	},
 	"aws.ec2.instance.autoScalingGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -181616,24 +182292,47 @@ func (c *mqlAwsEc2PlacementGroup) GetTags() *plugin.TValue[map[string]any] {
 type mqlAwsEc2CapacityReservation struct {
 	MqlRuntime *plugin.Runtime
 	__id       string
-	// optional: if you define mqlAwsEc2CapacityReservationInternal it will be used here
-	Id                     plugin.TValue[string]
-	Arn                    plugin.TValue[string]
-	Region                 plugin.TValue[string]
-	InstanceType           plugin.TValue[string]
-	InstancePlatform       plugin.TValue[string]
-	AvailabilityZone       plugin.TValue[string]
-	TotalInstanceCount     plugin.TValue[int64]
-	AvailableInstanceCount plugin.TValue[int64]
-	State                  plugin.TValue[string]
-	InstanceMatchCriteria  plugin.TValue[string]
-	LaunchStatus           plugin.TValue[string]
-	EndDateType            plugin.TValue[string]
-	Tenancy                plugin.TValue[string]
-	EbsOptimized           plugin.TValue[bool]
-	EphemeralStorage       plugin.TValue[bool]
-	CreatedAt              plugin.TValue[*time.Time]
-	Tags                   plugin.TValue[map[string]any]
+	mqlAwsEc2CapacityReservationInternal
+	Id                                         plugin.TValue[string]
+	Arn                                        plugin.TValue[string]
+	Region                                     plugin.TValue[string]
+	InstanceType                               plugin.TValue[string]
+	InstancePlatform                           plugin.TValue[string]
+	AvailabilityZone                           plugin.TValue[string]
+	TotalInstanceCount                         plugin.TValue[int64]
+	AvailableInstanceCount                     plugin.TValue[int64]
+	State                                      plugin.TValue[string]
+	InstanceMatchCriteria                      plugin.TValue[string]
+	LaunchStatus                               plugin.TValue[string]
+	EndDateType                                plugin.TValue[string]
+	Tenancy                                    plugin.TValue[string]
+	EbsOptimized                               plugin.TValue[bool]
+	EphemeralStorage                           plugin.TValue[bool]
+	CreatedAt                                  plugin.TValue[*time.Time]
+	Tags                                       plugin.TValue[map[string]any]
+	ReservationType                            plugin.TValue[string]
+	StartDate                                  plugin.TValue[*time.Time]
+	EndDate                                    plugin.TValue[*time.Time]
+	OriginalStartDate                          plugin.TValue[*time.Time]
+	AvailabilityZoneId                         plugin.TValue[string]
+	OwnerId                                    plugin.TValue[string]
+	CapacityReservationFleetId                 plugin.TValue[string]
+	CapacityBlockId                            plugin.TValue[string]
+	PlacementGroup                             plugin.TValue[*mqlAwsEc2PlacementGroup]
+	OutpostArn                                 plugin.TValue[string]
+	UnusedReservationBillingOwnerId            plugin.TValue[string]
+	DeliveryPreference                         plugin.TValue[string]
+	CommitmentInstanceCount                    plugin.TValue[int64]
+	CommitmentEndDate                          plugin.TValue[*time.Time]
+	CapacityAllocations                        plugin.TValue[map[string]any]
+	Interruptible                              plugin.TValue[bool]
+	InterruptionType                           plugin.TValue[string]
+	SourceCapacityReservation                  plugin.TValue[*mqlAwsEc2CapacityReservation]
+	InterruptibleCapacityReservation           plugin.TValue[*mqlAwsEc2CapacityReservation]
+	InterruptibleAllocationInstanceCount       plugin.TValue[int64]
+	InterruptibleAllocationTargetInstanceCount plugin.TValue[int64]
+	InterruptibleAllocationStatus              plugin.TValue[string]
+	InstanceTypeDetails                        plugin.TValue[*mqlAwsEc2InstanceType]
 }
 
 // createAwsEc2CapacityReservation creates a new instance of this resource
@@ -181739,6 +182438,574 @@ func (c *mqlAwsEc2CapacityReservation) GetCreatedAt() *plugin.TValue[*time.Time]
 
 func (c *mqlAwsEc2CapacityReservation) GetTags() *plugin.TValue[map[string]any] {
 	return &c.Tags
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetReservationType() *plugin.TValue[string] {
+	return &c.ReservationType
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetStartDate() *plugin.TValue[*time.Time] {
+	return &c.StartDate
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetEndDate() *plugin.TValue[*time.Time] {
+	return &c.EndDate
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetOriginalStartDate() *plugin.TValue[*time.Time] {
+	return &c.OriginalStartDate
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetAvailabilityZoneId() *plugin.TValue[string] {
+	return &c.AvailabilityZoneId
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetOwnerId() *plugin.TValue[string] {
+	return &c.OwnerId
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetCapacityReservationFleetId() *plugin.TValue[string] {
+	return &c.CapacityReservationFleetId
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetCapacityBlockId() *plugin.TValue[string] {
+	return &c.CapacityBlockId
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetPlacementGroup() *plugin.TValue[*mqlAwsEc2PlacementGroup] {
+	return plugin.GetOrCompute[*mqlAwsEc2PlacementGroup](&c.PlacementGroup, func() (*mqlAwsEc2PlacementGroup, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ec2.capacityReservation", c.__id, "placementGroup")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsEc2PlacementGroup), nil
+			}
+		}
+
+		return c.placementGroup()
+	})
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetOutpostArn() *plugin.TValue[string] {
+	return &c.OutpostArn
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetUnusedReservationBillingOwnerId() *plugin.TValue[string] {
+	return &c.UnusedReservationBillingOwnerId
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetDeliveryPreference() *plugin.TValue[string] {
+	return &c.DeliveryPreference
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetCommitmentInstanceCount() *plugin.TValue[int64] {
+	return &c.CommitmentInstanceCount
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetCommitmentEndDate() *plugin.TValue[*time.Time] {
+	return &c.CommitmentEndDate
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetCapacityAllocations() *plugin.TValue[map[string]any] {
+	return &c.CapacityAllocations
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetInterruptible() *plugin.TValue[bool] {
+	return &c.Interruptible
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetInterruptionType() *plugin.TValue[string] {
+	return &c.InterruptionType
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetSourceCapacityReservation() *plugin.TValue[*mqlAwsEc2CapacityReservation] {
+	return plugin.GetOrCompute[*mqlAwsEc2CapacityReservation](&c.SourceCapacityReservation, func() (*mqlAwsEc2CapacityReservation, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ec2.capacityReservation", c.__id, "sourceCapacityReservation")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsEc2CapacityReservation), nil
+			}
+		}
+
+		return c.sourceCapacityReservation()
+	})
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetInterruptibleCapacityReservation() *plugin.TValue[*mqlAwsEc2CapacityReservation] {
+	return plugin.GetOrCompute[*mqlAwsEc2CapacityReservation](&c.InterruptibleCapacityReservation, func() (*mqlAwsEc2CapacityReservation, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ec2.capacityReservation", c.__id, "interruptibleCapacityReservation")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsEc2CapacityReservation), nil
+			}
+		}
+
+		return c.interruptibleCapacityReservation()
+	})
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetInterruptibleAllocationInstanceCount() *plugin.TValue[int64] {
+	return &c.InterruptibleAllocationInstanceCount
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetInterruptibleAllocationTargetInstanceCount() *plugin.TValue[int64] {
+	return &c.InterruptibleAllocationTargetInstanceCount
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetInterruptibleAllocationStatus() *plugin.TValue[string] {
+	return &c.InterruptibleAllocationStatus
+}
+
+func (c *mqlAwsEc2CapacityReservation) GetInstanceTypeDetails() *plugin.TValue[*mqlAwsEc2InstanceType] {
+	return plugin.GetOrCompute[*mqlAwsEc2InstanceType](&c.InstanceTypeDetails, func() (*mqlAwsEc2InstanceType, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ec2.capacityReservation", c.__id, "instanceTypeDetails")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsEc2InstanceType), nil
+			}
+		}
+
+		return c.instanceTypeDetails()
+	})
+}
+
+// mqlAwsEc2InstanceType for the aws.ec2.instanceType resource
+type mqlAwsEc2InstanceType struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsEc2InstanceTypeInternal it will be used here
+	Name                             plugin.TValue[string]
+	Region                           plugin.TValue[string]
+	CurrentGeneration                plugin.TValue[bool]
+	FreeTierEligible                 plugin.TValue[bool]
+	BareMetal                        plugin.TValue[bool]
+	BurstablePerformanceSupported    plugin.TValue[bool]
+	HibernationSupported             plugin.TValue[bool]
+	AutoRecoverySupported            plugin.TValue[bool]
+	DedicatedHostsSupported          plugin.TValue[bool]
+	Hypervisor                       plugin.TValue[string]
+	SupportedUsageClasses            plugin.TValue[[]any]
+	SupportedRootDeviceTypes         plugin.TValue[[]any]
+	SupportedVirtualizationTypes     plugin.TValue[[]any]
+	SupportedBootModes               plugin.TValue[[]any]
+	SupportedPlacementStrategies     plugin.TValue[[]any]
+	ProcessorManufacturer            plugin.TValue[string]
+	SupportedArchitectures           plugin.TValue[[]any]
+	SupportedProcessorFeatures       plugin.TValue[[]any]
+	SustainedClockSpeedInGhz         plugin.TValue[float64]
+	DefaultVCpus                     plugin.TValue[int64]
+	DefaultCores                     plugin.TValue[int64]
+	DefaultThreadsPerCore            plugin.TValue[int64]
+	ValidCores                       plugin.TValue[[]any]
+	ValidThreadsPerCore              plugin.TValue[[]any]
+	MemorySizeInMiB                  plugin.TValue[int64]
+	NitroEnclavesSupported           plugin.TValue[bool]
+	NitroTpmSupported                plugin.TValue[bool]
+	NitroTpmSupportedVersions        plugin.TValue[[]any]
+	PhcSupported                     plugin.TValue[bool]
+	RebootMigrationSupported         plugin.TValue[bool]
+	EbsOptimizedSupport              plugin.TValue[string]
+	EbsEncryptionSupported           plugin.TValue[bool]
+	EbsNvmeSupport                   plugin.TValue[string]
+	MaximumEbsAttachments            plugin.TValue[int64]
+	InstanceStorageSupported         plugin.TValue[bool]
+	InstanceStorageTotalSizeInGB     plugin.TValue[int64]
+	InstanceStorageEncryptionSupport plugin.TValue[string]
+	InstanceStorageNvmeSupport       plugin.TValue[string]
+	NetworkPerformance               plugin.TValue[string]
+	EnaSupport                       plugin.TValue[string]
+	EnaSrdSupported                  plugin.TValue[bool]
+	EfaSupported                     plugin.TValue[bool]
+	MaximumEfaInterfaces             plugin.TValue[int64]
+	EncryptionInTransitSupported     plugin.TValue[bool]
+	Ipv6Supported                    plugin.TValue[bool]
+	MaximumNetworkInterfaces         plugin.TValue[int64]
+	MaximumNetworkCards              plugin.TValue[int64]
+	Ipv4AddressesPerInterface        plugin.TValue[int64]
+	Ipv6AddressesPerInterface        plugin.TValue[int64]
+	Accelerators                     plugin.TValue[[]any]
+	HasGpu                           plugin.TValue[bool]
+	HasNeuronAccelerator             plugin.TValue[bool]
+	GpuCount                         plugin.TValue[int64]
+	TotalGpuMemoryInMiB              plugin.TValue[int64]
+	NeuronDeviceCount                plugin.TValue[int64]
+	NeuronCoreCount                  plugin.TValue[int64]
+	TotalNeuronDeviceMemoryInMiB     plugin.TValue[int64]
+	TotalInferenceMemoryInMiB        plugin.TValue[int64]
+	TotalFpgaMemoryInMiB             plugin.TValue[int64]
+	TotalMediaMemoryInMiB            plugin.TValue[int64]
+}
+
+// createAwsEc2InstanceType creates a new instance of this resource
+func createAwsEc2InstanceType(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsEc2InstanceType{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.ec2.instanceType", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsEc2InstanceType) MqlName() string {
+	return "aws.ec2.instanceType"
+}
+
+func (c *mqlAwsEc2InstanceType) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsEc2InstanceType) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsEc2InstanceType) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsEc2InstanceType) GetCurrentGeneration() *plugin.TValue[bool] {
+	return &c.CurrentGeneration
+}
+
+func (c *mqlAwsEc2InstanceType) GetFreeTierEligible() *plugin.TValue[bool] {
+	return &c.FreeTierEligible
+}
+
+func (c *mqlAwsEc2InstanceType) GetBareMetal() *plugin.TValue[bool] {
+	return &c.BareMetal
+}
+
+func (c *mqlAwsEc2InstanceType) GetBurstablePerformanceSupported() *plugin.TValue[bool] {
+	return &c.BurstablePerformanceSupported
+}
+
+func (c *mqlAwsEc2InstanceType) GetHibernationSupported() *plugin.TValue[bool] {
+	return &c.HibernationSupported
+}
+
+func (c *mqlAwsEc2InstanceType) GetAutoRecoverySupported() *plugin.TValue[bool] {
+	return &c.AutoRecoverySupported
+}
+
+func (c *mqlAwsEc2InstanceType) GetDedicatedHostsSupported() *plugin.TValue[bool] {
+	return &c.DedicatedHostsSupported
+}
+
+func (c *mqlAwsEc2InstanceType) GetHypervisor() *plugin.TValue[string] {
+	return &c.Hypervisor
+}
+
+func (c *mqlAwsEc2InstanceType) GetSupportedUsageClasses() *plugin.TValue[[]any] {
+	return &c.SupportedUsageClasses
+}
+
+func (c *mqlAwsEc2InstanceType) GetSupportedRootDeviceTypes() *plugin.TValue[[]any] {
+	return &c.SupportedRootDeviceTypes
+}
+
+func (c *mqlAwsEc2InstanceType) GetSupportedVirtualizationTypes() *plugin.TValue[[]any] {
+	return &c.SupportedVirtualizationTypes
+}
+
+func (c *mqlAwsEc2InstanceType) GetSupportedBootModes() *plugin.TValue[[]any] {
+	return &c.SupportedBootModes
+}
+
+func (c *mqlAwsEc2InstanceType) GetSupportedPlacementStrategies() *plugin.TValue[[]any] {
+	return &c.SupportedPlacementStrategies
+}
+
+func (c *mqlAwsEc2InstanceType) GetProcessorManufacturer() *plugin.TValue[string] {
+	return &c.ProcessorManufacturer
+}
+
+func (c *mqlAwsEc2InstanceType) GetSupportedArchitectures() *plugin.TValue[[]any] {
+	return &c.SupportedArchitectures
+}
+
+func (c *mqlAwsEc2InstanceType) GetSupportedProcessorFeatures() *plugin.TValue[[]any] {
+	return &c.SupportedProcessorFeatures
+}
+
+func (c *mqlAwsEc2InstanceType) GetSustainedClockSpeedInGhz() *plugin.TValue[float64] {
+	return &c.SustainedClockSpeedInGhz
+}
+
+func (c *mqlAwsEc2InstanceType) GetDefaultVCpus() *plugin.TValue[int64] {
+	return &c.DefaultVCpus
+}
+
+func (c *mqlAwsEc2InstanceType) GetDefaultCores() *plugin.TValue[int64] {
+	return &c.DefaultCores
+}
+
+func (c *mqlAwsEc2InstanceType) GetDefaultThreadsPerCore() *plugin.TValue[int64] {
+	return &c.DefaultThreadsPerCore
+}
+
+func (c *mqlAwsEc2InstanceType) GetValidCores() *plugin.TValue[[]any] {
+	return &c.ValidCores
+}
+
+func (c *mqlAwsEc2InstanceType) GetValidThreadsPerCore() *plugin.TValue[[]any] {
+	return &c.ValidThreadsPerCore
+}
+
+func (c *mqlAwsEc2InstanceType) GetMemorySizeInMiB() *plugin.TValue[int64] {
+	return &c.MemorySizeInMiB
+}
+
+func (c *mqlAwsEc2InstanceType) GetNitroEnclavesSupported() *plugin.TValue[bool] {
+	return &c.NitroEnclavesSupported
+}
+
+func (c *mqlAwsEc2InstanceType) GetNitroTpmSupported() *plugin.TValue[bool] {
+	return &c.NitroTpmSupported
+}
+
+func (c *mqlAwsEc2InstanceType) GetNitroTpmSupportedVersions() *plugin.TValue[[]any] {
+	return &c.NitroTpmSupportedVersions
+}
+
+func (c *mqlAwsEc2InstanceType) GetPhcSupported() *plugin.TValue[bool] {
+	return &c.PhcSupported
+}
+
+func (c *mqlAwsEc2InstanceType) GetRebootMigrationSupported() *plugin.TValue[bool] {
+	return &c.RebootMigrationSupported
+}
+
+func (c *mqlAwsEc2InstanceType) GetEbsOptimizedSupport() *plugin.TValue[string] {
+	return &c.EbsOptimizedSupport
+}
+
+func (c *mqlAwsEc2InstanceType) GetEbsEncryptionSupported() *plugin.TValue[bool] {
+	return &c.EbsEncryptionSupported
+}
+
+func (c *mqlAwsEc2InstanceType) GetEbsNvmeSupport() *plugin.TValue[string] {
+	return &c.EbsNvmeSupport
+}
+
+func (c *mqlAwsEc2InstanceType) GetMaximumEbsAttachments() *plugin.TValue[int64] {
+	return &c.MaximumEbsAttachments
+}
+
+func (c *mqlAwsEc2InstanceType) GetInstanceStorageSupported() *plugin.TValue[bool] {
+	return &c.InstanceStorageSupported
+}
+
+func (c *mqlAwsEc2InstanceType) GetInstanceStorageTotalSizeInGB() *plugin.TValue[int64] {
+	return &c.InstanceStorageTotalSizeInGB
+}
+
+func (c *mqlAwsEc2InstanceType) GetInstanceStorageEncryptionSupport() *plugin.TValue[string] {
+	return &c.InstanceStorageEncryptionSupport
+}
+
+func (c *mqlAwsEc2InstanceType) GetInstanceStorageNvmeSupport() *plugin.TValue[string] {
+	return &c.InstanceStorageNvmeSupport
+}
+
+func (c *mqlAwsEc2InstanceType) GetNetworkPerformance() *plugin.TValue[string] {
+	return &c.NetworkPerformance
+}
+
+func (c *mqlAwsEc2InstanceType) GetEnaSupport() *plugin.TValue[string] {
+	return &c.EnaSupport
+}
+
+func (c *mqlAwsEc2InstanceType) GetEnaSrdSupported() *plugin.TValue[bool] {
+	return &c.EnaSrdSupported
+}
+
+func (c *mqlAwsEc2InstanceType) GetEfaSupported() *plugin.TValue[bool] {
+	return &c.EfaSupported
+}
+
+func (c *mqlAwsEc2InstanceType) GetMaximumEfaInterfaces() *plugin.TValue[int64] {
+	return &c.MaximumEfaInterfaces
+}
+
+func (c *mqlAwsEc2InstanceType) GetEncryptionInTransitSupported() *plugin.TValue[bool] {
+	return &c.EncryptionInTransitSupported
+}
+
+func (c *mqlAwsEc2InstanceType) GetIpv6Supported() *plugin.TValue[bool] {
+	return &c.Ipv6Supported
+}
+
+func (c *mqlAwsEc2InstanceType) GetMaximumNetworkInterfaces() *plugin.TValue[int64] {
+	return &c.MaximumNetworkInterfaces
+}
+
+func (c *mqlAwsEc2InstanceType) GetMaximumNetworkCards() *plugin.TValue[int64] {
+	return &c.MaximumNetworkCards
+}
+
+func (c *mqlAwsEc2InstanceType) GetIpv4AddressesPerInterface() *plugin.TValue[int64] {
+	return &c.Ipv4AddressesPerInterface
+}
+
+func (c *mqlAwsEc2InstanceType) GetIpv6AddressesPerInterface() *plugin.TValue[int64] {
+	return &c.Ipv6AddressesPerInterface
+}
+
+func (c *mqlAwsEc2InstanceType) GetAccelerators() *plugin.TValue[[]any] {
+	return &c.Accelerators
+}
+
+func (c *mqlAwsEc2InstanceType) GetHasGpu() *plugin.TValue[bool] {
+	return &c.HasGpu
+}
+
+func (c *mqlAwsEc2InstanceType) GetHasNeuronAccelerator() *plugin.TValue[bool] {
+	return &c.HasNeuronAccelerator
+}
+
+func (c *mqlAwsEc2InstanceType) GetGpuCount() *plugin.TValue[int64] {
+	return &c.GpuCount
+}
+
+func (c *mqlAwsEc2InstanceType) GetTotalGpuMemoryInMiB() *plugin.TValue[int64] {
+	return &c.TotalGpuMemoryInMiB
+}
+
+func (c *mqlAwsEc2InstanceType) GetNeuronDeviceCount() *plugin.TValue[int64] {
+	return &c.NeuronDeviceCount
+}
+
+func (c *mqlAwsEc2InstanceType) GetNeuronCoreCount() *plugin.TValue[int64] {
+	return &c.NeuronCoreCount
+}
+
+func (c *mqlAwsEc2InstanceType) GetTotalNeuronDeviceMemoryInMiB() *plugin.TValue[int64] {
+	return &c.TotalNeuronDeviceMemoryInMiB
+}
+
+func (c *mqlAwsEc2InstanceType) GetTotalInferenceMemoryInMiB() *plugin.TValue[int64] {
+	return &c.TotalInferenceMemoryInMiB
+}
+
+func (c *mqlAwsEc2InstanceType) GetTotalFpgaMemoryInMiB() *plugin.TValue[int64] {
+	return &c.TotalFpgaMemoryInMiB
+}
+
+func (c *mqlAwsEc2InstanceType) GetTotalMediaMemoryInMiB() *plugin.TValue[int64] {
+	return &c.TotalMediaMemoryInMiB
+}
+
+// mqlAwsEc2InstanceTypeAccelerator for the aws.ec2.instanceType.accelerator resource
+type mqlAwsEc2InstanceTypeAccelerator struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsEc2InstanceTypeAcceleratorInternal it will be used here
+	Kind             plugin.TValue[string]
+	Manufacturer     plugin.TValue[string]
+	Name             plugin.TValue[string]
+	Count            plugin.TValue[int64]
+	MemorySizeInMiB  plugin.TValue[int64]
+	CoreCount        plugin.TValue[int64]
+	CoreVersion      plugin.TValue[int64]
+	LogicalGpuCount  plugin.TValue[int64]
+	GpuPartitionSize plugin.TValue[float64]
+	Workloads        plugin.TValue[[]any]
+}
+
+// createAwsEc2InstanceTypeAccelerator creates a new instance of this resource
+func createAwsEc2InstanceTypeAccelerator(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsEc2InstanceTypeAccelerator{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.ec2.instanceType.accelerator", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsEc2InstanceTypeAccelerator) MqlName() string {
+	return "aws.ec2.instanceType.accelerator"
+}
+
+func (c *mqlAwsEc2InstanceTypeAccelerator) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsEc2InstanceTypeAccelerator) GetKind() *plugin.TValue[string] {
+	return &c.Kind
+}
+
+func (c *mqlAwsEc2InstanceTypeAccelerator) GetManufacturer() *plugin.TValue[string] {
+	return &c.Manufacturer
+}
+
+func (c *mqlAwsEc2InstanceTypeAccelerator) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsEc2InstanceTypeAccelerator) GetCount() *plugin.TValue[int64] {
+	return &c.Count
+}
+
+func (c *mqlAwsEc2InstanceTypeAccelerator) GetMemorySizeInMiB() *plugin.TValue[int64] {
+	return &c.MemorySizeInMiB
+}
+
+func (c *mqlAwsEc2InstanceTypeAccelerator) GetCoreCount() *plugin.TValue[int64] {
+	return &c.CoreCount
+}
+
+func (c *mqlAwsEc2InstanceTypeAccelerator) GetCoreVersion() *plugin.TValue[int64] {
+	return &c.CoreVersion
+}
+
+func (c *mqlAwsEc2InstanceTypeAccelerator) GetLogicalGpuCount() *plugin.TValue[int64] {
+	return &c.LogicalGpuCount
+}
+
+func (c *mqlAwsEc2InstanceTypeAccelerator) GetGpuPartitionSize() *plugin.TValue[float64] {
+	return &c.GpuPartitionSize
+}
+
+func (c *mqlAwsEc2InstanceTypeAccelerator) GetWorkloads() *plugin.TValue[[]any] {
+	return &c.Workloads
 }
 
 // mqlAwsEc2InstanceConnectEndpoint for the aws.ec2.instanceConnectEndpoint resource
@@ -184783,6 +186050,7 @@ type mqlAwsEc2Instance struct {
 	Placement               plugin.TValue[*mqlAwsEc2InstancePlacement]
 	VirtualizationType      plugin.TValue[string]
 	CapacityReservation     plugin.TValue[*mqlAwsEc2CapacityReservation]
+	InstanceTypeDetails     plugin.TValue[*mqlAwsEc2InstanceType]
 	AutoScalingGroup        plugin.TValue[*mqlAwsAutoscalingGroup]
 	ManagedByOperator       plugin.TValue[bool]
 	OperatorPrincipal       plugin.TValue[string]
@@ -185230,6 +186498,22 @@ func (c *mqlAwsEc2Instance) GetCapacityReservation() *plugin.TValue[*mqlAwsEc2Ca
 		}
 
 		return c.capacityReservation()
+	})
+}
+
+func (c *mqlAwsEc2Instance) GetInstanceTypeDetails() *plugin.TValue[*mqlAwsEc2InstanceType] {
+	return plugin.GetOrCompute[*mqlAwsEc2InstanceType](&c.InstanceTypeDetails, func() (*mqlAwsEc2InstanceType, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.ec2.instance", c.__id, "instanceTypeDetails")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsEc2InstanceType), nil
+			}
+		}
+
+		return c.instanceTypeDetails()
 	})
 }
 

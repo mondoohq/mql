@@ -5,9 +5,12 @@ package resources
 
 import (
 	"context"
-	"fmt"
-
 	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/arn"
 
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
@@ -66,25 +69,7 @@ func (a *mqlAwsEc2) getPlacementGroups(conn *connection.AwsConnection) []*jobpoo
 					continue
 				}
 				arn := fmt.Sprintf("arn:aws:ec2:%s:%s:placement-group/%s", region, conn.AccountId(), convert.ToValue(pg.GroupName))
-
-				var partitionCount int64
-				if pg.PartitionCount != nil {
-					partitionCount = int64(*pg.PartitionCount)
-				}
-
-				mqlPg, err := CreateResource(a.MqlRuntime, "aws.ec2.placementGroup",
-					map[string]*llx.RawData{
-						"__id":           llx.StringData(arn),
-						"name":           llx.StringDataPtr(pg.GroupName),
-						"id":             llx.StringDataPtr(pg.GroupId),
-						"arn":            llx.StringData(arn),
-						"region":         llx.StringData(region),
-						"strategy":       llx.StringData(string(pg.Strategy)),
-						"state":          llx.StringData(string(pg.State)),
-						"partitionCount": llx.IntData(partitionCount),
-						"groupId":        llx.StringDataPtr(pg.GroupId),
-						"tags":           llx.MapData(toInterfaceMap(tags), types.String),
-					})
+				mqlPg, err := buildPlacementGroupResource(a.MqlRuntime, region, arn, pg)
 				if err != nil {
 					return nil, err
 				}
@@ -99,6 +84,30 @@ func (a *mqlAwsEc2) getPlacementGroups(conn *connection.AwsConnection) []*jobpoo
 
 func (a *mqlAwsEc2PlacementGroup) id() (string, error) {
 	return a.Arn.Data, nil
+}
+
+func buildPlacementGroupResource(runtime *plugin.Runtime, region, arn string, pg ec2types.PlacementGroup) (*mqlAwsEc2PlacementGroup, error) {
+	var partitionCount int64
+	if pg.PartitionCount != nil {
+		partitionCount = int64(*pg.PartitionCount)
+	}
+	mqlPg, err := CreateResource(runtime, "aws.ec2.placementGroup",
+		map[string]*llx.RawData{
+			"__id":           llx.StringData(arn),
+			"name":           llx.StringDataPtr(pg.GroupName),
+			"id":             llx.StringDataPtr(pg.GroupId),
+			"arn":            llx.StringData(arn),
+			"region":         llx.StringData(region),
+			"strategy":       llx.StringData(string(pg.Strategy)),
+			"state":          llx.StringData(string(pg.State)),
+			"partitionCount": llx.IntData(partitionCount),
+			"groupId":        llx.StringDataPtr(pg.GroupId),
+			"tags":           llx.MapData(toInterfaceMap(ec2TagsToMap(pg.Tags)), types.String),
+		})
+	if err != nil {
+		return nil, err
+	}
+	return mqlPg.(*mqlAwsEc2PlacementGroup), nil
 }
 
 // Capacity Reservations
@@ -148,6 +157,7 @@ func (a *mqlAwsEc2) getCapacityReservations(conn *connection.AwsConnection) []*j
 					if conn.Filters.General.MatchesExcludeTags(tags) {
 						continue
 					}
+					a.instanceTypes.note(region, convert.ToValue(cr.InstanceType))
 					mqlCr, err := buildCapacityReservationResource(a.MqlRuntime, region, conn.AccountId(), cr)
 					if err != nil {
 						return nil, err
@@ -168,31 +178,170 @@ func (a *mqlAwsEc2CapacityReservation) id() (string, error) {
 
 func buildCapacityReservationResource(runtime *plugin.Runtime, region, accountID string, cr ec2types.CapacityReservation) (*mqlAwsEc2CapacityReservation, error) {
 	arn := fmt.Sprintf("arn:aws:ec2:%s:%s:capacity-reservation/%s", region, accountID, convert.ToValue(cr.CapacityReservationId))
-	mqlCr, err := CreateResource(runtime, "aws.ec2.capacityReservation",
-		map[string]*llx.RawData{
-			"__id":                   llx.StringData(arn),
-			"id":                     llx.StringDataPtr(cr.CapacityReservationId),
-			"arn":                    llx.StringData(arn),
-			"region":                 llx.StringData(region),
-			"instanceType":           llx.StringDataPtr(cr.InstanceType),
-			"instancePlatform":       llx.StringData(string(cr.InstancePlatform)),
-			"availabilityZone":       llx.StringDataPtr(cr.AvailabilityZone),
-			"totalInstanceCount":     llx.IntDataDefault(cr.TotalInstanceCount, 0),
-			"availableInstanceCount": llx.IntDataDefault(cr.AvailableInstanceCount, 0),
-			"state":                  llx.StringData(string(cr.State)),
-			"instanceMatchCriteria":  llx.StringData(string(cr.InstanceMatchCriteria)),
-			"launchStatus":           llx.StringDataPtr(nonEmptyEnum(cr.LaunchStatus)),
-			"endDateType":            llx.StringData(string(cr.EndDateType)),
-			"tenancy":                llx.StringData(string(cr.Tenancy)),
-			"ebsOptimized":           llx.BoolData(convert.ToValue(cr.EbsOptimized)),
-			"ephemeralStorage":       llx.BoolData(convert.ToValue(cr.EphemeralStorage)),
-			"createdAt":              llx.TimeDataPtr(cr.CreateDate),
-			"tags":                   llx.MapData(toInterfaceMap(ec2TagsToMap(cr.Tags)), types.String),
-		})
+	args := map[string]*llx.RawData{
+		"__id":                   llx.StringData(arn),
+		"id":                     llx.StringDataPtr(cr.CapacityReservationId),
+		"arn":                    llx.StringData(arn),
+		"region":                 llx.StringData(region),
+		"instanceType":           llx.StringDataPtr(cr.InstanceType),
+		"instancePlatform":       llx.StringData(string(cr.InstancePlatform)),
+		"availabilityZone":       llx.StringDataPtr(cr.AvailabilityZone),
+		"totalInstanceCount":     llx.IntDataDefault(cr.TotalInstanceCount, 0),
+		"availableInstanceCount": llx.IntDataDefault(cr.AvailableInstanceCount, 0),
+		"state":                  llx.StringData(string(cr.State)),
+		"instanceMatchCriteria":  llx.StringData(string(cr.InstanceMatchCriteria)),
+		"launchStatus":           llx.StringDataPtr(nonEmptyEnum(cr.LaunchStatus)),
+		"endDateType":            llx.StringData(string(cr.EndDateType)),
+		"tenancy":                llx.StringData(string(cr.Tenancy)),
+		"ebsOptimized":           llx.BoolData(convert.ToValue(cr.EbsOptimized)),
+		"ephemeralStorage":       llx.BoolData(convert.ToValue(cr.EphemeralStorage)),
+		"createdAt":              llx.TimeDataPtr(cr.CreateDate),
+		"tags":                   llx.MapData(toInterfaceMap(ec2TagsToMap(cr.Tags)), types.String),
+	}
+	for k, v := range capacityReservationExtraArgs(cr) {
+		args[k] = v
+	}
+	mqlCr, err := CreateResource(runtime, "aws.ec2.capacityReservation", args)
 	if err != nil {
 		return nil, err
 	}
-	return mqlCr.(*mqlAwsEc2CapacityReservation), nil
+	res := mqlCr.(*mqlAwsEc2CapacityReservation)
+	res.reservation = cr
+	return res, nil
+}
+
+type mqlAwsEc2CapacityReservationInternal struct {
+	reservation ec2types.CapacityReservation
+}
+
+// capacityReservationExtraArgs maps the reservation's window, ownership,
+// commitment and interruptible-capacity details to resource fields.
+func capacityReservationExtraArgs(cr ec2types.CapacityReservation) map[string]*llx.RawData {
+	args := map[string]*llx.RawData{
+		"reservationType":                 llx.StringDataPtr(nonEmptyEnum(cr.ReservationType)),
+		"startDate":                       llx.TimeDataPtr(cr.StartDate),
+		"endDate":                         llx.TimeDataPtr(cr.EndDate),
+		"originalStartDate":               llx.TimeDataPtr(cr.OriginalStartDate),
+		"availabilityZoneId":              llx.StringDataPtr(cr.AvailabilityZoneId),
+		"ownerId":                         llx.StringDataPtr(cr.OwnerId),
+		"capacityReservationFleetId":      llx.StringDataPtr(cr.CapacityReservationFleetId),
+		"capacityBlockId":                 llx.StringDataPtr(cr.CapacityBlockId),
+		"outpostArn":                      llx.StringDataPtr(cr.OutpostArn),
+		"unusedReservationBillingOwnerId": llx.StringDataPtr(cr.UnusedReservationBillingOwnerId),
+		"deliveryPreference":              llx.StringDataPtr(nonEmptyEnum(cr.DeliveryPreference)),
+		"interruptible":                   llx.BoolDataPtr(cr.Interruptible),
+	}
+
+	if c := cr.CommitmentInfo; c != nil {
+		args["commitmentInstanceCount"] = llx.IntDataPtr(c.CommittedInstanceCount)
+		args["commitmentEndDate"] = llx.TimeDataPtr(c.CommitmentEndDate)
+	} else {
+		args["commitmentInstanceCount"] = llx.NilData
+		args["commitmentEndDate"] = llx.NilData
+	}
+
+	allocations := map[string]any{}
+	for _, alloc := range cr.CapacityAllocations {
+		if alloc.AllocationType == "" {
+			continue
+		}
+		var n int64
+		if alloc.Count != nil {
+			n = int64(*alloc.Count)
+		}
+		key := string(alloc.AllocationType)
+		if prev, ok := allocations[key].(int64); ok {
+			n += prev
+		}
+		allocations[key] = n
+	}
+	args["capacityAllocations"] = llx.MapData(allocations, types.Int)
+
+	if cr.InterruptionInfo != nil {
+		args["interruptionType"] = llx.StringDataPtr(nonEmptyEnum(cr.InterruptionInfo.InterruptionType))
+	} else {
+		args["interruptionType"] = llx.NilData
+	}
+
+	if ica := cr.InterruptibleCapacityAllocation; ica != nil {
+		args["interruptibleAllocationInstanceCount"] = llx.IntDataPtr(ica.InstanceCount)
+		args["interruptibleAllocationTargetInstanceCount"] = llx.IntDataPtr(ica.TargetInstanceCount)
+		args["interruptibleAllocationStatus"] = llx.StringDataPtr(nonEmptyEnum(ica.Status))
+	} else {
+		args["interruptibleAllocationInstanceCount"] = llx.NilData
+		args["interruptibleAllocationTargetInstanceCount"] = llx.NilData
+		args["interruptibleAllocationStatus"] = llx.NilData
+	}
+	return args
+}
+
+// placementGroupLocation reads the region out of a placement group ARN,
+// arn:aws:ec2:<region>:<account>:placement-group/<name>.
+func placementGroupLocation(pgArn string) (region string, ok bool) {
+	parsed, err := arn.Parse(pgArn)
+	if err != nil || parsed.Region == "" || !strings.HasPrefix(parsed.Resource, "placement-group/") {
+		return "", false
+	}
+	return parsed.Region, true
+}
+
+func (a *mqlAwsEc2CapacityReservation) placementGroup() (*mqlAwsEc2PlacementGroup, error) {
+	pgArn := convert.ToValue(a.reservation.PlacementGroupArn)
+	region, ok := placementGroupLocation(pgArn)
+	if !ok {
+		a.PlacementGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	conn := a.MqlRuntime.Connection.(*connection.AwsConnection)
+	resp, err := conn.Ec2(region).DescribePlacementGroups(context.Background(), &ec2.DescribePlacementGroupsInput{
+		Filters: []ec2types.Filter{{Name: aws.String("group-arn"), Values: []string{pgArn}}},
+	})
+	if err != nil {
+		if Is400AccessDeniedError(err) {
+			return nil, llx.Forbidden(err, llx.WithPermissions("ec2:DescribePlacementGroups"))
+		}
+		return nil, err
+	}
+	if len(resp.PlacementGroups) == 0 {
+		a.PlacementGroup.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return buildPlacementGroupResource(a.MqlRuntime, region, pgArn, resp.PlacementGroups[0])
+}
+
+func (a *mqlAwsEc2CapacityReservation) capacityReservationByID(id string) (*mqlAwsEc2CapacityReservation, error) {
+	res, err := NewResource(a.MqlRuntime, ResourceAwsEc2CapacityReservation, map[string]*llx.RawData{
+		"id":     llx.StringData(id),
+		"region": llx.StringData(a.Region.Data),
+	})
+	if err != nil {
+		return nil, err
+	}
+	return res.(*mqlAwsEc2CapacityReservation), nil
+}
+
+func (a *mqlAwsEc2CapacityReservation) sourceCapacityReservation() (*mqlAwsEc2CapacityReservation, error) {
+	var id string
+	if a.reservation.InterruptionInfo != nil {
+		id = convert.ToValue(a.reservation.InterruptionInfo.SourceCapacityReservationId)
+	}
+	if id == "" {
+		a.SourceCapacityReservation.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return a.capacityReservationByID(id)
+}
+
+func (a *mqlAwsEc2CapacityReservation) interruptibleCapacityReservation() (*mqlAwsEc2CapacityReservation, error) {
+	var id string
+	if a.reservation.InterruptibleCapacityAllocation != nil {
+		id = convert.ToValue(a.reservation.InterruptibleCapacityAllocation.InterruptibleCapacityReservationId)
+	}
+	if id == "" {
+		a.InterruptibleCapacityReservation.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return a.capacityReservationByID(id)
 }
 
 func initAwsEc2CapacityReservation(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error) {

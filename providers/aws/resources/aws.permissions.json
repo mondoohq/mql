@@ -3570,7 +3570,7 @@
       "permission": "ec2:DescribeInstanceTypes",
       "service": "ec2",
       "action": "DescribeInstanceTypes",
-      "source_file": "aws_ec2.go"
+      "source_file": "aws_ec2_instance_type.go"
     },
     {
       "permission": "ec2:DescribeInstances",

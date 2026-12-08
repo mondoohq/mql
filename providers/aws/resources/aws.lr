@@ -22712,6 +22712,279 @@ private aws.ec2.capacityReservation @defaults("id instanceType state availabilit
   createdAt time
   // Tags on the reservation
   tags map[string]string
+  // Type of reservation
+  //
+  // One of default (an On-Demand Capacity Reservation), capacity-block (a
+  // Capacity Block for ML, reserved for a fixed window on GPU or Trainium
+  // instances), or another type AWS adds later.
+  reservationType string
+  // Date and time the reservation starts
+  //
+  // For a Capacity Block, the start of the reserved window.
+  startDate time
+  // Date and time the reservation ends
+  //
+  // Null when endDateType is unlimited.
+  endDate time
+  // Date and time the reservation was originally scheduled to start
+  originalStartDate time
+  // ID of the Availability Zone, such as use1-az1
+  availabilityZoneId string
+  // ID of the AWS account that owns the reservation
+  ownerId string
+  // ID of the Capacity Reservation Fleet the reservation belongs to
+  //
+  // Null when the reservation was not created by a fleet.
+  capacityReservationFleetId string
+  // ID of the Capacity Block the reservation belongs to
+  //
+  // Null when the reservation is not part of a Capacity Block.
+  capacityBlockId string
+  // Cluster placement group the reservation is created in
+  //
+  // Null when the reservation is not in a placement group.
+  placementGroup() aws.ec2.placementGroup
+  // ARN of the Outpost the reservation is created on
+  //
+  // Null when the reservation is not on an Outpost.
+  outpostArn string
+  // ID of the AWS account billed for unused capacity in the reservation
+  //
+  // Null when the owning account is billed.
+  unusedReservationBillingOwnerId string
+  // Delivery method of a future-dated reservation: fixed or incremental
+  deliveryPreference string
+  // Number of instances the reservation is committed to keep
+  //
+  // Null when the reservation has no commitment.
+  commitmentInstanceCount int
+  // Date and time the commitment ends
+  commitmentEndDate time
+  // Capacity in the reservation, by allocation type
+  //
+  // Keyed by allocation type, such as used or future, with the instance
+  // count of each as the value.
+  capacityAllocations map[string]int
+  // Whether the reservation is interruptible
+  interruptible bool
+  // How instances in an interruptible reservation are interrupted
+  //
+  // Null when the reservation is not interruptible.
+  interruptionType string
+  // Reservation that interruptible capacity was carved out of
+  //
+  // Null when the reservation is not interruptible.
+  sourceCapacityReservation() aws.ec2.capacityReservation
+  // Interruptible reservation carved out of this reservation's unused capacity
+  //
+  // Null when no interruptible capacity is allocated from this reservation.
+  interruptibleCapacityReservation() aws.ec2.capacityReservation
+  // Number of instances allocated to the interruptible reservation
+  interruptibleAllocationInstanceCount int
+  // Number of instances requested for the interruptible reservation
+  interruptibleAllocationTargetInstanceCount int
+  // Status of the interruptible capacity allocation
+  interruptibleAllocationStatus string
+  // Hardware details of the reserved instance type
+  //
+  // Covers the GPUs, AWS Trainium and Inferentia devices, vCPUs and memory of
+  // instanceType in the reservation's region.
+  instanceTypeDetails() aws.ec2.instanceType
+}
+
+// Amazon EC2 instance type in a region
+//
+// Hardware and feature details of one EC2 instance type as DescribeInstanceTypes
+// reports them in a region: vCPUs, memory, processor, GPUs, AWS Trainium and
+// Inferentia (Neuron) devices, other accelerators, storage, networking, and
+// Nitro security features. Reached from an instance or capacity reservation
+// through instanceTypeDetails, or selected by name and region, for example
+// `aws.ec2.instanceType(name: "p5.48xlarge", region: "us-east-1")`.
+private aws.ec2.instanceType @defaults("name region defaultVCpus memorySizeInMiB gpuCount neuronDeviceCount") {
+  init(name string, region string)
+  // Name of the instance type, such as p5.48xlarge
+  name string
+  // Region the details were read in
+  region string
+  // Whether the instance type is a current generation
+  currentGeneration bool
+  // Whether the instance type is eligible for the free tier
+  freeTierEligible bool
+  // Whether the instance type is a bare metal instance
+  bareMetal bool
+  // Whether the instance type is a burstable performance (T) type
+  burstablePerformanceSupported bool
+  // Whether On-Demand hibernation is supported
+  hibernationSupported bool
+  // Whether automatic recovery is supported
+  autoRecoverySupported bool
+  // Whether Dedicated Hosts are supported
+  dedicatedHostsSupported bool
+  // Hypervisor of the instance type: nitro or xen
+  //
+  // Null for bare metal instance types, which run without a hypervisor.
+  hypervisor string
+  // Usage classes the instance type supports, such as on-demand, spot, or capacity-block
+  supportedUsageClasses []string
+  // Root device types the instance type supports: ebs or instance-store
+  supportedRootDeviceTypes []string
+  // Virtualization types the instance type supports: hvm or paravirtual
+  supportedVirtualizationTypes []string
+  // Boot modes the instance type supports: legacy-bios or uefi
+  supportedBootModes []string
+  // Placement group strategies the instance type supports: cluster, partition, or spread
+  supportedPlacementStrategies []string
+  // Manufacturer of the processor, such as Intel, AMD, or AWS
+  processorManufacturer string
+  // Architectures the processor supports, such as x86_64 or arm64
+  supportedArchitectures []string
+  // Additional processor features the instance type supports
+  //
+  // For example amd-sev-snp, which allows AMD SEV-SNP confidential computing.
+  supportedProcessorFeatures []string
+  // Sustained clock speed of the processor in GHz
+  sustainedClockSpeedInGhz float
+  // Default number of vCPUs
+  defaultVCpus int
+  // Default number of physical cores
+  defaultCores int
+  // Default number of threads per core
+  defaultThreadsPerCore int
+  // Core counts that can be configured for the instance type
+  validCores []int
+  // Threads-per-core values that can be configured for the instance type
+  validThreadsPerCore []int
+  // Memory size in MiB
+  memorySizeInMiB int
+  // Whether the instance type supports AWS Nitro Enclaves
+  nitroEnclavesSupported bool
+  // Whether the instance type supports NitroTPM
+  nitroTpmSupported bool
+  // NitroTPM versions the instance type supports, such as 2.0
+  nitroTpmSupportedVersions []string
+  // Whether the instance type supports the precision time protocol hardware clock
+  phcSupported bool
+  // Whether the instance type supports reboot migration during scheduled events
+  rebootMigrationSupported bool
+  // EBS optimization support: unsupported, supported, or default
+  ebsOptimizedSupport string
+  // Whether EBS encryption is supported
+  ebsEncryptionSupported bool
+  // NVMe support for EBS volumes: unsupported, supported, or required
+  ebsNvmeSupport string
+  // Maximum number of EBS volumes that can be attached
+  maximumEbsAttachments int
+  // Whether the instance type has local instance store volumes
+  instanceStorageSupported bool
+  // Total size of the instance store volumes in GB
+  //
+  // Null when the instance type has no instance store.
+  instanceStorageTotalSizeInGB int
+  // Encryption support of the instance store volumes: unsupported or required
+  //
+  // Null when the instance type has no instance store.
+  instanceStorageEncryptionSupport string
+  // NVMe support of the instance store volumes: unsupported, supported, or required
+  //
+  // Null when the instance type has no instance store.
+  instanceStorageNvmeSupport string
+  // Network performance, such as 100 Gigabit
+  networkPerformance string
+  // Enhanced networking (ENA) support: unsupported, supported, or required
+  enaSupport string
+  // Whether ENA Express (SRD) is supported
+  enaSrdSupported bool
+  // Whether Elastic Fabric Adapter is supported
+  efaSupported bool
+  // Maximum number of EFA interfaces
+  //
+  // Null when the instance type does not support EFA.
+  maximumEfaInterfaces int
+  // Whether traffic between instances of this type is encrypted in transit
+  //
+  // Instance types built on the Nitro System encrypt traffic to other
+  // supported instances in the same VPC or peered VPCs automatically.
+  encryptionInTransitSupported bool
+  // Whether IPv6 is supported
+  ipv6Supported bool
+  // Maximum number of network interfaces
+  maximumNetworkInterfaces int
+  // Maximum number of network cards
+  maximumNetworkCards int
+  // Maximum number of IPv4 addresses per network interface
+  ipv4AddressesPerInterface int
+  // Maximum number of IPv6 addresses per network interface
+  ipv6AddressesPerInterface int
+  // GPUs, Neuron devices, inference accelerators, FPGAs, and media accelerators
+  //
+  // One entry per device model, with kind telling them apart. Inferentia
+  // devices, which the API reports both as Neuron devices and as inference
+  // accelerators, are listed once, with kind neuron.
+  accelerators []aws.ec2.instanceType.accelerator
+  // Whether the instance type has at least one GPU
+  hasGpu bool
+  // Whether the instance type has at least one AWS Trainium or Inferentia (Neuron) device
+  hasNeuronAccelerator bool
+  // Total number of GPUs
+  gpuCount int
+  // Total GPU memory in MiB
+  //
+  // Null when the instance type has no GPU.
+  totalGpuMemoryInMiB int
+  // Total number of AWS Trainium and Inferentia (Neuron) devices
+  neuronDeviceCount int
+  // Total number of NeuronCores across all Neuron devices
+  neuronCoreCount int
+  // Total Neuron device memory in MiB
+  //
+  // Null when the instance type has no Neuron device.
+  totalNeuronDeviceMemoryInMiB int
+  // Total Elastic Inference accelerator memory in MiB
+  //
+  // Null when the instance type has no inference accelerator.
+  totalInferenceMemoryInMiB int
+  // Total FPGA memory in MiB
+  //
+  // Null when the instance type has no FPGA.
+  totalFpgaMemoryInMiB int
+  // Total media accelerator memory in MiB
+  //
+  // Null when the instance type has no media accelerator.
+  totalMediaMemoryInMiB int
+}
+
+// Accelerator device model of an EC2 instance type
+private aws.ec2.instanceType.accelerator @defaults("kind manufacturer name count") {
+  // Kind of accelerator: gpu, neuron, inference, fpga, or media
+  kind string
+  // Manufacturer of the device, such as NVIDIA, AWS, AMD, or Xilinx
+  //
+  // AWS for Trainium and Inferentia devices.
+  manufacturer string
+  // Name of the device model, such as H100, Trainium2, or Inferentia2
+  name string
+  // Number of devices of this model
+  count int
+  // Memory per device in MiB
+  memorySizeInMiB int
+  // Number of NeuronCores per device
+  //
+  // Null for kinds other than neuron.
+  coreCount int
+  // NeuronCore version
+  //
+  // Null for kinds other than neuron.
+  coreVersion int
+  // Number of logical GPUs, when the GPU is partitioned
+  //
+  // Null for kinds other than gpu, or when the API does not report it.
+  logicalGpuCount int
+  // Size of a GPU partition as a fraction of the GPU
+  //
+  // Null for kinds other than gpu, or when the API does not report it.
+  gpuPartitionSize float
+  // Workloads the GPU is intended for, such as ml-ai or graphics
+  workloads []string
 }
 
 // Amazon EC2 Instance Connect endpoint
@@ -23737,6 +24010,12 @@ private aws.ec2.instance @defaults("instanceId region state instanceType archite
   virtualizationType string
   // Capacity reservation the instance runs in, when targeted to one
   capacityReservation() aws.ec2.capacityReservation
+  // Hardware details of the instance's type
+  //
+  // Covers the GPUs, AWS Trainium and Inferentia devices, vCPUs, memory,
+  // and Nitro security features of instanceType in the instance's region,
+  // for example `aws.ec2.instances.where(instanceTypeDetails.hasGpu)`.
+  instanceTypeDetails() aws.ec2.instanceType
   // Auto Scaling group that manages this instance, when launched by one
   autoScalingGroup() aws.autoscaling.group
   // Whether the instance is managed by an AWS service provider on your behalf
