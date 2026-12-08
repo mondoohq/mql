@@ -796,6 +796,7 @@ func awsConnectionMethodToService(method string) string {
 		"bedrockagentcorecontrol":  "bedrockagentcorecontrol",
 		"agentregistrycontrol":     "agentregistrycontrol",
 		"lexmodelsv2":              "lexmodelsv2",
+		"kendra":                   "kendra",
 		"personalize":              "personalize",
 		"opensearchserverless":     "opensearchserverless",
 		"redshiftserverless":       "redshiftserverless",

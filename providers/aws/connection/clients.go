@@ -78,6 +78,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/imagebuilder"
 	"github.com/aws/aws-sdk-go-v2/service/inspector2"
 	"github.com/aws/aws-sdk-go-v2/service/kafka"
+	"github.com/aws/aws-sdk-go-v2/service/kendra"
 	"github.com/aws/aws-sdk-go-v2/service/keyspaces"
 	"github.com/aws/aws-sdk-go-v2/service/kinesis"
 	"github.com/aws/aws-sdk-go-v2/service/kinesisvideo"
@@ -696,6 +697,10 @@ func (t *AwsConnection) BedrockAgentCoreControl(region string) *bedrockagentcore
 
 func (t *AwsConnection) LexModelsV2(region string) *lexmodelsv2.Client {
 	return regionalClient(t, "lexmodelsv2", region, lexmodelsv2.NewFromConfig)
+}
+
+func (t *AwsConnection) Kendra(region string) *kendra.Client {
+	return regionalClient(t, "kendra", region, kendra.NewFromConfig)
 }
 
 func (t *AwsConnection) AgentRegistryControl(region string) *agentregistrycontrol.Client {

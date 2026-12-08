@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.23.4",
-  "generated_at": "2026-12-08T07:30:34-08:00",
+  "generated_at": "2026-12-08T10:24:50-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -697,6 +697,26 @@
     "kafka:ListNodes",
     "kafka:ListReplicators",
     "kafka:ListScramSecrets",
+    "kendra:DescribeAccessControlConfiguration",
+    "kendra:DescribeDataSource",
+    "kendra:DescribeExperience",
+    "kendra:DescribeFaq",
+    "kendra:DescribeFeaturedResultsSet",
+    "kendra:DescribeIndex",
+    "kendra:DescribeQuerySuggestionsBlockList",
+    "kendra:DescribeQuerySuggestionsConfig",
+    "kendra:DescribeThesaurus",
+    "kendra:ListAccessControlConfigurations",
+    "kendra:ListDataSourceSyncJobs",
+    "kendra:ListDataSources",
+    "kendra:ListEntityPersonas",
+    "kendra:ListExperiences",
+    "kendra:ListFaqs",
+    "kendra:ListFeaturedResultsSets",
+    "kendra:ListIndices",
+    "kendra:ListQuerySuggestionsBlockLists",
+    "kendra:ListTagsForResource",
+    "kendra:ListThesauri",
     "kinesis:DescribeChannel",
     "kinesis:DescribeStreamSummary",
     "kinesis:ListChannels",
@@ -5586,6 +5606,126 @@
       "service": "kafka",
       "action": "ListScramSecrets",
       "source_file": "aws_msk.go"
+    },
+    {
+      "permission": "kendra:DescribeAccessControlConfiguration",
+      "service": "kendra",
+      "action": "DescribeAccessControlConfiguration",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:DescribeDataSource",
+      "service": "kendra",
+      "action": "DescribeDataSource",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:DescribeExperience",
+      "service": "kendra",
+      "action": "DescribeExperience",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:DescribeFaq",
+      "service": "kendra",
+      "action": "DescribeFaq",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:DescribeFeaturedResultsSet",
+      "service": "kendra",
+      "action": "DescribeFeaturedResultsSet",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:DescribeIndex",
+      "service": "kendra",
+      "action": "DescribeIndex",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:DescribeQuerySuggestionsBlockList",
+      "service": "kendra",
+      "action": "DescribeQuerySuggestionsBlockList",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:DescribeQuerySuggestionsConfig",
+      "service": "kendra",
+      "action": "DescribeQuerySuggestionsConfig",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:DescribeThesaurus",
+      "service": "kendra",
+      "action": "DescribeThesaurus",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListAccessControlConfigurations",
+      "service": "kendra",
+      "action": "ListAccessControlConfigurations",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListDataSourceSyncJobs",
+      "service": "kendra",
+      "action": "ListDataSourceSyncJobs",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListDataSources",
+      "service": "kendra",
+      "action": "ListDataSources",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListEntityPersonas",
+      "service": "kendra",
+      "action": "ListEntityPersonas",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListExperiences",
+      "service": "kendra",
+      "action": "ListExperiences",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListFaqs",
+      "service": "kendra",
+      "action": "ListFaqs",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListFeaturedResultsSets",
+      "service": "kendra",
+      "action": "ListFeaturedResultsSets",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListIndices",
+      "service": "kendra",
+      "action": "ListIndices",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListQuerySuggestionsBlockLists",
+      "service": "kendra",
+      "action": "ListQuerySuggestionsBlockLists",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListTagsForResource",
+      "service": "kendra",
+      "action": "ListTagsForResource",
+      "source_file": "aws_kendra.go"
+    },
+    {
+      "permission": "kendra:ListThesauri",
+      "service": "kendra",
+      "action": "ListThesauri",
+      "source_file": "aws_kendra.go"
     },
     {
       "permission": "kinesis:DescribeChannel",

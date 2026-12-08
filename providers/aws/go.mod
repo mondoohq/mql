@@ -80,6 +80,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/imagebuilder v1.70.3
 	github.com/aws/aws-sdk-go-v2/service/inspector2 v1.65.3
 	github.com/aws/aws-sdk-go-v2/service/kafka v1.66.3
+	github.com/aws/aws-sdk-go-v2/service/kendra v1.69.15
 	github.com/aws/aws-sdk-go-v2/service/keyspaces v1.37.12
 	github.com/aws/aws-sdk-go-v2/service/kinesis v1.58.3
 	github.com/aws/aws-sdk-go-v2/service/kinesisvideo v1.43.9
