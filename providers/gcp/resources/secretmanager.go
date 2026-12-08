@@ -112,7 +112,11 @@ func (g *mqlGcpProjectSecretmanagerService) secrets() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	client, err := secretmanager.NewClient(ctx, secretManagerClientOptions(creds, "")...)
+	opts, err := secretManagerClientOptions(creds, "")
+	if err != nil {
+		return nil, err
+	}
+	client, err := secretmanager.NewClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -168,12 +172,15 @@ func (g *mqlGcpProjectSecretmanagerService) secrets() ([]any, error) {
 
 // secretManagerEndpoint returns the gRPC endpoint serving secrets in a
 // location. An empty location is the global endpoint, which is the client
-// library's default.
-func secretManagerEndpoint(location string) string {
+// library's default. It is an error when location is not a location ID.
+func secretManagerEndpoint(location string) (string, error) {
 	if location == "" {
-		return ""
+		return "", nil
 	}
-	return fmt.Sprintf("secretmanager.%s.rep.googleapis.com:443", location)
+	if err := checkEndpointLocation("Secret Manager", location); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("secretmanager.%s.rep.googleapis.com:443", location), nil
 }
 
 // secretManagerParent returns the parent secrets are listed under: the
@@ -201,12 +208,16 @@ func secretLocationFromName(name string) string {
 // secret is only reachable through its own location's endpoint, for listing,
 // versions, and IAM alike. Callers construct the client themselves so the
 // permission extractor can trace the calls made on it.
-func secretManagerClientOptions(creds *googleoauth.Credentials, location string) []option.ClientOption {
+func secretManagerClientOptions(creds *googleoauth.Credentials, location string) ([]option.ClientOption, error) {
+	endpoint, err := secretManagerEndpoint(location)
+	if err != nil {
+		return nil, err
+	}
 	opts := []option.ClientOption{option.WithCredentials(creds), connection.GRPCClientTraceOption()}
-	if endpoint := secretManagerEndpoint(location); endpoint != "" {
+	if endpoint != "" {
 		opts = append(opts, option.WithEndpoint(endpoint))
 	}
-	return opts
+	return opts, nil
 }
 
 type regionalSecret struct {
@@ -265,7 +276,11 @@ func fanOutSecretManagerLocations[T any](projectId string, locations []string, w
 // listSecretManagerLocations returns the IDs of the locations Secret Manager
 // serves for a project, such as us-central1.
 func listSecretManagerLocations(ctx context.Context, creds *googleoauth.Credentials, projectId string) ([]string, error) {
-	client, err := secretmanager.NewClient(ctx, secretManagerClientOptions(creds, "")...)
+	opts, err := secretManagerClientOptions(creds, "")
+	if err != nil {
+		return nil, err
+	}
+	client, err := secretmanager.NewClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -293,7 +308,11 @@ func listSecretsInLocation(ctx context.Context, conn *connection.GcpConnection, 
 	if err != nil {
 		return nil, err
 	}
-	client, err := secretmanager.NewClient(ctx, secretManagerClientOptions(creds, location)...)
+	opts, err := secretManagerClientOptions(creds, location)
+	if err != nil {
+		return nil, err
+	}
+	client, err := secretmanager.NewClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -483,7 +502,11 @@ func (g *mqlGcpProjectSecretmanagerServiceSecret) versions() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	client, err := secretmanager.NewClient(ctx, secretManagerClientOptions(creds, secretLocationFromName(secretPath))...)
+	opts, err := secretManagerClientOptions(creds, secretLocationFromName(secretPath))
+	if err != nil {
+		return nil, err
+	}
+	client, err := secretmanager.NewClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -641,7 +664,11 @@ func (g *mqlGcpProjectSecretmanagerServiceSecret) iamPolicy() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	client, err := secretmanager.NewClient(ctx, secretManagerClientOptions(creds, secretLocationFromName(secretPath))...)
+	opts, err := secretManagerClientOptions(creds, secretLocationFromName(secretPath))
+	if err != nil {
+		return nil, err
+	}
+	client, err := secretmanager.NewClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -866,7 +893,11 @@ func listSecretBackupsInLocation(ctx context.Context, conn *connection.GcpConnec
 	if err != nil {
 		return nil, err
 	}
-	client, err := secretmanager.NewSecretOperationsClient(ctx, secretManagerClientOptions(creds, location)...)
+	opts, err := secretManagerClientOptions(creds, location)
+	if err != nil {
+		return nil, err
+	}
+	client, err := secretmanager.NewSecretOperationsClient(ctx, opts...)
 	if err != nil {
 		return nil, err
 	}

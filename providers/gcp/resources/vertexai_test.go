@@ -272,6 +272,29 @@ func TestVertexaiRESTEndpoint(t *testing.T) {
 	}
 }
 
+func TestVertexaiEndpoint(t *testing.T) {
+	// Synthetic: region names in the GCP shape.
+	for region, want := range map[string]string{
+		"us-central1":             "us-central1-aiplatform.googleapis.com:443",
+		"europe-west4":            "europe-west4-aiplatform.googleapis.com:443",
+		"northamerica-northeast2": "northamerica-northeast2-aiplatform.googleapis.com:443",
+	} {
+		got, err := vertexaiEndpoint(region)
+		require.NoError(t, err, region)
+		assert.Equal(t, want, got)
+	}
+	// Synthetic: a region parsed from a crafted resource name must never reach
+	// the host name the scanner's credentials are sent to.
+	for _, region := range []string{"", "evil.com/x", "US-CENTRAL1", "us-central1.attacker", "us-central1:8443", "us-central1@x", "global"} {
+		got, err := vertexaiEndpoint(region)
+		assert.Error(t, err, region)
+		assert.Empty(t, got, region)
+	}
+	// Synthetic: the region of a crafted name is refused end to end.
+	_, err := vertexaiEndpoint(vertexaiRegionFromName("projects/p/locations/evil.com/x/endpoints/1"))
+	assert.Error(t, err)
+}
+
 func TestParseReasoningEngineSecret(t *testing.T) {
 	// Synthetic: the documented bare secret name, a full name, and malformed values.
 	assert.Equal(t, reasoningEngineSecretRef{project: "p1", secret: "s"}, parseReasoningEngineSecret("s", "p1"))

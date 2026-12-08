@@ -24,9 +24,13 @@ import (
 // See https://docs.cloud.google.com/document-ai/docs/regions
 var documentaiLocations = []string{"us", "eu"}
 
-// documentaiEndpoint returns the regional API endpoint for a location.
-func documentaiEndpoint(location string) string {
-	return fmt.Sprintf("%s-documentai.googleapis.com:443", location)
+// documentaiEndpoint returns the regional API endpoint for a location, or an
+// error when location is not a location ID.
+func documentaiEndpoint(location string) (string, error) {
+	if err := checkEndpointLocation("Document AI", location); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s-documentai.googleapis.com:443", location), nil
 }
 
 // documentaiLocationFromName extracts the location from a Document AI resource
@@ -74,9 +78,13 @@ func (g *mqlGcpProjectDocumentaiService) id() (string, error) {
 }
 
 func (g *mqlGcpProjectDocumentaiService) listProcessorsInLocation(ctx context.Context, creds *googleoauth.Credentials, projectId, location string) ([]any, error) {
+	endpoint, err := documentaiEndpoint(location)
+	if err != nil {
+		return nil, err
+	}
 	client, err := documentai.NewDocumentProcessorClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(documentaiEndpoint(location)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -178,9 +186,13 @@ func (g *mqlGcpProjectDocumentaiServiceProcessor) versions() ([]any, error) {
 	}
 
 	ctx := context.Background()
+	endpoint, err := documentaiEndpoint(location)
+	if err != nil {
+		return nil, err
+	}
 	client, err := documentai.NewDocumentProcessorClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(documentaiEndpoint(location)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, err
@@ -283,9 +295,13 @@ func initGcpProjectDocumentaiServiceProcessorVersion(runtime *plugin.Runtime, ar
 		return nil, nil, err
 	}
 	ctx := context.Background()
+	endpoint, err := documentaiEndpoint(location)
+	if err != nil {
+		return nil, nil, err
+	}
 	client, err := documentai.NewDocumentProcessorClient(ctx,
 		option.WithCredentials(creds), connection.GRPCClientTraceOption(),
-		option.WithEndpoint(documentaiEndpoint(location)),
+		option.WithEndpoint(endpoint),
 	)
 	if err != nil {
 		return nil, nil, err
