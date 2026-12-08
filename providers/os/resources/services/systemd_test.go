@@ -4,6 +4,7 @@
 package services
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -679,4 +680,185 @@ func TestSystemdFSAliasIsOneService(t *testing.T) {
 		require.Len(t, rsyslog, 1)
 		assert.True(t, rsyslog[0].Enabled)
 	}
+}
+
+// cgroupConnection serves a cgroup tree from memory and answers systemctl
+// show from controlGroup, recording every command it runs.
+type cgroupConnection struct {
+	*mock.Connection
+	fs           afero.Fs
+	controlGroup string
+	showExit     int
+	noCommands   bool
+	commands     []string
+}
+
+func (c *cgroupConnection) FileSystem() afero.Fs { return c.fs }
+
+func (c *cgroupConnection) Capabilities() shared.Capabilities {
+	if c.noCommands {
+		return shared.Capability_File
+	}
+	return shared.Capability_File | shared.Capability_RunCommand
+}
+
+func (c *cgroupConnection) RunCommand(command string) (*shared.Command, error) {
+	c.commands = append(c.commands, command)
+	stdout := ""
+	if c.showExit == 0 {
+		stdout = "ControlGroup=" + c.controlGroup + "\n"
+	}
+	return &shared.Command{
+		Command:    command,
+		Stdout:     bytes.NewBufferString(stdout),
+		Stderr:     bytes.NewBufferString("Failed to connect to bus: No such file or directory\n"),
+		ExitStatus: c.showExit,
+	}, nil
+}
+
+func newCgroupConnection(t *testing.T, files map[string]string) *cgroupConnection {
+	t.Helper()
+	base, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "ubuntu", Version: "24.04", Family: []string{"debian", "linux", "unix", "os"}},
+	})
+	require.NoError(t, err)
+	fs := afero.NewMemMapFs()
+	for p, content := range files {
+		require.NoError(t, afero.WriteFile(fs, p, []byte(content), 0o644))
+	}
+	return &cgroupConnection{Connection: base, fs: fs}
+}
+
+// Synthetic: cgroup v2 tree in the shape systemd keeps it, a service of the
+// system slice with three processes; no target was captured for it. Fails if
+// the v2 path is not tried, or if a command is run for a service the system
+// slice holds.
+func TestSystemdServicePidsCgroupV2(t *testing.T) {
+	conn := newCgroupConnection(t, map[string]string{
+		"/sys/fs/cgroup/cgroup.procs":                          "1\n",
+		"/sys/fs/cgroup/system.slice/ssh.service/cgroup.procs": "812\n813\n1407\n",
+	})
+
+	pids, err := SystemdServicePids(conn, "ssh", true)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{812, 813, 1407}, pids)
+
+	// the unit name with its suffix is the same service
+	pids, err = SystemdServicePids(conn, "ssh.service", true)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{812, 813, 1407}, pids)
+	assert.Empty(t, conn.commands)
+}
+
+// Synthetic: cgroup v1, where systemd keeps its units in the name=systemd
+// hierarchy. Fails if only the v2 path is read.
+func TestSystemdServicePidsCgroupV1(t *testing.T) {
+	conn := newCgroupConnection(t, map[string]string{
+		"/sys/fs/cgroup/systemd/cgroup.procs":                           "1\n",
+		"/sys/fs/cgroup/systemd/system.slice/cron.service/cgroup.procs": "640\n",
+		// a v1 controller hierarchy is not where systemd's own groups are
+		"/sys/fs/cgroup/memory/system.slice/cron.service/cgroup.procs": "999\n",
+	})
+
+	pids, err := SystemdServicePids(conn, "cron", true)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{640}, pids)
+	assert.Empty(t, conn.commands)
+}
+
+// Synthetic: a stopped service has no control group, and no processes. Fails
+// if a stopped service reads as an error, or costs a command.
+func TestSystemdServicePidsStopped(t *testing.T) {
+	conn := newCgroupConnection(t, map[string]string{
+		"/sys/fs/cgroup/cgroup.procs": "1\n",
+	})
+
+	pids, err := SystemdServicePids(conn, "nginx", false)
+	require.NoError(t, err)
+	assert.NotNil(t, pids)
+	assert.Empty(t, pids)
+	assert.Empty(t, conn.commands)
+
+	// a mounted filesystem has no cgroup hierarchy and nothing runs on it
+	empty := newCgroupConnection(t, nil)
+	pids, err = SystemdServicePids(empty, "nginx", false)
+	require.NoError(t, err)
+	assert.NotNil(t, pids)
+	assert.Empty(t, pids)
+}
+
+// Synthetic: a template instance runs in a slice of its own, which systemctl
+// names. Fails if a running service outside the system slice reads as empty.
+func TestSystemdServicePidsOtherSlice(t *testing.T) {
+	conn := newCgroupConnection(t, map[string]string{
+		"/sys/fs/cgroup/cgroup.procs": "1\n",
+		"/sys/fs/cgroup/system.slice/system-getty.slice/getty@tty1.service/cgroup.procs": "702\n",
+	})
+	conn.controlGroup = "/system.slice/system-getty.slice/getty@tty1.service"
+
+	pids, err := SystemdServicePids(conn, "getty@tty1", true)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{702}, pids)
+	assert.Equal(t, []string{"systemctl show --property=ControlGroup getty@tty1.service"}, conn.commands)
+}
+
+// Synthetic: a oneshot service that stays active after its command exited
+// has no control group left. Fails if that reads as an error.
+func TestSystemdServicePidsRemainAfterExit(t *testing.T) {
+	conn := newCgroupConnection(t, map[string]string{
+		"/sys/fs/cgroup/cgroup.procs": "1\n",
+	})
+	conn.controlGroup = ""
+
+	pids, err := SystemdServicePids(conn, "ufw", true)
+	require.NoError(t, err)
+	assert.Empty(t, pids)
+	assert.Len(t, conn.commands, 1)
+}
+
+// Synthetic: a running service whose processes cannot be found is an error,
+// never an empty list. Fails if any of these reads as a service that runs
+// nothing.
+func TestSystemdServicePidsUnread(t *testing.T) {
+	// no cgroup hierarchy where systemd mounts one
+	conn := newCgroupConnection(t, nil)
+	_, err := SystemdServicePids(conn, "ssh", true)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "no cgroup hierarchy")
+
+	// systemctl does not answer
+	conn = newCgroupConnection(t, map[string]string{"/sys/fs/cgroup/cgroup.procs": "1\n"})
+	conn.showExit = 1
+	_, err = SystemdServicePids(conn, "getty@tty1", true)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "Failed to connect to bus")
+
+	// no commands to ask systemctl with
+	conn = newCgroupConnection(t, map[string]string{"/sys/fs/cgroup/cgroup.procs": "1\n"})
+	conn.noCommands = true
+	_, err = SystemdServicePids(conn, "getty@tty1", true)
+	require.Error(t, err)
+	assert.Empty(t, conn.commands)
+
+	// a cgroup.procs that is not a list of pids
+	conn = newCgroupConnection(t, map[string]string{
+		"/sys/fs/cgroup/cgroup.procs":                          "1\n",
+		"/sys/fs/cgroup/system.slice/ssh.service/cgroup.procs": "812\nnot-a-pid\n",
+	})
+	_, err = SystemdServicePids(conn, "ssh", true)
+	require.Error(t, err)
+}
+
+// Synthetic: the shape `systemctl show --property=ControlGroup` prints.
+func TestParseSystemdControlGroup(t *testing.T) {
+	cg, err := ParseSystemdControlGroup("ControlGroup=/system.slice/ssh.service\n")
+	require.NoError(t, err)
+	assert.Equal(t, "/system.slice/ssh.service", cg)
+
+	cg, err = ParseSystemdControlGroup("ControlGroup=\n")
+	require.NoError(t, err)
+	assert.Equal(t, "", cg)
+
+	_, err = ParseSystemdControlGroup("")
+	require.Error(t, err)
 }

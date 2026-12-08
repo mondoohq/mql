@@ -5304,6 +5304,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"package.windows": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPackage).GetWindows()).ToDataRes(types.Resource("package.windows"))
 	},
+	"package.processes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlPackage).GetProcesses()).ToDataRes(types.Array(types.Resource("process")))
+	},
 	"package.osProvided": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPackage).GetOsProvided()).ToDataRes(types.Bool)
 	},
@@ -10206,6 +10209,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	"service.static": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlService).GetStatic()).ToDataRes(types.Bool)
 	},
+	"service.processes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlService).GetProcesses()).ToDataRes(types.Array(types.Resource("process")))
+	},
 	"services.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlServices).GetList()).ToDataRes(types.Array(types.Resource("service")))
 	},
@@ -13745,6 +13751,9 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"process.flags": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcess).GetFlags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"process.package": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlProcess).GetPackage()).ToDataRes(types.Resource("package"))
 	},
 	"processes.list": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlProcesses).GetList()).ToDataRes(types.Array(types.Resource("process")))
@@ -27603,6 +27612,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlPackage).Windows, ok = plugin.RawToTValue[*mqlPackageWindows](v.Value, v.Error)
 		return
 	},
+	"package.processes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlPackage).Processes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"package.osProvided": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPackage).OsProvided, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
@@ -34803,6 +34816,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 		r.(*mqlService).Static, ok = plugin.RawToTValue[bool](v.Value, v.Error)
 		return
 	},
+	"service.processes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlService).Processes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
 	"services.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlServices).__id, ok = v.Value.(string)
 		return
@@ -40033,6 +40050,10 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"process.flags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlProcess).Flags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"process.package": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlProcess).Package, ok = plugin.RawToTValue[*mqlPackage](v.Value, v.Error)
 		return
 	},
 	"processes.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -63304,6 +63325,7 @@ type mqlPackage struct {
 	InstallUser  plugin.TValue[*mqlUser]
 	Macos        plugin.TValue[*mqlPackageMacos]
 	Windows      plugin.TValue[*mqlPackageWindows]
+	Processes    plugin.TValue[[]any]
 	OsProvided   plugin.TValue[bool]
 	Source       plugin.TValue[*mqlPackageSource]
 }
@@ -63488,6 +63510,22 @@ func (c *mqlPackage) GetWindows() *plugin.TValue[*mqlPackageWindows] {
 		}
 
 		return c.windows()
+	})
+}
+
+func (c *mqlPackage) GetProcesses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Processes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("package", c.__id, "processes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.processes()
 	})
 }
 
@@ -83260,6 +83298,7 @@ type mqlService struct {
 	Type        plugin.TValue[string]
 	Masked      plugin.TValue[bool]
 	Static      plugin.TValue[bool]
+	Processes   plugin.TValue[[]any]
 }
 
 // createService creates a new instance of this resource
@@ -83329,6 +83368,22 @@ func (c *mqlService) GetMasked() *plugin.TValue[bool] {
 
 func (c *mqlService) GetStatic() *plugin.TValue[bool] {
 	return &c.Static
+}
+
+func (c *mqlService) GetProcesses() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Processes, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("service", c.__id, "processes")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.processes()
+	})
 }
 
 // mqlServices for the services resource
@@ -96887,6 +96942,7 @@ type mqlProcess struct {
 	Executable plugin.TValue[string]
 	Command    plugin.TValue[string]
 	Flags      plugin.TValue[map[string]any]
+	Package    plugin.TValue[*mqlPackage]
 }
 
 // createProcess creates a new instance of this resource
@@ -96951,6 +97007,22 @@ func (c *mqlProcess) GetCommand() *plugin.TValue[string] {
 func (c *mqlProcess) GetFlags() *plugin.TValue[map[string]any] {
 	return plugin.GetOrCompute[map[string]any](&c.Flags, func() (map[string]any, error) {
 		return c.flags()
+	})
+}
+
+func (c *mqlProcess) GetPackage() *plugin.TValue[*mqlPackage] {
+	return plugin.GetOrCompute[*mqlPackage](&c.Package, func() (*mqlPackage, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("process", c.__id, "package")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlPackage), nil
+			}
+		}
+
+		return c.compute_package()
 	})
 }
 

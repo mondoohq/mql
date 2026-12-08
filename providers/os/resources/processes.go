@@ -307,3 +307,41 @@ func indexSockets(list []any, inodesByPid map[int64]plugin.TValue[[]int64]) map[
 	}
 	return res
 }
+
+// compute_package returns the installed package that owns the executable the
+// process runs, through the connection's runningBinaries, whose owners are
+// resolved once for every binary: a query over every process costs one
+// package-manager query, not one per process.
+func (p *mqlProcess) compute_package() (*mqlPackage, error) {
+	rb, err := sharedRunningBinaries(p.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	bin, ok, err := rb.binaryOfPid(p.Pid.Data)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		kthread, err := rb.isKernelThread(p.Pid.Data)
+		if err != nil {
+			return nil, err
+		}
+		if kthread {
+			// no executable, so no package can own it
+			p.Package.State = plugin.StateIsSet | plugin.StateIsNull
+			return nil, nil
+		}
+		// Null would say that no package owns the executable, which was
+		// never read.
+		return nil, fmt.Errorf("process %d is not among runningBinaries (a process in a container, one whose executable the scan cannot read, or one that exited)", p.Pid.Data)
+	}
+	pkg := bin.GetPackage()
+	if pkg.Error != nil {
+		return nil, pkg.Error
+	}
+	if pkg.Data == nil {
+		p.Package.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
+	}
+	return pkg.Data, nil
+}

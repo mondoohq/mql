@@ -21,6 +21,7 @@ import (
 	"go.mondoo.com/mql/providers/os/connection/mock"
 	"go.mondoo.com/mql/providers/os/connection/shared"
 	"go.mondoo.com/mql/providers/os/mountedfs"
+	"go.mondoo.com/mql/providers/os/resources/services"
 	"go.mondoo.com/mql/utils/syncx"
 )
 
@@ -308,4 +309,73 @@ func TestInitServiceListsOnceWithoutRunningSystemd(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, listings, rec.commands)
+}
+
+// Measured: macOS 27.2 (26B123) VM, 2026-12-05 (services/testdata/macos.toml):
+// launchd lists runningboardd with pid 178, and sshd, which launchd starts
+// per connection, with none. Fails if the PID column is not carried to the
+// service, or a job without a process reads as an error.
+func TestServiceProcessesLaunchd(t *testing.T) {
+	conn, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "macos", Family: []string{"unix", "darwin"}},
+	}, mock.WithPath("./services/testdata/macos.toml"))
+	require.NoError(t, err)
+	rt := &plugin.Runtime{Connection: conn, Resources: &syncx.Map[plugin.Resource]{}}
+
+	procs := lookupService(t, rt, "com.apple.runningboardd").GetProcesses()
+	require.NoError(t, procs.Error)
+	require.Len(t, procs.Data, 1)
+	assert.Equal(t, int64(178), procs.Data[0].(*mqlProcess).Pid.Data)
+
+	procs = lookupService(t, rt, "com.openssh.sshd").GetProcesses()
+	require.NoError(t, procs.Error)
+	assert.NotNil(t, procs.Data)
+	assert.Empty(t, procs.Data)
+}
+
+// Synthetic: a systemd service of the system slice on cgroup v2, read through
+// the service resource. Fails if the service's name does not reach the
+// control group path.
+func TestServiceProcessesSystemd(t *testing.T) {
+	base, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "ubuntu", Version: "24.04", Family: []string{"debian", "linux", "unix", "os"}},
+	})
+	require.NoError(t, err)
+	fs := afero.NewMemMapFs()
+	require.NoError(t, afero.WriteFile(fs, "/sys/fs/cgroup/cgroup.procs", []byte("1\n"), 0o644))
+	require.NoError(t, afero.WriteFile(fs, "/sys/fs/cgroup/system.slice/ssh.service/cgroup.procs", []byte("812\n1407\n"), 0o644))
+	rec := &serviceRecordingConnection{Connection: base}
+	rt := &plugin.Runtime{Connection: &unitTreeConnection{serviceRecordingConnection: rec, fs: fs}, Resources: &syncx.Map[plugin.Resource]{}}
+
+	res, err := createServiceResource(rt, &services.Service{Name: "ssh", Type: "systemd", Installed: true, Running: true})
+	require.NoError(t, err)
+	procs := res.(*mqlService).GetProcesses()
+	require.NoError(t, procs.Error)
+	var pids []int64
+	for _, p := range procs.Data {
+		pids = append(pids, p.(*mqlProcess).Pid.Data)
+	}
+	assert.Equal(t, []int64{812, 1407}, pids)
+	assert.Empty(t, rec.commands)
+}
+
+// Synthetic: on a service manager whose processes are not read, the field is
+// an error, never an empty list; a service that is not installed runs
+// nothing. Fails if an unread manager reads as a service running nothing.
+func TestServiceProcessesOtherManagers(t *testing.T) {
+	base, err := mock.New(0, &inventory.Asset{
+		Platform: &inventory.Platform{Name: "alpine", Version: "3.21", Family: []string{"linux", "unix", "os"}},
+	})
+	require.NoError(t, err)
+	rt := &plugin.Runtime{Connection: base, Resources: &syncx.Map[plugin.Resource]{}}
+
+	res, err := createServiceResource(rt, &services.Service{Name: "sshd", Type: "openrc", Installed: true, Running: true})
+	require.NoError(t, err)
+	procs := res.(*mqlService).GetProcesses()
+	require.Error(t, procs.Error)
+	assert.Contains(t, procs.Error.Error(), "service processes are not read for openrc")
+
+	procs = missingServiceResource(rt, "nope").(*mqlService).GetProcesses()
+	require.NoError(t, procs.Error)
+	assert.Empty(t, procs.Data)
 }

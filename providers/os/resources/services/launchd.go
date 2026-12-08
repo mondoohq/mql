@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"go.mondoo.com/mql/providers/os/connection/shared"
@@ -57,12 +58,16 @@ func ParseLaunchdSystemDomain(input io.Reader) ([]*Service, error) {
 		if m == nil {
 			continue
 		}
+		// the regex admits digits only, so only a pid out of range fails
+		// to parse, and leaves Pid at 0
+		pid, _ := strconv.ParseInt(m[1], 10, 64)
 		services = append(services, &Service{
 			Name:      m[3],
 			Enabled:   true,
 			Installed: true,
 			Running:   m[1] != "0",
 			Type:      "launchd",
+			Pid:       pid,
 		})
 	}
 	if err := scanner.Err(); err != nil {

@@ -181,6 +181,41 @@ func (x *mqlPackage) windows() (*mqlPackageWindows, error) {
 	return res.(*mqlPackageWindows), nil
 }
 
+// processes returns the running processes started from the package's
+// executables: those of every runningBinaries entry this package owns. The
+// owners of all binaries are resolved at once, so asking every package costs
+// one package-manager query.
+func (x *mqlPackage) processes() ([]any, error) {
+	rb, err := sharedRunningBinaries(x.MqlRuntime)
+	if err != nil {
+		return nil, err
+	}
+	list := rb.GetList()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	res := []any{}
+	for _, b := range list.Data {
+		bin, ok := b.(*mqlBinary)
+		if !ok {
+			continue
+		}
+		owner := bin.GetPackage()
+		if owner.Error != nil {
+			return nil, owner.Error
+		}
+		if owner.Data == nil || owner.Data.MqlID() != x.MqlID() {
+			continue
+		}
+		procs := bin.GetProcesses()
+		if procs.Error != nil {
+			return nil, procs.Error
+		}
+		res = append(res, procs.Data...)
+	}
+	return res, nil
+}
+
 // installUser resolves the SID that reported this package (installScope ==
 // "user") to a local user account, or on macOS the account name whose home
 // directory holds the application bundle. Matched on SID only -- the same

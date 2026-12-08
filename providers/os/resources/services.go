@@ -285,3 +285,43 @@ func (x *mqlServices) refreshCache(all []any) error {
 
 	return nil
 }
+
+// processes returns the processes the service runs. Systemd keeps them in the
+// control group of the service's unit, and launchd reports the process of a
+// job in its listing of the system domain. Other service managers are not
+// read, which is an error rather than an empty list.
+func (x *mqlService) processes() ([]any, error) {
+	if !x.Installed.Data {
+		// no service by that name: nothing runs it
+		return []any{}, nil
+	}
+
+	var pids []int64
+	switch x.Type.Data {
+	case "systemd":
+		conn := x.MqlRuntime.Connection.(shared.Connection)
+		var err error
+		pids, err = services.SystemdServicePids(conn, x.Name.Data, x.Running.Data)
+		if err != nil {
+			return nil, classifyFsError(err)
+		}
+	case "launchd":
+		all, err := sharedServices(x.MqlRuntime)
+		if err != nil {
+			return nil, err
+		}
+		listed, err := all.allServices()
+		if err != nil {
+			return nil, err
+		}
+		for _, svc := range listed {
+			if svc.Name == x.Name.Data && svc.Pid != 0 {
+				pids = append(pids, svc.Pid)
+				break
+			}
+		}
+	default:
+		return nil, errors.New("service processes are not read for " + x.Type.Data)
+	}
+	return listedProcesses(x.MqlRuntime, pids)
+}

@@ -48,21 +48,32 @@ type PEVersionInfo struct {
 // per file. A connection that cannot run commands (a container image, a
 // disk snapshot) reaches no running system, so it has no running binaries.
 func List(conn shared.Connection) ([]Binary, error) {
+	bins, _, err := ListWithKernelThreads(conn)
+	return bins, err
+}
+
+// ListWithKernelThreads is List, and also returns the pids of the kernel's
+// own threads, which have no executable and so no entry in the list. They are
+// read in the same pass, on Linux only; elsewhere the list of them is empty.
+func ListWithKernelThreads(conn shared.Connection) ([]Binary, []int64, error) {
 	if !conn.Capabilities().Has(shared.Capability_RunCommand) {
-		return []Binary{}, nil
+		return []Binary{}, nil, nil
 	}
 	asset := conn.Asset()
 	if asset == nil || asset.Platform == nil {
-		return nil, errors.New("cannot list running binaries: no platform information")
+		return nil, nil, errors.New("cannot list running binaries: no platform information")
 	}
+	var bins []Binary
+	var err error
 	switch {
 	case asset.Platform.IsFamily("windows"):
-		return listWindows(conn)
+		bins, err = listWindows(conn)
 	case asset.Platform.IsFamily("linux"):
 		return listLinux(conn)
 	case asset.Platform.IsFamily("darwin"):
-		return listDarwin(conn)
+		bins, err = listDarwin(conn)
 	default:
-		return nil, llx.NotApplicable(errors.New("running binaries are only supported on Linux, macOS and Windows, not on " + asset.Platform.Name))
+		return nil, nil, llx.NotApplicable(errors.New("running binaries are only supported on Linux, macOS and Windows, not on " + asset.Platform.Name))
 	}
+	return bins, nil, err
 }
