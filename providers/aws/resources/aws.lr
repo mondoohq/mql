@@ -28282,6 +28282,390 @@ private aws.directoryservice.connectSettings @defaults("customerUserName") {
   customerUserName string
 }
 
+// Amazon Translate
+//
+// Translate customizations stored in the account across every enabled
+// region: custom `terminologies` that force how terms are translated, and
+// `parallelData` resources of example translations that steer the style of
+// output. `kmsKey` on each reports the key encrypting it. Translation jobs
+// are not listed. The terminology and parallel data content is not exposed.
+aws.translate @defaults("terminologies parallelData") {
+  // Custom terminologies across all enabled regions
+  terminologies() []aws.translate.terminology
+  // Parallel data resources across all enabled regions
+  parallelData() []aws.translate.parallelData
+}
+
+// Amazon Translate custom terminology
+//
+// A list of source terms and the translations Translate must use for them.
+private aws.translate.terminology @defaults("name sourceLanguageCode region") {
+  // ARN of the terminology
+  arn string
+  // Name of the terminology
+  name string
+  // Region of the terminology
+  region string
+  // Description of the terminology
+  description string
+  // Language code of the source terms, for example en
+  sourceLanguageCode string
+  // Language codes of the target translations
+  targetLanguageCodes []string
+  // Whether the terminology applies in one direction only: UNI or MULTI
+  directionality string
+  // Format of the terminology file: CSV, TMX, or TSV
+  format string
+  // Size of the terminology, in bytes
+  sizeBytes int
+  // Number of terms in the terminology
+  termCount int
+  // Number of terms skipped on import
+  skippedTermCount int
+  // Message about the last import of the terminology
+  message string
+  // Type of the encryption key: KMS
+  encryptionKeyType string
+  // KMS key encrypting the terminology
+  //
+  // Null when the terminology is encrypted with an AWS owned key.
+  kmsKey() aws.kms.key
+  // Time the terminology was created
+  createdAt time
+  // Time the terminology was last updated
+  updatedAt time
+  // Tags for the terminology
+  tags() map[string]string
+}
+
+// Amazon Translate parallel data
+//
+// Example source and target sentence pairs that customize the style of
+// translations. `bucket` reports where the input file was read from.
+private aws.translate.parallelData @defaults("name status region") {
+  // ARN of the parallel data
+  arn string
+  // Name of the parallel data
+  name string
+  // Region of the parallel data
+  region string
+  // Description of the parallel data
+  description string
+  // Status of the parallel data: CREATING, UPDATING, ACTIVE, DELETING, or FAILED
+  status string
+  // Language code of the source text, for example en
+  sourceLanguageCode string
+  // Language codes of the target text
+  targetLanguageCodes []string
+  // Format of the input file: TSV, CSV, or TMX
+  format string
+  // S3 location of the input file, as an s3:// URI
+  s3Uri string
+  // S3 bucket holding the input file
+  bucket() aws.s3.bucket
+  // Size of the imported data, in bytes
+  importedDataSize int
+  // Number of records imported
+  importedRecordCount int
+  // Number of records that failed to import
+  failedRecordCount int
+  // Number of records skipped on import
+  skippedRecordCount int
+  // Status of the latest update attempt
+  latestUpdateAttemptStatus string
+  // Time of the latest update attempt
+  latestUpdateAttemptAt time
+  // Message about the last import of the parallel data
+  message string
+  // Type of the encryption key: KMS
+  encryptionKeyType string
+  // KMS key encrypting the parallel data
+  //
+  // Null when the parallel data is encrypted with an AWS owned key.
+  kmsKey() aws.kms.key
+  // Time the parallel data was created
+  createdAt time
+  // Time the parallel data was last updated
+  updatedAt time
+  // Tags for the parallel data
+  tags() map[string]string
+}
+
+// Amazon Polly
+//
+// Polly resources stored in the account across every enabled region:
+// pronunciation `lexicons`, and `customVoices` cloned from recordings of a
+// real speaker. A custom voice is biometric data: `recordingBuckets` reports
+// where the source recordings were read from and `kmsKey` the key encrypting
+// the voice.
+aws.polly @defaults("lexicons customVoices") {
+  // Pronunciation lexicons across all enabled regions
+  lexicons() []aws.polly.lexicon
+  // Custom voices across all enabled regions
+  customVoices() []aws.polly.customVoice
+}
+
+// Amazon Polly pronunciation lexicon
+//
+// A pronunciation lexicon applied to speech synthesis. The lexicon content is
+// not exposed.
+private aws.polly.lexicon @defaults("name languageCode region") {
+  // ARN of the lexicon
+  arn string
+  // Name of the lexicon
+  name string
+  // Region of the lexicon
+  region string
+  // Language code the lexicon applies to, for example en-US
+  languageCode string
+  // Phonetic alphabet of the lexicon: ipa or x-sampa
+  alphabet string
+  // Number of lexemes in the lexicon
+  lexemesCount int
+  // Size of the lexicon, in bytes
+  sizeBytes int
+  // Time the lexicon was last modified
+  updatedAt time
+  // Tags for the lexicon
+  tags() map[string]string
+}
+
+// Amazon Polly custom voice
+//
+// A voice cloned from recordings of a speaker. `recordingS3Uris` lists the
+// recordings it was created from, `recordingBuckets` the S3 buckets holding
+// them, and `kmsKey` the key encrypting the voice. The `id` field, for example
+// `vc-9a8fa85dd3`, is the voice ID speech synthesis requests use.
+private aws.polly.customVoice @defaults("name id status region") {
+  // ARN of the custom voice
+  //
+  // Null when the voice details could not be read.
+  arn string
+  // Voice ID Polly assigned, for example vc-9a8fa85dd3
+  id string
+  // Name of the custom voice
+  name string
+  // Region of the custom voice
+  region string
+  // Language code of the custom voice, for example en-US
+  languageCode string
+  // Status of the custom voice: pending, active, or failed
+  status string
+  // Reason the custom voice failed
+  statusReason string
+  // Speech synthesis engines the custom voice supports
+  supportedEngines []string
+  // Time the custom voice was created
+  createdAt time
+  // Number of recordings the custom voice was created from
+  recordingCount() int
+  // S3 locations of the recordings the custom voice was created from
+  //
+  // Recordings uploaded inline in the request have no S3 location and are
+  // only counted in recordingCount.
+  recordingS3Uris() []string
+  // S3 buckets holding the recordings the custom voice was created from
+  recordingBuckets() []aws.s3.bucket
+  // KMS key encrypting the custom voice
+  //
+  // Null when the voice is encrypted with an AWS owned key.
+  kmsKey() aws.kms.key
+  // Encryption context used with the KMS key
+  kmsEncryptionContext() map[string]string
+  // Tags for the custom voice
+  tags() map[string]string
+}
+
+// Amazon Textract
+//
+// Textract resources stored in the account across every enabled region:
+// `adapters` that customize document analysis with the account's own
+// labeled documents, and the `projects` and `blueprints` that define custom
+// structured extraction, including whether sensitive data found in documents
+// is detected and redacted.
+aws.textract @defaults("adapters projects") {
+  // Adapters across all enabled regions
+  adapters() []aws.textract.adapter
+  // Document processing projects across all enabled regions
+  projects() []aws.textract.project
+  // Account-owned blueprints across all enabled regions
+  blueprints() []aws.textract.blueprint
+}
+
+// Amazon Textract adapter
+//
+// A customization of a Textract feature, such as queries, trained on the
+// account's own labeled documents. `versions` lists the trained versions.
+private aws.textract.adapter @defaults("name featureTypes region") {
+  // ID of the adapter
+  id string
+  // Name of the adapter
+  name string
+  // Region of the adapter
+  region string
+  // Description of the adapter
+  description() string
+  // Features the adapter customizes, for example QUERIES
+  featureTypes []string
+  // Whether new versions are trained automatically: ENABLED or DISABLED
+  autoUpdate() string
+  // Time the adapter was created
+  createdAt time
+  // Trained versions of the adapter
+  versions() []aws.textract.adapter.version
+  // Tags for the adapter
+  tags() map[string]string
+}
+
+// Amazon Textract adapter version
+//
+// A trained version of an adapter. `kmsKey` reports the key encrypting the
+// training output, `outputBucket` where it is written, and
+// `datasetManifestS3Uri` the labeled documents it was trained on.
+private aws.textract.adapter.version @defaults("version status") {
+  // Version of the adapter
+  version string
+  // Status of the version, for example ACTIVE, AT_RISK, CREATION_IN_PROGRESS, or CREATION_ERROR
+  status string
+  // Status message of the version
+  statusMessage string
+  // Features the version customizes, for example QUERIES
+  featureTypes []string
+  // Time the version was created
+  createdAt time
+  // KMS key encrypting the training output
+  //
+  // Null when the output is encrypted with an AWS owned key.
+  kmsKey() aws.kms.key
+  // S3 bucket the training output is written to
+  outputBucket() aws.s3.bucket
+  // Key prefix of the training output in the output bucket
+  outputS3Prefix() string
+  // Manifest of the labeled documents the version was trained on, as an s3:// URI
+  datasetManifestS3Uri() string
+  // S3 bucket holding the training manifest
+  datasetBucket() aws.s3.bucket
+  // Evaluation metrics of the version against the base model, one per feature
+  evaluationMetrics() []aws.textract.adapter.version.evaluationMetric
+  // Tags for the version
+  tags() map[string]string
+}
+
+// Evaluation metric of an Amazon Textract adapter version
+//
+// Scores of the adapter version and of the base model for one feature, each
+// between 0 and 1. The adapter version scores are null when the API reports
+// no metrics for the version, and the baseline scores when it reports none
+// for the base model.
+private aws.textract.adapter.version.evaluationMetric @defaults("featureType f1Score baselineF1Score") {
+  // Feature the scores apply to, for example QUERIES
+  featureType string
+  // F1 score of the adapter version
+  f1Score float
+  // Precision of the adapter version
+  precision float
+  // Recall of the adapter version
+  recall float
+  // F1 score of the base model
+  baselineF1Score float
+  // Precision of the base model
+  baselinePrecision float
+  // Recall of the base model
+  baselineRecall float
+}
+
+// Amazon Textract project
+//
+// A document processing configuration for custom structured extraction.
+// `sensitiveDataDetectionMode` reports whether personal data found in
+// documents is ignored, detected, or detected and redacted, and `kmsKey` the
+// key encrypting the project. `blueprints` lists the extraction blueprints
+// the project applies.
+private aws.textract.project @defaults("name status region") {
+  // ARN of the project
+  arn string
+  // Name of the project
+  name string
+  // Region of the project
+  region string
+  // Description of the project
+  description() string
+  // Status of the project: COMPLETED or FAILED
+  status() string
+  // Time the project was created
+  createdAt time
+  // Time the project was last modified
+  updatedAt time
+  // Sensitive data handling: DISABLED, DETECTION, or DETECTION_AND_REDACTION
+  sensitiveDataDetectionMode() string
+  // Personal data entity types detected, for example ALL or SSN
+  piiEntityTypes() []string
+  // How detected personal data is masked in output
+  piiRedactionMaskMode() string
+  // Whether multi-document packets are split into separate documents
+  splitterEnabled() bool
+  // Whether a generative summary of each document is produced
+  summarizationEnabled() bool
+  // Whether generative captions are produced for figures
+  figureCaptionEnabled() bool
+  // Whether extraction output includes bounding boxes
+  boundingBoxEnabled() bool
+  // Granularities extraction works at
+  //
+  // For example `DOCUMENT`, `PAGE`, `ELEMENT`, `WORD`, or `LINE`.
+  extractionGranularityTypes() []string
+  // Text formats extraction output is written in
+  //
+  // For example `PLAIN_TEXT`, `MARKDOWN`, `HTML`, or `CSV`.
+  outputTextFormatTypes() []string
+  // Whether extraction output includes additional file formats
+  additionalFileFormatEnabled() bool
+  // Blueprints the project applies to extract custom structured output
+  blueprints() []aws.textract.blueprint
+  // Blueprints applied when a document matches none of the primary blueprints
+  fallbackBlueprints() []aws.textract.blueprint
+  // KMS key encrypting the project
+  //
+  // Null when the project is encrypted with an AWS owned key.
+  kmsKey() aws.kms.key
+  // Encryption context used with the KMS key
+  kmsEncryptionContext() map[string]string
+  // Tags for the project
+  tags() map[string]string
+}
+
+// Amazon Textract blueprint
+//
+// A schema describing the fields to extract from a type of document.
+// `resourceOwner` tells account blueprints from those AWS provides, and
+// `kmsKey` reports the key encrypting an account blueprint.
+private aws.textract.blueprint @defaults("name version resourceOwner") {
+  // ARN of the blueprint
+  arn string
+  // Name of the blueprint
+  name string
+  // Version of the blueprint
+  version string
+  // Region of the blueprint
+  region string
+  // Owner of the blueprint: ACCOUNT or SERVICE
+  resourceOwner string
+  // Time the blueprint was created
+  createdAt time
+  // Time the blueprint was last modified
+  updatedAt time
+  // JSON schema of the fields the blueprint extracts
+  schema() string
+  // KMS key encrypting the blueprint
+  //
+  // Null when the blueprint is encrypted with an AWS owned key.
+  kmsKey() aws.kms.key
+  // Encryption context used with the KMS key
+  kmsEncryptionContext() map[string]string
+  // Tags for the blueprint
+  tags() map[string]string
+}
+
 // Amazon WorkSpaces
 //
 // Persistent virtual desktop service in the account. The `directories`

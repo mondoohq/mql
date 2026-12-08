@@ -827,6 +827,18 @@ const (
 	ResourceAwsDirectoryserviceRadiusSettings                                   string = "aws.directoryservice.radiusSettings"
 	ResourceAwsDirectoryserviceVpcSettings                                      string = "aws.directoryservice.vpcSettings"
 	ResourceAwsDirectoryserviceConnectSettings                                  string = "aws.directoryservice.connectSettings"
+	ResourceAwsTranslate                                                        string = "aws.translate"
+	ResourceAwsTranslateTerminology                                             string = "aws.translate.terminology"
+	ResourceAwsTranslateParallelData                                            string = "aws.translate.parallelData"
+	ResourceAwsPolly                                                            string = "aws.polly"
+	ResourceAwsPollyLexicon                                                     string = "aws.polly.lexicon"
+	ResourceAwsPollyCustomVoice                                                 string = "aws.polly.customVoice"
+	ResourceAwsTextract                                                         string = "aws.textract"
+	ResourceAwsTextractAdapter                                                  string = "aws.textract.adapter"
+	ResourceAwsTextractAdapterVersion                                           string = "aws.textract.adapter.version"
+	ResourceAwsTextractAdapterVersionEvaluationMetric                           string = "aws.textract.adapter.version.evaluationMetric"
+	ResourceAwsTextractProject                                                  string = "aws.textract.project"
+	ResourceAwsTextractBlueprint                                                string = "aws.textract.blueprint"
 	ResourceAwsWorkspaces                                                       string = "aws.workspaces"
 	ResourceAwsWorkspacesDirectory                                              string = "aws.workspaces.directory"
 	ResourceAwsWorkspacesweb                                                    string = "aws.workspacesweb"
@@ -4466,6 +4478,54 @@ func init() {
 		"aws.directoryservice.connectSettings": {
 			// to override args, implement: initAwsDirectoryserviceConnectSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsDirectoryserviceConnectSettings,
+		},
+		"aws.translate": {
+			// to override args, implement: initAwsTranslate(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTranslate,
+		},
+		"aws.translate.terminology": {
+			// to override args, implement: initAwsTranslateTerminology(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTranslateTerminology,
+		},
+		"aws.translate.parallelData": {
+			// to override args, implement: initAwsTranslateParallelData(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTranslateParallelData,
+		},
+		"aws.polly": {
+			// to override args, implement: initAwsPolly(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsPolly,
+		},
+		"aws.polly.lexicon": {
+			// to override args, implement: initAwsPollyLexicon(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsPollyLexicon,
+		},
+		"aws.polly.customVoice": {
+			// to override args, implement: initAwsPollyCustomVoice(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsPollyCustomVoice,
+		},
+		"aws.textract": {
+			// to override args, implement: initAwsTextract(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTextract,
+		},
+		"aws.textract.adapter": {
+			// to override args, implement: initAwsTextractAdapter(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTextractAdapter,
+		},
+		"aws.textract.adapter.version": {
+			// to override args, implement: initAwsTextractAdapterVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTextractAdapterVersion,
+		},
+		"aws.textract.adapter.version.evaluationMetric": {
+			// to override args, implement: initAwsTextractAdapterVersionEvaluationMetric(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTextractAdapterVersionEvaluationMetric,
+		},
+		"aws.textract.project": {
+			// to override args, implement: initAwsTextractProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsTextractProject,
+		},
+		"aws.textract.blueprint": {
+			Init:   initAwsTextractBlueprint,
+			Create: createAwsTextractBlueprint,
 		},
 		"aws.workspaces": {
 			// to override args, implement: initAwsWorkspaces(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -32941,6 +33001,399 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.directoryservice.connectSettings.customerUserName": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsDirectoryserviceConnectSettings).GetCustomerUserName()).ToDataRes(types.String)
+	},
+	"aws.translate.terminologies": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslate).GetTerminologies()).ToDataRes(types.Array(types.Resource("aws.translate.terminology")))
+	},
+	"aws.translate.parallelData": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslate).GetParallelData()).ToDataRes(types.Array(types.Resource("aws.translate.parallelData")))
+	},
+	"aws.translate.terminology.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetArn()).ToDataRes(types.String)
+	},
+	"aws.translate.terminology.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetName()).ToDataRes(types.String)
+	},
+	"aws.translate.terminology.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.translate.terminology.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.translate.terminology.sourceLanguageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetSourceLanguageCode()).ToDataRes(types.String)
+	},
+	"aws.translate.terminology.targetLanguageCodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetTargetLanguageCodes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.translate.terminology.directionality": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetDirectionality()).ToDataRes(types.String)
+	},
+	"aws.translate.terminology.format": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetFormat()).ToDataRes(types.String)
+	},
+	"aws.translate.terminology.sizeBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetSizeBytes()).ToDataRes(types.Int)
+	},
+	"aws.translate.terminology.termCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetTermCount()).ToDataRes(types.Int)
+	},
+	"aws.translate.terminology.skippedTermCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetSkippedTermCount()).ToDataRes(types.Int)
+	},
+	"aws.translate.terminology.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetMessage()).ToDataRes(types.String)
+	},
+	"aws.translate.terminology.encryptionKeyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetEncryptionKeyType()).ToDataRes(types.String)
+	},
+	"aws.translate.terminology.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.translate.terminology.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.translate.terminology.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.translate.terminology.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateTerminology).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.translate.parallelData.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetArn()).ToDataRes(types.String)
+	},
+	"aws.translate.parallelData.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetName()).ToDataRes(types.String)
+	},
+	"aws.translate.parallelData.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.translate.parallelData.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.translate.parallelData.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.translate.parallelData.sourceLanguageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetSourceLanguageCode()).ToDataRes(types.String)
+	},
+	"aws.translate.parallelData.targetLanguageCodes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetTargetLanguageCodes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.translate.parallelData.format": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetFormat()).ToDataRes(types.String)
+	},
+	"aws.translate.parallelData.s3Uri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetS3Uri()).ToDataRes(types.String)
+	},
+	"aws.translate.parallelData.bucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.translate.parallelData.importedDataSize": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetImportedDataSize()).ToDataRes(types.Int)
+	},
+	"aws.translate.parallelData.importedRecordCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetImportedRecordCount()).ToDataRes(types.Int)
+	},
+	"aws.translate.parallelData.failedRecordCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetFailedRecordCount()).ToDataRes(types.Int)
+	},
+	"aws.translate.parallelData.skippedRecordCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetSkippedRecordCount()).ToDataRes(types.Int)
+	},
+	"aws.translate.parallelData.latestUpdateAttemptStatus": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetLatestUpdateAttemptStatus()).ToDataRes(types.String)
+	},
+	"aws.translate.parallelData.latestUpdateAttemptAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetLatestUpdateAttemptAt()).ToDataRes(types.Time)
+	},
+	"aws.translate.parallelData.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetMessage()).ToDataRes(types.String)
+	},
+	"aws.translate.parallelData.encryptionKeyType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetEncryptionKeyType()).ToDataRes(types.String)
+	},
+	"aws.translate.parallelData.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.translate.parallelData.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.translate.parallelData.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.translate.parallelData.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTranslateParallelData).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.polly.lexicons": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPolly).GetLexicons()).ToDataRes(types.Array(types.Resource("aws.polly.lexicon")))
+	},
+	"aws.polly.customVoices": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPolly).GetCustomVoices()).ToDataRes(types.Array(types.Resource("aws.polly.customVoice")))
+	},
+	"aws.polly.lexicon.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyLexicon).GetArn()).ToDataRes(types.String)
+	},
+	"aws.polly.lexicon.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyLexicon).GetName()).ToDataRes(types.String)
+	},
+	"aws.polly.lexicon.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyLexicon).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.polly.lexicon.languageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyLexicon).GetLanguageCode()).ToDataRes(types.String)
+	},
+	"aws.polly.lexicon.alphabet": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyLexicon).GetAlphabet()).ToDataRes(types.String)
+	},
+	"aws.polly.lexicon.lexemesCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyLexicon).GetLexemesCount()).ToDataRes(types.Int)
+	},
+	"aws.polly.lexicon.sizeBytes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyLexicon).GetSizeBytes()).ToDataRes(types.Int)
+	},
+	"aws.polly.lexicon.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyLexicon).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.polly.lexicon.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyLexicon).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.polly.customVoice.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyCustomVoice).GetArn()).ToDataRes(types.String)
+	},
+	"aws.polly.customVoice.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyCustomVoice).GetId()).ToDataRes(types.String)
+	},
+	"aws.polly.customVoice.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyCustomVoice).GetName()).ToDataRes(types.String)
+	},
+	"aws.polly.customVoice.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyCustomVoice).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.polly.customVoice.languageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyCustomVoice).GetLanguageCode()).ToDataRes(types.String)
+	},
+	"aws.polly.customVoice.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyCustomVoice).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.polly.customVoice.statusReason": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyCustomVoice).GetStatusReason()).ToDataRes(types.String)
+	},
+	"aws.polly.customVoice.supportedEngines": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyCustomVoice).GetSupportedEngines()).ToDataRes(types.Array(types.String))
+	},
+	"aws.polly.customVoice.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyCustomVoice).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.polly.customVoice.recordingCount": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyCustomVoice).GetRecordingCount()).ToDataRes(types.Int)
+	},
+	"aws.polly.customVoice.recordingS3Uris": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyCustomVoice).GetRecordingS3Uris()).ToDataRes(types.Array(types.String))
+	},
+	"aws.polly.customVoice.recordingBuckets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyCustomVoice).GetRecordingBuckets()).ToDataRes(types.Array(types.Resource("aws.s3.bucket")))
+	},
+	"aws.polly.customVoice.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyCustomVoice).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.polly.customVoice.kmsEncryptionContext": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyCustomVoice).GetKmsEncryptionContext()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.polly.customVoice.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsPollyCustomVoice).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.textract.adapters": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextract).GetAdapters()).ToDataRes(types.Array(types.Resource("aws.textract.adapter")))
+	},
+	"aws.textract.projects": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextract).GetProjects()).ToDataRes(types.Array(types.Resource("aws.textract.project")))
+	},
+	"aws.textract.blueprints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextract).GetBlueprints()).ToDataRes(types.Array(types.Resource("aws.textract.blueprint")))
+	},
+	"aws.textract.adapter.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapter).GetId()).ToDataRes(types.String)
+	},
+	"aws.textract.adapter.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapter).GetName()).ToDataRes(types.String)
+	},
+	"aws.textract.adapter.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapter).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.textract.adapter.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapter).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.textract.adapter.featureTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapter).GetFeatureTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.textract.adapter.autoUpdate": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapter).GetAutoUpdate()).ToDataRes(types.String)
+	},
+	"aws.textract.adapter.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapter).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.textract.adapter.versions": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapter).GetVersions()).ToDataRes(types.Array(types.Resource("aws.textract.adapter.version")))
+	},
+	"aws.textract.adapter.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapter).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.textract.adapter.version.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersion).GetVersion()).ToDataRes(types.String)
+	},
+	"aws.textract.adapter.version.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersion).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.textract.adapter.version.statusMessage": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersion).GetStatusMessage()).ToDataRes(types.String)
+	},
+	"aws.textract.adapter.version.featureTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersion).GetFeatureTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.textract.adapter.version.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersion).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.textract.adapter.version.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersion).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.textract.adapter.version.outputBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersion).GetOutputBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.textract.adapter.version.outputS3Prefix": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersion).GetOutputS3Prefix()).ToDataRes(types.String)
+	},
+	"aws.textract.adapter.version.datasetManifestS3Uri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersion).GetDatasetManifestS3Uri()).ToDataRes(types.String)
+	},
+	"aws.textract.adapter.version.datasetBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersion).GetDatasetBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.textract.adapter.version.evaluationMetrics": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersion).GetEvaluationMetrics()).ToDataRes(types.Array(types.Resource("aws.textract.adapter.version.evaluationMetric")))
+	},
+	"aws.textract.adapter.version.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersion).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.textract.adapter.version.evaluationMetric.featureType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersionEvaluationMetric).GetFeatureType()).ToDataRes(types.String)
+	},
+	"aws.textract.adapter.version.evaluationMetric.f1Score": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersionEvaluationMetric).GetF1Score()).ToDataRes(types.Float)
+	},
+	"aws.textract.adapter.version.evaluationMetric.precision": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersionEvaluationMetric).GetPrecision()).ToDataRes(types.Float)
+	},
+	"aws.textract.adapter.version.evaluationMetric.recall": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersionEvaluationMetric).GetRecall()).ToDataRes(types.Float)
+	},
+	"aws.textract.adapter.version.evaluationMetric.baselineF1Score": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersionEvaluationMetric).GetBaselineF1Score()).ToDataRes(types.Float)
+	},
+	"aws.textract.adapter.version.evaluationMetric.baselinePrecision": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersionEvaluationMetric).GetBaselinePrecision()).ToDataRes(types.Float)
+	},
+	"aws.textract.adapter.version.evaluationMetric.baselineRecall": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractAdapterVersionEvaluationMetric).GetBaselineRecall()).ToDataRes(types.Float)
+	},
+	"aws.textract.project.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetArn()).ToDataRes(types.String)
+	},
+	"aws.textract.project.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetName()).ToDataRes(types.String)
+	},
+	"aws.textract.project.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.textract.project.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.textract.project.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.textract.project.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.textract.project.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.textract.project.sensitiveDataDetectionMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetSensitiveDataDetectionMode()).ToDataRes(types.String)
+	},
+	"aws.textract.project.piiEntityTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetPiiEntityTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.textract.project.piiRedactionMaskMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetPiiRedactionMaskMode()).ToDataRes(types.String)
+	},
+	"aws.textract.project.splitterEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetSplitterEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.textract.project.summarizationEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetSummarizationEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.textract.project.figureCaptionEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetFigureCaptionEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.textract.project.boundingBoxEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetBoundingBoxEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.textract.project.extractionGranularityTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetExtractionGranularityTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.textract.project.outputTextFormatTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetOutputTextFormatTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.textract.project.additionalFileFormatEnabled": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetAdditionalFileFormatEnabled()).ToDataRes(types.Bool)
+	},
+	"aws.textract.project.blueprints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetBlueprints()).ToDataRes(types.Array(types.Resource("aws.textract.blueprint")))
+	},
+	"aws.textract.project.fallbackBlueprints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetFallbackBlueprints()).ToDataRes(types.Array(types.Resource("aws.textract.blueprint")))
+	},
+	"aws.textract.project.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.textract.project.kmsEncryptionContext": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetKmsEncryptionContext()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.textract.project.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractProject).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.textract.blueprint.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractBlueprint).GetArn()).ToDataRes(types.String)
+	},
+	"aws.textract.blueprint.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractBlueprint).GetName()).ToDataRes(types.String)
+	},
+	"aws.textract.blueprint.version": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractBlueprint).GetVersion()).ToDataRes(types.String)
+	},
+	"aws.textract.blueprint.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractBlueprint).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.textract.blueprint.resourceOwner": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractBlueprint).GetResourceOwner()).ToDataRes(types.String)
+	},
+	"aws.textract.blueprint.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractBlueprint).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.textract.blueprint.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractBlueprint).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.textract.blueprint.schema": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractBlueprint).GetSchema()).ToDataRes(types.String)
+	},
+	"aws.textract.blueprint.kmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractBlueprint).GetKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.textract.blueprint.kmsEncryptionContext": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractBlueprint).GetKmsEncryptionContext()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.textract.blueprint.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsTextractBlueprint).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
 	"aws.workspaces.directories": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsWorkspaces).GetDirectories()).ToDataRes(types.Array(types.Resource("aws.workspaces.directory")))
@@ -85929,6 +86382,578 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.directoryservice.connectSettings.customerUserName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsDirectoryserviceConnectSettings).CustomerUserName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslate).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.translate.terminologies": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslate).Terminologies, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslate).ParallelData, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.translate.terminology.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.sourceLanguageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).SourceLanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.targetLanguageCodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).TargetLanguageCodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.directionality": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).Directionality, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.format": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).Format, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.sizeBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).SizeBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.termCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).TermCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.skippedTermCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).SkippedTermCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.encryptionKeyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).EncryptionKeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.translate.terminology.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateTerminology).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.translate.parallelData.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.sourceLanguageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).SourceLanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.targetLanguageCodes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).TargetLanguageCodes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.format": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).Format, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.s3Uri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).S3Uri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.bucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).Bucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.importedDataSize": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).ImportedDataSize, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.importedRecordCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).ImportedRecordCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.failedRecordCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).FailedRecordCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.skippedRecordCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).SkippedRecordCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.latestUpdateAttemptStatus": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).LatestUpdateAttemptStatus, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.latestUpdateAttemptAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).LatestUpdateAttemptAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.encryptionKeyType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).EncryptionKeyType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.translate.parallelData.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTranslateParallelData).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.polly.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPolly).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.polly.lexicons": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPolly).Lexicons, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.polly.customVoices": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPolly).CustomVoices, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.polly.lexicon.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyLexicon).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.polly.lexicon.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyLexicon).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.polly.lexicon.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyLexicon).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.polly.lexicon.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyLexicon).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.polly.lexicon.languageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyLexicon).LanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.polly.lexicon.alphabet": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyLexicon).Alphabet, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.polly.lexicon.lexemesCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyLexicon).LexemesCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.polly.lexicon.sizeBytes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyLexicon).SizeBytes, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.polly.lexicon.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyLexicon).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.polly.lexicon.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyLexicon).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.polly.customVoice.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyCustomVoice).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.polly.customVoice.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyCustomVoice).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.polly.customVoice.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyCustomVoice).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.polly.customVoice.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyCustomVoice).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.polly.customVoice.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyCustomVoice).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.polly.customVoice.languageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyCustomVoice).LanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.polly.customVoice.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyCustomVoice).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.polly.customVoice.statusReason": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyCustomVoice).StatusReason, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.polly.customVoice.supportedEngines": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyCustomVoice).SupportedEngines, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.polly.customVoice.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyCustomVoice).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.polly.customVoice.recordingCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyCustomVoice).RecordingCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.polly.customVoice.recordingS3Uris": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyCustomVoice).RecordingS3Uris, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.polly.customVoice.recordingBuckets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyCustomVoice).RecordingBuckets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.polly.customVoice.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyCustomVoice).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.polly.customVoice.kmsEncryptionContext": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyCustomVoice).KmsEncryptionContext, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.polly.customVoice.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsPollyCustomVoice).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextract).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.textract.adapters": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextract).Adapters, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.projects": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextract).Projects, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.blueprints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextract).Blueprints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapter).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.textract.adapter.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapter).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapter).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapter).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapter).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.featureTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapter).FeatureTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.autoUpdate": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapter).AutoUpdate, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapter).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.versions": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapter).Versions, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapter).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersion).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.textract.adapter.version.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersion).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersion).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.statusMessage": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersion).StatusMessage, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.featureTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersion).FeatureTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersion).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersion).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.outputBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersion).OutputBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.outputS3Prefix": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersion).OutputS3Prefix, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.datasetManifestS3Uri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersion).DatasetManifestS3Uri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.datasetBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersion).DatasetBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.evaluationMetrics": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersion).EvaluationMetrics, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersion).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.evaluationMetric.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersionEvaluationMetric).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.textract.adapter.version.evaluationMetric.featureType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersionEvaluationMetric).FeatureType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.evaluationMetric.f1Score": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersionEvaluationMetric).F1Score, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.evaluationMetric.precision": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersionEvaluationMetric).Precision, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.evaluationMetric.recall": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersionEvaluationMetric).Recall, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.evaluationMetric.baselineF1Score": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersionEvaluationMetric).BaselineF1Score, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.evaluationMetric.baselinePrecision": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersionEvaluationMetric).BaselinePrecision, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.textract.adapter.version.evaluationMetric.baselineRecall": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractAdapterVersionEvaluationMetric).BaselineRecall, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.textract.project.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.sensitiveDataDetectionMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).SensitiveDataDetectionMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.piiEntityTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).PiiEntityTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.piiRedactionMaskMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).PiiRedactionMaskMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.splitterEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).SplitterEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.summarizationEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).SummarizationEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.figureCaptionEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).FigureCaptionEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.boundingBoxEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).BoundingBoxEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.extractionGranularityTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).ExtractionGranularityTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.outputTextFormatTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).OutputTextFormatTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.additionalFileFormatEnabled": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).AdditionalFileFormatEnabled, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.blueprints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).Blueprints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.fallbackBlueprints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).FallbackBlueprints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.kmsEncryptionContext": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).KmsEncryptionContext, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.project.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractProject).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.blueprint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractBlueprint).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.textract.blueprint.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractBlueprint).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.blueprint.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractBlueprint).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.blueprint.version": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractBlueprint).Version, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.blueprint.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractBlueprint).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.blueprint.resourceOwner": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractBlueprint).ResourceOwner, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.blueprint.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractBlueprint).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.textract.blueprint.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractBlueprint).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.textract.blueprint.schema": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractBlueprint).Schema, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.textract.blueprint.kmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractBlueprint).KmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.textract.blueprint.kmsEncryptionContext": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractBlueprint).KmsEncryptionContext, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.textract.blueprint.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsTextractBlueprint).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 	"aws.workspaces.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -207085,6 +208110,1496 @@ func (c *mqlAwsDirectoryserviceConnectSettings) GetConnectIps() *plugin.TValue[[
 
 func (c *mqlAwsDirectoryserviceConnectSettings) GetCustomerUserName() *plugin.TValue[string] {
 	return &c.CustomerUserName
+}
+
+// mqlAwsTranslate for the aws.translate resource
+type mqlAwsTranslate struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsTranslateInternal it will be used here
+	Terminologies plugin.TValue[[]any]
+	ParallelData  plugin.TValue[[]any]
+}
+
+// createAwsTranslate creates a new instance of this resource
+func createAwsTranslate(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTranslate{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.translate", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTranslate) MqlName() string {
+	return "aws.translate"
+}
+
+func (c *mqlAwsTranslate) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTranslate) GetTerminologies() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Terminologies, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.translate", c.__id, "terminologies")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.terminologies()
+	})
+}
+
+func (c *mqlAwsTranslate) GetParallelData() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ParallelData, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.translate", c.__id, "parallelData")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.parallelData()
+	})
+}
+
+// mqlAwsTranslateTerminology for the aws.translate.terminology resource
+type mqlAwsTranslateTerminology struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsTranslateTerminologyInternal
+	Arn                 plugin.TValue[string]
+	Name                plugin.TValue[string]
+	Region              plugin.TValue[string]
+	Description         plugin.TValue[string]
+	SourceLanguageCode  plugin.TValue[string]
+	TargetLanguageCodes plugin.TValue[[]any]
+	Directionality      plugin.TValue[string]
+	Format              plugin.TValue[string]
+	SizeBytes           plugin.TValue[int64]
+	TermCount           plugin.TValue[int64]
+	SkippedTermCount    plugin.TValue[int64]
+	Message             plugin.TValue[string]
+	EncryptionKeyType   plugin.TValue[string]
+	KmsKey              plugin.TValue[*mqlAwsKmsKey]
+	CreatedAt           plugin.TValue[*time.Time]
+	UpdatedAt           plugin.TValue[*time.Time]
+	Tags                plugin.TValue[map[string]any]
+}
+
+// createAwsTranslateTerminology creates a new instance of this resource
+func createAwsTranslateTerminology(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTranslateTerminology{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.translate.terminology", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTranslateTerminology) MqlName() string {
+	return "aws.translate.terminology"
+}
+
+func (c *mqlAwsTranslateTerminology) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTranslateTerminology) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsTranslateTerminology) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsTranslateTerminology) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsTranslateTerminology) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsTranslateTerminology) GetSourceLanguageCode() *plugin.TValue[string] {
+	return &c.SourceLanguageCode
+}
+
+func (c *mqlAwsTranslateTerminology) GetTargetLanguageCodes() *plugin.TValue[[]any] {
+	return &c.TargetLanguageCodes
+}
+
+func (c *mqlAwsTranslateTerminology) GetDirectionality() *plugin.TValue[string] {
+	return &c.Directionality
+}
+
+func (c *mqlAwsTranslateTerminology) GetFormat() *plugin.TValue[string] {
+	return &c.Format
+}
+
+func (c *mqlAwsTranslateTerminology) GetSizeBytes() *plugin.TValue[int64] {
+	return &c.SizeBytes
+}
+
+func (c *mqlAwsTranslateTerminology) GetTermCount() *plugin.TValue[int64] {
+	return &c.TermCount
+}
+
+func (c *mqlAwsTranslateTerminology) GetSkippedTermCount() *plugin.TValue[int64] {
+	return &c.SkippedTermCount
+}
+
+func (c *mqlAwsTranslateTerminology) GetMessage() *plugin.TValue[string] {
+	return &c.Message
+}
+
+func (c *mqlAwsTranslateTerminology) GetEncryptionKeyType() *plugin.TValue[string] {
+	return &c.EncryptionKeyType
+}
+
+func (c *mqlAwsTranslateTerminology) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.translate.terminology", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsTranslateTerminology) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsTranslateTerminology) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsTranslateTerminology) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsTranslateParallelData for the aws.translate.parallelData resource
+type mqlAwsTranslateParallelData struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsTranslateParallelDataInternal
+	Arn                       plugin.TValue[string]
+	Name                      plugin.TValue[string]
+	Region                    plugin.TValue[string]
+	Description               plugin.TValue[string]
+	Status                    plugin.TValue[string]
+	SourceLanguageCode        plugin.TValue[string]
+	TargetLanguageCodes       plugin.TValue[[]any]
+	Format                    plugin.TValue[string]
+	S3Uri                     plugin.TValue[string]
+	Bucket                    plugin.TValue[*mqlAwsS3Bucket]
+	ImportedDataSize          plugin.TValue[int64]
+	ImportedRecordCount       plugin.TValue[int64]
+	FailedRecordCount         plugin.TValue[int64]
+	SkippedRecordCount        plugin.TValue[int64]
+	LatestUpdateAttemptStatus plugin.TValue[string]
+	LatestUpdateAttemptAt     plugin.TValue[*time.Time]
+	Message                   plugin.TValue[string]
+	EncryptionKeyType         plugin.TValue[string]
+	KmsKey                    plugin.TValue[*mqlAwsKmsKey]
+	CreatedAt                 plugin.TValue[*time.Time]
+	UpdatedAt                 plugin.TValue[*time.Time]
+	Tags                      plugin.TValue[map[string]any]
+}
+
+// createAwsTranslateParallelData creates a new instance of this resource
+func createAwsTranslateParallelData(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTranslateParallelData{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.translate.parallelData", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTranslateParallelData) MqlName() string {
+	return "aws.translate.parallelData"
+}
+
+func (c *mqlAwsTranslateParallelData) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTranslateParallelData) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsTranslateParallelData) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsTranslateParallelData) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsTranslateParallelData) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsTranslateParallelData) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsTranslateParallelData) GetSourceLanguageCode() *plugin.TValue[string] {
+	return &c.SourceLanguageCode
+}
+
+func (c *mqlAwsTranslateParallelData) GetTargetLanguageCodes() *plugin.TValue[[]any] {
+	return &c.TargetLanguageCodes
+}
+
+func (c *mqlAwsTranslateParallelData) GetFormat() *plugin.TValue[string] {
+	return &c.Format
+}
+
+func (c *mqlAwsTranslateParallelData) GetS3Uri() *plugin.TValue[string] {
+	return &c.S3Uri
+}
+
+func (c *mqlAwsTranslateParallelData) GetBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.Bucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.translate.parallelData", c.__id, "bucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.bucket()
+	})
+}
+
+func (c *mqlAwsTranslateParallelData) GetImportedDataSize() *plugin.TValue[int64] {
+	return &c.ImportedDataSize
+}
+
+func (c *mqlAwsTranslateParallelData) GetImportedRecordCount() *plugin.TValue[int64] {
+	return &c.ImportedRecordCount
+}
+
+func (c *mqlAwsTranslateParallelData) GetFailedRecordCount() *plugin.TValue[int64] {
+	return &c.FailedRecordCount
+}
+
+func (c *mqlAwsTranslateParallelData) GetSkippedRecordCount() *plugin.TValue[int64] {
+	return &c.SkippedRecordCount
+}
+
+func (c *mqlAwsTranslateParallelData) GetLatestUpdateAttemptStatus() *plugin.TValue[string] {
+	return &c.LatestUpdateAttemptStatus
+}
+
+func (c *mqlAwsTranslateParallelData) GetLatestUpdateAttemptAt() *plugin.TValue[*time.Time] {
+	return &c.LatestUpdateAttemptAt
+}
+
+func (c *mqlAwsTranslateParallelData) GetMessage() *plugin.TValue[string] {
+	return &c.Message
+}
+
+func (c *mqlAwsTranslateParallelData) GetEncryptionKeyType() *plugin.TValue[string] {
+	return &c.EncryptionKeyType
+}
+
+func (c *mqlAwsTranslateParallelData) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.translate.parallelData", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsTranslateParallelData) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsTranslateParallelData) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsTranslateParallelData) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsPolly for the aws.polly resource
+type mqlAwsPolly struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsPollyInternal it will be used here
+	Lexicons     plugin.TValue[[]any]
+	CustomVoices plugin.TValue[[]any]
+}
+
+// createAwsPolly creates a new instance of this resource
+func createAwsPolly(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsPolly{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.polly", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsPolly) MqlName() string {
+	return "aws.polly"
+}
+
+func (c *mqlAwsPolly) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsPolly) GetLexicons() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Lexicons, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.polly", c.__id, "lexicons")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.lexicons()
+	})
+}
+
+func (c *mqlAwsPolly) GetCustomVoices() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.CustomVoices, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.polly", c.__id, "customVoices")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.customVoices()
+	})
+}
+
+// mqlAwsPollyLexicon for the aws.polly.lexicon resource
+type mqlAwsPollyLexicon struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsPollyLexiconInternal it will be used here
+	Arn          plugin.TValue[string]
+	Name         plugin.TValue[string]
+	Region       plugin.TValue[string]
+	LanguageCode plugin.TValue[string]
+	Alphabet     plugin.TValue[string]
+	LexemesCount plugin.TValue[int64]
+	SizeBytes    plugin.TValue[int64]
+	UpdatedAt    plugin.TValue[*time.Time]
+	Tags         plugin.TValue[map[string]any]
+}
+
+// createAwsPollyLexicon creates a new instance of this resource
+func createAwsPollyLexicon(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsPollyLexicon{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.polly.lexicon", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsPollyLexicon) MqlName() string {
+	return "aws.polly.lexicon"
+}
+
+func (c *mqlAwsPollyLexicon) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsPollyLexicon) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsPollyLexicon) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsPollyLexicon) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsPollyLexicon) GetLanguageCode() *plugin.TValue[string] {
+	return &c.LanguageCode
+}
+
+func (c *mqlAwsPollyLexicon) GetAlphabet() *plugin.TValue[string] {
+	return &c.Alphabet
+}
+
+func (c *mqlAwsPollyLexicon) GetLexemesCount() *plugin.TValue[int64] {
+	return &c.LexemesCount
+}
+
+func (c *mqlAwsPollyLexicon) GetSizeBytes() *plugin.TValue[int64] {
+	return &c.SizeBytes
+}
+
+func (c *mqlAwsPollyLexicon) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsPollyLexicon) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsPollyCustomVoice for the aws.polly.customVoice resource
+type mqlAwsPollyCustomVoice struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsPollyCustomVoiceInternal
+	Arn                  plugin.TValue[string]
+	Id                   plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Region               plugin.TValue[string]
+	LanguageCode         plugin.TValue[string]
+	Status               plugin.TValue[string]
+	StatusReason         plugin.TValue[string]
+	SupportedEngines     plugin.TValue[[]any]
+	CreatedAt            plugin.TValue[*time.Time]
+	RecordingCount       plugin.TValue[int64]
+	RecordingS3Uris      plugin.TValue[[]any]
+	RecordingBuckets     plugin.TValue[[]any]
+	KmsKey               plugin.TValue[*mqlAwsKmsKey]
+	KmsEncryptionContext plugin.TValue[map[string]any]
+	Tags                 plugin.TValue[map[string]any]
+}
+
+// createAwsPollyCustomVoice creates a new instance of this resource
+func createAwsPollyCustomVoice(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsPollyCustomVoice{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.polly.customVoice", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsPollyCustomVoice) MqlName() string {
+	return "aws.polly.customVoice"
+}
+
+func (c *mqlAwsPollyCustomVoice) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsPollyCustomVoice) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsPollyCustomVoice) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsPollyCustomVoice) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsPollyCustomVoice) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsPollyCustomVoice) GetLanguageCode() *plugin.TValue[string] {
+	return &c.LanguageCode
+}
+
+func (c *mqlAwsPollyCustomVoice) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsPollyCustomVoice) GetStatusReason() *plugin.TValue[string] {
+	return &c.StatusReason
+}
+
+func (c *mqlAwsPollyCustomVoice) GetSupportedEngines() *plugin.TValue[[]any] {
+	return &c.SupportedEngines
+}
+
+func (c *mqlAwsPollyCustomVoice) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsPollyCustomVoice) GetRecordingCount() *plugin.TValue[int64] {
+	return plugin.GetOrCompute[int64](&c.RecordingCount, func() (int64, error) {
+		return c.recordingCount()
+	})
+}
+
+func (c *mqlAwsPollyCustomVoice) GetRecordingS3Uris() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RecordingS3Uris, func() ([]any, error) {
+		return c.recordingS3Uris()
+	})
+}
+
+func (c *mqlAwsPollyCustomVoice) GetRecordingBuckets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.RecordingBuckets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.polly.customVoice", c.__id, "recordingBuckets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.recordingBuckets()
+	})
+}
+
+func (c *mqlAwsPollyCustomVoice) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.polly.customVoice", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsPollyCustomVoice) GetKmsEncryptionContext() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.KmsEncryptionContext, func() (map[string]any, error) {
+		return c.kmsEncryptionContext()
+	})
+}
+
+func (c *mqlAwsPollyCustomVoice) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsTextract for the aws.textract resource
+type mqlAwsTextract struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsTextractInternal it will be used here
+	Adapters   plugin.TValue[[]any]
+	Projects   plugin.TValue[[]any]
+	Blueprints plugin.TValue[[]any]
+}
+
+// createAwsTextract creates a new instance of this resource
+func createAwsTextract(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTextract{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.textract", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTextract) MqlName() string {
+	return "aws.textract"
+}
+
+func (c *mqlAwsTextract) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTextract) GetAdapters() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Adapters, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.textract", c.__id, "adapters")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.adapters()
+	})
+}
+
+func (c *mqlAwsTextract) GetProjects() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Projects, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.textract", c.__id, "projects")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.projects()
+	})
+}
+
+func (c *mqlAwsTextract) GetBlueprints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Blueprints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.textract", c.__id, "blueprints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.blueprints()
+	})
+}
+
+// mqlAwsTextractAdapter for the aws.textract.adapter resource
+type mqlAwsTextractAdapter struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsTextractAdapterInternal
+	Id           plugin.TValue[string]
+	Name         plugin.TValue[string]
+	Region       plugin.TValue[string]
+	Description  plugin.TValue[string]
+	FeatureTypes plugin.TValue[[]any]
+	AutoUpdate   plugin.TValue[string]
+	CreatedAt    plugin.TValue[*time.Time]
+	Versions     plugin.TValue[[]any]
+	Tags         plugin.TValue[map[string]any]
+}
+
+// createAwsTextractAdapter creates a new instance of this resource
+func createAwsTextractAdapter(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTextractAdapter{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.textract.adapter", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTextractAdapter) MqlName() string {
+	return "aws.textract.adapter"
+}
+
+func (c *mqlAwsTextractAdapter) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTextractAdapter) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsTextractAdapter) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsTextractAdapter) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsTextractAdapter) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsTextractAdapter) GetFeatureTypes() *plugin.TValue[[]any] {
+	return &c.FeatureTypes
+}
+
+func (c *mqlAwsTextractAdapter) GetAutoUpdate() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.AutoUpdate, func() (string, error) {
+		return c.autoUpdate()
+	})
+}
+
+func (c *mqlAwsTextractAdapter) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsTextractAdapter) GetVersions() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Versions, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.textract.adapter", c.__id, "versions")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.versions()
+	})
+}
+
+func (c *mqlAwsTextractAdapter) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsTextractAdapterVersion for the aws.textract.adapter.version resource
+type mqlAwsTextractAdapterVersion struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsTextractAdapterVersionInternal
+	Version              plugin.TValue[string]
+	Status               plugin.TValue[string]
+	StatusMessage        plugin.TValue[string]
+	FeatureTypes         plugin.TValue[[]any]
+	CreatedAt            plugin.TValue[*time.Time]
+	KmsKey               plugin.TValue[*mqlAwsKmsKey]
+	OutputBucket         plugin.TValue[*mqlAwsS3Bucket]
+	OutputS3Prefix       plugin.TValue[string]
+	DatasetManifestS3Uri plugin.TValue[string]
+	DatasetBucket        plugin.TValue[*mqlAwsS3Bucket]
+	EvaluationMetrics    plugin.TValue[[]any]
+	Tags                 plugin.TValue[map[string]any]
+}
+
+// createAwsTextractAdapterVersion creates a new instance of this resource
+func createAwsTextractAdapterVersion(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTextractAdapterVersion{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.textract.adapter.version", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTextractAdapterVersion) MqlName() string {
+	return "aws.textract.adapter.version"
+}
+
+func (c *mqlAwsTextractAdapterVersion) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTextractAdapterVersion) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlAwsTextractAdapterVersion) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsTextractAdapterVersion) GetStatusMessage() *plugin.TValue[string] {
+	return &c.StatusMessage
+}
+
+func (c *mqlAwsTextractAdapterVersion) GetFeatureTypes() *plugin.TValue[[]any] {
+	return &c.FeatureTypes
+}
+
+func (c *mqlAwsTextractAdapterVersion) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsTextractAdapterVersion) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.textract.adapter.version", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsTextractAdapterVersion) GetOutputBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.OutputBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.textract.adapter.version", c.__id, "outputBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.outputBucket()
+	})
+}
+
+func (c *mqlAwsTextractAdapterVersion) GetOutputS3Prefix() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.OutputS3Prefix, func() (string, error) {
+		return c.outputS3Prefix()
+	})
+}
+
+func (c *mqlAwsTextractAdapterVersion) GetDatasetManifestS3Uri() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.DatasetManifestS3Uri, func() (string, error) {
+		return c.datasetManifestS3Uri()
+	})
+}
+
+func (c *mqlAwsTextractAdapterVersion) GetDatasetBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.DatasetBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.textract.adapter.version", c.__id, "datasetBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.datasetBucket()
+	})
+}
+
+func (c *mqlAwsTextractAdapterVersion) GetEvaluationMetrics() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EvaluationMetrics, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.textract.adapter.version", c.__id, "evaluationMetrics")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.evaluationMetrics()
+	})
+}
+
+func (c *mqlAwsTextractAdapterVersion) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsTextractAdapterVersionEvaluationMetric for the aws.textract.adapter.version.evaluationMetric resource
+type mqlAwsTextractAdapterVersionEvaluationMetric struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsTextractAdapterVersionEvaluationMetricInternal it will be used here
+	FeatureType       plugin.TValue[string]
+	F1Score           plugin.TValue[float64]
+	Precision         plugin.TValue[float64]
+	Recall            plugin.TValue[float64]
+	BaselineF1Score   plugin.TValue[float64]
+	BaselinePrecision plugin.TValue[float64]
+	BaselineRecall    plugin.TValue[float64]
+}
+
+// createAwsTextractAdapterVersionEvaluationMetric creates a new instance of this resource
+func createAwsTextractAdapterVersionEvaluationMetric(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTextractAdapterVersionEvaluationMetric{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.textract.adapter.version.evaluationMetric", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTextractAdapterVersionEvaluationMetric) MqlName() string {
+	return "aws.textract.adapter.version.evaluationMetric"
+}
+
+func (c *mqlAwsTextractAdapterVersionEvaluationMetric) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTextractAdapterVersionEvaluationMetric) GetFeatureType() *plugin.TValue[string] {
+	return &c.FeatureType
+}
+
+func (c *mqlAwsTextractAdapterVersionEvaluationMetric) GetF1Score() *plugin.TValue[float64] {
+	return &c.F1Score
+}
+
+func (c *mqlAwsTextractAdapterVersionEvaluationMetric) GetPrecision() *plugin.TValue[float64] {
+	return &c.Precision
+}
+
+func (c *mqlAwsTextractAdapterVersionEvaluationMetric) GetRecall() *plugin.TValue[float64] {
+	return &c.Recall
+}
+
+func (c *mqlAwsTextractAdapterVersionEvaluationMetric) GetBaselineF1Score() *plugin.TValue[float64] {
+	return &c.BaselineF1Score
+}
+
+func (c *mqlAwsTextractAdapterVersionEvaluationMetric) GetBaselinePrecision() *plugin.TValue[float64] {
+	return &c.BaselinePrecision
+}
+
+func (c *mqlAwsTextractAdapterVersionEvaluationMetric) GetBaselineRecall() *plugin.TValue[float64] {
+	return &c.BaselineRecall
+}
+
+// mqlAwsTextractProject for the aws.textract.project resource
+type mqlAwsTextractProject struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsTextractProjectInternal
+	Arn                         plugin.TValue[string]
+	Name                        plugin.TValue[string]
+	Region                      plugin.TValue[string]
+	Description                 plugin.TValue[string]
+	Status                      plugin.TValue[string]
+	CreatedAt                   plugin.TValue[*time.Time]
+	UpdatedAt                   plugin.TValue[*time.Time]
+	SensitiveDataDetectionMode  plugin.TValue[string]
+	PiiEntityTypes              plugin.TValue[[]any]
+	PiiRedactionMaskMode        plugin.TValue[string]
+	SplitterEnabled             plugin.TValue[bool]
+	SummarizationEnabled        plugin.TValue[bool]
+	FigureCaptionEnabled        plugin.TValue[bool]
+	BoundingBoxEnabled          plugin.TValue[bool]
+	ExtractionGranularityTypes  plugin.TValue[[]any]
+	OutputTextFormatTypes       plugin.TValue[[]any]
+	AdditionalFileFormatEnabled plugin.TValue[bool]
+	Blueprints                  plugin.TValue[[]any]
+	FallbackBlueprints          plugin.TValue[[]any]
+	KmsKey                      plugin.TValue[*mqlAwsKmsKey]
+	KmsEncryptionContext        plugin.TValue[map[string]any]
+	Tags                        plugin.TValue[map[string]any]
+}
+
+// createAwsTextractProject creates a new instance of this resource
+func createAwsTextractProject(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTextractProject{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.textract.project", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTextractProject) MqlName() string {
+	return "aws.textract.project"
+}
+
+func (c *mqlAwsTextractProject) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTextractProject) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsTextractProject) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsTextractProject) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsTextractProject) GetDescription() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Description, func() (string, error) {
+		return c.description()
+	})
+}
+
+func (c *mqlAwsTextractProject) GetStatus() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Status, func() (string, error) {
+		return c.status()
+	})
+}
+
+func (c *mqlAwsTextractProject) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsTextractProject) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsTextractProject) GetSensitiveDataDetectionMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.SensitiveDataDetectionMode, func() (string, error) {
+		return c.sensitiveDataDetectionMode()
+	})
+}
+
+func (c *mqlAwsTextractProject) GetPiiEntityTypes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PiiEntityTypes, func() ([]any, error) {
+		return c.piiEntityTypes()
+	})
+}
+
+func (c *mqlAwsTextractProject) GetPiiRedactionMaskMode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.PiiRedactionMaskMode, func() (string, error) {
+		return c.piiRedactionMaskMode()
+	})
+}
+
+func (c *mqlAwsTextractProject) GetSplitterEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SplitterEnabled, func() (bool, error) {
+		return c.splitterEnabled()
+	})
+}
+
+func (c *mqlAwsTextractProject) GetSummarizationEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.SummarizationEnabled, func() (bool, error) {
+		return c.summarizationEnabled()
+	})
+}
+
+func (c *mqlAwsTextractProject) GetFigureCaptionEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.FigureCaptionEnabled, func() (bool, error) {
+		return c.figureCaptionEnabled()
+	})
+}
+
+func (c *mqlAwsTextractProject) GetBoundingBoxEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.BoundingBoxEnabled, func() (bool, error) {
+		return c.boundingBoxEnabled()
+	})
+}
+
+func (c *mqlAwsTextractProject) GetExtractionGranularityTypes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.ExtractionGranularityTypes, func() ([]any, error) {
+		return c.extractionGranularityTypes()
+	})
+}
+
+func (c *mqlAwsTextractProject) GetOutputTextFormatTypes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.OutputTextFormatTypes, func() ([]any, error) {
+		return c.outputTextFormatTypes()
+	})
+}
+
+func (c *mqlAwsTextractProject) GetAdditionalFileFormatEnabled() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.AdditionalFileFormatEnabled, func() (bool, error) {
+		return c.additionalFileFormatEnabled()
+	})
+}
+
+func (c *mqlAwsTextractProject) GetBlueprints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Blueprints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.textract.project", c.__id, "blueprints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.blueprints()
+	})
+}
+
+func (c *mqlAwsTextractProject) GetFallbackBlueprints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.FallbackBlueprints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.textract.project", c.__id, "fallbackBlueprints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.fallbackBlueprints()
+	})
+}
+
+func (c *mqlAwsTextractProject) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.textract.project", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsTextractProject) GetKmsEncryptionContext() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.KmsEncryptionContext, func() (map[string]any, error) {
+		return c.kmsEncryptionContext()
+	})
+}
+
+func (c *mqlAwsTextractProject) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsTextractBlueprint for the aws.textract.blueprint resource
+type mqlAwsTextractBlueprint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsTextractBlueprintInternal
+	Arn                  plugin.TValue[string]
+	Name                 plugin.TValue[string]
+	Version              plugin.TValue[string]
+	Region               plugin.TValue[string]
+	ResourceOwner        plugin.TValue[string]
+	CreatedAt            plugin.TValue[*time.Time]
+	UpdatedAt            plugin.TValue[*time.Time]
+	Schema               plugin.TValue[string]
+	KmsKey               plugin.TValue[*mqlAwsKmsKey]
+	KmsEncryptionContext plugin.TValue[map[string]any]
+	Tags                 plugin.TValue[map[string]any]
+}
+
+// createAwsTextractBlueprint creates a new instance of this resource
+func createAwsTextractBlueprint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsTextractBlueprint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.textract.blueprint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsTextractBlueprint) MqlName() string {
+	return "aws.textract.blueprint"
+}
+
+func (c *mqlAwsTextractBlueprint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsTextractBlueprint) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsTextractBlueprint) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsTextractBlueprint) GetVersion() *plugin.TValue[string] {
+	return &c.Version
+}
+
+func (c *mqlAwsTextractBlueprint) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsTextractBlueprint) GetResourceOwner() *plugin.TValue[string] {
+	return &c.ResourceOwner
+}
+
+func (c *mqlAwsTextractBlueprint) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsTextractBlueprint) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsTextractBlueprint) GetSchema() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.Schema, func() (string, error) {
+		return c.schema()
+	})
+}
+
+func (c *mqlAwsTextractBlueprint) GetKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.KmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.textract.blueprint", c.__id, "kmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.kmsKey()
+	})
+}
+
+func (c *mqlAwsTextractBlueprint) GetKmsEncryptionContext() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.KmsEncryptionContext, func() (map[string]any, error) {
+		return c.kmsEncryptionContext()
+	})
+}
+
+func (c *mqlAwsTextractBlueprint) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
 }
 
 // mqlAwsWorkspaces for the aws.workspaces resource

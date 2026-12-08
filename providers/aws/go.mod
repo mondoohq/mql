@@ -42,6 +42,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/codepipeline v1.57.3
 	github.com/aws/aws-sdk-go-v2/service/cognitoidentity v1.42.15
 	github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider v1.80.3
+	github.com/aws/aws-sdk-go-v2/service/comprehend v1.50.3
 	github.com/aws/aws-sdk-go-v2/service/configservice v1.76.3
 	github.com/aws/aws-sdk-go-v2/service/controltower v1.39.3
 	github.com/aws/aws-sdk-go-v2/service/costexplorer v1.76.0
@@ -102,12 +103,14 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/osis v1.30.8
 	github.com/aws/aws-sdk-go-v2/service/personalize v1.56.15
 	github.com/aws/aws-sdk-go-v2/service/pipes v1.32.15
+	github.com/aws/aws-sdk-go-v2/service/polly v1.69.3
 	github.com/aws/aws-sdk-go-v2/service/qbusiness v1.43.8
 	github.com/aws/aws-sdk-go-v2/service/qconnect v1.45.1
 	github.com/aws/aws-sdk-go-v2/service/ram v1.46.4
 	github.com/aws/aws-sdk-go-v2/service/rds v1.136.0
 	github.com/aws/aws-sdk-go-v2/service/redshift v1.73.1
 	github.com/aws/aws-sdk-go-v2/service/redshiftserverless v1.48.0
+	github.com/aws/aws-sdk-go-v2/service/rekognition v1.62.9
 	github.com/aws/aws-sdk-go-v2/service/route53 v1.73.3
 	github.com/aws/aws-sdk-go-v2/service/route53domains v1.47.3
 	github.com/aws/aws-sdk-go-v2/service/route53resolver v1.55.3
@@ -129,9 +132,11 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/ssoadmin v1.53.3
 	github.com/aws/aws-sdk-go-v2/service/storagegateway v1.53.0
 	github.com/aws/aws-sdk-go-v2/service/sts v1.55.0
+	github.com/aws/aws-sdk-go-v2/service/textract v1.51.3
 	github.com/aws/aws-sdk-go-v2/service/timestreaminfluxdb v1.33.7
 	github.com/aws/aws-sdk-go-v2/service/timestreamwrite v1.45.9
 	github.com/aws/aws-sdk-go-v2/service/transfer v1.86.11
+	github.com/aws/aws-sdk-go-v2/service/translate v1.43.12
 	github.com/aws/aws-sdk-go-v2/service/vpclattice v1.34.3
 	github.com/aws/aws-sdk-go-v2/service/wafv2 v1.89.0
 	github.com/aws/aws-sdk-go-v2/service/workdocs v1.39.8
@@ -164,13 +169,11 @@ require (
 	github.com/aws/aws-sdk-go-v2/internal/configsources v1.5.15 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.15 // indirect
 	github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.15 // indirect
-	github.com/aws/aws-sdk-go-v2/service/comprehend v1.50.3 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.27 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/checksum v1.11.16 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/endpoint-discovery v1.13.15 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.15 // indirect
 	github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.15 // indirect
-	github.com/aws/aws-sdk-go-v2/service/rekognition v1.62.9 // indirect
 	github.com/aws/aws-sdk-go-v2/service/signin v1.14.3 // indirect
 	github.com/aws/aws-sdk-go-v2/service/sso v1.39.8 // indirect
 	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.44.8 // indirect

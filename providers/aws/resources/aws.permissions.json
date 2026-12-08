@@ -1,7 +1,7 @@
 {
   "provider": "aws",
   "version": "14.23.4",
-  "generated_at": "2026-12-08T11:33:09-08:00",
+  "generated_at": "2026-12-08T11:46:00-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -897,6 +897,10 @@
     "personalize:ListTagsForResource",
     "pipes:DescribePipe",
     "pipes:ListPipes",
+    "polly:DescribeVoices",
+    "polly:GetVoice",
+    "polly:ListLexicons",
+    "polly:ListTagsForResource",
     "qbusiness:GetApplication",
     "qbusiness:GetChatControlsConfiguration",
     "qbusiness:GetDataAccessor",
@@ -1222,6 +1226,15 @@
     "storagegateway:ListTagsForResource",
     "storagegateway:ListVolumes",
     "sts:GetCallerIdentity",
+    "textract:GetAdapter",
+    "textract:GetAdapterVersion",
+    "textract:GetBlueprint",
+    "textract:GetProject",
+    "textract:ListAdapterVersions",
+    "textract:ListAdapters",
+    "textract:ListBlueprints",
+    "textract:ListProjects",
+    "textract:ListTagsForResource",
     "timestream-influxdb:GetDbCluster",
     "timestream-influxdb:GetDbInstance",
     "timestream-influxdb:ListDbBackups",
@@ -1241,6 +1254,9 @@
     "transfer:ListServers",
     "transfer:ListWebApps",
     "transfer:ListWorkflows",
+    "translate:ListParallelData",
+    "translate:ListTagsForResource",
+    "translate:ListTerminologies",
     "vpc-lattice:GetAuthPolicy",
     "vpc-lattice:GetService",
     "vpc-lattice:GetServiceNetwork",
@@ -6867,6 +6883,30 @@
       "source_file": "aws_eventbridge_pipes.go"
     },
     {
+      "permission": "polly:DescribeVoices",
+      "service": "polly",
+      "action": "DescribeVoices",
+      "source_file": "aws_polly.go"
+    },
+    {
+      "permission": "polly:GetVoice",
+      "service": "polly",
+      "action": "GetVoice",
+      "source_file": "aws_polly.go"
+    },
+    {
+      "permission": "polly:ListLexicons",
+      "service": "polly",
+      "action": "ListLexicons",
+      "source_file": "aws_polly.go"
+    },
+    {
+      "permission": "polly:ListTagsForResource",
+      "service": "polly",
+      "action": "ListTagsForResource",
+      "source_file": "aws_polly.go"
+    },
+    {
       "permission": "qbusiness:GetApplication",
       "service": "qbusiness",
       "action": "GetApplication",
@@ -8967,6 +9007,60 @@
       "source_file": "connection.go"
     },
     {
+      "permission": "textract:GetAdapter",
+      "service": "textract",
+      "action": "GetAdapter",
+      "source_file": "aws_textract.go"
+    },
+    {
+      "permission": "textract:GetAdapterVersion",
+      "service": "textract",
+      "action": "GetAdapterVersion",
+      "source_file": "aws_textract.go"
+    },
+    {
+      "permission": "textract:GetBlueprint",
+      "service": "textract",
+      "action": "GetBlueprint",
+      "source_file": "aws_textract.go"
+    },
+    {
+      "permission": "textract:GetProject",
+      "service": "textract",
+      "action": "GetProject",
+      "source_file": "aws_textract.go"
+    },
+    {
+      "permission": "textract:ListAdapterVersions",
+      "service": "textract",
+      "action": "ListAdapterVersions",
+      "source_file": "aws_textract.go"
+    },
+    {
+      "permission": "textract:ListAdapters",
+      "service": "textract",
+      "action": "ListAdapters",
+      "source_file": "aws_textract.go"
+    },
+    {
+      "permission": "textract:ListBlueprints",
+      "service": "textract",
+      "action": "ListBlueprints",
+      "source_file": "aws_textract.go"
+    },
+    {
+      "permission": "textract:ListProjects",
+      "service": "textract",
+      "action": "ListProjects",
+      "source_file": "aws_textract.go"
+    },
+    {
+      "permission": "textract:ListTagsForResource",
+      "service": "textract",
+      "action": "ListTagsForResource",
+      "source_file": "aws_textract.go"
+    },
+    {
       "permission": "timestream-influxdb:GetDbCluster",
       "service": "timestream-influxdb",
       "action": "GetDbCluster",
@@ -9079,6 +9173,24 @@
       "service": "transfer",
       "action": "ListWorkflows",
       "source_file": "aws_transfer.go"
+    },
+    {
+      "permission": "translate:ListParallelData",
+      "service": "translate",
+      "action": "ListParallelData",
+      "source_file": "aws_translate.go"
+    },
+    {
+      "permission": "translate:ListTagsForResource",
+      "service": "translate",
+      "action": "ListTagsForResource",
+      "source_file": "aws_translate.go"
+    },
+    {
+      "permission": "translate:ListTerminologies",
+      "service": "translate",
+      "action": "ListTerminologies",
+      "source_file": "aws_translate.go"
     },
     {
       "permission": "vpc-lattice:GetAuthPolicy",

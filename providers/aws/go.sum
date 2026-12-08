@@ -259,6 +259,8 @@ github.com/aws/aws-sdk-go-v2/service/personalize v1.56.15 h1:kltFUXZmbzGvezDfAL8
 github.com/aws/aws-sdk-go-v2/service/personalize v1.56.15/go.mod h1:q6yKF0Hm2wArUzGLFw+cWoA3KpgfhcFJJXER1w/WT1w=
 github.com/aws/aws-sdk-go-v2/service/pipes v1.32.15 h1:2erBnNmYDsBYmG+LiD7wRAkVhYwbclRH74Bb7ILFRrA=
 github.com/aws/aws-sdk-go-v2/service/pipes v1.32.15/go.mod h1:14SYF28vxzZJt071kK972bpLzt4C9FCfK39SqogCA6k=
+github.com/aws/aws-sdk-go-v2/service/polly v1.69.3 h1:jpdrE7Og2CQzOeM3u5qhv2dbYu79Dnhb35W/cP8yKwM=
+github.com/aws/aws-sdk-go-v2/service/polly v1.69.3/go.mod h1:rY5ALThXEvFjJJ1/XN/52d1W5GJArOYS5UyvRFbf0QU=
 github.com/aws/aws-sdk-go-v2/service/qbusiness v1.43.8 h1:mhkugwWGo+t57+byqu9yWpTP4VAWaL6dDdV3Lezh2Rw=
 github.com/aws/aws-sdk-go-v2/service/qbusiness v1.43.8/go.mod h1:ztqv+T+D12SXj+x2Uo6bPV/i5UmrNVl99HDYuVnqFDQ=
 github.com/aws/aws-sdk-go-v2/service/qconnect v1.45.1 h1:PSfQtrU8HWISgmvVLPe/EpBaXnizfq1c3Uim6EZ7/N0=
@@ -321,12 +323,16 @@ github.com/aws/aws-sdk-go-v2/service/storagegateway v1.53.0 h1:9ZOLmK8wt42V3kONw
 github.com/aws/aws-sdk-go-v2/service/storagegateway v1.53.0/go.mod h1:cftbXU8YmD+AVdlnTDzggHpZ31M7Sc3k75mbZN2QmwI=
 github.com/aws/aws-sdk-go-v2/service/sts v1.55.0 h1:GywgLfRKKsclkmCR2GzRqzLhYUx1sNJsrAN/6OYX1gg=
 github.com/aws/aws-sdk-go-v2/service/sts v1.55.0/go.mod h1:3skcGfglqLhKpz95YNfXrpAZAFZz8OYkj/MH5JxDxkI=
+github.com/aws/aws-sdk-go-v2/service/textract v1.51.3 h1:qjYrw82B8slrdmh7XjK6ZooemxwEbm+raJYe2B8WACo=
+github.com/aws/aws-sdk-go-v2/service/textract v1.51.3/go.mod h1:ihEZCtcuDnedtbKtw+duRBOyPF8bg+M6VZ4+ZsOULy4=
 github.com/aws/aws-sdk-go-v2/service/timestreaminfluxdb v1.33.7 h1:BEE2b32hEfUsFUUP8pAO8Ge5SuWLYKkONzeZHZyEL9A=
 github.com/aws/aws-sdk-go-v2/service/timestreaminfluxdb v1.33.7/go.mod h1:eCBqNu+18qoYAiHFfWbHMq8nlPYKbRb/1/GRG1Q+EJ8=
 github.com/aws/aws-sdk-go-v2/service/timestreamwrite v1.45.9 h1:0BHP4ZU1++v5xOjkqXv24dvFVn7Ero3WR20pmUFl4ZU=
 github.com/aws/aws-sdk-go-v2/service/timestreamwrite v1.45.9/go.mod h1:wAM8CZpjhFQ2eeC2ArS7WUm/KsJZyw21jY+O1AzBjXY=
 github.com/aws/aws-sdk-go-v2/service/transfer v1.86.11 h1:5+XxwBY0CDxyFtULTcFUY+KLaJ6VJx6qQ/BnhEMj9SE=
 github.com/aws/aws-sdk-go-v2/service/transfer v1.86.11/go.mod h1:cVpuzP7kEj7jW0XiEqgxpiw8q+q/BN5I7DB9JT3Zxnk=
+github.com/aws/aws-sdk-go-v2/service/translate v1.43.12 h1:AeYSXUv/z3GxvLk+WPlJaDZ7pZ4fY5y+hXWBPBodKjk=
+github.com/aws/aws-sdk-go-v2/service/translate v1.43.12/go.mod h1:rG5tLqBWLyA83C9DhJeQ4FhAfwBseYw1lndD4voMuJc=
 github.com/aws/aws-sdk-go-v2/service/vpclattice v1.34.3 h1:1v6Ni7wxQdjXyq5HrjuOxbD+xgDyfFt9cLwcbWw0MPk=
 github.com/aws/aws-sdk-go-v2/service/vpclattice v1.34.3/go.mod h1:Cu/iD9Ti43LNKygxA2tkrSnsPGLuWmj1yLY6JMdu5sc=
 github.com/aws/aws-sdk-go-v2/service/wafv2 v1.89.0 h1:K1BqCq8TGd76MEdXMpH3veJelN5dO1wnUxucuanJfI0=
