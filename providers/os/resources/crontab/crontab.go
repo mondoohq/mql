@@ -74,11 +74,13 @@ func parseCrontab(r io.Reader, hasUserField bool, dash noLogPrefix) ([]Entry, er
 
 		// Skip environment variable assignments (e.g., SHELL=/bin/bash)
 		if strings.Contains(line, "=") && !strings.HasPrefix(line, "@") {
-			// Check if this looks like a variable assignment (key=value without spaces before =)
+			// Check if this looks like a variable assignment: one name before
+			// the "=", which cron allows blanks around
 			parts := strings.SplitN(line, "=", 2)
-			if len(parts) == 2 && !strings.ContainsAny(parts[0], " \t") {
+			name := strings.TrimSpace(parts[0])
+			if len(parts) == 2 && name != "" && !strings.ContainsAny(name, " \t") {
 				// cron gives each entry the environment set before it
-				if parts[0] == "PATH" {
+				if name == "PATH" {
 					path = unquoteEnvValue(strings.TrimSpace(parts[1]))
 				}
 				continue

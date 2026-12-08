@@ -269,3 +269,15 @@ func TestParseCrontabPath(t *testing.T) {
 	assert.Equal(t, "/usr/local/bin:/usr/bin", entries[1].Path)
 	assert.Equal(t, "/opt/bin", entries[2].Path)
 }
+
+// Synthetic: cron allows blanks around the "=" of an environment line, so
+// such a PATH line sets the PATH of the entries after it and is no entry.
+func TestParseCrontabPathWithBlanks(t *testing.T) {
+	entries, err := ParseCrontab(strings.NewReader(
+		"PATH = /opt/bin:/usr/bin\n"+
+			"0 2 * * * root job\n"), true)
+	require.NoError(t, err)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "/opt/bin:/usr/bin", entries[0].Path)
+	assert.Equal(t, "job", entries[0].Command)
+}
