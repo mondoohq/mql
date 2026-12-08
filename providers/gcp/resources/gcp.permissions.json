@@ -1,7 +1,7 @@
 {
   "provider": "gcp",
   "version": "14.16.2",
-  "generated_at": "2026-12-08T11:46:11-08:00",
+  "generated_at": "2026-12-08T11:56:46-08:00",
   "permissions": [
     "accessapproval.settings.get",
     "agentidentity.authProviders.getIamPolicy",
@@ -76,7 +76,11 @@
     "backupdr.restoreVerificationPlanAssociations.list",
     "backupdr.restoreVerificationPlans.list",
     "batch.jobs.list",
+    "bigquery.bireservations.get",
+    "bigquery.capacityCommitments.list",
+    "bigquery.connections.getIamPolicy",
     "bigquery.connections.list",
+    "bigquery.reservationAssignments.list",
     "bigquery.reservations.list",
     "bigtable.appProfiles.list",
     "binaryauthorization.attestors.list",
@@ -858,10 +862,34 @@
       "source_file": "batch.go"
     },
     {
+      "permission": "bigquery.bireservations.get",
+      "service": "bigquery",
+      "action": "GetBiReservation",
+      "source_file": "bigquery_reservation.go"
+    },
+    {
+      "permission": "bigquery.capacityCommitments.list",
+      "service": "bigquery",
+      "action": "ListCapacityCommitments",
+      "source_file": "bigquery_reservation.go"
+    },
+    {
+      "permission": "bigquery.connections.getIamPolicy",
+      "service": "bigquery",
+      "action": "GetIamPolicy",
+      "source_file": "bigquery_connection.go"
+    },
+    {
       "permission": "bigquery.connections.list",
       "service": "bigquery",
       "action": "ListConnections",
       "source_file": "bigquery_connection.go"
+    },
+    {
+      "permission": "bigquery.reservationAssignments.list",
+      "service": "bigquery",
+      "action": "ListAssignments",
+      "source_file": "bigquery_reservation.go"
     },
     {
       "permission": "bigquery.reservations.list",

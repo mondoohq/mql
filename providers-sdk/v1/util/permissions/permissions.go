@@ -1283,6 +1283,14 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		"Workloads.List": "assuredworkloads.workload.list",
 		"Workloads.Get":  "assuredworkloads.workload.get",
 	},
+	"bigquery": {
+		// The connection client's GetIamPolicy reads a connection's policy;
+		// reservation assignments and the BI Engine reservation have IAM
+		// names that differ from the RPC names.
+		"GetIamPolicy":     "bigquery.connections.getIamPolicy",
+		"ListAssignments":  "bigquery.reservationAssignments.list",
+		"GetBiReservation": "bigquery.bireservations.get",
+	},
 	"binaryauthorization": {
 		"GetSystemPolicy": "binaryauthorization.policy.get",
 	},
