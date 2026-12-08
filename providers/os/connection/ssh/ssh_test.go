@@ -8,8 +8,11 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/pem"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -493,6 +496,184 @@ func TestNetworkHost(t *testing.T) {
 			host, ok := (&Connection{conf: tt.conf}).NetworkHost()
 			assert.Equal(t, tt.wantOk, ok)
 			assert.Equal(t, tt.want, host)
+		})
+	}
+}
+
+// failingInstanceConnect points the AWS SDK at an empty shared config and
+// names a profile that isn't in it, so EC2 Instance Connect fails before any
+// network call.
+func failingInstanceConnect(t *testing.T) map[string]string {
+	t.Helper()
+	dir := t.TempDir()
+	cfg := filepath.Join(dir, "config")
+	require.NoError(t, os.WriteFile(cfg, nil, 0o600))
+	t.Setenv("AWS_CONFIG_FILE", cfg)
+	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", cfg)
+	t.Setenv("SSH_AUTH_SOCK", "")
+	return map[string]string{"profile": "does-not-exist", "region": "us-east-1", "instance": "i-0123456789abcdef0"}
+}
+
+// testPrivateKeyCredential returns a private key credential holding a new,
+// unencrypted ed25519 key.
+func testPrivateKeyCredential(t *testing.T) *vault.Credential {
+	t.Helper()
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	block, err := ssh.MarshalPrivateKey(key, "")
+	require.NoError(t, err)
+	return &vault.Credential{Type: vault.CredentialType_private_key, User: "ec2-user", Secret: pem.EncodeToMemory(block)}
+}
+
+func TestInstanceConnectFailureFallsThroughToOtherCredentials(t *testing.T) {
+	ic := &vault.Credential{Type: vault.CredentialType_aws_ec2_instance_connect, User: "ec2-user"}
+	key := testPrivateKeyCredential(t)
+
+	for name, creds := range map[string][]*vault.Credential{
+		"instance connect first": {ic, key},
+		"instance connect last":  {key, ic},
+	} {
+		t.Run(name, func(t *testing.T) {
+			conf := &inventory.Config{
+				Host:        "203.0.113.10",
+				Options:     failingInstanceConnect(t),
+				Credentials: creds,
+			}
+
+			auths, _, skipped, err := prepareConnectionContext(context.Background(), conf)
+			require.NoError(t, err)
+			assert.Len(t, auths, 1)
+			assert.ErrorContains(t, skipped, "EC2 Instance Connect")
+			assert.ErrorContains(t, skipped, "does-not-exist")
+			// the host is only rewritten when Instance Connect succeeds
+			assert.Equal(t, "203.0.113.10", conf.Host)
+		})
+	}
+}
+
+func TestInstanceConnectFailureIsReturnedWhenNoOtherCredentialYieldsAKey(t *testing.T) {
+	conf := &inventory.Config{
+		Host:    "203.0.113.10",
+		Options: failingInstanceConnect(t),
+		Credentials: []*vault.Credential{
+			{Type: vault.CredentialType_aws_ec2_instance_connect, User: "ec2-user"},
+			// SSH_AUTH_SOCK is unset, so the agent yields no keys
+			{Type: vault.CredentialType_ssh_agent, User: "ec2-user"},
+		},
+	}
+
+	_, _, _, err := prepareConnectionContext(context.Background(), conf)
+	require.ErrorContains(t, err, "does-not-exist")
+}
+
+func TestInstanceConnectFailureIsReturnedWhenItIsTheOnlyCredential(t *testing.T) {
+	conf := &inventory.Config{
+		Host:    "203.0.113.10",
+		Options: failingInstanceConnect(t),
+		Credentials: []*vault.Credential{
+			{Type: vault.CredentialType_aws_ec2_instance_connect, User: "ec2-user"},
+		},
+	}
+
+	_, _, _, err := prepareConnectionContext(context.Background(), conf)
+	require.Error(t, err)
+}
+
+// withoutSsmPlugin hides the session-manager-plugin, so an SSM session fails
+// before any AWS call.
+func withoutSsmPlugin(t *testing.T) {
+	t.Helper()
+	t.Setenv("PATH", t.TempDir())
+}
+
+// Synthetic: a host scanned from a machine without session-manager-plugin.
+func TestSsmSessionFailureFallsThroughToOtherCredentials(t *testing.T) {
+	withoutSsmPlugin(t)
+	conf := &inventory.Config{
+		Host:    "203.0.113.10",
+		Port:    22,
+		Options: failingInstanceConnect(t),
+		Credentials: []*vault.Credential{
+			testPrivateKeyCredential(t),
+			{Type: vault.CredentialType_aws_ec2_ssm_session, User: "ec2-user"},
+		},
+	}
+
+	auths, closers, skipped, err := prepareConnectionContext(context.Background(), conf)
+	require.NoError(t, err)
+	assert.Len(t, auths, 1)
+	assert.Empty(t, closers)
+	assert.ErrorContains(t, skipped, "Session Manager plugin is missing")
+	// the endpoint is only moved to the local proxy when SSM succeeds
+	assert.Equal(t, "203.0.113.10", conf.Host)
+	assert.Equal(t, int32(22), conf.Port)
+}
+
+// Synthetic: neither AWS credential works; both reasons must be reported.
+func TestInstanceConnectAndSsmSessionFailuresAreBothReturned(t *testing.T) {
+	withoutSsmPlugin(t)
+	conf := &inventory.Config{
+		Host:    "203.0.113.10",
+		Options: failingInstanceConnect(t),
+		Credentials: []*vault.Credential{
+			{Type: vault.CredentialType_aws_ec2_instance_connect, User: "ec2-user"},
+			{Type: vault.CredentialType_aws_ec2_ssm_session, User: "ec2-user"},
+		},
+	}
+
+	_, _, _, err := prepareConnectionContext(context.Background(), conf)
+	require.ErrorContains(t, err, "EC2 Instance Connect")
+	require.ErrorContains(t, err, "does-not-exist")
+	require.ErrorContains(t, err, "Session Manager plugin is missing")
+}
+
+// Synthetic: Instance Connect fails, the remaining key is offered and the
+// login fails; the error must still name the Instance Connect failure.
+func TestEstablishClientConnectionReportsSkippedCredentials(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	port := ln.Addr().(*net.TCPAddr).Port
+	require.NoError(t, ln.Close())
+
+	conf := &inventory.Config{
+		Host:    "127.0.0.1",
+		Port:    int32(port),
+		Options: failingInstanceConnect(t),
+		Credentials: []*vault.Credential{
+			{Type: vault.CredentialType_aws_ec2_instance_connect, User: "ec2-user"},
+			testPrivateKeyCredential(t),
+		},
+	}
+
+	_, _, err = establishClientConnectionContext(context.Background(), conf, ssh.InsecureIgnoreHostKey())
+	require.ErrorContains(t, err, "connection refused")
+	require.ErrorContains(t, err, "EC2 Instance Connect")
+	require.ErrorContains(t, err, "does-not-exist")
+}
+
+// Synthetic: the scan is cancelled while an AWS credential is being set up;
+// the cancellation is returned instead of falling through to the other keys.
+func TestCancelledContextIsNotTreatedAsASkippedCredential(t *testing.T) {
+	withoutSsmPlugin(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	for name, credType := range map[string]vault.CredentialType{
+		"instance connect": vault.CredentialType_aws_ec2_instance_connect,
+		"ssm session":      vault.CredentialType_aws_ec2_ssm_session,
+	} {
+		t.Run(name, func(t *testing.T) {
+			conf := &inventory.Config{
+				Host:    "203.0.113.10",
+				Options: failingInstanceConnect(t),
+				Credentials: []*vault.Credential{
+					{Type: credType, User: "ec2-user"},
+					testPrivateKeyCredential(t),
+				},
+			}
+
+			_, _, _, err := prepareConnectionContext(ctx, conf)
+			require.ErrorIs(t, err, context.Canceled)
 		})
 	}
 }

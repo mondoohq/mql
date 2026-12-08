@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers-sdk/v1/vault"
 	"go.mondoo.com/mql/providers/aws/resources"
@@ -104,4 +105,12 @@ func TestParseCLIInvalidForms(t *testing.T) {
 			assert.Contains(t, err.Error(), validCommandForms)
 		})
 	}
+}
+
+func TestParseFlagsToOptionsSshAgent(t *testing.T) {
+	on := parseFlagsToOptions(map[string]*llx.Primitive{resources.OptionSshAgent: llx.BoolPrimitive(true)})
+	assert.Equal(t, "true", on[resources.OptionSshAgent])
+
+	off := parseFlagsToOptions(map[string]*llx.Primitive{resources.OptionSshAgent: llx.BoolPrimitive(false)})
+	assert.NotContains(t, off, resources.OptionSshAgent)
 }
