@@ -491,3 +491,48 @@ func TestFindFilesAbsentRoot(t *testing.T) {
 		require.Empty(t, found)
 	}
 }
+
+// Synthetic: modes set with chmod on an in-memory filesystem; no target
+// showed these. Go keeps setuid, setgid and sticky outside Perm(), so a mask
+// with any of them matched no file at all before UnixMode.
+func TestFindFilesSpecialPermissionBits(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	mode := map[string]os.FileMode{
+		"/bin/su":       0o755 | os.ModeSetuid,
+		"/bin/wall":     0o755 | os.ModeSetgid,
+		"/bin/both":     0o755 | os.ModeSetuid | os.ModeSetgid,
+		"/bin/ls":       0o755,
+		"/bin/everyone": 0o777,
+	}
+	for p, m := range mode {
+		mkFile(t, fs, p)
+		require.NoError(t, fs.Chmod(p, m))
+	}
+	mkDir(t, fs, "/tmp")
+	require.NoError(t, fs.Chmod("/tmp", 0o777|os.ModeSticky))
+
+	find := func(mask uint32) []string {
+		t.Helper()
+		found, err := FindFiles(afero.NewIOFS(fs), "/", nil, "", &mask, nil)
+		require.NoError(t, err)
+		return found
+	}
+	assert.ElementsMatch(t, []string{"/bin/su", "/bin/both"}, find(0o4000))
+	assert.ElementsMatch(t, []string{"/bin/wall", "/bin/both"}, find(0o2000))
+	assert.ElementsMatch(t, []string{"/tmp"}, find(0o1000))
+	assert.ElementsMatch(t, []string{"/bin/both"}, find(0o6000))
+	assert.ElementsMatch(t, []string{"/bin/su", "/bin/both"}, find(0o4755))
+	assert.ElementsMatch(t, []string{"/tmp"}, find(0o1777))
+	// the plain bits still work, and a 0755 file has no setuid
+	assert.ElementsMatch(t, []string{"/bin/everyone", "/tmp"}, find(0o0002))
+	assert.NotContains(t, find(0o4000), "/bin/ls")
+}
+
+func TestUnixMode(t *testing.T) {
+	// Synthetic: each special bit maps to its Unix value; no target showed this.
+	assert.Equal(t, uint32(0o755), UnixMode(0o755))
+	assert.Equal(t, uint32(0o4755), UnixMode(0o755|os.ModeSetuid))
+	assert.Equal(t, uint32(0o2755), UnixMode(0o755|os.ModeSetgid))
+	assert.Equal(t, uint32(0o1777), UnixMode(0o777|os.ModeSticky|os.ModeDir))
+	assert.Equal(t, uint32(0o7000), UnixMode(os.ModeSetuid|os.ModeSetgid|os.ModeSticky))
+}
