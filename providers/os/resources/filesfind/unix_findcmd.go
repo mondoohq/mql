@@ -53,8 +53,11 @@ type FindFlavor struct {
 	NoMaxDepth bool
 }
 
-// BuildFilesFindCmd builds the find command of a files.find search.
-func BuildFilesFindCmd(from string, xdev bool, fileType string, regex string, permission int64, search string, depth *int64, flavor FindFlavor) string {
+// BuildFilesFindCmd builds the find command of a files.find search. The paths
+// in prune are neither reported nor entered; files.find's localOnly passes the
+// mount points of remote and pseudo filesystems. They are absolute paths below
+// from, which must then be a clean path so that find prints them unchanged.
+func BuildFilesFindCmd(from string, xdev bool, fileType string, regex string, permission int64, search string, depth *int64, flavor FindFlavor, prune []string) string {
 	hasGNUFind, noMaxDepth := flavor.GNU, flavor.NoMaxDepth
 	var call strings.Builder
 
@@ -78,7 +81,7 @@ func BuildFilesFindCmd(from string, xdev bool, fileType string, regex string, pe
 	// link apart under -L. They walk with -H, which follows only the start
 	// path; see buildPOSIXFindCmd.
 	if !hasGNUFind {
-		return buildPOSIXFindCmd(from, xdev, fileType, regex, permission, search, depth, noMaxDepth)
+		return buildPOSIXFindCmd(from, xdev, fileType, regex, permission, search, depth, noMaxDepth, prune)
 	}
 
 	call.WriteString("find -L ")
@@ -91,6 +94,7 @@ func BuildFilesFindCmd(from string, xdev bool, fileType string, regex string, pe
 	call.WriteString(" \\( -path ")
 	call.WriteString(shellSingleQuote(globEscape(from)))
 	call.WriteString(" -o -xtype l -prune -o -true \\)")
+	call.WriteString(prunePaths(prune))
 
 	pruneDepth := depth != nil && noMaxDepth
 	if pruneDepth {
@@ -149,7 +153,7 @@ func BuildFilesFindCmd(from string, xdev bool, fileType string, regex string, pe
 // without descending into it; `-exec ... {} +` runs it once per batch of
 // links, not once per link. The two walks run one after the other, so their
 // output lines never interleave.
-func buildPOSIXFindCmd(from string, xdev bool, fileType string, regex string, permission int64, search string, depth *int64, noMaxDepth bool) string {
+func buildPOSIXFindCmd(from string, xdev bool, fileType string, regex string, permission int64, search string, depth *int64, noMaxDepth bool, prune []string) string {
 	typ := ""
 	if fileType != "" {
 		typ = findTypes[fileType]
@@ -162,6 +166,7 @@ func buildPOSIXFindCmd(from string, xdev bool, fileType string, regex string, pe
 	if !xdev {
 		walk.WriteString(" -xdev")
 	}
+	walk.WriteString(prunePaths(prune))
 	if depth != nil && noMaxDepth {
 		walk.WriteString(" -path ")
 		walk.WriteString(shellSingleQuote(depthPrunePattern(from, *depth)))
@@ -203,6 +208,27 @@ func buildPOSIXFindCmd(from string, xdev bool, fileType string, regex string, pe
 
 	return walk.String() + " ! -type l" + tests.String() + " -print; " +
 		walk.String() + " -type l -exec sh -c 'find -L \"$@\" -prune" + tests.String() + " -print' sh {} +"
+}
+
+// prunePaths returns the find expression that skips the given paths: neither
+// printed nor descended into. -path matches a glob, so each path is escaped to
+// match only itself. The parentheses are a single shell word each, which
+// every find supports.
+func prunePaths(paths []string) string {
+	if len(paths) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(" \\(")
+	for i, p := range paths {
+		if i > 0 {
+			b.WriteString(" -o")
+		}
+		b.WriteString(" -path ")
+		b.WriteString(shellSingleQuote(globEscape(p)))
+	}
+	b.WriteString(" \\) -prune -o")
+	return b.String()
 }
 
 // depthPrunePattern returns the -path pattern of the paths more than depth

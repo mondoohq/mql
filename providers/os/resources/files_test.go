@@ -121,7 +121,7 @@ func TestFilesFindForwardsMountScope(t *testing.T) {
 		rt := memFSRuntime(t, f)
 		res, err := CreateResource(rt, "files.find", map[string]*llx.RawData{"from": llx.StringData("/etc"), "xdev": llx.BoolData(cross)})
 		require.NoError(t, err)
-		found, err := res.(*mqlFilesFind).fsFilesFind(rt.Connection.(shared.Connection))
+		found, err := res.(*mqlFilesFind).fsFilesFind(rt.Connection.(shared.Connection), "/etc", nil)
 		require.NoError(t, err)
 		require.Equal(t, []string{"/etc/example.conf"}, found)
 		require.Equal(t, []bool{cross}, f.cross)
@@ -148,4 +148,129 @@ func TestFilesFindIDKeepsDepthZero(t *testing.T) {
 		ids[id] = true
 	}
 	assert.Len(t, ids, 3)
+}
+
+// Measured: /proc/mounts lines of a privileged debian:12 container on Docker
+// Desktop 29.10.1, 2026-12-07 (overlay root options shortened). The files
+// below them are synthetic stand-ins for what each mount held there.
+const localOnlyProcMounts = `overlay / overlay rw,relatime 0 0
+proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0
+devpts /dev/pts devpts rw,nosuid,noexec,relatime,gid=5,mode=620,ptmxmode=666 0 0
+sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0
+root@localhost:/srv/remote /mnt/remote fuse.sshfs rw,nosuid,nodev,relatime,user_id=0,group_id=0,allow_other 0 0
+tmpfs /mnt/scratch tmpfs rw,relatime 0 0
+127.0.0.1:/srv/nfsexport /mnt/nfs nfs rw,relatime,vers=3,hard,nolock,proto=tcp,sec=sys,addr=127.0.0.1 0 0
+`
+
+func localOnlyFS(t *testing.T) afero.Fs {
+	mockFS := afero.NewMemMapFs()
+	writeMemFSFile(t, mockFS, "/proc/mounts", []byte(localOnlyProcMounts))
+	writeMemFSFile(t, mockFS, "/proc/1/status", nil)
+	writeMemFSFile(t, mockFS, "/mnt/scratch/tmpfs-suid", nil)
+	writeMemFSFile(t, mockFS, "/mnt/nfs/nfs-suid", nil)
+	writeMemFSFile(t, mockFS, "/mnt/remote/remote-suid", nil)
+	return mockFS
+}
+
+func findPaths(t *testing.T, runtime *plugin.Runtime, args map[string]*llx.RawData) ([]string, error) {
+	t.Helper()
+	res, err := NewResource(runtime, "files.find", args)
+	require.NoError(t, err)
+	list := res.(*mqlFilesFind).GetList()
+	if list.Error != nil {
+		return nil, list.Error
+	}
+	paths := []string{}
+	for _, f := range list.Data {
+		paths = append(paths, f.(*mqlFile).Path.Data)
+	}
+	return paths, nil
+}
+
+func TestFilesFindLocalOnly(t *testing.T) {
+	linux := &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}}
+	fsConn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{Platform: linux}, "", nil, localOnlyFS(t))
+	require.NoError(t, err)
+	// A running system without find: the mount command fails too, so the
+	// mount table comes from /proc/mounts and the walk falls back to the
+	// native one, with the prunes of the live table.
+	live := &plugin.Runtime{
+		Resources:  &syncx.Map[plugin.Resource]{},
+		Connection: noFindConnection{fsConn},
+		Callback:   &providerCallbacks{},
+	}
+
+	all, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/mnt"), "type": llx.StringData("file"), "xdev": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/mnt/scratch/tmpfs-suid", "/mnt/nfs/nfs-suid", "/mnt/remote/remote-suid"}, all)
+
+	// localOnly alone crosses into local mounts
+	local, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/"), "type": llx.StringData("file"), "localOnly": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/mnt/scratch/tmpfs-suid"}, local)
+
+	// xdev: false keeps the search on the start filesystem
+	root, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/mnt/scratch"), "localOnly": llx.BoolData(true), "xdev": llx.BoolData(false)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/mnt/scratch", "/mnt/scratch/tmpfs-suid"}, root)
+
+	// a start on a remote filesystem of the live table has no local files
+	remote, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/mnt/nfs"), "localOnly": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.Empty(t, remote)
+}
+
+// A filesystem connection reads a scanned disk: its /proc/mounts is a file
+// on that disk, which whoever wrote the disk controls. It never leaves
+// anything out of a localOnly search, and never empties one.
+func TestFilesFindLocalOnlyIgnoresTableOnDisk(t *testing.T) {
+	linux := &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}}
+	disk := memFSRuntimeOn(t, localOnlyFS(t), linux)
+
+	local, err := findPaths(t, disk, map[string]*llx.RawData{"from": llx.StringData("/"), "type": llx.StringData("file"), "localOnly": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/proc/mounts", "/proc/1/status", "/mnt/scratch/tmpfs-suid", "/mnt/nfs/nfs-suid", "/mnt/remote/remote-suid"}, local)
+
+	nfs, err := findPaths(t, disk, map[string]*llx.RawData{"from": llx.StringData("/mnt/nfs"), "type": llx.StringData("file"), "localOnly": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/mnt/nfs/nfs-suid"}, nfs)
+}
+
+func TestFilesFindLocalOnlyRefusals(t *testing.T) {
+	windows := memFSRuntimeOn(t, afero.NewMemMapFs(), &inventory.Platform{Name: "windows", Family: []string{"windows", "os"}})
+	_, err := findPaths(t, windows, map[string]*llx.RawData{"from": llx.StringData(`C:\`), "localOnly": llx.BoolData(true)})
+	assert.ErrorContains(t, err, "not supported on Windows")
+
+	linux := &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}}
+	rel := memFSRuntimeOn(t, localOnlyFS(t), linux)
+	_, err = findPaths(t, rel, map[string]*llx.RawData{"from": llx.StringData("etc"), "localOnly": llx.BoolData(true)})
+	assert.ErrorContains(t, err, "absolute from path")
+
+	// a running system whose mount table cannot be read
+	emptyConn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{Platform: linux}, "", nil, afero.NewMemMapFs())
+	require.NoError(t, err)
+	none := &plugin.Runtime{
+		Resources:  &syncx.Map[plugin.Resource]{},
+		Connection: noFindConnection{emptyConn},
+		Callback:   &providerCallbacks{},
+	}
+	_, err = findPaths(t, none, map[string]*llx.RawData{"from": llx.StringData("/"), "localOnly": llx.BoolData(true)})
+	assert.ErrorContains(t, err, "cannot read the mount table")
+}
+
+// localOnly changes the result, so it needs an id of its own; an explicit
+// xdev: false is kept.
+func TestFilesFindLocalOnlyID(t *testing.T) {
+	rt := memFSRuntime(t, afero.NewMemMapFs())
+	id := func(args map[string]*llx.RawData) string {
+		res, err := NewResource(rt, "files.find", args)
+		require.NoError(t, err)
+		return res.MqlID()
+	}
+	plain := id(map[string]*llx.RawData{"from": llx.StringData("/")})
+	local := id(map[string]*llx.RawData{"from": llx.StringData("/"), "localOnly": llx.BoolData(true)})
+	localXdev := id(map[string]*llx.RawData{"from": llx.StringData("/"), "localOnly": llx.BoolData(true), "xdev": llx.BoolData(false)})
+	assert.Equal(t, "/ -xdev", plain)
+	assert.Equal(t, "/ localOnly", local)
+	assert.Equal(t, "/ -xdev localOnly", localXdev)
 }

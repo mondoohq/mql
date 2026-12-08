@@ -2016,6 +2016,7 @@ files.find 9.0.0
 files.find.depth 11.3.5
 files.find.from 9.0.0
 files.find.list 9.0.0
+files.find.localOnly 14.61.5
 files.find.name 9.0.0
 files.find.permissions 9.0.0
 files.find.regex 9.0.0
