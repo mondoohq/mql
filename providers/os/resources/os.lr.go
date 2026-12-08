@@ -387,6 +387,9 @@ const (
 	ResourcePwquality                                      string = "pwquality"
 	ResourcePwqualitySettings                              string = "pwquality.settings"
 	ResourcePwqualityPamModule                             string = "pwquality.pamModule"
+	ResourceFaillock                                       string = "faillock"
+	ResourceFaillockSettings                               string = "faillock.settings"
+	ResourceFaillockPamModule                              string = "faillock.pamModule"
 	ResourceCryptoPolicy                                   string = "cryptoPolicy"
 	ResourceCryptoPolicyScope                              string = "cryptoPolicy.scope"
 	ResourceDconf                                          string = "dconf"
@@ -2363,6 +2366,18 @@ func init() {
 		"pwquality.pamModule": {
 			// to override args, implement: initPwqualityPamModule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createPwqualityPamModule,
+		},
+		"faillock": {
+			// to override args, implement: initFaillock(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createFaillock,
+		},
+		"faillock.settings": {
+			Init:   initFaillockSettings,
+			Create: createFaillockSettings,
+		},
+		"faillock.pamModule": {
+			// to override args, implement: initFaillockPamModule(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createFaillockPamModule,
 		},
 		"cryptoPolicy": {
 			// to override args, implement: initCryptoPolicy(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
@@ -14174,6 +14189,75 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"pwquality.pamModule.settings": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlPwqualityPamModule).GetSettings()).ToDataRes(types.Resource("pwquality.settings"))
+	},
+	"faillock.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillock).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"faillock.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillock).GetSettings()).ToDataRes(types.Resource("faillock.settings"))
+	},
+	"faillock.pam": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillock).GetPam()).ToDataRes(types.Array(types.Resource("faillock.pamModule")))
+	},
+	"faillock.settings.params": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockSettings).GetParams()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"faillock.settings.deny": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockSettings).GetDeny()).ToDataRes(types.Int)
+	},
+	"faillock.settings.failInterval": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockSettings).GetFailInterval()).ToDataRes(types.Int)
+	},
+	"faillock.settings.unlockTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockSettings).GetUnlockTime()).ToDataRes(types.Int)
+	},
+	"faillock.settings.rootUnlockTime": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockSettings).GetRootUnlockTime()).ToDataRes(types.Int)
+	},
+	"faillock.settings.evenDenyRoot": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockSettings).GetEvenDenyRoot()).ToDataRes(types.Bool)
+	},
+	"faillock.settings.dir": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockSettings).GetDir()).ToDataRes(types.String)
+	},
+	"faillock.settings.audit": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockSettings).GetAudit()).ToDataRes(types.Bool)
+	},
+	"faillock.settings.silent": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockSettings).GetSilent()).ToDataRes(types.Bool)
+	},
+	"faillock.settings.noLogInfo": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockSettings).GetNoLogInfo()).ToDataRes(types.Bool)
+	},
+	"faillock.settings.localUsersOnly": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockSettings).GetLocalUsersOnly()).ToDataRes(types.Bool)
+	},
+	"faillock.settings.nodelay": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockSettings).GetNodelay()).ToDataRes(types.Bool)
+	},
+	"faillock.settings.adminGroup": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockSettings).GetAdminGroup()).ToDataRes(types.String)
+	},
+	"faillock.pamModule.service": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockPamModule).GetService()).ToDataRes(types.String)
+	},
+	"faillock.pamModule.lineNumber": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockPamModule).GetLineNumber()).ToDataRes(types.Int)
+	},
+	"faillock.pamModule.pamType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockPamModule).GetPamType()).ToDataRes(types.String)
+	},
+	"faillock.pamModule.control": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockPamModule).GetControl()).ToDataRes(types.String)
+	},
+	"faillock.pamModule.arguments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockPamModule).GetArguments()).ToDataRes(types.Array(types.String))
+	},
+	"faillock.pamModule.file": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockPamModule).GetFile()).ToDataRes(types.Resource("file"))
+	},
+	"faillock.pamModule.settings": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlFaillockPamModule).GetSettings()).ToDataRes(types.Resource("faillock.settings"))
 	},
 	"cryptoPolicy.installed": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlCryptoPolicy).GetInstalled()).ToDataRes(types.Bool)
@@ -40233,6 +40317,110 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"pwquality.pamModule.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlPwqualityPamModule).Settings, ok = plugin.RawToTValue[*mqlPwqualitySettings](v.Value, v.Error)
+		return
+	},
+	"faillock.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillock).__id, ok = v.Value.(string)
+		return
+	},
+	"faillock.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillock).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"faillock.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillock).Settings, ok = plugin.RawToTValue[*mqlFaillockSettings](v.Value, v.Error)
+		return
+	},
+	"faillock.pam": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillock).Pam, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"faillock.settings.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockSettings).__id, ok = v.Value.(string)
+		return
+	},
+	"faillock.settings.params": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockSettings).Params, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"faillock.settings.deny": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockSettings).Deny, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"faillock.settings.failInterval": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockSettings).FailInterval, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"faillock.settings.unlockTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockSettings).UnlockTime, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"faillock.settings.rootUnlockTime": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockSettings).RootUnlockTime, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"faillock.settings.evenDenyRoot": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockSettings).EvenDenyRoot, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"faillock.settings.dir": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockSettings).Dir, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"faillock.settings.audit": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockSettings).Audit, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"faillock.settings.silent": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockSettings).Silent, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"faillock.settings.noLogInfo": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockSettings).NoLogInfo, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"faillock.settings.localUsersOnly": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockSettings).LocalUsersOnly, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"faillock.settings.nodelay": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockSettings).Nodelay, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"faillock.settings.adminGroup": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockSettings).AdminGroup, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"faillock.pamModule.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockPamModule).__id, ok = v.Value.(string)
+		return
+	},
+	"faillock.pamModule.service": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockPamModule).Service, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"faillock.pamModule.lineNumber": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockPamModule).LineNumber, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"faillock.pamModule.pamType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockPamModule).PamType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"faillock.pamModule.control": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockPamModule).Control, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"faillock.pamModule.arguments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockPamModule).Arguments, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"faillock.pamModule.file": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockPamModule).File, ok = plugin.RawToTValue[*mqlFile](v.Value, v.Error)
+		return
+	},
+	"faillock.pamModule.settings": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlFaillockPamModule).Settings, ok = plugin.RawToTValue[*mqlFaillockSettings](v.Value, v.Error)
 		return
 	},
 	"cryptoPolicy.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
@@ -98165,6 +98353,284 @@ func (c *mqlPwqualityPamModule) GetArguments() *plugin.TValue[[]any] {
 }
 
 func (c *mqlPwqualityPamModule) GetSettings() *plugin.TValue[*mqlPwqualitySettings] {
+	return &c.Settings
+}
+
+// mqlFaillock for the faillock resource
+type mqlFaillock struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlFaillockInternal
+	File     plugin.TValue[*mqlFile]
+	Settings plugin.TValue[*mqlFaillockSettings]
+	Pam      plugin.TValue[[]any]
+}
+
+// createFaillock creates a new instance of this resource
+func createFaillock(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlFaillock{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("faillock", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlFaillock) MqlName() string {
+	return "faillock"
+}
+
+func (c *mqlFaillock) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlFaillock) GetFile() *plugin.TValue[*mqlFile] {
+	return plugin.GetOrCompute[*mqlFile](&c.File, func() (*mqlFile, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("faillock", c.__id, "file")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFile), nil
+			}
+		}
+
+		return c.file()
+	})
+}
+
+func (c *mqlFaillock) GetSettings() *plugin.TValue[*mqlFaillockSettings] {
+	return plugin.GetOrCompute[*mqlFaillockSettings](&c.Settings, func() (*mqlFaillockSettings, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("faillock", c.__id, "settings")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlFaillockSettings), nil
+			}
+		}
+
+		vargFile := c.GetFile()
+		if vargFile.Error != nil {
+			return nil, vargFile.Error
+		}
+
+		return c.settings(vargFile.Data)
+	})
+}
+
+func (c *mqlFaillock) GetPam() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Pam, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("faillock", c.__id, "pam")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.pam()
+	})
+}
+
+// mqlFaillockSettings for the faillock.settings resource
+type mqlFaillockSettings struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlFaillockSettingsInternal it will be used here
+	Params         plugin.TValue[map[string]any]
+	Deny           plugin.TValue[int64]
+	FailInterval   plugin.TValue[int64]
+	UnlockTime     plugin.TValue[int64]
+	RootUnlockTime plugin.TValue[int64]
+	EvenDenyRoot   plugin.TValue[bool]
+	Dir            plugin.TValue[string]
+	Audit          plugin.TValue[bool]
+	Silent         plugin.TValue[bool]
+	NoLogInfo      plugin.TValue[bool]
+	LocalUsersOnly plugin.TValue[bool]
+	Nodelay        plugin.TValue[bool]
+	AdminGroup     plugin.TValue[string]
+}
+
+// createFaillockSettings creates a new instance of this resource
+func createFaillockSettings(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlFaillockSettings{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("faillock.settings", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlFaillockSettings) MqlName() string {
+	return "faillock.settings"
+}
+
+func (c *mqlFaillockSettings) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlFaillockSettings) GetParams() *plugin.TValue[map[string]any] {
+	return &c.Params
+}
+
+func (c *mqlFaillockSettings) GetDeny() *plugin.TValue[int64] {
+	return &c.Deny
+}
+
+func (c *mqlFaillockSettings) GetFailInterval() *plugin.TValue[int64] {
+	return &c.FailInterval
+}
+
+func (c *mqlFaillockSettings) GetUnlockTime() *plugin.TValue[int64] {
+	return &c.UnlockTime
+}
+
+func (c *mqlFaillockSettings) GetRootUnlockTime() *plugin.TValue[int64] {
+	return &c.RootUnlockTime
+}
+
+func (c *mqlFaillockSettings) GetEvenDenyRoot() *plugin.TValue[bool] {
+	return &c.EvenDenyRoot
+}
+
+func (c *mqlFaillockSettings) GetDir() *plugin.TValue[string] {
+	return &c.Dir
+}
+
+func (c *mqlFaillockSettings) GetAudit() *plugin.TValue[bool] {
+	return &c.Audit
+}
+
+func (c *mqlFaillockSettings) GetSilent() *plugin.TValue[bool] {
+	return &c.Silent
+}
+
+func (c *mqlFaillockSettings) GetNoLogInfo() *plugin.TValue[bool] {
+	return &c.NoLogInfo
+}
+
+func (c *mqlFaillockSettings) GetLocalUsersOnly() *plugin.TValue[bool] {
+	return &c.LocalUsersOnly
+}
+
+func (c *mqlFaillockSettings) GetNodelay() *plugin.TValue[bool] {
+	return &c.Nodelay
+}
+
+func (c *mqlFaillockSettings) GetAdminGroup() *plugin.TValue[string] {
+	return &c.AdminGroup
+}
+
+// mqlFaillockPamModule for the faillock.pamModule resource
+type mqlFaillockPamModule struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlFaillockPamModuleInternal it will be used here
+	Service    plugin.TValue[string]
+	LineNumber plugin.TValue[int64]
+	PamType    plugin.TValue[string]
+	Control    plugin.TValue[string]
+	Arguments  plugin.TValue[[]any]
+	File       plugin.TValue[*mqlFile]
+	Settings   plugin.TValue[*mqlFaillockSettings]
+}
+
+// createFaillockPamModule creates a new instance of this resource
+func createFaillockPamModule(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlFaillockPamModule{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("faillock.pamModule", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlFaillockPamModule) MqlName() string {
+	return "faillock.pamModule"
+}
+
+func (c *mqlFaillockPamModule) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlFaillockPamModule) GetService() *plugin.TValue[string] {
+	return &c.Service
+}
+
+func (c *mqlFaillockPamModule) GetLineNumber() *plugin.TValue[int64] {
+	return &c.LineNumber
+}
+
+func (c *mqlFaillockPamModule) GetPamType() *plugin.TValue[string] {
+	return &c.PamType
+}
+
+func (c *mqlFaillockPamModule) GetControl() *plugin.TValue[string] {
+	return &c.Control
+}
+
+func (c *mqlFaillockPamModule) GetArguments() *plugin.TValue[[]any] {
+	return &c.Arguments
+}
+
+func (c *mqlFaillockPamModule) GetFile() *plugin.TValue[*mqlFile] {
+	return &c.File
+}
+
+func (c *mqlFaillockPamModule) GetSettings() *plugin.TValue[*mqlFaillockSettings] {
 	return &c.Settings
 }
 

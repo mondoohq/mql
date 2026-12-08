@@ -43,20 +43,20 @@ func TestIsRegularTarget(t *testing.T) {
 	assert.False(t, isRegularTarget(fakeInfo{0o644 | fs.ModeNamedPipe}))
 }
 
-func TestPwqualityExists(t *testing.T) {
+func TestRegularFileExists(t *testing.T) {
 	mem := afero.NewMemMapFs()
 	require.NoError(t, afero.WriteFile(mem, "/etc/security/pwquality.conf", []byte("minlen = 14\n"), 0o644))
 	require.NoError(t, mem.MkdirAll("/etc/security/pwquality.conf.d/dir.conf", 0o755))
 
-	ok, err := pwqualityExists(mem, "/etc/security/pwquality.conf")
+	ok, err := regularFileExists(mem, "/etc/security/pwquality.conf")
 	require.NoError(t, err)
 	assert.True(t, ok)
 
-	ok, err = pwqualityExists(mem, "/usr/lib/security/pwquality.conf")
+	ok, err = regularFileExists(mem, "/usr/lib/security/pwquality.conf")
 	require.NoError(t, err)
 	assert.False(t, ok, "a missing file")
 
-	ok, err = pwqualityExists(mem, "/etc/security/pwquality.conf.d/dir.conf")
+	ok, err = regularFileExists(mem, "/etc/security/pwquality.conf.d/dir.conf")
 	require.NoError(t, err)
 	assert.False(t, ok, "a directory named like a drop-in is not read")
 }

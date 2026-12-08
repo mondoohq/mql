@@ -121,6 +121,7 @@ alias os.linux.authselect = authselect
 alias os.linux.cgroups = cgroups
 alias os.linux.cryptoPolicy = cryptoPolicy
 alias os.linux.dconf = dconf
+alias os.linux.faillock = faillock
 alias os.linux.limits = limits
 alias os.linux.logindefs = logindefs
 alias os.linux.lsblk = lsblk
@@ -155,6 +156,7 @@ alias os.any.crontab = crontab
 alias os.any.cryptoPolicy = cryptoPolicy
 alias os.any.dconf = dconf
 alias os.any.exim = exim
+alias os.any.faillock = faillock
 alias os.any.firewalld = firewalld
 alias os.any.fstab = fstab
 alias os.any.iis = iis
@@ -13811,6 +13813,109 @@ private pwquality.pamModule @defaults("service") {
   arguments []string
   // Settings the line applies: the configuration files with its arguments on top
   settings pwquality.settings
+}
+
+// Account lockout settings of pam_faillock (faillock.conf)
+//
+// The settings pam_faillock locks accounts with after repeated failed
+// authentications, read as the module reads them: its built-in defaults, then
+// /etc/security/faillock.conf (or the vendor file the module is built with,
+// such as /usr/etc/security/faillock.conf on openSUSE, where the /etc one does
+// not exist), then the arguments of a pam_faillock line in a PAM service. A
+// line's `conf=` argument names another file to read in place of the default
+// one. `faillock.pam` lists every pam_faillock line with the settings it
+// applies; a service enforces lockout only when such a line is in its stack.
+// The pam_faillock of RHEL 7 and Amazon Linux 2, which predates Linux-PAM 1.4,
+// reads no configuration file and takes its arguments alone.
+faillock {
+  // Configuration file pam_faillock reads unless a line names another with conf=
+  //
+  // /etc/security/faillock.conf, or the vendor file pam_faillock is built
+  // with, such as /usr/etc/security/faillock.conf, when only that one exists.
+  // Check `file.exists`: without a file the defaults apply.
+  file() file
+  // Settings of the configuration file, with pam_faillock's defaults for the rest
+  //
+  // Null when no configuration file exists and no PAM service loads
+  // pam_faillock. These are the settings a pam_faillock line without
+  // arguments applies; `pam` lists the lines that are in use.
+  settings(file) faillock.settings
+  // pam_faillock lines in the PAM configuration, with the settings each applies
+  //
+  // Every line that loads pam_faillock, of any type, in each PAM service file
+  // (`pam.conf.entries`). A line's settings are those of the configuration
+  // file, or of the file its `conf=` argument names, with its arguments
+  // applied on top. Empty when no service uses pam_faillock.
+  pam() []faillock.pamModule
+}
+
+// Account lockout settings of pam_faillock
+//
+// The value pam_faillock uses for each setting: the one set, or the module's
+// default. A value pam_faillock rejects, such as `deny=abc` or an
+// `unlock_time` over 604800 (7 days), leaves the previous value in place, as
+// in the module. A flag such as even_deny_root is set by its name alone,
+// whatever value follows it.
+private faillock.settings {
+  // Settings as written, by name; a flag such as even_deny_root has an empty value
+  params map[string]string
+  // Number of consecutive failures within failInterval that lock the account (`deny`, default 3)
+  //
+  // 0 turns locking off.
+  deny int
+  // Seconds within which consecutive failures count towards deny (`fail_interval`, default 900)
+  failInterval int
+  // Seconds after which a locked account unlocks (`unlock_time`, default 600)
+  //
+  // 0 when the account stays locked until an administrator resets it, written
+  // as `unlock_time=0` or `unlock_time=never`.
+  unlockTime int
+  // Seconds after which a locked root account unlocks (`root_unlock_time`)
+  //
+  // Applies to root, and to members of adminGroup, when evenDenyRoot is set.
+  // Equal to unlockTime when not set. 0 when root stays locked until reset.
+  rootUnlockTime int
+  // Whether root, and members of adminGroup, are locked too (`even_deny_root`, default off)
+  evenDenyRoot bool
+  // Directory of the per-user failure records (`dir`)
+  //
+  // The default is the one pam_faillock is built with: /var/run/faillock on
+  // most distributions, /run/faillock on newer builds such as openSUSE.
+  dir string
+  // Whether user names are logged for failures of unknown users (`audit`, default off)
+  audit bool
+  // Whether pam_faillock prints no informational messages to the user (`silent`, default off)
+  silent bool
+  // Whether locked-account messages are left out of the system log (`no_log_info`, default off)
+  noLogInfo bool
+  // Whether only users in /etc/passwd are tracked (`local_users_only`, default off)
+  localUsersOnly bool
+  // Whether the delay after a failed authentication is turned off (`nodelay`, default off)
+  //
+  // Linux-PAM 1.5.1 and later; earlier versions ignore the option.
+  nodelay bool
+  // Group whose members are handled as root, empty for none (`admin_group`)
+  adminGroup string
+}
+
+// A pam_faillock line of a PAM service
+private faillock.pamModule @defaults("service pamType") {
+  // PAM service file of the line, such as /etc/pam.d/system-auth
+  service string
+  // Line number in the file, counted from 0 as in pam.conf.serviceEntry
+  lineNumber int
+  // PAM type of the line: auth or account
+  pamType string
+  // Control field of the line, such as required
+  control string
+  // Module arguments, such as preauth, authfail or deny=5
+  arguments []string
+  // Configuration file the line reads: the one its conf= argument names, or the default
+  //
+  // pam_faillock fails the line when a file named by conf= does not exist.
+  file file
+  // Settings the line applies: the configuration file with its arguments on top
+  settings faillock.settings
 }
 
 // System-wide crypto policy (crypto-policies)
