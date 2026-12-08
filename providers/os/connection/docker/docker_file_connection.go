@@ -92,14 +92,8 @@ func NewDockerfileConnection(_ uint32,
 	filename := filepath.Base(absSrc)
 	conf.Path = absSrc
 
-	asset.Platform = &inventory.Platform{
-		Name:                  "dockerfile",
-		Title:                 "Dockerfile",
-		Family:                []string{"docker"},
-		Kind:                  "code",
-		Runtime:               "docker",
-		TechnologyUrlSegments: []string{"iac", "dockerfile"},
-	}
+	asset.Platform = &inventory.Platform{TechnologyUrlSegments: []string{"iac", "dockerfile"}}
+	shared.DockerfilePlatform.Apply(asset.Platform)
 
 	if url, ok := conf.Options["ssh-url"]; ok {
 		domain, org, repo, err := urlx.ParseGitSshUrl(url)
