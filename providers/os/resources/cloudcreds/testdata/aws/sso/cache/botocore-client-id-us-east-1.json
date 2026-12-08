@@ -1,0 +1,1 @@
+{@json:clientId@, @json:clientSecret@, "expiresAt": "2027-03-08T21:00:00Z", "scopes": ["sso:account:access"]}

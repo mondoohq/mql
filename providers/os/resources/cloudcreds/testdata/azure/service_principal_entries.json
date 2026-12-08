@@ -1,0 +1,4 @@
+[
+  {"client_id": "cccccccc-0000-0000-0000-00000000000c", "tenant": "22222222-2222-2222-2222-222222222222", @json:client_secret@},
+  {"client_id": "dddddddd-0000-0000-0000-00000000000d", "tenant": "44444444-4444-4444-4444-444444444444", "certificate": "/home/alice/sp.pem"}
+]
