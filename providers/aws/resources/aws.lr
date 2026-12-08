@@ -42586,3 +42586,464 @@ private aws.kendra.accessControlConfiguration @defaults("name") {
   // Number of levels in the hierarchical access control list
   hierarchicalPrincipalsCount() int
 }
+
+// Amazon Comprehend
+//
+// Custom natural language models, the endpoints that serve them, the flywheels
+// that retrain them, and the asynchronous analysis jobs run with Amazon
+// Comprehend in every enabled region. Each lists its IAM role, KMS keys, VPC
+// placement, and S3 locations.
+aws.comprehend {
+  // Real-time inference endpoints for custom models
+  endpoints() []aws.comprehend.endpoint
+  // Custom document classification models
+  documentClassifiers() []aws.comprehend.documentClassifier
+  // Custom entity recognition models
+  entityRecognizers() []aws.comprehend.entityRecognizer
+  // Flywheels that manage training data and retrain custom models
+  flywheels() []aws.comprehend.flywheel
+  // Asynchronous analysis jobs of every kind
+  analysisJobs() []aws.comprehend.analysisJob
+}
+
+// Amazon Comprehend endpoint
+//
+// A real-time inference endpoint serving a custom document classifier or
+// entity recognizer. `iamRole` is the role used to read the model's KMS key,
+// and `currentInferenceUnits` the provisioned throughput.
+private aws.comprehend.endpoint @defaults("name status currentInferenceUnits") {
+  // ARN of the endpoint
+  arn string
+  // Name of the endpoint
+  name string
+  // Region where the endpoint exists
+  region string
+  // Current status of the endpoint
+  //
+  // One of CREATING, DELETING, FAILED, IN_SERVICE, or UPDATING.
+  status string
+  // Reason for the current status
+  message string
+  // Inference units currently provisioned
+  currentInferenceUnits int
+  // Inference units requested by the latest update
+  desiredInferenceUnits int
+  // Time the endpoint was created
+  createdAt time
+  // Time the endpoint was last updated
+  updatedAt time
+  // Document classifier the endpoint serves
+  //
+  // Null when the endpoint serves an entity recognizer.
+  documentClassifier() aws.comprehend.documentClassifier
+  // Entity recognizer the endpoint serves
+  //
+  // Null when the endpoint serves a document classifier.
+  entityRecognizer() aws.comprehend.entityRecognizer
+  // IAM role used to read the model's KMS key
+  iamRole() aws.iam.role
+  // IAM role requested by the latest update
+  desiredIamRole() aws.iam.role
+  // Flywheel whose active model the endpoint serves
+  //
+  // Null when the endpoint is not attached to a flywheel.
+  flywheel() aws.comprehend.flywheel
+  // Tags on the endpoint
+  tags() map[string]string
+}
+
+// Amazon Comprehend document classifier
+//
+// A custom model version that sorts documents into labels. `modelKmsKey`
+// encrypts the trained model, `volumeKmsKey` the training instance storage,
+// and `outputKmsKey` the training output. `subnets` and `securityGroups` place
+// training in a VPC, and `hasWildcardPolicy` reads the resource-based policy
+// that shares the model with other accounts.
+private aws.comprehend.documentClassifier @defaults("name versionName status") {
+  // ARN of the classifier version
+  arn string
+  // Name of the classifier
+  name string
+  // Version name of the classifier
+  //
+  // Empty for an unversioned classifier.
+  versionName string
+  // Region where the classifier exists
+  region string
+  // Current status of the classifier
+  //
+  // One of SUBMITTED, TRAINING, DELETING, STOP_REQUESTED, STOPPED, IN_ERROR, or TRAINED.
+  status string
+  // Reason for the current status
+  message string
+  // Whether a document gets one label or several
+  //
+  // MULTI_CLASS or MULTI_LABEL.
+  mode string
+  // Language of the training documents, for example en
+  languageCode string
+  // Time training was submitted
+  submittedAt time
+  // Time training started
+  trainingStartedAt time
+  // Time training ended
+  trainingEndedAt time
+  // Time processing ended
+  endedAt time
+  // Number of labels the classifier assigns
+  numberOfLabels int
+  // Number of documents used for training
+  numberOfTrainedDocuments int
+  // Number of documents used for testing
+  numberOfTestDocuments int
+  // Fraction of test documents classified correctly
+  accuracy float
+  // Harmonic mean of precision and recall on the test documents
+  f1Score float
+  // Fraction of predicted labels that were correct
+  precision float
+  // Fraction of correct labels that were predicted
+  recall float
+  // IAM role Comprehend assumes to read the training data
+  iamRole() aws.iam.role
+  // S3 bucket holding the training data
+  //
+  // Null when the training data is not read from an S3 prefix.
+  inputBucket() aws.s3.bucket
+  // S3 bucket receiving the training output
+  outputBucket() aws.s3.bucket
+  // KMS key encrypting the training output
+  outputKmsKey() aws.kms.key
+  // KMS key encrypting the trained model
+  //
+  // Null when the model is encrypted with an AWS owned key.
+  modelKmsKey() aws.kms.key
+  // KMS key encrypting the storage of the training instances
+  volumeKmsKey() aws.kms.key
+  // Subnets training runs in
+  //
+  // Empty when training does not run in a VPC.
+  subnets() []aws.vpc.subnet
+  // Security groups attached to the training instances
+  securityGroups() []aws.ec2.securitygroup
+  // Classifier version the model was imported or copied from
+  sourceModel() aws.comprehend.documentClassifier
+  // Flywheel that trained the classifier
+  flywheel() aws.comprehend.flywheel
+  // Resource-based policy that shares the classifier with other accounts
+  //
+  // Null when no policy is attached.
+  resourcePolicy() string
+  // Parsed statements of the resource-based policy
+  //
+  // Empty when no policy is attached.
+  policyStatements() []aws.iam.policyStatement
+  // Whether the resource-based policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition.
+  hasWildcardPolicy() bool
+  // Tags on the classifier
+  tags() map[string]string
+}
+
+// Amazon Comprehend entity recognizer
+//
+// A custom model version that finds entities of the types in `entityTypes`.
+// `modelKmsKey` encrypts the trained model and `volumeKmsKey` the training
+// instance storage. `subnets` and `securityGroups` place training in a VPC,
+// and `hasWildcardPolicy` reads the resource-based policy that shares the
+// model with other accounts.
+private aws.comprehend.entityRecognizer @defaults("name versionName status") {
+  // ARN of the recognizer version
+  arn string
+  // Name of the recognizer
+  name string
+  // Version name of the recognizer
+  //
+  // Empty for an unversioned recognizer.
+  versionName string
+  // Region where the recognizer exists
+  region string
+  // Current status of the recognizer
+  //
+  // One of SUBMITTED, TRAINING, DELETING, STOP_REQUESTED, STOPPED, IN_ERROR, or TRAINED.
+  status string
+  // Reason for the current status
+  message string
+  // Language of the training documents, for example en
+  languageCode string
+  // Time training was submitted
+  submittedAt time
+  // Time training started
+  trainingStartedAt time
+  // Time training ended
+  trainingEndedAt time
+  // Time processing ended
+  endedAt time
+  // Entity types the recognizer finds
+  entityTypes []string
+  // Number of documents used for training
+  numberOfTrainedDocuments int
+  // Number of documents used for testing
+  numberOfTestDocuments int
+  // Harmonic mean of precision and recall on the test documents
+  f1Score float
+  // Fraction of predicted entities that were correct
+  precision float
+  // Fraction of correct entities that were predicted
+  recall float
+  // IAM role Comprehend assumes to read the training data
+  iamRole() aws.iam.role
+  // S3 bucket holding the training documents
+  //
+  // Null when the training documents are not read from an S3 prefix.
+  inputBucket() aws.s3.bucket
+  // KMS key encrypting the trained model
+  //
+  // Null when the model is encrypted with an AWS owned key.
+  modelKmsKey() aws.kms.key
+  // KMS key encrypting the storage of the training instances
+  volumeKmsKey() aws.kms.key
+  // Subnets training runs in
+  //
+  // Empty when training does not run in a VPC.
+  subnets() []aws.vpc.subnet
+  // Security groups attached to the training instances
+  securityGroups() []aws.ec2.securitygroup
+  // Recognizer version the model was imported or copied from
+  sourceModel() aws.comprehend.entityRecognizer
+  // Flywheel that trained the recognizer
+  flywheel() aws.comprehend.flywheel
+  // Resource-based policy that shares the recognizer with other accounts
+  //
+  // Null when no policy is attached.
+  resourcePolicy() string
+  // Parsed statements of the resource-based policy
+  //
+  // Empty when no policy is attached.
+  policyStatements() []aws.iam.policyStatement
+  // Whether the resource-based policy grants access to a wildcard principal
+  //
+  // True when an Allow statement grants a wildcard principal access that is
+  // not scoped by a source-restricting condition.
+  hasWildcardPolicy() bool
+  // Tags on the recognizer
+  tags() map[string]string
+}
+
+// Amazon Comprehend flywheel
+//
+// Manages a data lake of training data and retrains a custom model from it.
+// `dataLakeBucket` and `dataLakeKmsKey` report where the training data is kept
+// and how it is encrypted, `modelKmsKey` and `volumeKmsKey` encrypt the models
+// and training storage, and `subnets` and `securityGroups` place training in a
+// VPC.
+private aws.comprehend.flywheel @defaults("name modelType status") {
+  // ARN of the flywheel
+  arn string
+  // Name of the flywheel
+  name string
+  // Region where the flywheel exists
+  region string
+  // Current status of the flywheel
+  //
+  // One of CREATING, ACTIVE, UPDATING, DELETING, or FAILED.
+  status string
+  // Reason for the current status
+  message string
+  // Kind of model the flywheel trains
+  //
+  // DOCUMENT_CLASSIFIER or ENTITY_RECOGNIZER.
+  modelType string
+  // S3 URI of the flywheel's data lake
+  dataLakeS3Uri string
+  // Identifier of the latest training iteration
+  latestIterationId string
+  // Time the flywheel was created
+  createdAt time
+  // Time the flywheel was last updated
+  updatedAt time
+  // S3 bucket holding the data lake
+  dataLakeBucket() aws.s3.bucket
+  // Document classifier the flywheel serves as active model
+  //
+  // Null when the active model is not a document classifier.
+  activeDocumentClassifier() aws.comprehend.documentClassifier
+  // Entity recognizer the flywheel serves as active model
+  //
+  // Null when the active model is not an entity recognizer.
+  activeEntityRecognizer() aws.comprehend.entityRecognizer
+  // IAM role Comprehend assumes to read the data lake
+  iamRole() aws.iam.role
+  // KMS key encrypting the data lake
+  dataLakeKmsKey() aws.kms.key
+  // KMS key encrypting the trained models
+  modelKmsKey() aws.kms.key
+  // KMS key encrypting the storage of the training instances
+  volumeKmsKey() aws.kms.key
+  // Subnets training runs in
+  //
+  // Empty when training does not run in a VPC.
+  subnets() []aws.vpc.subnet
+  // Security groups attached to the training instances
+  securityGroups() []aws.ec2.securitygroup
+  // Language of the training data, for example en
+  languageCode() string
+  // Labels a document classifier flywheel assigns
+  labels() []string
+  // Entity types an entity recognizer flywheel finds
+  entityTypes() []string
+  // Datasets in the data lake
+  datasets() []aws.comprehend.flywheelDataset
+  // Training iterations run by the flywheel
+  iterations() []aws.comprehend.flywheelIteration
+  // Tags on the flywheel
+  tags() map[string]string
+}
+
+// Amazon Comprehend flywheel dataset
+private aws.comprehend.flywheelDataset @defaults("name type status") {
+  // ARN of the dataset
+  arn string
+  // Name of the dataset
+  name string
+  // Whether the dataset trains or tests models
+  //
+  // TRAIN or TEST.
+  type string
+  // Current status of the dataset
+  //
+  // One of CREATING, COMPLETED, or FAILED.
+  status string
+  // Reason for the current status
+  message string
+  // Description of the dataset
+  description string
+  // S3 URI of the dataset in the data lake
+  s3Uri string
+  // Number of documents in the dataset
+  numberOfDocuments int
+  // Time the dataset was created
+  createdAt time
+  // Time the dataset finished processing
+  endedAt time
+}
+
+// Amazon Comprehend flywheel iteration
+private aws.comprehend.flywheelIteration @defaults("id status") {
+  // Identifier of the iteration
+  id string
+  // Status of the iteration
+  //
+  // One of TRAINING, EVALUATING, COMPLETED, FAILED, STOP_REQUESTED, or STOPPED.
+  status string
+  // Reason for the current status
+  message string
+  // Time the iteration started
+  createdAt time
+  // Time the iteration ended
+  endedAt time
+  // Document classifier version trained by the iteration
+  //
+  // Null when the flywheel trains entity recognizers.
+  trainedDocumentClassifier() aws.comprehend.documentClassifier
+  // Entity recognizer version trained by the iteration
+  //
+  // Null when the flywheel trains document classifiers.
+  trainedEntityRecognizer() aws.comprehend.entityRecognizer
+  // Active document classifier version the iteration evaluated against
+  //
+  // Null when the flywheel trains entity recognizers or had no active model.
+  evaluatedDocumentClassifier() aws.comprehend.documentClassifier
+  // Active entity recognizer version the iteration evaluated against
+  //
+  // Null when the flywheel trains document classifiers or had no active model.
+  evaluatedEntityRecognizer() aws.comprehend.entityRecognizer
+  // Average F1 score of the trained model
+  trainedModelF1Score float
+  // Average F1 score of the evaluated model
+  evaluatedModelF1Score float
+}
+
+// Amazon Comprehend analysis job
+//
+// An asynchronous job that analyzes documents in S3. `jobType` names the
+// analysis, for example PII_ENTITIES or DOCUMENT_CLASSIFICATION. `inputBucket`
+// and `outputBucket` report where documents are read and results written,
+// `outputKmsKey` and `volumeKmsKey` how they are encrypted, and `subnets` and
+// `securityGroups` the VPC placement of the job.
+private aws.comprehend.analysisJob @defaults("jobType name status") {
+  // ARN of the job
+  arn string
+  // Identifier of the job
+  id string
+  // Name of the job
+  name string
+  // Region where the job ran
+  region string
+  // Kind of analysis
+  //
+  // One of DOCUMENT_CLASSIFICATION, DOMINANT_LANGUAGE, ENTITIES, EVENTS, KEY_PHRASES, PII_ENTITIES, SENTIMENT, TARGETED_SENTIMENT, or TOPICS.
+  jobType string
+  // Status of the job
+  //
+  // One of SUBMITTED, IN_PROGRESS, COMPLETED, FAILED, STOP_REQUESTED, or STOPPED.
+  status string
+  // Reason for the current status
+  message string
+  // Language of the documents, for example en
+  //
+  // Empty for job types that detect the language.
+  languageCode string
+  // Time the job was submitted
+  submittedAt time
+  // Time the job ended
+  endedAt time
+  // S3 URI of the input documents
+  inputS3Uri string
+  // How the input files are split into documents
+  //
+  // ONE_DOC_PER_FILE or ONE_DOC_PER_LINE.
+  inputFormat string
+  // S3 URI of the results
+  outputS3Uri string
+  // Whether a PII_ENTITIES job returns entity locations or redacted copies of the documents
+  //
+  // ONLY_OFFSETS or ONLY_REDACTION. Empty for other job types.
+  piiMode string
+  // IAM role Comprehend assumes to read the input and write the results
+  iamRole() aws.iam.role
+  // S3 bucket holding the input documents
+  inputBucket() aws.s3.bucket
+  // S3 bucket receiving the results
+  outputBucket() aws.s3.bucket
+  // KMS key encrypting the results
+  //
+  // Null when the results use the bucket's default encryption.
+  outputKmsKey() aws.kms.key
+  // KMS key encrypting the storage of the job's instances
+  //
+  // Null when no customer-managed key is configured.
+  volumeKmsKey() aws.kms.key
+  // Subnets the job runs in
+  //
+  // Empty when the job does not run in a VPC.
+  subnets() []aws.vpc.subnet
+  // Security groups attached to the job's instances
+  securityGroups() []aws.ec2.securitygroup
+  // Document classifier a DOCUMENT_CLASSIFICATION job uses
+  //
+  // Null for other job types.
+  documentClassifier() aws.comprehend.documentClassifier
+  // Custom entity recognizer an ENTITIES job uses
+  //
+  // Null when the job uses the built-in entity types.
+  entityRecognizer() aws.comprehend.entityRecognizer
+  // Flywheel whose active model the job uses
+  //
+  // Null when the job does not use a flywheel.
+  flywheel() aws.comprehend.flywheel
+  // Tags on the job
+  tags() map[string]string
+}

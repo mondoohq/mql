@@ -1209,6 +1209,14 @@ const (
 	ResourceAwsKendraFeaturedResultsSet                                         string = "aws.kendra.featuredResultsSet"
 	ResourceAwsKendraQuerySuggestionsBlockList                                  string = "aws.kendra.querySuggestionsBlockList"
 	ResourceAwsKendraAccessControlConfiguration                                 string = "aws.kendra.accessControlConfiguration"
+	ResourceAwsComprehend                                                       string = "aws.comprehend"
+	ResourceAwsComprehendEndpoint                                               string = "aws.comprehend.endpoint"
+	ResourceAwsComprehendDocumentClassifier                                     string = "aws.comprehend.documentClassifier"
+	ResourceAwsComprehendEntityRecognizer                                       string = "aws.comprehend.entityRecognizer"
+	ResourceAwsComprehendFlywheel                                               string = "aws.comprehend.flywheel"
+	ResourceAwsComprehendFlywheelDataset                                        string = "aws.comprehend.flywheelDataset"
+	ResourceAwsComprehendFlywheelIteration                                      string = "aws.comprehend.flywheelIteration"
+	ResourceAwsComprehendAnalysisJob                                            string = "aws.comprehend.analysisJob"
 )
 
 var resourceFactories map[string]plugin.ResourceFactory
@@ -5986,6 +5994,38 @@ func init() {
 		"aws.kendra.accessControlConfiguration": {
 			// to override args, implement: initAwsKendraAccessControlConfiguration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
 			Create: createAwsKendraAccessControlConfiguration,
+		},
+		"aws.comprehend": {
+			// to override args, implement: initAwsComprehend(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsComprehend,
+		},
+		"aws.comprehend.endpoint": {
+			// to override args, implement: initAwsComprehendEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsComprehendEndpoint,
+		},
+		"aws.comprehend.documentClassifier": {
+			// to override args, implement: initAwsComprehendDocumentClassifier(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsComprehendDocumentClassifier,
+		},
+		"aws.comprehend.entityRecognizer": {
+			// to override args, implement: initAwsComprehendEntityRecognizer(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsComprehendEntityRecognizer,
+		},
+		"aws.comprehend.flywheel": {
+			// to override args, implement: initAwsComprehendFlywheel(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsComprehendFlywheel,
+		},
+		"aws.comprehend.flywheelDataset": {
+			// to override args, implement: initAwsComprehendFlywheelDataset(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsComprehendFlywheelDataset,
+		},
+		"aws.comprehend.flywheelIteration": {
+			// to override args, implement: initAwsComprehendFlywheelIteration(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsComprehendFlywheelIteration,
+		},
+		"aws.comprehend.analysisJob": {
+			// to override args, implement: initAwsComprehendAnalysisJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (map[string]*llx.RawData, plugin.Resource, error)
+			Create: createAwsComprehendAnalysisJob,
 		},
 	}
 }
@@ -46383,6 +46423,465 @@ var getDataFields = map[string]func(r plugin.Resource) *plugin.DataRes{
 	},
 	"aws.kendra.accessControlConfiguration.hierarchicalPrincipalsCount": func(r plugin.Resource) *plugin.DataRes {
 		return (r.(*mqlAwsKendraAccessControlConfiguration).GetHierarchicalPrincipalsCount()).ToDataRes(types.Int)
+	},
+	"aws.comprehend.endpoints": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehend).GetEndpoints()).ToDataRes(types.Array(types.Resource("aws.comprehend.endpoint")))
+	},
+	"aws.comprehend.documentClassifiers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehend).GetDocumentClassifiers()).ToDataRes(types.Array(types.Resource("aws.comprehend.documentClassifier")))
+	},
+	"aws.comprehend.entityRecognizers": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehend).GetEntityRecognizers()).ToDataRes(types.Array(types.Resource("aws.comprehend.entityRecognizer")))
+	},
+	"aws.comprehend.flywheels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehend).GetFlywheels()).ToDataRes(types.Array(types.Resource("aws.comprehend.flywheel")))
+	},
+	"aws.comprehend.analysisJobs": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehend).GetAnalysisJobs()).ToDataRes(types.Array(types.Resource("aws.comprehend.analysisJob")))
+	},
+	"aws.comprehend.endpoint.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEndpoint).GetArn()).ToDataRes(types.String)
+	},
+	"aws.comprehend.endpoint.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEndpoint).GetName()).ToDataRes(types.String)
+	},
+	"aws.comprehend.endpoint.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEndpoint).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.comprehend.endpoint.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEndpoint).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.comprehend.endpoint.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEndpoint).GetMessage()).ToDataRes(types.String)
+	},
+	"aws.comprehend.endpoint.currentInferenceUnits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEndpoint).GetCurrentInferenceUnits()).ToDataRes(types.Int)
+	},
+	"aws.comprehend.endpoint.desiredInferenceUnits": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEndpoint).GetDesiredInferenceUnits()).ToDataRes(types.Int)
+	},
+	"aws.comprehend.endpoint.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEndpoint).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.endpoint.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEndpoint).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.endpoint.documentClassifier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEndpoint).GetDocumentClassifier()).ToDataRes(types.Resource("aws.comprehend.documentClassifier"))
+	},
+	"aws.comprehend.endpoint.entityRecognizer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEndpoint).GetEntityRecognizer()).ToDataRes(types.Resource("aws.comprehend.entityRecognizer"))
+	},
+	"aws.comprehend.endpoint.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEndpoint).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.comprehend.endpoint.desiredIamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEndpoint).GetDesiredIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.comprehend.endpoint.flywheel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEndpoint).GetFlywheel()).ToDataRes(types.Resource("aws.comprehend.flywheel"))
+	},
+	"aws.comprehend.endpoint.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEndpoint).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.comprehend.documentClassifier.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetArn()).ToDataRes(types.String)
+	},
+	"aws.comprehend.documentClassifier.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetName()).ToDataRes(types.String)
+	},
+	"aws.comprehend.documentClassifier.versionName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetVersionName()).ToDataRes(types.String)
+	},
+	"aws.comprehend.documentClassifier.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.comprehend.documentClassifier.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.comprehend.documentClassifier.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetMessage()).ToDataRes(types.String)
+	},
+	"aws.comprehend.documentClassifier.mode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetMode()).ToDataRes(types.String)
+	},
+	"aws.comprehend.documentClassifier.languageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetLanguageCode()).ToDataRes(types.String)
+	},
+	"aws.comprehend.documentClassifier.submittedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetSubmittedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.documentClassifier.trainingStartedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetTrainingStartedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.documentClassifier.trainingEndedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetTrainingEndedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.documentClassifier.endedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetEndedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.documentClassifier.numberOfLabels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetNumberOfLabels()).ToDataRes(types.Int)
+	},
+	"aws.comprehend.documentClassifier.numberOfTrainedDocuments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetNumberOfTrainedDocuments()).ToDataRes(types.Int)
+	},
+	"aws.comprehend.documentClassifier.numberOfTestDocuments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetNumberOfTestDocuments()).ToDataRes(types.Int)
+	},
+	"aws.comprehend.documentClassifier.accuracy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetAccuracy()).ToDataRes(types.Float)
+	},
+	"aws.comprehend.documentClassifier.f1Score": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetF1Score()).ToDataRes(types.Float)
+	},
+	"aws.comprehend.documentClassifier.precision": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetPrecision()).ToDataRes(types.Float)
+	},
+	"aws.comprehend.documentClassifier.recall": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetRecall()).ToDataRes(types.Float)
+	},
+	"aws.comprehend.documentClassifier.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.comprehend.documentClassifier.inputBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetInputBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.comprehend.documentClassifier.outputBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetOutputBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.comprehend.documentClassifier.outputKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetOutputKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.comprehend.documentClassifier.modelKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetModelKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.comprehend.documentClassifier.volumeKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetVolumeKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.comprehend.documentClassifier.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetSubnets()).ToDataRes(types.Array(types.Resource("aws.vpc.subnet")))
+	},
+	"aws.comprehend.documentClassifier.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
+	},
+	"aws.comprehend.documentClassifier.sourceModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetSourceModel()).ToDataRes(types.Resource("aws.comprehend.documentClassifier"))
+	},
+	"aws.comprehend.documentClassifier.flywheel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetFlywheel()).ToDataRes(types.Resource("aws.comprehend.flywheel"))
+	},
+	"aws.comprehend.documentClassifier.resourcePolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetResourcePolicy()).ToDataRes(types.String)
+	},
+	"aws.comprehend.documentClassifier.policyStatements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetPolicyStatements()).ToDataRes(types.Array(types.Resource("aws.iam.policyStatement")))
+	},
+	"aws.comprehend.documentClassifier.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
+	"aws.comprehend.documentClassifier.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendDocumentClassifier).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.comprehend.entityRecognizer.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetArn()).ToDataRes(types.String)
+	},
+	"aws.comprehend.entityRecognizer.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetName()).ToDataRes(types.String)
+	},
+	"aws.comprehend.entityRecognizer.versionName": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetVersionName()).ToDataRes(types.String)
+	},
+	"aws.comprehend.entityRecognizer.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.comprehend.entityRecognizer.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.comprehend.entityRecognizer.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetMessage()).ToDataRes(types.String)
+	},
+	"aws.comprehend.entityRecognizer.languageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetLanguageCode()).ToDataRes(types.String)
+	},
+	"aws.comprehend.entityRecognizer.submittedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetSubmittedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.entityRecognizer.trainingStartedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetTrainingStartedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.entityRecognizer.trainingEndedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetTrainingEndedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.entityRecognizer.endedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetEndedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.entityRecognizer.entityTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetEntityTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.comprehend.entityRecognizer.numberOfTrainedDocuments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetNumberOfTrainedDocuments()).ToDataRes(types.Int)
+	},
+	"aws.comprehend.entityRecognizer.numberOfTestDocuments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetNumberOfTestDocuments()).ToDataRes(types.Int)
+	},
+	"aws.comprehend.entityRecognizer.f1Score": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetF1Score()).ToDataRes(types.Float)
+	},
+	"aws.comprehend.entityRecognizer.precision": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetPrecision()).ToDataRes(types.Float)
+	},
+	"aws.comprehend.entityRecognizer.recall": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetRecall()).ToDataRes(types.Float)
+	},
+	"aws.comprehend.entityRecognizer.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.comprehend.entityRecognizer.inputBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetInputBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.comprehend.entityRecognizer.modelKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetModelKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.comprehend.entityRecognizer.volumeKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetVolumeKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.comprehend.entityRecognizer.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetSubnets()).ToDataRes(types.Array(types.Resource("aws.vpc.subnet")))
+	},
+	"aws.comprehend.entityRecognizer.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
+	},
+	"aws.comprehend.entityRecognizer.sourceModel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetSourceModel()).ToDataRes(types.Resource("aws.comprehend.entityRecognizer"))
+	},
+	"aws.comprehend.entityRecognizer.flywheel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetFlywheel()).ToDataRes(types.Resource("aws.comprehend.flywheel"))
+	},
+	"aws.comprehend.entityRecognizer.resourcePolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetResourcePolicy()).ToDataRes(types.String)
+	},
+	"aws.comprehend.entityRecognizer.policyStatements": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetPolicyStatements()).ToDataRes(types.Array(types.Resource("aws.iam.policyStatement")))
+	},
+	"aws.comprehend.entityRecognizer.hasWildcardPolicy": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetHasWildcardPolicy()).ToDataRes(types.Bool)
+	},
+	"aws.comprehend.entityRecognizer.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendEntityRecognizer).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.comprehend.flywheel.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetArn()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheel.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetName()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheel.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheel.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheel.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetMessage()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheel.modelType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetModelType()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheel.dataLakeS3Uri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetDataLakeS3Uri()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheel.latestIterationId": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetLatestIterationId()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheel.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.flywheel.updatedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetUpdatedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.flywheel.dataLakeBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetDataLakeBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.comprehend.flywheel.activeDocumentClassifier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetActiveDocumentClassifier()).ToDataRes(types.Resource("aws.comprehend.documentClassifier"))
+	},
+	"aws.comprehend.flywheel.activeEntityRecognizer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetActiveEntityRecognizer()).ToDataRes(types.Resource("aws.comprehend.entityRecognizer"))
+	},
+	"aws.comprehend.flywheel.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.comprehend.flywheel.dataLakeKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetDataLakeKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.comprehend.flywheel.modelKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetModelKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.comprehend.flywheel.volumeKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetVolumeKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.comprehend.flywheel.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetSubnets()).ToDataRes(types.Array(types.Resource("aws.vpc.subnet")))
+	},
+	"aws.comprehend.flywheel.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
+	},
+	"aws.comprehend.flywheel.languageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetLanguageCode()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheel.labels": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetLabels()).ToDataRes(types.Array(types.String))
+	},
+	"aws.comprehend.flywheel.entityTypes": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetEntityTypes()).ToDataRes(types.Array(types.String))
+	},
+	"aws.comprehend.flywheel.datasets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetDatasets()).ToDataRes(types.Array(types.Resource("aws.comprehend.flywheelDataset")))
+	},
+	"aws.comprehend.flywheel.iterations": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetIterations()).ToDataRes(types.Array(types.Resource("aws.comprehend.flywheelIteration")))
+	},
+	"aws.comprehend.flywheel.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheel).GetTags()).ToDataRes(types.Map(types.String, types.String))
+	},
+	"aws.comprehend.flywheelDataset.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelDataset).GetArn()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheelDataset.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelDataset).GetName()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheelDataset.type": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelDataset).GetType()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheelDataset.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelDataset).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheelDataset.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelDataset).GetMessage()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheelDataset.description": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelDataset).GetDescription()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheelDataset.s3Uri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelDataset).GetS3Uri()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheelDataset.numberOfDocuments": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelDataset).GetNumberOfDocuments()).ToDataRes(types.Int)
+	},
+	"aws.comprehend.flywheelDataset.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelDataset).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.flywheelDataset.endedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelDataset).GetEndedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.flywheelIteration.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelIteration).GetId()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheelIteration.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelIteration).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheelIteration.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelIteration).GetMessage()).ToDataRes(types.String)
+	},
+	"aws.comprehend.flywheelIteration.createdAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelIteration).GetCreatedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.flywheelIteration.endedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelIteration).GetEndedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.flywheelIteration.trainedDocumentClassifier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelIteration).GetTrainedDocumentClassifier()).ToDataRes(types.Resource("aws.comprehend.documentClassifier"))
+	},
+	"aws.comprehend.flywheelIteration.trainedEntityRecognizer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelIteration).GetTrainedEntityRecognizer()).ToDataRes(types.Resource("aws.comprehend.entityRecognizer"))
+	},
+	"aws.comprehend.flywheelIteration.evaluatedDocumentClassifier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelIteration).GetEvaluatedDocumentClassifier()).ToDataRes(types.Resource("aws.comprehend.documentClassifier"))
+	},
+	"aws.comprehend.flywheelIteration.evaluatedEntityRecognizer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelIteration).GetEvaluatedEntityRecognizer()).ToDataRes(types.Resource("aws.comprehend.entityRecognizer"))
+	},
+	"aws.comprehend.flywheelIteration.trainedModelF1Score": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelIteration).GetTrainedModelF1Score()).ToDataRes(types.Float)
+	},
+	"aws.comprehend.flywheelIteration.evaluatedModelF1Score": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendFlywheelIteration).GetEvaluatedModelF1Score()).ToDataRes(types.Float)
+	},
+	"aws.comprehend.analysisJob.arn": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetArn()).ToDataRes(types.String)
+	},
+	"aws.comprehend.analysisJob.id": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetId()).ToDataRes(types.String)
+	},
+	"aws.comprehend.analysisJob.name": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetName()).ToDataRes(types.String)
+	},
+	"aws.comprehend.analysisJob.region": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetRegion()).ToDataRes(types.String)
+	},
+	"aws.comprehend.analysisJob.jobType": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetJobType()).ToDataRes(types.String)
+	},
+	"aws.comprehend.analysisJob.status": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetStatus()).ToDataRes(types.String)
+	},
+	"aws.comprehend.analysisJob.message": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetMessage()).ToDataRes(types.String)
+	},
+	"aws.comprehend.analysisJob.languageCode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetLanguageCode()).ToDataRes(types.String)
+	},
+	"aws.comprehend.analysisJob.submittedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetSubmittedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.analysisJob.endedAt": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetEndedAt()).ToDataRes(types.Time)
+	},
+	"aws.comprehend.analysisJob.inputS3Uri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetInputS3Uri()).ToDataRes(types.String)
+	},
+	"aws.comprehend.analysisJob.inputFormat": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetInputFormat()).ToDataRes(types.String)
+	},
+	"aws.comprehend.analysisJob.outputS3Uri": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetOutputS3Uri()).ToDataRes(types.String)
+	},
+	"aws.comprehend.analysisJob.piiMode": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetPiiMode()).ToDataRes(types.String)
+	},
+	"aws.comprehend.analysisJob.iamRole": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetIamRole()).ToDataRes(types.Resource("aws.iam.role"))
+	},
+	"aws.comprehend.analysisJob.inputBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetInputBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.comprehend.analysisJob.outputBucket": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetOutputBucket()).ToDataRes(types.Resource("aws.s3.bucket"))
+	},
+	"aws.comprehend.analysisJob.outputKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetOutputKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.comprehend.analysisJob.volumeKmsKey": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetVolumeKmsKey()).ToDataRes(types.Resource("aws.kms.key"))
+	},
+	"aws.comprehend.analysisJob.subnets": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetSubnets()).ToDataRes(types.Array(types.Resource("aws.vpc.subnet")))
+	},
+	"aws.comprehend.analysisJob.securityGroups": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetSecurityGroups()).ToDataRes(types.Array(types.Resource("aws.ec2.securitygroup")))
+	},
+	"aws.comprehend.analysisJob.documentClassifier": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetDocumentClassifier()).ToDataRes(types.Resource("aws.comprehend.documentClassifier"))
+	},
+	"aws.comprehend.analysisJob.entityRecognizer": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetEntityRecognizer()).ToDataRes(types.Resource("aws.comprehend.entityRecognizer"))
+	},
+	"aws.comprehend.analysisJob.flywheel": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetFlywheel()).ToDataRes(types.Resource("aws.comprehend.flywheel"))
+	},
+	"aws.comprehend.analysisJob.tags": func(r plugin.Resource) *plugin.DataRes {
+		return (r.(*mqlAwsComprehendAnalysisJob).GetTags()).ToDataRes(types.Map(types.String, types.String))
 	},
 }
 
@@ -104934,6 +105433,650 @@ var setDataFields = map[string]func(r plugin.Resource, v *llx.RawData) bool{
 	},
 	"aws.kendra.accessControlConfiguration.hierarchicalPrincipalsCount": func(r plugin.Resource, v *llx.RawData) (ok bool) {
 		r.(*mqlAwsKendraAccessControlConfiguration).HierarchicalPrincipalsCount, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehend).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.comprehend.endpoints": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehend).Endpoints, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifiers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehend).DocumentClassifiers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizers": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehend).EntityRecognizers, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehend).Flywheels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJobs": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehend).AnalysisJobs, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.endpoint.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEndpoint).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.comprehend.endpoint.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEndpoint).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.endpoint.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEndpoint).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.endpoint.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEndpoint).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.endpoint.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEndpoint).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.endpoint.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEndpoint).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.endpoint.currentInferenceUnits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEndpoint).CurrentInferenceUnits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.endpoint.desiredInferenceUnits": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEndpoint).DesiredInferenceUnits, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.endpoint.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEndpoint).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.endpoint.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEndpoint).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.endpoint.documentClassifier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEndpoint).DocumentClassifier, ok = plugin.RawToTValue[*mqlAwsComprehendDocumentClassifier](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.endpoint.entityRecognizer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEndpoint).EntityRecognizer, ok = plugin.RawToTValue[*mqlAwsComprehendEntityRecognizer](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.endpoint.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEndpoint).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.endpoint.desiredIamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEndpoint).DesiredIamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.endpoint.flywheel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEndpoint).Flywheel, ok = plugin.RawToTValue[*mqlAwsComprehendFlywheel](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.endpoint.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEndpoint).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.comprehend.documentClassifier.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.versionName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).VersionName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.mode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).Mode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.languageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).LanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.submittedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).SubmittedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.trainingStartedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).TrainingStartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.trainingEndedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).TrainingEndedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.endedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).EndedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.numberOfLabels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).NumberOfLabels, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.numberOfTrainedDocuments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).NumberOfTrainedDocuments, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.numberOfTestDocuments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).NumberOfTestDocuments, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.accuracy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).Accuracy, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.f1Score": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).F1Score, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.precision": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).Precision, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.recall": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).Recall, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.inputBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).InputBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.outputBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).OutputBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.outputKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).OutputKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.modelKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).ModelKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.volumeKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).VolumeKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.sourceModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).SourceModel, ok = plugin.RawToTValue[*mqlAwsComprehendDocumentClassifier](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.flywheel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).Flywheel, ok = plugin.RawToTValue[*mqlAwsComprehendFlywheel](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.resourcePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).ResourcePolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.policyStatements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).PolicyStatements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.documentClassifier.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendDocumentClassifier).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.comprehend.entityRecognizer.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.versionName": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).VersionName, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.languageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).LanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.submittedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).SubmittedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.trainingStartedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).TrainingStartedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.trainingEndedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).TrainingEndedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.endedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).EndedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.entityTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).EntityTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.numberOfTrainedDocuments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).NumberOfTrainedDocuments, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.numberOfTestDocuments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).NumberOfTestDocuments, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.f1Score": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).F1Score, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.precision": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).Precision, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.recall": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).Recall, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.inputBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).InputBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.modelKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).ModelKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.volumeKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).VolumeKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.sourceModel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).SourceModel, ok = plugin.RawToTValue[*mqlAwsComprehendEntityRecognizer](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.flywheel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).Flywheel, ok = plugin.RawToTValue[*mqlAwsComprehendFlywheel](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.resourcePolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).ResourcePolicy, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.policyStatements": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).PolicyStatements, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.hasWildcardPolicy": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).HasWildcardPolicy, ok = plugin.RawToTValue[bool](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.entityRecognizer.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendEntityRecognizer).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.comprehend.flywheel.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.modelType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).ModelType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.dataLakeS3Uri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).DataLakeS3Uri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.latestIterationId": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).LatestIterationId, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.updatedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).UpdatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.dataLakeBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).DataLakeBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.activeDocumentClassifier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).ActiveDocumentClassifier, ok = plugin.RawToTValue[*mqlAwsComprehendDocumentClassifier](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.activeEntityRecognizer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).ActiveEntityRecognizer, ok = plugin.RawToTValue[*mqlAwsComprehendEntityRecognizer](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.dataLakeKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).DataLakeKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.modelKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).ModelKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.volumeKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).VolumeKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.languageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).LanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.labels": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).Labels, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.entityTypes": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).EntityTypes, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.datasets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).Datasets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.iterations": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).Iterations, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheel.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheel).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelDataset.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelDataset).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.comprehend.flywheelDataset.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelDataset).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelDataset.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelDataset).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelDataset.type": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelDataset).Type, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelDataset.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelDataset).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelDataset.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelDataset).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelDataset.description": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelDataset).Description, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelDataset.s3Uri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelDataset).S3Uri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelDataset.numberOfDocuments": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelDataset).NumberOfDocuments, ok = plugin.RawToTValue[int64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelDataset.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelDataset).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelDataset.endedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelDataset).EndedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelIteration.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelIteration).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.comprehend.flywheelIteration.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelIteration).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelIteration.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelIteration).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelIteration.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelIteration).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelIteration.createdAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelIteration).CreatedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelIteration.endedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelIteration).EndedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelIteration.trainedDocumentClassifier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelIteration).TrainedDocumentClassifier, ok = plugin.RawToTValue[*mqlAwsComprehendDocumentClassifier](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelIteration.trainedEntityRecognizer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelIteration).TrainedEntityRecognizer, ok = plugin.RawToTValue[*mqlAwsComprehendEntityRecognizer](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelIteration.evaluatedDocumentClassifier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelIteration).EvaluatedDocumentClassifier, ok = plugin.RawToTValue[*mqlAwsComprehendDocumentClassifier](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelIteration.evaluatedEntityRecognizer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelIteration).EvaluatedEntityRecognizer, ok = plugin.RawToTValue[*mqlAwsComprehendEntityRecognizer](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelIteration.trainedModelF1Score": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelIteration).TrainedModelF1Score, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.flywheelIteration.evaluatedModelF1Score": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendFlywheelIteration).EvaluatedModelF1Score, ok = plugin.RawToTValue[float64](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.__id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).__id, ok = v.Value.(string)
+		return
+	},
+	"aws.comprehend.analysisJob.arn": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).Arn, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.id": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).Id, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.name": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).Name, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.region": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).Region, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.jobType": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).JobType, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.status": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).Status, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.message": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).Message, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.languageCode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).LanguageCode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.submittedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).SubmittedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.endedAt": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).EndedAt, ok = plugin.RawToTValue[*time.Time](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.inputS3Uri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).InputS3Uri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.inputFormat": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).InputFormat, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.outputS3Uri": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).OutputS3Uri, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.piiMode": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).PiiMode, ok = plugin.RawToTValue[string](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.iamRole": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).IamRole, ok = plugin.RawToTValue[*mqlAwsIamRole](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.inputBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).InputBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.outputBucket": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).OutputBucket, ok = plugin.RawToTValue[*mqlAwsS3Bucket](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.outputKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).OutputKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.volumeKmsKey": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).VolumeKmsKey, ok = plugin.RawToTValue[*mqlAwsKmsKey](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.subnets": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).Subnets, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.securityGroups": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).SecurityGroups, ok = plugin.RawToTValue[[]any](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.documentClassifier": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).DocumentClassifier, ok = plugin.RawToTValue[*mqlAwsComprehendDocumentClassifier](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.entityRecognizer": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).EntityRecognizer, ok = plugin.RawToTValue[*mqlAwsComprehendEntityRecognizer](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.flywheel": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).Flywheel, ok = plugin.RawToTValue[*mqlAwsComprehendFlywheel](v.Value, v.Error)
+		return
+	},
+	"aws.comprehend.analysisJob.tags": func(r plugin.Resource, v *llx.RawData) (ok bool) {
+		r.(*mqlAwsComprehendAnalysisJob).Tags, ok = plugin.RawToTValue[map[string]any](v.Value, v.Error)
 		return
 	},
 }
@@ -256006,5 +257149,1771 @@ func (c *mqlAwsKendraAccessControlConfiguration) GetPrincipalsCount() *plugin.TV
 func (c *mqlAwsKendraAccessControlConfiguration) GetHierarchicalPrincipalsCount() *plugin.TValue[int64] {
 	return plugin.GetOrCompute[int64](&c.HierarchicalPrincipalsCount, func() (int64, error) {
 		return c.hierarchicalPrincipalsCount()
+	})
+}
+
+// mqlAwsComprehend for the aws.comprehend resource
+type mqlAwsComprehend struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsComprehendInternal it will be used here
+	Endpoints           plugin.TValue[[]any]
+	DocumentClassifiers plugin.TValue[[]any]
+	EntityRecognizers   plugin.TValue[[]any]
+	Flywheels           plugin.TValue[[]any]
+	AnalysisJobs        plugin.TValue[[]any]
+}
+
+// createAwsComprehend creates a new instance of this resource
+func createAwsComprehend(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsComprehend{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	if res.__id == "" {
+		res.__id, err = res.id()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.comprehend", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsComprehend) MqlName() string {
+	return "aws.comprehend"
+}
+
+func (c *mqlAwsComprehend) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsComprehend) GetEndpoints() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Endpoints, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend", c.__id, "endpoints")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.endpoints()
+	})
+}
+
+func (c *mqlAwsComprehend) GetDocumentClassifiers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.DocumentClassifiers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend", c.__id, "documentClassifiers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.documentClassifiers()
+	})
+}
+
+func (c *mqlAwsComprehend) GetEntityRecognizers() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EntityRecognizers, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend", c.__id, "entityRecognizers")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.entityRecognizers()
+	})
+}
+
+func (c *mqlAwsComprehend) GetFlywheels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Flywheels, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend", c.__id, "flywheels")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.flywheels()
+	})
+}
+
+func (c *mqlAwsComprehend) GetAnalysisJobs() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.AnalysisJobs, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend", c.__id, "analysisJobs")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.analysisJobs()
+	})
+}
+
+// mqlAwsComprehendEndpoint for the aws.comprehend.endpoint resource
+type mqlAwsComprehendEndpoint struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsComprehendEndpointInternal
+	Arn                   plugin.TValue[string]
+	Name                  plugin.TValue[string]
+	Region                plugin.TValue[string]
+	Status                plugin.TValue[string]
+	Message               plugin.TValue[string]
+	CurrentInferenceUnits plugin.TValue[int64]
+	DesiredInferenceUnits plugin.TValue[int64]
+	CreatedAt             plugin.TValue[*time.Time]
+	UpdatedAt             plugin.TValue[*time.Time]
+	DocumentClassifier    plugin.TValue[*mqlAwsComprehendDocumentClassifier]
+	EntityRecognizer      plugin.TValue[*mqlAwsComprehendEntityRecognizer]
+	IamRole               plugin.TValue[*mqlAwsIamRole]
+	DesiredIamRole        plugin.TValue[*mqlAwsIamRole]
+	Flywheel              plugin.TValue[*mqlAwsComprehendFlywheel]
+	Tags                  plugin.TValue[map[string]any]
+}
+
+// createAwsComprehendEndpoint creates a new instance of this resource
+func createAwsComprehendEndpoint(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsComprehendEndpoint{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.comprehend.endpoint", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsComprehendEndpoint) MqlName() string {
+	return "aws.comprehend.endpoint"
+}
+
+func (c *mqlAwsComprehendEndpoint) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsComprehendEndpoint) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsComprehendEndpoint) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsComprehendEndpoint) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsComprehendEndpoint) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsComprehendEndpoint) GetMessage() *plugin.TValue[string] {
+	return &c.Message
+}
+
+func (c *mqlAwsComprehendEndpoint) GetCurrentInferenceUnits() *plugin.TValue[int64] {
+	return &c.CurrentInferenceUnits
+}
+
+func (c *mqlAwsComprehendEndpoint) GetDesiredInferenceUnits() *plugin.TValue[int64] {
+	return &c.DesiredInferenceUnits
+}
+
+func (c *mqlAwsComprehendEndpoint) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsComprehendEndpoint) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsComprehendEndpoint) GetDocumentClassifier() *plugin.TValue[*mqlAwsComprehendDocumentClassifier] {
+	return plugin.GetOrCompute[*mqlAwsComprehendDocumentClassifier](&c.DocumentClassifier, func() (*mqlAwsComprehendDocumentClassifier, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.endpoint", c.__id, "documentClassifier")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsComprehendDocumentClassifier), nil
+			}
+		}
+
+		return c.documentClassifier()
+	})
+}
+
+func (c *mqlAwsComprehendEndpoint) GetEntityRecognizer() *plugin.TValue[*mqlAwsComprehendEntityRecognizer] {
+	return plugin.GetOrCompute[*mqlAwsComprehendEntityRecognizer](&c.EntityRecognizer, func() (*mqlAwsComprehendEntityRecognizer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.endpoint", c.__id, "entityRecognizer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsComprehendEntityRecognizer), nil
+			}
+		}
+
+		return c.entityRecognizer()
+	})
+}
+
+func (c *mqlAwsComprehendEndpoint) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.endpoint", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsComprehendEndpoint) GetDesiredIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.DesiredIamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.endpoint", c.__id, "desiredIamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.desiredIamRole()
+	})
+}
+
+func (c *mqlAwsComprehendEndpoint) GetFlywheel() *plugin.TValue[*mqlAwsComprehendFlywheel] {
+	return plugin.GetOrCompute[*mqlAwsComprehendFlywheel](&c.Flywheel, func() (*mqlAwsComprehendFlywheel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.endpoint", c.__id, "flywheel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsComprehendFlywheel), nil
+			}
+		}
+
+		return c.flywheel()
+	})
+}
+
+func (c *mqlAwsComprehendEndpoint) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsComprehendDocumentClassifier for the aws.comprehend.documentClassifier resource
+type mqlAwsComprehendDocumentClassifier struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsComprehendDocumentClassifierInternal
+	Arn                      plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	VersionName              plugin.TValue[string]
+	Region                   plugin.TValue[string]
+	Status                   plugin.TValue[string]
+	Message                  plugin.TValue[string]
+	Mode                     plugin.TValue[string]
+	LanguageCode             plugin.TValue[string]
+	SubmittedAt              plugin.TValue[*time.Time]
+	TrainingStartedAt        plugin.TValue[*time.Time]
+	TrainingEndedAt          plugin.TValue[*time.Time]
+	EndedAt                  plugin.TValue[*time.Time]
+	NumberOfLabels           plugin.TValue[int64]
+	NumberOfTrainedDocuments plugin.TValue[int64]
+	NumberOfTestDocuments    plugin.TValue[int64]
+	Accuracy                 plugin.TValue[float64]
+	F1Score                  plugin.TValue[float64]
+	Precision                plugin.TValue[float64]
+	Recall                   plugin.TValue[float64]
+	IamRole                  plugin.TValue[*mqlAwsIamRole]
+	InputBucket              plugin.TValue[*mqlAwsS3Bucket]
+	OutputBucket             plugin.TValue[*mqlAwsS3Bucket]
+	OutputKmsKey             plugin.TValue[*mqlAwsKmsKey]
+	ModelKmsKey              plugin.TValue[*mqlAwsKmsKey]
+	VolumeKmsKey             plugin.TValue[*mqlAwsKmsKey]
+	Subnets                  plugin.TValue[[]any]
+	SecurityGroups           plugin.TValue[[]any]
+	SourceModel              plugin.TValue[*mqlAwsComprehendDocumentClassifier]
+	Flywheel                 plugin.TValue[*mqlAwsComprehendFlywheel]
+	ResourcePolicy           plugin.TValue[string]
+	PolicyStatements         plugin.TValue[[]any]
+	HasWildcardPolicy        plugin.TValue[bool]
+	Tags                     plugin.TValue[map[string]any]
+}
+
+// createAwsComprehendDocumentClassifier creates a new instance of this resource
+func createAwsComprehendDocumentClassifier(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsComprehendDocumentClassifier{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.comprehend.documentClassifier", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) MqlName() string {
+	return "aws.comprehend.documentClassifier"
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetVersionName() *plugin.TValue[string] {
+	return &c.VersionName
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetMessage() *plugin.TValue[string] {
+	return &c.Message
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetMode() *plugin.TValue[string] {
+	return &c.Mode
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetLanguageCode() *plugin.TValue[string] {
+	return &c.LanguageCode
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetSubmittedAt() *plugin.TValue[*time.Time] {
+	return &c.SubmittedAt
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetTrainingStartedAt() *plugin.TValue[*time.Time] {
+	return &c.TrainingStartedAt
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetTrainingEndedAt() *plugin.TValue[*time.Time] {
+	return &c.TrainingEndedAt
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetEndedAt() *plugin.TValue[*time.Time] {
+	return &c.EndedAt
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetNumberOfLabels() *plugin.TValue[int64] {
+	return &c.NumberOfLabels
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetNumberOfTrainedDocuments() *plugin.TValue[int64] {
+	return &c.NumberOfTrainedDocuments
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetNumberOfTestDocuments() *plugin.TValue[int64] {
+	return &c.NumberOfTestDocuments
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetAccuracy() *plugin.TValue[float64] {
+	return &c.Accuracy
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetF1Score() *plugin.TValue[float64] {
+	return &c.F1Score
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetPrecision() *plugin.TValue[float64] {
+	return &c.Precision
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetRecall() *plugin.TValue[float64] {
+	return &c.Recall
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.documentClassifier", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetInputBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.InputBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.documentClassifier", c.__id, "inputBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.inputBucket()
+	})
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetOutputBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.OutputBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.documentClassifier", c.__id, "outputBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.outputBucket()
+	})
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetOutputKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.OutputKmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.documentClassifier", c.__id, "outputKmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.outputKmsKey()
+	})
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetModelKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.ModelKmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.documentClassifier", c.__id, "modelKmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.modelKmsKey()
+	})
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetVolumeKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.VolumeKmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.documentClassifier", c.__id, "volumeKmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.volumeKmsKey()
+	})
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.documentClassifier", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.documentClassifier", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetSourceModel() *plugin.TValue[*mqlAwsComprehendDocumentClassifier] {
+	return plugin.GetOrCompute[*mqlAwsComprehendDocumentClassifier](&c.SourceModel, func() (*mqlAwsComprehendDocumentClassifier, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.documentClassifier", c.__id, "sourceModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsComprehendDocumentClassifier), nil
+			}
+		}
+
+		return c.sourceModel()
+	})
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetFlywheel() *plugin.TValue[*mqlAwsComprehendFlywheel] {
+	return plugin.GetOrCompute[*mqlAwsComprehendFlywheel](&c.Flywheel, func() (*mqlAwsComprehendFlywheel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.documentClassifier", c.__id, "flywheel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsComprehendFlywheel), nil
+			}
+		}
+
+		return c.flywheel()
+	})
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetResourcePolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ResourcePolicy, func() (string, error) {
+		return c.resourcePolicy()
+	})
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetPolicyStatements() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PolicyStatements, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.documentClassifier", c.__id, "policyStatements")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policyStatements()
+	})
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
+	})
+}
+
+func (c *mqlAwsComprehendDocumentClassifier) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsComprehendEntityRecognizer for the aws.comprehend.entityRecognizer resource
+type mqlAwsComprehendEntityRecognizer struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsComprehendEntityRecognizerInternal
+	Arn                      plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	VersionName              plugin.TValue[string]
+	Region                   plugin.TValue[string]
+	Status                   plugin.TValue[string]
+	Message                  plugin.TValue[string]
+	LanguageCode             plugin.TValue[string]
+	SubmittedAt              plugin.TValue[*time.Time]
+	TrainingStartedAt        plugin.TValue[*time.Time]
+	TrainingEndedAt          plugin.TValue[*time.Time]
+	EndedAt                  plugin.TValue[*time.Time]
+	EntityTypes              plugin.TValue[[]any]
+	NumberOfTrainedDocuments plugin.TValue[int64]
+	NumberOfTestDocuments    plugin.TValue[int64]
+	F1Score                  plugin.TValue[float64]
+	Precision                plugin.TValue[float64]
+	Recall                   plugin.TValue[float64]
+	IamRole                  plugin.TValue[*mqlAwsIamRole]
+	InputBucket              plugin.TValue[*mqlAwsS3Bucket]
+	ModelKmsKey              plugin.TValue[*mqlAwsKmsKey]
+	VolumeKmsKey             plugin.TValue[*mqlAwsKmsKey]
+	Subnets                  plugin.TValue[[]any]
+	SecurityGroups           plugin.TValue[[]any]
+	SourceModel              plugin.TValue[*mqlAwsComprehendEntityRecognizer]
+	Flywheel                 plugin.TValue[*mqlAwsComprehendFlywheel]
+	ResourcePolicy           plugin.TValue[string]
+	PolicyStatements         plugin.TValue[[]any]
+	HasWildcardPolicy        plugin.TValue[bool]
+	Tags                     plugin.TValue[map[string]any]
+}
+
+// createAwsComprehendEntityRecognizer creates a new instance of this resource
+func createAwsComprehendEntityRecognizer(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsComprehendEntityRecognizer{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.comprehend.entityRecognizer", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) MqlName() string {
+	return "aws.comprehend.entityRecognizer"
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetVersionName() *plugin.TValue[string] {
+	return &c.VersionName
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetMessage() *plugin.TValue[string] {
+	return &c.Message
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetLanguageCode() *plugin.TValue[string] {
+	return &c.LanguageCode
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetSubmittedAt() *plugin.TValue[*time.Time] {
+	return &c.SubmittedAt
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetTrainingStartedAt() *plugin.TValue[*time.Time] {
+	return &c.TrainingStartedAt
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetTrainingEndedAt() *plugin.TValue[*time.Time] {
+	return &c.TrainingEndedAt
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetEndedAt() *plugin.TValue[*time.Time] {
+	return &c.EndedAt
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetEntityTypes() *plugin.TValue[[]any] {
+	return &c.EntityTypes
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetNumberOfTrainedDocuments() *plugin.TValue[int64] {
+	return &c.NumberOfTrainedDocuments
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetNumberOfTestDocuments() *plugin.TValue[int64] {
+	return &c.NumberOfTestDocuments
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetF1Score() *plugin.TValue[float64] {
+	return &c.F1Score
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetPrecision() *plugin.TValue[float64] {
+	return &c.Precision
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetRecall() *plugin.TValue[float64] {
+	return &c.Recall
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.entityRecognizer", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetInputBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.InputBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.entityRecognizer", c.__id, "inputBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.inputBucket()
+	})
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetModelKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.ModelKmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.entityRecognizer", c.__id, "modelKmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.modelKmsKey()
+	})
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetVolumeKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.VolumeKmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.entityRecognizer", c.__id, "volumeKmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.volumeKmsKey()
+	})
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.entityRecognizer", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.entityRecognizer", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetSourceModel() *plugin.TValue[*mqlAwsComprehendEntityRecognizer] {
+	return plugin.GetOrCompute[*mqlAwsComprehendEntityRecognizer](&c.SourceModel, func() (*mqlAwsComprehendEntityRecognizer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.entityRecognizer", c.__id, "sourceModel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsComprehendEntityRecognizer), nil
+			}
+		}
+
+		return c.sourceModel()
+	})
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetFlywheel() *plugin.TValue[*mqlAwsComprehendFlywheel] {
+	return plugin.GetOrCompute[*mqlAwsComprehendFlywheel](&c.Flywheel, func() (*mqlAwsComprehendFlywheel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.entityRecognizer", c.__id, "flywheel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsComprehendFlywheel), nil
+			}
+		}
+
+		return c.flywheel()
+	})
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetResourcePolicy() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.ResourcePolicy, func() (string, error) {
+		return c.resourcePolicy()
+	})
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetPolicyStatements() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.PolicyStatements, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.entityRecognizer", c.__id, "policyStatements")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.policyStatements()
+	})
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetHasWildcardPolicy() *plugin.TValue[bool] {
+	return plugin.GetOrCompute[bool](&c.HasWildcardPolicy, func() (bool, error) {
+		return c.hasWildcardPolicy()
+	})
+}
+
+func (c *mqlAwsComprehendEntityRecognizer) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsComprehendFlywheel for the aws.comprehend.flywheel resource
+type mqlAwsComprehendFlywheel struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsComprehendFlywheelInternal
+	Arn                      plugin.TValue[string]
+	Name                     plugin.TValue[string]
+	Region                   plugin.TValue[string]
+	Status                   plugin.TValue[string]
+	Message                  plugin.TValue[string]
+	ModelType                plugin.TValue[string]
+	DataLakeS3Uri            plugin.TValue[string]
+	LatestIterationId        plugin.TValue[string]
+	CreatedAt                plugin.TValue[*time.Time]
+	UpdatedAt                plugin.TValue[*time.Time]
+	DataLakeBucket           plugin.TValue[*mqlAwsS3Bucket]
+	ActiveDocumentClassifier plugin.TValue[*mqlAwsComprehendDocumentClassifier]
+	ActiveEntityRecognizer   plugin.TValue[*mqlAwsComprehendEntityRecognizer]
+	IamRole                  plugin.TValue[*mqlAwsIamRole]
+	DataLakeKmsKey           plugin.TValue[*mqlAwsKmsKey]
+	ModelKmsKey              plugin.TValue[*mqlAwsKmsKey]
+	VolumeKmsKey             plugin.TValue[*mqlAwsKmsKey]
+	Subnets                  plugin.TValue[[]any]
+	SecurityGroups           plugin.TValue[[]any]
+	LanguageCode             plugin.TValue[string]
+	Labels                   plugin.TValue[[]any]
+	EntityTypes              plugin.TValue[[]any]
+	Datasets                 plugin.TValue[[]any]
+	Iterations               plugin.TValue[[]any]
+	Tags                     plugin.TValue[map[string]any]
+}
+
+// createAwsComprehendFlywheel creates a new instance of this resource
+func createAwsComprehendFlywheel(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsComprehendFlywheel{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.comprehend.flywheel", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsComprehendFlywheel) MqlName() string {
+	return "aws.comprehend.flywheel"
+}
+
+func (c *mqlAwsComprehendFlywheel) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsComprehendFlywheel) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsComprehendFlywheel) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsComprehendFlywheel) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsComprehendFlywheel) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsComprehendFlywheel) GetMessage() *plugin.TValue[string] {
+	return &c.Message
+}
+
+func (c *mqlAwsComprehendFlywheel) GetModelType() *plugin.TValue[string] {
+	return &c.ModelType
+}
+
+func (c *mqlAwsComprehendFlywheel) GetDataLakeS3Uri() *plugin.TValue[string] {
+	return &c.DataLakeS3Uri
+}
+
+func (c *mqlAwsComprehendFlywheel) GetLatestIterationId() *plugin.TValue[string] {
+	return &c.LatestIterationId
+}
+
+func (c *mqlAwsComprehendFlywheel) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsComprehendFlywheel) GetUpdatedAt() *plugin.TValue[*time.Time] {
+	return &c.UpdatedAt
+}
+
+func (c *mqlAwsComprehendFlywheel) GetDataLakeBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.DataLakeBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.flywheel", c.__id, "dataLakeBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.dataLakeBucket()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheel) GetActiveDocumentClassifier() *plugin.TValue[*mqlAwsComprehendDocumentClassifier] {
+	return plugin.GetOrCompute[*mqlAwsComprehendDocumentClassifier](&c.ActiveDocumentClassifier, func() (*mqlAwsComprehendDocumentClassifier, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.flywheel", c.__id, "activeDocumentClassifier")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsComprehendDocumentClassifier), nil
+			}
+		}
+
+		return c.activeDocumentClassifier()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheel) GetActiveEntityRecognizer() *plugin.TValue[*mqlAwsComprehendEntityRecognizer] {
+	return plugin.GetOrCompute[*mqlAwsComprehendEntityRecognizer](&c.ActiveEntityRecognizer, func() (*mqlAwsComprehendEntityRecognizer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.flywheel", c.__id, "activeEntityRecognizer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsComprehendEntityRecognizer), nil
+			}
+		}
+
+		return c.activeEntityRecognizer()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheel) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.flywheel", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheel) GetDataLakeKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.DataLakeKmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.flywheel", c.__id, "dataLakeKmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.dataLakeKmsKey()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheel) GetModelKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.ModelKmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.flywheel", c.__id, "modelKmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.modelKmsKey()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheel) GetVolumeKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.VolumeKmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.flywheel", c.__id, "volumeKmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.volumeKmsKey()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheel) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.flywheel", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheel) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.flywheel", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheel) GetLanguageCode() *plugin.TValue[string] {
+	return plugin.GetOrCompute[string](&c.LanguageCode, func() (string, error) {
+		return c.languageCode()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheel) GetLabels() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Labels, func() ([]any, error) {
+		return c.labels()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheel) GetEntityTypes() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.EntityTypes, func() ([]any, error) {
+		return c.entityTypes()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheel) GetDatasets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Datasets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.flywheel", c.__id, "datasets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.datasets()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheel) GetIterations() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Iterations, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.flywheel", c.__id, "iterations")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.iterations()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheel) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
+	})
+}
+
+// mqlAwsComprehendFlywheelDataset for the aws.comprehend.flywheelDataset resource
+type mqlAwsComprehendFlywheelDataset struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	// optional: if you define mqlAwsComprehendFlywheelDatasetInternal it will be used here
+	Arn               plugin.TValue[string]
+	Name              plugin.TValue[string]
+	Type              plugin.TValue[string]
+	Status            plugin.TValue[string]
+	Message           plugin.TValue[string]
+	Description       plugin.TValue[string]
+	S3Uri             plugin.TValue[string]
+	NumberOfDocuments plugin.TValue[int64]
+	CreatedAt         plugin.TValue[*time.Time]
+	EndedAt           plugin.TValue[*time.Time]
+}
+
+// createAwsComprehendFlywheelDataset creates a new instance of this resource
+func createAwsComprehendFlywheelDataset(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsComprehendFlywheelDataset{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.comprehend.flywheelDataset", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsComprehendFlywheelDataset) MqlName() string {
+	return "aws.comprehend.flywheelDataset"
+}
+
+func (c *mqlAwsComprehendFlywheelDataset) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsComprehendFlywheelDataset) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsComprehendFlywheelDataset) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsComprehendFlywheelDataset) GetType() *plugin.TValue[string] {
+	return &c.Type
+}
+
+func (c *mqlAwsComprehendFlywheelDataset) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsComprehendFlywheelDataset) GetMessage() *plugin.TValue[string] {
+	return &c.Message
+}
+
+func (c *mqlAwsComprehendFlywheelDataset) GetDescription() *plugin.TValue[string] {
+	return &c.Description
+}
+
+func (c *mqlAwsComprehendFlywheelDataset) GetS3Uri() *plugin.TValue[string] {
+	return &c.S3Uri
+}
+
+func (c *mqlAwsComprehendFlywheelDataset) GetNumberOfDocuments() *plugin.TValue[int64] {
+	return &c.NumberOfDocuments
+}
+
+func (c *mqlAwsComprehendFlywheelDataset) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsComprehendFlywheelDataset) GetEndedAt() *plugin.TValue[*time.Time] {
+	return &c.EndedAt
+}
+
+// mqlAwsComprehendFlywheelIteration for the aws.comprehend.flywheelIteration resource
+type mqlAwsComprehendFlywheelIteration struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsComprehendFlywheelIterationInternal
+	Id                          plugin.TValue[string]
+	Status                      plugin.TValue[string]
+	Message                     plugin.TValue[string]
+	CreatedAt                   plugin.TValue[*time.Time]
+	EndedAt                     plugin.TValue[*time.Time]
+	TrainedDocumentClassifier   plugin.TValue[*mqlAwsComprehendDocumentClassifier]
+	TrainedEntityRecognizer     plugin.TValue[*mqlAwsComprehendEntityRecognizer]
+	EvaluatedDocumentClassifier plugin.TValue[*mqlAwsComprehendDocumentClassifier]
+	EvaluatedEntityRecognizer   plugin.TValue[*mqlAwsComprehendEntityRecognizer]
+	TrainedModelF1Score         plugin.TValue[float64]
+	EvaluatedModelF1Score       plugin.TValue[float64]
+}
+
+// createAwsComprehendFlywheelIteration creates a new instance of this resource
+func createAwsComprehendFlywheelIteration(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsComprehendFlywheelIteration{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.comprehend.flywheelIteration", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsComprehendFlywheelIteration) MqlName() string {
+	return "aws.comprehend.flywheelIteration"
+}
+
+func (c *mqlAwsComprehendFlywheelIteration) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsComprehendFlywheelIteration) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsComprehendFlywheelIteration) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsComprehendFlywheelIteration) GetMessage() *plugin.TValue[string] {
+	return &c.Message
+}
+
+func (c *mqlAwsComprehendFlywheelIteration) GetCreatedAt() *plugin.TValue[*time.Time] {
+	return &c.CreatedAt
+}
+
+func (c *mqlAwsComprehendFlywheelIteration) GetEndedAt() *plugin.TValue[*time.Time] {
+	return &c.EndedAt
+}
+
+func (c *mqlAwsComprehendFlywheelIteration) GetTrainedDocumentClassifier() *plugin.TValue[*mqlAwsComprehendDocumentClassifier] {
+	return plugin.GetOrCompute[*mqlAwsComprehendDocumentClassifier](&c.TrainedDocumentClassifier, func() (*mqlAwsComprehendDocumentClassifier, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.flywheelIteration", c.__id, "trainedDocumentClassifier")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsComprehendDocumentClassifier), nil
+			}
+		}
+
+		return c.trainedDocumentClassifier()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheelIteration) GetTrainedEntityRecognizer() *plugin.TValue[*mqlAwsComprehendEntityRecognizer] {
+	return plugin.GetOrCompute[*mqlAwsComprehendEntityRecognizer](&c.TrainedEntityRecognizer, func() (*mqlAwsComprehendEntityRecognizer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.flywheelIteration", c.__id, "trainedEntityRecognizer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsComprehendEntityRecognizer), nil
+			}
+		}
+
+		return c.trainedEntityRecognizer()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheelIteration) GetEvaluatedDocumentClassifier() *plugin.TValue[*mqlAwsComprehendDocumentClassifier] {
+	return plugin.GetOrCompute[*mqlAwsComprehendDocumentClassifier](&c.EvaluatedDocumentClassifier, func() (*mqlAwsComprehendDocumentClassifier, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.flywheelIteration", c.__id, "evaluatedDocumentClassifier")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsComprehendDocumentClassifier), nil
+			}
+		}
+
+		return c.evaluatedDocumentClassifier()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheelIteration) GetEvaluatedEntityRecognizer() *plugin.TValue[*mqlAwsComprehendEntityRecognizer] {
+	return plugin.GetOrCompute[*mqlAwsComprehendEntityRecognizer](&c.EvaluatedEntityRecognizer, func() (*mqlAwsComprehendEntityRecognizer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.flywheelIteration", c.__id, "evaluatedEntityRecognizer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsComprehendEntityRecognizer), nil
+			}
+		}
+
+		return c.evaluatedEntityRecognizer()
+	})
+}
+
+func (c *mqlAwsComprehendFlywheelIteration) GetTrainedModelF1Score() *plugin.TValue[float64] {
+	return &c.TrainedModelF1Score
+}
+
+func (c *mqlAwsComprehendFlywheelIteration) GetEvaluatedModelF1Score() *plugin.TValue[float64] {
+	return &c.EvaluatedModelF1Score
+}
+
+// mqlAwsComprehendAnalysisJob for the aws.comprehend.analysisJob resource
+type mqlAwsComprehendAnalysisJob struct {
+	MqlRuntime *plugin.Runtime
+	__id       string
+	mqlAwsComprehendAnalysisJobInternal
+	Arn                plugin.TValue[string]
+	Id                 plugin.TValue[string]
+	Name               plugin.TValue[string]
+	Region             plugin.TValue[string]
+	JobType            plugin.TValue[string]
+	Status             plugin.TValue[string]
+	Message            plugin.TValue[string]
+	LanguageCode       plugin.TValue[string]
+	SubmittedAt        plugin.TValue[*time.Time]
+	EndedAt            plugin.TValue[*time.Time]
+	InputS3Uri         plugin.TValue[string]
+	InputFormat        plugin.TValue[string]
+	OutputS3Uri        plugin.TValue[string]
+	PiiMode            plugin.TValue[string]
+	IamRole            plugin.TValue[*mqlAwsIamRole]
+	InputBucket        plugin.TValue[*mqlAwsS3Bucket]
+	OutputBucket       plugin.TValue[*mqlAwsS3Bucket]
+	OutputKmsKey       plugin.TValue[*mqlAwsKmsKey]
+	VolumeKmsKey       plugin.TValue[*mqlAwsKmsKey]
+	Subnets            plugin.TValue[[]any]
+	SecurityGroups     plugin.TValue[[]any]
+	DocumentClassifier plugin.TValue[*mqlAwsComprehendDocumentClassifier]
+	EntityRecognizer   plugin.TValue[*mqlAwsComprehendEntityRecognizer]
+	Flywheel           plugin.TValue[*mqlAwsComprehendFlywheel]
+	Tags               plugin.TValue[map[string]any]
+}
+
+// createAwsComprehendAnalysisJob creates a new instance of this resource
+func createAwsComprehendAnalysisJob(runtime *plugin.Runtime, args map[string]*llx.RawData) (plugin.Resource, error) {
+	res := &mqlAwsComprehendAnalysisJob{
+		MqlRuntime: runtime,
+	}
+
+	err := SetAllData(res, args)
+	if err != nil {
+		return res, err
+	}
+
+	// to override __id implement: id() (string, error)
+
+	if runtime.HasRecording {
+		args, err = runtime.ResourceFromRecording("aws.comprehend.analysisJob", res.__id)
+		if err != nil || args == nil {
+			return res, err
+		}
+		return res, SetAllData(res, args)
+	}
+
+	return res, nil
+}
+
+func (c *mqlAwsComprehendAnalysisJob) MqlName() string {
+	return "aws.comprehend.analysisJob"
+}
+
+func (c *mqlAwsComprehendAnalysisJob) MqlID() string {
+	return c.__id
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetArn() *plugin.TValue[string] {
+	return &c.Arn
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetId() *plugin.TValue[string] {
+	return &c.Id
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetName() *plugin.TValue[string] {
+	return &c.Name
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetRegion() *plugin.TValue[string] {
+	return &c.Region
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetJobType() *plugin.TValue[string] {
+	return &c.JobType
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetStatus() *plugin.TValue[string] {
+	return &c.Status
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetMessage() *plugin.TValue[string] {
+	return &c.Message
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetLanguageCode() *plugin.TValue[string] {
+	return &c.LanguageCode
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetSubmittedAt() *plugin.TValue[*time.Time] {
+	return &c.SubmittedAt
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetEndedAt() *plugin.TValue[*time.Time] {
+	return &c.EndedAt
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetInputS3Uri() *plugin.TValue[string] {
+	return &c.InputS3Uri
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetInputFormat() *plugin.TValue[string] {
+	return &c.InputFormat
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetOutputS3Uri() *plugin.TValue[string] {
+	return &c.OutputS3Uri
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetPiiMode() *plugin.TValue[string] {
+	return &c.PiiMode
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetIamRole() *plugin.TValue[*mqlAwsIamRole] {
+	return plugin.GetOrCompute[*mqlAwsIamRole](&c.IamRole, func() (*mqlAwsIamRole, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.analysisJob", c.__id, "iamRole")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsIamRole), nil
+			}
+		}
+
+		return c.iamRole()
+	})
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetInputBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.InputBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.analysisJob", c.__id, "inputBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.inputBucket()
+	})
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetOutputBucket() *plugin.TValue[*mqlAwsS3Bucket] {
+	return plugin.GetOrCompute[*mqlAwsS3Bucket](&c.OutputBucket, func() (*mqlAwsS3Bucket, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.analysisJob", c.__id, "outputBucket")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsS3Bucket), nil
+			}
+		}
+
+		return c.outputBucket()
+	})
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetOutputKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.OutputKmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.analysisJob", c.__id, "outputKmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.outputKmsKey()
+	})
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetVolumeKmsKey() *plugin.TValue[*mqlAwsKmsKey] {
+	return plugin.GetOrCompute[*mqlAwsKmsKey](&c.VolumeKmsKey, func() (*mqlAwsKmsKey, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.analysisJob", c.__id, "volumeKmsKey")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsKmsKey), nil
+			}
+		}
+
+		return c.volumeKmsKey()
+	})
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetSubnets() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.Subnets, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.analysisJob", c.__id, "subnets")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.subnets()
+	})
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetSecurityGroups() *plugin.TValue[[]any] {
+	return plugin.GetOrCompute[[]any](&c.SecurityGroups, func() ([]any, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.analysisJob", c.__id, "securityGroups")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.([]any), nil
+			}
+		}
+
+		return c.securityGroups()
+	})
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetDocumentClassifier() *plugin.TValue[*mqlAwsComprehendDocumentClassifier] {
+	return plugin.GetOrCompute[*mqlAwsComprehendDocumentClassifier](&c.DocumentClassifier, func() (*mqlAwsComprehendDocumentClassifier, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.analysisJob", c.__id, "documentClassifier")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsComprehendDocumentClassifier), nil
+			}
+		}
+
+		return c.documentClassifier()
+	})
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetEntityRecognizer() *plugin.TValue[*mqlAwsComprehendEntityRecognizer] {
+	return plugin.GetOrCompute[*mqlAwsComprehendEntityRecognizer](&c.EntityRecognizer, func() (*mqlAwsComprehendEntityRecognizer, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.analysisJob", c.__id, "entityRecognizer")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsComprehendEntityRecognizer), nil
+			}
+		}
+
+		return c.entityRecognizer()
+	})
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetFlywheel() *plugin.TValue[*mqlAwsComprehendFlywheel] {
+	return plugin.GetOrCompute[*mqlAwsComprehendFlywheel](&c.Flywheel, func() (*mqlAwsComprehendFlywheel, error) {
+		if c.MqlRuntime.HasRecording {
+			d, err := c.MqlRuntime.FieldResourceFromRecording("aws.comprehend.analysisJob", c.__id, "flywheel")
+			if err != nil {
+				return nil, err
+			}
+			if d != nil {
+				return d.Value.(*mqlAwsComprehendFlywheel), nil
+			}
+		}
+
+		return c.flywheel()
+	})
+}
+
+func (c *mqlAwsComprehendAnalysisJob) GetTags() *plugin.TValue[map[string]any] {
+	return plugin.GetOrCompute[map[string]any](&c.Tags, func() (map[string]any, error) {
+		return c.tags()
 	})
 }

@@ -125,6 +125,8 @@ github.com/aws/aws-sdk-go-v2/service/cognitoidentity v1.42.15 h1:qW73Em/Ii0Th8IE
 github.com/aws/aws-sdk-go-v2/service/cognitoidentity v1.42.15/go.mod h1:7mIsskwYiE6R14LXcDqRJ1hw2M0YoHyz12VCory+Ors=
 github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider v1.80.3 h1:OVYa12yK5wegSgpvMktaE2AhlwtBQy4KTeLJApw0mz4=
 github.com/aws/aws-sdk-go-v2/service/cognitoidentityprovider v1.80.3/go.mod h1:ylRZttCBEtMw4f657GtYwxjfcQ5/dlSQ7OcYFpdRPtM=
+github.com/aws/aws-sdk-go-v2/service/comprehend v1.50.3 h1:7eqFDKCjf3w2CdgFH3SmTWIIFRqaNf/9N7fSoYUHq98=
+github.com/aws/aws-sdk-go-v2/service/comprehend v1.50.3/go.mod h1:/U5vl6h+nUrmRF7ocMz0FdnlXm3j/B4KRqWCeT29Gnw=
 github.com/aws/aws-sdk-go-v2/service/configservice v1.76.3 h1:H3mZcKJtc51f2pEzvsdsvrEK6M5HQZBxu1kfxanNUp0=
 github.com/aws/aws-sdk-go-v2/service/configservice v1.76.3/go.mod h1:24kek8bEat+XQCKo5oODpSqzY1aZuKdTvZBI5y/JEW8=
 github.com/aws/aws-sdk-go-v2/service/controltower v1.39.3 h1:8ZchhdB6QeX1mxs9H5ClxlbqPSt/JeZGg8bcFJKGs00=
