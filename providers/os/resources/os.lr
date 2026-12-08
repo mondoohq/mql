@@ -1174,12 +1174,15 @@ files.find {
   // Whether to search only filesystems stored on the asset
   //
   // When true, the search neither reports nor enters a mount point, as the
-  // mount table lists it, whose filesystem is remote (nfs, cifs, smbfs,
+  // running system's mount table lists it, whose filesystem is remote (nfs, cifs, smbfs,
   // sshfs, autofs, and similar) or synthesized by the kernel (proc, sysfs,
   // devtmpfs, devfs, cgroup, and similar). Every other filesystem, tmpfs
   // included, is local. Local mounts below `from` are searched unless `xdev`
   // is set to false, which keeps the search on the filesystem holding
-  // `from`. A `from` on a remote or pseudo filesystem finds no files. For
+  // `from`. A `from` on a remote or pseudo filesystem finds no files. A
+  // mount table that cannot be read or parsed, or that lists two visible
+  // mounts on one path the search reaches, is an error. A scan of a disk,
+  // snapshot, or image has nothing mounted, so all of it is searched. For
   // example `files.find(from: "/", localOnly: true, permissions: 04000)`
   // finds every SUID file on local filesystems. Not supported on Windows.
   localOnly bool

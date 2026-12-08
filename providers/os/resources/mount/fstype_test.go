@@ -165,13 +165,13 @@ func TestLocalSearch(t *testing.T) {
 			// Synthetic: a tmpfs mounted over an nfs mount hides it, so the
 			// path is local; no target showed this.
 			name: "overmounted",
-			mounts: []mount.MountPoint{
+			mounts: marked([]mount.MountPoint{
 				{MountPoint: "/", FSType: "ext4"},
 				{MountPoint: "/data", FSType: "nfs"},
 				{MountPoint: "/data", FSType: "tmpfs"},
 				{MountPoint: "/share", FSType: "tmpfs"},
 				{MountPoint: "/share", FSType: "cifs"},
-			},
+			}),
 			from: "/",
 			want: []string{"/share"},
 		},
@@ -222,6 +222,18 @@ func TestLocalSearch(t *testing.T) {
 			want: nil,
 		},
 		{
+			// Synthetic: two visible mounts on one path below the start;
+			// no target showed this.
+			name: "duplicate below the start",
+			mounts: []mount.MountPoint{
+				{MountPoint: "/", FSType: "ext4"},
+				{MountPoint: "/data", FSType: "nfs"},
+				{MountPoint: "/data", FSType: "tmpfs"},
+			},
+			from:      "/",
+			wantError: "more than one mount there",
+		},
+		{
 			name:      "relative start",
 			mounts:    container,
 			from:      "etc",
@@ -246,4 +258,9 @@ func TestLocalSearch(t *testing.T) {
 			assert.Equal(t, tt.want, scope.Prune)
 		})
 	}
+}
+
+func marked(mounts []mount.MountPoint) []mount.MountPoint {
+	mount.MarkOvermounted(mounts)
+	return mounts
 }

@@ -189,40 +189,51 @@ func findPaths(t *testing.T, runtime *plugin.Runtime, args map[string]*llx.RawDa
 
 func TestFilesFindLocalOnly(t *testing.T) {
 	linux := &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}}
-	native := memFSRuntimeOn(t, localOnlyFS(t), linux)
-
 	fsConn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{Platform: linux}, "", nil, localOnlyFS(t))
 	require.NoError(t, err)
-	// a target without find: the mount command fails too, so the mount
-	// table comes from /proc/mounts and the walk falls back to the native one
-	command := &plugin.Runtime{
+	// A running system without find: the mount command fails too, so the
+	// mount table comes from /proc/mounts and the walk falls back to the
+	// native one, with the prunes of the live table.
+	live := &plugin.Runtime{
 		Resources:  &syncx.Map[plugin.Resource]{},
 		Connection: noFindConnection{fsConn},
 		Callback:   &providerCallbacks{},
 	}
 
-	for name, rt := range map[string]*plugin.Runtime{"native": native, "command": command} {
-		t.Run(name, func(t *testing.T) {
-			all, err := findPaths(t, rt, map[string]*llx.RawData{"from": llx.StringData("/mnt"), "type": llx.StringData("file"), "xdev": llx.BoolData(true)})
-			require.NoError(t, err)
-			assert.ElementsMatch(t, []string{"/mnt/scratch/tmpfs-suid", "/mnt/nfs/nfs-suid", "/mnt/remote/remote-suid"}, all)
+	all, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/mnt"), "type": llx.StringData("file"), "xdev": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/mnt/scratch/tmpfs-suid", "/mnt/nfs/nfs-suid", "/mnt/remote/remote-suid"}, all)
 
-			// localOnly alone crosses into local mounts
-			local, err := findPaths(t, rt, map[string]*llx.RawData{"from": llx.StringData("/"), "type": llx.StringData("file"), "localOnly": llx.BoolData(true)})
-			require.NoError(t, err)
-			assert.ElementsMatch(t, []string{"/mnt/scratch/tmpfs-suid"}, local)
+	// localOnly alone crosses into local mounts
+	local, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/"), "type": llx.StringData("file"), "localOnly": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/mnt/scratch/tmpfs-suid"}, local)
 
-			// xdev: false keeps the search on the start filesystem
-			root, err := findPaths(t, rt, map[string]*llx.RawData{"from": llx.StringData("/mnt/scratch"), "localOnly": llx.BoolData(true), "xdev": llx.BoolData(false)})
-			require.NoError(t, err)
-			assert.ElementsMatch(t, []string{"/mnt/scratch", "/mnt/scratch/tmpfs-suid"}, root)
+	// xdev: false keeps the search on the start filesystem
+	root, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/mnt/scratch"), "localOnly": llx.BoolData(true), "xdev": llx.BoolData(false)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/mnt/scratch", "/mnt/scratch/tmpfs-suid"}, root)
 
-			// a start on a remote filesystem has no local files
-			remote, err := findPaths(t, rt, map[string]*llx.RawData{"from": llx.StringData("/mnt/nfs"), "localOnly": llx.BoolData(true)})
-			require.NoError(t, err)
-			assert.Empty(t, remote)
-		})
-	}
+	// a start on a remote filesystem of the live table has no local files
+	remote, err := findPaths(t, live, map[string]*llx.RawData{"from": llx.StringData("/mnt/nfs"), "localOnly": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.Empty(t, remote)
+}
+
+// A filesystem connection reads a scanned disk: its /proc/mounts is a file
+// on that disk, which whoever wrote the disk controls. It never leaves
+// anything out of a localOnly search, and never empties one.
+func TestFilesFindLocalOnlyIgnoresTableOnDisk(t *testing.T) {
+	linux := &inventory.Platform{Name: "debian", Family: []string{"debian", "linux", "unix", "os"}}
+	disk := memFSRuntimeOn(t, localOnlyFS(t), linux)
+
+	local, err := findPaths(t, disk, map[string]*llx.RawData{"from": llx.StringData("/"), "type": llx.StringData("file"), "localOnly": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"/proc/mounts", "/proc/1/status", "/mnt/scratch/tmpfs-suid", "/mnt/nfs/nfs-suid", "/mnt/remote/remote-suid"}, local)
+
+	nfs, err := findPaths(t, disk, map[string]*llx.RawData{"from": llx.StringData("/mnt/nfs"), "type": llx.StringData("file"), "localOnly": llx.BoolData(true)})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"/mnt/nfs/nfs-suid"}, nfs)
 }
 
 func TestFilesFindLocalOnlyRefusals(t *testing.T) {
@@ -235,8 +246,14 @@ func TestFilesFindLocalOnlyRefusals(t *testing.T) {
 	_, err = findPaths(t, rel, map[string]*llx.RawData{"from": llx.StringData("etc"), "localOnly": llx.BoolData(true)})
 	assert.ErrorContains(t, err, "absolute from path")
 
-	// no running mount table and no fstab: whether a mount is local is unknown
-	none := memFSRuntimeOn(t, afero.NewMemMapFs(), linux)
+	// a running system whose mount table cannot be read
+	emptyConn, err := fs.NewFileSystemConnectionWithFs(0, &inventory.Config{}, &inventory.Asset{Platform: linux}, "", nil, afero.NewMemMapFs())
+	require.NoError(t, err)
+	none := &plugin.Runtime{
+		Resources:  &syncx.Map[plugin.Resource]{},
+		Connection: noFindConnection{emptyConn},
+		Callback:   &providerCallbacks{},
+	}
 	_, err = findPaths(t, none, map[string]*llx.RawData{"from": llx.StringData("/"), "localOnly": llx.BoolData(true)})
 	assert.ErrorContains(t, err, "cannot read the mount table")
 }

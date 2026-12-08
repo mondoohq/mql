@@ -132,28 +132,26 @@ type LocalSearchScope struct {
 }
 
 // LocalSearch returns what a search starting at from leaves out to stay on
-// local filesystems, from the mounts of the running system. Mounts read from
-// fstab rather than from the running system, and mounts hidden by a later
-// mount on the same path, are not what a path shows, so they are ignored.
+// local filesystems, from the mounts of the running system (LiveMounts).
+// Mounts read from fstab rather than from the running system, and mounts
+// marked Overmounted, are not what a path shows, so they are ignored.
 // from must be an absolute, clean path.
 //
-// It fails when a mount that the search would reach has no filesystem type,
-// because whether that mount is local cannot be told.
+// It fails rather than guess when a mount that holds from or lies below it
+// has no filesystem type, or shares its path with another visible mount:
+// either could put files on the wrong side of the line.
 func LocalSearch(mounts []MountPoint, from string) (LocalSearchScope, error) {
 	scope := LocalSearchScope{}
 	if !path.IsAbs(from) || path.Clean(from) != from {
 		return scope, fmt.Errorf("a local-only search needs an absolute, clean start path, not %q", from)
 	}
 
-	visible := make([]MountPoint, len(mounts))
-	copy(visible, mounts)
-	MarkOvermounted(visible)
-
 	// the mount holding from is the longest mount point that contains it
 	holder := ""
 	holderClass := FSLocal
 	nonLocal := []string{}
-	for _, m := range visible {
+	seen := map[string]struct{}{}
+	for _, m := range mounts {
 		if m.Unmounted || m.Overmounted || m.MountPoint == "" {
 			continue
 		}
@@ -163,6 +161,10 @@ func LocalSearch(mounts []MountPoint, from string) (LocalSearchScope, error) {
 		if !below && !holds {
 			continue
 		}
+		if _, dup := seen[mp]; dup {
+			return LocalSearchScope{}, fmt.Errorf("cannot tell which filesystem is visible at %s: the mount table lists more than one mount there", mp)
+		}
+		seen[mp] = struct{}{}
 		if strings.TrimSpace(m.FSType) == "" {
 			return LocalSearchScope{}, fmt.Errorf("cannot tell whether the filesystem mounted at %s is local: the mount table names no filesystem type", mp)
 		}

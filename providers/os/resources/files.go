@@ -16,7 +16,6 @@ import (
 	"go.mondoo.com/mql/llx"
 	"go.mondoo.com/mql/providers-sdk/v1/plugin"
 	"go.mondoo.com/mql/providers/os/connection/shared"
-	"go.mondoo.com/mql/providers/os/connection/tar"
 	"go.mondoo.com/mql/providers/os/fsutil"
 	"go.mondoo.com/mql/providers/os/resources/filesfind"
 	"go.mondoo.com/mql/providers/os/resources/mount"
@@ -128,7 +127,7 @@ func (l *mqlFilesFind) list() ([]any, error) {
 }
 
 // localOnlyScope returns the mount points that a localOnly search leaves out,
-// read from the asset's mount table.
+// read from the mount table of the running system.
 func (l *mqlFilesFind) localOnlyScope(conn shared.Connection) (mount.LocalSearchScope, error) {
 	pf := conn.Asset().Platform
 	if pf.IsFamily("windows") {
@@ -137,16 +136,15 @@ func (l *mqlFilesFind) localOnlyScope(conn shared.Connection) (mount.LocalSearch
 	if !path.IsAbs(l.From.Data) {
 		return mount.LocalSearchScope{}, fmt.Errorf("files.find localOnly needs an absolute from path, not %q", l.From.Data)
 	}
-	// A container image or archive has no mounts: everything in it is local.
-	if _, ok := conn.FileSystem().(*tar.FS); ok && conn.Capabilities().Has(shared.Capability_FindFile) {
+	// A filesystem, device, snapshot or image connection has nothing
+	// mounted: what it reads is all on the scanned disk, so all of it is
+	// searched. A mount table found on that disk is never used to leave
+	// anything out.
+	if !mount.HasLiveMountTable(conn) {
 		return mount.LocalSearchScope{}, nil
 	}
 
-	mm, err := mount.ResolveManager(conn)
-	if err != nil {
-		return mount.LocalSearchScope{}, fmt.Errorf("files.find localOnly cannot read the mount table: %w", err)
-	}
-	mounts, err := mm.List()
+	mounts, err := mount.LiveMounts(conn)
 	if err != nil {
 		return mount.LocalSearchScope{}, fmt.Errorf("files.find localOnly cannot read the mount table: %w", err)
 	}
