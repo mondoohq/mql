@@ -70,124 +70,13 @@ ExecReload=/bin/kill -s HUP $MAINPID
 `
 )
 
-func TestSystemdCommandPrograms(t *testing.T) {
-	tests := []struct {
-		value string
-		want  []string
-	}{
-		// Measured: lines from the unit files above
-		{"-/sbin/modprobe overlay", []string{"/sbin/modprobe"}},
-		{"@/usr/bin/dbus-daemon @dbus-daemon --system", []string{"/usr/bin/dbus-daemon"}},
-		{`-/sbin/agetty -o '-p -- \\u' --noclear - $TERM`, []string{"/sbin/agetty"}},
-
-		// Synthetic: every prefix systemd.service(5) lists
-		{"+/usr/sbin/b --x", []string{"/usr/sbin/b"}},
-		{"!/usr/sbin/b", []string{"/usr/sbin/b"}},
-		{"!!/usr/sbin/b", []string{"/usr/sbin/b"}},
-		{":/usr/sbin/b", []string{"/usr/sbin/b"}},
-		{"-+/usr/sbin/b", []string{"/usr/sbin/b"}},
-		{"|echo hi", nil},
-		{"-|/usr/bin/x", nil},
-		{"/usr/bin/a x ; /usr/bin/b y", []string{"/usr/bin/a", "/usr/bin/b"}},
-		{`"/opt/my app/x" y`, []string{"/opt/my app/x"}},
-		{`"-/opt/x"`, []string{"-/opt/x"}},
-		{`'/opt/x`, nil},
-	}
-	for _, tt := range tests {
-		assert.Equal(t, tt.want, systemdCommandPrograms(tt.value), tt.value)
-	}
-}
-
-func TestSystemdExecPrograms(t *testing.T) {
-	lookup := execLookup("/usr/bin/true", "/usr/sbin/sshd")
-
-	t.Run("measured units", func(t *testing.T) {
-		got, err := systemdExecPrograms(lookup, measuredContainerdService)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"/sbin/modprobe", "/usr/bin/containerd"}, got)
-
-		got, err = systemdExecPrograms(lookup, measuredDbusService)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"/usr/bin/dbus-daemon", "/usr/bin/dbus-send"}, got)
-
-		got, err = systemdExecPrograms(lookup, measuredDockerServiceExec)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"/usr/bin/dockerd", "/bin/kill"}, got)
-	})
-
-	t.Run("drop-in resets ExecStart", func(t *testing.T) {
-		// Synthetic
-		unit := "[Service]\nExecStartPre=-/usr/bin/a\nExecStart=+/usr/sbin/b --x\n"
-		dropIn := "[Service]\nExecStart=\nExecStart=/usr/sbin/c\n"
-		got, err := systemdExecPrograms(lookup, unit, dropIn)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"/usr/bin/a", "/usr/sbin/c"}, got)
-	})
-
-	t.Run("every Exec setting, each program once", func(t *testing.T) {
-		// Synthetic
-		unit := "[Service]\n" +
-			"ExecStopPost=/usr/bin/z\n" +
-			"ExecStart=/usr/bin/s\n" +
-			"ExecCondition=/usr/bin/c\n" +
-			"ExecStartPre=/usr/bin/pre\n" +
-			"ExecStartPost=/usr/bin/post\n" +
-			"ExecReload=/usr/bin/s --reload\n" +
-			"ExecStop=/usr/bin/stop\n"
-		got, err := systemdExecPrograms(lookup, unit)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"/usr/bin/c", "/usr/bin/pre", "/usr/bin/s", "/usr/bin/post", "/usr/bin/stop", "/usr/bin/z"}, got)
-	})
-
-	t.Run("sections, names and continuation", func(t *testing.T) {
-		// Synthetic
-		unit := "[Unit]\nExecStart=/usr/bin/unit-section\n" +
-			"[Service]\n" +
-			"# ExecStart=/usr/bin/commented\n" +
-			"ExecStart=true\n" +
-			"ExecStartPre=sshd \\\n  -t\n" +
-			"ExecStartPost=missing\n" +
-			"ExecStop=bin/relative\n" +
-			"ExecStopPost=${DIR}/stop\n" +
-			"ExecReload=/usr/lib/%N/reload\n" +
-			"[Install]\nWantedBy=multi-user.target\n"
-		got, err := systemdExecPrograms(lookup, unit)
-		require.NoError(t, err)
-		assert.Equal(t, []string{"/usr/sbin/sshd", "/usr/bin/true"}, got)
-	})
-
-	t.Run("socket unit", func(t *testing.T) {
-		// Synthetic
-		got, err := systemdExecPrograms(lookup, "[Socket]\nListenStream=/run/x.sock\nExecStartPre=/usr/bin/prep\nExecStopPre=/usr/bin/stop\n")
-		require.NoError(t, err)
-		assert.Equal(t, []string{"/usr/bin/prep", "/usr/bin/stop"}, got)
-	})
-
-	t.Run("target starts nothing", func(t *testing.T) {
-		// Synthetic
-		got, err := systemdExecPrograms(lookup, "[Unit]\nDescription=Multi-User System\nRequires=basic.target\n")
-		require.NoError(t, err)
-		assert.Empty(t, got)
-	})
-
-	t.Run("search directory the scan may not read", func(t *testing.T) {
-		// Synthetic
-		deny := func(p string) (bool, error) { return false, llx.Forbidden(errors.New("cannot look up " + p)) }
-		_, err := systemdExecPrograms(deny, "[Service]\nExecStart=sshd -D\n")
-		require.Error(t, err)
-		assert.True(t, errors.Is(err, llx.ErrForbidden))
-	})
-}
-
-func TestSystemdTemplateOf(t *testing.T) {
-	// Synthetic
-	tpl, ok := systemdTemplateOf("getty@tty1.service")
-	assert.True(t, ok)
-	assert.Equal(t, "getty@.service", tpl)
-	_, ok = systemdTemplateOf("getty@.service")
-	assert.False(t, ok)
-	_, ok = systemdTemplateOf("ssh.service")
-	assert.False(t, ok)
+// systemdUnitExecFilePaths returns the paths of execFiles for a unit as the
+// unit manager of the filesystem reads it.
+func systemdUnitExecFilePaths(t *testing.T, mfs afero.Fs, name string) ([]string, error) {
+	t.Helper()
+	unit, err := (&services.SystemdFSUnitManager{Fs: mfs}).Get(name)
+	require.NoError(t, err)
+	return systemdExecFilePaths(t, mfs, unit)
 }
 
 func systemdExecFilePaths(t *testing.T, mfs afero.Fs, unit *services.SystemdUnit) ([]string, error) {
@@ -206,6 +95,115 @@ func systemdExecFilePaths(t *testing.T, mfs afero.Fs, unit *services.SystemdUnit
 	return paths, nil
 }
 
+func TestSystemdExecFiles(t *testing.T) {
+	mfs := afero.NewMemMapFs()
+	for _, p := range []string{"/usr/bin/true", "/usr/sbin/sshd", "/usr/bin/env", "/usr/bin/python3", "/opt/tools/helper"} {
+		writeMemFSFile(t, mfs, p, []byte("x"))
+		require.NoError(t, mfs.Chmod(p, 0o755))
+	}
+	files := func(t *testing.T, contents ...string) []string {
+		t.Helper()
+		var paths []string
+		for i, c := range contents {
+			p := "/units/" + t.Name() + "/" + string(rune('a'+i)) + ".conf"
+			writeMemFSFile(t, mfs, p, []byte(c))
+			paths = append(paths, p)
+		}
+		got, err := systemdExecFiles(mfs, paths[0], paths[1:])
+		require.NoError(t, err)
+		return got
+	}
+
+	t.Run("unit files", func(t *testing.T) {
+		assert.Equal(t, []string{"/sbin/modprobe", "/usr/bin/containerd"}, files(t, measuredContainerdService))
+		assert.Equal(t, []string{"/usr/bin/dbus-daemon", "/usr/bin/dbus-send"}, files(t, measuredDbusService))
+		assert.Equal(t, []string{"/usr/bin/dockerd", "/bin/kill"}, files(t, measuredDockerServiceExec))
+		assert.Equal(t, []string{"/sbin/agetty"}, files(t, measuredGettyTemplate))
+	})
+
+	t.Run("drop-in resets ExecStart", func(t *testing.T) {
+		// Synthetic
+		unit := "[Service]\nExecStartPre=-/usr/bin/a\nExecStart=+/usr/sbin/b --x\n"
+		dropIn := "[Service]\nExecStart=\nExecStart=/usr/sbin/c\n"
+		assert.Equal(t, []string{"/usr/bin/a", "/usr/sbin/c"}, files(t, unit, dropIn))
+	})
+
+	t.Run("every Exec setting, each file once", func(t *testing.T) {
+		// Synthetic
+		unit := "[Service]\n" +
+			"ExecStopPost=/usr/bin/z\n" +
+			"ExecStart=/usr/bin/s\n" +
+			"ExecCondition=/usr/bin/c\n" +
+			"ExecStartPre=/usr/bin/pre\n" +
+			"ExecStartPost=/usr/bin/post\n" +
+			"ExecReload=/usr/bin/s --reload\n" +
+			"ExecStop=/usr/bin/stop\n"
+		assert.Equal(t, []string{"/usr/bin/c", "/usr/bin/pre", "/usr/bin/s", "/usr/bin/post", "/usr/bin/stop", "/usr/bin/z"}, files(t, unit))
+	})
+
+	t.Run("bare names, relative paths, variables and specifiers", func(t *testing.T) {
+		// Synthetic
+		unit := "[Unit]\nExecStart=/usr/bin/unit-section\n" +
+			"[Service]\n" +
+			"ExecStart=true\n" +
+			"ExecStartPre=sshd \\\n  -t\n" +
+			"ExecStartPost=missing\n" +
+			"ExecStop=bin/relative\n" +
+			"ExecStopPost=${DIR}/stop\n" +
+			"ExecReload=/usr/lib/%N/reload\n" +
+			"[Install]\nWantedBy=multi-user.target\n"
+		assert.Equal(t, []string{"/usr/sbin/sshd", "/usr/bin/true"}, files(t, unit))
+	})
+
+	t.Run("wrappers and interpreters", func(t *testing.T) {
+		// Synthetic: the program and what it runs
+		unit := "[Service]\n" +
+			"ExecStartPre=/bin/sh -c '/opt/app/prepare.sh && /opt/app/migrate'\n" +
+			"ExecStart=/usr/bin/env python3 /opt/app/main.py\n" +
+			"ExecReload=/bin/bash /opt/app/reload.sh\n" +
+			"ExecStop=/usr/bin/flock /run/app.lock /opt/app/stop\n"
+		assert.Equal(t, []string{
+			"/bin/sh", "/opt/app/prepare.sh", "/opt/app/migrate",
+			"/usr/bin/env", "/usr/bin/python3", "/opt/app/main.py",
+			"/bin/bash", "/opt/app/reload.sh",
+			"/usr/bin/flock", "/opt/app/stop",
+		}, files(t, unit))
+	})
+
+	t.Run("a shell command line systemd expands a variable in", func(t *testing.T) {
+		// Synthetic: systemd replaces $OPTS before the shell sees the line,
+		// so the line the shell runs is not the one in the file
+		assert.Equal(t, []string{"/bin/sh"}, files(t, "[Service]\nExecStart=/bin/sh -c '/opt/x $OPTS'\n"))
+		// $$ is a literal $ for the shell, which then expands it itself
+		assert.Equal(t, []string{"/bin/sh", "/opt/x"}, files(t, "[Service]\nExecStart=/bin/sh -c '/opt/x $$OPTS; $$CMD'\n"))
+	})
+
+	t.Run("ExecSearchPath", func(t *testing.T) {
+		// Synthetic
+		assert.Equal(t, []string{"/opt/tools/helper"}, files(t, "[Service]\nExecSearchPath=/opt/tools\nExecStart=helper\nExecStartPre=true\n"))
+	})
+
+	t.Run("socket unit", func(t *testing.T) {
+		// Synthetic
+		assert.Equal(t, []string{"/usr/bin/prep", "/usr/bin/stop"},
+			files(t, "[Socket]\nListenStream=/run/x.sock\nExecStartPre=/usr/bin/prep\nExecStopPre=/usr/bin/stop\n"))
+	})
+
+	t.Run("target starts nothing", func(t *testing.T) {
+		// Synthetic
+		assert.Empty(t, files(t, "[Unit]\nDescription=Multi-User System\nRequires=basic.target\n"))
+	})
+
+	t.Run("search directory the scan may not read", func(t *testing.T) {
+		// Synthetic
+		writeMemFSFile(t, mfs, "/units/denied.service", []byte("[Service]\nExecStart=sshd -D\n"))
+		denied := &unstatableFs{Fs: mfs, denied: map[string]bool{"/usr/sbin/sshd": true}}
+		_, err := systemdExecFiles(denied, "/units/denied.service", nil)
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+	})
+}
+
 func TestSystemdUnitExecFiles(t *testing.T) {
 	mfs := afero.NewMemMapFs()
 	writeMemFSFile(t, mfs, "/usr/lib/systemd/system/containerd.service", []byte(measuredContainerdService))
@@ -213,22 +211,21 @@ func TestSystemdUnitExecFiles(t *testing.T) {
 	writeMemFSFile(t, mfs, "/etc/systemd/system/containerd.service.d/override.conf",
 		[]byte("[Service]\nExecStart=\nExecStart=/opt/containerd/bin/containerd --log-level debug\n"))
 	writeMemFSFile(t, mfs, "/usr/lib/systemd/system/getty@.service", []byte(measuredGettyTemplate))
-	// Synthetic: a drop-in for every instance of the template
 	writeMemFSFile(t, mfs, "/etc/systemd/system/getty@.service.d/autologin.conf",
 		[]byte("[Service]\nExecStart=\nExecStart=-/sbin/agetty --autologin root --noclear %I $TERM\nExecStartPre=/usr/local/bin/banner\n"))
 
 	t.Run("unit file and drop-in", func(t *testing.T) {
-		got, err := systemdExecFilePaths(t, mfs, &services.SystemdUnit{
-			Name: "containerd.service", Installed: true, LoadState: "loaded",
-			FragmentPath: "/usr/lib/systemd/system/containerd.service",
-		})
+		got, err := systemdUnitExecFilePaths(t, mfs, "containerd.service")
 		require.NoError(t, err)
 		assert.Equal(t, []string{"/sbin/modprobe", "/opt/containerd/bin/containerd"}, got)
 	})
 
-	t.Run("instance without a reported fragment reads its template", func(t *testing.T) {
+	t.Run("instance with the template and drop-ins systemd reports", func(t *testing.T) {
+		// Synthetic: the record systemctl show gives for an instance
 		got, err := systemdExecFilePaths(t, mfs, &services.SystemdUnit{
 			Name: "getty@tty1.service", Installed: true, LoadState: "loaded",
+			FragmentPath: "/usr/lib/systemd/system/getty@.service",
+			DropInPaths:  []string{"/etc/systemd/system/getty@.service.d/autologin.conf"},
 		})
 		require.NoError(t, err)
 		assert.Equal(t, []string{"/usr/local/bin/banner", "/sbin/agetty"}, got)
@@ -257,5 +254,35 @@ func TestSystemdUnitExecFiles(t *testing.T) {
 		})
 		require.Error(t, err)
 		assert.True(t, errors.Is(err, llx.ErrForbidden))
+	})
+
+	t.Run("drop-in the scan may not read", func(t *testing.T) {
+		denied := &unlistableFs{Fs: mfs, denied: map[string]bool{"/etc/systemd/system/containerd.service.d/override.conf": true}}
+		_, err := systemdExecFilePaths(t, denied, &services.SystemdUnit{
+			Name: "containerd.service", Installed: true, LoadState: "loaded",
+			FragmentPath: "/usr/lib/systemd/system/containerd.service",
+			DropInPaths:  []string{"/etc/systemd/system/containerd.service.d/override.conf"},
+		})
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+	})
+
+	t.Run("drop-in directory the scan may not list", func(t *testing.T) {
+		// Synthetic: the override may replace the command, so the unit
+		// file's own is not reported as the answer
+		denied := &unlistableFs{Fs: mfs, denied: map[string]bool{"/etc/systemd/system/containerd.service.d": true}}
+		_, err := systemdUnitExecFilePaths(t, denied, "containerd.service")
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrForbidden))
+	})
+
+	t.Run("unit file that cannot be parsed", func(t *testing.T) {
+		writeMemFSFile(t, mfs, "/etc/systemd/system/broken.service", []byte("[Service\nExecStart=/opt/x\n"))
+		_, err := systemdExecFilePaths(t, mfs, &services.SystemdUnit{
+			Name: "broken.service", Installed: true, LoadState: "loaded",
+			FragmentPath: "/etc/systemd/system/broken.service",
+		})
+		require.Error(t, err)
+		assert.True(t, errors.Is(err, llx.ErrMalformedData))
 	})
 }
