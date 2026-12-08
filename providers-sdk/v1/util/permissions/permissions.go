@@ -1568,6 +1568,12 @@ var gcpPermissionOverrides = map[string]map[string]string{
 		"ReasoningEngine.GetIamPolicy":         "aiplatform.reasoningEngines.getIamPolicy",
 		"FeatureOnlineStoreAdmin.GetIamPolicy": "aiplatform.featureOnlineStores.getIamPolicy",
 		"FeatureRegistry.GetIamPolicy":         "aiplatform.featureGroups.getIamPolicy",
+		// The serving client (FeatureOnlineStoreService) serves feature
+		// views, and its mixin reads a feature view's policy.
+		"FeatureOnlineStore.GetIamPolicy": "aiplatform.featureViews.getIamPolicy",
+		// VertexRagDataClient.GetRagEngineConfig → singular "ragEngineConfig"
+		// by default; the real IAM permission is the plural form.
+		"GetRagEngineConfig": "aiplatform.ragEngineConfigs.get",
 	},
 	"documentai": {
 		// DocumentProcessorClient.GetProcessorVersion → singular "processorVersion"

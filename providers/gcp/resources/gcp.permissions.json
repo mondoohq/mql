@@ -25,6 +25,9 @@
     "aiplatform.featureGroups.list",
     "aiplatform.featureOnlineStores.getIamPolicy",
     "aiplatform.featureOnlineStores.list",
+    "aiplatform.featureViewSyncs.list",
+    "aiplatform.featureViews.getIamPolicy",
+    "aiplatform.featureViews.list",
     "aiplatform.hyperparameterTuningJobs.list",
     "aiplatform.indexEndpoints.list",
     "aiplatform.indexes.list",
@@ -42,11 +45,15 @@
     "aiplatform.pipelineJobs.get",
     "aiplatform.pipelineJobs.list",
     "aiplatform.ragCorpora.list",
+    "aiplatform.ragEngineConfigs.get",
+    "aiplatform.ragFiles.list",
     "aiplatform.reasoningEngines.get",
     "aiplatform.reasoningEngines.getIamPolicy",
     "aiplatform.reasoningEngines.list",
     "aiplatform.schedules.get",
     "aiplatform.schedules.list",
+    "aiplatform.sessions.list",
+    "aiplatform.specialistPools.list",
     "aiplatform.tensorboards.list",
     "aiplatform.trainingPipelines.list",
     "aiplatform.tuningJobs.list",
@@ -501,6 +508,24 @@
       "source_file": "vertexai.go"
     },
     {
+      "permission": "aiplatform.featureViewSyncs.list",
+      "service": "aiplatform",
+      "action": "ListFeatureViewSyncs",
+      "source_file": "vertexai_agentplatform.go"
+    },
+    {
+      "permission": "aiplatform.featureViews.getIamPolicy",
+      "service": "aiplatform",
+      "action": "GetIamPolicy",
+      "source_file": "vertexai_agentplatform.go"
+    },
+    {
+      "permission": "aiplatform.featureViews.list",
+      "service": "aiplatform",
+      "action": "ListFeatureViews",
+      "source_file": "vertexai_agentplatform.go"
+    },
+    {
       "permission": "aiplatform.hyperparameterTuningJobs.list",
       "service": "aiplatform",
       "action": "ListHyperparameterTuningJobs",
@@ -603,6 +628,18 @@
       "source_file": "vertexai.go"
     },
     {
+      "permission": "aiplatform.ragEngineConfigs.get",
+      "service": "aiplatform",
+      "action": "GetRagEngineConfig",
+      "source_file": "vertexai_agentplatform.go"
+    },
+    {
+      "permission": "aiplatform.ragFiles.list",
+      "service": "aiplatform",
+      "action": "ListRagFiles",
+      "source_file": "vertexai_agentplatform.go"
+    },
+    {
       "permission": "aiplatform.reasoningEngines.get",
       "service": "aiplatform",
       "action": "ReasoningEngines.Get",
@@ -631,6 +668,18 @@
       "service": "aiplatform",
       "action": "ListSchedules",
       "source_file": "vertexai.go"
+    },
+    {
+      "permission": "aiplatform.sessions.list",
+      "service": "aiplatform",
+      "action": "ListSessions",
+      "source_file": "vertexai_agentplatform.go"
+    },
+    {
+      "permission": "aiplatform.specialistPools.list",
+      "service": "aiplatform",
+      "action": "ListSpecialistPools",
+      "source_file": "vertexai_agentplatform.go"
     },
     {
       "permission": "aiplatform.tensorboards.list",

@@ -1107,6 +1107,7 @@ func (g *mqlGcpProjectVertexaiService) featureOnlineStores() ([]any, error) {
 				return nil, false, err
 			}
 			mqlStore.(*mqlGcpProjectVertexaiServiceFeatureOnlineStore).cacheKmsKeyName = store.GetEncryptionSpec().GetKmsKeyName()
+			mqlStore.(*mqlGcpProjectVertexaiServiceFeatureOnlineStore).cacheProjectId = projectId
 			items = append(items, mqlStore)
 		}
 		return items, false, nil
@@ -3658,6 +3659,7 @@ func (a *mqlGcpProjectVertexaiServiceDataset) kmsKey() (*mqlGcpProjectKmsService
 
 type mqlGcpProjectVertexaiServiceFeatureOnlineStoreInternal struct {
 	cacheKmsKeyName string
+	cacheProjectId  string
 }
 
 func (a *mqlGcpProjectVertexaiServiceFeatureOnlineStore) kmsKey() (*mqlGcpProjectKmsServiceKeyringCryptokey, error) {
