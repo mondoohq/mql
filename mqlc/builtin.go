@@ -421,19 +421,16 @@ func availableGlobFields(c *compiler, typ types.Type, descend bool) map[string]l
 	res = publicFieldsInfo(c, resourceInfo)
 	// A glob over a current resource expands to the fields it offers today and
 	// leaves out the deprecated and eol ones. A query that names such a field
-	// still reads it. A deprecated
-	// resource keeps its full expansion: its fields are usually deprecated one
-	// by one as well (os.hostname, os.name, ...), and leaving them out would
-	// make a glob over it return nothing.
+	// still reads it. A deprecated resource keeps its full expansion: its fields
+	// are usually deprecated one by one as well (os.hostname, os.name, ...), and
+	// leaving them out would make a glob over it return nothing.
 	if isRetired(resourceInfo.GetMaturity()) {
 		return res
 	}
-	for name := range res {
+	maps.DeleteFunc(res, func(name string, _ llx.Documentation) bool {
 		_, path, ok := c.Schema.FindField(resourceInfo, name)
-		if ok && len(path) != 0 && isRetired(path[len(path)-1].GetMaturity()) {
-			delete(res, name)
-		}
-	}
+		return ok && len(path) != 0 && isRetired(path[len(path)-1].GetMaturity())
+	})
 	return res
 }
 
