@@ -952,14 +952,20 @@ func (c *mqlCrio) streamTlsEnabled() (bool, error) {
 
 func (c *mqlCrio) socket() (*mqlFile, error) {
 	if runtimeOSFamily(c.MqlRuntime) == "windows" {
-		return nil, errors.New("crio.socket is not read on Windows, which CRI-O does not run on")
+		// CRI-O does not run on Windows
+		c.Socket.State = plugin.StateIsSet | plugin.StateIsNull
+		return nil, nil
 	}
-	cfg := c.GetConfiguration()
-	if cfg.Error != nil {
-		return nil, cfg.Error
+	p := crioListenFlag(findCrioCommand(c.MqlRuntime))
+	if p == "" {
+		cfg := c.GetConfiguration()
+		if cfg.Error != nil {
+			return nil, cfg.Error
+		}
+		data, _ := cfg.Data.(map[string]any)
+		p = crioListenPath(data)
 	}
-	data, _ := cfg.Data.(map[string]any)
-	f, err := socketFile(c.MqlRuntime, crioListenPath(data))
+	f, err := singleSocketFile(c.MqlRuntime, p)
 	if err != nil {
 		return nil, err
 	}
@@ -977,4 +983,55 @@ func crioListenPath(cfg map[string]any) string {
 		return strings.TrimPrefix(s, "unix://")
 	}
 	return crioSocket
+}
+
+// findCrioCommand returns the command line of the running CRI-O, or "" when
+// there is none or the process list cannot be read, as on an image or a
+// mounted filesystem.
+func findCrioCommand(runtime *plugin.Runtime) string {
+	obj, err := CreateResource(runtime, "processes", nil)
+	if err != nil {
+		return ""
+	}
+	list := obj.(*mqlProcesses).GetList()
+	if list.Error != nil {
+		log.Debug().Err(list.Error).Msg("crio> cannot list processes")
+		return ""
+	}
+	for _, p := range list.Data {
+		proc := p.(*mqlProcess)
+		exe := proc.GetExecutable()
+		command := proc.GetCommand()
+		if exe.Error != nil || command.Error != nil || path.Base(exe.Data) != "crio" {
+			continue
+		}
+		// any user can start a process named crio, with a --listen of their
+		// choosing, so the same admission rules as for the kubelet apply
+		if kubeletProcessAllowed(runtime, proc) {
+			return command.Data
+		}
+	}
+	return ""
+}
+
+// crioListenFlag returns the socket path a CRI-O command line sets with
+// --listen, which overrides the configuration files, or "" when it sets none.
+func crioListenFlag(command string) string {
+	words := strings.Fields(command)
+	for i := 1; i < len(words); i++ {
+		if words[i] == "--" {
+			break
+		}
+		name, value, hasValue := strings.Cut(strings.TrimLeft(words[i], "-"), "=")
+		if name != "listen" || !strings.HasPrefix(words[i], "-") {
+			continue
+		}
+		if !hasValue && i+1 < len(words) {
+			value = words[i+1]
+		}
+		if value != "" {
+			return strings.TrimPrefix(value, "unix://")
+		}
+	}
+	return ""
 }

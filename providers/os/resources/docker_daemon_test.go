@@ -6,8 +6,10 @@ package resources
 import (
 	"bytes"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -789,66 +791,220 @@ func TestDockerSocketPaths(t *testing.T) {
 	}
 }
 
-func TestSystemdListenStreamPaths(t *testing.T) {
-	// Measured: docker-ce 29.9.3 on Ubuntu 24.04.5
-	assert.Equal(t, []string{"/run/docker.sock"}, systemdListenStreamPaths(dockerSocketUnitUbuntu))
+// socketFs is a filesystem on which the files at the paths in sockets are
+// unix sockets and the paths in links are symlinks.
+type socketFs struct {
+	afero.Fs
+	sockets []string
+	links   map[string]string
+}
 
-	// Synthetic: a drop-in resets the list with an empty assignment and adds
-	// its own; ports, addresses and abstract sockets are no files, %t is /run
-	dropIn := "[Socket]\nListenStream=\nListenStream=%t/docker-a.sock\nListenStream=2375\nListenStream=127.0.0.1:2376\nListenStream=@docker\nListenStream=/var/run/docker-b.sock\n"
-	assert.Equal(t, []string{"/run/docker-a.sock", "/var/run/docker-b.sock"}, systemdListenStreamPaths(dockerSocketUnitUbuntu, dropIn))
+type socketFileInfo struct{ os.FileInfo }
 
-	// Synthetic: ListenStream outside [Socket] is not a socket setting
-	assert.Nil(t, systemdListenStreamPaths("[Service]\nListenStream=/x.sock\n"))
+func (i socketFileInfo) Mode() os.FileMode { return i.FileInfo.Mode() | os.ModeSocket }
+
+func (f *socketFs) Stat(name string) (os.FileInfo, error) {
+	info, err := f.Fs.Stat(name)
+	if err == nil && slices.Contains(f.sockets, name) {
+		return socketFileInfo{info}, nil
+	}
+	return info, err
+}
+
+func (f *socketFs) ReadlinkIfPossible(name string) (string, error) {
+	if target, ok := f.links[name]; ok {
+		return target, nil
+	}
+	return "", &os.PathError{Op: "readlink", Path: name, Err: os.ErrInvalid}
+}
+
+// socketTestFs returns a filesystem with the given files, on which every
+// path in sockets is a unix socket.
+func socketTestFs(t *testing.T, files map[string]string, sockets ...string) *socketFs {
+	t.Helper()
+	mfs := afero.NewMemMapFs()
+	for p, content := range files {
+		writeMemFSFile(t, mfs, p, []byte(content))
+	}
+	for _, p := range sockets {
+		writeMemFSFile(t, mfs, p, nil)
+	}
+	return &socketFs{Fs: mfs, sockets: sockets}
+}
+
+func socketPaths(list []any) []string {
+	res := []string{}
+	for _, f := range list {
+		res = append(res, f.(*mqlFile).Path.Data)
+	}
+	return res
+}
+
+func TestSocketFile(t *testing.T) {
+	// Measured: a unix socket and a regular file this test creates on the
+	// machine it runs on, read through a filesystem connection
+	dir, err := os.MkdirTemp("", "sock")
+	require.NoError(t, err)
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	l, err := net.Listen("unix", filepath.Join(dir, "a.sock"))
+	if err != nil {
+		t.Skipf("cannot create a unix socket here: %v", err)
+	}
+	t.Cleanup(func() { l.Close() })
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "file"), nil, 0o600))
+	rt := memFSRuntimeOn(t, afero.NewBasePathFs(afero.NewOsFs(), dir),
+		&inventory.Platform{Name: "ubuntu", Family: []string{"debian", "linux", "unix"}})
+
+	f, err := socketFile(rt, "/a.sock")
+	require.NoError(t, err)
+	require.NotNil(t, f)
+	assert.Equal(t, "/a.sock", f.Path.Data)
+
+	f, err = socketFile(rt, "/file")
+	require.NoError(t, err)
+	assert.Nil(t, f, "a regular file is not a socket")
+
+	f, err = socketFile(rt, "/missing")
+	require.NoError(t, err)
+	assert.Nil(t, f)
+
+	// Synthetic: a relative path names no file the scan can find
+	_, err = socketFile(rt, "docker.sock")
+	assert.ErrorIs(t, err, llx.ErrMalformedData)
 }
 
 func TestDockerDaemonSockets(t *testing.T) {
 	linux := []string{"ubuntu", "debian", "linux", "unix"}
+	platform := &inventory.Platform{Name: "ubuntu", Family: linux}
+	daemonOn := func(t *testing.T, fsys afero.Fs) *mqlDockerDaemon {
+		return newTestDockerDaemon(t, memFSRuntimeOn(t, fsys, platform))
+	}
+	// Synthetic: the unit Docker's packages ship, reduced to what starts dockerd
+	const service = "[Service]\nExecStart=/usr/bin/dockerd -H fd:// --containerd=/run/containerd/containerd.sock\n"
 
 	t.Run("default socket", func(t *testing.T) {
 		// Synthetic layout of the measured default: dockerd installed, no
 		// daemon.json, the socket at /var/run/docker.sock
-		d := newTestDockerDaemon(t, dockerDaemonTestRuntime(t, linux, map[string]string{
+		d := daemonOn(t, socketTestFs(t, map[string]string{"/usr/bin/dockerd": "ELF"}, "/var/run/docker.sock"))
+		socks := d.GetSockets()
+		require.NoError(t, socks.Error)
+		assert.Equal(t, []string{"/var/run/docker.sock"}, socketPaths(socks.Data))
+	})
+
+	t.Run("a regular file is no socket", func(t *testing.T) {
+		// Synthetic: a file left at the socket's path is not listened on
+		d := daemonOn(t, socketTestFs(t, map[string]string{
 			"/usr/bin/dockerd":     "ELF",
 			"/var/run/docker.sock": "",
 		}))
 		socks := d.GetSockets()
 		require.NoError(t, socks.Error)
-		require.Len(t, socks.Data, 1)
-		assert.Equal(t, "/var/run/docker.sock", socks.Data[0].(*mqlFile).Path.Data)
+		assert.False(t, socks.IsNull())
+		assert.Empty(t, socks.Data)
+	})
+
+	t.Run("one entry per socket", func(t *testing.T) {
+		// Synthetic: /var/run links to /run, and the socket is configured
+		// under both names
+		fsys := socketTestFs(t, map[string]string{
+			"/usr/bin/dockerd":        "ELF",
+			"/etc/docker/daemon.json": `{"hosts": ["unix:///var/run/docker.sock", "unix:///run/docker.sock"]}`,
+		}, "/run/docker.sock")
+		fsys.links = map[string]string{"/var/run": "/run"}
+		socks := daemonOn(t, fsys).GetSockets()
+		require.NoError(t, socks.Error)
+		assert.Equal(t, []string{"/run/docker.sock"}, socketPaths(socks.Data))
 	})
 
 	t.Run("socket activation", func(t *testing.T) {
-		// Measured unit and hosts of docker-ce 29.9.3 on Ubuntu 24.04.5,
-		// with a synthetic drop-in that moves the socket
-		d := newTestDockerDaemon(t, dockerDaemonTestRuntime(t, linux, map[string]string{
-			"/usr/bin/dockerd":                           "ELF",
-			"/etc/docker/daemon.json":                    `{"hosts": ["fd://", "tcp://0.0.0.0:2375"]}`,
-			"/usr/lib/systemd/system/docker.socket":      dockerSocketUnitUbuntu,
-			"/etc/systemd/system/docker.socket.d/a.conf": "[Socket]\nListenStream=\nListenStream=/run/docker-moved.sock\n",
-			"/run/docker-moved.sock":                     "",
-			"/run/docker.sock":                           "",
+		// Synthetic: hosts names fd://, and two socket units activate
+		// docker.service, one by its name and one with Service=. A third
+		// unit activates another service.
+		d := daemonOn(t, socketTestFs(t, map[string]string{
+			"/usr/bin/dockerd":                        "ELF",
+			"/etc/docker/daemon.json":                 `{"hosts": ["fd://", "tcp://0.0.0.0:2375"]}`,
+			"/usr/lib/systemd/system/docker.socket":   dockerSocketUnitUbuntu,
+			"/etc/systemd/system/docker-extra.socket": "[Socket]\nListenStream=/run/docker-extra.sock\nListenStream=2376\nService=docker.service\n",
+			"/etc/systemd/system/other.socket":        "[Socket]\nListenStream=/run/other.sock\n",
+		}, "/run/docker.sock", "/run/docker-extra.sock", "/run/other.sock"))
+		socks := d.GetSockets()
+		require.NoError(t, socks.Error)
+		assert.ElementsMatch(t, []string{"/run/docker.sock", "/run/docker-extra.sock"}, socketPaths(socks.Data))
+	})
+
+	t.Run("stopped with the socket unit active", func(t *testing.T) {
+		// Synthetic: no dockerd runs and no daemon.json sets hosts, so hosts
+		// is the -H fd:// of docker.service, and the socket systemd holds
+		// for docker.socket is listed
+		d := daemonOn(t, socketTestFs(t, map[string]string{
+			"/usr/bin/dockerd":                       "ELF",
+			"/usr/lib/systemd/system/docker.service": service,
+			"/usr/lib/systemd/system/docker.socket":  strings.Replace(dockerSocketUnitUbuntu, "ListenStream=/run/docker.sock", "ListenStream=/run/docker-moved.sock", 1),
+		}, "/run/docker-moved.sock"))
+		hosts := d.GetHosts()
+		require.NoError(t, hosts.Error)
+		assert.Equal(t, []any{"fd://"}, hosts.Data)
+		socks := d.GetSockets()
+		require.NoError(t, socks.Error)
+		assert.Equal(t, []string{"/run/docker-moved.sock"}, socketPaths(socks.Data))
+	})
+
+	t.Run("stopped with the socket unit stopped", func(t *testing.T) {
+		// Synthetic: the same units with no socket on disk
+		d := daemonOn(t, socketTestFs(t, map[string]string{
+			"/usr/bin/dockerd":                       "ELF",
+			"/usr/lib/systemd/system/docker.service": service,
+			"/usr/lib/systemd/system/docker.socket":  dockerSocketUnitUbuntu,
 		}))
 		socks := d.GetSockets()
 		require.NoError(t, socks.Error)
-		require.Len(t, socks.Data, 1)
-		assert.Equal(t, "/run/docker-moved.sock", socks.Data[0].(*mqlFile).Path.Data)
+		assert.False(t, socks.IsNull())
+		assert.Empty(t, socks.Data)
 	})
 
-	t.Run("fd:// without docker.socket", func(t *testing.T) {
-		// Synthetic
-		d := newTestDockerDaemon(t, dockerDaemonTestRuntime(t, linux, map[string]string{
-			"/etc/docker/daemon.json": `{"hosts": ["fd://"]}`,
+	t.Run("a drop-in replaces the hosts of the unit", func(t *testing.T) {
+		// Synthetic: a drop-in makes dockerd listen on TCP only, and the
+		// configuration file wins over neither, as it sets no hosts
+		d := daemonOn(t, socketTestFs(t, map[string]string{
+			"/usr/bin/dockerd":                                 "ELF",
+			"/etc/docker/daemon.json":                          `{"icc": false}`,
+			"/usr/lib/systemd/system/docker.service":           service,
+			"/etc/systemd/system/docker.service.d/listen.conf": "[Service]\nExecStart=\nExecStart=/usr/bin/dockerd -H tcp://127.0.0.1:2375\n",
 		}))
-		assert.Error(t, d.GetSockets().Error)
+		hosts := d.GetHosts()
+		require.NoError(t, hosts.Error)
+		assert.Equal(t, []any{"tcp://127.0.0.1:2375"}, hosts.Data)
+		socks := d.GetSockets()
+		require.NoError(t, socks.Error)
+		assert.Empty(t, socks.Data)
+	})
+
+	t.Run("the configuration file sets the hosts", func(t *testing.T) {
+		// Synthetic: hosts in daemon.json are the ones reported, whatever
+		// the unit's command line names
+		d := daemonOn(t, socketTestFs(t, map[string]string{
+			"/usr/bin/dockerd":                       "ELF",
+			"/etc/docker/daemon.json":                `{"hosts": ["unix:///run/custom.sock"]}`,
+			"/usr/lib/systemd/system/docker.service": service,
+		}, "/run/custom.sock"))
+		socks := d.GetSockets()
+		require.NoError(t, socks.Error)
+		assert.Equal(t, []string{"/run/custom.sock"}, socketPaths(socks.Data))
+	})
+
+	t.Run("fd:// without a socket unit", func(t *testing.T) {
+		// Synthetic: the sockets systemd would pass in are unknown, which is
+		// not an empty list
+		d := daemonOn(t, socketTestFs(t, map[string]string{
+			"/etc/docker/daemon.json":          `{"hosts": ["fd://"]}`,
+			"/etc/systemd/system/other.socket": "[Socket]\nListenStream=/run/other.sock\n",
+		}, "/run/other.sock"))
+		assert.ErrorIs(t, d.GetSockets().Error, llx.ErrNotFound)
 	})
 
 	t.Run("installed but not running", func(t *testing.T) {
-		// Measured: docker-ce 29.9.3 on Ubuntu 24.04.5 with dockerd stopped
-		// has no /var/run/docker.sock
-		d := newTestDockerDaemon(t, dockerDaemonTestRuntime(t, linux, map[string]string{
-			"/usr/bin/dockerd": "ELF",
-		}))
+		// Synthetic: a dockerd binary, no unit and no socket
+		d := daemonOn(t, socketTestFs(t, map[string]string{"/usr/bin/dockerd": "ELF"}))
 		socks := d.GetSockets()
 		require.NoError(t, socks.Error)
 		assert.False(t, socks.IsNull())
@@ -857,8 +1013,7 @@ func TestDockerDaemonSockets(t *testing.T) {
 
 	t.Run("not installed", func(t *testing.T) {
 		// Synthetic
-		d := newTestDockerDaemon(t, dockerDaemonTestRuntime(t, linux, nil))
-		socks := d.GetSockets()
+		socks := daemonOn(t, socketTestFs(t, nil)).GetSockets()
 		require.NoError(t, socks.Error)
 		assert.True(t, socks.IsNull())
 	})
@@ -866,19 +1021,26 @@ func TestDockerDaemonSockets(t *testing.T) {
 	t.Run("socket cannot be checked", func(t *testing.T) {
 		// Synthetic: a scan that may not stat the socket gets an error, not
 		// an empty list
-		mfs := afero.NewMemMapFs()
-		writeMemFSFile(t, mfs, "/usr/bin/dockerd", []byte("ELF"))
-		rt := memFSRuntimeOn(t, &denyFs{Fs: mfs, deny: "/var/run/docker.sock"},
-			&inventory.Platform{Name: "ubuntu", Family: linux})
-		socks := newTestDockerDaemon(t, rt).GetSockets()
+		fsys := socketTestFs(t, map[string]string{"/usr/bin/dockerd": "ELF"}, "/var/run/docker.sock")
+		socks := daemonOn(t, &denyFs{Fs: fsys, deny: "/var/run/docker.sock"}).GetSockets()
 		assert.ErrorIs(t, socks.Error, llx.ErrForbidden)
 	})
 
-	t.Run("windows", func(t *testing.T) {
-		// Synthetic
+	t.Run("windows without dockerd", func(t *testing.T) {
+		// Synthetic: null like every other field, not an error
+		socks := newTestDockerDaemon(t, dockerDaemonTestRuntime(t, []string{"windows"}, nil)).GetSockets()
+		require.NoError(t, socks.Error)
+		assert.True(t, socks.IsNull())
+	})
+
+	t.Run("windows with dockerd", func(t *testing.T) {
+		// Synthetic: the named pipe dockerd listens on is not a file
 		d := newTestDockerDaemon(t, dockerDaemonTestRuntime(t, []string{"windows"}, map[string]string{
 			`C:\Program Files\Docker\dockerd.exe`: "MZ",
 		}))
-		assert.ErrorContains(t, d.GetSockets().Error, "Windows")
+		socks := d.GetSockets()
+		require.NoError(t, socks.Error)
+		assert.False(t, socks.IsNull())
+		assert.Empty(t, socks.Data)
 	})
 }

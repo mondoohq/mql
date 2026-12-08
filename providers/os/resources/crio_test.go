@@ -625,12 +625,22 @@ func TestCrioSocket(t *testing.T) {
 	moved := map[string]any{"crio": map[string]any{"api": map[string]any{"listen": "/run/crio/other.sock"}}}
 	assert.Equal(t, "/run/crio/other.sock", crioListenPath(moved))
 
+	// Synthetic: --listen on the command line, in the forms CRI-O accepts
+	for command, want := range map[string]string{
+		"/usr/bin/crio": "",
+		"/usr/bin/crio --listen /run/crio/flag.sock":                       "/run/crio/flag.sock",
+		"/usr/bin/crio --log-level=info --listen=/run/a.sock":              "/run/a.sock",
+		"/usr/bin/crio -listen unix:///run/a.sock --root /data":            "/run/a.sock",
+		"/usr/bin/crio --stream-address 127.0.0.1 -- --listen /run/a.sock": "",
+		"/usr/bin/crio --listen-other /run/a.sock":                         "",
+	} {
+		assert.Equal(t, want, crioListenFlag(command), command)
+	}
+
 	t.Run("configured socket", func(t *testing.T) {
 		// Synthetic
-		mfs := afero.NewMemMapFs()
-		writeMemFSFile(t, mfs, "/run/crio/other.sock", nil)
-		writeMemFSFile(t, mfs, crioSocket, nil)
-		f, err := crioOn(t, mfs, linux, moved).socket()
+		fsys := socketTestFs(t, nil, "/run/crio/other.sock", crioSocket)
+		f, err := crioOn(t, fsys, linux, moved).socket()
 		require.NoError(t, err)
 		require.NotNil(t, f)
 		assert.Equal(t, "/run/crio/other.sock", f.Path.Data)
@@ -638,17 +648,34 @@ func TestCrioSocket(t *testing.T) {
 
 	t.Run("default socket", func(t *testing.T) {
 		// Synthetic
-		mfs := afero.NewMemMapFs()
-		writeMemFSFile(t, mfs, crioSocket, nil)
-		f, err := crioOn(t, mfs, linux, map[string]any{}).socket()
+		f, err := crioOn(t, socketTestFs(t, nil, crioSocket), linux, map[string]any{}).socket()
 		require.NoError(t, err)
 		require.NotNil(t, f)
 		assert.Equal(t, crioSocket, f.Path.Data)
 	})
 
+	t.Run("symlinks resolved", func(t *testing.T) {
+		// Synthetic: /var/run links to /run
+		fsys := socketTestFs(t, nil, "/run/crio/crio.sock")
+		fsys.links = map[string]string{"/var/run": "/run"}
+		f, err := crioOn(t, fsys, linux, map[string]any{}).socket()
+		require.NoError(t, err)
+		require.NotNil(t, f)
+		assert.Equal(t, "/run/crio/crio.sock", f.Path.Data)
+	})
+
 	t.Run("socket does not exist", func(t *testing.T) {
 		// Synthetic: no CRI-O on the target
 		c := crioOn(t, afero.NewMemMapFs(), linux, map[string]any{})
+		f, err := c.socket()
+		require.NoError(t, err)
+		assert.Nil(t, f)
+		assert.True(t, c.Socket.IsNull())
+	})
+
+	t.Run("a regular file is no socket", func(t *testing.T) {
+		// Synthetic: a file left at the socket's path
+		c := crioOn(t, socketTestFs(t, map[string]string{crioSocket: ""}), linux, map[string]any{})
 		f, err := c.socket()
 		require.NoError(t, err)
 		assert.Nil(t, f)
@@ -663,9 +690,11 @@ func TestCrioSocket(t *testing.T) {
 	})
 
 	t.Run("windows", func(t *testing.T) {
-		// Synthetic
+		// Synthetic: CRI-O does not run on Windows
 		c := crioOn(t, afero.NewMemMapFs(), &inventory.Platform{Name: "windows", Family: []string{"windows"}}, map[string]any{})
-		_, err := c.socket()
-		assert.ErrorContains(t, err, "Windows")
+		f, err := c.socket()
+		require.NoError(t, err)
+		assert.Nil(t, f)
+		assert.True(t, c.Socket.IsNull())
 	})
 }

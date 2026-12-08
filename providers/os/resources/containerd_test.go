@@ -466,22 +466,30 @@ func TestContainerdSocket(t *testing.T) {
 	set := func(s string) plugin.TValue[string] { return plugin.TValue[string]{Data: s, State: plugin.StateIsSet} }
 
 	t.Run("socket at grpcAddress", func(t *testing.T) {
-		// Measured: the containerd dockerd starts (docker-ce 29.9.3, Ubuntu
-		// 24.04.5, 2026-12-08) listened on /var/run/docker/containerd/containerd.sock
-		mfs := afero.NewMemMapFs()
-		writeMemFSFile(t, mfs, "/var/run/docker/containerd/containerd.sock", nil)
-		c := containerdWith(t, mfs, linux, set("/var/run/docker/containerd/containerd.sock"))
+		// Synthetic layout of a measured address: the containerd dockerd
+		// starts (docker-ce 29.9.3, Ubuntu 24.04.5, 2026-12-08) listened on
+		// /var/run/docker/containerd/containerd.sock
+		fsys := socketTestFs(t, nil, "/var/run/docker/containerd/containerd.sock")
+		c := containerdWith(t, fsys, linux, set("/var/run/docker/containerd/containerd.sock"))
 		f, err := c.socket()
 		require.NoError(t, err)
 		require.NotNil(t, f)
 		assert.Equal(t, "/var/run/docker/containerd/containerd.sock", f.Path.Data)
 	})
 
+	t.Run("symlinks resolved", func(t *testing.T) {
+		// Synthetic: /var/run links to /run
+		fsys := socketTestFs(t, nil, "/run/docker/containerd/containerd.sock")
+		fsys.links = map[string]string{"/var/run": "/run"}
+		f, err := containerdWith(t, fsys, linux, set("/var/run/docker/containerd/containerd.sock")).socket()
+		require.NoError(t, err)
+		require.NotNil(t, f)
+		assert.Equal(t, "/run/docker/containerd/containerd.sock", f.Path.Data)
+	})
+
 	t.Run("unix:// address", func(t *testing.T) {
 		// Synthetic
-		mfs := afero.NewMemMapFs()
-		writeMemFSFile(t, mfs, containerdSocket, nil)
-		f, err := containerdWith(t, mfs, linux, set("unix://"+containerdSocket)).socket()
+		f, err := containerdWith(t, socketTestFs(t, nil, containerdSocket), linux, set("unix://"+containerdSocket)).socket()
 		require.NoError(t, err)
 		require.NotNil(t, f)
 		assert.Equal(t, containerdSocket, f.Path.Data)
@@ -496,13 +504,24 @@ func TestContainerdSocket(t *testing.T) {
 		assert.True(t, c.Socket.IsNull())
 	})
 
-	t.Run("containerd absent", func(t *testing.T) {
-		// Synthetic: grpcAddress is null when containerd is not on the target
-		c := containerdWith(t, afero.NewMemMapFs(), linux, plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull})
+	t.Run("a regular file is no socket", func(t *testing.T) {
+		// Synthetic: a file left at the socket's path
+		c := containerdWith(t, socketTestFs(t, map[string]string{containerdSocket: ""}), linux, set(containerdSocket))
 		f, err := c.socket()
 		require.NoError(t, err)
 		assert.Nil(t, f)
 		assert.True(t, c.Socket.IsNull())
+	})
+
+	t.Run("containerd absent", func(t *testing.T) {
+		// Synthetic: grpcAddress is null when containerd is not on the target
+		for _, platform := range []*inventory.Platform{linux, {Name: "windows", Family: []string{"windows"}}} {
+			c := containerdWith(t, afero.NewMemMapFs(), platform, plugin.TValue[string]{State: plugin.StateIsSet | plugin.StateIsNull})
+			f, err := c.socket()
+			require.NoError(t, err)
+			assert.Nil(t, f)
+			assert.True(t, c.Socket.IsNull())
+		}
 	})
 
 	t.Run("socket cannot be checked", func(t *testing.T) {
@@ -513,9 +532,11 @@ func TestContainerdSocket(t *testing.T) {
 	})
 
 	t.Run("windows", func(t *testing.T) {
-		// Synthetic
+		// Synthetic: the named pipe containerd listens on is not a file
 		c := containerdWith(t, afero.NewMemMapFs(), &inventory.Platform{Name: "windows", Family: []string{"windows"}}, set(`\\.\pipe\containerd-containerd`))
-		_, err := c.socket()
-		assert.ErrorContains(t, err, "Windows")
+		f, err := c.socket()
+		require.NoError(t, err)
+		assert.Nil(t, f)
+		assert.True(t, c.Socket.IsNull())
 	})
 }
