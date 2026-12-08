@@ -347,6 +347,11 @@ type mqlAwsEc2Internal struct {
 	// lockedSnapshots holds the snapshot locks of each region, read once per
 	// region and shared by every snapshot in it.
 	lockedSnapshots lockedSnapshotCache
+
+	// instanceTypes holds the DescribeInstanceTypes answers of each region,
+	// fetched in batches for every type in use and shared by every instance
+	// and capacity reservation in it.
+	instanceTypes instanceTypeInfoCache
 }
 
 // securityGroupReferences returns the map of referenced group ID to referencing

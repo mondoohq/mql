@@ -1,7 +1,7 @@
 {
   "provider": "aws",
-  "version": "14.23.3",
-  "generated_at": "2026-12-07T23:03:29-08:00",
+  "version": "14.23.4",
+  "generated_at": "2026-12-08T07:30:34-08:00",
   "permissions": [
     "access-analyzer:GetFinding",
     "access-analyzer:ListAnalyzers",
@@ -3464,7 +3464,7 @@
       "permission": "ec2:DescribeInstanceTypes",
       "service": "ec2",
       "action": "DescribeInstanceTypes",
-      "source_file": "aws_ec2.go"
+      "source_file": "aws_ec2_instance_type.go"
     },
     {
       "permission": "ec2:DescribeInstances",
